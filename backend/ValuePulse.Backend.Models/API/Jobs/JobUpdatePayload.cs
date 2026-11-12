@@ -1,0 +1,7 @@
+﻿namespace ValuePulse.Backend.Models.API.Jobs
+{
+    public class JobUpdatePayload
+    {
+        public Schedule? Schedule { get; set; }
+    }
+}

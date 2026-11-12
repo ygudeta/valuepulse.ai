@@ -1,0 +1,177 @@
+{
+    "type": "table",
+    "columns": [
+        {
+            "type": "string",
+            "name": "order_id"
+        },
+        {
+            "type": "timestamp",
+            "name": "order_date"
+        },
+        {
+            "type": "string",
+            "name": "status"
+        },
+        {
+            "type": "string",
+            "name": "customer_name"
+        },
+        {
+            "type": "string",
+            "name": "product_name"
+        },
+        {
+            "type": "number",
+            "name": "quantity"
+        },
+        {
+            "type": "number",
+            "name": "unit_price_at_sale"
+        },
+        {
+            "type": "number",
+            "name": "line_total"
+        },
+        {
+            "type": "string",
+            "name": "sales_rep_first_name"
+        },
+        {
+            "type": "string",
+            "name": "store_name"
+        }
+    ],
+    "rows": [
+        [10523, "2023-10-28", "completed", "Alice Wonderland", "Ergonomic Keyboard", 1, 85, 85, "Cheshire", "Online"],
+        [10523, "2023-10-28", "completed", "Alice Wonderland", "Wireless Mouse", 1, 45.5, 45.5, "Cheshire", "Online"],
+        [
+            10521,
+            "2023-10-25",
+            "completed",
+            "Bob The Builder",
+            "Hard Hat",
+            3,
+            19.95,
+            59.85,
+            "Wendy",
+            "Downtown Construction Supply"
+        ],
+        [
+            10521,
+            "2023-10-25",
+            "completed",
+            "Bob The Builder",
+            "Safety Goggles",
+            3,
+            9.5,
+            28.5,
+            "Wendy",
+            "Downtown Construction Supply"
+        ],
+        [10519, "2023-10-15", "completed", "Charlie Chaplin", "Cane", 1, 30, 30, null, null],
+        [
+            10525,
+            "2023-10-30",
+            "shipped",
+            "Diana Prince",
+            "Lasso of Truth Replica",
+            1,
+            199.99,
+            199.99,
+            "Steve",
+            "Online"
+        ],
+        [10525, "2023-10-30", "shipped", "Diana Prince", "Invisible Jet Model", 1, 55, 55, "Steve", "Online"],
+        [
+            10526,
+            "2023-10-31",
+            "processing",
+            "Peter Parker",
+            "Web Fluid Cartridge",
+            12,
+            5,
+            60,
+            null,
+            "Midtown Science Supplies"
+        ],
+        [10520, "2023-10-20", "completed", "Alice Wonderland", "Tea Set", 1, 60, 60, "Hatter", "Online"],
+        [10527, "2023-11-01", "pending", "Bruce Wayne", "Utility Belt", 1, 550, 550, "Alfred", "Wayne Enterprises R&D"],
+        [
+            10527,
+            "2023-11-01",
+            "pending",
+            "Bruce Wayne",
+            "Batarang (Set of 3)",
+            5,
+            75,
+            375,
+            "Alfred",
+            "Wayne Enterprises R&D"
+        ],
+        [
+            10528,
+            "2023-11-02",
+            "completed",
+            "Clark Kent",
+            "Reading Glasses",
+            1,
+            120,
+            120,
+            "Lois",
+            "Daily Planet Gift Shop"
+        ],
+        [10529, "2023-11-02", "shipped", "Peter Parker", "Camera Lens Cleaner", 2, 8.99, 17.98, null, "Online"],
+        [10530, "2023-11-03", "cancelled", "Alice Wonderland", "Drink Me Potion", 1, 15, 15, "Cheshire", "Online"],
+        [
+            10531,
+            "2023-11-04",
+            "completed",
+            "Bob The Builder",
+            "Cement Mixer Toy",
+            1,
+            35,
+            35,
+            "Wendy",
+            "Downtown Construction Supply"
+        ],
+        [10532, "2023-11-04", "processing", "Diana Prince", "Replica Tiara", 1, 150, 150, "Steve", "Online"],
+        [
+            10533,
+            "2023-11-05",
+            "completed",
+            "Tony Stark",
+            "Arc Reactor Blueprint Poster",
+            3,
+            29.99,
+            89.97,
+            "Pepper",
+            "Stark Industries Expo"
+        ],
+        [10534, "2023-11-05", "shipped", "Steve Rogers", "Vintage Shield T-Shirt", 1, 25, 25, null, "Online"],
+        [
+            10535,
+            "2023-11-06",
+            "completed",
+            "Bruce Wayne",
+            "Grappling Hook",
+            1,
+            1200,
+            1200,
+            "Alfred",
+            "Wayne Enterprises R&D"
+        ],
+        [
+            10536,
+            "2023-11-06",
+            "completed",
+            "Natasha Romanoff",
+            "Tactical Gloves",
+            2,
+            49.95,
+            99.9,
+            "Fury",
+            "SHIELD Quartermaster"
+        ]
+    ]
+}

@@ -1,0 +1,116 @@
+/** ExplorerPage */
+.ExplorerPage {
+    & > main > section {
+        @apply vp:flex vp:grow vp:flex-col vp:overflow-hidden vp:text-sm;
+    }
+    [data-explorer-workspace] {
+        @apply vp:relative vp:flex vp:grow vp:overflow-hidden;
+        & > *:not([data-workbench-active]) {
+            @apply vp:hidden;
+        }
+    }
+    [data-explorer-footer] {
+        @apply vp:flex vp:min-h-6.5 vp:justify-between vp:border-t vp:border-base-content/7 vp:bg-base-300 vp:whitespace-nowrap vp:sh-glow-box;
+        & > button {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-1 vp:bg-tertiary/60 vp:pr-3 vp:pl-2 vp:font-mono vp:text-xs vp:text-white vp:uppercase vp:hover:bg-tertiary vp:disabled:grayscale vp:data-floating-active:bg-tertiary;
+        }
+    }
+    [data-explorer-tabs] {
+        @apply vp:flex vp:grow vp:overflow-x-auto vp:overflow-y-hidden;
+        & > ul {
+            @apply vp:h-full vp:text-smx vp:text-ash;
+            & > li {
+                @apply vp:inline-flex vp:cursor-pointer vp:items-center vp:gap-0.5 vp:px-1 vp:transition-colors vp:hover:text-base-content;
+                span {
+                    @apply vp:inline-flex vp:items-center vp:gap-1 vp:px-1 vp:py-1;
+                    i {
+                        @apply vp:text-xs vp:text-ash;
+                    }
+                }
+                button {
+                    @apply vp:mr-1 vp:inline-flex vp:rotate-90 vp:items-center vp:justify-center vp:rounded-sm vp:text-base-content vp:hover:bg-base-content/13 vp:data-floating-active:bg-base-content/13;
+                }
+                &[data-tab-active] {
+                    @apply vp:bg-base-100 vp:font-extrabold vp:text-base-content;
+                }
+                &:not([data-tab-active]) {
+                    @apply vp:font-stretch-ultra-condensed;
+                }
+            }
+        }
+    }
+}
+
+/** ExplorerSQL */
+.ExplorerSQL {
+    @apply vp:flex vp:grow;
+    [data-sql-repository] {
+        @apply vp:w-72 vp:overflow-hidden vp:bg-base-200 vp:px-0.5 vp:pb-2;
+        .RepositoriesTree {
+            @apply vp:h-full vp:gap-0;
+            & > [data-repository-search] {
+                @apply vp:sticky vp:top-0 vp:z-1 vp:bg-base-200 vp:px-3.5 vp:py-4;
+            }
+            & > .vp\:sh-ring-pulse {
+                @apply vp:h-full;
+            }
+            [data-repository-active] {
+                @apply vp:bg-primary/13 vp:font-medium vp:text-primary;
+            }
+        }
+    }
+    [data-sql-assistant] {
+        @apply vp:flex vp:w-84 vp:flex-col vp:gap-2 vp:px-3 vp:pt-4.5 vp:pb-3;
+        [data-chat-wrapper] {
+            @apply vp:grow vp:py-4;
+        }
+        .vp\:sh-empty-notice {
+            @apply vp:scale-85 vp:opacity-70;
+            i {
+                @apply vp:relative vp:-left-6 vp:mb-4;
+            }
+        }
+    }
+}
+
+/** ExplorerAPI */
+.ExplorerAPI {
+    @apply vp:flex vp:grow;
+}
+
+/** ExplorerDashboard */
+.ExplorerDashboard {
+    @apply vp:flex vp:grow;
+}
+
+/** ExplorerFile */
+.ExplorerFile {
+    @apply vp:flex vp:grow vp:overflow-auto;
+    [data-files-list] {
+        @apply vp:grid vp:grid-cols-5 vp:justify-between vp:gap-8 vp:pb-13 vp:font-stretch-ultra-condensed;
+        & > li {
+            @apply vp:grid vp:cursor-pointer vp:gap-2 vp:rounded-2xl vp:bg-base-100 vp:p-4 vp:shadow-xs vp:transition-colors vp:duration-300;
+            &:hover {
+                @apply vp:ring-6 vp:ring-success;
+                --tw-ring-color: --alpha(var(--color) / 7%);
+            }
+        }
+    }
+    [data-file-top] {
+        @apply vp:flex vp:justify-between vp:gap-4;
+        & > i {
+            color: var(--color);
+            @apply vp:text-2xl;
+        }
+    }
+    [data-file-middle] {
+        @apply vp:grid vp:gap-1;
+        span {
+            font-size: 0.875em;
+            @apply vp:font-semibold vp:text-ash;
+        }
+        small {
+            @apply vp:text-base-content/66;
+        }
+    }
+}

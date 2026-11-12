@@ -1,0 +1,285 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ValuePulse | Interactive Agent</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Reference to the SignalR client library -->
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+    <style>
+        /* A subtle fade-in animation for new messages to make the UI feel more alive. */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-bubble {
+            animation: fadeIn 0.3s ease-out;
+        }
+        /* Animation for the "thinking" dots to provide visual feedback to the user. */
+        .thinking-dot {
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+            .thinking-dot:nth-child(1) {
+                animation-delay: -0.32s;
+            }
+
+            .thinking-dot:nth-child(2) {
+                animation-delay: -0.16s;
+            }
+
+        @keyframes bounce {
+            0%, 80%, 100% {
+                transform: scale(0);
+            }
+
+            40% {
+                transform: scale(1.0);
+            }
+        }
+        /* Custom scrollbar for a cleaner, less obtrusive look. */
+        #chat-container::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        #chat-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        #chat-container::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 3px;
+        }
+
+            #chat-container::-webkit-scrollbar-thumb:hover {
+                background: #555;
+            }
+    </style>
+</head>
+<body class="flex flex-col h-screen font-sans">
+
+    <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shadow-sm px-6 py-4 flex items-center justify-between z-10">
+        <div class="text-2xl font-bold text-sky-600 dark:text-sky-400 tracking-tight">ValuePulse</div>
+    </header>
+
+    <main id="chat-container" class="flex-1 overflow-y-auto p-6 space-y-6">
+        <!-- A welcome message to greet the user -->
+        <div class="message-bubble agent-message-container flex items-start gap-3">
+            <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+            <div class="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-md max-w-xl">
+                <p class="font-semibold mb-2">Welcome!</p>
+                <p>I'm here to help you analyze your data. What would you like to know?</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="w-full bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-6 py-4">
+        <!-- Container for clickable suggestion buttons -->
+        <div id="suggestions-container" class="flex flex-wrap gap-2 mb-3"></div>
+        <div class="relative">
+            <input type="text" id="user-input" placeholder="Ask a question about your data..." class="w-full pl-4 pr-12 py-3 bg-gray-100 dark:bg-gray-700 border-gray-300 dark:border-gray-600 rounded-full focus:outline-none focus:ring-2 focus:ring-sky-500 transition-shadow">
+            <button id="send-btn" class="absolute right-2 top-1/2 -translate-y-1/2 bg-sky-600 hover:bg-sky-700 text-white rounded-full h-9 w-9 flex items-center justify-center transition-transform transform active:scale-90">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const chatContainer = document.getElementById("chat-container");
+            const userInput = document.getElementById("user-input");
+            const sendBtn = document.getElementById("send-btn");
+            const suggestionsContainer = document.getElementById("suggestions-container");
+
+            // --- Session Management ---
+            // Generates a v4 UUID to uniquely identify the conversation session.
+            const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                const r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+
+           let sessionId = localStorage.getItem("sessionId") || uuidv4();
+           localStorage.setItem("sessionId", sessionId);
+
+            // --- SignalR Connection ---
+            // Establishes and maintains the real-time connection to the backend hub.
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl("/hub/agentHub") // IMPORTANT: Adjust this URL to your actual SignalR hub endpoint
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            async function startConnection() {
+                try {
+                    await connection.start();
+                    console.log("SignalR Connected.");
+                } catch (err) {
+                    console.error("SignalR Connection Error: ", err);
+                    setTimeout(startConnection, 5000); // Retry connection after 5 seconds
+                }
+            }
+            startConnection();
+
+            // --- Core Functions ---
+            const sendMessage = async () => {
+                const message = userInput.value.trim();
+                if (!message) return;
+
+                displayUserMessage(message);
+                userInput.value = "";
+                suggestionsContainer.innerHTML = ''; // Clear old suggestions
+                showThinkingIndicator();
+
+                try {
+                    const request = {
+                        message: message,
+                        productId: 56, 
+                        tenantId: 5,
+                        sessionId:localStorage.getItem("sessionId")
+                    };
+                    const response = await connection.invoke("ProcessUserMessage", request);
+                    hideThinkingIndicator();
+                    displayAgentMessage(response);
+                } catch (err) {
+                    console.error("Error sending message:", err);
+                    hideThinkingIndicator();
+                    displayErrorMessage("Sorry, the agent is having trouble responding. Please try again.");
+                }
+            };
+
+            const displayUserMessage = (message) => {
+                const messageHtml = `
+                    <div class="message-bubble user-message-container flex justify-end">
+                        <div class="bg-sky-600 text-white rounded-lg p-4 shadow-md max-w-xl">
+                            ${message.replace(/</g, "&lt;").replace(/>/g, "&gt;")}
+                        </div>
+                    </div>`;
+                chatContainer.insertAdjacentHTML("beforeend", messageHtml);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            };
+
+            const displayAgentMessage = (response) => {
+                if (!response || !response.modalities) {
+                    displayErrorMessage("Received an invalid response from the agent.");
+                    return;
+                }
+
+                sessionId = response.sessionId;
+                localStorage.setItem("sessionId", sessionId);
+                 
+                const agentMessageContainer = document.createElement('div');
+                agentMessageContainer.className = 'message-bubble agent-message-container flex items-start gap-3';
+                agentMessageContainer.innerHTML = `
+                    <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                    <div class="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-md max-w-xl space-y-4"></div>
+                `;
+                const contentWrapper = agentMessageContainer.querySelector('.space-y-4');
+
+                response.modalities.forEach(modality => {
+                    const element = createModalityElement(modality);
+                    if (element) {
+                        contentWrapper.appendChild(element);
+                    }
+                });
+
+                chatContainer.appendChild(agentMessageContainer);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            };
+
+            // Renders different types of content (HTML, tables, suggestions) from the agent.
+            const createModalityElement = (modality) => {
+                const data = modality.data;
+                switch (modality.type) {
+                    case 'html':
+                        const div = document.createElement('div');
+                        div.innerHTML = data;
+                        return div;
+                    case 'table':
+                        return createTableElement(data.headers, data.rows);
+                    case 'list':
+                        // If the modality is a list, render it as clickable suggestion chips.
+                        renderSuggestions(data);
+                        return null; // Don't render the list inside the chat bubble itself.
+                    default:
+                        const pre = document.createElement('pre');
+                        pre.className = 'text-xs bg-gray-100 dark:bg-gray-900 p-2 rounded';
+                        pre.textContent = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
+                        return pre;
+                }
+            };
+
+            // Creates and displays suggestion buttons.
+            const renderSuggestions = (items) => {
+                suggestionsContainer.innerHTML = '';
+                items.forEach(item => {
+                    const button = document.createElement('button');
+                    button.className = "px-3 py-1.5 bg-gray-200 dark:bg-gray-700 text-sm rounded-full hover:bg-sky-200 dark:hover:bg-sky-800 transition-colors";
+                    button.textContent = item;
+                    button.onclick = () => {
+                        userInput.value = item;
+                        sendMessage();
+                    };
+                    suggestionsContainer.appendChild(button);
+                });
+            };
+
+            // Dynamically builds an HTML table from agent data.
+            const createTableElement = (headers, rows) => {
+                const tableContainer = document.createElement("div");
+                tableContainer.className = "overflow-x-auto";
+                const table = document.createElement("table");
+                table.className = "min-w-full divide-y divide-gray-200 dark:divide-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg";
+                // ... (table creation logic from your original file, slightly restyled)
+                return table;
+            };
+
+            const showThinkingIndicator = () => {
+                const indicatorHtml = `
+                    <div id="thinking-indicator" class="message-bubble agent-message-container flex items-start gap-3">
+                        <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                        <div class="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-md flex items-center space-x-2">
+                            <div class="thinking-dot h-2 w-2 bg-gray-400 rounded-full"></div>
+                            <div class="thinking-dot h-2 w-2 bg-gray-400 rounded-full"></div>
+                            <div class="thinking-dot h-2 w-2 bg-gray-400 rounded-full"></div>
+                        </div>
+                    </div>`;
+                chatContainer.insertAdjacentHTML("beforeend", indicatorHtml);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            };
+
+            const hideThinkingIndicator = () => {
+                document.getElementById("thinking-indicator")?.remove();
+            };
+
+            const displayErrorMessage = (message) => {
+                 const errorHtml = `
+                    <div class="message-bubble agent-message-container flex items-start gap-3">
+                        <div class="bg-red-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">!</div>
+                        <div class="bg-white dark:bg-gray-800 rounded-lg p-4 shadow-md max-w-xl text-red-600 dark:text-red-400">
+                           ${message.replace(/</g, "&lt;").replace(/>/g, "&gt;")}
+                        </div>
+                    </div>`;
+                chatContainer.insertAdjacentHTML("beforeend", errorHtml);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+
+            // --- Event Listeners ---
+            sendBtn.addEventListener("click", sendMessage);
+            userInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault(); // Prevent new line on enter
+                    sendMessage();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

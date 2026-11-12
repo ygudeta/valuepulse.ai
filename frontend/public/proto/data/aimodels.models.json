@@ -1,0 +1,712 @@
+[
+    {
+        "id": "f0yr4n2ddi",
+        "name": "OpenAI: GPT-5.5 Pro",
+        "costs": {
+            "input": 30.0,
+            "output": 180.0
+        },
+        "limits": {
+            "context": 1050000,
+            "output": 128000
+        },
+        "description": "High-capability model optimized for deep reasoning and accuracy on complex, high-stakes workloads. Features a 1M+ token context window.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "nblz39k1ff",
+        "name": "OpenAI: GPT-5.5",
+        "costs": {
+            "input": 5.0,
+            "output": 30.0,
+            "cache": 0.5
+        },
+        "limits": {
+            "context": 1050000,
+            "output": 128000
+        },
+        "description": "Frontier model for complex professional workloads with stronger reasoning and improved token efficiency.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "5igvo2x0u3",
+        "name": "OpenAI: GPT-5.4 Pro",
+        "costs": {
+            "input": 30.0,
+            "output": 180.0
+        },
+        "limits": {
+            "context": 1050000,
+            "output": 128000
+        },
+        "description": "Most advanced model with enhanced reasoning capabilities for complex tasks. Features a 1M+ token context window.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "f0eetb8feg",
+        "name": "OpenAI: GPT-5.4 Image 2",
+        "costs": {
+            "input": 8.0,
+            "output": 15.0,
+            "cache": 2.0
+        },
+        "limits": {
+            "context": 272000,
+            "output": 128000
+        },
+        "description": "Multimodal model combining reasoning, coding, and image generation capabilities.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "wmotsl5r6t",
+        "name": "OpenAI: GPT-5.4 Mini",
+        "costs": {
+            "input": 0.75,
+            "output": 4.5,
+            "cache": 0.075
+        },
+        "limits": {
+            "context": 400000,
+            "output": 128000
+        },
+        "description": "Efficient model optimized for high-throughput workloads with text and image support.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "nl9prc0mzj",
+        "name": "OpenAI: GPT-4o",
+        "costs": {
+            "input": 2.5,
+            "output": 10.0,
+            "cache": 1.25
+        },
+        "limits": {
+            "context": 128000,
+            "output": 16384
+        },
+        "image": "/proto/images/models/gpt-4o.png",
+        "description": "Enhanced creative writing with more natural and engaging output."
+    },
+    {
+        "id": "r7cobxn87u",
+        "name": "OpenAI: o3",
+        "costs": {
+            "input": 2.0,
+            "output": 8.0,
+            "cache": 0.5
+        },
+        "limits": {
+            "context": 200000,
+            "output": 100000
+        },
+        "description": "Well-rounded model setting standards for math, science, coding, and visual reasoning.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "ixnsu37xum",
+        "name": "OpenAI: o4 Mini",
+        "costs": {
+            "input": 1.1,
+            "output": 4.4,
+            "cache": 0.275
+        },
+        "limits": {
+            "context": 200000,
+            "output": 100000
+        },
+        "description": "Compact reasoning model optimized for fast, cost-efficient performance with multimodal capabilities.",
+        "image": "/proto/images/models/openai.svg"
+    },
+    {
+        "id": "qeaxu5zlke",
+        "name": "Anthropic: Claude Opus 4.7",
+        "costs": {
+            "input": 5.0,
+            "output": 25.0,
+            "cache": 0.5
+        },
+        "limits": {
+            "context": 1000000,
+            "output": 128000
+        },
+        "image": "/proto/images/models/claude-opus.png",
+        "description": "Next-generation model built for long-running, asynchronous agents with strong coding abilities."
+    },
+    {
+        "id": "ipzerc347u",
+        "name": "Anthropic: Claude Sonnet 4.6",
+        "costs": {
+            "input": 3.0,
+            "output": 15.0,
+            "cache": 0.3
+        },
+        "limits": {
+            "context": 1000000,
+            "output": 128000
+        },
+        "image": "/proto/images/models/claude-sonnet.png",
+        "description": "Most capable Sonnet-class model with frontier performance across coding and professional work."
+    },
+    {
+        "id": "hsl3dzfaq1",
+        "name": "Anthropic: Claude Haiku 4.5",
+        "costs": {
+            "input": 1.0,
+            "output": 5.0,
+            "cache": 0.09999999999999999
+        },
+        "limits": {
+            "context": 200000,
+            "output": 64000
+        },
+        "image": "/proto/images/models/claude-haiku.png",
+        "description": "Fastest and most efficient model delivering near-frontier intelligence at low cost."
+    },
+    {
+        "id": "mujt3cjn7x",
+        "name": "Anthropic: Claude Opus 4.6",
+        "costs": {
+            "input": 5.0,
+            "output": 25.0,
+            "cache": 0.5
+        },
+        "limits": {
+            "context": 1000000,
+            "output": 128000
+        },
+        "image": "/proto/images/models/claude-opus.png",
+        "description": "Strongest model for coding and long-running professional tasks with agentic workflows."
+    },
+    {
+        "id": "9689sglrk0",
+        "name": "Google: Gemini 3.1 Flash Lite",
+        "costs": {
+            "input": 0.25,
+            "output": 1.5,
+            "cache": 0.024999999999999998
+        },
+        "limits": {
+            "context": 1048576,
+            "output": 65536
+        },
+        "description": "High-efficiency multimodal model for low-latency, high-volume workloads with text, image, video, and audio support.",
+        "image": "/proto/images/models/google.svg"
+    },
+    {
+        "id": "j456xhiqpw",
+        "name": "Google: Gemma 4 26B A4B ",
+        "costs": {
+            "input": 0.06,
+            "output": 0.33
+        },
+        "limits": {
+            "context": 262144
+        },
+        "description": "Instruction-tuned MoE model with 25.2B parameters and 3.8B active per token.",
+        "image": "/proto/images/models/google.svg"
+    },
+    {
+        "id": "2bjdvl7d43",
+        "name": "Google: Gemini 2.5 Pro",
+        "costs": {
+            "input": 1.25,
+            "output": 10.0,
+            "cache": 0.125
+        },
+        "limits": {
+            "context": 1048576,
+            "output": 65536
+        },
+        "image": "/proto/images/models/gemini-2-5.png",
+        "description": "State-of-the-art model for advanced reasoning, coding, mathematics, and scientific tasks."
+    },
+    {
+        "id": "vm9eqmimh0",
+        "name": "Google: Gemini 2.5 Flash",
+        "costs": {
+            "input": 0.3,
+            "output": 2.5,
+            "cache": 0.03
+        },
+        "limits": {
+            "context": 1048576,
+            "output": 65535
+        },
+        "image": "/proto/images/models/gemini-2-5.png",
+        "description": "Workhorse model with built-in thinking capabilities for reasoning and coding."
+    },
+    {
+        "id": "47pwo41tvz",
+        "name": "Google: Gemma 4 31B",
+        "costs": {
+            "input": 0.12,
+            "output": 0.37
+        },
+        "limits": {
+            "context": 262144,
+            "output": 16384
+        },
+        "description": "Dense multimodal model with 30.7B parameters and 256K token context window.",
+        "image": "/proto/images/models/google.svg"
+    },
+    {
+        "id": "u2d49a9lzr",
+        "name": "Mistral: Mistral Large 3 2512",
+        "costs": {
+            "input": 0.5,
+            "output": 1.5,
+            "cache": 0.049999999999999996
+        },
+        "limits": {
+            "context": 262144
+        },
+        "description": "Most capable sparse MoE model with 41B active parameters, released under Apache 2.0.",
+        "image": "/proto/images/models/mistral.svg"
+    },
+    {
+        "id": "64paho0sd3",
+        "name": "Mistral: Mistral Small 4",
+        "costs": {
+            "input": 0.15,
+            "output": 0.6,
+            "cache": 0.015
+        },
+        "limits": {
+            "context": 262144
+        },
+        "description": "Next major release unifying capabilities of flagship models into a single system.",
+        "image": "/proto/images/models/mistral.svg"
+    },
+    {
+        "id": "2tww8to4ly",
+        "name": "Mistral: Codestral 2508",
+        "costs": {
+            "input": 0.3,
+            "output": 0.8999999999999999,
+            "cache": 0.03
+        },
+        "limits": {
+            "context": 256000
+        },
+        "description": "Cutting-edge coding model specializing in fill-in-the-middle, correction, and test generation.",
+        "image": "/proto/images/models/mistral.svg"
+    },
+    {
+        "id": "hzc0q77pqy",
+        "name": "Mistral: Mixtral 8x22B Instruct",
+        "costs": {
+            "input": 2.0,
+            "output": 6.0,
+            "cache": 0.19999999999999998
+        },
+        "limits": {
+            "context": 65536
+        },
+        "description": "Official instruct fine-tuned version using 39B active parameters out of 141B total.",
+        "image": "/proto/images/models/mistral.svg"
+    },
+    {
+        "id": "gubrfyj8ge",
+        "name": "Mistral: Devstral 2 2512",
+        "costs": {
+            "input": 0.39999999999999997,
+            "output": 2.0,
+            "cache": 0.04
+        },
+        "limits": {
+            "context": 262144
+        },
+        "image": "/proto/images/models/devstral-2.png",
+        "description": "Open-source model specializing in agentic coding with 123B parameters and 256K context."
+    },
+    {
+        "id": "ln5qlehie6",
+        "name": "Meta: Llama 4 Maverick",
+        "costs": {
+            "input": 0.15,
+            "output": 0.6
+        },
+        "limits": {
+            "context": 1048576,
+            "output": 16384
+        },
+        "description": "High-capacity multimodal MoE model with 128 experts and 17B active parameters.",
+        "image": "/proto/images/models/meta.svg"
+    },
+    {
+        "id": "1s9vo5fs31",
+        "name": "Meta: Llama 4 Scout",
+        "costs": {
+            "input": 0.08,
+            "output": 0.3
+        },
+        "limits": {
+            "context": 327680,
+            "output": 16384
+        },
+        "description": "MoE language model with 17B active parameters and native multimodal input support.",
+        "image": "/proto/images/models/meta.svg"
+    },
+    {
+        "id": "avuho5vogz",
+        "name": "Meta: Llama 3.3 70B Instruct",
+        "costs": {
+            "input": 0.09999999999999999,
+            "output": 0.32
+        },
+        "limits": {
+            "context": 131072,
+            "output": 16384
+        },
+        "image": "/proto/images/models/llama-3-3.png",
+        "description": "Multilingual large language model pretrained and instruction tuned in 70B parameters."
+    },
+    {
+        "id": "gp04ox1g3o",
+        "name": "Meta: Llama 3.2 11B Vision Instruct",
+        "costs": {
+            "input": 0.245,
+            "output": 0.245
+        },
+        "limits": {
+            "context": 131072,
+            "output": 16384
+        },
+        "description": "Multimodal model with 11 billion parameters for visual and textual tasks.",
+        "image": "/proto/images/models/meta.svg"
+    },
+    {
+        "id": "szd8lsp8b9",
+        "name": "xAI: Grok 4.20",
+        "costs": {
+            "input": 1.25,
+            "output": 2.5,
+            "cache": 0.19999999999999998
+        },
+        "limits": {
+            "context": 2000000
+        },
+        "image": "/proto/images/models/grok.png",
+        "description": "Reasoning model with industry-leading speed and agentic tool calling capabilities."
+    },
+    {
+        "id": "cdiudmxs2b",
+        "name": "xAI: Grok 4.3",
+        "costs": {
+            "input": 1.25,
+            "output": 2.5,
+            "cache": 0.19999999999999998
+        },
+        "limits": {
+            "context": 1000000
+        },
+        "image": "/proto/images/models/grok.png",
+        "description": "Reasoning model suited for agentic workflows and instruction-following tasks."
+    },
+    {
+        "id": "hv317h3t9d",
+        "name": "xAI: Grok 3",
+        "costs": {
+            "input": 3.0,
+            "output": 15.0,
+            "cache": 0.75
+        },
+        "limits": {
+            "context": 131072
+        },
+        "image": "/proto/images/models/grok.png",
+        "description": "Flagship model for enterprise use cases including data extraction, coding, and summarization."
+    },
+    {
+        "id": "yki2o2nnwr",
+        "name": "Cohere: Command A",
+        "costs": {
+            "input": 2.5,
+            "output": 10.0
+        },
+        "limits": {
+            "context": 256000,
+            "output": 8192
+        },
+        "description": "Open-weights 111B parameter model focused on agentic, multilingual, and coding tasks.",
+        "image": "/proto/images/models/cohere.svg"
+    },
+    {
+        "id": "e4ix0jpl6l",
+        "name": "NVIDIA: Nemotron 3 Super",
+        "costs": {
+            "input": 0.09,
+            "output": 0.44999999999999996
+        },
+        "limits": {
+            "context": 262144
+        },
+        "image": "/proto/images/models/nemotron-3.png",
+        "description": "120B-parameter open hybrid MoE model with 12B active parameters for multi-agent applications."
+    },
+    {
+        "id": "lmrpkd83k3",
+        "name": "Perplexity: Sonar Pro Search",
+        "costs": {
+            "input": 3.0,
+            "output": 15.0
+        },
+        "limits": {
+            "context": 200000,
+            "output": 8000
+        },
+        "description": "Advanced agentic search system designed for deeper reasoning and analysis.",
+        "image": "/proto/images/models/perplexity.svg"
+    },
+    {
+        "id": "v2boz3gkkx",
+        "name": "Amazon: Nova 2 Lite",
+        "costs": {
+            "input": 0.3,
+            "output": 2.5
+        },
+        "limits": {
+            "context": 1000000,
+            "output": 65535
+        },
+        "description": "Fast, cost-effective reasoning model for everyday workloads with text, image, and video processing.",
+        "image": "/proto/images/models/amazon.svg"
+    },
+    {
+        "id": "t69u8mu9h4",
+        "name": "Microsoft: Phi 4 Mini Instruct",
+        "costs": {
+            "input": 0.08,
+            "output": 0.35,
+            "cache": 0.08
+        },
+        "limits": {
+            "context": 128000,
+            "output": 128000
+        },
+        "description": "Lightweight open model built on synthetic data with focus on high-quality reasoning.",
+        "image": "/proto/images/models/microsoft.svg"
+    },
+    {
+        "id": "jv60i5uv0h",
+        "name": "IBM: Granite 4.1 8B",
+        "costs": {
+            "input": 0.049999999999999996,
+            "output": 0.09999999999999999,
+            "cache": 0.049999999999999996
+        },
+        "limits": {
+            "context": 131072,
+            "output": 131072
+        },
+        "description": "Dense decoder-only 8B parameter language model for enterprise tasks with 131K context.",
+        "image": "/proto/images/models/ibm.svg"
+    },
+    {
+        "id": "yob7ctl4zy",
+        "name": "AI21: Jamba Large 1.7",
+        "costs": {
+            "input": 2.0,
+            "output": 8.0
+        },
+        "limits": {
+            "context": 256000,
+            "output": 4096
+        },
+        "description": "Latest model in the Jamba family with hybrid SSM-Transformer architecture and 256K context.",
+        "image": "/proto/images/models/ai21.svg"
+    },
+    {
+        "id": "wsyofuvd60",
+        "name": "Writer: Palmyra X5",
+        "costs": {
+            "input": 0.6,
+            "output": 6.0
+        },
+        "limits": {
+            "context": 1040000,
+            "output": 8192
+        },
+        "description": "Most advanced model purpose-built for building and scaling AI agents across enterprises.",
+        "image": "/proto/images/models/writer.svg"
+    },
+    {
+        "id": "04h7158ymn",
+        "name": "Reka Edge",
+        "costs": {
+            "input": 0.09999999999999999,
+            "output": 0.09999999999999999
+        },
+        "limits": {
+            "context": 16384,
+            "output": 16384
+        },
+        "description": "Extremely efficient 7B multimodal vision-language model for image and video understanding.",
+        "image": "/proto/images/models/reka.svg"
+    },
+    {
+        "id": "o1kf615irh",
+        "name": "Arcee AI: Trinity Large Thinking",
+        "costs": {
+            "input": 0.22,
+            "output": 0.85,
+            "cache": 0.06
+        },
+        "limits": {
+            "context": 262144,
+            "output": 262144
+        },
+        "description": "Open source reasoning model with strong performance in agentic workloads and reasoning tasks.",
+        "image": "/proto/images/models/arcee.svg"
+    },
+    {
+        "id": "8nxrga2tmo",
+        "name": "Nous: Hermes 4 70B",
+        "costs": {
+            "input": 0.13,
+            "output": 0.39999999999999997
+        },
+        "limits": {
+            "context": 131072
+        },
+        "description": "Hybrid reasoning model built on Meta-Llama with adjustable thinking modes.",
+        "image": "/proto/images/models/nous.svg"
+    },
+    {
+        "id": "9sgtdtlmfr",
+        "name": "Deep Cogito: Cogito v2.1 671B",
+        "costs": {
+            "input": 1.25,
+            "output": 1.25
+        },
+        "limits": {
+            "context": 128000
+        },
+        "description": "One of the strongest open models trained with self-play reinforcement learning.",
+        "image": "/proto/images/models/deepcogito.svg"
+    },
+    {
+        "id": "wn24hw0ufd",
+        "name": "AllenAI: Olmo 3 32B Think",
+        "costs": {
+            "input": 0.15,
+            "output": 0.5
+        },
+        "limits": {
+            "context": 65536,
+            "output": 65536
+        },
+        "description": "Large-scale 32B parameter model for deep reasoning and advanced instruction following.",
+        "image": "/proto/images/models/allenai.svg"
+    },
+    {
+        "id": "h24psqg66b",
+        "name": "Perceptron: Perceptron Mk1",
+        "costs": {
+            "input": 0.15,
+            "output": 1.5
+        },
+        "limits": {
+            "context": 32768,
+            "output": 8192
+        },
+        "description": "Highest-quality vision-language model for video and embodied reasoning.",
+        "image": "/proto/images/models/perceptron.svg"
+    },
+    {
+        "id": "dv8hkjyos8",
+        "name": "Inflection: Inflection 3 Productivity",
+        "costs": {
+            "input": 2.5,
+            "output": 10.0
+        },
+        "limits": {
+            "context": 8000,
+            "output": 1024
+        },
+        "description": "Optimized for following instructions and tasks requiring JSON output or precise guidelines.",
+        "image": "/proto/images/models/inflection.svg"
+    },
+    {
+        "id": "kufexbwbcu",
+        "name": "LiquidAI: LFM2-24B-A2B",
+        "costs": {
+            "input": 0.03,
+            "output": 0.12
+        },
+        "limits": {
+            "context": 32768
+        },
+        "description": "Largest model in the LFM2 family with 24B parameters and 2B active per token.",
+        "image": "/proto/images/models/liquidai.svg"
+    },
+    {
+        "id": "bmy8ixfv17",
+        "name": "MythoMax 13B",
+        "costs": {
+            "input": 0.06,
+            "output": 0.06
+        },
+        "limits": {
+            "context": 4096,
+            "output": 4096
+        },
+        "description": "Highest performing fine-tune of Llama 2 13B with rich descriptions and roleplay capabilities.",
+        "image": "/proto/images/models/mythomax.svg"
+    },
+    {
+        "id": "uju63nqbpy",
+        "name": "Mancer: Weaver (alpha)",
+        "costs": {
+            "input": 0.75,
+            "output": 1.0
+        },
+        "limits": {
+            "context": 8000,
+            "output": 2000
+        },
+        "description": "Model attempting Claude-style verbosity for roleplay and narrative situations.",
+        "image": "/proto/images/models/mancer.svg"
+    },
+    {
+        "id": "qtyt7e9z1z",
+        "name": "Prime Intellect: INTELLECT-3",
+        "costs": {
+            "input": 0.19999999999999998,
+            "output": 1.1
+        },
+        "limits": {
+            "context": 131072,
+            "output": 131072
+        },
+        "description": "106B-parameter MoE model with state-of-the-art performance for its size across math and reasoning.",
+        "image": "/proto/images/models/prime-intellect.svg"
+    },
+    {
+        "id": "pmukxao6b1",
+        "name": "Relace: Relace Search",
+        "costs": {
+            "input": 1.0,
+            "output": 3.0
+        },
+        "limits": {
+            "context": 256000,
+            "output": 128000
+        },
+        "description": "Model using parallel view_file and grep tools to explore codebases and return relevant files.",
+        "image": "/proto/images/models/relace.svg"
+    },
+    {
+        "id": "lwx660wclj",
+        "name": "Sao10K: Llama 3.1 70B Hanami x1",
+        "costs": {
+            "input": 3.0,
+            "output": 3.0
+        },
+        "limits": {
+            "context": 16000
+        },
+        "description": "Experimental model based on Llama 3.1 architecture.",
+        "image": "/proto/images/models/sao10k.svg"
+    }
+]

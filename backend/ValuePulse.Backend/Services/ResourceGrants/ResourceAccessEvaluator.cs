@@ -1,0 +1,515 @@
+using System.Globalization;
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+
+namespace ValuePulse.Backend.API.Services.ResourceGrants;
+
+public interface IResourceAccessEvaluator
+{
+    Task<bool> HasProductPermissionAsync(long productId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasExplorerPermissionAsync(long explorerId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasWorkflowPermissionAsync(long workflowId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasConnectionPermissionAsync(long connectionId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasJobPermissionAsync(long jobExecutionId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasRepositoryPermissionAsync(string repositoryResourceId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasBiBoardPermissionAsync(string boardId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasUserDelegatePermissionAsync(long userId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+    Task<bool> HasRoleDelegatePermissionAsync(long roleId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default);
+
+    /// <summary>
+    /// Batch evaluation. Returns, per resource id, a map of <c>permissionKey -&gt; allowed</c>.
+    /// Every requested id is guaranteed a key in the result (empty map if none allowed).
+    /// Uses a single batched grant query + single batched ownership query per request.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool>>> EvaluatePermissionsForManyAsync(
+        string resourceKind, IReadOnlyCollection<string> resourceIds, IReadOnlyCollection<string> permissionKeys, ClaimsPrincipal user, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Requires JWT scope plus either no grants on the resource, resource ownership, or a matching grant principal.
+/// The instance is scoped (per HTTP request) and memoizes the current user, loaded grants, resolved
+/// access context and computed permission flags so repeated checks within one request do not re-query.
+/// </summary>
+public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
+{
+    private readonly AppDbContext _db;
+    private readonly ICurrentUserContext _current;
+
+    private readonly Dictionary<(string Kind, string Id), (bool Exists, bool IsOwner)> _accessContextCache = new();
+    private readonly Dictionary<(string Kind, string Id), List<ResourceGrantDb>> _grantCache = new();
+    private readonly Dictionary<(string Kind, string Id, string Key), bool> _flagCache = new();
+    private UserDB? _cachedUser;
+    private readonly HashSet<Guid> _usedGrantIds = new();
+    private static readonly TimeSpan UsageWriteThrottle = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// A grant only gives access while it is active and not past its expiry. Expired or disabled grants
+    /// still count as "this resource is restricted" (see callers) so expiry never opens a resource up.
+    /// </summary>
+    public static bool IsLive(ResourceGrantDb g, DateTime nowUtc) =>
+        (g.Expiry == null || g.Expiry.Value > nowUtc) &&
+        !string.Equals(g.Status, "inactive", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(g.Status, "disabled", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(g.Status, "revoked", StringComparison.OrdinalIgnoreCase);
+
+    private readonly AccessEventLog? _events;
+
+    public ResourceAccessEvaluator(AppDbContext db, ICurrentUserContext current, AccessEventLog? events = null)
+    {
+        _db = db;
+        _current = current;
+        _events = events;
+    }
+
+    /// <summary>Kinds whose single-resource accesses are recorded for the Audit tab.</summary>
+    private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection;
+
+    public Task<bool> HasProductPermissionAsync(long productId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Product, productId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasExplorerPermissionAsync(long explorerId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Explorer, explorerId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasWorkflowPermissionAsync(long workflowId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Workflow, workflowId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasConnectionPermissionAsync(long connectionId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Connection, connectionId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasJobPermissionAsync(long jobExecutionId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Job, jobExecutionId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasRepositoryPermissionAsync(string repositoryResourceId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.Repository, repositoryResourceId?.Trim() ?? string.Empty, permissionKey, user, ct);
+
+    public Task<bool> HasBiBoardPermissionAsync(string boardId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.BiBoard, boardId?.Trim() ?? string.Empty, permissionKey, user, ct);
+
+    public Task<bool> HasUserDelegatePermissionAsync(long userId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.UserDelegate, userId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public Task<bool> HasRoleDelegatePermissionAsync(long roleId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
+        EvaluateOneAsync(ResourceGrantKinds.RoleDelegate, roleId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool>>> EvaluatePermissionsForManyAsync(
+        string resourceKind, IReadOnlyCollection<string> resourceIds, IReadOnlyCollection<string> permissionKeys, ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        var ids = resourceIds
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var result = new Dictionary<string, IReadOnlyDictionary<string, bool>>(StringComparer.Ordinal);
+        foreach (var id in ids)
+            result[id] = new Dictionary<string, bool>();
+
+        if (ids.Count == 0)
+            return result;
+
+        var scopeKey = ResourceGrantGovernanceRules.GetGovernanceScopeKey(resourceKind);
+
+        // 1. Resolve (exists, isOwner) for every id with at most one batched query per resource kind.
+        await ResolveAccessContextBatchAsync(resourceKind, ids, ct).ConfigureAwait(false);
+
+        // 2. Load ALL grants for the batch in one query; cache per id (absent => empty list).
+        var cachedSnapshot = await _db.ResourceGrants
+            .AsNoTracking()
+            .Include(g => g.Permissions)
+            .Include(g => g.Principals)
+            .Where(g => g.CompanyId == _current.CompanyId
+                && g.ResourceKind == resourceKind
+                && ids.Contains(g.ResourceId))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        var grantsById = cachedSnapshot
+            .GroupBy(g => g.ResourceId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        foreach (var id in ids)
+            _grantCache.TryAdd((resourceKind, id), grantsById.TryGetValue(id, out var g) ? g : new List<ResourceGrantDb>());
+
+        // 3. Current user once (only if at least one resource actually has grants).
+        UserDB? me = null;
+        var needsUser = ids.Any(id => _grantCache[(resourceKind, id)].Count > 0);
+        if (needsUser)
+            me = await MeAsync(ct).ConfigureAwait(false);
+
+        // 4. Evaluate every (id, key) in memory.
+        foreach (var id in ids)
+        {
+            var ctx = _accessContextCache[(resourceKind, id)];
+            var grants = _grantCache[(resourceKind, id)];
+            var perKey = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var key in permissionKeys)
+            {
+                var ck = (resourceKind, id, key);
+                if (_flagCache.TryGetValue(ck, out var cachedFlag))
+                {
+                    perKey[key] = cachedFlag;
+                    continue;
+                }
+
+                var flag = ComputeFlag(scopeKey, ctx, grants, key, user, me);
+                _flagCache[ck] = flag;
+                perKey[key] = flag;
+            }
+
+            result[id] = perKey;
+        }
+
+        return result;
+    }
+
+    private async Task<bool> EvaluateOneAsync(string kind, string resourceId, string key, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var ck = (kind, resourceId, key);
+        if (_flagCache.TryGetValue(ck, out var cached))
+            return cached;
+
+        var ctx = await ResolveAccessContextAsync(kind, resourceId, ct).ConfigureAwait(false);
+        var scopeKey = ResourceGrantGovernanceRules.GetGovernanceScopeKey(kind);
+
+        bool flag;
+        string? via = null;
+        Guid? viaGrant = null;
+        if (!JwtScopeClaims.HasScope(user, scopeKey, key))
+        {
+            flag = false;
+            via = "no-role-permission";
+        }
+        else if (!ctx.Exists)
+            flag = false;
+        else if (ctx.IsOwner)
+        {
+            flag = true;
+            via = "owner";
+        }
+        else
+        {
+            var grants = await LoadGrantsCachedAsync(kind, resourceId, ct).ConfigureAwait(false);
+            if (grants.Count == 0)
+            {
+                flag = true; // open by default only when NO grant (live or expired) restricts it
+                via = "open";
+            }
+            else
+            {
+                var me = await MeAsync(ct).ConfigureAwait(false);
+                var now = DateTime.UtcNow;
+                var used = grants.FirstOrDefault(g => IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
+                flag = used != null;
+                via = used != null ? "grant" : "not-granted";
+                viaGrant = used?.Id;
+                if (used != null) await RecordUsageAsync(used, now, ct).ConfigureAwait(false);
+            }
+        }
+
+        // Audit trail: one event per (user, resource, action, outcome) per few minutes. Never fails the check.
+        if (_events != null && via != null && Audited(kind))
+            await _events.WriteAsync(_current.CompanyId, kind, resourceId, _current.UserId, key, flag, via, viaGrant, ct: ct).ConfigureAwait(false);
+
+        _flagCache[ck] = flag;
+        return flag;
+    }
+
+    private static bool ComputeFlag(string scopeKey, (bool Exists, bool IsOwner) ctx, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me)
+    {
+        if (!JwtScopeClaims.HasScope(user, scopeKey, key)) return false;
+        if (!ctx.Exists) return false;
+        if (ctx.IsOwner) return true;
+        if (grants.Count == 0) return true; // open by default only when NO grant (live or expired) restricts it
+        if (me == null) return false;
+        var now = DateTime.UtcNow;
+        return grants.Any(g => IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
+    }
+
+    /// <summary>
+    /// Stamps "last used" on a grant that just let the user open a single resource. Throttled (one write per
+    /// grant per request, and only if the stored value is older than <see cref="UsageWriteThrottle"/>), and never
+    /// allowed to fail the access check itself. Batch/list evaluations don't count as use.
+    /// </summary>
+    private async Task RecordUsageAsync(ResourceGrantDb grant, DateTime now, CancellationToken ct)
+    {
+        if (!_usedGrantIds.Add(grant.Id)) return;
+        if (grant.LastUsedUtc != null && now - grant.LastUsedUtc.Value < UsageWriteThrottle) return;
+        try
+        {
+            var cutoff = now - UsageWriteThrottle;
+            await _db.ResourceGrants
+                .Where(g => g.Id == grant.Id && (g.LastUsedUtc == null || g.LastUsedUtc < cutoff))
+                .ExecuteUpdateAsync(s => s.SetProperty(g => g.LastUsedUtc, now), ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // usage tracking is best-effort
+        }
+    }
+
+    /// <summary>The current user's record; null when it no longer exists (then no grant can match: access is refused, not an error).</summary>
+    private async Task<UserDB?> MeAsync(CancellationToken ct)
+    {
+        if (_cachedUser != null) return _cachedUser;
+        _cachedUser = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == _current.UserId, ct)
+            .ConfigureAwait(false);
+        return _cachedUser;
+    }
+
+    private async Task<(bool Exists, bool IsOwner)> ResolveAccessContextAsync(string kind, string resourceId, CancellationToken ct)
+    {
+        var k = (kind, resourceId);
+        if (_accessContextCache.TryGetValue(k, out var cached))
+            return cached;
+
+        var ctx = await ResolveAccessContextCoreAsync(kind, resourceId, ct).ConfigureAwait(false);
+        _accessContextCache[k] = ctx;
+        return ctx;
+    }
+
+    private async Task<(bool Exists, bool IsOwner)> ResolveAccessContextCoreAsync(string kind, string resourceId, CancellationToken ct)
+    {
+        switch (kind)
+        {
+            case ResourceGrantKinds.Product when long.TryParse(resourceId, out var id):
+                {
+                    var p = await _db.Products.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return p == null ? (false, false) : (true, p.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.Explorer when long.TryParse(resourceId, out var id):
+                {
+                    var e = await _db.Explorers.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return e == null ? (false, false) : (true, e.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.Workflow when long.TryParse(resourceId, out var id):
+                {
+                    var w = await _db.Workflows.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return w == null ? (false, false) : (true, w.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.Connection when long.TryParse(resourceId, out var id):
+                {
+                    var c = await _db.Connections.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return c == null ? (false, false) : (true, c.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.Job when long.TryParse(resourceId, out var id):
+                {
+                    var inTenant = await IsJobInTenantAsync(id, ct).ConfigureAwait(false);
+                    return (inTenant, false);
+                }
+            case ResourceGrantKinds.UserDelegate when long.TryParse(resourceId, out var id):
+                {
+                    var u = await _db.Users.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return u == null ? (false, false) : (true, u.Id == _current.UserId || u.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.RoleDelegate when long.TryParse(resourceId, out var id):
+                {
+                    var r = await _db.Roles.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _current.CompanyId, ct).ConfigureAwait(false);
+                    return r == null ? (false, false) : (true, r.OwnerId == _current.UserId);
+                }
+            case ResourceGrantKinds.Repository:
+            case ResourceGrantKinds.BiBoard:
+                return (!string.IsNullOrWhiteSpace(resourceId), false);
+            default:
+                return (false, false);
+        }
+    }
+
+    private async Task<bool> IsJobInTenantAsync(long jobExecutionId, CancellationToken ct)
+    {
+        var job = await _db.JobExecutions
+            .AsNoTracking()
+            .Include(j => j.Product)
+            .Include(j => j.Connection)
+            .FirstOrDefaultAsync(j => j.Id == jobExecutionId, ct)
+            .ConfigureAwait(false);
+        if (job == null) return false;
+        return (job.Product != null && job.Product.CompanyId == _current.CompanyId) ||
+               (job.Connection != null && job.Connection.CompanyId == _current.CompanyId);
+    }
+
+    /// <summary>Resolves (exists, isOwner) for all ids, populating the cache. One batched query per resource kind.</summary>
+    private async Task ResolveAccessContextBatchAsync(string kind, IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        var missing = ids.Where(id => !_accessContextCache.ContainsKey((kind, id))).ToList();
+        if (missing.Count == 0) return;
+
+        var longIds = missing
+            .Select(s => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l) ? l : 0L)
+            .Where(l => l > 0)
+            .Distinct()
+            .ToList();
+
+        Dictionary<long, long> ownerIdById;
+        switch (kind)
+        {
+            case ResourceGrantKinds.Product:
+                ownerIdById = await LoadOwnerIdMapAsync(_db.Products.AsNoTracking().Where(p => longIds.Contains(p.Id) && p.CompanyId == _current.CompanyId).Select(p => new { p.Id, p.OwnerId }), ct).ConfigureAwait(false);
+                StoreOwnedContext(ResourceGrantKinds.Product, missing, ownerIdById);
+                break;
+            case ResourceGrantKinds.Explorer:
+                ownerIdById = await LoadOwnerIdMapAsync(_db.Explorers.AsNoTracking().Where(e => longIds.Contains(e.Id) && e.CompanyId == _current.CompanyId).Select(e => new { e.Id, e.OwnerId }), ct).ConfigureAwait(false);
+                StoreOwnedContext(ResourceGrantKinds.Explorer, missing, ownerIdById);
+                break;
+            case ResourceGrantKinds.Workflow:
+                ownerIdById = await LoadOwnerIdMapAsync(_db.Workflows.AsNoTracking().Where(w => longIds.Contains(w.Id) && w.CompanyId == _current.CompanyId).Select(w => new { w.Id, w.OwnerId }), ct).ConfigureAwait(false);
+                StoreOwnedContext(ResourceGrantKinds.Workflow, missing, ownerIdById);
+                break;
+            case ResourceGrantKinds.Connection:
+                ownerIdById = await LoadOwnerIdMapAsync(_db.Connections.AsNoTracking().Where(c => longIds.Contains(c.Id) && c.CompanyId == _current.CompanyId).Select(c => new { c.Id, c.OwnerId }), ct).ConfigureAwait(false);
+                StoreOwnedContext(ResourceGrantKinds.Connection, missing, ownerIdById);
+                break;
+            case ResourceGrantKinds.Job:
+                await StoreJobContextAsync(missing, longIds, ct).ConfigureAwait(false);
+                break;
+            case ResourceGrantKinds.UserDelegate:
+                await StoreUserDelegateContextAsync(missing, longIds, ct).ConfigureAwait(false);
+                break;
+            case ResourceGrantKinds.RoleDelegate:
+                ownerIdById = await LoadOwnerIdMapAsync(_db.Roles.AsNoTracking().Where(r => longIds.Contains(r.Id) && r.CompanyId == _current.CompanyId).Select(r => new { r.Id, r.OwnerId }), ct).ConfigureAwait(false);
+                StoreOwnedContext(ResourceGrantKinds.RoleDelegate, missing, ownerIdById);
+                break;
+            case ResourceGrantKinds.Repository:
+            case ResourceGrantKinds.BiBoard:
+                foreach (var id in missing)
+                    _accessContextCache[(kind, id)] = (!string.IsNullOrWhiteSpace(id), false);
+                break;
+        }
+    }
+
+    private static async Task<Dictionary<long, long>> LoadOwnerIdMapAsync<T>(IQueryable<T> projection, CancellationToken ct) where T : class
+    {
+        var rows = await projection.ToListAsync(ct).ConfigureAwait(false);
+        var map = new Dictionary<long, long>();
+        var idProp = typeof(T).GetProperty("Id");
+        var ownerProp = typeof(T).GetProperty("OwnerId");
+        foreach (var row in rows)
+        {
+            var id = Convert.ToInt64(idProp!.GetValue(row), CultureInfo.InvariantCulture);
+            var ownerId = Convert.ToInt64(ownerProp!.GetValue(row), CultureInfo.InvariantCulture);
+            map[id] = ownerId;
+        }
+        return map;
+    }
+
+    private void StoreOwnedContext(string kind, IReadOnlyCollection<string> ids, IReadOnlyDictionary<long, long> ownerIdById)
+    {
+        foreach (var s in ids)
+        {
+            if (_accessContextCache.ContainsKey((kind, s))) continue;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lid) &&
+                ownerIdById.TryGetValue(lid, out var ownerId))
+                _accessContextCache[(kind, s)] = (true, ownerId == _current.UserId);
+            else
+                _accessContextCache[(kind, s)] = (false, false);
+        }
+    }
+
+    private async Task StoreJobContextAsync(IReadOnlyCollection<string> ids, IReadOnlyCollection<long> longIds, CancellationToken ct)
+    {
+        var tenantById = new Dictionary<long, bool>();
+        if (longIds.Count > 0)
+        {
+            var rows = await _db.JobExecutions
+                .AsNoTracking()
+                .Where(j => longIds.Contains(j.Id))
+                .Select(j => new
+                {
+                    j.Id,
+                    ProdCompany = j.Product != null ? (long?)j.Product.CompanyId : null,
+                    ConnCompany = j.Connection != null ? (long?)j.Connection.CompanyId : null
+                })
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            foreach (var r in rows)
+                tenantById[r.Id] = r.ProdCompany == _current.CompanyId || r.ConnCompany == _current.CompanyId;
+        }
+
+        foreach (var s in ids)
+        {
+            if (_accessContextCache.ContainsKey((ResourceGrantKinds.Job, s))) continue;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lid))
+                _accessContextCache[(ResourceGrantKinds.Job, s)] = (tenantById.TryGetValue(lid, out var inTenant) && inTenant, false);
+            else
+                _accessContextCache[(ResourceGrantKinds.Job, s)] = (false, false);
+        }
+    }
+
+    private async Task StoreUserDelegateContextAsync(IReadOnlyCollection<string> ids, IReadOnlyCollection<long> longIds, CancellationToken ct)
+    {
+        var infoById = new Dictionary<long, (bool IsMe, long OwnerId)>();
+        if (longIds.Count > 0)
+        {
+            var rows = await _db.Users
+                .AsNoTracking()
+                .Where(u => longIds.Contains(u.Id) && u.CompanyId == _current.CompanyId)
+                .Select(u => new { u.Id, u.OwnerId })
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+
+            foreach (var u in rows)
+                infoById[u.Id] = (u.Id == _current.UserId, u.OwnerId ?? 0);
+        }
+
+        foreach (var s in ids)
+        {
+            if (_accessContextCache.ContainsKey((ResourceGrantKinds.UserDelegate, s))) continue;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lid) &&
+                infoById.TryGetValue(lid, out var info))
+                _accessContextCache[(ResourceGrantKinds.UserDelegate, s)] = (true, info.IsMe || info.OwnerId == _current.UserId);
+            else
+                _accessContextCache[(ResourceGrantKinds.UserDelegate, s)] = (false, false);
+        }
+    }
+
+    private async Task<List<ResourceGrantDb>> LoadGrantsCachedAsync(string kind, string resourceId, CancellationToken ct)
+    {
+        var k = (kind, resourceId);
+        if (_grantCache.TryGetValue(k, out var cached))
+            return cached;
+
+        var grants = await _db.ResourceGrants
+            .AsNoTracking()
+            .Include(g => g.Permissions)
+            .Include(g => g.Principals)
+            .Where(g => g.CompanyId == _current.CompanyId
+                && g.ResourceKind == kind
+                && g.ResourceId == resourceId)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        _grantCache[k] = grants;
+        return grants;
+    }
+
+    private static bool PrincipalMatches(ResourceGrantDb g, UserDB? me)
+    {
+        if (me == null) return false;
+        foreach (var p in g.Principals)
+        {
+            switch (p.PrincipalKind)
+            {
+                case "user" when p.PrincipalId == me.Id:
+                    return true;
+                case "role" when p.PrincipalId == me.RoleId:
+                    return true;
+                case "department" when long.TryParse(me.DepartmentId, out var dep) && dep == p.PrincipalId:
+                    return true;
+            }
+        }
+
+        return false;
+    }
+}

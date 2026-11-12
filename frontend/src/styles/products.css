@@ -1,0 +1,622 @@
+/** ProductsList */
+.ProductsList {
+    [data-products-cards] {
+        @apply vp:grid vp:grid-cols-3 vp:gap-8;
+        & > li {
+            @apply vp:relative vp:flex vp:flex-col vp:gap-4 vp:overflow-hidden vp:rounded-2xl vp:bg-base-100 vp:pt-4 vp:shadow-xs vp:transition-all vp:duration-300;
+            &:not([data-no-details]):hover {
+                @apply vp:scale-105 vp:cursor-pointer vp:bg-base-100/70 vp:ring-6 vp:ring-base-content/3;
+                [data-entity-host] {
+                    @apply vp:text-primary;
+                }
+            }
+            [data-product-footer] {
+                @apply vp:mt-auto vp:flex vp:flex-wrap vp:justify-between vp:gap-4 vp:border-t vp:border-base-content/5 vp:bg-base-200 vp:p-4 vp:pt-3 vp:font-mono vp:text-xs vp:text-base-content/66;
+                & > span {
+                    @apply vp:flex vp:items-center vp:gap-0.75 vp:overflow-hidden vp:tracking-tighter;
+                    em {
+                        @apply vp:opacity-50;
+                    }
+                    &:first-of-type i {
+                        @apply vp:text-base;
+                    }
+                    &:nth-of-type(2) i {
+                        @apply vp:text-sm vp:text-base-content/50;
+                    }
+                }
+            }
+        }
+        [data-kit-360] {
+            @apply vp:absolute;
+            div {
+                @apply vp:opacity-22;
+            }
+            .EntityAvatar {
+                @apply vp:absolute;
+                &:last-child {
+                    @apply vp:-top-0.75 vp:-left-1;
+                }
+                &:first-child {
+                    @apply vp:-top-1.5 vp:-left-2;
+                }
+            }
+        }
+    }
+}
+/** ProductDetails */
+.ProductDetails {
+    .ProductOntology {
+        @apply vp:h-84;
+        & > section {
+            @apply vp:h-full;
+        }
+    }
+    &[data-details-max] .ProductOntology {
+        @apply vp:h-128;
+    }
+}
+
+/** ProductOntology */
+.ProductOntology {
+    @apply vp:min-h-2/3;
+    article {
+        @apply vp:bg-ash/7 vp:text-sm;
+        & > header::before {
+            @apply vp:opacity-10!;
+        }
+    }
+    .GraphBoard {
+        @apply vp:relative;
+    }
+
+    &[data-ontology-free] {
+        @apply vp:rounded-xl vp:border vp:border-ash/13 vp:bg-ash/7 vp:text-sm;
+    }
+
+    &[data-ontology-mini] {
+        [data-graph-nodes] > li > div p {
+            span {
+                @apply vp:size-9!;
+            }
+            i {
+                @apply vp:text-base;
+            }
+        }
+        [data-graph-labels] > li {
+            @apply vp:scale-95 vp:px-1 vp:py-0;
+        }
+    }
+
+    [data-entity-preview] {
+        @apply vp:absolute vp:left-5 vp:z-10 vp:flex vp:h-full vp:max-w-88 vp:flex-col vp:rounded-xl vp:bg-base-100/85 vp:shadow-sm;
+        height: calc(100% - 1.25rem);
+        &::before {
+            content: "";
+            @apply vp:absolute vp:top-0 vp:left-0 vp:-z-1 vp:size-full vp:rounded-xl vp:backdrop-blur-sm;
+        }
+        &[data-entity-preview="data"] {
+            min-width: calc(55% - 2.75rem);
+            [data-preview-body] {
+                @apply vp:min-w-0 vp:overflow-hidden;
+            }
+            [data-preview-nav] {
+                @apply vp:-my-1 vp:flex vp:w-full vp:max-w-full vp:min-w-0 vp:items-center vp:gap-4 vp:border-0 vp:p-0;
+            }
+            [data-preview-table] {
+                tr > *:first-child {
+                    @apply vp:pl-0;
+                }
+                tr > *:last-child {
+                    @apply vp:pl-0;
+                }
+                tbody div {
+                    @apply vp:flex vp:gap-4;
+                }
+            }
+            [data-ontology-trail] {
+                @apply vp:flex vp:min-w-0 vp:flex-1 vp:overflow-x-auto;
+                & > ul {
+                    @apply vp:flex vp:w-max vp:shrink-0 vp:items-center vp:gap-3 vp:text-sm vp:whitespace-nowrap;
+                    & > li {
+                        @apply vp:inline-flex vp:shrink-0 vp:items-center vp:gap-3 vp:pr-1;
+                    }
+                }
+                [data-trail-crumb][data-trail-link] {
+                    @apply vp:cursor-pointer vp:text-primary vp:hover:text-info;
+                }
+                [data-trail-crumb] {
+                    @apply vp:grid vp:text-left vp:text-ash vp:font-stretch-ultra-condensed;
+                    b {
+                        @apply vp:max-w-36 vp:truncate vp:text-xs vp:leading-3 vp:font-semibold;
+                        i {
+                            @apply vp:relative vp:top-0 vp:ml-0.5 vp:opacity-70;
+                            font-size: 0.5625rem;
+                        }
+                    }
+                    em {
+                        @apply vp:max-w-36 vp:truncate vp:leading-2.5 vp:italic vp:opacity-70;
+                        font-size: 0.625rem;
+                    }
+                }
+            }
+        }
+        &[data-entity-preview="graph"] {
+            min-width: calc(100% - 2.625rem);
+            [data-graph-tools] {
+                @apply vp:absolute vp:bottom-5 vp:left-1/2 vp:w-md vp:-translate-x-1/2 vp:rounded-xl vp:border vp:border-base-content/7 vp:bg-base-100 vp:p-1 vp:shadow-xl;
+                transition: width 0.2s ease;
+                /* a conversation needs room: grow to a readable width */
+                &:has([data-graph-summary] > ul) {
+                    width: min(52rem, calc(100% - 2rem));
+                }
+                fieldset {
+                    @apply vp:w-full;
+                    input {
+                        @apply vp:grow;
+                    }
+                    i {
+                        @apply vp:text-sm;
+                    }
+                }
+                [data-graph-summary] {
+                    @apply vp:grid vp:gap-2 vp:text-sm;
+                    & > button:not([data-chat-size]) {
+                        @apply vp:absolute vp:bottom-full vp:left-1/2 vp:h-5 vp:-translate-x-1/2 vp:rounded-b-none vp:border-b-0;
+                    }
+                    [data-chat-size] {
+                        @apply vp:absolute vp:top-2 vp:right-2 vp:z-1;
+                    }
+                    & > ul {
+                        @apply vp:mt-3 vp:mb-2 vp:grid vp:w-full vp:gap-6 vp:overflow-auto vp:px-4 vp:pb-2;
+                        max-height: min(55vh, 34rem);
+                        /* direct items only: the answer's own bullets must stay inline text */
+                        & > li {
+                            @apply vp:grid vp:gap-3;
+                        }
+                    }
+                    &[data-expanded] > ul {
+                        max-height: calc(100vh - 15rem);
+                    }
+                    [data-question] {
+                        @apply vp:grid vp:justify-items-end vp:gap-0.5;
+                        q {
+                            @apply vp:max-w-[85%] vp:rounded-2xl vp:rounded-br-sm vp:bg-primary/10 vp:px-3 vp:py-2 vp:text-sm vp:text-base-content;
+                            quotes: none;
+                        }
+                        time {
+                            @apply vp:text-xsx vp:text-ash/70;
+                        }
+                    }
+                    [data-thinking] {
+                        @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:text-ash;
+                    }
+                }
+            }
+        }
+        [data-preview-header] {
+            @apply vp:flex vp:flex-wrap vp:justify-between vp:gap-3 vp:p-3;
+            & > i {
+                @apply vp:shrink-0 vp:text-2xl;
+            }
+            b {
+                @apply vp:text-center vp:text-smd vp:leading-4;
+                small {
+                    @apply vp:block vp:opacity-60;
+                    font-size: 0.75em;
+                }
+            }
+            [data-preview-tab] {
+                @apply vp:w-full vp:basis-full;
+                button {
+                    @apply vp:flex-1;
+                }
+            }
+            [data-tab-active] {
+                @apply vp:border-secondary/13 vp:btn-soft vp:btn-secondary;
+            }
+        }
+        [data-preview-body] {
+            @apply vp:flex vp:grow vp:flex-col vp:gap-4 vp:overflow-auto vp:p-3;
+            span {
+                @apply vp:text-smx;
+            }
+            strong {
+                @apply vp:flex vp:justify-between vp:font-medium vp:text-ash vp:font-stretch-extra-condensed;
+            }
+            ol {
+                @apply vp:grid vp:gap-4 vp:border-t vp:border-dashed vp:border-base-content/13 vp:py-4;
+                li {
+                    @apply vp:flex vp:items-start vp:gap-3;
+                    i {
+                        @apply vp:shrink-0 vp:text-ash;
+                    }
+                    div {
+                        @apply vp:grid vp:opacity-80;
+                        b {
+                            @apply vp:text-xs;
+                        }
+                        small {
+                            @apply vp:opacity-80;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [data-graph-links] path {
+        @apply vp:stroke-ash/40 vp:transition-opacity;
+    }
+
+    [data-graph-nodes] > li > div {
+        @apply vp:grid vp:gap-3 vp:transition-opacity;
+        button {
+            @apply vp:absolute vp:top-1/2 vp:z-1 vp:flex vp:-translate-y-1/2;
+            &[data-anchor-tail] {
+                @apply vp:left-0;
+            }
+            &[data-anchor-head] {
+                @apply vp:right-0;
+            }
+        }
+        p {
+            @apply vp:flex vp:gap-1;
+            span {
+                @apply vp:relative vp:grid vp:shrink-0 vp:place-items-center vp:text-xl vp:text-white;
+                &:not([data-skeleton]) {
+                    background: var(--color);
+                }
+            }
+            b {
+                @apply vp:grid vp:gap-1 vp:leading-4 vp:font-stretch-ultra-condensed;
+            }
+        }
+        & > div {
+            @apply vp:-mt-1 vp:grid vp:gap-2;
+        }
+        small {
+            @apply vp:opacity-80;
+        }
+        em {
+            @apply vp:font-mono vp:text-xsd vp:not-italic;
+            color: --alpha(var(--color) / 70%);
+        }
+        ol {
+            @apply vp:grid vp:gap-x-2 vp:gap-y-1.5 vp:border-t vp:border-dashed vp:border-base-content/13 vp:pt-2;
+            li {
+                @apply vp:flex vp:items-center vp:gap-1;
+                font-size: 0.625rem;
+                i {
+                    color: var(--color);
+                }
+            }
+        }
+    }
+
+    /** Vertical anchors */
+    [data-graph-direction="TB"] [data-graph-nodes] > li > div button {
+        @apply vp:top-auto vp:left-1/2 vp:-translate-x-1/2 vp:translate-y-0;
+        &[data-anchor-tail] {
+            top: 0;
+        }
+        &[data-anchor-head] {
+            bottom: 0;
+            right: auto;
+        }
+    }
+
+    [data-graph-labels] > li {
+        @apply vp:rounded-md vp:border vp:border-ash/13 vp:bg-base-100/40 vp:px-2 vp:py-0.5 vp:text-xsd vp:text-ash vp:backdrop-blur-xs vp:transition-opacity;
+    }
+
+    section[data-mode-details] {
+        [data-graph-nodes] > li > div {
+            @apply vp:w-48 vp:rounded-xl vp:border vp:border-ash/30 vp:bg-base-100 vp:px-2.5 vp:py-2;
+            p {
+                @apply vp:pointer-events-none vp:flex-row-reverse vp:items-start vp:justify-between vp:text-smx;
+                span {
+                    @apply vp:mask vp:size-8 vp:mask-squircle;
+                }
+            }
+            &:hover,
+            &[data-node-selected] {
+                @apply vp:border-base-100 vp:ring-4;
+                --tw-ring-color: --alpha(var(--color) / 22%);
+            }
+        }
+
+        [data-graph-labels] > li {
+            @apply vp:text-xsd;
+        }
+    }
+
+    section:not([data-mode-details]) {
+        [data-graph-nodes] > li > div {
+            p {
+                @apply vp:flex-col vp:items-center vp:text-center vp:text-xs;
+                span {
+                    @apply vp:size-14 vp:rounded-full vp:border-2 vp:border-base-100;
+                }
+            }
+            &:hover p span,
+            &[data-node-selected] p span {
+                @apply vp:border-3 vp:ring-3;
+                --tw-ring-color: --alpha(var(--color) / 70%);
+            }
+        }
+    }
+}
+
+/** Ontology review & certification (OntologyReview.tsx) */
+.OntologyReviewBar {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-xs;
+    [data-status] {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:rounded-full vp:px-2.5 vp:py-1 vp:whitespace-nowrap;
+    }
+    [data-status="draft"] {
+        @apply vp:bg-warning/12 vp:text-warning-content;
+        b {
+            @apply vp:font-semibold;
+        }
+        i {
+            @apply vp:text-warning;
+        }
+    }
+    [data-status="certified"] {
+        @apply vp:bg-success/12 vp:font-medium vp:text-success;
+    }
+    [data-review-meter] {
+        @apply vp:inline-flex vp:h-1.5 vp:w-16 vp:overflow-hidden vp:rounded-full vp:bg-base-content/10;
+        span {
+            @apply vp:h-full vp:bg-success vp:transition-[width] vp:duration-500;
+        }
+    }
+}
+.OntologyHistory {
+    @apply vp:grid vp:max-h-80 vp:w-80 vp:gap-2 vp:overflow-auto vp:p-3 vp:text-xs;
+    ol {
+        @apply vp:grid vp:gap-2;
+    }
+    li {
+        @apply vp:grid vp:gap-0.5 vp:border-t vp:border-base-content/8 vp:pt-2;
+        small {
+            @apply vp:opacity-60;
+        }
+    }
+}
+.ProductOntology [data-preview-body] .OntologyReviewChip,
+.OntologyReviewChip {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:rounded-field vp:px-2.5 vp:py-1.5 vp:text-xs;
+    &[data-status="ai"] {
+        @apply vp:bg-warning/10;
+        > span:first-child i {
+            @apply vp:text-warning;
+        }
+    }
+    &[data-status="reviewed"],
+    &[data-status="edited"] {
+        @apply vp:bg-success/10 vp:text-success;
+    }
+    > span:first-child {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs;
+    }
+}
+/* ---------------------------------------------------------------- investigation answer card */
+[data-answer] {
+    @apply vp:grid vp:gap-4 vp:rounded-box vp:border vp:border-base-content/7 vp:bg-base-100 vp:p-4 vp:text-sm vp:leading-relaxed;
+    section {
+        @apply vp:grid vp:gap-2;
+    }
+    [data-eyebrow] {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xsd vp:font-semibold vp:tracking-wide vp:text-ash vp:uppercase;
+        i {
+            @apply vp:text-primary;
+        }
+    }
+    [data-pill="warning"] {
+        @apply vp:ml-1 vp:rounded-full vp:bg-warning/15 vp:px-2 vp:py-0.5 vp:text-xsx vp:font-semibold vp:tracking-normal vp:text-warning vp:normal-case;
+    }
+    [data-headline] {
+        & > p {
+            @apply vp:text-base vp:leading-snug vp:font-medium vp:text-base-content;
+            text-wrap: pretty;
+        }
+        [data-reading] {
+            @apply vp:text-xs vp:text-ash;
+        }
+    }
+    /* the traced path: big-number cards with arrows */
+    [data-path] {
+        @apply vp:flex vp:items-stretch vp:gap-2 vp:overflow-x-auto vp:pb-1;
+        & > i {
+            @apply vp:self-center;
+        }
+        [data-step] {
+            @apply vp:grid vp:max-w-52 vp:min-w-36 vp:flex-1 vp:shrink-0 vp:cursor-pointer vp:content-start vp:gap-0.5 vp:rounded-field vp:border vp:border-base-content/10 vp:bg-base-200/50 vp:px-3 vp:py-2 vp:text-left;
+            transition:
+                border-color 0.15s,
+                background-color 0.15s;
+            &:hover {
+                @apply vp:border-primary/40;
+            }
+            &[aria-pressed="true"] {
+                @apply vp:border-primary vp:bg-primary/7;
+            }
+            small {
+                @apply vp:h-3 vp:text-xsx vp:font-semibold vp:text-warning vp:uppercase;
+            }
+            b {
+                @apply vp:text-2xl vp:leading-none vp:font-semibold vp:tabular-nums;
+            }
+            span {
+                @apply vp:text-xs vp:font-medium;
+            }
+            em {
+                @apply vp:line-clamp-2 vp:text-xsx vp:text-ash vp:not-italic;
+            }
+            /* upper bound: amber edge + label, number stays high-contrast */
+            &[data-caveat] {
+                box-shadow: inset 3px 0 0 var(--color-warning);
+            }
+            [data-share] {
+                @apply vp:mt-1 vp:block vp:h-1 vp:overflow-hidden vp:rounded-full vp:bg-base-content/8;
+                span {
+                    @apply vp:block vp:h-full vp:rounded-full vp:bg-primary/60;
+                }
+            }
+        }
+    }
+    [data-step-detail] {
+        @apply vp:grid vp:gap-3 vp:rounded-field vp:bg-base-200/50 vp:p-3;
+        header {
+            @apply vp:flex vp:flex-wrap vp:items-baseline vp:gap-x-2;
+            small {
+                @apply vp:text-xs vp:text-ash;
+            }
+        }
+        [data-kpis] {
+            @apply vp:grid vp:gap-2;
+            grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+            & > div {
+                @apply vp:grid vp:rounded-field vp:bg-base-100 vp:px-3 vp:py-2;
+                small {
+                    @apply vp:text-xsx vp:text-ash;
+                }
+                b {
+                    @apply vp:text-lg vp:font-semibold vp:tabular-nums;
+                }
+                em {
+                    @apply vp:text-xsx vp:text-ash vp:not-italic;
+                }
+            }
+        }
+        [data-breakdown] {
+            @apply vp:grid vp:gap-1;
+            & > small {
+                @apply vp:text-xs vp:font-medium vp:text-ash;
+            }
+            [data-bar] {
+                @apply vp:grid vp:items-center vp:gap-2 vp:text-xs;
+                grid-template-columns: minmax(5rem, 9rem) 1fr 4.5rem;
+                & > span:first-child {
+                    @apply vp:truncate;
+                }
+                [data-track] {
+                    @apply vp:h-2 vp:overflow-hidden vp:rounded-full vp:bg-base-content/8;
+                    span {
+                        @apply vp:block vp:h-full vp:rounded-full vp:bg-primary/70;
+                    }
+                }
+                b {
+                    @apply vp:text-right vp:font-medium vp:tabular-nums;
+                }
+            }
+        }
+        [data-investigation-list] [data-table-scroll] {
+            @apply vp:max-h-72 vp:overflow-auto vp:rounded-field vp:bg-base-100;
+        }
+    }
+    [data-callout] {
+        @apply vp:flex vp:items-start vp:gap-2 vp:rounded-field vp:px-3 vp:py-2 vp:text-xs;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0;
+        }
+        &[data-callout="warning"] {
+            @apply vp:bg-warning/10;
+            i {
+                @apply vp:text-warning;
+            }
+        }
+        &[data-callout="info"] {
+            @apply vp:bg-info/10;
+            i {
+                @apply vp:text-info;
+            }
+        }
+    }
+    [data-highlights] {
+        @apply vp:grid vp:gap-2;
+        li {
+            @apply vp:flex vp:items-start vp:gap-2;
+            i {
+                @apply vp:mt-1 vp:shrink-0 vp:text-primary;
+            }
+        }
+    }
+    [data-next] {
+        @apply vp:border-t vp:border-base-content/7 vp:pt-3;
+        p {
+            @apply vp:flex vp:items-start vp:gap-2;
+            i {
+                @apply vp:mt-1 vp:shrink-0 vp:text-primary;
+            }
+        }
+        [data-followups] {
+            @apply vp:flex vp:flex-wrap vp:gap-2;
+            button {
+                @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-primary/30 vp:bg-primary/5 vp:px-3 vp:py-1 vp:text-left vp:text-xs vp:text-primary;
+                &:hover {
+                    @apply vp:bg-primary/12;
+                }
+            }
+        }
+    }
+}
+
+[data-ontology-notice] {
+    @apply vp:mx-2 vp:mb-2 vp:flex vp:items-start vp:gap-2 vp:rounded-field vp:bg-warning/10 vp:px-3 vp:py-2 vp:text-xs vp:text-base-content/88;
+    i {
+        @apply vp:mt-0.5 vp:shrink-0 vp:text-warning;
+    }
+}
+.OntologyReviewBar [data-status="ungrounded"] {
+    @apply vp:flex vp:items-center vp:gap-1 vp:rounded-field vp:bg-warning/15 vp:px-2 vp:py-0.5 vp:text-xs vp:text-warning;
+}
+.ProductOntology [data-preview-body] li[data-ungrounded] {
+    @apply vp:rounded-field vp:bg-warning/10;
+    b {
+        @apply vp:flex vp:items-center vp:gap-1;
+    }
+}
+.ProductOntology [data-preview-body] li code {
+    @apply vp:text-[11px] vp:opacity-60;
+}
+.ProductOntology [data-preview-body] .OntologyEntityEditor,
+.OntologyEntityEditor {
+    fieldset {
+        @apply vp:grid vp:gap-3;
+    }
+    label {
+        @apply vp:grid vp:gap-1 vp:text-xs;
+        > span {
+            @apply vp:text-xs vp:font-medium vp:text-ash;
+        }
+    }
+    ol[data-rows] {
+        @apply vp:grid vp:gap-3 vp:border-0 vp:py-0;
+        li {
+            @apply vp:grid vp:gap-1;
+            div {
+                @apply vp:flex vp:opacity-100;
+            }
+            i {
+                @apply vp:text-current;
+            }
+        }
+    }
+    [data-source] {
+        @apply vp:grid vp:gap-2 vp:rounded-field vp:border vp:border-base-content/10 vp:p-2;
+        > span {
+            @apply vp:text-xs vp:font-medium vp:text-ash;
+        }
+        [data-source-note] {
+            @apply vp:text-xs vp:text-ash;
+        }
+    }
+    [data-error] {
+        @apply vp:rounded-field vp:bg-error/10 vp:px-3 vp:py-2 vp:text-xs vp:text-error;
+    }
+    [data-actions] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:border-t vp:border-base-content/10 vp:pt-3;
+    }
+}

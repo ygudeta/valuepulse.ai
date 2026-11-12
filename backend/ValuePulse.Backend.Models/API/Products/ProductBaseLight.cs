@@ -1,0 +1,31 @@
+using System.Text.Json.Serialization;
+using ValuePulse.Backend.Models.API.Governance;
+using ValuePulse.Backend.Models.API.Settings;
+
+namespace ValuePulse.Backend.Models.API.Products
+{
+    /// <summary>
+    /// Represents the base lightweight properties of a product.
+    /// (Renamed from BaseLight)
+    /// </summary>
+    public class ProductBaseLight
+    {
+        public object Id { get; set; }
+        public string Name { get; set; }
+        public string? Note { get; set; }
+        public string? ChatContext { get; set; }
+        public string Status { get; set; } // TypeEnums.FlagsEntityStatus
+        public string Kit { get; set; } // TypeEnums.FlagsProductKit
+        public Certification Certification { get; set; }
+        public Department Department { get; set; }
+
+        [JsonPropertyName("symbol")]
+        public string? Icon { get; set; }
+
+        [JsonPropertyName("color")]
+        public string? Color { get; set; }
+
+        [JsonPropertyName("permissions")]
+        public List<GovernancePermissionItemDto> Permissions { get; set; } = new();
+    }
+}

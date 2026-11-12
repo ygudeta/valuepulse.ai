@@ -1,0 +1,349 @@
+import type { EChartsInitOpts } from "echarts";
+
+declare global {
+    namespace VPTypeAIChats {
+        type StepFlag =
+            /** Query Assistant Related */
+            | "analyzing_sql_structure_and_schema"
+            /** Product & Repository Related */
+            | "determining_user_intent"
+            | "intent_data_analysis"
+            | "intent_general_chat"
+            | "locating_relevant_tables"
+            | "no_specific_metadata_found"
+            | "analyzing_request_to_generate_query"
+            | "preparing_response"
+            | "investigating_anomalies_and_root_causes"
+            | "refining_query_level_of_detail"
+            | "intent_drilldown"
+            /* BI Widget Related */
+            | "generatng_drill_down_strategy"
+            | "executing_query"
+            | "query_failed_attempting_to_fix"
+            | "visualizing_results"
+            /** Dashboard Related */
+            | "identifying_data_sources"
+            | "verifying_potential_joins_via_sql"
+            | "verified_new_table_connections"
+            | "scanning_semantic_similarities"
+            | "no_new_relationships_found"
+            | "found_relevant_models"
+            | "profiling_data_distribution"
+            | "refining_strategy"
+            | "strategy_defined"
+            | "designing_dashboard_layout"
+            | "generating_sql"
+            | "layout_logic"
+            | "previewing_layout"
+            | "generating_insights_and_validating_data"
+            | "optimizing_layout"
+            | "executing_queries"
+            | "applying_visual_intelligence"
+            | "finalizing_visuals"
+            | "applying_strategic_layout";
+
+        /**
+         * Transient
+         * Holds temporary chat operation internals
+         */
+        type Transient = {
+            asking?: boolean;
+            html?: VPTypeApp.HTMLMarkup;
+            shadow?: VPTypeApp.HTMLMarkup;
+            hidden?: boolean;
+            error?: Error | null;
+        };
+
+        type ChunkAction = {
+            /** Fallback is "follow" for "buttons" & "cards" */
+            type?: "follow" | "set" | "run" | "upsert" | "delete" | "navigate" | "create_query" | "create_dashboard";
+            /** Prompt alternative content, if type is "follow" */
+            prompt?: VPTypeApp.HTMLMarkup;
+            /** Prompt id reference, if type is "follow" */
+            referenece?: string;
+            /** Value passed to the root thread "target" & "field", if type is not "follow" */
+            value?: any;
+            /** Target operation or section */
+            target?: "kpi" | "bi" | "product" | "explorer" | "workflow" | "job"; //Or any
+        };
+
+        type ChunkHTML = {
+            id: string;
+            type: "html";
+            data: VPTypeApp.HTMLMarkup;
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkMarkdown = {
+            id: string;
+            type: "markdown";
+            data: VPTypeApp.MarkdownDocument;
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkKPIs = {
+            id: string;
+            type: "kpis";
+            data: Array<VPTypeData.KPIView & { name: string; note?: string }>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkList = {
+            id: string;
+            type: "list";
+            data: Array<{
+                html: VPTypeApp.HTMLMarkup;
+                action?: VPTypeAIChats.ChunkAction;
+                chunks?: Array<VPTypeAIChats.ChunkCompound>;
+                size?: "small" | "large";
+            }>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            style?: "disc" | "decimal";
+            gap?: "small" | "large";
+        };
+
+        type ChunkButtons = {
+            id: string;
+            type: "buttons";
+            data: Array<{
+                html: VPTypeApp.HTMLMarkup;
+                action?: VPTypeAIChats.ChunkAction;
+                size?: "small" | "large" | "full";
+                symbol?: string;
+                color?: Exclude<VPTypeEnums.ColorNamed, "ash" | "tertiary">;
+                truncate?: number;
+            }>;
+            justify?: "right" | "center" | "apart";
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkCards = {
+            id: string;
+            type: "cards";
+            data: Array<{
+                html: VPTypeApp.HTMLMarkup;
+                symbol?: string;
+                color?: string;
+                style?: "light";
+                action?: VPTypeAIChats.ChunkAction;
+            }>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkTable = {
+            id: string;
+            type: "table";
+            data: VPTypeData.TableView;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkDisks = {
+            id: string;
+            type: "disks";
+            data: Array<VPTypeData.DiskView>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkChart = {
+            id: string;
+            type: "chart";
+            data: {
+                option: EChartsInitOpts;
+                action?: VPTypeAIChats.ChunkAction;
+                view?: VPTypeData.ChartView;
+            };
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkLineage = {
+            id: string;
+            type: "lineage";
+            data: VPTypeRepositories.RepositoryCompound;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkMap = {
+            id: string;
+            type: "map";
+            data: VPTypeData.MapView;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkSQL = {
+            id: string;
+            type: "sql";
+            data: string;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkIntroduction = {
+            id: string;
+            type: "introduction";
+            title: string;
+            sub?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkRecords = {
+            id: string;
+            type: "records";
+            data: Array<VPTypeEntities.Source>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            extended?: boolean;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkQuality = {
+            id: string;
+            type: "quality";
+            data: VPTypeRepositories.QualityInsights;
+            title?: string;
+            symbol?: string;
+            color?: string;
+            chunks?: Array<VPTypeAIChats.ChunkCompound>;
+        };
+
+        type ChunkTabs = {
+            id: string;
+            type: "tabs";
+            data: Array<
+                | VPTypeAIChats.ChunkChart
+                | VPTypeAIChats.ChunkTable
+                | VPTypeAIChats.ChunkSQL
+                | VPTypeAIChats.ChunkMap
+                | VPTypeAIChats.ChunkLineage
+                | VPTypeAIChats.ChunkKPIs
+                | VPTypeAIChats.ChunkQuality
+                | { type: undefined }
+            >;
+            names?: Array<string>;
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        type ChunkCompound =
+            | VPTypeAIChats.ChunkHTML
+            | VPTypeAIChats.ChunkMarkdown
+            | VPTypeAIChats.ChunkKPIs
+            | VPTypeAIChats.ChunkList
+            | VPTypeAIChats.ChunkButtons
+            | VPTypeAIChats.ChunkCards
+            | VPTypeAIChats.ChunkTable
+            | VPTypeAIChats.ChunkDisks
+            | VPTypeAIChats.ChunkChart
+            | VPTypeAIChats.ChunkLineage
+            | VPTypeAIChats.ChunkMap
+            | VPTypeAIChats.ChunkSQL
+            | VPTypeAIChats.ChunkTabs
+            | VPTypeAIChats.ChunkRecords
+            | VPTypeAIChats.ChunkQuality
+            | VPTypeAIChats.ChunkIntroduction;
+
+        type ResponseAction = (chunkAction: VPTypeAIChats.ChunkAction) => void;
+
+        type Response = {
+            id?: string;
+            type: "response" | "error";
+            chunks: Array<VPTypeAIChats.ChunkCompound>;
+            referenece?: string; //ID of prompt
+            created?: VPTypeApp.DateTime;
+        };
+
+        type Prompt = {
+            id?: string;
+            type: "prompt";
+            html: VPTypeApp.HTMLMarkup;
+            shadow?: VPTypeApp.HTMLMarkup;
+            hidden?: boolean;
+            owner?: VPTypeUsers.UserLight;
+            created?: VPTypeApp.DateTime;
+        };
+
+        type Step = {
+            id?: string;
+            title: string;
+            html?: VPTypeApp.HTMLMarkup;
+            flag?: VPTypeAIChats.StepFlag;
+            status?: "working" | "success" | "info";
+            style?: "disc" | "decimal";
+            items?: Array<VPTypeAIChats.Step>;
+            created?: VPTypeApp.DateTime;
+        };
+
+        type Thought = {
+            type: "thought";
+            referenece?: string; //ID of prompt
+            steps?: Array<VPTypeAIChats.Step>;
+        };
+
+        type Conversations = Array<VPTypeAIChats.Prompt | VPTypeAIChats.Response | VPTypeAIChats.Thought>;
+
+        type ThreadLight = VPTypeEntities.Basic & {
+            created?: VPTypeApp.DateTime;
+            owner?: VPTypeUsers.UserLight;
+            counts?: {
+                conversations: number;
+            };
+        };
+
+        type ThreadFull = VPTypeAIChats.ThreadLight & {
+            sources?: Array<
+                VPTypeApp.ExtendExcept<VPTypeEntities.Source, "from", "user" | "role" | "thread" | "platform">
+            >;
+            conversations?: VPTypeAIChats.Conversations;
+        };
+
+        type PayloadBuilder = (current: {
+            hub: VPTypeApp.HubInstance;
+            transient: VPTypeAIChats.Transient;
+            chunkAction?: VPTypeAIChats.ChunkAction;
+            session?: string;
+        }) => Array<any>;
+
+        type ChatAnnex = {
+            source?: VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "repository" | "product" | "biwidget">;
+            mode?: "enterprise" | "websearch";
+            /** Omit - only for UI */
+            omit?: Array<
+                | VPTypeAIChats.ChatAnnex["mode"]
+                | VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "repository" | "product" | "biwidget">["from"]
+            >;
+        };
+    }
+}
+export {};

@@ -1,0 +1,80 @@
+{
+    "id": "6",
+    "status": "active",
+    "created": "2025-01-04T19:04:32.993Z",
+    "name": "Truth Initiative",
+    "address": "900 G Street, NW, Washington, DC 20001, USA",
+    "note": "The nation’s largest nonprofit public health organization dedicated to preventing youth and young adult nicotine addiction and empowering quitting for all.",
+    "email": "contact@truthinitiative.org",
+    "phone": "+1202.454.5555",
+    "handle": "@truthinitiative",
+    "owner": {
+        "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+        "name": "Liam Smith",
+        "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+    },
+    "payment": {
+        "bank": "Bank of America",
+        "holder": "Truth Initiative",
+        "account": "1234567890"
+    },
+    "counts": {
+        "users": 25,
+        "tasks": 9,
+        "threads": 68,
+        "connections": 3,
+        "roles": 4
+    },
+    "departments": [
+        {
+            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+            "name": "Management",
+            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+            "color": "oklch(82% 0.189 84.429)"
+        },
+        {
+            "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+            "name": "Human Resource",
+            "short": "HR",
+            "symbol": "vp:i-[mdi--account-group]",
+            "color": "oklch(84% 0.238 128.85)"
+        },
+        {
+            "id": "fedcba98-7654-3210-fedc-ba9876543210",
+            "name": "Customer Service",
+            "short": "CS",
+            "symbol": "vp:i-[mdi--headset]",
+            "color": "oklch(76% 0.177 163.223)"
+        },
+        {
+            "id": "00112233-4455-6677-8899-aabbccddeeff",
+            "name": "Production",
+            "symbol": "vp:i-[mdi--factory]",
+            "color": "oklch(78% 0.154 211.53)"
+        },
+        {
+            "id": "1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+            "name": "Sales",
+            "symbol": "vp:i-[mdi--sale]",
+            "color": "oklch(70% 0.165 254.624)"
+        },
+        {
+            "id": "98765432-10fe-dcba-9876-543210abcdef",
+            "name": "Finance",
+            "symbol": "vp:i-[mdi--cash-multiple]",
+            "color": "oklch(70% 0.183 293.541)"
+        },
+        {
+            "id": "cafe1234-babe-cafe-1234-567890abcdef",
+            "name": "Marketing",
+            "symbol": "vp:i-[mdi--bullhorn]",
+            "color": "oklch(74% 0.238 322.16)"
+        },
+        {
+            "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+            "name": "Purchasing",
+            "symbol": "vp:i-[mdi--cart-plus]",
+            "color": "oklch(47% 0.114 61.907)"
+        }
+    ]
+}

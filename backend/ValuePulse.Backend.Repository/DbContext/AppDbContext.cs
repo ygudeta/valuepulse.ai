@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using ValuePulse.Backend.Connectors.Search;
+using ValuePulse.Backend.Models.API.Explorer;
+using ValuePulse.Backend.Models.API.Resources;
+using ValuePulse.Backend.Models.API.Settings;
+using ValuePulse.Backend.Models.API.Workflow;
+using ValuePulse.Backend.Models.DB;
+
+
+namespace ValuePulse.Backend.Repository
+{
+
+    public class AppDbContext : DbContext
+    {
+        public AppDbContext(DbContextOptions<AppDbContext> options)
+            : base(options)
+        {
+        }
+        public DbSet<ExplorerDb> Explorers { get; set; }
+        public DbSet<ProductDB> Products { get; set; }
+        public DbSet<ConnectionDB> Connections { get; set; }
+        public DbSet<UserDB> Users { get; set; }
+        public DbSet<UserExternalLoginDB> UserExternalLogins { get; set; }
+        public DbSet<RoleDB> Roles { get; set; }
+        public DbSet<CompanyDB> Companies { get; set; }
+        public DbSet<DepartmentDB> Departments { get; set; }
+        public DbSet<BOCompany> BOCompanies { get; set; }
+        public DbSet<BOAdmin> BOAdmins { get; set; }
+        public DbSet<WorkflowDB> Workflows { get; set; }
+        public DbSet<JobExecution> JobExecutions { get; set; }
+
+        public DbSet<ResourceGrantDb> ResourceGrants { get; set; }
+        public DbSet<ResourceGrantPermissionDb> ResourceGrantPermissions { get; set; }
+        public DbSet<ResourceGrantPrincipalDb> ResourceGrantPrincipals { get; set; }
+        public DbSet<AccessLevelDb> AccessLevels { get; set; }
+        public DbSet<AccessEventDb> AccessEvents { get; set; }
+
+        public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
+        public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
+        public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+
+        public DbSet<EmailSubmission> EmailSubmissions { get; set; }
+
+
+
+
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            var jsonOptions = new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                WriteIndented = false,
+                AllowTrailingCommas = true,
+                PropertyNameCaseInsensitive = true
+            };
+
+            // --- USER CONFIG ---
+            modelBuilder.Entity<UserDB>(entity =>
+            {
+                entity.HasKey(u => u.Id);
+                entity.Property(u => u.Name).IsRequired().HasMaxLength(100);
+                entity.Property(u => u.Email).IsRequired().HasMaxLength(200);
+                entity.Property(u => u.CreatedDate).HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasMany(u => u.ExternalLogins)
+                    .WithOne(e => e.User!)
+                    .HasForeignKey(e => e.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<UserExternalLoginDB>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Provider).IsRequired().HasMaxLength(32);
+                entity.Property(e => e.ProviderKey).IsRequired().HasMaxLength(256);
+                entity.Property(e => e.CreatedDate).HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasIndex(e => new { e.Provider, e.ProviderKey }).IsUnique();
+            });
+
+            // --- ROLE CONFIG ---
+            modelBuilder.Entity<RoleDB>().Property(e => e.Scopes)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<Dictionary<string, List<string>>>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            // --- CONNECTION CONFIG ---
+            modelBuilder.Entity<ConnectionDB>().Property(e => e.Resource)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<ResourceDetailPost>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            modelBuilder.Entity<ConnectionDB>().Property(e => e.Auth)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            modelBuilder.Entity<AiProviderConfigurationDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.ProviderId }).IsUnique();
+                entity.Property(e => e.ProviderId).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.Status).IsRequired().HasMaxLength(32);
+                entity.Property(e => e.Settings)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<Dictionary<string, string?>>(v, jsonOptions) ?? new Dictionary<string, string?>())
+                    .HasColumnType("jsonb");
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.Owner).WithMany().HasForeignKey(e => e.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<AiComponentModelSelectionDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.ComponentId }).IsUnique();
+                entity.Property(e => e.ComponentId).IsRequired().HasMaxLength(128);
+                entity.Property(e => e.ProviderId).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.ModelId).IsRequired().HasMaxLength(256);
+                entity.Property(e => e.Settings)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<Dictionary<string, object>>(v, jsonOptions))
+                    .HasColumnType("jsonb");
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AiUsageRecordDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.CreatedAt });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.CreatedAt });
+                entity.HasIndex(e => new { e.CompanyId, e.ProviderId, e.ModelId });
+                entity.Property(e => e.ProviderId).IsRequired().HasMaxLength(64);
+                entity.Property(e => e.ModelId).IsRequired().HasMaxLength(256);
+                entity.Property(e => e.InputCost).HasPrecision(18, 8);
+                entity.Property(e => e.OutputCost).HasPrecision(18, 8);
+                entity.Property(e => e.ReasoningCost).HasPrecision(18, 8);
+                entity.Property(e => e.CacheCost).HasPrecision(18, 8);
+                entity.Property(e => e.EstimatedTotalCost).HasPrecision(18, 8);
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.JobExecution).WithMany().HasForeignKey(e => e.JobExecutionId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<JobExecution>(entity =>
+            {
+                entity.HasOne(j => j.Connection)
+                    .WithMany()
+                    .HasForeignKey(j => j.ConnectionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(j => j.Product)
+                    .WithMany()
+                    .HasForeignKey(j => j.ProductId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ProductDB>()
+                .HasOne(p => p.Connection)
+                .WithMany()
+                .HasForeignKey(p => p.ConnectionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // --- COMPANY CONFIG ---
+            modelBuilder.Entity<CompanyDB>().Property(e => e.Departments)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<List<Department>>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            modelBuilder.Entity<CompanyDB>().Property(e => e.Payment)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<Payment>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            // --- BACKOFFICE CONFIG ---
+            modelBuilder.Entity<BOAdmin>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Status).IsRequired().HasMaxLength(32);
+                entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Email).IsRequired().HasMaxLength(200);
+                entity.Property(e => e.Phone).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.CreatedDate).HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasIndex(e => e.Email).IsUnique();
+                entity.HasOne(e => e.Owner).WithMany().HasForeignKey(e => e.OwnerId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<BOCompany>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Status).IsRequired().HasMaxLength(32);
+                entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.Email).IsRequired().HasMaxLength(200);
+                entity.Property(e => e.Phone).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.CreatedDate).HasDefaultValueSql("CURRENT_TIMESTAMP");
+                entity.HasIndex(e => e.Email).IsUnique();
+                entity.HasOne(e => e.Owner).WithMany().HasForeignKey(e => e.OwnerId).OnDelete(DeleteBehavior.SetNull);
+                entity.HasOne(e => e.RealCompany).WithMany().HasForeignKey(e => e.RealCompanyId).OnDelete(DeleteBehavior.SetNull);
+                entity.Property(e => e.Custodian)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<BOCustodian>(v, jsonOptions))
+                    .HasColumnType("jsonb");
+            });
+
+            // --- EXPLORER CONFIG ---
+            modelBuilder.Entity<ExplorerDb>().Property(e => e.Semantic)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, jsonOptions),
+                    v => JsonSerializer.Deserialize<ExplorerSemanticData>(v, jsonOptions))
+                .HasColumnType("jsonb");
+
+            // --- PRODUCT CONFIG ---
+            // Note: If these properties (ApprovalsJson, etc) are meant to be Objects in C#, 
+            // add .HasConversion() similar to Workflow below.
+            modelBuilder.Entity<ProductDB>().Property(p => p.ApprovalsJson).HasColumnType("jsonb");
+            modelBuilder.Entity<ProductDB>().Property(p => p.CustodiansJson).HasColumnType("jsonb");
+            modelBuilder.Entity<ProductDB>().Property(p => p.CertificationJson).HasColumnType("jsonb");
+
+            // --- WORKFLOW CONFIG (The Fix) ---
+            modelBuilder.Entity<ResourceGrantDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.ResourceId });
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.OwnerUser).WithMany().HasForeignKey(e => e.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasMany(e => e.Permissions).WithOne(p => p.Grant!).HasForeignKey(p => p.GrantId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasMany(e => e.Principals).WithOne(p => p.Grant!).HasForeignKey(p => p.GrantId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AccessEventDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.ResourceId, e.AtUtc });
+            });
+
+            modelBuilder.Entity<AccessLevelDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.Name }).IsUnique();
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ResourceGrantPermissionDb>(entity =>
+            {
+                entity.HasKey(e => new { e.GrantId, e.PermissionKey });
+            });
+
+            modelBuilder.Entity<ResourceGrantPrincipalDb>(entity =>
+            {
+                entity.HasKey(e => new { e.GrantId, e.PrincipalKind, e.PrincipalId });
+            });
+
+            modelBuilder.Entity<WorkflowDB>(entity => {
+
+                entity.Property(e => e.Roi)
+                    .HasColumnType("jsonb")
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<RoiPayload>(v, jsonOptions) ?? new RoiPayload());
+
+                entity.Property(e => e.Saving)
+                    .HasColumnType("jsonb")
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<SavingPayload>(v, jsonOptions) ?? new SavingPayload());
+
+                entity.Property(e => e.Approval)
+                    .HasColumnName("ApprovalJson") // Maps the C# "Approval" object to "ApprovalJson" column
+                    .HasColumnType("jsonb")
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<WorkflowApprovalOperation>(v, jsonOptions));
+
+                entity.Property(e => e.Rejection)
+                    .HasColumnName("RejectionJson") // Maps the C# "Rejection" object to "RejectionJson" column
+                    .HasColumnType("jsonb")
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<WorkflowOperation>(v, jsonOptions));
+            });
+        }
+    }
+}

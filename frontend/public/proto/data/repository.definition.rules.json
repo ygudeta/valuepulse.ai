@@ -1,0 +1,119 @@
+[
+    {
+        "id": "accuracy",
+        "label": "Accuracy",
+        "color": "tertiary",
+        "note": "Data should accurately represent real-world entities. Context matters! For example, if you’re storing customer addresses, ensure they match the actual locations.",
+        "conditions": [
+            {
+                "id": "minScore",
+                "type": "number",
+                "label": "Minimum Accuracy Score"
+            },
+            {
+                "id": "maxScore",
+                "type": "number",
+                "label": "Maximum Accuracy Score"
+            }
+        ]
+    },
+    {
+        "id": "completeness",
+        "label": "Completeness",
+        "color": "success",
+        "note": "The objective of this rule is to identify the empty, null, or missing data. This rule validates that all values are present (though not necessarily correct).",
+        "conditions": [
+            {
+                "id": "nullCheck",
+                "type": "select",
+                "label": "Check for Null Values",
+                "options": [
+                    { "id": "enabled", "label": "Enabled" },
+                    { "id": "disabled", "label": "Disabled" }
+                ]
+            },
+            {
+                "id": "requiredFields",
+                "type": "number",
+                "label": "Minimum Required Fields Filled"
+            },
+            {
+                "id": "maxMissing",
+                "type": "number",
+                "label": "Maximum Missing Fields Allowed"
+            }
+        ]
+    },
+    {
+        "id": "conformity",
+        "label": "Conformity",
+        "color": "base",
+        "note": "This rule ensures that the data follows data formatting standards such as representation of dates, addresses, and allowed values.",
+        "conditions": [
+            {
+                "id": "format",
+                "type": "text",
+                "label": "Required Format or Pattern"
+            },
+            {
+                "id": "allowedValues",
+                "type": "check",
+                "label": "Allowed Values",
+                "value": [],
+                "options": [
+                    { "id": "value1", "label": "Value 1" },
+                    { "id": "value2", "label": "Value 2" },
+                    { "id": "value3", "label": "Value 3" }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "consistency",
+        "label": "Consistency",
+        "color": "info",
+        "note": "This rule checks that different values of the same record are in conformity with a given rule and there are no contradictions. Data consistency ensures that the same information is represented uniformly across different records. For instance, if you have a product catalog, consistent product names and descriptions are crucial.",
+        "conditions": [
+            {
+                "id": "checkAcrossSystems",
+                "type": "radio",
+                "label": "Check Consistency Across Systems",
+                "options": [
+                    { "id": "yes", "label": "Yes" },
+                    { "id": "no", "label": "No" }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "timeliness",
+        "label": "Timeliness",
+        "color": "warning",
+        "note": "This rule aims to ensure that the data is accessible in as short a time as possible. It ensures that the data is up to date.",
+        "conditions": [
+            {
+                "id": "maxAgeDays",
+                "type": "number",
+                "label": "Maximum Data Age (days)"
+            },
+            {
+                "id": "updateFrequencyHours",
+                "type": "number",
+                "label": "Expected Update Frequency (hours)"
+            }
+        ]
+    },
+    {
+        "id": "uniqueness",
+        "label": "Uniqueness",
+        "color": "error",
+        "note": "This rule checks that values aren't duplicated, for example, if there's supposed to be only one record per customer, then there aren't multiple records for the same customer. Each customer, product, or transaction should have a unique identifier.",
+        "conditions": [
+            {
+                "id": "uniqueFields",
+                "type": "text",
+                "label": "Fields to Enforce Uniqueness"
+            }
+        ]
+    }
+]

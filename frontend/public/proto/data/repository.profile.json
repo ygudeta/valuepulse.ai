@@ -1,0 +1,328 @@
+{
+    "id": 2,
+    "name": "Integrity & Trends Overview",
+    "note": "High-level profile of campaign dataset quality, validation coverage, and detected anomalies for marketing insights.",
+    "created": "2025-09-01T10:00:00Z",
+    "owner": {
+        "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+        "name": "Zoe Claire",
+        "email": "zoe@claire",
+        "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+            "name": "Management",
+            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+            "color": "oklch(82% 0.189 84.429)"
+        }
+    },
+    "repository": {
+        "id": "713bde4d-c581-4a20-bc7e-72bf94e7465c",
+        "name": "campaigns",
+        "type": "table",
+        "path": "initiative.antivape.campaigns",
+        "note": "Tracks user engagement data across various digital platforms. Contains detailed interaction logs, timestamps, campaign IDs, and user identifiers.",
+        "figure": {
+            "label": "rows",
+            "value": "637K"
+        },
+        "platform": {
+            "key": "databricks",
+            "label": "Databricks",
+            "image": "/images/platforms/databricks.png",
+            "type": "database"
+        }
+    },
+    "schedule": { "cron": "0 0 * * */7", "mode": "simple" },
+    "aggregated": {
+        "passed": 23,
+        "failed": 4,
+        "warning": 2,
+        "suspicious": 0
+    },
+    "checks": [
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d86",
+            "type": "decimal",
+            "name": "budget",
+            "note": "Budget allocated to the campaign",
+            "ordinal": 10,
+            "tags": ["amount", "financial", "allocation"],
+            "classification": {
+                "semantic": {
+                    "key": "financial",
+                    "label": "Financial"
+                },
+                "attribute": {
+                    "key": "class.tax_id",
+                    "label": "Tax IDs (TIN, VAT ID, EIN)"
+                }
+            },
+            "rules": [
+                {
+                    "id": "accuracy",
+                    "label": "Accuracy",
+                    "color": "tertiary",
+                    "note": "Data should accurately represent real-world entities. Context matters! For example, if you’re storing customer addresses, ensure they match the actual locations.",
+                    "conditions": [
+                        {
+                            "id": "minScore",
+                            "type": "number",
+                            "value": 12,
+                            "label": "Minimum Accuracy Score",
+                            "passed": 2,
+                            "failed": 0,
+                            "warning": 1,
+                            "suspicious": 0
+                        },
+                        {
+                            "id": "maxScore",
+                            "type": "number",
+                            "value": 80,
+                            "label": "Maximum Accuracy Score",
+                            "passed": 3,
+                            "failed": 1,
+                            "warning": 0,
+                            "suspicious": 0
+                        }
+                    ],
+                    "chart": {
+                        "title": "Accuracy Score",
+                        "option": {
+                            "backgroundColor": "transparent",
+                            "grid": {
+                                "left": 0,
+                                "right": 0,
+                                "top": 0,
+                                "bottom": 0
+                            },
+                            "tooltip": {
+                                "trigger": "axis"
+                            },
+                            "xAxis": {
+                                "type": "category",
+                                "data": ["18-25", "26-35", "36-45", "46-60", "60+"],
+                                "axisTick": {
+                                    "show": false
+                                },
+                                "axisLabel": {
+                                    "fontSize": 9,
+                                    "fontFamily": "RobotoFlex",
+                                    "color": "#7080a0"
+                                },
+                                "axisLine": {
+                                    "show": false
+                                }
+                            },
+                            "yAxis": {
+                                "type": "value",
+                                "show": false
+                            },
+                            "series": [
+                                {
+                                    "color": "#a4b6d9",
+                                    "type": "bar",
+                                    "data": [120, 300, 250, 180, 80],
+                                    "barCategoryGap": "50%",
+                                    "barWidth": "20%",
+                                    "itemStyle": {
+                                        "borderRadius": [7, 7, 7, 7]
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "id": "completeness",
+                    "label": "Completeness",
+                    "color": "success",
+                    "note": "The objective of this rule is to identify the empty, null, or missing data. This rule validates that all values are present (though not necessarily correct).",
+                    "conditions": [
+                        {
+                            "id": "nullCheck",
+                            "type": "select",
+                            "label": "Check for Zero Values",
+                            "mode": "single",
+                            "value": "enabled",
+                            "options": [
+                                { "id": "enabled", "label": "Enabled" },
+                                { "id": "disabled", "label": "Disabled" }
+                            ],
+                            "passed": 1,
+                            "failed": 1,
+                            "warning": 0,
+                            "suspicious": 0
+                        },
+                        {
+                            "id": "requiredFields",
+                            "type": "number",
+                            "value": 2,
+                            "label": "Minimum Required Currencies Filled",
+                            "passed": 4,
+                            "failed": 0,
+                            "warning": 1,
+                            "suspicious": 0
+                        },
+                        {
+                            "id": "maxMissing",
+                            "type": "number",
+                            "value": 7,
+                            "label": "Maximum Missing Currencies Allowed",
+                            "passed": 13,
+                            "failed": 2,
+                            "warning": 0,
+                            "suspicious": 0
+                        }
+                    ],
+                    "chart": {
+                        "title": "Required Currencies",
+                        "option": {
+                            "backgroundColor": "transparent",
+                            "grid": {
+                                "left": 0,
+                                "right": 0,
+                                "top": 5,
+                                "bottom": 0
+                            },
+                            "tooltip": {
+                                "trigger": "axis"
+                            },
+                            "xAxis": {
+                                "type": "category",
+                                "data": ["USD", "EUR", "JPY", "CAD", "GBP", "JPY", "AUD"],
+                                "axisTick": {
+                                    "show": false
+                                },
+                                "axisLabel": {
+                                    "fontSize": 9,
+                                    "fontFamily": "RobotoFlex",
+                                    "color": "#7080a0"
+                                },
+                                "axisLine": {
+                                    "show": false
+                                }
+                            },
+                            "yAxis": {
+                                "type": "value",
+                                "show": false
+                            },
+                            "series": [
+                                {
+                                    "color": "#a4b6d9",
+                                    "type": "line",
+                                    "smooth": true,
+                                    "areaStyle": {
+                                        "color": {
+                                            "type": "linear",
+                                            "x": 0,
+                                            "y": 0,
+                                            "x2": 0,
+                                            "y2": 1,
+                                            "colorStops": [
+                                                { "offset": 0, "color": "rgba(164, 182, 217, 0.5)" },
+                                                { "offset": 1, "color": "rgba(164, 182, 217, 0.0)" }
+                                            ]
+                                        }
+                                    },
+                                    "data": [4000, 4200, 4500, 4700, 8000, 6000, 5500]
+                                }
+                            ]
+                        }
+                    }
+                }
+            ],
+            "score": 5,
+            "findings": [
+                { "label": "Missing", "value": 0 },
+                { "label": "Distinct", "value": 15067 },
+                { "label": "Mean", "value": 0.08 },
+                { "label": "Min", "value": 0 },
+                { "label": "Max", "value": 3000 }
+            ]
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d80",
+            "type": "varchar",
+            "name": "campaign_name",
+            "note": "Name of the campaign",
+            "ordinal": 3,
+            "tags": ["identifier", "title", "description"],
+            "classification": null,
+            "rules": [],
+            "score": 4,
+            "findings": [
+                { "label": "Missing", "value": 35 },
+                { "label": "Distinct", "value": 14820 }
+            ]
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d81",
+            "type": "text",
+            "name": "description",
+            "note": "Description of the campaign",
+            "ordinal": 5,
+            "tags": ["detail", "information"],
+            "classification": null,
+            "rules": [],
+            "score": 4,
+            "findings": [
+                { "label": "Missing", "value": 0 },
+                { "label": "Distinct", "value": 13456 }
+            ]
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d82",
+            "type": "date",
+            "name": "start_date",
+            "note": "Start date of the campaign",
+            "ordinal": 6,
+            "tags": ["time", "begin"],
+            "classification": null,
+            "rules": [],
+            "score": 2,
+            "findings": [
+                { "label": "Missing", "value": 0 },
+                { "label": "Distinct", "value": 13456 }
+            ]
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d83",
+            "type": "date",
+            "name": "end_date",
+            "note": "End date of the campaign",
+            "ordinal": 7,
+            "tags": ["time", "finish"],
+            "classification": null,
+            "rules": [],
+            "score": 1,
+            "findings": [
+                { "label": "Missing", "value": 0 },
+                { "label": "Distinct", "value": 13456 }
+            ]
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d84",
+            "type": "varchar",
+            "name": "target_audience",
+            "note": "Target audience for the campaign",
+            "ordinal": 8,
+            "tags": ["audience", "segment"],
+            "classification": null,
+            "rules": [],
+            "score": 3,
+            "findings": [
+                { "label": "Missing", "value": 0 },
+                { "label": "Distinct", "value": 15067 },
+                { "label": "Mean", "value": 0.08 },
+                { "label": "Min", "value": 0 },
+                { "label": "Max", "value": 3000 }
+            ]
+        }
+    ]
+}

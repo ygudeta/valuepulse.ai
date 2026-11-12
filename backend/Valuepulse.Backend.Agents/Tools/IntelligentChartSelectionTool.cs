@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Valuepulse.Backend.Agents.Agents.Dashboard;
+using Valuepulse.Backend.Agents.Pipeline;
+using Valuepulse.Backend.Agents.Tools.Helpers;
+using ValuePulse.Backend.Models.API.Explorer;
+
+namespace Valuepulse.Backend.Agents.Tools
+{
+    /// <summary>
+    /// Analyzes query results to recommend the most effective chart type.
+    /// Uses the unified ColumnClassifier for dialect-agnostic data-driven decisions.
+    /// Supports both standalone QueryModel and rich ExecutedQueryContext flows.
+    /// </summary>
+    public class IntelligentChartSelectionTool : ITool
+    {
+        public string Name => "intelligent_chart_selection_tool";
+        public string Description => "Analyzes query results to recommend the most effective chart type. Supports both simple query models and rich query contexts.";
+        public string GetParametersSchema() => @"{ ""query_results"": ""(Legacy) A JSON array of QueryModel objects."", ""query_contexts"": ""(New Flow) A JSON array of ExecutedQueryContext objects."" }";
+
+        public Task<object> ExecuteAsync(Dictionary<string, object> parameters, OrchestrationContext context)
+        {
+            if (parameters.TryGetValue("query_contexts", out var contextsObj))
+            {
+                var queryContexts = DeserializeContexts(contextsObj);
+                return ExecuteWithContextAsync(queryContexts, context);
+            }
+
+            if (parameters.TryGetValue("query_results", out var resultsObj))
+            {
+                var queryResults = DeserializeQueryModels(resultsObj);
+                foreach (var queryModel in queryResults)
+                {
+                    if (queryModel?.Success == false || queryModel?.Output?.Rows?.Data == null || !queryModel.Output.Rows.Data.Any())
+                    {
+                        queryModel.RecommendedChartType = "kpi";
+                        continue;
+                    }
+                    queryModel.RecommendedChartType = RecommendChartType(queryModel);
+                }
+                return Task.FromResult<object>(queryResults);
+            }
+
+            throw new ArgumentException("Required parameter 'query_contexts' or 'query_results' is missing.");
+        }
+
+        public Task<object> ExecuteWithContextAsync(List<ExecutedQueryContext> queryContexts, OrchestrationContext context)
+        {
+            foreach (var ctx in queryContexts)
+            {
+                var q = ctx.QueryResult;
+                if (q?.Success == false || q?.Output?.Rows?.Data == null || !q.Output.Rows.Data.Any())
+                {
+                    if (q != null) q.RecommendedChartType = "kpi";
+                    continue;
+                }
+                q.RecommendedChartType = RecommendChartType(q);
+            }
+            return Task.FromResult<object>(queryContexts);
+        }
+
+        private string RecommendChartType(QueryModel query)
+        {
+            var cols = query.Output.Columns.Data;
+            var rows = query.Output.Rows.Data;
+            int rowCount = rows.Count;
+
+            var classified = ColumnClassifier.Classify(cols, rows);
+
+            int metricCount = classified.Count(c => c.Classification == ColumnClass.Metric);
+            int timeCount = classified.Count(c => c.Classification == ColumnClass.Time);
+            int dimCount = classified.Count(c => c.Classification == ColumnClass.Dimension);
+            bool hasGeoPair = classified.Any(c => c.Classification == ColumnClass.GeoLatitude)
+                           && classified.Any(c => c.Classification == ColumnClass.GeoLongitude);
+
+            var dims = classified.Where(c => c.Classification == ColumnClass.Dimension).ToList();
+            var metrics = classified.Where(c => c.Classification == ColumnClass.Metric).ToList();
+
+            // 1. Scalar KPI / gauge (gauge only when classified as percent and value fits 0–100 dial)
+            if (rowCount == 1 && metricCount >= 1 && dimCount == 0 && timeCount == 0)
+            {
+                if (metricCount == 1)
+                {
+                    int metricIdx = classified.FindIndex(c => c.Classification == ColumnClass.Metric);
+                    var metricCol = metricIdx >= 0 ? classified[metricIdx] : null;
+                    double val = TryParseDouble(rows[0][metricIdx]);
+                    if (metricCol != null && metricCol.IsPercent && val >= 0 && val <= 100)
+                        return "gauge";
+                }
+                return "kpi";
+            }
+
+            // 2. Map
+            if (hasGeoPair) return "map";
+
+            // 3. Candlestick (OHLC)
+            if (timeCount == 1 && metricCount == 4)
+            {
+                var names = metrics.Select(m => m.Name.ToLowerInvariant()).ToHashSet();
+                if (names.Contains("open") && names.Contains("high") && names.Contains("low") && names.Contains("close"))
+                    return "candle";
+            }
+
+            // 4. Flow (Sankey / Chord)
+            if (dimCount == 2 && metricCount == 1)
+            {
+                var dimNames = dims.Select(d => d.Name.ToLowerInvariant()).ToList();
+                if (dimNames.Any(n => n.Contains("source")) && dimNames.Any(n => n.Contains("target")))
+                {
+                    int srcIdx = dims.FindIndex(d => d.Name.ToLowerInvariant().Contains("source"));
+                    int tgtIdx = dims.FindIndex(d => d.Name.ToLowerInvariant().Contains("target"));
+                    int srcColIdx = classified.IndexOf(dims[srcIdx]);
+                    int tgtColIdx = classified.IndexOf(dims[tgtIdx]);
+                    return HasBidirectionalLinks(rows, srcColIdx, tgtColIdx) ? "chord" : "sankey";
+                }
+            }
+
+            // 5. Time series (line / area / combo)
+            if (timeCount >= 1 && metricCount >= 1)
+                return metricCount >= 4 ? "combo" : metricCount >= 2 ? "area" : "line";
+
+            // 6. Multi-metric radar (before scatter/bubble so it's reachable)
+            if (metricCount >= 3 && dimCount <= 1 && rowCount <= 20)
+                return "radar";
+
+            // 7. Correlation / Scatter / Bubble
+            if (dimCount <= 1 && metricCount >= 2)
+                return metricCount >= 3 ? "bubble" : "scatter";
+
+            // 8. Two dimensions + metric -> heatmap or bar
+            if (dimCount == 2 && metricCount >= 1)
+            {
+                bool bothManageable = dims.All(d => d.CardinalityClass is "Low" or "Medium");
+                return bothManageable ? "heatmap" : "bar";
+            }
+
+            // 9. Distribution (before 1-dim catch-all so boxplot is reachable)
+            if (dimCount == 1 && metricCount == 1 && ChartShapeHeuristics.ShouldRecommendBoxplot(classified, rows))
+                return "boxplot";
+
+            // 10. Funnel (1 dim + 1 metric, 3-8 rows, values roughly decreasing)
+            if (dimCount == 1 && metricCount == 1 && rowCount >= 3 && rowCount <= 8)
+            {
+                int metricIdx = classified.FindIndex(c => c.Classification == ColumnClass.Metric);
+                var values = rows.Select(r => TryParseDouble(r[metricIdx])).Where(v => !double.IsNaN(v)).ToList();
+                if (values.Count >= 3 && ChartShapeHeuristics.IsFunnelPattern(values))
+                    return "funnel";
+            }
+
+            // 11. One dimension + metric(s) -> pie/bar/table
+            if (dimCount == 1 && metricCount >= 1)
+            {
+                var primaryDim = dims.First();
+
+                if (primaryDim.DistinctCount >= 2 && primaryDim.DistinctCount <= 6)
+                    return "pie";
+                if (primaryDim.DistinctCount <= 40)
+                    return "bar";
+                return "table";
+            }
+
+            // 12. Large datasets
+            if (rowCount > 50) return "table";
+
+            return "table";
+        }
+
+        private static bool HasBidirectionalLinks(List<List<object>> rows, int srcIdx, int tgtIdx)
+        {
+            var pairs = new HashSet<(string, string)>();
+            foreach (var r in rows)
+            {
+                if (r == null || r.Count <= Math.Max(srcIdx, tgtIdx)) continue;
+                string s = r[srcIdx]?.ToString();
+                string t = r[tgtIdx]?.ToString();
+                if (string.IsNullOrEmpty(s) || string.IsNullOrEmpty(t)) continue;
+                if (pairs.Contains((t, s))) return true;
+                pairs.Add((s, t));
+            }
+            return false;
+        }
+
+        private static double TryParseDouble(object value)
+        {
+            if (value == null) return double.NaN;
+            if (value is double d) return d;
+            if (value is int i) return i;
+            if (value is long l) return l;
+            if (value is decimal dec) return (double)dec;
+            if (double.TryParse(value.ToString(), System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+            return double.NaN;
+        }
+
+        private List<QueryModel> DeserializeQueryModels(object obj)
+        {
+            if (obj is List<QueryModel> list) return list;
+            if (obj is JsonElement json)
+                return JsonSerializer.Deserialize<List<QueryModel>>(json.GetRawText(),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            throw new ArgumentException($"Unexpected type for 'query_results': {obj.GetType().Name}");
+        }
+
+        private List<ExecutedQueryContext> DeserializeContexts(object obj)
+        {
+            if (obj is List<ExecutedQueryContext> list) return list;
+            if (obj is JsonElement json)
+                return JsonSerializer.Deserialize<List<ExecutedQueryContext>>(json.GetRawText(),
+                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            throw new ArgumentException($"Unexpected type for 'query_contexts': {obj.GetType().Name}");
+        }
+    }
+}

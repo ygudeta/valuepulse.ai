@@ -1,0 +1,202 @@
+[
+    {
+        "key": "products",
+        "label": "Products",
+        "permissions": [
+            {
+                "key": "productsRead",
+                "label": "See products"
+            },
+            {
+                "key": "productsCreate",
+                "label": "Create products"
+            },
+            {
+                "key": "productsUpdate",
+                "label": "Edit products"
+            },
+            {
+                "key": "productsRequest",
+                "label": "Request products"
+            },
+            {
+                "key": "productsApprove",
+                "label": "Approve products"
+            },
+            {
+                "key": "productsArchive",
+                "label": "Archive products"
+            },
+            {
+                "key": "productsDelete",
+                "label": "Delete products"
+            }
+        ]
+    },
+    {
+        "key": "efficiency",
+        "label": "Efficiency",
+        "permissions": [
+            {
+                "key": "clevelRead",
+                "label": "See C-Level dashboard"
+            },
+            {
+                "key": "seniorRead",
+                "label": "See Senior dashboard"
+            },
+            {
+                "key": "adminRead",
+                "label": "See Admin dashboard"
+            },
+            {
+                "key": "dashboardExport",
+                "label": "Export dashboard"
+            },
+            {
+                "key": "dashboardShare",
+                "label": "Share dashboard"
+            }
+        ]
+    },
+    {
+        "key": "threads",
+        "label": "Threads",
+        "permissions": [
+            {
+                "key": "threadsCreate",
+                "label": "Chat with AI"
+            },
+            {
+                "key": "threadsUpdate",
+                "label": "Edit conversations"
+            },
+            {
+                "key": "threadsDelete",
+                "label": "Delete conversations"
+            },
+            {
+                "key": "threadsCollect",
+                "label": "Create collections"
+            },
+            {
+                "key": "threadsDisperse",
+                "label": "Disperse collections"
+            },
+            {
+                "key": "threadsShare",
+                "label": "Share conversations"
+            }
+        ]
+    },
+    {
+        "key": "jobs",
+        "label": "Jobs",
+        "permissions": [
+            {
+                "key": "jobsRead",
+                "label": "See jobs"
+            },
+            {
+                "key": "jobsCreate",
+                "label": "Create jobs"
+            },
+            {
+                "key": "jobsUpdate",
+                "label": "Edit jobs"
+            },
+            {
+                "key": "jobsDelete",
+                "label": "Delete jobs"
+            },
+            {
+                "key": "jobsRun",
+                "label": "Run jobs"
+            }
+        ]
+    },
+    {
+        "key": "resources",
+        "label": "Resources",
+        "permissions": [
+            {
+                "key": "connectionsRead",
+                "label": "See connections"
+            },
+            {
+                "key": "connectionsCreate",
+                "label": "Create connections"
+            },
+            {
+                "key": "connectionsUpdate",
+                "label": "Edit connections"
+            },
+            {
+                "key": "connectionsDelete",
+                "label": "Delete connections"
+            },
+            {
+                "key": "modelsRead",
+                "label": "See models"
+            },
+            {
+                "key": "modelsCreate",
+                "label": "Create models"
+            },
+            {
+                "key": "modelsUpdate",
+                "label": "Edit models"
+            },
+            {
+                "key": "modelsTrain",
+                "label": "Train models"
+            },
+            {
+                "key": "modelsDelete",
+                "label": "Delete models"
+            }
+        ]
+    },
+    {
+        "key": "settings",
+        "label": "Settings",
+        "permissions": [
+            {
+                "key": "companyUpdate",
+                "label": "Edit company"
+            },
+            {
+                "key": "rolesRead",
+                "label": "See roles"
+            },
+            {
+                "key": "rolesCreate",
+                "label": "Create roles"
+            },
+            {
+                "key": "rolesUpdate",
+                "label": "Edit roles"
+            },
+            {
+                "key": "rolesDelete",
+                "label": "Delete roles"
+            },
+            {
+                "key": "usersRead",
+                "label": "See users"
+            },
+            {
+                "key": "usersCreate",
+                "label": "Create users"
+            },
+            {
+                "key": "usersUpdate",
+                "label": "Edit users"
+            },
+            {
+                "key": "usersDelete",
+                "label": "Delete users"
+            }
+        ]
+    }
+]

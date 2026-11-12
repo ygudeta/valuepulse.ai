@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard hub — architecture &amp; flows</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07080d;
+      --bg-mesh: radial-gradient(ellipse 120% 80% at 20% -20%, rgba(99, 102, 241, 0.22), transparent 50%),
+        radial-gradient(ellipse 100% 60% at 100% 0%, rgba(34, 211, 238, 0.12), transparent 45%),
+        var(--bg);
+      --surface: #0f1118;
+      --surface-2: #161922;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #e8e9ed;
+      --text-muted: #989aa8;
+      --accent: #818cf8;
+      --accent-dim: rgba(129, 140, 248, 0.15);
+      --hub: #818cf8;
+      --session: #34d399;
+      --orch: #a78bfa;
+      --agent: #f472b6;
+      --tool: #fb923c;
+      --signal: #fbbf24;
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+      --font-display: "Outfit", system-ui, sans-serif;
+      --font-body: "Source Sans 3", system-ui, sans-serif;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f4f5f8;
+        --bg-mesh: radial-gradient(ellipse 120% 80% at 20% -20%, rgba(99, 102, 241, 0.12), transparent 50%),
+          radial-gradient(ellipse 100% 60% at 100% 0%, rgba(34, 211, 238, 0.08), transparent 45%),
+          var(--bg);
+        --surface: #ffffff;
+        --surface-2: #eef0f6;
+        --border: rgba(15, 17, 24, 0.1);
+        --text: #14151c;
+        --text-muted: #5c5f6e;
+        --accent-dim: rgba(99, 102, 241, 0.12);
+        --shadow: 0 12px 40px rgba(15, 17, 24, 0.08);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .flow-step, .chip { transition: none !important; }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-body);
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--bg-mesh);
+      background-attachment: fixed;
+      min-height: 100vh;
+    }
+
+    a:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .skip {
+      position: absolute;
+      left: -9999px;
+      z-index: 999;
+      padding: 0.5rem 1rem;
+      background: var(--surface);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+    }
+    .skip:focus { left: 1rem; top: 1rem; }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 1.25rem 4rem;
+    }
+
+    /* Nav */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 1rem;
+    }
+    .nav-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 0.95rem;
+      letter-spacing: -0.02em;
+      margin-right: auto;
+    }
+    .nav a {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 0.35rem 0.6rem;
+      border-radius: 8px;
+    }
+    .nav a:hover { color: var(--text); background: var(--accent-dim); }
+
+    /* Hero */
+    .hero {
+      padding: 3rem 0 2.5rem;
+      position: relative;
+    }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 4vw, 2.45rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin: 0 0 0.75rem;
+      background: linear-gradient(120deg, var(--text) 0%, var(--accent) 55%, #22d3ee 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    @media (prefers-color-scheme: light) {
+      .hero h1 {
+        background: linear-gradient(120deg, #1e1b4b 0%, #4f46e5 45%, #0891b2 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+      }
+    }
+    .hero p.lead {
+      margin: 0;
+      max-width: 52ch;
+      color: var(--text-muted);
+      font-size: 1.1rem;
+    }
+    .hero-meta {
+      margin-top: 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .pill {
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+    }
+
+    /* Sections */
+    section {
+      margin-top: 2.75rem;
+      scroll-margin-top: 4.5rem;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: 1.45rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.5rem;
+    }
+    .section-intro {
+      color: var(--text-muted);
+      margin: 0 0 1.5rem;
+      max-width: 70ch;
+    }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      padding: 1rem 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      transition: transform 0.15s ease;
+    }
+    .chip:hover { transform: translateY(-1px); }
+    .chip i {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .chip.hub i { background: var(--hub); box-shadow: 0 0 12px var(--hub); }
+    .chip.session i { background: var(--session); box-shadow: 0 0 12px var(--session); }
+    .chip.orch i { background: var(--orch); box-shadow: 0 0 12px var(--orch); }
+    .chip.agent i { background: var(--agent); box-shadow: 0 0 12px var(--agent); }
+    .chip.tool i { background: var(--tool); box-shadow: 0 0 12px var(--tool); }
+    .chip.signal i { background: var(--signal); box-shadow: 0 0 12px var(--signal); }
+
+    /* Flow tracks */
+    .flow-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.25rem 1.5rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.5rem;
+    }
+    .flow-panel h3 {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0 0 1rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .flow-row {
+      display: flex;
+      align-items: stretch;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: flex-start;
+    }
+
+    .flow-step {
+      flex: 1 1 140px;
+      min-width: min(100%, 160px);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 0.95rem;
+      position: relative;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    @media (hover: hover) {
+      .flow-step:hover {
+        border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+        box-shadow: 0 8px 24px rgba(99, 102, 241, 0.12);
+      }
+    }
+
+    .flow-step .idx {
+      font-family: var(--font-display);
+      font-size: 0.7rem;
+      font-weight: 700;
+      opacity: 0.55;
+      margin-bottom: 0.35rem;
+    }
+    .flow-step strong {
+      font-family: var(--font-display);
+      font-size: 0.92rem;
+      font-weight: 600;
+      display: block;
+      line-height: 1.25;
+      margin-bottom: 0.35rem;
+    }
+    .flow-step span.desc {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .flow-step.hub { border-left: 3px solid var(--hub); }
+    .flow-step.session { border-left: 3px solid var(--session); }
+    .flow-step.orch { border-left: 3px solid var(--orch); }
+    .flow-step.agent { border-left: 3px solid var(--agent); }
+    .flow-step.tool { border-left: 3px solid var(--tool); }
+    .flow-step.signal { border-left: 3px solid var(--signal); }
+
+    .arrow-join {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      width: 2rem;
+      color: var(--text-muted);
+      opacity: 0.7;
+    }
+    .arrow-join svg { width: 22px; height: 22px; }
+
+    .flow-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .parallel {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+    @media (min-width: 720px) {
+      .parallel { grid-template-columns: 1fr 1fr; }
+    }
+    .parallel-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+    }
+    .parallel-col {
+      background: var(--surface-2);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem;
+    }
+
+    .callout {
+      margin-top: 1rem;
+      padding: 1rem 1.1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
+    }
+    .callout h4 {
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      margin: 0 0 0.5rem;
+      color: var(--accent);
+    }
+    .callout ul { margin: 0; padding-left: 1.1rem; font-size: 0.92rem; color: var(--text-muted); }
+    .callout code {
+      font-size: 0.85em;
+      background: var(--surface);
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* SVG ribbon */
+    .ribbon {
+      margin: 1.25rem 0;
+      width: 100%;
+      height: 48px;
+      color: var(--text-muted);
+      opacity: 0.85;
+    }
+
+    /* Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    th, td {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: var(--surface-2);
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+    code.method { color: var(--orch); font-weight: 500; }
+
+    /* Details */
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      margin-bottom: 0.65rem;
+      overflow: hidden;
+    }
+    summary {
+      font-family: var(--font-display);
+      font-weight: 500;
+      padding: 0.85rem 1rem;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+    details[open] summary { border-bottom: 1px solid var(--border); }
+    .details-body {
+      padding: 0.85rem 1rem 1rem;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+    .details-body p { margin: 0 0 0.75rem; }
+    .details-body p:last-child { margin-bottom: 0; }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    @media print {
+      .nav { position: relative; backdrop-filter: none; }
+      .flow-step:hover { box-shadow: none; }
+      body { background: #fff; color: #111; }
+      :root {
+        --surface: #fff;
+        --surface-2: #f6f6f8;
+        --text: #111;
+        --text-muted: #444;
+        --border: #ddd;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" role="navigation" aria-label="Page">
+    <div class="nav-inner">
+      <span class="nav-title">Dashboard architecture</span>
+      <a href="#legend">Legend</a>
+      <a href="#create-dashboard">Full dashboard</a>
+      <a href="#widget-pipeline">Widget pipeline</a>
+      <a href="#auxiliary">Other methods</a>
+      <a href="#drilldown">Drill-down</a>
+      <a href="#deep-dives">Deep dives</a>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <header class="hero">
+      <h1>From prompt to board</h1>
+      <p class="lead">
+        How <strong>DashboardHub</strong>, <strong>DashboardOrchestrator</strong>, <strong>DashboardAgent</strong>,
+        and tools work together—SignalR entry points, session state, and what the UI receives back.
+      </p>
+      <div class="hero-meta">
+        <span class="pill">SignalR · DashboardHub</span>
+        <span class="pill">ValuePulse.Backend</span>
+        <span class="pill">Static reference</span>
+      </div>
+    </header>
+
+    <section id="legend" aria-labelledby="legend-heading">
+      <h2 id="legend-heading">Layer legend</h2>
+      <p class="section-intro">Same colors are reused in step cards so you can scan flows quickly.</p>
+      <div class="legend" role="list">
+        <span class="chip hub" role="listitem"><i aria-hidden="true"></i> Hub</span>
+        <span class="chip session" role="listitem"><i aria-hidden="true"></i> Session / context</span>
+        <span class="chip orch" role="listitem"><i aria-hidden="true"></i> Orchestrator</span>
+        <span class="chip agent" role="listitem"><i aria-hidden="true"></i> Agent</span>
+        <span class="chip tool" role="listitem"><i aria-hidden="true"></i> Tool / service</span>
+        <span class="chip signal" role="listitem"><i aria-hidden="true"></i> SignalR → client</span>
+      </div>
+    </section>
+
+    <section id="create-dashboard" aria-labelledby="cd-heading">
+      <h2 id="cd-heading">A · Create full dashboard</h2>
+      <p class="section-intro">
+        <code class="method">CreateDashboard</code> loads session context, applies optional layout patches, appends the user message,
+        then runs <strong>DashboardOrchestrator.ProcessAsync</strong>. The orchestrator grounds metadata, runs <strong>DashboardAgent</strong>,
+        maps chart components to a <strong>BoardFull</strong>, and hydrates returned sources on a <em>copy</em> for the response.
+      </p>
+
+      <div class="flow-panel">
+        <h3>Entry &amp; session</h3>
+        <div class="flow-row" role="list">
+          <div class="flow-step hub" role="listitem">
+            <div class="idx">01</div>
+            <strong>DashboardHub</strong>
+            <span class="desc"><code>CreateDashboard</code> · <code>BoardRequest</code></span>
+          </div>
+          <div class="arrow-join" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </div>
+          <div class="flow-step session" role="listitem">
+            <div class="idx">02</div>
+            <strong>ISessionManager</strong>
+            <span class="desc"><code>GetActiveContextForRequestAsync</code> · RequestType <code>Dashboard</code></span>
+          </div>
+          <div class="arrow-join" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </div>
+          <div class="flow-step orch" role="listitem">
+            <div class="idx">03</div>
+            <strong>DashboardOrchestrator</strong>
+            <span class="desc"><code>ProcessAsync</code> · wires progress + layout preview</span>
+          </div>
+        </div>
+      </div>
+
+      <svg class="ribbon" viewBox="0 0 800 48" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#818cf8;stop-opacity:0.3" />
+            <stop offset="50%" style="stop-color:#a78bfa;stop-opacity:0.5" />
+            <stop offset="100%" style="stop-color:#f472b6;stop-opacity:0.3" />
+          </linearGradient>
+        </defs>
+        <path d="M0,28 Q200,8 400,28 T800,28" fill="none" stroke="url(#g1)" stroke-width="2" stroke-linecap="round"/>
+        <text x="400" y="42" text-anchor="middle" fill="currentColor" font-family="Outfit, sans-serif" font-size="11" opacity="0.75">Orchestrator pipeline</text>
+      </svg>
+
+      <div class="flow-panel">
+        <h3>Orchestrator prelude</h3>
+        <div class="flow-row">
+          <div class="flow-step tool">
+            <div class="idx">A</div>
+            <strong>MetadataGroundingTool</strong>
+            <span class="desc">Find relevant semantic views for the user message</span>
+          </div>
+          <div class="arrow-join" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </div>
+          <div class="flow-step agent">
+            <div class="idx">B</div>
+            <strong>DashboardAgent</strong>
+            <span class="desc"><code>ExecuteAsync</code> — main generation loop</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-panel">
+        <h3>Inside DashboardAgent</h3>
+        <div class="flow-stack">
+          <div class="flow-row">
+            <div class="flow-step tool"><div class="idx">1</div><strong>PromptRefinementTool</strong><span class="desc">Structured brief + board title</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">2</div><strong>DashboardSuggestionTool</strong><span class="desc">Widget plan + global filter candidates</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">3</div><strong>DashboardSqlGenerationTool</strong><span class="desc">SQL payloads per suggestion</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">4</div><strong>ParallelSqlExecutionTool</strong><span class="desc">Run queries (inactive default filters)</span></div>
+          </div>
+          <div class="flow-row">
+            <div class="flow-step tool"><div class="idx">5</div><strong>IntelligentDashChartSelectionTool</strong><span class="desc">Deterministic chart selection</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">6</div><strong>Diversity pass</strong><span class="desc">Avoid all-bar-chart dashboards</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">7</div><strong>ViewHydrationTool</strong><span class="desc">Chart components + KPI/map/table</span></div>
+            <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+            <div class="flow-step tool"><div class="idx">8</div><strong>IconSelectionTool</strong><span class="desc">KPI icons</span></div>
+          </div>
+        </div>
+
+        <div class="parallel">
+          <div>
+            <div class="parallel-label">In parallel (after suggestions)</div>
+            <div class="parallel-col">
+              <strong style="font-family:var(--font-display);font-size:0.95rem;">FilterHydrationService</strong>
+              <p style="margin:0.4rem 0 0;font-size:0.88rem;color:var(--text-muted);">Hydrates global filter definitions while SQL generation and execution run. Results are merged into the final <code>DashboardResponse</code>.</p>
+            </div>
+          </div>
+          <div>
+            <div class="parallel-label">Progress payload</div>
+            <div class="parallel-col flow-step signal" style="border-left-width:3px;">
+              <strong style="font-family:var(--font-display);">Draft dashboard ready</strong>
+              <span class="desc">When suggestions are reported, orchestrator may emit <strong>LayoutPreview</strong> with a skeleton <code>BoardFull</code> (existing widgets preserved when present).</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout">
+          <h4>Agent output</h4>
+          <ul>
+            <li><code>DashboardResponse</code> — title, <code>Layout</code> as chart components, hydrated filters.</li>
+            <li>Orchestrator maps components → <code>MapToBoardFullWithStrategicLayout</code> (Hero / Trend / Driver zones), merges UI filters and <code>GlobalFilterCandidates</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="flow-panel">
+        <h3>Back to client</h3>
+        <div class="flow-row">
+          <div class="flow-step session">
+            <div class="idx">→</div>
+            <strong>FinalizeRequestAsync</strong>
+            <span class="desc">Persist session + board</span>
+          </div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step hub">
+            <div class="idx">Return</div>
+            <strong>BoardFull</strong>
+            <span class="desc">Sources hydrated on a copy for the response body</span>
+          </div>
+        </div>
+        <div class="callout" style="margin-top:1rem;">
+          <h4>SignalR events (this flow)</h4>
+          <ul>
+            <li><code>ReceiveFlowState</code> — <code>step</code>, <code>status</code>, <code>data</code>, <code>timestamp</code> to group <code>sessionId</code>.</li>
+            <li><code>LayoutPreview</code> — skeleton board when progress payload is a non-empty list of <code>DashboardSuggestion</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="widget-pipeline" aria-labelledby="wp-heading">
+      <h2 id="wp-heading">B · Create / regenerate widget</h2>
+      <p class="section-intro">
+        <code class="method">CreateWidget</code> and <code class="method">RegenerateWidget</code> use <code>RequestType: Interactive</code> session context and hub method <strong>RunWidgetPipeline</strong>
+        (not the full orchestrator dashboard path). Manual SQL can bypass generation when the client sends an updated query.
+      </p>
+
+      <div class="flow-panel">
+        <h3>RunWidgetPipeline</h3>
+        <div class="flow-row">
+          <div class="flow-step hub"><div class="idx">Hub</div><strong>ResolveDefinitions</strong><span class="desc">Metrics/dims from semantics</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step tool"><div class="idx">SQL</div><strong>DashboardSqlGenerationTool</strong><span class="desc">Or manual <code>SqlGenerationPayload</code></span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step tool"><div class="idx">Exec</div><strong>ParallelSqlExecutionTool</strong><span class="desc">Executed query contexts</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step tool"><div class="idx">Charts</div><strong>IntelligentDashChartSelectionTool</strong><span class="desc">Deterministic selection</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step tool"><div class="idx">UI</div><strong>ViewHydrationTool</strong><span class="desc"><code>ChartComponent</code></span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step orch"><div class="idx">Map</div><strong>CreateWidgetFromComponent</strong><span class="desc"><code>WidgetCommon</code> + board update</span></div>
+        </div>
+        <div class="callout" style="margin-top:1rem;">
+          <h4>Returns</h4>
+          <ul>
+            <li><code>WidgetCommon</code> — persisted via <code>FinalizeRequestAsync</code>.</li>
+            <li>Regenerate preserves widget <code>Id</code> and grid from the original when found.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="auxiliary" aria-labelledby="aux-heading">
+      <h2 id="aux-heading">C · Other hub methods</h2>
+      <p class="section-intro">Lighter paths: definitions only, raw SQL, layout sync, or graph-backed analysis bootstrap.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>What happens</th>
+              <th>Typical return</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code class="method">GetSourceDefinitions</code></td>
+              <td><code>SessionManager</code> with <code>Dashboard</code> request · <code>GetEnrichedDatasets</code> — no AI board build.</td>
+              <td><code>List&lt;DatasetReference&gt;</code></td>
+            </tr>
+            <tr>
+              <td><code class="method">ExecuteRawSql</code></td>
+              <td>Interactive context + single <code>SqlGenerationPayload</code> → <strong>ParallelSqlExecutionTool</strong> only.</td>
+              <td><code>OutputModel</code></td>
+            </tr>
+            <tr>
+              <td><code class="method">SyncWidgetLayouts</code></td>
+              <td>Apply grid patches / remove widgets on <code>context.Board</code> · <code>UpdateBoardInSessionAsync</code>.</td>
+              <td>void</td>
+            </tr>
+            <tr>
+              <td><code class="method">InitializeWidgetAnalysis</code></td>
+              <td><code>ArangoGraphService.GetBoardByWidgetIdAsync</code> · scoped semantics · <strong>WidgetAgent.InitializeAnalysisAsync</strong> · <code>IAgentResponseMapper</code>.</td>
+              <td><code>Conversation</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="drilldown" aria-labelledby="dd-heading">
+      <h2 id="dd-heading">Drill-down · ChatWithWidget</h2>
+      <p class="section-intro">
+        Stateful multi-turn analysis per widget: <code>ActiveWidgetAnalyses</code> stores <code>LastExecutedSql</code> and conversation history.
+        Scoped context limits <code>SemanticViews</code> to the widget’s table; progress uses <code>ReceiveReasoningStep</code> on the caller connection.
+      </p>
+
+      <div class="flow-panel">
+        <h3>Turn flow</h3>
+        <div class="flow-row">
+          <div class="flow-step session"><div class="idx">1</div><strong>Load main context</strong><span class="desc"><code>Interactive</code> · widget analysis dict</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step session"><div class="idx">2</div><strong>WidgetAnalysisState</strong><span class="desc">Get or create · SQL + history</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step session"><div class="idx">3</div><strong>DeepCopy scope</strong><span class="desc">SqlState + message + semantics</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step agent"><div class="idx">4</div><strong>WidgetAgent.ExecuteAsync</strong><span class="desc">Analysis turn</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step session"><div class="idx">5</div><strong>Merge state</strong><span class="desc">SQL + assistant line · finalize</span></div>
+          <div class="arrow-join" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          <div class="flow-step hub"><div class="idx">6</div><strong>Conversation</strong><span class="desc">Mapped response chunks</span></div>
+        </div>
+        <div class="callout" style="margin-top:1rem;">
+          <h4>SignalR</h4>
+          <ul>
+            <li><code>ReceiveReasoningStep</code> — step text during agent execution (scoped <code>ReportProgressAsync</code>).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="deep-dives" aria-labelledby="deep-heading">
+      <h2 id="deep-heading">Deep dives</h2>
+      <p class="section-intro">Implementation details that often matter when extending the dashboard.</p>
+
+      <details>
+        <summary>How <code>ReportProgressAsync</code> reaches the UI</summary>
+        <div class="details-body">
+          <p><strong>DashboardOrchestrator</strong> assigns <code>context.ReportProgressAsync</code> before grounding. Each call sends <code>ReceiveFlowState</code> to <code>Clients.Group(sessionId)</code> with <code>step</code>, <code>status</code>, and <code>data</code> (payload mapped from <code>payload</code>).</p>
+          <p>The hub method return (e.g. <code>BoardFull</code>) is separate from these streaming updates—clients typically show a progress UI from events and the final payload from the hub invocation result.</p>
+        </div>
+      </details>
+      <details>
+        <summary>When <code>LayoutPreview</code> fires</summary>
+        <div class="details-body">
+          <p>Inside the same progress delegate, if the payload is a non-empty <code>List&lt;DashboardSuggestion&gt;</code>, the orchestrator builds a skeleton <code>BoardFull</code> via <code>MapSuggestionsToSkeletonBoard</code> (merging existing widgets when <code>context.Board</code> exists) and sends <code>LayoutPreview</code> to the session group.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Why source hydration uses a copy of the board</summary>
+        <div class="details-body">
+          <p>After a successful <code>CreateDashboard</code>, the hub hydrates <code>Sources</code> on a <strong>shallow copy</strong> of <code>BoardFull</strong> for the response. The in-memory session board keeps raw entity IDs so <code>MergeNewSources</code> dedup and later hydration guards stay consistent.</p>
+        </div>
+      </details>
+    </section>
+
+    <footer>
+      Reference for <code>DashboardHub</code>, <code>DashboardOrchestrator</code>, and <code>DashboardAgent</code>.
+      Open this file from static files: <code>/Page/Dashboard/dashboard-architecture.html</code> (path relative to site <code>wwwroot</code>).
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,333 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization; // Added for explicit mapping
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using ValuePulse.Backend.Connectors.AI;
+using ValuePulse.Backend.Models.Graph;
+using ValuePulse.Backend.Models.Graph.DataQuality;
+using ValuePulse.Backend.Models.Graph.Semantic;
+
+namespace ValuePulse.Backend.Connectors.AI
+{
+    public class SemanticDiscoveryAgent
+    {
+        private readonly OpenAIService _openAIService;
+        private readonly ILogger<SemanticDiscoveryAgent> _logger;
+
+        public SemanticDiscoveryAgent(OpenAIService openAIService, ILogger<SemanticDiscoveryAgent> logger)
+        {
+            _openAIService = openAIService ?? throw new ArgumentNullException(nameof(openAIService));
+            _logger = logger;
+        }
+
+        public class DiscoveryResult
+        {
+            public List<Measure> Measures { get; set; } = new List<Measure>();
+            public List<Dimension> Dimensions { get; set; } = new List<Dimension>();
+        }
+
+        public async Task<DiscoveryResult> DiscoverSemanticAssetsAsync(
+            TableVertex table,
+            List<ColumnVertex> columns,
+            List<ColumnProfileSnapshotVertex> profiles)
+        {
+            if (columns == null || !columns.Any())
+                return new DiscoveryResult();
+
+            var prompt = BuildDiscoveryPrompt(table, columns, profiles);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+
+            try
+            {
+                // 1. Strip Markdown
+                var cleanJson = StripMarkdownJsonBlock(rawResponse);
+
+                // 2. Remove C# String Concatenation ("..." + "...")
+                // We do this via Regex first because it involves structure modification (removing quotes)
+                cleanJson = Regex.Replace(cleanJson, @"""\s*\+\s*[\r\n]*\s*""", "");
+
+                // 3. Robust Character-Level Sanitization (The Fix for 0x0A)
+                cleanJson = SanitizeJsonRobust(cleanJson);
+
+                var aiOutput = JsonSerializer.Deserialize<AiDiscoveryResponse>(cleanJson, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true,
+                    ReadCommentHandling = JsonCommentHandling.Skip,
+                    AllowTrailingCommas = true
+                });
+
+                var result = new DiscoveryResult();
+
+                if (aiOutput?.Measures != null)
+                {
+                    result.Measures = aiOutput.Measures.Select(m => new Measure
+                    {
+                        Name = m.Name,
+                        Label = m.Label,
+                        Description = m.Description,
+                        Expression = m.Expression ?? m.Sql, // Fallback if AI hallucinates 'sql'
+                        DataType = m.DataType ?? "DECIMAL",
+                        IsValid = true,
+                        Synonyms = m.Synonyms ?? new List<string>(),
+                    }).ToList();
+                }
+
+                if (aiOutput?.Dimensions != null)
+                {
+                    result.Dimensions = aiOutput.Dimensions.Select(d => new Dimension
+                    {
+                        Name = d.Name,
+                        Label = d.Label,
+                        Description = d.Description,
+                        Expression = d.Expression ?? d.Sql, // Fallback
+                        DataType = d.DataType,
+                        IsTimeHierarchy = d.DataType?.ToLower().Contains("date") ?? false,
+                        DerivationType = d.DerivationType,
+                        SourceColumn = d.SourceColumns?.FirstOrDefault(),
+                        SourceColumns = d.SourceColumns ?? new List<string>(),
+                        IsValid = true
+                        ,
+                        Synonyms = d.Synonyms ?? new List<string>()
+                    }).ToList();
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                // Log the sanitized JSON so you can see exactly what failed in the logs
+                _logger.LogError(ex, "Failed to parse semantic discovery. CleanJson Preview: {Json}", rawResponse.Substring(0, Math.Min(rawResponse.Length, 500)));
+                return new DiscoveryResult();
+            }
+        }
+
+        /// <summary>
+        /// Iterates char-by-char to safely remove invalid newlines (0x0A) ONLY inside JSON strings,
+        /// ensuring strictly valid JSON structure.
+        /// </summary>
+        private string SanitizeJsonRobust(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return json;
+
+            var sb = new StringBuilder(json.Length);
+            bool inString = false;
+            bool isEscaped = false;
+
+            for (int i = 0; i < json.Length; i++)
+            {
+                char c = json[i];
+
+                if (inString)
+                {
+                    if (isEscaped)
+                    {
+                        // Pass through the escaped character (e.g. \" or \\ or \n written as two chars)
+                        // Note: If the AI wrote literal backslash then literal newline, we strip the newline below
+                        sb.Append(c);
+                        isEscaped = false;
+                    }
+                    else
+                    {
+                        if (c == '\\')
+                        {
+                            isEscaped = true;
+                            sb.Append(c);
+                        }
+                        else if (c == '"')
+                        {
+                            inString = false; // Closing the string
+                            sb.Append(c);
+                        }
+                        else if (c == '\n' || c == '\r')
+                        {
+                            // === THE FIX === 
+                            // We are inside a string and found a raw newline. 
+                            // Replace it with a space to preserve SQL syntax without breaking JSON.
+                            sb.Append(' ');
+                        }
+                        else if (c == '\t')
+                        {
+                            // Optional: standard JSON allows tab in string? Technically no, expected \t.
+                            // Safest to replace with space if it's a raw tab char.
+                            sb.Append(' ');
+                        }
+                        else
+                        {
+                            sb.Append(c);
+                        }
+                    }
+                }
+                else
+                {
+                    // Not inside a string: Just look for the start of a new string
+                    if (c == '"')
+                    {
+                        inString = true;
+                    }
+                    sb.Append(c);
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        private string BuildDiscoveryPrompt(TableVertex table, List<ColumnVertex> columns, List<ColumnProfileSnapshotVertex> profiles)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine($"Analyze `{table.FullName}`. Generate Measures and Dimensions.");
+            sb.AppendLine();
+
+            if (!string.IsNullOrWhiteSpace(table.Summary))
+            {
+                sb.AppendLine("### TABLE CONTEXT");
+                sb.AppendLine(table.Summary);
+                sb.AppendLine();
+            }
+
+            sb.AppendLine("### COLUMNS");
+            foreach (var col in columns)
+            {
+                var primaryRole = col.SemanticProfile?.PrimaryRole ?? "Unknown";
+                var description = string.IsNullOrWhiteSpace(col.Description) ? "N/A" : col.Description;
+                var classification = FormatClassification(col);
+                var nullable = bool.TryParse(col.IsNullable, out var isNullable) && isNullable ? "nullable" : "not nullable";
+
+                sb.AppendLine(
+                    $"- `{col.Name}` ({col.DataType}, {nullable}) | role={primaryRole} | classification={classification} | description={description}");
+            }
+
+            if (profiles != null && profiles.Any())
+            {
+                sb.AppendLine();
+                sb.AppendLine("### COLUMN STATISTICS");
+                foreach (var profile in profiles.Where(p => !string.IsNullOrWhiteSpace(p.ColumnName)))
+                {
+                    sb.AppendLine(
+                        $"- `{profile.ColumnName}` | distinct={FormatNullable(profile.DistinctCount)} | nullCount={FormatNullable(profile.NullCount)} | nullPct={FormatNullable(profile.NullPercentage)} | min={FormatNullable(profile.MinValue)} | max={FormatNullable(profile.MaxValue)} | avg={FormatNullable(profile.AverageValue)}");
+                }
+            }
+
+            sb.AppendLine();
+
+            sb.AppendLine("### STRICT OUTPUT RULES");
+            sb.AppendLine("1. Return valid JSON only.");
+            sb.AppendLine("2. **Flatten all SQL expressions**: Do not use newlines inside string values.");
+            sb.AppendLine("3. Use the property name 'expression', NOT 'sql'.");
+            sb.AppendLine("4. 'label' must be a human-friendly display name, such as 'Total Revenue' for 'total_revenue'.");
+            sb.AppendLine("5. 'synonyms' must be an array of alternate business-friendly names for the measure or dimension.");
+
+            sb.AppendLine("### OUTPUT JSON STRUCTURE");
+            sb.AppendLine(@"{
+              ""measures"": [
+                {
+                  ""name"": ""total_revenue"",
+                  ""label"": ""Total Revenue"",
+                  ""description"": ""Sum of all revenue values."",
+                  ""expression"": ""SUM(revenue)"",
+                  ""dataType"": ""DECIMAL"",
+                  ""synonyms"": [""gross revenue"", ""sales total""]
+                }
+              ],
+              ""dimensions"": [
+                {
+                  ""name"": ""order_status_group"",
+                  ""label"": ""Order Status Group"",
+                  ""description"": ""Groups orders into Completed, Pending, or Cancelled."",
+                  ""expression"": ""CASE WHEN status IN ('shipped','delivered') THEN 'Completed' ELSE 'Other' END"",
+                  ""dataType"": ""STRING"",
+                  ""derivationType"": ""Binning"",
+                  ""sourceColumns"": [""status""],
+                  ""synonyms"": [""status category""]
+                }
+              ]
+            }");
+
+            return sb.ToString();
+        }
+
+        private static string FormatClassification(ColumnVertex column)
+        {
+            if (column?.Classification == null)
+            {
+                return "Unknown";
+            }
+
+            var labels = new[]
+            {
+                column.Classification.CategoryLabel,
+                column.Classification.AttributeLabel
+            }
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .ToList();
+
+            return labels.Count == 0 ? "Unknown" : string.Join(" / ", labels);
+        }
+
+        private static string FormatNullable<T>(T value)
+        {
+            if (value == null)
+            {
+                return "n/a";
+            }
+
+            return value.ToString();
+        }
+
+        private string StripMarkdownJsonBlock(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "{}";
+            raw = raw.Trim();
+            if (raw.StartsWith("```json", StringComparison.OrdinalIgnoreCase)) raw = raw.Substring(7);
+            else if (raw.StartsWith("```")) raw = raw.Substring(3);
+            if (raw.EndsWith("```")) raw = raw.Substring(0, raw.Length - 3);
+            return raw.Trim();
+        }
+
+        // --- DTOs with Fallback Properties ---
+
+        private class AiDiscoveryResponse
+        {
+            public List<AiMeasure> Measures { get; set; }
+            public List<AiDimension> Dimensions { get; set; }
+        }
+
+        private class AiMeasure
+        {
+            public string Name { get; set; }
+            public string Label { get; set; }
+            public string Description { get; set; }
+            public string DataType { get; set; }
+            public List<string> Synonyms { get; set; }
+
+            [JsonPropertyName("expression")]
+            public string Expression { get; set; }
+
+            // Fallback if AI gets confused and uses "sql"
+            [JsonPropertyName("sql")]
+            public string Sql { get; set; }
+        }
+
+        private class AiDimension
+        {
+            public string Name { get; set; }
+            public string Label { get; set; }
+            public string Description { get; set; }
+
+            [JsonPropertyName("expression")]
+            public string Expression { get; set; }
+
+            [JsonPropertyName("sql")]
+            public string Sql { get; set; }
+
+            public string DataType { get; set; }
+            public string DerivationType { get; set; }
+            public List<string> SourceColumns { get; set; }
+            public List<string> Synonyms { get; set; }
+        }
+    }
+}

@@ -1,0 +1,828 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Valuepulse.Backend.Agents.Pipeline;
+using Valuepulse.Backend.Agents.Tools.Helpers;
+using ValuePulse.Backend.Models.AI;
+using ValuePulse.Backend.Models.API.BI;
+using ValuePulse.Backend.Models.Graph;
+using ValuePulse.Backend.Models.Graph.DataQuality;
+using ValuePulse.Backend.Models.Graph.DTO;
+using ValuePulse.Backend.Models.Graph.Semantic;
+
+public static class SemanticModelMapper
+{
+
+    public static string ToSemanticModel(List<TableEmbeddingDto> tables)
+    {
+        var sb = new StringBuilder();
+
+        foreach (var dto in tables)
+        {
+            var table = dto.TableVertex;
+            var stats = dto.TableStatsVertex;
+
+            sb.AppendLine("=".PadLeft(80, '='));
+            sb.AppendLine($"Table: {table.Name}");
+            if (!string.IsNullOrEmpty(table.FullName))
+                sb.AppendLine($"FullName: {table.FullName}");
+            if (!string.IsNullOrEmpty(table.Summary))
+                sb.AppendLine($"Summary: {table.Summary}");
+
+            if (stats != null)
+            {
+                if (stats.LiveRowCount.HasValue)
+                    sb.AppendLine($"RowCount: ~{stats.LiveRowCount.Value:N0}");
+                if (stats.LastActivityTimestamp.HasValue)
+                    sb.AppendLine($"LastModified: {stats.LastActivityTimestamp.Value:u}");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("--- Columns ---");
+
+            // *** THE CORE CHANGE IS HERE: Iterating over ColumnsWithProfiles ***
+            foreach (var colWithProfile in dto.ColumnsWithProfiles.OrderBy(c => c.Column.OrdinalPosition))
+            {
+                var col = colWithProfile.Column;
+                var profile = colWithProfile.Profile;
+
+                var roles = new List<string>();
+                if (col.IsPrimaryKey) roles.Add("PK");
+                if (col.IsForeignKey) roles.Add($"FK -> {col.ReferencedTable}");
+                if (!string.IsNullOrEmpty(col.BusinessRole)) roles.Add($"Role: {col.BusinessRole}");
+                if (!string.IsNullOrEmpty(col.Sensitivity)) roles.Add($"Sensitivity: {col.Sensitivity}");
+
+                var roleText = roles.Count > 0 ? $" [{string.Join(", ", roles)}]" : "";
+
+                sb.AppendLine($"- {col.Name} ({col.DataType}){roleText}");
+
+                if (!string.IsNullOrEmpty(col.BusinessMeaning))
+                    sb.AppendLine($"    Meaning: {col.BusinessMeaning}");
+
+
+                if (profile != null)
+                {
+                    sb.AppendLine($"    Profile:");
+                    if (profile.NullPercentage.HasValue)
+                    {
+                        // Phrased semantically for the LLM to understand data quality
+                        sb.AppendLine($"      - Completeness: {100 - profile.NullPercentage.Value:F1}% non-null ({profile.NullPercentage.Value:F1}% null)");
+                    }
+                    if (profile.DistinctCount.HasValue)
+                    {
+                        sb.AppendLine($"      - Cardinality: {profile.DistinctCount:N0} distinct values");
+                    }
+                    if (!string.IsNullOrEmpty(profile.MinValue) && !string.IsNullOrEmpty(profile.MaxValue))
+                    {
+                        sb.AppendLine($"      - Value Range: [{profile.MinValue}] to [{profile.MaxValue}]");
+                    }
+                    if (profile.AverageValue.HasValue)
+                    {
+                        sb.AppendLine($"      - Average (numeric): {profile.AverageValue.Value:F2}");
+                    }
+                }
+
+            }
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    public static string ToSemanticModelRich(List<TableEmbeddingDto> tables)
+    {
+        var sb = new StringBuilder();
+
+        foreach (var dto in tables)
+        {
+            var table = dto.TableVertex;
+            var stats = dto.TableStatsVertex;
+
+            sb.AppendLine(new string('=', 80));
+            sb.AppendLine($"Table: {table.Name}");
+            sb.AppendLine($"Database: {table.DataBaseName}");
+            if (!string.IsNullOrEmpty(table.SchemaName))
+                sb.AppendLine($"Schema: {table.SchemaName}");
+            if (!string.IsNullOrEmpty(table.FullName))
+                sb.AppendLine($"Full Name: {table.FullName}");
+            if (!string.IsNullOrEmpty(table.Summary))
+                sb.AppendLine($"Summary: {table.Summary}");
+
+            sb.AppendLine($"Row Count: {table.RowCount:N0}");
+
+            if (stats != null)
+            {
+                if (stats.TableSizeInBytes.HasValue)
+                    sb.AppendLine($"Estimated Size: {stats.TableSizeInBytes.Value / 1024.0 / 1024.0:F2} MB");
+                if (stats.EstimatedRowCount.HasValue)
+                    sb.AppendLine($"Estimated Rows: {stats.EstimatedRowCount.Value:N0}");
+                if (stats.LastActivityTimestamp.HasValue)
+                    sb.AppendLine($"Last Activity: {stats.LastActivityTimestamp.Value:u} - {stats.LastActivityDescription}");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("Columns:");
+            foreach (var colWithProfile in dto.ColumnsWithProfiles.OrderBy(c => c.Column.OrdinalPosition))
+            {
+                var col = colWithProfile.Column;
+                var profile = colWithProfile.Profile;
+
+                var roles = new List<string>();
+                if (col.IsPrimaryKey) roles.Add("Primary Key");
+                if (col.IsForeignKey) roles.Add($"Foreign Key → {col.ReferencedTable}({col.ReferencedColumn})");
+                if (!string.IsNullOrEmpty(col.BusinessRole)) roles.Add($"Business Role: {col.BusinessRole}");
+                if (!string.IsNullOrEmpty(col.BusinessMeaning)) roles.Add($"Business Meaning: {col.BusinessMeaning}");
+                if (!string.IsNullOrEmpty(col.Sensitivity)) roles.Add($"Sensitivity: {col.Sensitivity}");
+                if (col.Classification != null)
+                    roles.Add($"Classification: {JsonSerializer.Serialize(col.Classification)}");
+
+                var roleText = roles.Count > 0 ? $" [{string.Join(", ", roles)}]" : "";
+                sb.AppendLine($"- {col.Name} ({col.DataType}){roleText}");
+
+                if (!string.IsNullOrEmpty(col.BusinessMeaning))
+                    sb.AppendLine($"    Meaning: {col.BusinessMeaning}");
+
+                if (!string.IsNullOrEmpty(col.Description))
+                    sb.AppendLine($"    Description: {col.Description}");
+
+                // --- Infer column role ---
+                var inferredRole = InferColumnRole(col, profile);
+                sb.AppendLine($"    Inferred Role: {inferredRole}");
+
+                // --- Add profile info if available ---
+                if (profile != null)
+                {
+                    sb.AppendLine("    Profile:");
+
+                    if (profile.NullCount.HasValue || profile.NullPercentage.HasValue)
+                        sb.AppendLine($"      Nulls: {profile.NullCount ?? 0} ({profile.NullPercentage?.ToString("0.##") ?? "0"}%)");
+
+                    if (profile.DistinctCount.HasValue || profile.Cardinality.HasValue)
+                        sb.AppendLine($"      Distinct / Cardinality: {profile.DistinctCount ?? 0} ({profile.Cardinality?.ToString("0.##") ?? "0"})");
+
+                    if (!string.IsNullOrEmpty(profile.MinValue) || !string.IsNullOrEmpty(profile.MaxValue) || profile.AverageValue.HasValue)
+                        sb.AppendLine($"      Range / Avg: {profile.MinValue ?? "-"} → {profile.MaxValue ?? "-"} (Avg: {profile.AverageValue?.ToString("0.##") ?? "-"})");
+
+                    if (profile.StdDev.HasValue)
+                        sb.AppendLine($"      StdDev: {profile.StdDev?.ToString("0.##")}");
+
+                    if (!string.IsNullOrEmpty(profile.P25_Value) || !string.IsNullOrEmpty(profile.P50_Value) || !string.IsNullOrEmpty(profile.P75_Value))
+                        sb.AppendLine($"      Percentiles: 25%={profile.P25_Value ?? "-"}, 50%={profile.P50_Value ?? "-"}, 75%={profile.P75_Value ?? "-"}");
+
+                    if (profile.AvgLength.HasValue || profile.MinLength.HasValue || profile.MaxLength.HasValue)
+                        sb.AppendLine($"      Text Length: Avg={profile.AvgLength?.ToString("0.##") ?? "-"}, Min={profile.MinLength ?? 0}, Max={profile.MaxLength ?? 0}");
+
+                    if (!string.IsNullOrEmpty(profile.FrequentValuesJson))
+                        sb.AppendLine($"      Top Values: {profile.FrequentValuesJson}");
+
+                    // Add qualitative summary
+                    var summary = BuildProfileSummary(profile);
+                    if (!string.IsNullOrEmpty(summary))
+                        sb.AppendLine($"      Summary: {summary}");
+                }
+            }
+
+            // --- Foreign key relationships ---
+            var foreignKeys = dto.ColumnVertices?.Where(c => c.IsForeignKey).ToList() ?? new List<ColumnVertex>();
+            if (foreignKeys.Any())
+            {
+                sb.AppendLine();
+                sb.AppendLine("Relationships:");
+                foreach (var fk in foreignKeys)
+                    sb.AppendLine($"- References: {fk.ReferencedTable} on {table.Name}.{fk.Name} = {fk.ReferencedTable}.{fk.ReferencedColumn}");
+            }
+
+            // --- Table profiling summary ---
+            var totalNulls = dto.ColumnsWithProfiles.Sum(c => c.Profile?.NullCount ?? 0);
+            var avgCardinality = dto.ColumnsWithProfiles.Any()
+                ? dto.ColumnsWithProfiles.Average(c => c.Profile?.Cardinality ?? 0)
+                : 0;
+            sb.AppendLine();
+            sb.AppendLine($"Profile Summary: {dto.ColumnsWithProfiles.Count} columns, {totalNulls:N0} nulls total, average cardinality {avgCardinality:0.##}");
+            sb.AppendLine();
+            sb.AppendLine("Guidance for AI: Use profiling and inferred roles to propose realistic KPIs and charts. Avoid metrics on identifiers or high-text columns. Prefer numeric measures with high variation and dimensions with low cardinality.");
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
+    
+
+
+    public static string ToSemanticModelYaml(
+         List<SemanticViewWithProfilesDto> viewsWithProfiles,
+         List<DatasetReference> datasets = null,
+         string dialect = null,
+         List<TableEmbeddingDto> scopedMetadata = null,
+         List<string> primaryConceptTableIds = null)
+    {
+        if (viewsWithProfiles == null || !viewsWithProfiles.Any()) return "# No semantic models available.";
+
+        var quotedNameLookup = (dialect != null && scopedMetadata != null)
+            ? SqlIdentifierHelper.BuildQuotedNameLookup(scopedMetadata, dialect)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var sb = new StringBuilder();
+
+        var joinPathBlock = BuildRecommendedJoinPath(viewsWithProfiles, primaryConceptTableIds);
+        if (!string.IsNullOrWhiteSpace(joinPathBlock))
+        {
+            sb.AppendLine(joinPathBlock);
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("semantic_models:");
+
+        foreach (var item in viewsWithProfiles)
+        {
+            var view = item.View;
+            var profiles = item.Profiles ?? new List<ColumnProfileSnapshotVertex>();
+            var profileLookup = profiles.ToDictionary(p => p.ColumnName, p => p, StringComparer.OrdinalIgnoreCase);
+
+            // --- 1. RESOLVE IDENTITY ---
+            string friendlyName = view.Provenance?.SourceTable ?? view.TableId;
+            string typeHint = "Table";
+
+            if (datasets != null)
+            {
+                var refData = datasets.FirstOrDefault(d => d.Id == view.TableId);
+                if (refData != null)
+                {
+                    friendlyName = refData.Name;
+                    typeHint = refData.Type == "virtual" ? "Virtual Query" : "Physical Table";
+                }
+            }
+
+            var rawPhysicalName = view.Provenance?.SourceTable ?? view.TableId;
+                var physicalName = ResolveQuotedTableName(rawPhysicalName, view.TableId, typeHint, dialect, quotedNameLookup, scopedMetadata);
+            sb.AppendLine($"  - table_name: {physicalName}");
+            sb.AppendLine($"    table_id: {view.TableId}");
+            sb.AppendLine($"    name: \"{Sanitize(friendlyName)}\"");
+            sb.AppendLine($"    type: {typeHint}");
+
+            // --- 2. GRAIN ---
+            if (!string.IsNullOrWhiteSpace(view.RowGranularity))
+                sb.AppendLine($"    grain: \"{Sanitize(view.RowGranularity)}\"");
+
+            // --- 3. MEASURES ---
+            if (view.Measures?.Any() == true)
+            {
+                sb.AppendLine("    measures:");
+                foreach (var m in view.Measures.Where(x => x.IsValid))
+                {
+                    sb.AppendLine($"      - id: {m.Name}");
+                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+
+                    if (typeHint.Contains("Virtual"))
+                        sb.AppendLine($"        source_col: \"{Sanitize(m.Expression)}\"");
+
+                    if (m.Synonyms != null && m.Synonyms.Any())
+                        sb.AppendLine($"        synonyms: [{string.Join(", ", m.Synonyms)}]");
+
+                    if (!string.IsNullOrWhiteSpace(m.BusinessSource))
+                    {
+                        // Defined by the business: the planner should prefer it and keep its name.
+                        sb.AppendLine($"        business_metric: true");
+                        sb.AppendLine($"        name: \"{Sanitize(m.Label ?? m.Name)}\"");
+                        sb.AppendLine($"        defined_in: \"{Sanitize(m.BusinessSource)}\"");
+                        if (!string.IsNullOrWhiteSpace(m.Description))
+                            sb.AppendLine($"        meaning: \"{Sanitize(m.Description, 120)}\"");
+                    }
+                    else if (!string.IsNullOrWhiteSpace(m.Description))
+                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 60)}\"");
+                }
+            }
+
+            // --- 4. DIMENSIONS ---
+            if (view.Dimensions?.Any() == true)
+            {
+                sb.AppendLine("    dimensions:");
+                foreach (var d in view.Dimensions)
+                {
+                    sb.AppendLine($"      - id: {d.Name}");
+
+                    bool isCalculated = !string.IsNullOrWhiteSpace(d.Expression) &&
+                                        !string.Equals(d.Name, d.Expression, StringComparison.OrdinalIgnoreCase);
+
+                    if (isCalculated)
+                    {
+                        sb.AppendLine($"        type: derived");
+                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"        type: physical");
+                        sb.AppendLine($"        column: \"{d.Name}\"");
+                        var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
+                        if (!string.IsNullOrWhiteSpace(columnInSql))
+                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                    }
+
+                    if (d.Synonyms != null && d.Synonyms.Any())
+                        sb.AppendLine($"        synonyms: [{string.Join(", ", d.Synonyms)}]");
+
+                    // Role Inference
+                    profileLookup.TryGetValue(d.Name, out var p);
+                    string role = InferUsageRole(d.DataType, d.IsTimeHierarchy, p);
+                    sb.AppendLine($"        role: {role}");
+
+                    // Profile Statistics (Context for AI)
+                    if (p != null)
+                    {
+                        string stats = BuildProfileSummary(p);
+                        if (!string.IsNullOrWhiteSpace(stats))
+                            sb.AppendLine($"        stats: \"{stats}\"");
+
+                        if (role == "SliceKey" && !string.IsNullOrEmpty(p.FrequentValuesJson))
+                            sb.AppendLine($"        samples: {ExtractTopValues(p.FrequentValuesJson)}");
+                    }
+                    else if (typeHint.Contains("Virtual"))
+                    {
+                        sb.AppendLine($"        stats: \"pre-calculated\"");
+                    }
+                }
+            }
+
+            // --- 5. PHYSICAL COLUMNS ---
+            if (view.Columns != null && view.Columns.Any())
+            {
+                sb.AppendLine("    physical_columns: # STRICT ALLOW-LIST");
+                foreach (var col in view.Columns.OrderBy(c => c.Name))
+                {
+                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
+                }
+            }
+
+            // --- 6. JOINS ---
+            if (view.Relationships?.Any() == true)
+            {
+                sb.AppendLine("    joins:");
+                //foreach (var rel in view.Relationships)
+                //{
+                //    string strength = rel.OverlapScore > 0.9 ? "High" : "Weak";
+                //    sb.AppendLine($"      - target: {rel.TargetTableId} | on: \"{Sanitize(rel.JoinExpression)}\" | strength: {strength} | cardinality: {rel.Cardinality}");
+                //}
+
+                foreach (var rel in view.Relationships)
+                {
+                    sb.AppendLine($"      - target_table: {rel.TargetTableId}");
+
+                    // 1. Explicit Condition (Easier to copy-paste)
+                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+
+                    // 2. Integrity Hint (Helps LLM decide INNER vs LEFT JOIN)
+                    // High overlap (>90%) implies a Safe Join (INNER). Low overlap implies strict LEFT JOIN needed.
+                    //string integrity = rel.OverlapScore > 0.95 ? "enforced" : "loose";
+                    //sb.AppendLine($"        integrity: {integrity}");
+
+                    // 3. Cardinality (CRITICAL for Fan-Out checks)
+                    // If your 'Relationship' object has this, USE IT. 
+                    // If not, try to infer or default to "many_to_one" for standard dim lookups.
+                    string card = rel.Cardinality ?? "many_to_one";
+                    sb.AppendLine($"        cardinality: {card}");
+                }
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildRecommendedJoinPath(
+        List<SemanticViewWithProfilesDto> viewsWithProfiles,
+        List<string> primaryConceptTableIds)
+    {
+        if (primaryConceptTableIds == null || primaryConceptTableIds.Count < 2)
+            return string.Empty;
+
+        var primaries = primaryConceptTableIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (primaries.Count < 2) return string.Empty;
+
+        var adjacency = new Dictionary<string, List<(string Target, string JoinExpr)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in viewsWithProfiles)
+        {
+            var view = item?.View;
+            if (view?.TableId == null || view.Relationships == null) continue;
+
+            if (!adjacency.ContainsKey(view.TableId))
+                adjacency[view.TableId] = new List<(string, string)>();
+
+            foreach (var rel in view.Relationships)
+            {
+                if (string.IsNullOrWhiteSpace(rel?.TargetTableId) || string.IsNullOrWhiteSpace(rel.JoinExpression))
+                    continue;
+                adjacency[view.TableId].Add((rel.TargetTableId, rel.JoinExpression));
+            }
+        }
+
+        var edgeSet = new Dictionary<string, (string From, string To, string JoinExpr)>(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < primaries.Count; i++)
+        {
+            for (int j = i + 1; j < primaries.Count; j++)
+            {
+                var path = BfsJoinPath(primaries[i], primaries[j], adjacency);
+                if (path == null || path.Count == 0) continue;
+
+                for (int k = 0; k < path.Count; k++)
+                {
+                    var (from, to, joinExpr) = path[k];
+                    var key = $"{from}|{to}";
+                    var reverseKey = $"{to}|{from}";
+                    if (!edgeSet.ContainsKey(key) && !edgeSet.ContainsKey(reverseKey))
+                        edgeSet[key] = (from, to, joinExpr);
+                }
+            }
+        }
+
+        if (edgeSet.Count == 0) return string.Empty;
+
+        var sb = new StringBuilder();
+        sb.AppendLine("recommended_join_path:");
+        foreach (var kvp in edgeSet)
+        {
+            sb.AppendLine($"  - \"{Sanitize(kvp.Value.JoinExpr)}\"");
+        }
+        return sb.ToString();
+    }
+
+    private static List<(string From, string To, string JoinExpr)> BfsJoinPath(
+        string source,
+        string target,
+        Dictionary<string, List<(string Target, string JoinExpr)>> adjacency)
+    {
+        if (string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+            return new List<(string, string, string)>();
+
+        var queue = new Queue<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var parent = new Dictionary<string, (string From, string JoinExpr)>(StringComparer.OrdinalIgnoreCase);
+
+        queue.Enqueue(source);
+        visited.Add(source);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (string.Equals(current, target, StringComparison.OrdinalIgnoreCase))
+                return ReconstructPath(source, target, parent);
+
+            if (!adjacency.TryGetValue(current, out var neighbors)) continue;
+
+            foreach (var (next, joinExpr) in neighbors)
+            {
+                if (visited.Contains(next)) continue;
+                visited.Add(next);
+                parent[next] = (current, joinExpr);
+                queue.Enqueue(next);
+            }
+        }
+
+        return null;
+    }
+
+    private static List<(string From, string To, string JoinExpr)> ReconstructPath(
+        string source,
+        string target,
+        Dictionary<string, (string From, string JoinExpr)> parent)
+    {
+        var path = new List<(string From, string To, string JoinExpr)>();
+        var current = target;
+        while (!string.Equals(current, source, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!parent.TryGetValue(current, out var edge)) return new List<(string, string, string)>();
+            path.Add((edge.From, current, edge.JoinExpr));
+            current = edge.From;
+        }
+        path.Reverse();
+        return path;
+    }
+
+    private static string InferUsageRole(string dataType, bool isTime, ColumnProfileSnapshotVertex p)
+    {
+        if (isTime || (dataType?.Contains("date", StringComparison.OrdinalIgnoreCase) ?? false)) return "TimeIndex";
+
+        if (p == null)
+        {
+            if (dataType != null)
+            {
+                var dt = dataType.ToLowerInvariant();
+                if (dt.Contains("string") || dt.Contains("text") || dt.Contains("char")) return "SliceKey";
+                if (dt.Contains("int") || dt.Contains("decimal") || dt.Contains("float")) return "MeasureCandidate";
+            }
+            return "Dimension";
+        }
+
+        if (p.Cardinality > 0.95 && p.DistinctCount > 1000) return "Identifier";
+        if (p.DistinctCount > 50) return "RichDimension";
+        return "SliceKey";
+    }
+    /// <summary>
+    /// Resolves a table name to its properly quoted form. For physical tables, prefers
+    /// the lookup built from <see cref="TableEmbeddingDto"/> metadata, then
+    /// <see cref="TableNameQuoter.Quote"/> (same as <c>SchemaScopingAgent.BuildScopedYaml</c>).
+    /// For virtual/CTE tables, returns as-is.
+    /// </summary>
+    private static string ResolveQuotedTableName(
+        string rawPhysicalName, string tableId, string typeHint,
+        string? dialect, Dictionary<string, string> quotedNameLookup,
+        List<TableEmbeddingDto>? scopedMetadata)
+    {
+        if (typeHint.Contains("Virtual") || string.IsNullOrWhiteSpace(dialect))
+            return rawPhysicalName;
+
+        string candidate;
+
+        if (quotedNameLookup.TryGetValue(tableId, out var quoted))
+            candidate = quoted;
+        else if (quotedNameLookup.TryGetValue(rawPhysicalName, out quoted))
+            candidate = quoted;
+        else
+            candidate = TableNameQuoter.Quote(rawPhysicalName, dialect!);
+
+        // Oracle: never emit a bare, single-segment table name. If the resolved name lacks
+        // an owner/schema prefix, look up the owning schema in the metadata and re-qualify it.
+        if (string.Equals(dialect, "oracle", StringComparison.OrdinalIgnoreCase)
+            && !candidate.Contains('.'))
+        {
+            var dto = scopedMetadata?.FirstOrDefault(t =>
+                t.TableVertex != null && (
+                    string.Equals(t.TableVertex.Key, tableId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.TableVertex.Id, tableId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.TableVertex.Name, tableId, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.TableVertex.FullName, tableId, StringComparison.OrdinalIgnoreCase)));
+
+            if (dto?.TableVertex != null && !string.IsNullOrWhiteSpace(dto.TableVertex.SchemaName))
+                candidate = TableNameQuoter.Quote($"{dto.TableVertex.SchemaName}.{rawPhysicalName}", dialect!);
+        }
+
+        return candidate;
+    }
+
+    /// <summary>
+    /// When scoped graph metadata includes physical columns, emit the exact SQL column token for the dialect
+    /// (e.g. Snowflake uppercase unquoted vs quoted mixed-case).
+    /// </summary>
+    private static string TryResolveColumnInSql(
+        string tableId,
+        string dimensionName,
+        List<TableEmbeddingDto> scopedMetadata,
+        string dialect)
+    {
+        if (scopedMetadata == null || string.IsNullOrWhiteSpace(dialect) || string.IsNullOrWhiteSpace(dimensionName))
+            return null;
+
+        var dto = scopedMetadata.FirstOrDefault(t =>
+            t.TableVertex != null && (
+                string.Equals(t.TableVertex.Key, tableId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t.TableVertex.Id, tableId, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(t.TableVertex.Name, tableId, StringComparison.OrdinalIgnoreCase)));
+
+        if (dto == null) return null;
+
+        var col = dto.ColumnVertices?.FirstOrDefault(c =>
+                      string.Equals(c.Name, dimensionName, StringComparison.OrdinalIgnoreCase))
+                  ?? dto.ColumnsWithProfiles?
+                      .Where(cwp => cwp.Column != null)
+                      .Select(cwp => cwp.Column)
+                      .FirstOrDefault(c => string.Equals(c.Name, dimensionName, StringComparison.OrdinalIgnoreCase));
+
+        if (col == null) return null;
+
+        return SqlIdentifierHelper.FormatColumnIdentifier(col.Name, dialect);
+    }
+
+    private static string Sanitize(string input, int maxLength = -1)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return "";
+        string clean = input.Replace("\"", "'").Replace("\r", "").Replace("\n", " ").Trim();
+        if (maxLength > 0 && clean.Length > maxLength) return clean.Substring(0, maxLength) + "...";
+        return clean;
+    }
+
+    private static string ExtractTopValues(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                var vals = doc.RootElement.EnumerateArray()
+                                .Take(4)
+                                .Select(x => x.TryGetProperty("Value", out var v) ? $"'{v}'" : "")
+                                .Where(x => !string.IsNullOrWhiteSpace(x) && x != "''");
+                return $"[{string.Join(", ", vals)}]";
+            }
+        }
+        catch { }
+        return "[]";
+    }
+
+    private static string BuildProfileSummary(ColumnProfileSnapshotVertex profile)
+    {
+        var parts = new List<string>();
+
+        if (profile.NullPercentage.HasValue)
+        {
+            if (profile.NullPercentage > 50) parts.Add("mostly null");
+            else if (profile.NullPercentage > 0) parts.Add("partially null");
+            else parts.Add("fully populated");
+        }
+
+        if (profile.Cardinality.HasValue)
+        {
+            if (profile.Cardinality > 0.9) parts.Add("unique identifiers");
+            else if (profile.Cardinality < 0.2) parts.Add("low cardinality");
+            else parts.Add("moderate cardinality");
+        }
+
+        if (profile.DistinctCount > 0)
+            parts.Add($"{profile.DistinctCount} distinct values");
+
+        return string.Join(", ", parts);
+    } 
+
+    private static string InferColumnRole(ColumnVertex col, ColumnProfileSnapshotVertex? profile)
+    {
+        var dt = col.DataType?.ToLowerInvariant() ?? "";
+        if (col.IsPrimaryKey || dt.Contains("id")) return "identifier";
+        if (dt.Contains("date") || dt.Contains("time")) return "time";
+        if (dt.Contains("int") || dt.Contains("decimal") || dt.Contains("numeric") || dt.Contains("float") || dt.Contains("double"))
+        {
+            if (profile?.Cardinality >= 0.5)
+                return "measure";
+        }
+        if (dt.Contains("char") || dt.Contains("text") || dt.Contains("string"))
+            return "dimension";
+
+        return "unknown";
+    }
+
+
+    public static string ToSemanticModelYamlForQueryAssistant(
+    List<SemanticViewWithProfilesDto> viewsWithProfiles,
+    List<DatasetReference> datasets = null,
+    string dialect = null,
+    List<TableEmbeddingDto> scopedMetadata = null)
+    {
+        if (viewsWithProfiles == null || viewsWithProfiles.Count == 0)
+            return "# No semantic models available";
+
+        var quotedNameLookup = (dialect != null && scopedMetadata != null)
+            ? SqlIdentifierHelper.BuildQuotedNameLookup(scopedMetadata, dialect)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var sb = new StringBuilder(4096);
+        sb.AppendLine("semantic_models:");
+
+        // ---- LOOKUPS (O(1)) ----
+        var datasetLookup = datasets?
+            .GroupBy(d => d.Id)
+            .ToDictionary(g => g.Key, g => g.First())
+            ?? new Dictionary<string, DatasetReference>();
+
+        // ---- DEDUPE TABLES ----
+        foreach (var group in viewsWithProfiles
+            .Where(v => v?.View != null)
+            .GroupBy(v => v.View.TableId)
+            .OrderBy(g => g.Key))
+        {
+            var item = group.First();
+            var view = item.View;
+
+            var profileLookup = (item.Profiles ?? Enumerable.Empty<ColumnProfileSnapshotVertex>())
+                .GroupBy(p => p.ColumnName, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            // ---- IDENTITY ----
+            var rawPhysicalName = view.Provenance?.SourceTable ?? view.TableId;
+            var friendlyName = rawPhysicalName;
+            var typeHint = "Physical Table";
+
+            if (datasetLookup.TryGetValue(view.TableId, out var ds))
+            {
+                friendlyName = ds.Name;
+                typeHint = ds.Type == "virtual" ? "Virtual View" : "Physical Table";
+            }
+
+                var physicalName = ResolveQuotedTableName(rawPhysicalName, view.TableId, typeHint, dialect, quotedNameLookup, scopedMetadata);
+            sb.AppendLine($"  - table_name: {physicalName}");
+            sb.AppendLine($"    table_id: {view.TableId}");
+            sb.AppendLine($"    name: \"{Sanitize(friendlyName)}\"");
+            sb.AppendLine($"    type: {typeHint}");
+
+            if (!string.IsNullOrWhiteSpace(view.RowGranularity))
+                sb.AppendLine($"    grain: \"{Sanitize(view.RowGranularity)}\"");
+
+            // ---- MEASURES ----
+            if (view.Measures?.Any(m => m.IsValid) == true)
+            {
+                sb.AppendLine("    measures:");
+                foreach (var m in view.Measures.Where(m => m.IsValid).OrderBy(m => m.Name))
+                {
+                    sb.AppendLine($"      - id: {m.Name}");
+                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+
+                    if (!string.IsNullOrWhiteSpace(m.Description))
+                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 80)}\"");
+                }
+            }
+
+            // ---- DIMENSIONS ----
+            if (view.Dimensions?.Any() == true)
+            {
+                sb.AppendLine("    dimensions:");
+                foreach (var d in view.Dimensions.OrderBy(d => d.Name))
+                {
+                    sb.AppendLine($"      - id: {d.Name}");
+
+                    bool derived =
+                        !string.IsNullOrWhiteSpace(d.Expression) &&
+                        !string.Equals(d.Expression, d.Name, StringComparison.OrdinalIgnoreCase);
+
+                    if (derived)
+                    {
+                        sb.AppendLine("        type: derived");
+                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                    }
+                    else
+                    {
+                        sb.AppendLine("        type: physical");
+                        sb.AppendLine($"        column: \"{d.Name}\"");
+                        var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
+                        if (!string.IsNullOrWhiteSpace(columnInSql))
+                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                    }
+
+                    profileLookup.TryGetValue(d.Name, out var profile);
+                    var role = InferUsageRole(d.DataType, d.IsTimeHierarchy, profile);
+                    sb.AppendLine($"        role: {role}");
+
+                    if (profile != null && role == "SliceKey")
+                    {
+                        var stats = BuildProfileSummary(profile);
+                        if (!string.IsNullOrWhiteSpace(stats))
+                            sb.AppendLine($"        stats: \"{stats}\"");
+                    }
+                }
+            }
+
+            // ---- PHYSICAL COLUMNS ----
+            if (view.Columns?.Any() == true)
+            {
+                sb.AppendLine("    physical_columns:");
+                foreach (var col in view.Columns.OrderBy(c => c.Name))
+                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
+            }
+
+            // ---- JOINS ----
+            if (view.Relationships?.Any() == true)
+            {
+                sb.AppendLine("    joins:");
+                foreach (var rel in view.Relationships)
+                {
+                    sb.AppendLine($"      - target_table: {rel.TargetTableId}");
+                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+                    sb.AppendLine($"        cardinality: {rel.Cardinality ?? "many_to_one"}");
+                }
+            }
+        }
+
+        return sb.ToString();
+    }
+
+
+
+    private static string GetShortStats(ColumnProfileSnapshotVertex p, bool isMeasure)
+    {
+        var parts = new List<string>();
+        if (p.NullPercentage.HasValue && p.NullPercentage > 5)
+            parts.Add($"nulls={p.NullPercentage:F0}%");
+
+        if (isMeasure)
+        {
+            if (!string.IsNullOrWhiteSpace(p.MinValue) && !string.IsNullOrWhiteSpace(p.MaxValue))
+                parts.Add($"range=[{p.MinValue}..{p.MaxValue}]");
+        }
+        else
+        {
+            if (p.DistinctCount.HasValue)
+                parts.Add($"distinct={p.DistinctCount}");
+        }
+        return string.Join(", ", parts);
+    }
+
+
+
+    private static bool IsSystemColumn(string name)
+    {
+        var lower = name.ToLowerInvariant();
+        return lower == "id" || lower.StartsWith("_") || lower.Contains("password")
+               || lower.Contains("tenant") || lower.EndsWith("checksum");
+    }
+
+}
+
+

@@ -1,0 +1,222 @@
+from fastapi import FastAPI, Body, HTTPException
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel
+from service import SqlGlotService
+from validators import validate_sql
+from sqlglot import parse_one
+from sqlglot.errors import ParseError
+
+# --- Pydantic Models ---
+class SQLRequest(BaseModel):
+    sql: str
+    dialect: Optional[str] = "mysql"
+
+class TranspileRequest(BaseModel):
+    sql: str
+    source_dialect: str
+    target_dialect: str
+
+class ValidateRequest(BaseModel):
+    sql: str
+    dialect: Optional[str] = "mysql"
+    schema: Dict[str, List[str]]
+
+class LineageRequest(BaseModel):
+    sql: str
+    target_column: str
+    dialect: Optional[str] = "mysql"
+
+class LineageResponse(BaseModel):
+    target_column: Optional[str]
+    input_sql: Optional[str]
+    dialect: Optional[str]
+    upstream_dependencies: Optional[List[str]]
+    error: Optional[str] = None
+
+class ParseAndValidateResponse(BaseModel):
+    valid: bool
+    errors: List[str]
+    ast: Optional[Any]
+    normalized_sql: Optional[str]
+
+class ScoreResponse(BaseModel):
+    valid: bool
+    score: float
+    reasons: List[str]
+    ast: Optional[Any]
+    normalized_sql: Optional[str]
+
+class QuerySafeResponse(BaseModel):
+    is_read_only: bool
+    message: str
+
+class LintIssue(BaseModel):
+    line_no: Optional[int] = None
+    line_pos: Optional[int] = None
+    code: Optional[str] = None
+    description: Optional[str] = None
+    message: Optional[str] = None
+
+class LintResponse(BaseModel):
+    violations: List[LintIssue]
+    formatted_sql: str
+
+class PaginationRequest(BaseModel):
+    sql: str
+    dialect: Optional[str] = "mysql"
+    limit: Optional[int] = 50
+    offset: Optional[int] = 0
+
+class MetadataResponse(BaseModel):
+    tables: List[str]
+    columns: List[Dict[str, str]]
+    error: Optional[str] = None
+
+class OptimizeRequest(ValidateRequest): pass
+class OptimizeResponse(BaseModel):
+    optimized_sql: Optional[str] = None
+    error: Optional[str] = None
+    
+class SemanticHashResponse(BaseModel):
+    semantic_hash: Optional[str] = None
+    error: Optional[str] = None
+
+class ModifyRequest(BaseModel):
+    sql: str
+    dialect: str = "mysql"
+    modifications: List[Dict[str, Any]]
+
+class ModifyResponse(BaseModel):
+    modified_sql: str
+    error: Optional[str] = None
+
+class DistinctFilterRequest(BaseModel):
+    base_sql: str
+    column_name: str
+    dialect: Optional[str] = "mysql"
+
+class DistinctFilterResponse(BaseModel):
+    distinct_sql: Optional[str] = None
+    error: Optional[str] = None
+
+class AddFilterAndDimensionRequest(BaseModel):
+    base_sql: str
+    dialect: str
+    filter_value: str
+    dimension_table: str
+    dimension_column: str
+    join_on: str
+
+class AddFilterAndDimensionResponse(BaseModel):
+    modified_sql: Optional[str] = None
+    error: Optional[str] = None
+
+
+# --- FastAPI App ---
+app = FastAPI(title="SQLGlot REST API")
+service = SqlGlotService()
+
+@app.post("/parse")
+def parse_sql(request: SQLRequest):
+    return service.parse(request.sql, request.dialect)
+
+@app.post("/transpile")
+def transpile_sql(request: TranspileRequest):
+    return service.transpile(request.sql, request.source_dialect, request.target_dialect)
+
+@app.post("/lineage", response_model=LineageResponse)
+def lineage_sql(request: LineageRequest):
+    result = service.extract_lineage(request.sql, request.target_column, request.dialect)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/validate")
+def validate(request: ValidateRequest):
+    valid, errors = validate_sql(request.sql, request.schema, request.dialect)
+    return {"valid": valid, "errors": errors}
+
+@app.post("/parse-validate", response_model=ParseAndValidateResponse)
+def parse_validate(request: ValidateRequest):
+    try:
+        tree = parse_one(request.sql, read=request.dialect)
+    except ParseError as e:
+        return {"valid": False, "errors": [f"Syntax error: {str(e)}"], "ast": None, "normalized_sql": None}
+    valid, errors = validate_sql(request.sql, request.schema, request.dialect)
+    return {"valid": valid, "errors": errors, "ast": tree.dump(), "normalized_sql": tree.sql(dialect=request.dialect)}
+
+@app.post("/score", response_model=ScoreResponse)
+def score(request: ValidateRequest):
+    is_valid, score_val, reasons, ast, normalized = service.score_query(request.sql, request.dialect, request.schema)
+    return ScoreResponse(valid=is_valid, score=score_val, reasons=reasons, ast=ast, normalized_sql=normalized)
+
+@app.post("/query-safe", response_model=QuerySafeResponse)
+def query_safe(request: SQLRequest):
+    is_safe = service.is_read_only_sql(request.sql, request.dialect)
+    if is_safe:
+        return QuerySafeResponse(is_read_only=True, message="SQL is read-only.")
+    else:
+        return QuerySafeResponse(is_read_only=False, message="SQL contains disallowed statements.")
+
+@app.post("/lint", response_model=LintResponse)
+async def lint_sql_endpoint(request: SQLRequest):
+    lint_result = service.lint_sql(request.sql, request.dialect)
+    return LintResponse(**lint_result)
+
+@app.post("/paginate")
+def paginate_sql(request: PaginationRequest = Body(...)):
+    try:
+        paged_sql = service.add_pagination(sql=request.sql, dialect=request.dialect, limit=request.limit, offset=request.offset)
+        return {"paginated_sql": paged_sql}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# --- New Endpoints ---
+@app.post("/extract-metadata", response_model=MetadataResponse)
+def extract_metadata(request: SQLRequest):
+    result = service.extract_metadata(request.sql, request.dialect)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/optimize", response_model=OptimizeResponse)
+def optimize(request: OptimizeRequest):
+    result = service.optimize_sql(request.sql, request.dialect, request.schema)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/semantic-hash", response_model=SemanticHashResponse)
+def semantic_hash(request: SQLRequest):
+    result = service.get_semantic_hash(request.sql, request.dialect)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/modify", response_model=ModifyResponse)
+def modify(request: ModifyRequest):
+    result = service.modify_sql(request.sql, request.dialect, request.modifications)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/create-distinct-filter-query", response_model=DistinctFilterResponse)
+def create_distinct_filter_query_endpoint(request: DistinctFilterRequest):
+    result = service.create_distinct_filter_query(request.base_sql, request.column_name, request.dialect)
+    if result.get("error"):
+        raise HTTPException(status_code=400, detail=result["error"])
+    return result
+
+@app.post("/add-filter-and-dimension", response_model=AddFilterAndDimensionResponse)
+def add_filter_and_dimension(request: AddFilterAndDimensionRequest):
+    result = service.add_filter_and_dimension(
+        base_sql=request.base_sql,
+        dialect=request.dialect,
+        filter_value=request.filter_value,
+        dimension_table=request.dimension_table,
+        dimension_column=request.dimension_column,
+        join_on=request.join_on  # <-- Pass the new field
+    )
+    if result.get("error"):
+        return result
+    return result

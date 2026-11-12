@@ -1,0 +1,303 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { $A } from "@core/associatives";
+import { NoData } from "@elements/NoData";
+import { ListPaginate } from "@elements/ListPaginate";
+import { SkeletonTable } from "@elements/SkeletonTable";
+import { FloatingPopper } from "@elements/FloatingPopper";
+
+/**
+ * Investigations: a question answered as a path through the ontology
+ * (e.g. disruptions at SLC → flights hit → bookings → passengers). Rendered for business readers:
+ * the bottom line first, the path as number cards you can open, then what stands out and what to ask next.
+ */
+
+type Result = VPTypeProducts.InvestigationResult;
+type Step = VPTypeProducts.InvestigationStep;
+
+export const investigate = (productId: string | number, question: string, entity?: string): Promise<Result> =>
+    $U.http
+        .query<Result>({
+            url: $V.api.endpoints.products.ontologyInvestigate,
+            method: "POST",
+            params: { id: productId },
+            body: { question, entity },
+            background: true,
+        })
+        .then((res: any) => (res?.data ?? res) as Result);
+
+const fmt = (n?: number | null) => (n == null ? "?" : Math.round(n).toLocaleString());
+
+/** 15,434 -> "15.4K", keeps cards readable at any magnitude. */
+const compact = (n?: number | null) =>
+    n == null
+        ? "?"
+        : Math.abs(n) >= 10_000
+          ? Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n)
+          : fmt(n);
+
+const share = (step: Step) =>
+    step.count != null && step.tableTotal ? Math.min(100, Math.round((step.count / step.tableTotal) * 100)) : null;
+
+/** The full list behind one step, paged like the Data tab. */
+const StepList: m.ClosureComponent<{ productId: string | number; investigation: string; step: Step }> = ({ attrs }) => {
+    const state = $U.http.collection<VPTypeProducts.OntologyItemNode>({
+        path: $V.api.endpoints.products.ontologyInvestigationStep,
+        params: { id: attrs.productId, investigation: attrs.investigation, step: attrs.step.index, limit: 20 },
+    });
+    state.get({ drop: true, reset: false });
+    return {
+        view: ({ attrs: { step } }) => (
+            <div data-investigation-list>
+                {!state.touched ? (
+                    m(SkeletonTable, { plain: true })
+                ) : !state.data?.length ? (
+                    m(NoData, { state, mini: true })
+                ) : (
+                    <div data-table-scroll>
+                        <table class="vp:table-pin-rows vp:table vp:table-xs">
+                            <thead>
+                                <tr>
+                                    <th>{step.entityName}</th>
+                                    {step.columns.map((c) => (
+                                        <td>{c}</td>
+                                    ))}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {state.data.map((row) => (
+                                    <tr>
+                                        <th>{row.name}</th>
+                                        {step.columns.map((_, i) => (
+                                            <td>{row.values?.[i] as any}</td>
+                                        ))}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+                {m(ListPaginate, { state, mode: "virtual", compact: true, className: "vp:!py-0" })}
+            </div>
+        ),
+    };
+};
+
+/** What's behind the selected card: how it was reached, its numbers, splits and the full list. */
+const StepDetail: m.ClosureComponent<{ productId: string | number; result: Result; step: Step }> = () => {
+    let listOpen = false;
+    return {
+        view: ({ attrs: { productId, result, step } }) => {
+            const pct = share(step);
+            return (
+                <div data-step-detail>
+                    <header>
+                        <b>
+                            {step.caveat ? `${$L.l846} ` : ""}
+                            {fmt(step.count)} {step.entityName}
+                        </b>
+                        {step.via && <small>{step.via}</small>}
+                    </header>
+                    {(step.measures.some((x) => x.value != null) || pct != null) && (
+                        <div data-kpis>
+                            {pct != null && (
+                                <div>
+                                    <small>{$L.l847}</small>
+                                    <b>{pct}%</b>
+                                    <em>{$L.l842.replace("%total%", fmt(step.tableTotal))}</em>
+                                </div>
+                            )}
+                            {step.measures
+                                .filter((x) => x.value != null)
+                                .map((x) => (
+                                    <div>
+                                        <small>{x.label}</small>
+                                        <b>{compact(x.value)}</b>
+                                    </div>
+                                ))}
+                        </div>
+                    )}
+                    {step.caveat && (
+                        <p data-callout="warning">
+                            <i class="vp:i-[hugeicons--alert-02]" />
+                            {step.caveat}
+                        </p>
+                    )}
+                    {step.breakdowns.map((b) => {
+                        const total = b.values.reduce((n, v) => n + v.count, 0) || 1;
+                        return (
+                            <div data-breakdown>
+                                <small>{b.attribute}</small>
+                                {b.values.slice(0, 6).map((v) => (
+                                    <div data-bar>
+                                        <span>{v.value}</span>
+                                        <span data-track>
+                                            <span style={`width:${(v.count / total) * 100}%`} />
+                                        </span>
+                                        <b>{fmt(v.count)}</b>
+                                    </div>
+                                ))}
+                            </div>
+                        );
+                    })}
+                    {!!result.id && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:w-full vp:btn-soft vp:btn-sm"
+                            onclick={() => (listOpen = !listOpen)}
+                        >
+                            <i class={listOpen ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight} />
+                            {listOpen
+                                ? $L.l841
+                                : $L.l848.replace("%count%", fmt(step.count)).replace("%what%", step.entityName)}
+                        </button>
+                    )}
+                    {listOpen && result.id
+                        ? [
+                              m(StepList, {
+                                  key: `${result.id}:${step.index}`,
+                                  productId,
+                                  investigation: result.id,
+                                  step,
+                              }),
+                          ]
+                        : []}
+                </div>
+            );
+        },
+    };
+};
+
+/** The whole answer card. `onAsk` re-asks with a follow-up question. */
+export const InvestigationAnswer: m.ClosureComponent<{
+    productId: string | number;
+    result: Result;
+    onAsk?: (question: string) => void;
+}> = ({ attrs }) => {
+    // Open on the last step: that's what the question is about.
+    let selected = Math.max(0, attrs.result.steps.length - 1);
+    return {
+        view: ({ attrs: { productId, result, onAsk } }) => {
+            const step = result.steps.find((s) => s.index == selected) ?? result.steps.at(-1),
+                upperBound = result.steps.some((s) => s.caveat) || result.warnings.length > 0;
+            return (
+                <div data-answer data-failed={result.error ? "" : undefined}>
+                    {/* Bottom line */}
+                    <section data-headline>
+                        <span data-eyebrow>
+                            <i class={$A.icons.ui.sparkleFill} />
+                            {$L.l849}
+                            {upperBound &&
+                                m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: <span data-pill="warning">{$L.l843}</span>,
+                                    content: (
+                                        <div class="vp:max-w-72">
+                                            {result.warnings[0] || result.steps.find((s) => s.caveat)?.caveat}
+                                        </div>
+                                    ),
+                                })}
+                        </span>
+                        <p>{result.headline || result.summary || result.error}</p>
+                        {result.reading && (
+                            <small data-reading>
+                                {$L.l838}: {result.reading}
+                            </small>
+                        )}
+                    </section>
+
+                    {/* The traced path as cards */}
+                    {!!result.steps.length && (
+                        <section data-path-section>
+                            <span data-eyebrow>{$L.l839}</span>
+                            <div data-path>
+                                {result.steps.map((s, i) => {
+                                    const pct = share(s);
+                                    return (
+                                        <>
+                                            {i > 0 && (
+                                                <i class={`${$A.icons.ui.arrowRight} vp:shrink-0 vp:text-ash/60`} />
+                                            )}
+                                            <button
+                                                type="button"
+                                                data-step
+                                                data-caveat={s.caveat ? "" : undefined}
+                                                aria-pressed={String(s.index == step?.index)}
+                                                onclick={() => (selected = s.index)}
+                                            >
+                                                <small>{s.caveat ? $L.l846 : " "}</small>
+                                                <b>{compact(s.count)}</b>
+                                                <span>{s.entityName}</span>
+                                                {!!s.filters.length && (
+                                                    <em title={s.filters.join(" · ")}>{s.filters.join(" · ")}</em>
+                                                )}
+                                                {pct != null && (
+                                                    <span data-share title={`${pct}%`}>
+                                                        <span style={`width:${pct}%`} />
+                                                    </span>
+                                                )}
+                                            </button>
+                                        </>
+                                    );
+                                })}
+                            </div>
+                            {/* own keyed fragment: switching cards gets a fresh detail (and list) */}
+                            {step
+                                ? [m(StepDetail, { key: `${result.id}:${step.index}`, productId, result, step })]
+                                : []}
+                        </section>
+                    )}
+
+                    {/* What stands out */}
+                    {!!result.highlights?.length && (
+                        <section>
+                            <span data-eyebrow>{$L.l850}</span>
+                            <ul data-highlights>
+                                {result.highlights.map((h) => (
+                                    <li>
+                                        <i class="vp:i-[hugeicons--idea-01]" />
+                                        <span>{h}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+
+                    {!!result.notInData.length && (
+                        <p data-callout="info">
+                            <i class="vp:i-[hugeicons--information-circle]" />
+                            <span>
+                                <b>{$L.l844}:</b> {result.notInData.join(" ")}
+                            </span>
+                        </p>
+                    )}
+
+                    {/* Next */}
+                    {(result.nextStep || !!result.followUps?.length) && (
+                        <section data-next>
+                            {result.nextStep && (
+                                <p>
+                                    <i class="vp:i-[hugeicons--arrow-right-double]" />
+                                    <span>
+                                        <b>{$L.l851}:</b> {result.nextStep}
+                                    </span>
+                                </p>
+                            )}
+                            {!!result.followUps?.length && onAsk && (
+                                <div data-followups>
+                                    {result.followUps.map((q) => (
+                                        <button type="button" onclick={() => onAsk(q)}>
+                                            {q}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
+                </div>
+            );
+        },
+    };
+};

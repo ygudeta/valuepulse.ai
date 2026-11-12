@@ -1,0 +1,759 @@
+﻿
+using Google;
+using Google.Protobuf.Reflection;
+using Hangfire;
+using Hangfire.Dashboard;
+using Hangfire.PostgreSql;
+using MathNet.Numerics;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using System.Configuration;
+using System.Text;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Valuepulse.Backend.Agents.Agents;
+using Valuepulse.Backend.Agents.Agents.Dashboard;
+using Valuepulse.Backend.Agents.Agents.Intent;
+using Valuepulse.Backend.Agents.Agents.Metadata;
+using Valuepulse.Backend.Agents.Agents.Output;
+using Valuepulse.Backend.Agents.Agents.Profile;
+using Valuepulse.Backend.Agents.Agents.Sql;
+using Valuepulse.Backend.Agents.Agents.Suggestion;
+using Valuepulse.Backend.Agents.Agents.Validation;
+using Valuepulse.Backend.Agents.Pipeline;
+using Valuepulse.Backend.Agents.Pipeline.Valuepulse.Backend.Agents.Agents.Planner;
+using Valuepulse.Backend.Agents.Session;
+using Valuepulse.Backend.Agents.Tools;
+using Valuepulse.Backend.Agents.Tools.Valuepulse.Backend.Agents.Tools;
+using ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.API.Hubs.Orchestrator;
+using ValuePulse.Backend.API.Hubs.Dashboard;
+using ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeline;
+using ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.API.Configuration;
+using ValuePulse.Backend.API.ControllerModels;
+using ValuePulse.Backend.API.Security;
+using ValuePulse.Backend.API.Security;
+using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.AiModels;
+using ValuePulse.Backend.API.Utility;
+using ValuePulse.Backend.Connectors.AI;
+using ValuePulse.Backend.Connectors.Profiling;
+using ValuePulse.Backend.Connectors.Search;
+using ValuePulse.Backend.Connectors.SqLGlot;
+using ValuePulse.Backend.Connectors.VectorDB;
+using ValuePulse.Backend.Models.API.Resources;
+using ValuePulse.Backend.Models.API.Threads;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.DataQuality;
+using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Repository.Helper;
+using ValuePulse.Backend.Repository.Repository;
+using ValuePulse.Backend.Services;
+using Microsoft.SemanticKernel;
+using Microsoft.SemanticKernel.Plugins.Web.Bing;
+using Microsoft.SemanticKernel.Plugins.Web;
+using ValuePulse.Backend.API.Service.Jobs;
+using Valuepulse.Backend.Agents.Tools.Helpers;
+using ValuePulse.Backend.Shared;
+using ValuePulse.Backend.Services.DataQuality;
+using ValuePulse.Backend.Repository.DataQuality;
+
+namespace ValuePulse.Backend
+{
+    public class Program
+    {
+        public static void Main(string[] args)
+        {
+            var builder = WebApplication.CreateBuilder(args);
+
+            // Add services to the container.
+
+            AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
+            builder.Services.AddControllers(options =>
+                {
+                    options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
+                    // TEMPORARY: antiforgery disabled for testing — re-enable before production.
+                    // options.Filters.Add(new ValidateAntiforgeryForCookieAuthFilter());
+                })
+                .AddJsonOptions(options =>
+                {
+                    // Ignore properties with null values when writing JSON
+                    options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+
+                    // Add the converter for enums to be serialized as camelCase strings
+                    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+                });
+            // Add services to the container.
+            var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+            builder.Services.AddDbContext<AppDbContext>(options =>
+                                                options.UseNpgsql(connectionString,
+                                                b => b.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: System.TimeSpan.FromSeconds(10), errorCodesToAdd: null)
+                                                      .MigrationsAssembly("ValuePulse.Backend.API")));
+
+            builder.Services.AddHttpContextAccessor();
+            builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+
+            builder.Services.Configure<BackofficeOptions>(builder.Configuration.GetSection(BackofficeOptions.SectionName));
+            builder.Services.AddScoped<IAuthorizationHandler, BackofficeAdminHandler>();
+            builder.Services.AddAuthorization(options =>
+            {
+                options.AddPolicy("BackofficeAdmin", policy =>
+                    policy.RequireAuthenticatedUser()
+                          .AddRequirements(new BackofficeAdminRequirement()));
+            });
+
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.IBackofficeCompanyProvisioningService, ValuePulse.Backend.API.Services.Backoffice.BackofficeCompanyProvisioningService>();
+
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantDtoMapper>();
+
+            builder.Services.Configure<ResourceGrantBootstrapOptions>(builder.Configuration.GetSection(ResourceGrantBootstrapOptions.SectionName));
+            // Time-bound access for data products (asset + 360) and connections: AccessPolicy:{DataProducts,Connections}.
+            builder.Services.Configure<ValuePulse.Backend.API.Services.ResourceGrants.AccessPolicyOptions>(builder.Configuration.GetSection("AccessPolicy"));
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TimeBoundAccessPolicy>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessRiskService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AuditService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantEmbedService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantEmbedService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator, ValuePulse.Backend.API.Services.ResourceGrants.ResourceAccessEvaluator>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.TableAccessGuard>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IEffectivePermissionsService, ValuePulse.Backend.API.Services.ResourceGrants.EffectivePermissionsService>();
+
+            builder.Services.Configure<WorkflowSampleSeedOptions>(builder.Configuration.GetSection(WorkflowSampleSeedOptions.SectionName));
+            builder.Services.Configure<DQProfileSeedOptions>(builder.Configuration.GetSection(DQProfileSeedOptions.SectionName));
+
+            builder.Services.Configure<AppCorsOptions>(builder.Configuration.GetSection(AppCorsOptions.SectionName));
+            builder.Services.PostConfigure<AppCorsOptions>(opts =>
+            {
+                var rawPlatform = opts.PlatformOrigins is { Length: > 0 }
+                    ? opts.PlatformOrigins
+                    : opts.AllowedOrigins ?? [];
+                opts.PlatformOrigins = NormalizeCorsOrigins(rawPlatform);
+                opts.EmailOrigins = NormalizeCorsOrigins(opts.EmailOrigins ?? []);
+            });
+            builder.Services.Configure<OriginGateOptions>(builder.Configuration.GetSection(OriginGateOptions.SectionName));
+
+            // TEMPORARY: permissive CORS — any Origin is reflected with AllowCredentials (cannot combine AllowAnyOrigin + credentials).
+            // Restore explicit Cors:PlatformOrigins / Cors:EmailOrigins in appsettings before production hardening.
+            builder.Services.AddCors(options =>
+            {
+                options.AddDefaultPolicy(policy =>
+                    policy.SetIsOriginAllowed(_ => true)
+                        .AllowAnyMethod()
+                        .AllowAnyHeader()
+                        .AllowCredentials());
+
+                options.AddPolicy("Email", policy =>
+                    policy.SetIsOriginAllowed(_ => true)
+                        .AllowAnyMethod()
+                        .AllowAnyHeader()
+                        .AllowCredentials());
+            });
+
+            // Load the PostgreSQL connection string from configuration
+            var hangFireConnectionString = builder.Configuration.GetConnectionString("HangFireConnection");
+
+            // Configure Hangfire with PostgreSQL storage and add the global filter
+            builder.Services.AddHangfire((serviceProvider, config) =>
+            {
+                config.UsePostgreSqlStorage(options =>
+                    options.UseNpgsqlConnection(hangFireConnectionString));
+
+                config.UseFilter(new HangfireJobFilter(serviceProvider));
+            });
+
+            // Priority lanes: isolate metadata (critical) from enrichment (default) and the DQ flood (dq).
+            builder.Services.AddHangfireServer(options =>
+            {
+                options.WorkerCount = 3;
+                options.Queues = new[] { "critical" };
+            });
+            builder.Services.AddHangfireServer(options =>
+            {
+                options.WorkerCount = 8;
+                options.Queues = new[] { "default" };
+            });
+            builder.Services.AddHangfireServer(options =>
+            {
+                options.WorkerCount = 2;
+                options.Queues = new[] { "dq" };
+            });
+
+
+            // Register the JobExecutionService
+            builder.Services.AddScoped<JobExecutionService>();
+            builder.Services.AddScoped<JobStatusSweeperService>();
+
+
+            builder.Services.AddScoped<IMetadataExtractionLogic, MetadataExtractionLogic>();
+            builder.Services.AddScoped<IEfficiencyCheckLogic, EfficiencyCheckLogic>();
+
+            builder.Services.AddOpenApi();
+            builder.Services.AddSignalR();
+            //builder.Services.AddSignalR()
+            //    .AddJsonProtocol(options =>
+            //    {
+            //        options.PayloadSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+            //        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+            //    });
+
+
+            builder.Services.AddScoped<AzureBlobStorage>(provider =>
+                new AzureBlobStorage(ContainerNames.maincontainer));
+            builder.Services.AddScoped<IResourceMappingService, ResourceMappingService>();
+
+            builder.Services.Configure<QdrantOptions>(builder.Configuration.GetSection("Qdrant"));
+
+            builder.Services.AddMemoryCache();
+            builder.Services.Configure<AiDefaultProviderOptions>(options =>
+            {
+                builder.Configuration.GetSection("Ai:Defaults:Chat").Bind(options);
+                // Default chat provider: Anthropic (Claude). Azure values are only used as fallbacks when
+                // the configured provider actually is Azure, so a Claude default never gets an Azure endpoint/key.
+                options.ProviderId = string.IsNullOrWhiteSpace(options.ProviderId) ? AnthropicProviderId : options.ProviderId;
+                if (options.ProviderId == AnthropicProviderId)
+                {
+                    options.ModelId = string.IsNullOrWhiteSpace(options.ModelId) ? "claude-opus-5-5" : options.ModelId;
+                    options.DeploymentName = string.IsNullOrWhiteSpace(options.DeploymentName) ? options.ModelId : options.DeploymentName;
+                    options.ApiKey = string.IsNullOrWhiteSpace(options.ApiKey) ? ResolveAnthropicApiKey(builder.Configuration) : options.ApiKey;
+                }
+                else if (options.ProviderId == AzureProviderId)
+                {
+                    options.ModelId = string.IsNullOrWhiteSpace(options.ModelId) ? builder.Configuration["AzureOpenAI:DeploymentName"] ?? "gpt-4.1-mini" : options.ModelId;
+                    options.DeploymentName = string.IsNullOrWhiteSpace(options.DeploymentName) ? builder.Configuration["AzureOpenAI:DeploymentName"] ?? options.ModelId : options.DeploymentName;
+                    options.Endpoint = string.IsNullOrWhiteSpace(options.Endpoint) ? builder.Configuration["AzureOpenAI:Endpoint"] : options.Endpoint;
+                    options.ApiKey = string.IsNullOrWhiteSpace(options.ApiKey) ? builder.Configuration["AzureOpenAI:Key"] : options.ApiKey;
+                }
+            });
+            builder.Services.Configure<AiEmbeddingOptions>(options =>
+            {
+                builder.Configuration.GetSection("Ai:Defaults:Embeddings").Bind(options);
+                options.ProviderId = string.IsNullOrWhiteSpace(options.ProviderId) ? "6yv9ofkjoi" : options.ProviderId;
+                options.ModelId = string.IsNullOrWhiteSpace(options.ModelId) ? builder.Configuration["AzureOpenAI:DeploymentName"] ?? "text-embedding-3-small" : options.ModelId;
+                options.DeploymentName = string.IsNullOrWhiteSpace(options.DeploymentName) ? builder.Configuration["AzureOpenAI:DeploymentName"] ?? options.ModelId : options.DeploymentName;
+                options.Endpoint = string.IsNullOrWhiteSpace(options.Endpoint) ? builder.Configuration["AzureOpenAI:Endpoint"] : options.Endpoint;
+                options.ApiKey = string.IsNullOrWhiteSpace(options.ApiKey) ? builder.Configuration["AzureOpenAI:Key"] : options.ApiKey;
+            });
+            builder.Services.Configure<AiProviderRuntimeOptions>(builder.Configuration.GetSection("Ai:Providers"));
+            builder.Services.Configure<AiModelRoutingOptions>(builder.Configuration.GetSection("Ai:Routing"));
+            builder.Services.AddScoped<IAiRuntimeServiceFactory, AiRuntimeServiceFactory>();
+            builder.Services.AddScoped<IAiChatCompletionClient, DefaultAiChatCompletionClient>();
+            builder.Services.AddScoped<IAiEmbeddingClient, DefaultAiEmbeddingClient>();
+            builder.Services.AddSingleton<AiLocalModelCatalog>();
+            builder.Services.AddScoped<IAiModelSelectionResolver, AiModelSelectionResolver>();
+            builder.Services.AddScoped<IAiUsageLogger, AiUsageLogger>();
+            builder.Services.AddScoped<AiModelCatalogService>();
+            builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
+            builder.Services.AddScoped<OpenAIService>();
+            builder.Services.AddScoped<OpenAiConnector>();
+
+
+
+            //builder.Services.AddSingleton<IMemoryService, MemoryService>();
+
+            builder.Services.AddScoped<ISessionManager, SessionManager>();
+            builder.Services.AddSingleton<IMemoryService, InMemoryMemoryService>();
+
+            // maina agents
+            builder.Services.AddScoped<IntentAgent>();
+            builder.Services.AddScoped<ChatAgent>();
+            builder.Services.AddScoped<ExplorationAgent>();
+            builder.Services.AddScoped<SqlAgent>();
+            builder.Services.AddScoped<DashboardAgent>();
+            builder.Services.AddScoped<SchemaScopingAgent>();
+
+            //tools
+            builder.Services.AddScoped<ITool, SqlGenerationTool>();
+            builder.Services.AddScoped<SqlGenerationTool>();
+            builder.Services.AddScoped<ITool, OntologyInstanceSqlTool>();
+            builder.Services.AddScoped<OntologyInstanceSqlTool>();
+            builder.Services.AddScoped<ITool, SqlAssistantTool>();
+            builder.Services.AddScoped<SqlAssistantTool>();
+
+            builder.Services.AddScoped<ITool, SqlExecutionTool>();
+            builder.Services.AddScoped<SqlExecutionTool>();
+            builder.Services.AddScoped<ITool, ExplorationTool>();
+            builder.Services.AddScoped<ExplorationTool>();
+            builder.Services.AddScoped<ITool, ChatTool>();
+            builder.Services.AddScoped<ChatTool>();
+            builder.Services.AddScoped<ITool, SummaryTool>();
+            builder.Services.AddScoped<SummaryTool>();
+            builder.Services.AddScoped<ITool, SemanticAnalystTool>();
+            builder.Services.AddScoped<SemanticAnalystTool>();
+            builder.Services.AddScoped<ITool, ProfilingTool>();
+            builder.Services.AddScoped<ProfilingTool>();
+            builder.Services.AddScoped<ITool, MetadataGroundingTool>();
+            builder.Services.AddScoped<MetadataGroundingTool>();
+
+            // Register new tools that are dependencies for other tools
+            builder.Services.AddScoped<SuggestionTool>();
+            builder.Services.AddScoped<VisualizationTool>();
+
+            // Add new tools to the registry
+            builder.Services.AddScoped<ITool, DataProfilingSqlGenerationTool>();
+            builder.Services.AddScoped<DataProfilingSqlGenerationTool>();
+            builder.Services.AddScoped<ITool, PromptRefinementTool>();
+            builder.Services.AddScoped<PromptRefinementTool>();
+            builder.Services.AddScoped<ITool, SuggestionTool>();
+            builder.Services.AddScoped<SuggestionTool>();
+            builder.Services.AddScoped<ITool, SqlValidationTool>();
+            builder.Services.AddScoped<SqlValidationTool>();
+            builder.Services.AddScoped<SqlValidationHelper>();
+            builder.Services.AddScoped<ITool, DashboardSuggestionTool>();
+            builder.Services.AddScoped<DashboardSuggestionTool>();
+            builder.Services.AddScoped<ITool, DashboardSqlGenerationTool>();
+            builder.Services.AddScoped<DashboardSqlGenerationTool>();
+            builder.Services.AddScoped<ITool, ParallelSqlExecutionTool>();
+            builder.Services.AddScoped<ParallelSqlExecutionTool>();
+            builder.Services.AddScoped<global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViewService>();
+            builder.Services.AddScoped<ITool, VisualizationTool>();
+            builder.Services.AddScoped<VisualizationTool>();
+            builder.Services.AddScoped<ITool, IntelligentChartSelectionTool>();
+            builder.Services.AddScoped<IntelligentChartSelectionTool>();
+            builder.Services.AddScoped<ITool, IntelligentDashChartSelectionTool>();
+            builder.Services.AddScoped<IntelligentDashChartSelectionTool>();
+
+            builder.Services.AddScoped<ITool, DrilldownTool>();
+            builder.Services.AddScoped<DrilldownTool>();
+
+            builder.Services.AddScoped<ITool, AmbiguityResolutionTool>();
+            builder.Services.AddScoped<AmbiguityResolutionTool>();
+            builder.Services.AddScoped<ITool, AnomalyDetectionTool>();
+            builder.Services.AddScoped<AnomalyDetectionTool>();
+            builder.Services.AddScoped<ITool, DataQualityCheckTool>();
+            builder.Services.AddScoped<DataQualityCheckTool>();
+            builder.Services.AddScoped<ITool, ComparativeAnalysisTool>();
+            builder.Services.AddScoped<ComparativeAnalysisTool>();
+            builder.Services.AddScoped<ITool, DataRelationshipDiscoveryTool>();
+            builder.Services.AddScoped<DataRelationshipDiscoveryTool>();
+            //builder.Services.AddScoped<ITool, ForecastingTool>();
+            //builder.Services.AddScoped<ForecastingTool>();
+            builder.Services.AddScoped<ITool, GoalDecompositionTool>();
+            builder.Services.AddScoped<GoalDecompositionTool>();
+            builder.Services.AddScoped<ITool, NaturalLanguageSummaryTool>();
+            builder.Services.AddScoped<NaturalLanguageSummaryTool>();
+            builder.Services.AddScoped<ITool, RootCauseAnalysisTool>();
+            builder.Services.AddScoped<RootCauseAnalysisTool>();
+            builder.Services.AddScoped<ITool, SemanticGlossaryTool>();
+            builder.Services.AddScoped<SemanticGlossaryTool>();
+            builder.Services.AddScoped<KpiSuggestionTool>();
+            builder.Services.AddScoped<ITool, InsightGenerationTool>();
+            builder.Services.AddScoped<InsightGenerationTool>();
+            builder.Services.AddScoped<ITool, VisualIntelligenceTool>();
+            builder.Services.AddScoped<VisualIntelligenceTool>();
+            builder.Services.AddScoped<ITool, ViewHydrationTool>();
+            builder.Services.AddScoped<ViewHydrationTool>();
+            builder.Services.AddScoped<FilterHydrationService>();
+            builder.Services.AddScoped<IconSelectionTool>();
+
+            // Phase 4: Ontology-aware tools
+            builder.Services.AddScoped<ITool, ConceptResolutionTool>();
+            builder.Services.AddScoped<ConceptResolutionTool>();
+            builder.Services.AddScoped<ITool, OntologyTraversalTool>();
+            builder.Services.AddScoped<OntologyTraversalTool>();
+            builder.Services.AddScoped<ITool, ClarificationTool>();
+            builder.Services.AddScoped<ClarificationTool>();
+
+            builder.Services.AddScoped<ToolRegistry>();
+
+
+            // --- 3. Register Agents and Orchestrator ---
+
+            builder.Services.AddScoped<SqlGenerationAgent>();
+            builder.Services.AddScoped<OutputSelectorAgent>();
+
+
+
+            // for Hub
+            builder.Services.AddScoped<SqlAgent>();
+            builder.Services.AddScoped<IAgentCommand, ProfilingAgent>();
+            builder.Services.AddScoped<IAgentCommand, ExplorationAgentCommand>();
+            builder.Services.AddScoped<WidgetAgent>();
+
+
+
+            builder.Services.AddScoped<IAgentCommand, DashboardSuggestionAgent>();
+            builder.Services.AddScoped<VisualizationAgent>();
+
+
+            // Register the orchestrator itself. It depends on the collection of agents.
+            builder.Services.AddScoped<AgentOrchestrator>();
+            builder.Services.AddScoped<SearchOrchestrator>();
+            builder.Services.AddScoped<WidgetOrchestrator>();
+            builder.Services.AddScoped<IntelligenceDispatcher>();
+            builder.Services.AddScoped<DashboardOrchestrator>();
+            builder.Services.AddScoped<Valuepulse.Backend.Agents.Agents.Dashboard.DashboardAnalyst>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessContextService>();
+            builder.Services.AddScoped<PlannerAgent>();
+            builder.Services.AddScoped<IAgentResponseMapper, AgentResponseMapper>();
+
+            //sqlglot for query validation etc...
+            builder.Services.AddHttpClient<SqlGlotClient>(client =>
+            {
+                //client.BaseAddress = new Uri("http://localhost:8000");
+                client.BaseAddress = new Uri("http://172.191.188.214:8000");
+            });
+
+
+            builder.Services.AddScoped<KpiGeneratorAgent>();
+            builder.Services.AddScoped<ColumnClassifierAgent>();
+            builder.Services.AddScoped<GlossaryGeneratorAgent>();
+            builder.Services.AddScoped<SemanticDiscoveryAgent>();
+
+            builder.Services.AddScoped<ProfilingQueryGeneratorAgent>();
+            builder.Services.AddSingleton<DialectProviderFactory>();
+
+            builder.Services.AddScoped<PostgresRepository>();
+            builder.Services.AddScoped<MySQLRepository>();
+            builder.Services.AddScoped<OracleRepository>();
+            builder.Services.AddScoped<SQLServerRepository>();
+            builder.Services.AddScoped<DatabricksRepository>();
+            builder.Services.AddScoped<SnowflakeRepository>();
+            builder.Services.AddScoped<BigQueryRepository>();
+
+            builder.Services.AddScoped<ConnectionTester>();
+
+            // background metadat jobs
+            builder.Services.AddHostedService<KpiValidationJob>();
+            builder.Services.AddHostedService<KpiQueryTesterJob>();
+
+            //builder.Services.AddHostedService<ProfilingJob>();
+            //builder.Services.AddHostedService<QualityProfileSchedulerService>();
+            //builder.Services.AddHostedService<ProfilingTaskExecutorService>();
+
+            builder.Services.AddScoped<QualityJobService>();
+
+
+
+            // data quality
+            builder.Services.AddScoped<DQRuleSuggesterAgent>();
+
+            // data glossary
+            builder.Services.AddScoped<GlossaryGenerationService>();
+
+
+            //semantic view
+            builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
+            builder.Services.AddHostedService<BackgroundWorker>();
+            builder.Services.AddScoped<ISemanticViewService, SemanticViewService>();
+            builder.Services.AddScoped<ISemanticViewRepository, ArangoSemanticViewRepository>();
+
+            builder.Services.AddScoped<ISemanticJobScheduler, HangfireSemanticJobScheduler>();
+            builder.Services.AddTransient<SemanticJobService>();
+            builder.Services.AddScoped<IRelationshipDiscoveryService, RelationshipDiscoveryService>();
+            builder.Services.AddScoped<IOntologyGenerationService, OntologyGenerationService>();
+            builder.Services.AddScoped<IOntologyAgent, OntologyAgent>();
+            builder.Services.AddScoped<OntologyPersistService>();
+            builder.Services.AddScoped<OntologyGrounding>();
+            builder.Services.AddScoped<OntologyEditService>();
+            builder.Services.AddScoped<IOntologyIriService, OntologyIriService>();
+            builder.Services.AddScoped<IOntologySerializationService, OntologySerializationService>();
+            builder.Services.AddScoped<IOntologySparqlService, OntologySparqlService>();
+            builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
+            builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
+            builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+
+
+            builder.Services.AddScoped<SemanticInferenceService>();
+
+
+            builder.Services.Configure<AiOrchestratorOptions>(
+                builder.Configuration.GetSection("AiOrchestrator")
+            );
+
+
+            // enterprise search            
+            builder.Services.AddScoped<AiOrchestratorService>();
+            builder.Services.AddScoped<InternalSearchService>();
+
+            builder.Services.AddScoped<SearchIndexerService>();
+            builder.Services.AddScoped<SearchResultsHydrator>();
+
+
+
+            // 1. Bind Options
+            builder.Services.Configure<ExternalSearchOptions>(builder.Configuration.GetSection("ExternalSearch"));
+
+            // 2. Register HttpClient & Service
+            builder.Services.AddHttpClient();
+            builder.Services.AddScoped<ExternalSearchService>();
+
+            // 3. Register your Service
+            builder.Services.AddScoped<ExternalSearchService>();
+            builder.Services.AddScoped<OpenAISearch>();
+            builder.Services.AddScoped<ClaudeWebSearch>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Company.IndustryDomainGenerator>();
+
+            // search and NLP
+            builder.Services.AddHttpClient<NlpServiceClient>(client =>
+            {
+                client.BaseAddress = new Uri("http://localhost:8200/");
+                client.DefaultRequestHeaders.Add("Accept", "application/json");
+            });
+            //Register HttpClient for the Python NLP Service
+            builder.Services.AddHttpClient<NlpServiceClient>(client =>
+            {
+                client.BaseAddress = new Uri(builder.Configuration["NlpService:BaseUrl"]); // e.g., "http://localhost:8000/"
+            });
+
+            // Register Configuration Options
+            builder.Services.Configure<QdrantOptions>(builder.Configuration.GetSection("Qdrant"));
+            builder.Services.AddSingleton<OpenSearchQueryBuilder>();
+            builder.Services.AddScoped<ISearchClient, MockOpenSearchClient>();
+            builder.Services.AddSingleton<IOpenSearchService, OpenSearchService>();
+            builder.Services.AddScoped<DataQualityRuleGeneratorService>();
+            builder.Services.AddScoped<IDqRuleSuggestionOrchestrator>(sp => sp.GetRequiredService<DataQualityRuleGeneratorService>());
+            builder.Services.AddScoped<DataQualityService>();
+            builder.Services.AddScoped<RepositoryService>();
+            builder.Services.AddScoped<RepositoryQualityLoader>();
+            builder.Services.AddScoped<BoardFilteringService>();
+
+
+
+            // 1. Configure Options
+            builder.Services.Configure<QdrantOptions>(builder.Configuration.GetSection("Qdrant"));
+
+            // 2. Register HttpClients (The services look for these specific names)
+            builder.Services.AddHttpClient("QdrantClient");
+            builder.Services.AddHttpClient("QdrantHybridClient");
+
+            // 3. Register the Services
+            builder.Services.AddSingleton<QdrantVectorService>();
+            builder.Services.AddSingleton<QdrantHybridService>();
+
+
+            //jobs 
+            // Product Jobs
+            builder.Services.AddScoped<ProductJobService>();
+            builder.Services.AddScoped<WorkflowSampleSeedService>();
+            builder.Services.AddScoped<DQProfileSeedService>();
+            builder.Services.AddScoped<KpiRegenerationSeedService>();
+            builder.Services.AddScoped<IProductJobScheduler, HangfireProductJobScheduler>();
+
+            // BI Dashboard Jobs
+            builder.Services.AddScoped<DashboardJobService>();
+            builder.Services.AddScoped<IDashboardJobScheduler, HangfireDashboardJobScheduler>();
+
+            // Table Jobs (from earlier)
+            builder.Services.AddScoped<TablePipelineService>();
+            builder.Services.AddScoped<ITableJobScheduler, HangfireTableJobScheduler>();
+
+            builder.Services.AddScoped<ColumnClassifierAgent>();
+            builder.Services.AddScoped<KpiGeneratorAgent>();
+            builder.Services.AddScoped<ProfilingQueryGeneratorAgent>();
+
+            //Airflow CLient for Jobs
+            builder.Services.AddScoped<AirflowApiClient>();
+
+
+            builder.Services.AddSingleton<IJobRequestQueue<ConnectionPost>, JobRequestQueue<ConnectionPost>>();
+            builder.Services.AddScoped<MetadataJobRunnerService>();
+            builder.Services.AddHostedService<BackgroundJobProcessor>();
+
+            // Register AzureKeyVaultService
+            builder.Services.AddSingleton<IAzureKeyVaultService>(provider => new AzureKeyVaultService("https://valuepulsevault.vault.azure.net/"));
+
+
+            builder.Services.Configure<ArangoOptions>(builder.Configuration.GetSection("Arango"));
+
+
+
+            builder.Services.AddSingleton<ArangoGraphService>(sp =>
+            {
+                var options = sp.GetRequiredService<IOptions<ArangoOptions>>().Value;
+                var logger = sp.GetRequiredService<ILogger<ArangoGraphService>>();
+                return new ArangoGraphService(
+                    options.serverUrl,
+                    options.dbName,
+                    options.username,
+                    options.password,
+                    logger
+                );
+            });
+
+
+            builder.Services.AddScoped<PostgresRepository>();
+
+            builder.Services.AddApplicationInsightsTelemetry(options =>
+            {
+                options.EnableDependencyTrackingTelemetryModule = true;
+                options.EnableAdaptiveSampling = true;
+            });
+
+            builder.Services.AddValuePulseBffAuthentication(builder.Configuration);
+
+            builder.Services.Configure<GoogleAuthOptions>(builder.Configuration.GetSection(GoogleAuthOptions.SectionName));
+            builder.Services.Configure<GitHubAuthOptions>(builder.Configuration.GetSection(GitHubAuthOptions.SectionName));
+            builder.Services.Configure<MicrosoftAuthOptions>(builder.Configuration.GetSection(MicrosoftAuthOptions.SectionName));
+            builder.Services.Configure<AuthProvisioningOptions>(builder.Configuration.GetSection(AuthProvisioningOptions.SectionName));
+            builder.Services.Configure<HangfireDashboardOptions>(builder.Configuration.GetSection(HangfireDashboardOptions.SectionName));
+
+            builder.Services.AddHttpClient("github-auth", (sp, client) =>
+            {
+                var ua = sp.GetRequiredService<IOptions<GitHubAuthOptions>>().Value.UserAgent;
+                if (!string.IsNullOrWhiteSpace(ua))
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+            });
+
+            builder.Services.AddScoped<IUserExternalSignInOrchestrator, UserExternalSignInOrchestrator>();
+            builder.Services.AddSingleton<IGoogleIdTokenValidator, GoogleIdTokenValidator>();
+            builder.Services.AddSingleton<IAccessTokenIssuer, AccessTokenIssuer>();
+            builder.Services.AddSingleton<IGithubAccessTokenValidator, GithubAccessTokenValidator>();
+            builder.Services.AddSingleton<IMicrosoftIdTokenValidator, MicrosoftIdTokenValidator>();
+            builder.Services.AddScoped<IGoogleSignInService, GoogleSignInService>();
+            builder.Services.AddScoped<IGithubSignInService, GithubSignInService>();
+            builder.Services.AddScoped<IMicrosoftSignInService, MicrosoftSignInService>();
+
+            var app = builder.Build();
+
+            // Use security headers
+            app.Use(async (context, next) =>
+            {
+                // Determine the host for the WebSocket connection.
+                var wsScheme = context.Request.IsHttps ? "wss" : "ws";
+                var host = context.Request.Host;
+
+                context.Response.Headers["Content-Security-Policy"] =
+                    "default-src 'self'; " +
+
+                    // wwwroot/auth-demo: Google GIS, MSAL CDN, GitHub OAuth + API; Entra token endpoints
+                    $"connect-src 'self' {wsScheme}://{host} https://cdn.jsdelivr.net https://unpkg.com " +
+                    "https://oauth2.googleapis.com https://www.googleapis.com https://accounts.google.com " +
+                    "https://login.microsoftonline.com https://login.live.com https://alcdn.msauth.net " +
+                    "https://github.com https://api.github.com; " +
+
+                    // GIS + MSAL loaders; OAuth auth-demo (/wwwroot/auth-demo)
+                    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://unpkg.com " +
+                    "https://accounts.google.com https://alcdn.msauth.net; " +
+
+                    "frame-src 'self' https://accounts.google.com https://login.microsoftonline.com; " +
+
+                    // Added https://unpkg.com here (some Vue UI libraries load styles from there)
+                    "style-src 'self' 'unsafe-inline' " +
+                    "https://cdn.tailwindcss.com " +
+                    "https://cdn.jsdelivr.net " +
+                    "https://fonts.googleapis.com " +
+                    "https://unpkg.com; " +
+
+                    "img-src 'self' data:; " +
+
+                    // Added https://unpkg.com here (for icons/fonts loaded via Vue libraries)
+                    "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://unpkg.com; " +
+
+                    "object-src 'none';";
+
+                context.Response.Headers.Append("Referrer-Policy", "no-referrer");
+                context.Response.Headers.Append("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+
+                await next();
+            });
+
+            // Development: how long each PulseBI request takes (diagnosing slow board loads)
+            if (app.Environment.IsDevelopment())
+                app.Use(async (context, next) =>
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    await next();
+                    var path = context.Request.Path.Value ?? "";
+                    if (path.StartsWith("/bi", StringComparison.OrdinalIgnoreCase))
+                        app.Logger.LogInformation("TIMING {Method} {Path}{Query} -> {Status} in {Ms} ms",
+                            context.Request.Method, path, context.Request.QueryString, context.Response.StatusCode, watch.ElapsedMilliseconds);
+                });
+
+            // Routing must precede CORS so preflight + credentials policies apply to endpoints correctly.
+            app.UseRouting();
+            app.UseCors();
+            // Origin gate temporarily disabled — cross-origin allowlist is enforced by CORS alone.
+            // Auth (JWT / cookie / [Authorize]) is unchanged. Re-enable only if you want defense-in-depth Origin checks again.
+            // app.UseMiddleware<OriginGateMiddleware>();
+
+            app.UseAuthentication();
+            app.UseAuthorization();
+
+            app.UseHangfireDashboard("/hangfire", new DashboardOptions
+            {
+                Authorization = new[] { new HangfireBasicAuthAuthorizationFilter() },
+            });
+
+            RecurringJob.AddOrUpdate<QualityJobService>(
+                    "dq-scheduler",
+                    s => s.PollAndEnqueueScheduledProfilesAsync(),
+                    Cron.Hourly());
+
+            // Quality report retention: drop histogram detail after its period, delete reports after theirs (reports only)
+            RecurringJob.AddOrUpdate<QualityJobService>(
+                    "dq-report-retention",
+                    s => s.ApplyReportRetentionAsync(),
+                    Cron.Daily(3));
+
+            // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
+            RecurringJob.AddOrUpdate<JobStatusSweeperService>(
+                    "job-status-sweeper",
+                    s => s.ReconcileStaleJobsAsync(),
+                    Cron.MinuteInterval(10));
+
+            if (app.Environment.IsDevelopment())
+            {
+                app.MapOpenApi();
+            }
+
+            app.MapHub<AgentHub>("/hub/AgentHub");
+            app.MapHub<DashboardHub>("/hub/DashboardHub");
+            app.MapHub<SearchHub>("/hubs/search");
+
+            //app.UseHttpsRedirection();
+
+            app.MapControllers();
+
+            app.UseStaticFiles();
+
+            app.Run();
+        }
+
+        /// <summary>Provider ids from <c>AiProviderCatalog</c>.</summary>
+        internal const string AnthropicProviderId = "bkx4e4x0gr";
+        internal const string AzureProviderId = "6yv9ofkjoi";
+
+        /// <summary>Claude API key: <c>Anthropic:ApiKey</c> config (user-secrets / Key Vault), else the <c>ANTHROPIC_API_KEY</c> env var.</summary>
+        internal static string? ResolveAnthropicApiKey(IConfiguration configuration)
+        {
+            var configured = configuration["Anthropic:ApiKey"];
+            return string.IsNullOrWhiteSpace(configured) ? Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY") : configured;
+        }
+
+        /// <summary>
+        /// Trim and strip trailing slashes — <see cref="Microsoft.AspNetCore.Cors.Infrastructure.CorsPolicyBuilder.WithOrigins"/>
+        /// rejects values like <c>https://app.example.com/</c>.
+        /// </summary>
+        private static string[] NormalizeCorsOrigins(string[]? origins)
+        {
+            if (origins is not { Length: > 0 })
+                return [];
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var list = new List<string>();
+            foreach (var o in origins)
+            {
+                if (string.IsNullOrWhiteSpace(o))
+                    continue;
+                var n = o.Trim().TrimEnd('/');
+                if (n.Length == 0 || !seen.Add(n))
+                    continue;
+                list.Add(n);
+            }
+
+            return list.ToArray();
+        }
+    }
+}

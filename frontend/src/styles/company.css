@@ -1,0 +1,33 @@
+/** IndustryPicker: industry dropdown (+ AI for custom industries) that fills in suggested domains */
+.IndustryPicker {
+    @apply vp:grid vp:gap-3;
+    [data-hint] {
+        @apply vp:-mt-2 vp:text-sm vp:opacity-70;
+    }
+    [data-custom] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+        input {
+            @apply vp:min-w-56;
+        }
+    }
+    [data-message] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:rounded-field vp:px-3 vp:py-2 vp:text-sm;
+        &[data-tone="success"] {
+            @apply vp:bg-success/10 vp:text-success;
+        }
+        &[data-tone="info"] {
+            @apply vp:bg-info/10 vp:text-info;
+        }
+        &[data-tone="error"] {
+            @apply vp:bg-error/10 vp:text-error;
+        }
+        span {
+            @apply vp:flex-1;
+        }
+    }
+}
+
+/** Domains just added from industry suggestions (not saved yet) */
+.CompanyUpdate [data-new-domain] {
+    @apply vp:rounded-field vp:ring-2 vp:ring-success/40;
+}

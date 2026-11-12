@@ -1,0 +1,287 @@
+import m from "mithril";
+import * as monaco from "monaco-editor";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { $A } from "@core/associatives";
+import { ScrollThumb } from "@elements/ScrollThumb";
+import { EntityExport } from "@elements/EntityExport";
+import { ResizePanels } from "@elements/ResizePanels";
+import { ExpanderPanel } from "@elements/ExpanderPanel";
+import { FloatingPopper } from "@elements/FloatingPopper";
+
+export interface SQLWorkspace {
+    editor: {
+        model: monaco.editor.ITextModel;
+        placeholder: Element;
+    };
+    limits?: {
+        current?: number;
+        list?: Array<number>;
+    };
+    result?: {
+        key?: string; //For performance
+        table?: VPTypeExplorer.ResultTable;
+    };
+    actions?: {
+        executeQuery?: () => void;
+        setHistory?: (item: VPTypeExplorer.SQLHistory[0]) => void;
+        onPlaceholder?: () => void;
+    };
+    elements?: {
+        profile?: m.Children;
+        controls?: m.Children;
+        fix?: m.Children | boolean;
+    };
+    status?: {
+        disabled?: boolean;
+        querying?: boolean;
+        empty?: boolean | string;
+    };
+    history?: VPTypeExplorer.SQLHistory;
+    className?: string;
+}
+
+export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
+    return {
+        view: ({
+            attrs: {
+                editor,
+                result,
+                elements,
+                actions,
+                status,
+                limits = {
+                    current: $V.sizes.query.fallback,
+                    list: $V.sizes.query.limits,
+                },
+                history = [],
+                className = "",
+            },
+        }) => (
+            <div class={`SQLWorkspace ${className}`.trim()}>
+                {/** Top Bar */}
+                <fieldset data-sql-top disabled={status?.disabled}>
+                    {elements?.profile}
+                    <div class="vp:flex vp:flex-wrap vp:gap-4">
+                        {/** AI BI */}
+                        {elements?.controls}
+                        {/** History & Export */}
+                        <div class="vp:join vp:*:text-sm vp:*:btn-sm">
+                            {/** History */}
+                            {m(FloatingPopper, {
+                                anchor: (
+                                    <button class="vp:join-item vp:btn" onclick={() => {}}>
+                                        <i class={$A.icons.ui.history} />
+                                    </button>
+                                ),
+                                items: [
+                                    { id: "tooltip", mode: "tooltip", content: $L.l258 },
+                                    {
+                                        id: "dropdown",
+                                        arrow: true,
+                                        content: (close) =>
+                                            !history.length ? (
+                                                <div class="vp:p-4 vp:text-xs vp:text-base-content/74">{$L.l622}</div>
+                                            ) : (
+                                                <div data-query-history>
+                                                    <table class="vp:table vp:table-sm">
+                                                        <tbody>
+                                                            {history.map((historyItem) => {
+                                                                const { start, end, error, input, output } =
+                                                                    historyItem;
+                                                                return (
+                                                                    <tr
+                                                                        onclick={() => {
+                                                                            actions?.setHistory?.(historyItem);
+                                                                            close();
+                                                                        }}
+                                                                    >
+                                                                        <td>
+                                                                            <ul>
+                                                                                <li>
+                                                                                    <i
+                                                                                        class={
+                                                                                            error
+                                                                                                ? `vp:text-error! ${$A.icons.ui.banCircle}`
+                                                                                                : `${output?.rows.length ? "vp:text-success!" : "vp:text-warning!"} ${$A.icons.ui.checkCircle}`
+                                                                                        }
+                                                                                    />
+                                                                                    {$U.date.humanized(start)}
+                                                                                </li>
+                                                                                <li>
+                                                                                    <i
+                                                                                        class={$A.icons.ui.clockCircle}
+                                                                                    />
+                                                                                    <span>
+                                                                                        {$U.date.safe(end).getTime() -
+                                                                                            $U.date
+                                                                                                .safe(start)
+                                                                                                .getTime()}{" "}
+                                                                                        {$L.l608}
+                                                                                    </span>
+                                                                                </li>
+                                                                                <li>
+                                                                                    <i
+                                                                                        class={
+                                                                                            $A.icons.repository.table
+                                                                                        }
+                                                                                    />
+                                                                                    <span>
+                                                                                        {output?.rows.length || 0}{" "}
+                                                                                        {$L.l146}
+                                                                                    </span>
+                                                                                </li>
+                                                                            </ul>
+                                                                        </td>
+                                                                        <td>
+                                                                            <div>
+                                                                                {$U.text.ellipsis(
+                                                                                    input.replace(/\s+/g, " "),
+                                                                                    120,
+                                                                                )}
+                                                                            </div>
+                                                                        </td>
+                                                                    </tr>
+                                                                );
+                                                            })}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            ),
+                                    },
+                                ],
+                            })}
+                            {/** Export */}
+                            {m(EntityExport, {
+                                title: "query",
+                                input: editor.model.getValue().trim(),
+                                output: result?.table,
+                                print: () =>
+                                    editor.placeholder
+                                        .closest(".SQLWorkspace")
+                                        ?.querySelector("[data-sql-result] table"),
+                            })}
+                        </div>
+                        {/** Limits, Run & FIx */}
+                        <div class="vp:join">
+                            {/** Limits */}
+                            {m(FloatingPopper, {
+                                options: { trigger: "hover", placement: "bottom-start" },
+                                anchor: (
+                                    <button class="vp:join-item vp:btn vp:text-smx vp:font-normal vp:btn-sm">
+                                        {limits.current}
+                                        <i class={$A.icons.ui.chevronDown} />
+                                    </button>
+                                ),
+                                content: (close) => (
+                                    <ul class="vp:sh-menu vp:text-smx">
+                                        <li data-menu-title>{$L.l340}</li>
+                                        {limits.list?.map((size) => (
+                                            <li>
+                                                <button
+                                                    class={limits.current == size ? "vp:bg-base-300" : undefined}
+                                                    onclick={() => {
+                                                        limits.current = size;
+                                                        close();
+                                                    }}
+                                                >
+                                                    {size}
+                                                </button>
+                                            </li>
+                                        ))}
+                                        <li data-menu-title>{$L.l341}</li>
+                                        <li>
+                                            <input
+                                                class="vp:input vp:text-sm vp:input-sm"
+                                                type="number"
+                                                value={limits.current}
+                                                min={limits.list?.[0]}
+                                                max={limits.list?.at(-1)}
+                                                oninput={(event: Event) =>
+                                                    (limits.current = Number((event.target as HTMLInputElement).value))
+                                                }
+                                            />
+                                        </li>
+                                    </ul>
+                                ),
+                            })}
+                            {/** Run (execute) */}
+                            <button
+                                class="vp:join-item vp:btn vp:text-sm vp:btn-primary vp:btn-sm vp:[&_i]:text-smd"
+                                onclick={actions?.executeQuery}
+                            >
+                                <i class={status?.querying ? $A.icons.ui.spinnerRing : $A.icons.ui.play} />
+                                {$L.l250}
+                            </button>
+                            {/** Fix Query */}
+                            {elements?.fix}
+                        </div>
+                    </div>
+                </fieldset>
+                {/** Editor Placeholder */}
+                <div
+                    data-sql-editor
+                    oncreate={({ dom }) => {
+                        editor.placeholder = dom;
+                        actions?.onPlaceholder?.();
+                    }}
+                ></div>
+                {m(ResizePanels, { orientation: "vertical" })}
+                {/** Query Result */}
+                <div
+                    data-sql-result
+                    data-result-empty={status?.empty}
+                    data-quering-empty={status?.querying && !result?.table?.rows.length}
+                    data-quering-follow={status?.querying && !!result?.table?.rows.length}
+                >
+                    {m(
+                        ExpanderPanel,
+                        { key: result?.key },
+                        <div onbeforeupdate={() => false}>
+                            <table
+                                data-scroll-content
+                                class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
+                                onbeforeupdate={() => false}
+                            >
+                                <thead>
+                                    <tr>
+                                        <th class="vp:z-1">
+                                            <i class={$A.icons.ui.number} />
+                                        </th>
+                                        {result?.table?.columns.map(({ name, type }) => (
+                                            <td>
+                                                {m(FloatingPopper, {
+                                                    options: { mode: "tooltip" },
+                                                    anchor: (
+                                                        <span>
+                                                            <i class={$A.safe.icon("columns", type)} />
+                                                            <small>{name}</small>
+                                                        </span>
+                                                    ),
+                                                    content: type,
+                                                })}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {result?.table?.rows.map((row, index) => (
+                                        <tr>
+                                            <th>{index + 1}</th>
+                                            {row.map((cell) => (
+                                                <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
+                                            ))}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {m(ScrollThumb, { top: 40, bottom: 7 })}
+                            {m(ScrollThumb, { orientation: "horizontal", left: 4, right: 7 })}
+                        </div>,
+                    )}
+                </div>
+            </div>
+        ),
+    };
+};

@@ -1,0 +1,231 @@
+[
+    {
+        "key": "products",
+        "label": "Products",
+        "permissions": [
+            { "key": "productsList", "label": "Products List", "list": true },
+            { "key": "productDetailsRead", "label": "Product Details Read" },
+            { "key": "productInsightsRead", "label": "Product Insights Read" },
+            { "key": "productSemanticsRead", "label": "Product Semantics Read" },
+            { "key": "productAuditRead", "label": "Product Audit Read" },
+            { "key": "productAIChat", "label": "Product AI Chat" },
+            { "key": "productQuery", "label": "Product Query" },
+            { "key": "productLineageRead", "label": "Product Lineage Read" },
+            { "key": "productOntologyRead", "label": "Product Ontology Read" },
+            { "key": "productGlossaryRead", "label": "Product Glossary Read" },
+            { "key": "productGlossaryUpdate", "label": "Product Glossary Update" },
+            { "key": "productGlossaryGenerate", "label": "Product Glossary Generate" },
+            { "key": "productRequest", "label": "Product Request" },
+            { "key": "productCertify", "label": "Product Certify" },
+            { "key": "productDraft", "label": "Product Draft" },
+            { "key": "productArchive", "label": "Product Archive" },
+            { "key": "productCreate", "label": "Product Create" },
+            { "key": "productUpdate", "label": "Product Update" },
+            { "key": "productDelete", "label": "Product Delete" },
+            { "key": "productsBulkDelete", "label": "Products Bulk Delete", "list": true },
+            { "key": "productFormGenerate", "label": "Product Form Generate" },
+            { "key": "productPermissionsList", "label": "Product Permissions List" },
+            { "key": "productPermissionCreate", "label": "Product Permission Create" },
+            { "key": "productPermissionUpdate", "label": "Product Permission Update" },
+            { "key": "productPermissionDelete", "label": "Product Permission Delete" }
+        ]
+    },
+    {
+        "key": "workflows",
+        "label": "Workflows",
+        "permissions": [
+            { "key": "workflowsList", "label": "Workflows List", "list": true },
+            { "key": "workflowDetailsRead", "label": "Workflow Details Read" },
+            { "key": "workflowAuditRead", "label": "Workflow Audit Read" },
+            { "key": "workflowAIChat", "label": "Workflow AI Chat" },
+            { "key": "workflowApprove", "label": "Workflow Approve" },
+            { "key": "workflowReject", "label": "Workflow Reject" },
+            { "key": "workflowPermissionsList", "label": "Workflow Permissions List" },
+            { "key": "workflowPermissionCreate", "label": "Workflow Permission Create" },
+            { "key": "workflowPermissionUpdate", "label": "Workflow Permission Update" },
+            { "key": "workflowPermissionDelete", "label": "Workflow Permission Delete" }
+        ]
+    },
+    {
+        "key": "bi",
+        "label": "BI",
+        "permissions": [
+            { "key": "biBoardsList", "label": "BI Boards List", "list": true },
+            { "key": "biBoardDetailsRead", "label": "BI Board Details Read" },
+            { "key": "biBoardAuditRead", "label": "BI Board Audit Read" },
+            { "key": "biBoardAIChat", "label": "BI Board AI Chat" },
+            { "key": "biWidgetAIChat", "label": "BI Widget AI Chat" },
+            { "key": "biBoardShare", "label": "BI Board Share" },
+            { "key": "biBoardCreate", "label": "BI Board Create" },
+            { "key": "biBoardUpdate", "label": "BI Board Update" },
+            { "key": "biBoardDelete", "label": "BI Board Delete" },
+            { "key": "biBoardBulkDelete", "label": "BI Board Bulk Delete", "list": true },
+            { "key": "biBoardPermissionsList", "label": "BI Board Permissions List" },
+            { "key": "biBoardPermissionCreate", "label": "BI Board Permission Create" },
+            { "key": "biBoardPermissionUpdate", "label": "BI Board Permission Update" },
+            { "key": "biBoardPermissionDelete", "label": "BI Board Permission Delete" }
+        ]
+    },
+    {
+        "key": "explorer",
+        "label": "Explorer",
+        "permissions": [
+            { "key": "explorerPage", "label": "Explorer Page", "list": true },
+            { "key": "queriesList", "label": "Queries List", "list": true },
+            { "key": "queryExecute", "label": "Query Execute" },
+            { "key": "queryAuditRead", "label": "Query Audit Read" },
+            { "key": "querySave", "label": "Query Save" },
+            { "key": "queryDelete", "label": "Query Delete" },
+            { "key": "queryFormGenerate", "label": "Query Form Generate" },
+            { "key": "queryPermissionsList", "label": "Query Permissions List" },
+            { "key": "queryPermissionCreate", "label": "Query Permission Create" },
+            { "key": "queryPermissionUpdate", "label": "Query Permission Update" },
+            { "key": "queryPermissionDelete", "label": "Query Permission Delete" }
+        ]
+    },
+    {
+        "key": "repositories",
+        "label": "Repositories",
+        "permissions": [
+            { "key": "repositoriesList", "label": "Repositories List", "list": true },
+            { "key": "repositoryDetailsRead", "label": "Repository Details Read" },
+            { "key": "repositoryPreviewRead", "label": "Repository Preview Read" },
+            { "key": "repositorySemanticsRead", "label": "Repository Semantics Read" },
+            { "key": "repositoryQualityRead", "label": "Repository Quality Read" },
+            { "key": "repositoryQualityProfilesList", "label": "Repository Quality Profiles List" },
+            { "key": "repositoryQualityProfileCreate", "label": "Repository Quality Profile Create" },
+            { "key": "repositoryQualityFormGenerate", "label": "Repository Quality Form Generate" },
+            { "key": "repositoryAuditRead", "label": "Repository Audit Read" },
+            { "key": "repositoryQuery", "label": "Repository Query" },
+            { "key": "repositoryAIChat", "label": "Repository AI Chat" },
+            { "key": "repositoryLineageRead", "label": "Repository Lineage Read" },
+            { "key": "repositoryDetailsUpdate", "label": "Repository Details Update" },
+            { "key": "repositoryDetailsGenerate", "label": "Repository Details Generate" },
+            { "key": "repositoryPermissionsList", "label": "Repository Permissions List" },
+            { "key": "repositoryPermissionCreate", "label": "Repository Permission Create" },
+            { "key": "repositoryPermissionUpdate", "label": "Repository Permission Update" },
+            { "key": "repositoryPermissionDelete", "label": "Repository Permission Delete" }
+        ]
+    },
+    {
+        "key": "jobs",
+        "label": "Jobs",
+        "permissions": [
+            { "key": "jobsList", "label": "Jobs List", "list": true },
+            { "key": "jobDetailsRead", "label": "Job Details Read" },
+            { "key": "jobAuditRead", "label": "Job Audit Read" },
+            { "key": "jobAIChat", "label": "Job AI Chat" },
+            { "key": "jobRun", "label": "Job Run" },
+            { "key": "jobUpdate", "label": "Job Update" },
+            { "key": "jobDelete", "label": "Job Delete" },
+            { "key": "jobsBulkDelete", "label": "Jobs Bulk Delete", "list": true },
+            { "key": "jobPermissionsList", "label": "Job Permissions List" },
+            { "key": "jobPermissionCreate", "label": "Job Permission Create" },
+            { "key": "jobPermissionUpdate", "label": "Job Permission Update" },
+            { "key": "jobPermissionDelete", "label": "Job Permission Delete" }
+        ]
+    },
+    {
+        "key": "connections",
+        "label": "Connections",
+        "permissions": [
+            { "key": "connectionsList", "label": "Connections List", "list": true },
+            { "key": "connectionDetailsRead", "label": "Connection Details Read" },
+            { "key": "connectionRepositoryRead", "label": "Connection Repository Read" },
+            { "key": "connectionAuditRead", "label": "Connection Audit Read" },
+            { "key": "connectionLineageRead", "label": "Connection Lineage Read" },
+            { "key": "connectionQuery", "label": "Connection Query" },
+            { "key": "connectionAIChat", "label": "Connection AI Chat" },
+            { "key": "connectionCreate", "label": "Connection Create" },
+            { "key": "connectionUpdate", "label": "Connection Update" },
+            { "key": "connectionDelete", "label": "Connection Delete" },
+            { "key": "connectionBulkDelete", "label": "Connection Bulk Delete", "list": true },
+            { "key": "connectionPermissionsList", "label": "Connection Permissions List" },
+            { "key": "connectionPermissionCreate", "label": "Connection Permission Create" },
+            { "key": "connectionPermissionUpdate", "label": "Connection Permission Update" },
+            { "key": "connectionPermissionDelete", "label": "Connection Permission Delete" }
+        ]
+    },
+    {
+        "key": "users",
+        "label": "Users",
+        "permissions": [
+            { "key": "usersList", "label": "Users List", "list": true },
+            { "key": "userDetailsRead", "label": "User Details Read" },
+            { "key": "userAuditRead", "label": "User Audit Read" },
+            { "key": "userCreate", "label": "User Create" },
+            { "key": "userUpdate", "label": "User Update" },
+            { "key": "userDelete", "label": "User Delete" },
+            { "key": "usersBulkDelete", "label": "Users Bulk Delete", "list": true },
+            { "key": "userPermissionsList", "label": "User Permissions List" },
+            { "key": "userPermissionCreate", "label": "User Permission Create" },
+            { "key": "userPermissionUpdate", "label": "User Permission Update" },
+            { "key": "userPermissionDelete", "label": "User Permission Delete" }
+        ]
+    },
+    {
+        "key": "roles",
+        "label": "Roles",
+        "permissions": [
+            { "key": "rolesList", "label": "Roles List", "list": true },
+            { "key": "roleDetailsRead", "label": "Role Details Read" },
+            { "key": "roleAuditRead", "label": "Role Audit Read" },
+            { "key": "roleCreate", "label": "Role Create" },
+            { "key": "roleUpdate", "label": "Role Update" },
+            { "key": "roleDelete", "label": "Role Delete" },
+            { "key": "rolesBulkDelete", "label": "Roles Bulk Delete", "list": true },
+            { "key": "roleMembersList", "label": "Role Members List" },
+            { "key": "roleMemberCreate", "label": "Role Member Create" },
+            { "key": "roleMemberDelete", "label": "Role Member Delete" },
+            { "key": "rolePermissionsList", "label": "Role Permissions List" },
+            { "key": "rolePermissionCreate", "label": "Role Permission Create" },
+            { "key": "rolePermissionUpdate", "label": "Role Permission Update" },
+            { "key": "rolePermissionDelete", "label": "Role Permission Delete" }
+        ]
+    },
+    {
+        "key": "threads",
+        "label": "Threads",
+        "permissions": [
+            { "key": "threadsList", "label": "Threads List", "list": true },
+            { "key": "threadDetailsRead", "label": "Thread Details Read" },
+            { "key": "threadShare", "label": "Thread Share" },
+            { "key": "threadAuditRead", "label": "Thread Audit Read" },
+            { "key": "threadUpdate", "label": "Thread Update" },
+            { "key": "threadDelete", "label": "Thread Delete" },
+            { "key": "threadContinue", "label": "Thread Continue" },
+            { "key": "threadsBulkDelete", "label": "Threads Bulk Delete", "list": true },
+            { "key": "threadPermissionsList", "label": "Thread Permissions List" },
+            { "key": "threadPermissionCreate", "label": "Thread Permission Create" },
+            { "key": "threadPermissionUpdate", "label": "Thread Permission Update" },
+            { "key": "threadPermissionDelete", "label": "Thread Permission Delete" }
+        ]
+    },
+    {
+        "key": "company",
+        "label": "Company",
+        "permissions": [
+            { "key": "companyDetailsRead", "label": "Company Details Read" },
+            { "key": "companyUpdate", "label": "Company Update" },
+            { "key": "systemStatsRead", "label": "System Stats Read" }
+        ]
+    },
+    {
+        "key": "aimodels",
+        "label": "AI Models",
+        "permissions": [
+            { "key": "aimodelsList", "label": "AI Models List", "list": true },
+            { "key": "aimodelUpdate", "label": "AI Model Update" }
+        ]
+    },
+    {
+        "key": "efficiency",
+        "label": "Efficiency",
+        "permissions": [{ "key": "efficiencyPage", "label": "Efficiency Page" }]
+    },
+    {
+        "key": "governance",
+        "label": "Governance",
+        "permissions": [{ "key": "governancePage", "label": "Governance Page" }]
+    }
+]

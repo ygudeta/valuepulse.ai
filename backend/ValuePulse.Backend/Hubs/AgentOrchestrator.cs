@@ -1,0 +1,556 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Valuepulse.Backend.Agents.Agents.Dashboard;
+using Valuepulse.Backend.Agents.Agents.Sql;
+using Valuepulse.Backend.Agents.Pipeline;
+using Valuepulse.Backend.Agents.Tools;
+using ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.Models.API.Threads;
+using Valuepulse.Backend.Agents.Agents.Intent;
+using ValuePulse.Backend.API.Hubs.Mapper;
+using System.Text.Json;
+using ValuePulse.Backend.Services;
+using ValuePulse.Backend.Services.DataQuality;
+using Valuepulse.Backend.Agents.Agents;
+using ValuePulse.Backend.Models.API.BI;
+using ValuePulse.Backend.Models.API.Repository.DataQuality;
+using ValuePulse.Backend.Models.Graph;
+using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Connectors.SqLGlot;
+using ValuePulse.Backend.API.Services.Auth;
+
+public class AgentOrchestrator
+{
+    private readonly IHubContext<AgentHub> _hubContext;
+    private readonly ILogger<AgentOrchestrator> _logger;
+    private readonly ArangoGraphService _graphService; // Add Arango Service
+
+    // --- Core Agents ---
+    private readonly IntentAgent _intentAgent;
+    private readonly ChatAgent _chatAgent;
+    private readonly SqlAgent _sqlAgent;
+    private readonly DashboardAgent _dashboardAgent;
+    private readonly ExplorationAgent _explorationAgent;
+
+    // --- Tools ---
+    private readonly MetadataGroundingTool _metadataGroundingTool;
+    private readonly SemanticAnalystTool _semanticAnalystTool;
+    private readonly SummaryTool _summaryTool; // Add Summary Tool
+
+    // --- Services ---
+    private readonly IAgentResponseMapper _responseMapper;
+    private readonly RepositoryService _repositoryService;
+    private readonly RepositoryQualityLoader _repositoryQualityLoader;
+    private readonly SqlGlotClient _sqlGlotClient;
+    private readonly ICurrentUserContext _currentUser;
+
+    public AgentOrchestrator(
+        IHubContext<AgentHub> hubContext,
+        ILogger<AgentOrchestrator> logger,
+        ArangoGraphService graphService,
+        IntentAgent intentAgent,
+        ChatAgent chatAgent,
+        SqlAgent sqlAgent,
+        DashboardAgent dashboardAgent,
+        ExplorationAgent explorationAgent,
+        MetadataGroundingTool metadataGroundingTool,
+        SemanticAnalystTool semanticAnalystTool,
+        SummaryTool summaryTool,
+        IAgentResponseMapper responseMapper,
+        RepositoryService repositoryService,
+        RepositoryQualityLoader repositoryQualityLoader,
+        SqlGlotClient sqlGlotClient,
+        ICurrentUserContext currentUser)
+    {
+        _hubContext = hubContext;
+        _logger = logger;
+        _graphService = graphService;
+        _intentAgent = intentAgent;
+        _chatAgent = chatAgent;
+        _sqlAgent = sqlAgent;
+        _dashboardAgent = dashboardAgent;
+        _explorationAgent = explorationAgent;
+        _metadataGroundingTool = metadataGroundingTool;
+        _semanticAnalystTool = semanticAnalystTool;
+        _summaryTool = summaryTool;
+        _responseMapper = responseMapper;
+        _repositoryService = repositoryService;
+        _repositoryQualityLoader = repositoryQualityLoader;
+        _sqlGlotClient = sqlGlotClient;
+        _currentUser = currentUser;
+    }
+
+    // In AgentOrchestrator.cs
+
+    public async Task<OrchestrationResult> ProcessAsync(OrchestrationContext context)
+    {
+        OrchestrationResult result;
+
+        try
+        {
+            //context.ReportProgressAsync = async (step, status, payload) =>
+            //{
+            //    // 1. Send to UI: Use "ReceiveFlowState" and match the JS property names
+            //    // Note: We map 'payload' to 'data' to match your UI code
+            //    await _hubContext.Clients.Group(context.SessionId)
+            //        .SendAsync("ReceiveReasoningStep", new
+            //        {
+            //            step = step,
+            //            status = status,
+            //            data = payload,
+            //            timestamp = DateTime.UtcNow
+            //        });
+            //};
+
+            // 1. ROUTE
+            await context.ReportProgressAsync("Understanding your question...", "working", null);
+            var intentResponse = await _intentAgent.DetermineIntentAsync(context);
+
+            // State-Gate Logic
+            if ((intentResponse.Intent == Intent.DrillDown || intentResponse.Intent == Intent.DataInvestigation) &&
+                string.IsNullOrWhiteSpace(context.SqlState?.LastExecutedSql))
+            {
+                _logger.LogInformation("State-Gate: Downgrading {Intent} to DataAnalysis.", intentResponse.Intent);
+                intentResponse.Intent = Intent.DataAnalysis;
+            }
+
+            await context.ReportProgressAsync("Identifying relevant data...", "working", null);
+            context.IntentInfo = intentResponse;
+
+            // 2. DELEGATE
+            switch (intentResponse.Intent)
+            {
+                // --- SEMANTIC ANALYST PATH (Structured Output with Rich Buttons) ---
+                case Intent.TechnicalQnA:
+                    //await ReportStep(context, "Consulting business definitions...");
+                    await context.ReportProgressAsync("Reviewing business definitions...", "working", null);
+
+                    var analystResult = await _semanticAnalystTool.ExecuteAsync(new Dictionary<string, object>
+                {
+                    { "user_query", context.Message }
+                }, context);
+
+                    var chunks = new List<FormatCompoundBaseDto>();
+
+                    if (analystResult is SemanticAnalystTool.AnalystResponseDto dto)
+                    {
+                        // A. Add Markdown Explanation
+                        chunks.Add(new FormatMarkdownDto { Data = dto.Explanation ?? "No explanation generated." });
+
+                        // B. Add SQL Block and Execution Button
+                        if (!string.IsNullOrWhiteSpace(dto.ExecutableSql))
+                        {
+                            chunks.Add(new FormatSqlDto
+                            {
+                                Title = "Generated SQL",
+                                Data = SqlFormatterHelper.Format(dto.ExecutableSql)
+                            });
+
+                            chunks.Add(new FormatButtonsDto
+                            {
+                                Justify = "left",
+                                Data = new List<FormatButtonsDto.ButtonItem>
+                            {
+                                new FormatButtonsDto.ButtonItem
+                                {
+                                    Html = "⚡ Run this Query",
+                                    Color = "primary",
+                                    Action = new ResponseActionDto
+                                    {
+                                        Type = "execute_query",
+                                        Value = dto.ExecutableSql
+                                    }
+                                }
+                            }
+                            });
+                        }
+
+                        // C. Add Dashboard Creation Button
+                        if (!string.IsNullOrWhiteSpace(dto.DashboardPrompt))
+                        {
+                            // --- RECONSTRUCT PRODUCT ENTITY FROM CONTEXT ---
+                            // Get the primary dataset the user is chatting with.
+                            var primaryDataset = context.Datasets?.FirstOrDefault();
+
+                            // Extract the original source request stored during session creation.
+                            var sourceRequest = (primaryDataset?.Source as SourceRecord)?.ToSourceRequest();
+
+                            var productEntity = new
+                            {
+                                // Use the entity ID from the original source request.
+                                id = sourceRequest?.Entity ?? "unknown-product-id",
+
+                                // The 'Name' in Datasets is the user-facing Product Name.
+                                name = primaryDataset?.Name ?? "Generated Dashboard",
+
+                                // Infer 'kit' from whether there are multiple datasets (360) or one (asset).
+                                kit = (context.Datasets?.Count > 1) ? "360" : "asset",
+
+                                created = DateTime.UtcNow, // Use current time as creation date is not stored
+
+                                note = $"Dashboard based on prompt: '{dto.DashboardPrompt}'"
+                            };
+                            // --- END RECONSTRUCTION ---
+
+                            chunks.Add(new FormatButtonsDto
+                            {
+                                Justify = "left",
+                                Data = new List<FormatButtonsDto.ButtonItem>
+                                {
+                                    new FormatButtonsDto.ButtonItem
+                                    {
+                                        Html = "📊 Create Dashboard",
+                                        Color = "primary",
+                                        Action = new ResponseActionDto
+                                        {
+                                            Type = "create_dashboard",
+                                            Prompt = null,
+                                            Reference = null,
+                                            Value = new
+                                            {
+                                                auto = true,
+                                                prompt = dto.DashboardPrompt,
+                                                source = new
+                                                {
+                                                    from = "product",
+                                                    entity = productEntity
+                                                }
+                                            },
+                                            Target = null
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    else
+                    {
+                        // Fallback
+                        chunks.Add(new FormatMarkdownDto { Data = analystResult?.ToString() ?? "Error in analysis." });
+                    }
+
+                    result = new OrchestrationResult
+                    {
+                        Success = true,
+                        Output = new Conversation { Type = "response", Chunks = chunks }
+                    };
+                    break;
+
+                // --- SQL & ANALYSIS GROUP ---
+                case Intent.DataAnalysis:
+                case Intent.DrillDown:
+                case Intent.DataInvestigation:
+                    // await RunMetadataGrounding(context);
+                    if (intentResponse.Intent == Intent.DataInvestigation)
+                        //await ReportStep(context, "Investigating what is driving the change...");
+                        await context.ReportProgressAsync("Investigating what is driving the change...", "working", null);
+                    else if (intentResponse.Intent == Intent.DrillDown)
+                        //await ReportStep(context, "Refining query level of detail...");
+                        await context.ReportProgressAsync("Breaking the results down further...", "working", null);
+                    // DataAnalysis: "Identifying relevant data..." already reported; SqlAgent continues with generation/execution steps.
+
+                    result = await _sqlAgent.ExecuteAsync(context);
+                    break;
+
+                // --- EXPLORATION GROUP ---
+                case Intent.SchemaExploration:
+                    await ReportStep(context, "Exploring database schema...");
+                    //await context.ReportProgressAsync("Exploring available data...", "working", null);
+                    result = await _explorationAgent.ExecuteAsync(context);
+                    break;
+
+                // --- CHAT GROUP ---
+                case Intent.GeneralChat:
+                case Intent.Unknown:
+                default:
+                    await context.ReportProgressAsync("Preparing your response...", "working", null);
+                    result = await _chatAgent.ExecuteAsync(context);
+
+                    if (result.RequiresReRoute && result.ReRouteToIntent == "DataAnalysis")
+                    {
+                        _logger.LogInformation("ChatAgent escalated to DataAnalysis for session {SessionId}", context.SessionId);
+                        await context.ReportProgressAsync("This looks like a data question, preparing the analysis...", "working", null);
+                        context.IntentInfo = new IntentAgentResponse
+                        {
+                            Intent = Intent.DataAnalysis,
+                            Confidence = 0.8,
+                            Reasoning = "Escalated from ChatAgent"
+                        };
+                        // await RunMetadataGrounding(context);
+                        result = await _sqlAgent.ExecuteAsync(context);
+                    }
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in orchestration for session {SessionId}", context.SessionId);
+            result = new OrchestrationResult
+            {
+                Output = $"I'm sorry, an unexpected error occurred: {ex.Message}",
+                ShouldTerminate = true,
+                Success = false
+            };
+        }
+
+        if (result.Success && result.Output != null)
+        {
+            await PersistThreadAsync(context, result);
+        }
+
+        // 3. POST-PROCESSING (Lineage)
+        if (result.Success && result.Output is RichAgentResult &&
+            (context.IntentInfo.Intent == Intent.DataAnalysis ||
+             context.IntentInfo.Intent == Intent.DrillDown ||
+             context.IntentInfo.Intent == Intent.DataInvestigation))
+        {
+            await TryAttachLineageAsync(context, result, explicitTableKey: null);
+        }
+
+        // 4. FINALIZE 
+        return await FinalizeOutput(result, context);
+    }
+
+    // NOTE: You will also need a small helper class/method to deserialize the SourceRecord 
+    // if it doesn't already exist. You can place this inside the Orchestrator or a helper file.
+
+
+    // --- Helpers (Preserved) ---
+    private async Task ReportStep(OrchestrationContext context, string message)
+    {
+        await _hubContext.Clients.Client(context.ConnectionId).SendAsync("ReceiveReasoningStep", message);
+    }
+
+    private async Task RunMetadataGrounding(OrchestrationContext context)
+    {
+        await ReportStep(context, "Finding the most relevant data...");
+        var groundingParams = new Dictionary<string, object> { { "user_request", context.Message } };
+        var groundingResult = await _metadataGroundingTool.ExecuteAsync(groundingParams, context) as string;
+        await ReportStep(context, groundingResult ?? "Relevant data has been identified.");
+    }
+
+    /// <summary>
+    /// Wraps <see cref="RichAgentResult"/> in <see cref="QueryResultWithLineage"/> when repository (and optional quality) can be resolved.
+    /// Use <paramref name="explicitTableKey"/> from KPI cache (table key or Table/... id); otherwise SQL + scoped metadata matching applies.
+    /// </summary>
+    public async Task TryAttachLineageAsync(OrchestrationContext context, OrchestrationResult result, string? explicitTableKey)
+    {
+        if (!result.Success || result.Output is not RichAgentResult richResult)
+            return;
+
+        await AttachLineageInfo(context, richResult, result, explicitTableKey);
+    }
+
+    private static string? NormalizeExplicitTableKey(string? explicitTableKey)
+    {
+        if (string.IsNullOrWhiteSpace(explicitTableKey))
+            return null;
+        var trimmed = explicitTableKey.Trim();
+        if (trimmed.StartsWith("Table/", StringComparison.OrdinalIgnoreCase))
+            return trimmed["Table/".Length..];
+        return trimmed;
+    }
+
+    private async Task AttachLineageInfo(OrchestrationContext context, RichAgentResult richResult, OrchestrationResult orchestrationResult, string? explicitTableKey = null)
+    {
+        string? tableKey = NormalizeExplicitTableKey(explicitTableKey);
+
+        if (string.IsNullOrEmpty(tableKey) && !string.IsNullOrEmpty(context.SqlState?.LastExecutedSql) && (context.ScopedMetadata?.Count ?? 0) > 1)
+        {
+            try
+            {
+                var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection?.PlatformName);
+                var metadata = await _sqlGlotClient.ExtractMetadataAsync(
+                    new SQLRequest { Sql = context.SqlState.LastExecutedSql, Dialect = dialect ?? "postgres" });
+
+                if (metadata?.Tables?.Any() == true && string.IsNullOrEmpty(metadata.Error))
+                {
+                    var executedTableNames = metadata.Tables
+                        .Select(t => t.ToLowerInvariant().Trim())
+                        .ToHashSet();
+
+                    var matchedTable = context.ScopedMetadata.FirstOrDefault(sm =>
+                        executedTableNames.Contains(sm.TableVertex?.Name?.ToLowerInvariant()));
+
+                    tableKey = matchedTable?.TableVertex?.Key;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to extract table metadata from SQL for lineage matching");
+            }
+        }
+
+        tableKey ??= context.ScopedMetadata?.FirstOrDefault()?.TableVertex?.Key;
+
+        if (!string.IsNullOrEmpty(tableKey))
+        {
+            var repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + tableKey);
+            if (repo != null)
+            {
+                RepositoryQuality? quality = null;
+                try
+                {
+                    quality = await _repositoryQualityLoader.LoadRepositoryQualityAsync("Table/" + tableKey);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to load repository quality for table {TableKey}", tableKey);
+                }
+
+                if (quality != null && !RepositoryQualityHasDisplayableData(quality))
+                    quality = null;
+
+                var finalPayload = new QueryResultWithLineage
+                {
+                    QueryResult = richResult,
+                    Repository = repo,
+                    QualityInsights = quality
+                };
+                orchestrationResult.Output = finalPayload;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="RepositoryQualityLoader"/> returns an empty <see cref="RepositoryQuality"/> when there are no profile runs;
+    /// treat that as "no quality" so the UI does not get a Data Quality tab.
+    /// </summary>
+    private static bool RepositoryQualityHasDisplayableData(RepositoryQuality q) =>
+        (q.Rows?.Count ?? 0) > 0
+        || !string.IsNullOrWhiteSpace(q.Summary)
+        || (q.Integrity?.Dates?.Count ?? 0) > 0
+        || (q.Counts?.Data?.Count ?? 0) > 0;
+
+    public async Task<OrchestrationResult> FinalizeOutput(OrchestrationResult finalResult, OrchestrationContext context)
+    {
+        if (finalResult == null || finalResult.Output == null)
+        {
+            return new OrchestrationResult
+            {
+                Success = false,
+                Output = new Conversation
+                {
+                    Type = "response",
+                    Chunks = new List<FormatCompoundBaseDto>
+                    {
+                        new FormatHtmlDto { Data = "An error occurred, no output generated." }
+                    }
+                }
+            };
+        }
+
+        // --- BYPASS MAPPER FOR PRE-BUILT CONVERSATIONS ---
+        if (finalResult.Output is Conversation preBuiltConversation)
+        {
+            return finalResult;
+        }
+
+        // Map RichAgentResult etc.
+        List<FormatCompoundBaseDto> responseChunks = _responseMapper.MapToResponseChunks(finalResult.Output);
+
+        var finalConversation = new Conversation
+        {
+            Type = "response",
+            Chunks = responseChunks
+        };
+
+        finalResult.Output = finalConversation;
+
+        if (context.IsBranch && !string.IsNullOrEmpty(context.BranchSourceMessageId))
+        {
+            await _hubContext.Clients.Client(context.ConnectionId).SendAsync("ReceiveInPlaceUpdate", context.BranchSourceMessageId, finalResult.Output);
+            finalResult.Output = null;
+        }
+
+        return finalResult;
+    }
+
+    private async Task PersistThreadAsync(OrchestrationContext context, OrchestrationResult result)
+    {
+        try
+        {
+            var assistantConversation = result.Output as Conversation ??
+                                        new Conversation { Type = "response", Chunks = _responseMapper.MapToResponseChunks(result.Output) };
+
+            var userConversation = new Conversation
+            {
+                Type = "prompt",
+                Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = context.Message } }
+            };
+
+            if (string.IsNullOrEmpty(context.ThreadId))
+            {
+                // --- CREATE NEW THREAD ---
+                await ReportStep(context, "Saving this conversation...");
+
+                // 1. Generate Summary
+                var assistantResponseText = assistantConversation.Chunks.OfType<FormatMarkdownDto>().FirstOrDefault()?.Data ?? "Response generated.";
+                var summaryParams = new Dictionary<string, object>
+                {
+                    { "user_message", context.Message },
+                    { "assistant_response", assistantResponseText }
+                };
+                var summary = await _summaryTool.ExecuteAsync(summaryParams, context) as SummaryResult;
+
+                var threadCompanyId = context.Connection?.CompanyId ?? _currentUser.CompanyId;
+
+                // 2. Create Vertex
+                var threadKey = Guid.NewGuid().ToString();
+                var newThread = new ThreadVertex
+                {
+                    Key = threadKey,
+                    Name = summary?.Name ?? "New Thread",
+                    Note = summary?.Note ?? "",
+                    Created = DateTime.UtcNow,
+                    OwnerId = _currentUser.UserId,
+                    CompanyId = threadCompanyId,
+                    Conversations = new List<Conversation> { userConversation, assistantConversation }
+                };
+
+                // 3. Save to ArangoDB
+                await _graphService.UpsertVertexAsync("Threads", threadKey, newThread);
+                context.ThreadId = threadKey; // IMPORTANT: Update context for subsequent calls
+            }
+            else
+            {
+                // --- UPDATE EXISTING THREAD ---
+                var existingThread = await _graphService.GetVertexByKeyAsync<ThreadVertex>("Threads", context.ThreadId);
+                if (existingThread != null)
+                {
+                    existingThread.Conversations.Add(userConversation);
+                    existingThread.Conversations.Add(assistantConversation);
+                    await _graphService.UpdateVertexAsync("Threads", context.ThreadId, existingThread);
+                }
+                else
+                {
+                    _logger.LogWarning("Could not find Thread with ID {ThreadId} to update.", context.ThreadId);
+                    context.ThreadId = null; // Reset if the thread was deleted
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to persist thread for session {SessionId}", context.SessionId);
+            // Do not block the user response if thread saving fails
+        }
+    }
+}
+
+public static class SourceRecordExtensions
+{
+    public static SourceRequest ToSourceRequest(this SourceRecord record)
+    {
+        if (record == null) return null;
+
+        return new SourceRequest
+        {
+            From = record.ContainsKey("from") ? record["from"]?.ToString() : null,
+            Entity = record.ContainsKey("entity") ? record["entity"]?.ToString() : null
+        };
+    }
+}

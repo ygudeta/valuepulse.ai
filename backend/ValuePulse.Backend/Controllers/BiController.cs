@@ -1,0 +1,1141 @@
+using System.Linq;
+using Microsoft.AspNetCore.Mvc;
+using ValuePulse.Backend.Models.API.Governance;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using Valuepulse.Backend.Agents.Pipeline;
+using ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.API.Hubs.Mapper;
+using ValuePulse.Backend.API.Service.Jobs;
+using ValuePulse.Backend.Models.API.BI.Input;
+using ValuePulse.Backend.Models.API.BI;
+using ValuePulse.Backend.Models.API.Settings;
+using ValuePulse.Backend.Models.Graph;
+using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Services;
+using System.Text.Json;
+using ValuePulse.Backend.Models.API.Resources;
+using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.Models.API.Products;
+using ValuePulse.Backend.API.Services.Auth;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Shared;
+
+namespace ValuePulse.Backend.API.Controllers
+{
+    [ApiController]
+    [Route("bi")]
+    public class BiController : ControllerBase
+    {
+        private readonly ArangoGraphService _graphService;
+        private readonly ILogger<BiController> _logger;
+        private readonly AppDbContext _context;
+        private readonly RepositoryService _repositoryService;
+        private readonly BoardFilteringService _boardFilteringService;
+        private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly DashboardJobService _dashboardJobService;
+        private readonly IDashboardJobScheduler _jobScheduler;
+        private readonly IResourceGrantService _grantService;
+        private readonly IResourceGrantEmbedService _grantEmbed;
+        private readonly IResourceAccessEvaluator _resourceAccess;
+        private readonly IEffectivePermissionsService _effectivePermissions;
+        private readonly ICurrentUserContext _currentUser;
+        private readonly global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViewService _metricViews;
+
+        private const string ContainerName = "maincontainer";
+        private readonly AzureBlobStorage _azureBlob;
+
+        public BiController(
+            AppDbContext context,
+            ArangoGraphService graphService,
+            ILogger<BiController> logger,
+            RepositoryService repositoryService,
+            BoardFilteringService boardFilteringService,
+            IServiceScopeFactory serviceScopeFactory,
+            DashboardJobService dashboardJobService,
+            IDashboardJobScheduler jobScheduler,
+            IResourceGrantService grantService,
+            IResourceGrantEmbedService grantEmbed,
+            IResourceAccessEvaluator resourceAccess,
+            IEffectivePermissionsService effectivePermissions,
+            ICurrentUserContext currentUser,
+            global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViewService metricViews)
+        {
+            _metricViews = metricViews;
+            _context = context;
+            _graphService = graphService;
+            _logger = logger;
+            _repositoryService = repositoryService;
+            _boardFilteringService = boardFilteringService;
+            _serviceScopeFactory = serviceScopeFactory;
+            _dashboardJobService = dashboardJobService;
+            _jobScheduler = jobScheduler;
+            _grantService = grantService;
+            _grantEmbed = grantEmbed;
+            _resourceAccess = resourceAccess;
+            _effectivePermissions = effectivePermissions;
+            _currentUser = currentUser;
+
+            _azureBlob = new AzureBlobStorage(ContainerNames.maincontainer);
+        }
+
+        #region Standard CRUD
+        [HttpGet]
+        public async Task<IActionResult> GetBoards([FromQuery] bool widgets = false)
+        {
+            var fullBoards = (await _graphService.GetBoardsAsync(_currentUser.CompanyId)).ToList();
+
+            if (widgets)
+            {
+                foreach (var b in fullBoards) PrepareBoardForResponse(b);
+
+                var keys = fullBoards.Select(b => b.Key).Where(k => !string.IsNullOrEmpty(k)).ToList();
+                var grantsById = await _grantEmbed.GetGrantsForManyAsync(ResourceGrantKinds.BiBoard, keys, User);
+                var permsById = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, keys, User);
+
+                var data = new List<Dictionary<string, object>>();
+                foreach (var b in fullBoards)
+                {
+                    var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(b))!;
+                    boardDict["id"] = b.Key;
+                    grantsById.TryGetValue(b.Key ?? "", out var preloaded);
+                    permsById.TryGetValue(b.Key ?? "", out var preloadedPerms);
+                    await ApplyBoardGovernancePayloadAsync(boardDict, b.Key, preloaded, preloadedPerms).ConfigureAwait(false);
+                    data.Add(boardDict);
+                }
+
+                return Ok(new
+                {
+                    meta = new { type = "collection", count = data.Count, timestamp = DateTime.UtcNow },
+                    data
+                });
+            }
+
+            // Project to BoardLight and include Images
+            var boardLights = fullBoards.Select(b => {
+                var light = new BoardLight
+                {
+                    Id = b.Key,
+                    Name = b.Name,
+                    Description = b.Description,
+                    Status = b.Status,
+                    Created = b.Created,
+                    // Ensure images are carried over to the light model
+                    Images = b.Images,
+                    Counts = new BoardCountsDto
+                    {
+                        Widgets = b.Widgets?.Count ?? 0
+                    },
+                    Tabs = b.Pages?.Where(p => !string.IsNullOrWhiteSpace(p?.Name)).Select(p => p.Name).ToList(),
+                    Palette = b.Palette,
+                    Owner = new UserLight { Id = b.Owner?.Id },
+                    UpdatedAt = b.Refreshed ?? b.Created,
+                    Certified = b.Certified,
+                    Favorite = b.FavoritedBy?.Contains(_currentUser.UserId) == true,
+                    Viewed = b.ViewedBy != null && b.ViewedBy.TryGetValue(_currentUser.UserId.ToString(), out var seen) ? seen : null,
+                    Headline = BoardHeadlineOf(b),
+                    Warnings = BoardWarningsOf(b),
+                    CertRequest = b.CertRequest,
+                    CertHistory = b.CertHistory?.Take(10).ToList(),
+                    Audiences = BoardAudiencesOf(b),
+                    Preview = BoardPreviewOf(b),
+                };
+                // the first tab's layout, for the card's miniature (a map's kind comes from its layer)
+                var firstPage = b.Pages?.FirstOrDefault()?.Id;
+                light.Outline = (b.Widgets ?? new List<WidgetCommon>())
+                    .Where(w => w?.Grid != null && (firstPage == null || string.IsNullOrEmpty(w.Page) || w.Page == firstPage))
+                    .OrderBy(w => w.Grid.Y).ThenBy(w => w.Grid.X).Take(30)
+                    .Select(w => new BoardOutlineItem
+                    {
+                        T = w.Type == "map" && w is WidgetMap wm && wm.Option != null && wm.Option.TryGetValue("layer", out var layer) ? $"map-{layer}" : w.Type ?? "",
+                        X = w.Grid.X, Y = w.Grid.Y, W = w.Grid.W, H = w.Grid.H,
+                    }).ToList();
+
+                // Convert filenames to full URIs for the list view
+                ResolveImageUris(light.Images);
+                return light;
+            }).ToList();
+
+            // owner and data product names for the cards
+            var ownerIds = boardLights.Select(b => long.TryParse(b.Owner?.Id, out var id) ? id : 0).Where(id => id > 0).Distinct().ToList();
+            var owners = await _context.Users.Where(u => ownerIds.Contains(u.Id)).Select(u => new { u.Id, u.Name }).ToDictionaryAsync(u => u.Id.ToString(), u => u.Name);
+            var productIds = fullBoards.SelectMany(b => b.Sources ?? new()).Select(SourceProductId).Where(id => id > 0).Distinct().ToList();
+            var products = await _context.Products.Where(p => productIds.Contains(p.Id)).Select(p => new { p.Id, p.Name }).ToDictionaryAsync(p => p.Id, p => p.Name);
+            for (int i = 0; i < boardLights.Count; i++)
+            {
+                var bl = boardLights[i];
+                if (bl.Owner?.Id != null && owners.TryGetValue(bl.Owner.Id, out var ownerName)) bl.Owner.Name = ownerName;
+                bl.Products = (fullBoards[i].Sources ?? new()).Select(SourceProductId).Where(products.ContainsKey).Select(id => products[id]).Distinct().ToList();
+            }
+
+            var boardPerms = await _effectivePermissions.GetEffectiveForManyAsync(
+                ResourceGrantKinds.BiBoard, boardLights.Select(b => b.Id).Where(id => !string.IsNullOrEmpty(id)).ToList(), User);
+            foreach (var bl in boardLights)
+            {
+                if (string.IsNullOrEmpty(bl.Id)) continue;
+                if (boardPerms.TryGetValue(bl.Id, out var perms))
+                    bl.Permissions = perms.ToList();
+            }
+
+            return Ok(new
+            {
+                meta = new { type = "collection", count = boardLights.Count, timestamp = DateTime.UtcNow },
+                data = boardLights
+            });
+        }
+
+        
+        /// <summary>
+        /// What to build next: the data products to build from (the most used first), and role templates and quick asks
+        /// for the industry their ontology describes (airline: CEO, revenue management, OCC, network, crew, maintenance).
+        /// </summary>
+        [HttpGet("suggestions")]
+        public async Task<IActionResult> GetSuggestions()
+        {
+            var boards = (await _graphService.GetBoardsAsync(_currentUser.CompanyId)).ToList();
+            var used = boards.SelectMany(b => b.Sources ?? new()).Select(SourceProductId).Where(id => id > 0)
+                .GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+            var products = (await _context.Products.Where(p => p.CompanyId == _currentUser.CompanyId).Select(p => new { p.Id, p.Name }).ToListAsync())
+                .OrderByDescending(p => used.GetValueOrDefault(p.Id)).ThenBy(p => p.Name).Take(12).ToList();
+            var primary = products.FirstOrDefault();
+            string? evidence = primary?.Name;
+            if (primary != null)
+            {
+                try
+                {
+                    var o = (await _graphService.GetOntologyByProductIdAsync(primary.Id.ToString()))?.Content;
+                    if (o != null) evidence += "\n" + o.Domain + "\n" + o.Description + "\n" + string.Join(" ", (o.Entities ?? new()).Select(e => $"{e.Name} {string.Join(" ", (e.KeyAttributes ?? new()).Select(a => a.Name))}"));
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Ontology not available for suggestions"); }
+            }
+            var (industry, templates, asks) = global::Valuepulse.Backend.Agents.Tools.Helpers.IndustryPlaybooks.StartersFor(evidence);
+            return Ok(new
+            {
+                data = new
+                {
+                    industry,
+                    products = products.Select(p => new { id = p.Id, name = p.Name }),
+                    templates = templates.Select(t => new { id = t.Id, title = t.Title, audience = t.Audience, icon = t.Icon, visuals = t.Visuals, prompt = t.Prompt }),
+                    asks,
+                },
+            });
+        }
+
+        private static long SourceProductId(SourceRecord s)
+        {
+            if (s == null || !string.Equals(s.From ?? (s.TryGetValue("from", out var f) ? f?.ToString() : null), "product", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (!s.TryGetValue("entity", out var e) || e == null) return 0;
+            var text = e is System.Text.Json.JsonElement je
+                ? (je.ValueKind == System.Text.Json.JsonValueKind.Object && je.TryGetProperty("id", out var idEl) ? idEl.ToString() : je.ToString())
+                : e is IDictionary<string, object> d && d.TryGetValue("id", out var idObj) ? idObj?.ToString() : e.ToString();
+            return long.TryParse(text, out var id) ? id : 0;
+        }
+
+        /// <summary>The first tab's first headline number, with its change vs the previous period.</summary>
+        private static BoardHeadline? BoardHeadlineOf(BoardVertex b)
+        {
+            var first = b.Pages?.FirstOrDefault()?.Id;
+            var kpi = (b.Widgets ?? new List<WidgetCommon>()).OfType<WidgetKpi>()
+                .Where(w => w.Grid != null && (first == null || string.IsNullOrEmpty(w.Page) || w.Page == first))
+                .OrderBy(w => w.Grid.Y).ThenBy(w => w.Grid.X).FirstOrDefault();
+            return kpi == null ? null : KpiNumber(kpi);
+        }
+
+        /// <summary>A KPI widget's number, with its change vs the previous period.</summary>
+        private static BoardHeadline? KpiNumber(WidgetKpi kpi)
+        {
+            if (kpi?.Option == null) return null;
+            double? Num(object? o) => o == null ? null : double.TryParse(o is System.Text.Json.JsonElement je ? je.ToString() : o.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+            var h = new BoardHeadline { Name = kpi.Name ?? "", Value = Num(kpi.Option.Value), Format = kpi.Option.Format };
+            if (kpi.Option.Compare != null)
+            {
+                var c = System.Text.Json.JsonSerializer.SerializeToElement(kpi.Option.Compare);
+                double? Field(string n) => c.ValueKind == System.Text.Json.JsonValueKind.Object && (c.TryGetProperty(n, out var v) || c.TryGetProperty(char.ToLowerInvariant(n[0]) + n[1..], out v)) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : null;
+                var cur = Field("Current"); var prev = Field("Previous");
+                if (cur != null && prev is { } p && p != 0) h.Change = (cur.Value - p) / Math.Abs(p);
+                h.Days = (int?)Field("Days");
+                h.Better = c.ValueKind == System.Text.Json.JsonValueKind.Object && (c.TryGetProperty("BetterWhen", out var bw) || c.TryGetProperty("betterWhen", out bw)) ? bw.ToString() : null;
+            }
+            return h;
+        }
+
+        /// <summary>Each tab's first three headline numbers (KPIs, in reading order), for the card's hover preview.</summary>
+        private static List<BoardPreviewTab>? BoardPreviewOf(BoardVertex b)
+        {
+            var widgets = b.Widgets ?? new List<WidgetCommon>();
+            if (widgets.Count == 0) return null;
+            var pages = b.Pages?.Where(p => p != null).ToList();
+            if (pages == null || pages.Count == 0) pages = new List<BoardPage> { new BoardPage { Id = "", Name = "" } };
+            var first = pages[0].Id;
+            return pages.Select(p =>
+            {
+                var on = widgets.Where(w => w?.Grid != null && (w.Page == p.Id || (string.IsNullOrEmpty(w.Page) && p.Id == first) || string.IsNullOrEmpty(p.Id))).ToList();
+                return new BoardPreviewTab
+                {
+                    Tab = p.Name ?? "",
+                    Widgets = on.Count,
+                    Numbers = on.OfType<WidgetKpi>().OrderBy(w => w.Grid.Y).ThenBy(w => w.Grid.X).Take(3)
+                        .Select(KpiNumber).Where(n => n != null).Select(n => n!).ToList(),
+                };
+            }).Take(8).ToList();
+        }
+
+        private static readonly (string audience, System.Text.RegularExpressions.Regex words)[] AudienceWords =
+        {
+            ("Executive", new(@"(?i)\b(ceo|cfo|coo|executive|exec|c-suite|leadership|board\s+of\s+directors|chief)\b")),
+            ("Revenue", new(@"(?i)\b(revenue|yield|fares?|pricing|rm|rasm|prasm)\b")),
+            ("Commercial", new(@"(?i)\b(marketing|campaigns?|loyalty|customers?|sales|commercial|nps|brand)\b")),
+            ("Operations", new(@"(?i)\b(operations|ops|on-?time|otp|delays?|occ|dispatch|irregular)\b")),
+            ("Network", new(@"(?i)\b(network|routes?|schedul\w*|capacity|o&d)\b")),
+            ("Crew", new(@"(?i)\b(crew|pilots?|attendants?|rostering)\b")),
+            ("Maintenance", new(@"(?i)\b(maintenance|mro|engineering|reliability|aog|fleet\s+health)\b")),
+            ("Finance", new(@"(?i)\b(finance|financial|costs?|profit\w*|margins?|cask|ebit\w*)\b")),
+        };
+
+        /// <summary>Who a board is for, read from its name, description and tab names (up to three).</summary>
+        private static List<string>? BoardAudiencesOf(BoardVertex b)
+        {
+            var text = $"{b.Name} {b.Description} {string.Join(" ", b.Pages?.Select(p => p?.Name) ?? Enumerable.Empty<string?>())}";
+            var found = AudienceWords.Where(a => a.words.IsMatch(text)).Select(a => a.audience).Take(3).ToList();
+            return found.Count == 0 ? null : found;
+        }
+
+        /// <summary>The analyst's data warnings, by title.</summary>
+        private static List<string>? BoardWarningsOf(BoardVertex b)
+        {
+            if (b.Analysis == null) return null;
+            try
+            {
+                var a = System.Text.Json.JsonSerializer.SerializeToElement(b.Analysis);
+                if (a.ValueKind != System.Text.Json.JsonValueKind.Object || !(a.TryGetProperty("Warnings", out var w) || a.TryGetProperty("warnings", out w)) || w.ValueKind != System.Text.Json.JsonValueKind.Array) return null;
+                return w.EnumerateArray().Select(x => x.ValueKind == System.Text.Json.JsonValueKind.Object && (x.TryGetProperty("Title", out var t) || x.TryGetProperty("title", out t)) ? t.ToString() : null)
+                    .Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!).ToList();
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Star or unstar a board for the current user.</summary>
+        [HttpPost("{id}/favorite")]
+        public async Task<IActionResult> ToggleFavorite(string id)
+        {
+            var key = id.Contains('/') ? id.Split('/')[1] : id;
+            var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
+            if (board == null) return NotFound();
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            board.FavoritedBy ??= new List<long>();
+            var on = !board.FavoritedBy.Remove(_currentUser.UserId);
+            if (on) board.FavoritedBy.Add(_currentUser.UserId);
+            await _graphService.UpdateVertexAsync("Board", key, board);
+            return Ok(new { data = new { id = key, favorite = on } });
+        }
+
+        public class CertifyInput
+        {
+            /// <summary>certify | withdraw | request | reject | cancel; empty = certify when not certified, else withdraw.</summary>
+            public string? Action { get; set; }
+            public string? Note { get; set; }
+            /// <summary>Certify: the hand checks the certifier confirms (all of <see cref="AttestItems"/>).</summary>
+            public List<string>? Attested { get; set; }
+            /// <summary>Request: who is asked to certify (required; not the requester).</summary>
+            public long? ReviewerId { get; set; }
+            /// <summary>Request: business | technical.</summary>
+            public string? ReviewerRole { get; set; }
+        }
+
+        /// <summary>What a certifier confirms by hand: what no query can check for them.</summary>
+        private static readonly (string id, string label)[] AttestItems =
+        {
+            ("reconciled", "Key totals reconcile with the source system or finance close"),
+            ("scope", "Filters, time window and audience are right for how this board will be used"),
+        };
+
+        private static readonly System.Text.RegularExpressions.Regex NotProduction =
+            new(@"(?i)\b(synthetic|digital[- ]twin|simulated|mock(ed)?|test data|sample data|demo data|dummy|fake)\b");
+
+        /// <summary>
+        /// The automated trust checks of a board: governed sources, defined metrics, fresh data, no open warnings,
+        /// production data (not synthetic or test feeds), and every widget showing data.
+        /// </summary>
+        private async Task<List<TrustCheck>> TrustChecksAsync(BoardVertex b)
+        {
+            var checks = new List<TrustCheck>();
+            // 1. sources: the data products behind the board are certified (the product, or its ontology)
+            var productIds = (b.Sources ?? new()).Select(SourceProductId).Where(id => id > 0).Distinct().ToList();
+            var products = await _context.Products.Where(p => productIds.Contains(p.Id)).ToListAsync();
+            var uncertified = new List<string>();
+            var glossaryText = new List<(string product, string text)>();
+            foreach (var p in products)
+            {
+                var ok = p.Certification?.Status == "certified";
+                if (!ok)
+                {
+                    try { ok = (await _graphService.GetOntologyByProductIdAsync(p.Id.ToString()))?.Certification?.Status == "certified"; }
+                    catch { }
+                }
+                if (!ok) uncertified.Add(p.Name);
+                glossaryText.Add((p.Name, $"{p.Name}\n{p.Glossary}"));
+            }
+            // a 360 product is a bundle of per-table asset products, each with its own glossary rules
+            var assetIds = products.SelectMany(p => p.Assets ?? new List<long>()).Distinct().ToList();
+            if (assetIds.Count > 0)
+                foreach (var a in await _context.Products.Where(p => assetIds.Contains(p.Id)).Select(p => new { p.Name, p.Glossary }).ToListAsync())
+                    glossaryText.Add((a.Name, $"{a.Name}\n{a.Glossary}"));
+            checks.Add(new TrustCheck
+            {
+                Id = "sources", Label = "Data products are certified",
+                Status = products.Count == 0 ? "warn" : uncertified.Count == 0 ? "pass" : "fail",
+                Detail = products.Count == 0 ? "No data product found behind this board"
+                    : uncertified.Count == 0 ? string.Join(", ", products.Select(p => p.Name)) + " certified"
+                    : "Not certified: " + string.Join(", ", uncertified),
+            });
+            // 1b. the business definitions behind it: each data product's glossary is certified, for its current version
+            var glossaries = products.Select(p => (p.Name, g: p.GlossaryGovernance, empty: string.IsNullOrWhiteSpace(p.Glossary))).ToList();
+            var noGlossary = glossaries.Where(x => x.empty).Select(x => x.Name).ToList();
+            var uncertifiedGlossary = glossaries.Where(x => !x.empty && x.g.Certified == null).Select(x => x.Name).ToList();
+            var staleGlossary = glossaries.Where(x => !x.empty && x.g.Certified?.Stale == true).Select(x => x.Name).ToList();
+            checks.Add(new TrustCheck
+            {
+                Id = "glossary", Label = "Business definitions are certified",
+                Status = products.Count == 0 ? "warn"
+                    : noGlossary.Count + uncertifiedGlossary.Count > 0 ? "fail"
+                    : staleGlossary.Count > 0 ? "warn" : "pass",
+                Detail = products.Count == 0 ? "No data product found behind this board"
+                    : noGlossary.Count > 0 ? "No glossary yet: " + string.Join(", ", noGlossary)
+                    : uncertifiedGlossary.Count > 0 ? "Glossary not certified: " + string.Join(", ", uncertifiedGlossary)
+                    : staleGlossary.Count > 0 ? "Glossary changed since certified: " + string.Join(", ", staleGlossary)
+                    : string.Join(", ", glossaries.Select(x => $"{x.Name} glossary v{x.g.Certified!.Version} certified by {x.g.Certified.By}")),
+            });
+            // 1c. quality: the source tables pass their quality checks (latest run of each; accepted failures don't count)
+            {
+                var qAssetIds = products.Where(p => p.Kit == "360").SelectMany(p => p.Assets ?? new()).ToHashSet();
+                var tableKeys = products.Where(p => !string.IsNullOrEmpty(p.RepositoryId)).Select(p => p.RepositoryId!)
+                    .Concat(await _context.Products.Where(p => qAssetIds.Contains(p.Id) && p.RepositoryId != null).Select(p => p.RepositoryId!).ToListAsync())
+                    .Distinct().ToList();
+                var latest = await Task.WhenAll(tableKeys.Select(async k =>
+                {
+                    try
+                    {
+                        var runs = await _graphService.GetProfileRunsForTableAsync("Table/" + k);
+                        var run = runs.Where(r => !string.Equals(r.Status, "Active", StringComparison.OrdinalIgnoreCase)).OrderByDescending(r => r.CreatedAt).FirstOrDefault();
+                        var name = run == null ? null : (await _graphService.GetTableByIdAsync("Table/" + k))?.Name;
+                        return (key: k, run, name);
+                    }
+                    catch { return (key: k, run: (ValuePulse.Backend.Models.Graph.DataQuality.QualityProfileRunVertex?)null, name: (string?)null); }
+                }));
+                var checkedTables = latest.Where(x => x.run != null).ToList();
+                var broken = checkedTables.Where(x => string.Equals(x.run!.Status, "failed", StringComparison.OrdinalIgnoreCase) || x.run.BlockingFailedCount > 0).ToList();
+                var warned = checkedTables.Where(x => !broken.Contains(x) && x.run!.FailedCount - x.run.AcceptedCount > 0 && x.run.FailedCount > 0).ToList();
+                var stale = checkedTables.Where(x => DateTime.UtcNow - x.run!.CreatedAt > TimeSpan.FromDays(3)).ToList();
+                string Describe((string key, ValuePulse.Backend.Models.Graph.DataQuality.QualityProfileRunVertex? run, string? name) x) =>
+                    string.Equals(x.run!.Status, "failed", StringComparison.OrdinalIgnoreCase) ? $"{x.name}: last run didn't finish"
+                    : x.run.BlockingFailedCount > 0 ? $"{x.name}: {x.run.BlockingFailedCount} blocking check{(x.run.BlockingFailedCount == 1 ? "" : "s")} fail"
+                    : $"{x.name}: {x.run.FailedCount} check{(x.run.FailedCount == 1 ? "" : "s")} fail";
+                checks.Add(new TrustCheck
+                {
+                    Id = "quality", Label = "Source data passes its quality checks",
+                    Status = tableKeys.Count == 0 || checkedTables.Count == 0 ? "warn" : broken.Count > 0 ? "fail" : warned.Count > 0 || stale.Count > 0 || checkedTables.Count < tableKeys.Count ? "warn" : "pass",
+                    Detail = tableKeys.Count == 0 ? "No source tables to check"
+                        : checkedTables.Count == 0 ? $"None of the {tableKeys.Count} source tables has quality checks"
+                        : broken.Count + warned.Count > 0 ? string.Join("; ", broken.Concat(warned).Take(4).Select(Describe)) + (broken.Count + warned.Count > 4 ? "…" : "")
+                        : stale.Count > 0 ? $"{stale.Count} of {checkedTables.Count} tables not checked in 3 days"
+                        : checkedTables.Count < tableKeys.Count ? $"{checkedTables.Count} of {tableKeys.Count} source tables checked; all pass"
+                        : $"All {checkedTables.Count} source tables pass",
+                });
+            }
+            // 2. definitions: every measure on the board has a business definition
+            var widgets = b.Widgets ?? new List<WidgetCommon>();
+            var measures = widgets.SelectMany(w => (w.Metrics?.X ?? new()).Concat(w.Metrics?.Y ?? new()).Concat(w.Metrics?.Single ?? new())
+                    .Where(f => f?.Flag == "measure").Select(f => (name: f.Name ?? f.Id ?? "", described: !string.IsNullOrWhiteSpace(f.Description)))
+                    .Concat((w.Measures ?? new()).Select(m => (name: m.Label ?? m.Name ?? m.Id ?? "", described: !string.IsNullOrWhiteSpace(m.Description)))))
+                .Where(m => m.name.Length > 0)
+                .GroupBy(m => m.name, StringComparer.OrdinalIgnoreCase).Select(g => (name: g.Key, described: g.Any(x => x.described))).ToList();
+            var undefined = measures.Where(m => !m.described).Select(m => m.name).ToList();
+            checks.Add(new TrustCheck
+            {
+                Id = "definitions", Label = "Every measure has a business definition",
+                Status = measures.Count == 0 || undefined.Count == 0 ? "pass" : undefined.Count * 2 <= measures.Count ? "warn" : "fail",
+                Detail = measures.Count == 0 ? "No measures to define"
+                    : undefined.Count == 0 ? $"{measures.Count} measures defined"
+                    : $"{undefined.Count} of {measures.Count} without a definition: " + string.Join(", ", undefined.Take(5)) + (undefined.Count > 5 ? "…" : ""),
+            });
+            // 3. freshness: when the numbers were last refreshed
+            var asOf = b.Refreshed ?? b.Created;
+            var age = DateTime.UtcNow - asOf;
+            // what this measures: when the board's queries last ran (its saved numbers), not when the source tables loaded
+            var ago = age.TotalHours < 1 ? "within the hour" : age.TotalHours < 48 ? $"{(int)age.TotalHours} hours ago" : $"{(int)age.TotalDays} days ago";
+            checks.Add(new TrustCheck
+            {
+                Id = "fresh", Label = "Numbers are recent",
+                Status = age <= TimeSpan.FromHours(24) ? "pass" : age <= TimeSpan.FromDays(7) ? "warn" : "fail",
+                Detail = $"The board's queries last ran {ago} (within 24 hours passes)",
+            });
+            // 4. the analyst's data warnings; a board built in the editor never had an analyst review, which is not a pass
+            var warnings = BoardWarningsOf(b) ?? new();
+            checks.Add(new TrustCheck
+            {
+                Id = "warnings", Label = "No open data warnings",
+                Status = b.Analysis == null ? "warn" : warnings.Count == 0 ? "pass" : "warn",
+                Detail = b.Analysis == null ? "Not checked: the AI analyst never reviewed this board (built in the editor, not by the AI)"
+                    : warnings.Count == 0 ? "The AI analyst reviewed the data and found nothing to flag" : string.Join(" · ", warnings.Take(3)),
+            });
+            // 5. production data: no synthetic or test feeds (from the products' own glossary rules)
+            var flagged = glossaryText.Select(g => (g.product, hit: g.text.Split('\n', '.').Select(l => l.Trim()).FirstOrDefault(l => NotProduction.IsMatch(l))))
+                .Where(g => g.hit != null).ToList();
+            checks.Add(new TrustCheck
+            {
+                Id = "production", Label = "Production data (no synthetic or test feeds)",
+                Status = flagged.Count == 0 ? "pass" : "fail",
+                Detail = flagged.Count == 0 ? "No synthetic or test sources found in the data products"
+                    : $"{flagged[0].product}: “{(flagged[0].hit!.Length > 160 ? flagged[0].hit![..160] + "…" : flagged[0].hit)}”",
+            });
+            // 6. every widget shows data (an empty widget reads as "zero")
+            var empty = widgets.Where(w => w != null && w.Type != "html" && w.Type != "image" && !HasData(w)).Select(w => w.Name).ToList();
+            var dataWidgets = widgets.Count(w => w != null && w.Type != "html" && w.Type != "image");
+            checks.Add(new TrustCheck
+            {
+                Id = "data", Label = "Every widget shows data",
+                Status = empty.Count == 0 ? "pass" : "warn",
+                Detail = empty.Count == 0
+                    ? $"All {dataWidgets} chart, KPI and map widgets have saved results" + (widgets.Count > dataWidgets ? $" ({widgets.Count - dataWidgets} text widgets not counted)" : "")
+                    : $"Empty: " + string.Join(", ", empty.Take(4)) + (empty.Count > 4 ? "…" : ""),
+            });
+            return checks;
+        }
+
+        /// <summary>Whether a widget's saved result has anything in it.</summary>
+        private static bool HasData(WidgetCommon w)
+        {
+            try
+            {
+                var j = System.Text.Json.JsonSerializer.SerializeToElement((object)w);
+                bool Rows(System.Text.Json.JsonElement e, params string[] path)
+                {
+                    foreach (var p in path) { if (e.ValueKind != System.Text.Json.JsonValueKind.Object || !e.TryGetProperty(p, out e)) return false; }
+                    return e.ValueKind == System.Text.Json.JsonValueKind.Array && e.GetArrayLength() > 0;
+                }
+                if (w.Type == "kpi") return j.TryGetProperty("option", out var o) && o.ValueKind == System.Text.Json.JsonValueKind.Object && o.TryGetProperty("value", out var v) && v.ValueKind != System.Text.Json.JsonValueKind.Null;
+                return Rows(j, "view", "dataset", "source") || Rows(j, "option", "rows") || Rows(j, "option", "static") || Rows(j, "option", "regions")
+                    || Rows(j, "option", "flows") || Rows(j, "option", "aircraft") || Rows(j, "option", "dataset", "source") || Rows(j, "option", "series");
+            }
+            catch { return true; }
+        }
+
+        /// <summary>The board's trust checks, what a certifier confirms by hand, and where it stands.</summary>
+        [HttpGet("{id}/trust")]
+        public async Task<IActionResult> GetTrust(string id)
+        {
+            var key = id.Contains('/') ? id.Split('/')[1] : id;
+            var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
+            if (board == null) return NotFound();
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            var perms = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, new List<string> { key }, User);
+            var canEdit = perms.TryGetValue(key, out var mine) && mine.Any(p => p.Key == "biBoardUpdate");
+            var checks = await TrustChecksAsync(board);
+            // who can be asked to certify: everyone in the company but the person asking
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+                .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
+            var productIds = (board.Sources ?? new()).Select(SourceProductId).Where(i => i > 0).Distinct().ToList();
+            var sources = await _context.Products.Where(p => productIds.Contains(p.Id)).Select(p => p.Name).ToListAsync();
+            return Ok(new
+            {
+                data = new
+                {
+                    id = key,
+                    checks,
+                    attest = AttestItems.Select(a => new { id = a.id, label = a.label }),
+                    sources,
+                    asOf = board.Refreshed ?? board.Created,
+                    certified = board.Certified,
+                    certRequest = board.CertRequest,
+                    certHistory = board.CertHistory?.Take(20),
+                    // the reviewer the request names certifies it; editors can withdraw a certification
+                    canCertify = board.CertRequest?.ReviewerId == _currentUser.UserId,
+                    canEdit,
+                    reviewers,
+                    // the person who asked does not sign off their own request
+                    selfRequest = board.CertRequest?.ById == _currentUser.UserId,
+                    // how many other people could review (a one-person company has nobody: the dialog says so)
+                    otherUsers = await _context.Users.CountAsync(u => u.CompanyId == _currentUser.CompanyId && u.Id != (board.CertRequest != null ? board.CertRequest.ById : _currentUser.UserId)),
+                },
+            });
+        }
+
+        /// <summary>
+        /// Certification workflow: anyone who can see a board may ask for it to be certified; an editor certifies
+        /// (with a note on what was checked), rejects the request, or withdraws a certification. Every step is kept
+        /// in the board's history.
+        /// </summary>
+        [HttpPost("{id}/certify")]
+        public async Task<IActionResult> Certify(string id, [FromBody] CertifyInput? input)
+        {
+            var key = id.Contains('/') ? id.Split('/')[1] : id;
+            var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
+            if (board == null) return NotFound();
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            var perms = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, new List<string> { key }, User);
+            var canEdit = perms.TryGetValue(key, out var mine) && mine.Any(p => p.Key == "biBoardUpdate");
+            // a request names its reviewer: only they certify or reject it; withdrawing a certification stays with editors
+            var isReviewer = board.CertRequest?.ReviewerId == _currentUser.UserId;
+            var canCertify = isReviewer;
+            var name = await _context.Users.Where(u => u.Id == _currentUser.UserId).Select(u => u.Name).FirstOrDefaultAsync();
+            var note = string.IsNullOrWhiteSpace(input?.Note) ? null : input!.Note!.Trim();
+            if (note?.Length > 500) note = note[..500];
+            var action = (input?.Action ?? "").Trim().ToLowerInvariant();
+            if (action == "") action = board.Certified == null ? "certify" : "withdraw";
+            var now = DateTime.UtcNow;
+            switch (action)
+            {
+                case "request":
+                    if (board.Certified != null && board.Certified.Stale != true) return BadRequest(new { error = "Already certified." });
+                    if (input?.ReviewerId is not long reviewerId) return BadRequest(new { error = "Choose who should certify it." });
+                    if (reviewerId == _currentUser.UserId) return BadRequest(new { error = "Ask someone else: you cannot review your own request." });
+                    var reviewer = await _context.Users.Where(u => u.Id == reviewerId && u.CompanyId == _currentUser.CompanyId).Select(u => u.Name).FirstOrDefaultAsync();
+                    if (reviewer == null) return BadRequest(new { error = "That reviewer is not in your company." });
+                    var role = string.Equals(input.ReviewerRole, "technical", StringComparison.OrdinalIgnoreCase) ? "technical" : "business";
+                    board.CertRequest = new BoardCertification
+                    {
+                        By = name, ById = _currentUser.UserId, At = now, Note = note,
+                        ReviewerId = reviewerId, Reviewer = reviewer, ReviewerRole = role,
+                    };
+                    note = $"Assigned to {reviewer} ({role} review)" + (note != null ? $": {note}" : "");
+                    break;
+                case "cancel":
+                    if (board.CertRequest == null) return BadRequest(new { error = "No request to cancel." });
+                    if (board.CertRequest.ById != _currentUser.UserId && !canEdit) return Forbid();
+                    board.CertRequest = null;
+                    break;
+                case "certify":
+                    // only the reviewer the request names, and never the person who asked
+                    if (board.CertRequest == null) return BadRequest(new { error = "Ask a reviewer first: certification goes through a request." });
+                    if (!canCertify) return BadRequest(new { error = $"Only {board.CertRequest.Reviewer ?? "the assigned reviewer"} can certify this request." });
+                    var missing = AttestItems.Where(a => !(input?.Attested ?? new()).Contains(a.id)).Select(a => a.label).ToList();
+                    if (missing.Count > 0) return BadRequest(new { error = "Confirm before certifying: " + string.Join("; ", missing) });
+                    var checks = await TrustChecksAsync(board);
+                    if (checks.Any(c => c.Status == "fail") && string.IsNullOrWhiteSpace(note))
+                        return BadRequest(new { error = "Some checks fail: say why this board can still be certified." });
+                    board.Certified = new BoardCertification
+                    {
+                        By = name, ById = _currentUser.UserId, At = now, Note = note,
+                        Checks = checks, Attested = AttestItems.Select(a => a.id).ToList(),
+                        ReviewerRole = board.CertRequest.ReviewerRole,
+                    };
+                    board.CertRequest = null;
+                    break;
+                case "reject":
+                    if (board.CertRequest == null) return BadRequest(new { error = "No request to reject." });
+                    if (!canCertify) return BadRequest(new { error = $"Only {board.CertRequest.Reviewer ?? "the assigned reviewer"} can reject this request." });
+                    board.CertRequest = null;
+                    break;
+                case "withdraw":
+                    if (!canEdit) return Forbid();
+                    board.Certified = null;
+                    break;
+                default:
+                    return BadRequest(new { error = $"Unknown action '{action}'." });
+            }
+            var past = action switch { "request" => "requested", "cancel" => "cancelled", "certify" => "certified", "reject" => "rejected", _ => "withdrawn" };
+            board.CertHistory ??= new List<BoardCertEvent>();
+            board.CertHistory.Insert(0, new BoardCertEvent { Action = past, By = name, ById = _currentUser.UserId, At = now, Note = note });
+            if (board.CertHistory.Count > 50) board.CertHistory = board.CertHistory.Take(50).ToList();
+            await _graphService.UpdateVertexAsync("Board", key, board);
+            return Ok(new { data = new { id = key, certified = board.Certified, certRequest = board.CertRequest, certHistory = board.CertHistory.Take(10) } });
+        }
+
+        [HttpPost("{id}/filter")]
+        public async Task<IActionResult> FilterBoard(string id, [FromBody] Dictionary<string, List<string>> activeFilters)
+        {
+            if (string.IsNullOrEmpty(id)) return BadRequest("Board ID is required.");
+            activeFilters ??= new Dictionary<string, List<string>>();
+
+            try
+            {
+                // 1. Apply Filters, Update Widgets, and Refresh Semantics (Logic in Service)
+                var board = await _boardFilteringService.ApplyFiltersAndGetBoardAsync(id, activeFilters);
+                if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId)
+                    return Forbid();
+
+                // 2. Normalize ID
+                board.Id = board.Key;
+
+                // 3. Resolve Image URIs (SAS Tokens)
+                PrepareBoardForResponse(board);
+
+                // 4. Hydrate Source Metadata (Match GetBoardDetails logic)
+                // This fetches icons/labels for sources like Salesforce, Snowflake, etc.
+                var hydratedSourcesResponse = await _dashboardJobService.HydrateSourceMetadataAsync(board);
+
+                ApplyBoardWidgetCounts(board);
+
+                // 5. Build Response Dictionary to match GetBoardDetails structure exactly
+                var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(board));
+
+                if (boardDict.ContainsKey("sources"))
+                    boardDict["sources"] = hydratedSourcesResponse;
+                else
+                    boardDict.Add("sources", hydratedSourcesResponse);
+
+                boardDict["id"] = board.Key;
+                await ApplyBoardGovernancePayloadAsync(boardDict, board.Key).ConfigureAwait(false);
+
+                return Ok(new
+                {
+                    meta = new { type = "delta", timestamp = DateTime.UtcNow },
+                    data = boardDict
+                });
+            }
+            catch (KeyNotFoundException)
+            {
+                return NotFound($"Board {id} not found.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error filtering board {BoardId}", id);
+                return StatusCode(500, "An error occurred while applying filters.");
+            }
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> SaveBoard([FromBody] BoardGenRequest request)
+        {
+            if (request == null) return BadRequest("Invalid payload.");
+            return await SaveOrUpdateBoardInternal(null, request);
+        }
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> UpdateBoard(string id, [FromBody] BoardGenRequest request)
+        {
+            if (request == null) return BadRequest("Invalid payload.");
+
+            // Ensure the ID from the URL is prioritized
+            request.Id = id;
+
+            // The internal method handles the "Check if exists -> Update OR Create" logic
+            return await SaveOrUpdateBoardInternal(id, request);
+        }
+
+        private async Task<IActionResult> SaveOrUpdateBoardInternal(string? id, BoardGenRequest request)
+        {
+            BoardVertex boardVertex;
+            try
+            {
+                boardVertex = BoardMapper.ToDomain(request);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest($"Data Mapping Error: {ex.Message}");
+            }
+
+            try
+            {
+                string? dbKey = null;
+                BoardVertex? existingBoard = null;
+
+                // 1. Resolve the ID/Key
+                if (!string.IsNullOrEmpty(id))
+                {
+                    dbKey = id.Contains("/") ? id.Split('/')[1] : id;
+                    // 2. Attempt to fetch existing record
+                    try
+                    {
+                        existingBoard = await _graphService.GetBoardByIdAsync($"Board/{dbKey}");
+                    }
+                    catch (Exception ex)
+                    {
+                        // Ignored: Record not found, proceed to create
+                    }
+                }
+
+                // 3. Process Images (Prefixing with the key or a new Guid)
+                string filePrefix = dbKey ?? Guid.NewGuid().ToString().Substring(0, 8);
+                boardVertex.Images = await ProcessBoardImages(filePrefix, request.Images, existingBoard?.Images);
+
+                string finalKey;
+
+                // 4. BRANCH: Update vs Create (The "Upsert" Logic)
+                if (existingBoard != null)
+                {
+                    // UPDATE PATH
+                    if (existingBoard.CompanyId.HasValue && existingBoard.CompanyId.Value != _currentUser.CompanyId)
+                        return Forbid();
+
+                    _logger.LogInformation("Board {BoardId} found. Performing Update.", dbKey);
+
+                    boardVertex.Key = existingBoard.Key;
+                    boardVertex.Id = existingBoard.Id;
+                    boardVertex.Created = existingBoard.Created; // Preserve original creation date
+                    boardVertex.Owner = existingBoard.Owner;     // Preserve original owner
+                    boardVertex.FavoritedBy = existingBoard.FavoritedBy;   // stars, views and certification are not part of an edit
+                    boardVertex.ViewedBy = existingBoard.ViewedBy;
+                    boardVertex.Certified = existingBoard.Certified;
+                    boardVertex.CertRequest = existingBoard.CertRequest;
+                    boardVertex.CertHistory = existingBoard.CertHistory;
+                    // an edit after sign-off: still certified, but flagged until someone certifies the new version
+                    if (boardVertex.Certified != null)
+                    {
+                        if (boardVertex.Certified.Stale != true)
+                        {
+                            boardVertex.CertHistory ??= new List<BoardCertEvent>();
+                            boardVertex.CertHistory.Insert(0, new BoardCertEvent { Action = "edited", ById = _currentUser.UserId, At = DateTime.UtcNow });
+                        }
+                        boardVertex.Certified.Stale = true;
+                        boardVertex.Certified.EditedAt = DateTime.UtcNow;
+                    }
+                    boardVertex.CompanyId = existingBoard.CompanyId ?? _currentUser.CompanyId;
+
+                    await _graphService.UpdateVertexAsync<BoardVertex>("Board", dbKey, boardVertex);
+                    finalKey = dbKey;
+                }
+                else
+                {
+                    // CREATE PATH (Triggered if PUT id doesn't exist or if this is a POST)
+                    _logger.LogInformation("Board {BoardId} not found or new request. Performing Save.", id ?? "New");
+
+                    boardVertex.Key = dbKey; // If PUT provides an ID that doesn't exist, we try to use it
+                    boardVertex.Id = null;
+                    boardVertex.Created = DateTime.UtcNow;
+                    boardVertex.CompanyId = _currentUser.CompanyId;
+                    boardVertex.Owner = new UserLight { Id = _currentUser.UserId.ToString() };
+
+                    var createdId = await _graphService.CreateBoardAsync(boardVertex);
+                    finalKey = createdId.Contains("/") ? createdId.Split('/')[1] : createdId;
+
+                    boardVertex.Id = createdId;
+                    boardVertex.Key = finalKey;
+                }
+
+                // 5. Handle Scheduling
+                if (boardVertex.Schedule != null)
+                    _jobScheduler.UpsertDashboardSchedule(finalKey, boardVertex.Schedule);
+                else
+                    _jobScheduler.RemoveDashboardSchedule(finalKey);
+
+                // ====================================================================
+                // 6. HYDRATION & ENRICHMENT (MATCHING GETBOARDDETAILS EXACTLY)
+                // ====================================================================
+                ApplyBoardWidgetCounts(boardVertex);
+                PrepareBoardForResponse(boardVertex);
+
+                // Hydrate sources so the frontend gets the complex objects back
+                var hydratedSourcesResponse = await _dashboardJobService.HydrateSourceMetadataAsync(boardVertex);
+
+                // Rehydrate context and semantics
+                OrchestrationContext? orchestrationContext = null;
+                try
+                {
+                    orchestrationContext = await _dashboardJobService.RehydrateContextForBoard(boardVertex, null);
+                    if (orchestrationContext != null) await _metricViews.EnsureAsync(orchestrationContext, probe: false);
+                    boardVertex.Semantics = orchestrationContext != null
+                        ? _dashboardJobService.GetEnrichedDatasets(orchestrationContext)
+                        : new List<DatasetReference>();
+                if (orchestrationContext != null)
+                {
+                    // metric views: a table's measures with the fields of the tables it looks up
+                    await _metricViews.EnsureAsync(orchestrationContext, probe: false);
+                    boardVertex.Semantics = (boardVertex.Semantics ?? new List<DatasetReference>())
+                        .Concat(global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViews.AsDatasets(orchestrationContext)).ToList();
+                }
+                }
+                catch
+                {
+                    boardVertex.Semantics = new List<DatasetReference>();
+                    orchestrationContext = null;
+                }
+
+                WidgetBoardMetricsEnrichmentHelper.EnrichBoardWidgets(boardVertex, orchestrationContext);
+
+                // Serialize to dictionary so we can swap out the simple sources for the hydrated ones
+                var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(boardVertex));
+
+                if (boardDict.ContainsKey("sources"))
+                    boardDict["sources"] = hydratedSourcesResponse;
+                else
+                    boardDict.Add("sources", hydratedSourcesResponse);
+
+
+                boardDict["id"] = finalKey;
+                await ApplyBoardGovernancePayloadAsync(boardDict, finalKey).ConfigureAwait(false);
+
+                return Ok(new
+                {
+                    meta = new
+                    {
+                        type = "document",
+                        id = finalKey,
+                        operation = existingBoard != null ? "updated" : "created"
+                    },
+                    data = boardDict
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Database error while processing board {BoardId}", id);
+                return StatusCode(500, $"Database error: {ex.Message}");
+            }
+        }
+
+        [HttpDelete]
+        public async Task<IActionResult> DeleteBoards([FromBody] BoardDeletePayload payload)
+        {
+            if (payload?.Boards == null || !payload.Boards.Any())
+                return BadRequest("No board IDs provided.");
+
+            var notFound = new List<string>();
+
+            foreach (var rawId in payload.Boards)
+            {
+                if (string.IsNullOrWhiteSpace(rawId)) continue;
+
+                var key = rawId.Contains("/") ? rawId.Split('/')[1] : rawId;
+
+                try
+                {
+                    var boardToDelete = await _graphService.GetBoardByIdAsync($"Board/{key}");
+                    if (boardToDelete == null)
+                    {
+                        notFound.Add(key);
+                        continue;
+                    }
+                    if (boardToDelete.CompanyId.HasValue && boardToDelete.CompanyId.Value != _currentUser.CompanyId)
+                    {
+                        notFound.Add(key);
+                        continue;
+                    }
+
+                    await _graphService.DeleteBoardAsync(key);
+                    _jobScheduler.RemoveDashboardSchedule(key);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to delete board {BoardId}", key);
+                    notFound.Add(key);
+                }
+            }
+
+            if (notFound.Count == payload.Boards.Count)
+                return NotFound("None of the provided board IDs were found.");
+
+            if (notFound.Any())
+                return Ok(new
+                {
+                    meta = new { type = "partial", timestamp = DateTime.UtcNow },
+                    data = new { deleted = payload.Boards.Except(notFound).ToList(), failed = notFound }
+                });
+
+            return NoContent();
+        }
+
+        #endregion
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetBoardDetails(string id, [FromQuery] string? sessionId = null, [FromQuery] bool view = false)
+        {
+            string dbId = id.Contains("/") ? id : $"Board/{id}";
+
+            var board = await _graphService.GetBoardByIdAsync(dbId);
+            if (board == null) return NotFound($"Board with ID {id} not found.");
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId)
+                return Forbid();
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(board.Key ?? id, "biBoardDetailsRead", User))
+                return Forbid();
+            // "recently viewed": stamp this user's visit on the stored board, before the response rewrites anything
+            try
+            {
+                board.ViewedBy ??= new Dictionary<string, DateTime>();
+                board.ViewedBy[_currentUser.UserId.ToString()] = DateTime.UtcNow;
+                if (!string.IsNullOrEmpty(board.Key)) await _graphService.UpdateVertexAsync("Board", board.Key, board);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Could not record the board view"); }
+            board.Id = board.Key;
+
+            //Convert filenames to full SAS URIs before building the response
+            PrepareBoardForResponse(board);
+
+            var hydratedSourcesResponse = await _dashboardJobService.HydrateSourceMetadataAsync(board);
+
+            OrchestrationContext? orchestrationContext = null;
+            // viewing a board needs the saved board only; the AI session (semantic model, metric views) is for the
+            // editor and costs seconds per open
+            if (view) board.Semantics = new List<DatasetReference>();
+            else try
+            {
+                orchestrationContext = await _dashboardJobService.RehydrateContextForBoard(board, sessionId);
+                if (orchestrationContext != null) await _metricViews.EnsureAsync(orchestrationContext, probe: false);
+                board.Semantics = orchestrationContext != null
+                    ? _dashboardJobService.GetEnrichedDatasets(orchestrationContext)
+                    : new List<DatasetReference>();
+                if (orchestrationContext != null)
+                {
+                    // metric views: a table's measures with the fields of the tables it looks up
+                    await _metricViews.EnsureAsync(orchestrationContext, probe: false);
+                    board.Semantics = (board.Semantics ?? new List<DatasetReference>())
+                        .Concat(global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViews.AsDatasets(orchestrationContext)).ToList();
+                }
+            }
+            catch
+            {
+                board.Semantics = new List<DatasetReference>();
+                orchestrationContext = null;
+            }
+
+            WidgetBoardMetricsEnrichmentHelper.EnrichBoardWidgets(board, orchestrationContext);
+
+            ApplyBoardWidgetCounts(board);
+
+            var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(board));
+            if (boardDict.ContainsKey("sources")) boardDict["sources"] = hydratedSourcesResponse;
+            else boardDict.Add("sources", hydratedSourcesResponse);
+
+
+            boardDict["id"] = board.Key;
+            await ApplyBoardGovernancePayloadAsync(boardDict, board.Key ?? id).ConfigureAwait(false);
+            return Ok(new { meta = new { type = "document" }, data = boardDict });
+        }
+
+        [HttpGet("{id}/refresh")]
+        public async Task<IActionResult> RefreshBoard(string id)
+        {
+            string boardKey = id.Contains("/") ? id.Split('/')[1] : id;
+
+            var boardCheck = await _graphService.GetBoardByIdAsync($"Board/{boardKey}");
+            if (boardCheck == null) return NotFound();
+            if (boardCheck.CompanyId.HasValue && boardCheck.CompanyId.Value != _currentUser.CompanyId)
+                return Forbid();
+
+            try
+            {
+                var updatedBoard = await _dashboardJobService.RunManualRefreshAsync(boardKey);
+
+                // FIX: Convert filenames to URIs
+                PrepareBoardForResponse(updatedBoard);
+
+                updatedBoard.Id = updatedBoard.Key;
+                var hydratedSourcesResponse = await _dashboardJobService.HydrateSourceMetadataAsync(updatedBoard);
+                ApplyBoardWidgetCounts(updatedBoard);
+
+                var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(updatedBoard));
+
+                if (boardDict.ContainsKey("sources")) boardDict["sources"] = hydratedSourcesResponse;
+                else boardDict.Add("sources", hydratedSourcesResponse);
+
+                boardDict["id"] = updatedBoard.Key;
+                await ApplyBoardGovernancePayloadAsync(boardDict, updatedBoard.Key).ConfigureAwait(false);
+                return Ok(new { meta = new { type = "document" }, data = boardDict });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Refresh failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Logic to resolve raw filenames into full SAS URIs for a specific DTO.
+        /// </summary>
+        private void ResolveImageUris(BoardImagesDto? images)
+        {
+            if (images == null) return;
+
+            if (!string.IsNullOrEmpty(images.Light) && !images.Light.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                images.Light = _azureBlob.GetBlobUrl(images.Light, ContainerNames.maincontainer);
+
+            if (!string.IsNullOrEmpty(images.Dark) && !images.Dark.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                images.Dark = _azureBlob.GetBlobUrl(images.Dark, ContainerNames.maincontainer);
+        }
+
+        private static void ApplyBoardWidgetCounts(BoardVertex board)
+        {
+            if (board == null) return;
+            board.Counts = new BoardCountsDto { Widgets = board.Widgets?.Count ?? 0 };
+        }
+
+        private BoardVertex PrepareBoardForResponse(BoardVertex board)
+        {
+            if (board?.Images != null) ResolveImageUris(board.Images);
+            return board;
+        }
+
+        /// <summary>Adds <c>grants</c> (resource grant rows) and effective <c>permissions</c> chips, matching <see cref="GetBoardDetails"/>.</summary>
+        private async Task ApplyBoardGovernancePayloadAsync(
+            Dictionary<string, object> boardDict,
+            string? boardKey,
+            IReadOnlyList<ResourceGrantDto>? preloadedGrants = null,
+            IReadOnlyList<GovernancePermissionItemDto>? preloadedPermissions = null)
+        {
+            if (string.IsNullOrEmpty(boardKey))
+            {
+                boardDict["grants"] = new List<ResourceGrantDto>();
+                boardDict["permissions"] = new List<GovernancePermissionItemDto>();
+                return;
+            }
+
+            boardDict["grants"] = preloadedGrants != null
+                ? preloadedGrants.ToList()
+                : (await _grantEmbed.GetGrantsForViewerAsync(ResourceGrantKinds.BiBoard, boardKey, User).ConfigureAwait(false)).ToList();
+            boardDict["permissions"] = preloadedPermissions != null
+                ? preloadedPermissions.ToList()
+                : (await _effectivePermissions.GetEffectiveAsync(ResourceGrantKinds.BiBoard, boardKey, User).ConfigureAwait(false)).ToList();
+        }
+
+        private async Task<BoardImagesDto?> ProcessBoardImages(string boardKey, BoardImagesDto? requestImages, BoardImagesDto? existingImages)
+        {
+            if (requestImages == null) return existingImages;
+
+            var result = new BoardImagesDto
+            {
+                Light = existingImages?.Light,
+                Dark = existingImages?.Dark
+            };
+
+            async Task<string?> ProcessField(string? newValue, string? oldValue, string suffix)
+            {
+                if (newValue == "false")
+                {
+                    if (!string.IsNullOrEmpty(oldValue)) _azureBlob.DeleteBlob(oldValue, ContainerName);
+                    return null;
+                }
+
+                if (newValue != null && newValue.Contains("base64,"))
+                {
+                    var base64 = newValue.Split(',')[1];
+                    var fileName = $"board_{boardKey}_{suffix}_{Guid.NewGuid().ToString().Substring(0, 8)}.png";
+                    var uri = await _azureBlob.UploadBlobFromBase64Async(base64, fileName, ContainerName);
+                    if (uri != null)
+                    {
+                        if (!string.IsNullOrEmpty(oldValue)) _azureBlob.DeleteBlob(oldValue, ContainerName);
+                        return fileName;
+                    }
+                }
+
+                // If the frontend sends back a full URL, we extract just the filename to avoid saving SAS tokens
+                if (newValue != null && newValue.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    // This extracts 'board_xyz.png' from 'https://storage.../board_xyz.png?sas=...'
+                    return Path.GetFileName(new Uri(newValue).AbsolutePath);
+                }
+
+                return newValue ?? oldValue;
+            }
+
+            result.Light = await ProcessField(requestImages.Light, existingImages?.Light, "light");
+            result.Dark = await ProcessField(requestImages.Dark, existingImages?.Dark, "dark");
+
+            return result;
+        }
+
+        [HttpGet("{id}/permissions")]
+        public async Task<ActionResult<IReadOnlyList<ResourceGrantDto>>> ListBiBoardGrants(string id) =>
+            await ResourceGrantHttpResponses.List(_grantService, ResourceGrantKinds.BiBoard, id, User);
+
+        [HttpPost("{id}/permissions")]
+        public async Task<ActionResult<ResourceGrantDto>> CreateBiBoardGrant(string id, [FromBody] ResourceGrantWritePayload payload) =>
+            await ResourceGrantHttpResponses.Create(_grantService, ResourceGrantKinds.BiBoard, id, payload, User, nameof(ListBiBoardGrants), new { id });
+
+        [HttpPut("{id}/permissions/{grantId:guid}")]
+        public async Task<ActionResult<ResourceGrantDto>> UpdateBiBoardGrant(string id, Guid grantId, [FromBody] ResourceGrantWritePayload payload) =>
+            await ResourceGrantHttpResponses.Update(_grantService, ResourceGrantKinds.BiBoard, id, grantId, payload, User);
+
+        [HttpDelete("{id}/permissions/{grantId:guid}")]
+        public async Task<IActionResult> DeleteBiBoardGrant(string id, Guid grantId) =>
+            await ResourceGrantHttpResponses.Delete(_grantService, ResourceGrantKinds.BiBoard, id, grantId, User);
+    }
+}

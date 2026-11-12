@@ -1,0 +1,41 @@
+using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using ValuePulse.Backend.Models.DB;
+
+namespace ValuePulse.Backend.API.Services.Auth;
+
+public static class ApplicationSessionPrincipalFactory
+{
+    public static ClaimsPrincipal Create(UserDB user, RoleDB? role)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)),
+            new("company_id", user.CompanyId.ToString(CultureInfo.InvariantCulture)),
+            new("role_id", user.RoleId.ToString(CultureInfo.InvariantCulture)),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Name, user.Name),
+        };
+
+        if (role != null)
+        {
+            claims.Add(new Claim("role_name", role.Name));
+            if (role.Scopes is { Count: > 0 })
+            {
+                foreach (var kv in role.Scopes)
+                {
+                    foreach (var v in kv.Value)
+                        claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
+                }
+            }
+        }
+
+        var id = new ClaimsIdentity(
+            claims,
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            ClaimTypes.Name,
+            ClaimTypes.Role);
+        return new ClaimsPrincipal(id);
+    }
+}

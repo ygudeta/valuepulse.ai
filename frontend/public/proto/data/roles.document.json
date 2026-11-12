@@ -1,0 +1,326 @@
+{
+    "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+    "name": "C-Level",
+    "status": "active",
+    "created": "2025-01-04T20:05:12.576Z",
+    "users": 5,
+    "note": "Excutives hold the highest-level positions within a company, such as CEO (Chief Executive Officer), CFO (Chief Financial Officer), or CTO (Chief Technology Officer).",
+    "owner": {
+        "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+        "name": "Zoe Claire",
+        "email": "zoe@claire",
+        "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "98765432-10fe-dcba-9876-543210abcdef",
+            "name": "Finance",
+            "symbol": "vp:i-[mdi--cash-multiple]",
+            "color": "oklch(70% 0.183 293.541)"
+        }
+    },
+    "counts": {
+        "scopes": 6,
+        "permissions": 29,
+        "members": 13
+    },
+    "scopes": [
+        {
+            "key": "efficiency",
+            "label": "Efficiency",
+            "permissions": [
+                {
+                    "key": "clevelRead",
+                    "label": "See C-Level's dashboard"
+                },
+                {
+                    "key": "seniorRead",
+                    "label": "See Seniors'dashboard"
+                },
+                {
+                    "key": "adminRead",
+                    "label": "See Admins'dashboard"
+                },
+                {
+                    "key": "dashboardExport",
+                    "label": "Export dashboard"
+                },
+                {
+                    "key": "dashboardShare",
+                    "label": "Share dashboard"
+                }
+            ]
+        },
+        {
+            "key": "products",
+            "label": "Products",
+            "permissions": [
+                {
+                    "key": "productsRead",
+                    "label": "See products"
+                },
+                {
+                    "key": "productsCreate",
+                    "label": "Create products"
+                },
+                {
+                    "key": "productsUpdate",
+                    "label": "Edit products"
+                },
+                {
+                    "key": "productsRequest",
+                    "label": "Request products"
+                },
+                {
+                    "key": "productsApprove",
+                    "label": "Approve products"
+                },
+                {
+                    "key": "productsArchive",
+                    "label": "Archive products"
+                }
+            ]
+        },
+        {
+            "key": "threads",
+            "label": "Threads",
+            "permissions": [
+                {
+                    "key": "threadsCreate",
+                    "label": "Chat with AI"
+                },
+                {
+                    "key": "threadsUpdate",
+                    "label": "Edit conversations"
+                },
+                {
+                    "key": "threadsDelete",
+                    "label": "Delete conversations"
+                },
+                {
+                    "key": "threadsCollect",
+                    "label": "Create collections"
+                },
+                {
+                    "key": "threadsDisperse",
+                    "label": "Disperse collections"
+                },
+                {
+                    "key": "threadsShare",
+                    "label": "Share conversations"
+                }
+            ]
+        },
+        {
+            "key": "tasks",
+            "label": "Tasks",
+            "permissions": [
+                {
+                    "key": "tasksRead",
+                    "label": "See tasks"
+                },
+                {
+                    "key": "tasksCreate",
+                    "label": "Create tasks"
+                },
+                {
+                    "key": "tasksUpdate",
+                    "label": "Edit tasks"
+                },
+                {
+                    "key": "tasksDelete",
+                    "label": "Delete tasks"
+                },
+                {
+                    "key": "jobsRun",
+                    "label": "Run jobs"
+                }
+            ]
+        },
+        {
+            "key": "resources",
+            "label": "Resources",
+            "permissions": [
+                {
+                    "key": "connectionsRead",
+                    "label": "See connections"
+                },
+                {
+                    "key": "connectionsCreate",
+                    "label": "Create connections"
+                },
+                {
+                    "key": "connectionsUpdate",
+                    "label": "Edit connections"
+                },
+                {
+                    "key": "connectionsDelete",
+                    "label": "Delete connections"
+                },
+                {
+                    "key": "modelsRead",
+                    "label": "See connections"
+                }
+            ]
+        },
+        {
+            "key": "settings",
+            "label": "Settings",
+            "permissions": [
+                {
+                    "key": "rolesRead",
+                    "label": "See roles"
+                },
+                {
+                    "key": "usersRead",
+                    "label": "See users"
+                }
+            ]
+        }
+    ],
+    "members": [
+        {
+            "id": "9b7f5d3c-1a2b-4f6d-8e9a-7c5b3d1a2f4e",
+            "name": "Amelia Scott",
+            "image": "/proto/images/users/d1430e7b40a4bfaed5f14eb6652d2ca6a8421aa0.jpg",
+            "status": "active",
+            "email": "amelia@scott",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+                "name": "Purchasing",
+                "symbol": "vp:i-[mdi--cart-plus]",
+                "color": "oklch(47% 0.114 61.907)"
+            }
+        },
+        {
+            "id": "cafe1234-babe-cafe-1234-567890abcdef",
+            "name": "Olivia Davis",
+            "image": "/proto/images/users/31dae7616df4417873b472e844a1f5df411ee263.jpg",
+            "status": "active",
+            "email": "olivia@davis",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+                "name": "Purchasing",
+                "symbol": "vp:i-[mdi--cart-plus]",
+                "color": "oklch(47% 0.114 61.907)"
+            }
+        },
+        {
+            "id": "c1e3a579-2d4b-4f6d-8a2c-9e6b4d8f2a1c",
+            "name": "Lucas Hall",
+            "image": "/proto/images/users/56daecb8b2b14f7537b67ef27bccbc44a51f9276.jpg",
+            "status": "active",
+            "email": "lucas@hall",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "00112233-4455-6677-8899-aabbccddeeff",
+                "name": "Production",
+                "symbol": "vp:i-[mdi--factory]",
+                "color": "oklch(78% 0.154 211.53)"
+            }
+        },
+        {
+            "id": "6f8a2c4e-0b9d-4f1a-8c3e-5a7d9b1f3e0a",
+            "name": "Mia Young",
+            "image": "/proto/images/users/cb8f4ea8c66d8bf6200c2cf9ed48e22542fcf983.jpg",
+            "status": "active",
+            "email": "mia@young",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+                "name": "Human Resource",
+                "short": "HR",
+                "symbol": "vp:i-[mdi--account-group]",
+                "color": "oklch(84% 0.238 128.85)"
+            }
+        },
+        {
+            "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+            "name": "James Wilson",
+            "image": "/proto/images/users/2c336140f9518cac2ae3179610b32b42a9a53ef3.jpg",
+            "status": "disabled",
+            "email": "james@wilson",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "fedcba98-7654-3210-fedc-ba9876543210",
+                "name": "Customer Service",
+                "short": "CS",
+                "symbol": "vp:i-[mdi--headset]",
+                "color": "oklch(76% 0.177 163.223)"
+            }
+        },
+        {
+            "id": "3a5d9b1c-e0f7-4b6e-a8c2-d9e1f3a5b0c6",
+            "name": "Emma Johnson",
+            "image": "/proto/images/users/4a62e450cc9b8af5ca48f2b25ecc42035745d256.jpg",
+            "status": "active",
+            "email": "emma@johnson",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "cafe1234-babe-cafe-1234-567890abcdef",
+                "name": "Marketing",
+                "symbol": "vp:i-[mdi--bullhorn]",
+                "color": "oklch(74% 0.238 322.16)"
+            }
+        },
+        {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg",
+            "status": "active",
+            "email": "liam@smith",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+                "name": "Human Resource",
+                "short": "HR",
+                "symbol": "vp:i-[mdi--account-group]",
+                "color": "oklch(84% 0.238 128.85)"
+            }
+        },
+        {
+            "id": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b",
+            "name": "Sophia Martinez",
+            "image": "/proto/images/users/61d8ab2e86c69d4f07fde04ecfe343959083a16a.jpg",
+            "status": "active",
+            "email": "Sophia@martinez",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "cafe1234-babe-cafe-1234-567890abcdef",
+                "name": "Marketing",
+                "symbol": "vp:i-[mdi--bullhorn]",
+                "color": "oklch(74% 0.238 322.16)"
+            }
+        }
+    ]
+}

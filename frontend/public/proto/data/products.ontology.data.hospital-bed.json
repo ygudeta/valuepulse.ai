@@ -1,0 +1,356 @@
+[
+  {
+    "key": "hospital-bed-1",
+    "values": [
+      "ICU-101"
+    ]
+  },
+  {
+    "key": "hospital-bed-2",
+    "values": [
+      "ICU-102"
+    ]
+  },
+  {
+    "key": "hospital-bed-3",
+    "values": [
+      "WARD-A1"
+    ]
+  },
+  {
+    "key": "hospital-bed-4",
+    "values": [
+      "WARD-A2"
+    ]
+  },
+  {
+    "key": "hospital-bed-5",
+    "values": [
+      "WARD-B1"
+    ]
+  },
+  {
+    "key": "hospital-bed-6",
+    "values": [
+      "WARD-B2"
+    ]
+  },
+  {
+    "key": "hospital-bed-7",
+    "values": [
+      "PRIVATE-301"
+    ]
+  },
+  {
+    "key": "hospital-bed-8",
+    "values": [
+      "PRIVATE-302"
+    ]
+  },
+  {
+    "key": "hospital-bed-9",
+    "values": [
+      "EMERGENCY-1"
+    ]
+  },
+  {
+    "key": "hospital-bed-10",
+    "values": [
+      "EMERGENCY-2"
+    ]
+  },
+  {
+    "key": "hospital-bed-11",
+    "values": [
+      "ICU-101"
+    ]
+  },
+  {
+    "key": "hospital-bed-12",
+    "values": [
+      "ICU-102"
+    ]
+  },
+  {
+    "key": "hospital-bed-13",
+    "values": [
+      "WARD-A1"
+    ]
+  },
+  {
+    "key": "hospital-bed-14",
+    "values": [
+      "WARD-A2"
+    ]
+  },
+  {
+    "key": "hospital-bed-15",
+    "values": [
+      "WARD-B1"
+    ]
+  },
+  {
+    "key": "hospital-bed-16",
+    "values": [
+      "PRIVATE-302"
+    ]
+  },
+  {
+    "key": "hospital-bed-17",
+    "values": [
+      "PRIVATE-303"
+    ]
+  },
+  {
+    "key": "hospital-bed-18",
+    "values": [
+      "PRIVATE-304"
+    ]
+  },
+  {
+    "key": "hospital-bed-19",
+    "values": [
+      "PRIVATE-305"
+    ]
+  },
+  {
+    "key": "hospital-bed-20",
+    "values": [
+      "EMERGENCY-1"
+    ]
+  },
+  {
+    "key": "hospital-bed-21",
+    "values": [
+      "EMERGENCY-2"
+    ]
+  },
+  {
+    "key": "hospital-bed-22",
+    "values": [
+      "EMERGENCY-3"
+    ]
+  },
+  {
+    "key": "hospital-bed-23",
+    "values": [
+      "EMERGENCY-4"
+    ]
+  },
+  {
+    "key": "hospital-bed-24",
+    "values": [
+      "EMERGENCY-5"
+    ]
+  },
+  {
+    "key": "hospital-bed-25",
+    "values": [
+      "ICU-101"
+    ]
+  },
+  {
+    "key": "hospital-bed-26",
+    "values": [
+      "ICU-102"
+    ]
+  },
+  {
+    "key": "hospital-bed-27",
+    "values": [
+      "ICU-103"
+    ]
+  },
+  {
+    "key": "hospital-bed-28",
+    "values": [
+      "ICU-104"
+    ]
+  },
+  {
+    "key": "hospital-bed-29",
+    "values": [
+      "ICU-105"
+    ]
+  },
+  {
+    "key": "hospital-bed-30",
+    "values": [
+      "WARD-A1"
+    ]
+  },
+  {
+    "key": "hospital-bed-31",
+    "values": [
+      "WARD-A2"
+    ]
+  },
+  {
+    "key": "hospital-bed-32",
+    "values": [
+      "WARD-A3"
+    ]
+  },
+  {
+    "key": "hospital-bed-33",
+    "values": [
+      "WARD-A4"
+    ]
+  },
+  {
+    "key": "hospital-bed-34",
+    "values": [
+      "WARD-A5"
+    ]
+  },
+  {
+    "key": "hospital-bed-35",
+    "values": [
+      "WARD-B1"
+    ]
+  },
+  {
+    "key": "hospital-bed-36",
+    "values": [
+      "WARD-B2"
+    ]
+  },
+  {
+    "key": "hospital-bed-37",
+    "values": [
+      "WARD-B3"
+    ]
+  },
+  {
+    "key": "hospital-bed-38",
+    "values": [
+      "WARD-B4"
+    ]
+  },
+  {
+    "key": "hospital-bed-39",
+    "values": [
+      "WARD-B5"
+    ]
+  },
+  {
+    "key": "hospital-bed-40",
+    "values": [
+      "PRIVATE-301"
+    ]
+  },
+  {
+    "key": "hospital-bed-41",
+    "values": [
+      "PRIVATE-302"
+    ]
+  },
+  {
+    "key": "hospital-bed-42",
+    "values": [
+      "PRIVATE-303"
+    ]
+  },
+  {
+    "key": "hospital-bed-43",
+    "values": [
+      "PRIVATE-304"
+    ]
+  },
+  {
+    "key": "hospital-bed-44",
+    "values": [
+      "PRIVATE-305"
+    ]
+  },
+  {
+    "key": "hospital-bed-45",
+    "values": [
+      "EMERGENCY-1"
+    ]
+  },
+  {
+    "key": "hospital-bed-46",
+    "values": [
+      "EMERGENCY-2"
+    ]
+  },
+  {
+    "key": "hospital-bed-47",
+    "values": [
+      "EMERGENCY-3"
+    ]
+  },
+  {
+    "key": "hospital-bed-48",
+    "values": [
+      "EMERGENCY-4"
+    ]
+  },
+  {
+    "key": "hospital-bed-49",
+    "values": [
+      "EMERGENCY-5"
+    ]
+  },
+  {
+    "key": "hospital-bed-50",
+    "values": [
+      "ICU-101"
+    ]
+  },
+  {
+    "key": "hospital-bed-51",
+    "values": [
+      "ICU-102"
+    ]
+  },
+  {
+    "key": "hospital-bed-52",
+    "values": [
+      "ICU-103"
+    ]
+  },
+  {
+    "key": "hospital-bed-53",
+    "values": [
+      "ICU-104"
+    ]
+  },
+  {
+    "key": "hospital-bed-54",
+    "values": [
+      "ICU-105"
+    ]
+  },
+  {
+    "key": "hospital-bed-55",
+    "values": [
+      "WARD-A1"
+    ]
+  },
+  {
+    "key": "hospital-bed-56",
+    "values": [
+      "WARD-A2"
+    ]
+  },
+  {
+    "key": "hospital-bed-57",
+    "values": [
+      "WARD-A3"
+    ]
+  },
+  {
+    "key": "hospital-bed-58",
+    "values": [
+      "WARD-A4"
+    ]
+  },
+  {
+    "key": "hospital-bed-59",
+    "values": [
+      "WARD-A5"
+    ]
+  }
+]

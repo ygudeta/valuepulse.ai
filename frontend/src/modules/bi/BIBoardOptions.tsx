@@ -1,0 +1,245 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $A } from "@core/associatives";
+import { $V } from "@core/values";
+import { ListDelete } from "@elements/ListDelete";
+import { FloatingPopper } from "@elements/FloatingPopper";
+import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardRecords } from "@modules/bi/BIBoardRecords";
+import { certState, openCertify } from "@modules/bi/BICertify";
+
+export interface BIBoardOptions {
+    entity: VPTypeBI.BoardLight;
+    anchor?: m.Children;
+    compact?: boolean;
+    propagate?: boolean;
+    wrapper?: () => HTMLElement;
+    callbacks?: {
+        update?: () => void;
+        delete?: () => void;
+    };
+    refresh?: {
+        before?: () => void;
+        after?: () => void;
+    };
+    omit?: Array<"view" | "permissions" | "audit" | "refresh" | "image" | "print">;
+}
+
+export const BIBoardOptions: m.Component<BIBoardOptions> = {
+    view: ({ attrs: { entity, anchor, omit, compact, callbacks, propagate, refresh, wrapper } }) => {
+        const outputTitle = `dashboard_${entity.name}`,
+            outputElement = wrapper?.(),
+            record = [
+                /** View */
+                omit?.includes("view") ||
+                !$U.auth.can($A.permissions.biBoardDetailsRead, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        {m(
+                            m.route.Link,
+                            {
+                                href: $V.routes.list.biboard,
+                                params: { id: entity.id },
+                            },
+                            <>
+                                <i class={$A.icons.ui.eyeOn} />
+                                {$L.l055}
+                            </>,
+                        )}
+                    </li>
+                ),
+                /** Permissions */
+                omit?.includes("permissions") ||
+                !$U.auth.can($A.permissions.biBoardPermissionsList, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            onclick={() =>
+                                $U.dialog.open(BIBoardRecords, {
+                                    entity,
+                                    callbacks,
+                                    tab: "permissions",
+                                })
+                            }
+                        >
+                            <i class={$A.icons.ui.key} />
+                            {$L.l092}
+                        </button>
+                    </li>
+                ),
+                /** Audit */
+                omit?.includes("audit") ||
+                !$U.auth.can($A.permissions.biBoardAuditRead, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            onclick={() =>
+                                $U.dialog.open(BIBoardRecords, {
+                                    entity,
+                                    callbacks,
+                                    tab: "audit",
+                                })
+                            }
+                        >
+                            <i class={$A.icons.ui.audit} />
+                            {$L.l043}
+                        </button>
+                    </li>
+                ),
+            ],
+            operations = [
+                /** AI Chat */
+                !$U.auth.can($A.permissions.biBoardAIChat, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button data-ai-chat onclick={() => {}}>
+                            <i class={$A.icons.ui.aiGenerate} />
+                            <span>{$L.l467}</span>
+                        </button>
+                    </li>
+                ),
+                /** Refresh */
+                omit?.includes("refresh") ? undefined : (
+                    <li>
+                        <button
+                            onclick={() => {
+                                refresh?.before?.();
+                                $U.http
+                                    .query({
+                                        method: "GET",
+                                        url: $V.api.endpoints.bi.refresh,
+                                        params: { id: entity.id },
+                                    })
+                                    .then((response) => {
+                                        $U.toast.open({
+                                            type: "success",
+                                            message: entity.name + " : " + $L.l556,
+                                        });
+                                        Object.assign(entity, response.data || response);
+                                    })
+                                    .finally(() => refresh?.after?.());
+                                document.body.click();
+                            }}
+                        >
+                            <i class={$A.icons.ui.reload} />
+                            {$L.l554}
+                        </button>
+                    </li>
+                ),
+                /** Certification: request, certify, reject or withdraw, with notes and history */
+                (() => {
+                    // a draft is sent to a named reviewer; a request reads "Needs review" for that reviewer
+                    const state = certState(entity),
+                        mine = String((entity as any).certRequest?.reviewerId ?? "") == String(($V.user.me as any)?.id ?? "");
+                    return (
+                        <li>
+                            <button
+                                onclick={() => {
+                                    document.body.click();
+                                    openCertify(entity, () => callbacks?.update?.());
+                                }}
+                            >
+                                <i class="vp:i-[tabler--rosette-discount-check]" />
+                                {state == "draft" ? $L.l1333 : state == "requested" && mine ? $L.l1344 : $L.l1335}
+                            </button>
+                        </li>
+                    );
+                })(),
+            ],
+            output = [
+                /** Share */
+                !$U.auth.can($A.permissions.biBoardShare, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button onclick={() => {}}>
+                            <i class={$A.icons.ui.share} />
+                            {$L.l281}
+                        </button>
+                    </li>
+                ),
+                /** Image */
+                omit?.includes("image") ? undefined : (
+                    <li>
+                        <button
+                            onclick={() => {
+                                $U.export.image(outputElement, outputTitle, 1);
+                                document.body.click();
+                            }}
+                        >
+                            <i class={$A.icons.ui.downloadImage} />
+                            {$L.l504}
+                        </button>
+                    </li>
+                ),
+                /** Print */
+                omit?.includes("print") ? undefined : (
+                    <li>
+                        <button
+                            onclick={() => {
+                                $U.export.print(outputElement, outputTitle);
+                                document.body.click();
+                            }}
+                        >
+                            <i class={$A.icons.ui.printer} />
+                            {$L.l503}
+                        </button>
+                    </li>
+                ),
+            ],
+            manage = [
+                /** Edit */
+                !$U.auth.can($A.permissions.biBoardUpdate, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            class="vp:text-primary"
+                            onclick={() => $U.dialog.open(BIBoardUpsert, { entity, callback: callbacks?.update })}
+                        >
+                            <i class={$A.icons.ui.edit} />
+                            {$L.l044}
+                        </button>
+                    </li>
+                ),
+                /** Delete */
+                !$U.auth.can($A.permissions.biBoardDelete, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            class="vp:text-error"
+                            onclick={() =>
+                                $U.dialog.open(ListDelete, {
+                                    callback: () => {
+                                        callbacks?.delete?.();
+                                        m.route.set($V.routes.list.bi);
+                                    },
+                                    title: $L.l277,
+                                    field: "boards",
+                                    from: "biboard",
+                                    entities: [entity],
+                                    path: $V.api.endpoints.bi.collection,
+                                })
+                            }
+                        >
+                            <i class={$A.icons.ui.delete} />
+                            {$L.l045}
+                        </button>
+                    </li>
+                ),
+            ],
+            options = $U.menuOptions([record, operations, output, manage]);
+        return (
+            !!options.length &&
+            m(FloatingPopper, {
+                options: { trigger: "hover", placement: "bottom-end", propagate },
+                anchor: anchor || (
+                    <button
+                        disabled={!options.length}
+                        onclick={(event: Event) => event.preventDefault()}
+                        class="vp:join-item vp:btn vp:btn-square vp:cursor-default vp:text-base vp:btn-sm"
+                    >
+                        <i class={$A.icons.ui.dotsThree} />
+                    </button>
+                ),
+                content: (
+                    <ul class="vp:sh-menu vp:text-smx" data-menu-compact={compact}>
+                        {options}
+                    </ul>
+                ),
+            })
+        );
+    },
+};

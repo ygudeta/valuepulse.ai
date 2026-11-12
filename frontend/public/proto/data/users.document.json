@@ -1,0 +1,74 @@
+{
+    "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+    "name": "Zoe Claire",
+    "email": "zoe@claire",
+    "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+    "status": "active",
+    "created": "2025-01-04T19:04:32.993Z",
+    "isBO": true,
+    "role": {
+        "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+        "name": "Senior"
+    },
+    "company": {
+        "id": "6",
+        "name": "Truth Initiative"
+    },
+    "department": {
+        "id": "98765432-10fe-dcba-9876-543210abcdef",
+        "name": "Finance",
+        "symbol": "vp:i-[mdi--cash-multiple]",
+        "color": "oklch(70% 0.183 293.541)"
+    },
+    "owner": {
+        "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+        "name": "Liam Smith",
+        "email": "liam@smith",
+        "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+            "name": "C-Level"
+        },
+        "department": {
+            "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+            "name": "Human Resource",
+            "short": "HR",
+            "symbol": "vp:i-[mdi--account-group]",
+            "color": "oklch(84% 0.238 128.85)"
+        }
+    },
+    "counts": {
+        "users": {
+            "owner": 8
+        },
+        "roles": {
+            "owner": 3,
+            "member": 12
+        },
+        "jobs": {
+            "owner": 5,
+            "assigned": 9,
+            "linked": 4
+        },
+        "threads": {
+            "owner": 2,
+            "helpers": 6,
+            "linked": 3
+        },
+        "connections": {
+            "owner": 4,
+            "linked": 7
+        },
+        "products": {
+            "owner": 10,
+            "requested": 8,
+            "approved": 5,
+            "rejected": 2,
+            "expired": 6,
+            "escalated": 1,
+            "linked": 4
+        }
+    }
+}

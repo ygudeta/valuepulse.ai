@@ -1,0 +1,718 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { $A } from "@core/associatives";
+import { FormInput } from "@elements/FormInput";
+import { ScrollThumb } from "@elements/ScrollThumb";
+import { FormTextarea } from "@elements/FormTextarea";
+import { FormSchedule } from "@elements/FormSchedule";
+import { ChatInput } from "@modules/aichats/ChatInput";
+import { DialogControls } from "@elements/DialogControls";
+import { FloatingPopper } from "@elements/FloatingPopper";
+import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
+import { SkeletonBIBoard } from "@modules/bi/BIBoardView";
+import { BIWidgetQuery } from "@modules/bi/BIWidgetQuery";
+import { BIPalettePicker } from "@modules/bi/BIPalettePicker";
+import { BIFilterScopes, BIPageTabs, resolvePage, widgetsOnPage } from "@modules/bi/BIBoardPages";
+import { BIBoardSources } from "@modules/bi/BIBoardSources";
+import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
+import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
+import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
+import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
+import { BIBoardSemantics } from "@modules/bi/BIBoardSemantics";
+import { ConversationList } from "@modules/aichats/ConversationList";
+
+interface BIBoardUpsert extends VPTypeApp.DialogAttributes {
+    entity?: VPTypeBI.BoardLight;
+    sources?: VPTypeBI.BoardFull["sources"];
+    auto?: boolean;
+    prompt?: string;
+    callback?: () => void;
+}
+
+export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
+    let gridID = $U.random.id(),
+        skeleton = null as null | VPTypeBI.BoardFull,
+        widgetsDOM = null as null | HTMLElement,
+        conversationsDOM = null as null | HTMLElement,
+        generateBoardStateful = () => {},
+        board = {
+            name: $L.l457 + " " + $U.date.local(new Date()),
+            note: "",
+            status: "active",
+            schedule: null,
+            widgets: [],
+            sources: [],
+            ...(attrs.entity || {}),
+        } as unknown as VPTypeBI.BoardFull;
+    const { entity, callback } = attrs,
+        { resizeObserver, codeEditorInstance, codeEditorContainer } = $U.editor.code(),
+        initializeData = async () => {
+            entity && (await biboardState.get().then(setBoard));
+            board.sources?.push(...(attrs.sources || []));
+            getAndSetSemantics();
+            attrs.auto && generateBoard();
+        },
+        status = {
+            save: { busy: false },
+            apply: { busy: false },
+            isSaved: !!entity,
+        },
+        current = {
+            tab: "vibe" as "vibe" | "model",
+            widget: undefined as undefined | VPTypeBI.WidgetCompound,
+            /** Page (tab) on the canvas; undefined on a single-page board. */
+            page: undefined as undefined | string,
+        },
+        dialog = attrs as Required<VPTypeApp.DialogAttributes>,
+        session = $U.random.id(),
+        transient = {} as VPTypeAIChats.Transient,
+        conversations = [] as VPTypeAIChats.Conversations,
+        /** Business-user view of how the current dashboard is being built (see BIBuildTrace). */
+        buildTrace = newBuildTrace() as BuildTrace,
+        hub = {
+            url: $V.api.hub.endpoints.dashboard,
+            onconnect: (connection) => {
+                guardSession(connection);
+                initializeData();
+                connection.off($V.api.hub.events.dashboardPreview);
+                connection.on($V.api.hub.events.dashboardPreview, (response) => {
+                    skeleton = response;
+                    reloadWidgetsGrid();
+                });
+            },
+            connected: false,
+        } as VPTypeApp.HubInstance,
+        biboardState = $U.http.document<VPTypeBI.BoardFull>({
+            path: $V.api.endpoints.bi.document,
+            params: { sessionId: session, id: entity?.id },
+            status: attrs._status,
+        }),
+        setBoard = (newBoard: VPTypeBI.BoardFull, reload = true) => {
+            const before = new Set((board.pages ?? []).map(({ id }) => id)),
+                palette = board.palette;
+            Object.assign(board, newBoard);
+            // an AI turn returns the board without the owner's palette choice: keep it
+            board.palette = newBoard.palette || palette;
+            skeleton = null;
+            // a page the AI just added is where the new widgets are: show it; otherwise stay on the same page
+            const added = before.size ? board.pages?.find(({ id }) => !before.has(id)) : undefined;
+            current.page = added?.id ?? resolvePage(board, current.page);
+            reload && reloadWidgetsGrid();
+        },
+        /** Show another page; the editor follows to a widget on it. */
+        showPage = (id?: string) => {
+            current.page = id;
+            current.widget = undefined;
+            reloadWidgetsGrid();
+        },
+        fallbackCurrentWidget = () => {
+            const onPage = widgetsOnPage(board, current.page);
+            onPage.some(({ id }) => id == current.widget?.id) || (current.widget = onPage[0]);
+            //undefined return for onbeforeupdate
+        },
+        upsertWidget = (updateQuery?: boolean) => {
+            const currentWidget = current.widget;
+            if (!currentWidget) return;
+            const payload = getWidgetPayload(currentWidget);
+            updateQuery && (payload.update = { query: true });
+            status.apply.busy = currentWidget._temp.updating = true;
+            console.log(
+                currentWidget._temp.new ? $V.api.hub.methods.widgetCreate : $V.api.hub.methods.widgetUpdate,
+                payload,
+                session,
+            );
+            hub.connection
+                ?.invoke(
+                    currentWidget._temp.new ? $V.api.hub.methods.widgetCreate : $V.api.hub.methods.widgetUpdate,
+                    payload,
+                    session,
+                )
+                .then((response) => {
+                    // keep the user's display choices if the response omits them; the AI instruction is one-off
+                    const display = currentWidget.display;
+                    Object.assign(currentWidget, response);
+                    currentWidget.display = response.display ?? display;
+                    currentWidget.instruction = undefined;
+                    currentWidget._temp.type = response.type;
+                    currentWidget._temp.chart?.setOption(response.option, true);
+                    console.log(`response: ${currentWidget._temp.new ? "create" : "update"}: widget`, response);
+                })
+                .catch(console.log)
+                .finally(() => {
+                    status.apply.busy = currentWidget._temp.updating = false;
+                    m.redraw();
+                });
+        },
+        saveBoard = async () => {
+            status.save.busy = true;
+            const payload = await getBoardPayload();
+            $U.http
+                .query({
+                    body: payload,
+                    method: status.isSaved
+                        ? "PUT" //Edit
+                        : "POST", //Add
+                    url: status.isSaved
+                        ? $V.api.endpoints.bi.document //Edit
+                        : $V.api.endpoints.bi.collection, //Add
+                    params: status.isSaved ? { id: board?.id || entity?.id } : {},
+                    status: status.save,
+                })
+                .then((response) => {
+                    setBoard(response.data || response, false);
+                    $U.toast.open({
+                        type: "success",
+                        message: board.name + " : " + $L.l106,
+                    });
+                    document.body.click();
+                    callback?.();
+                    status.isSaved = true;
+                });
+        },
+        generateBoard = () => {
+            const message = transient.html?.trim() || attrs.prompt;
+            // no data source: the agent would have nothing to build from; say so before spending a run
+            if (message && !board.sources?.length) {
+                $U.toast.open({ type: "warning", message: $L.l1270 });
+                return;
+            }
+            if (message) {
+                transient.html = attrs.prompt = undefined;
+                conversations.length = 0;
+                Object.assign(buildTrace, newBuildTrace());
+                m.redraw();
+                conversations.push({ type: "prompt", html: message }, { type: "thought", steps: [] });
+                transient.asking = true;
+                console.log("generate_dashboard_invoke", $V.api.hub.methods.dashboardCreate, {
+                    userPrompt: message,
+                    sessionId: session,
+                    sources: board.sources?.map(({ from, entity }: any) => ({ from, entity: String(entity?.id) })),
+                });
+                hub.connection
+                    ?.invoke($V.api.hub.methods.dashboardCreate, {
+                        userPrompt: message,
+                        sessionId: session,
+                        sources: board.sources?.map(({ from, entity }: any) => ({ from, entity: String(entity?.id) })),
+                        // Lets the server notice a lost session (it would otherwise drop these widgets).
+                        widgetPlacements: savedWidgetPlacements(),
+                        // pages added or renamed here, and the one the user is on (new widgets go there)
+                        pages: board.pages ?? [],
+                        activePage: current.page,
+                        // filter scope changes and removed filters (so the next turn doesn't bring them back)
+                        filters: board.filters,
+                    })
+                    .then((response) => {
+                        // A failed run throws; only a real board may replace the one on screen.
+                        response && Array.isArray(response.widgets) && setBoard(response);
+                        console.log("generate board response", response);
+                        transient.shadow = undefined;
+                    })
+                    .catch((error) => {
+                        transient.error = error;
+                        // SignalR prefixes server messages with "An unexpected error occurred invoking ... HubException: ".
+                        const text = String(error?.message ?? error ?? "").replace(/^.*HubException:\s*/s, "");
+                        buildTrace.error = text || $L.l104;
+                        $U.toast.open({ type: "error", message: text || $L.l104 });
+                    })
+                    .finally(() => {
+                        transient.asking = false;
+                        m.redraw();
+                    });
+            }
+        },
+        getAndSetSemantics = (attempt = 0) => {
+            if (!board.sources?.length) return (board.semantics = undefined);
+            hub.connected &&
+                hub.connection
+                    ?.invoke($V.api.hub.methods.semanticsGet, {
+                        userPrompt: "",
+                        sessionId: session,
+                        sources: board.sources?.map(({ from, entity }) => ({ from, entity: entity.id })),
+                    })
+                    .then((response) => {
+                        board.semantics = response;
+                        // metric views need a key check on the warehouse; when it was still running (cold warehouse)
+                        // the server sent the tables first: ask again so the metric views appear once it is done
+                        const hasViews = response?.some((item: { type?: string }) => item?.type == "metric_view");
+                        !hasViews && attempt < 3 && setTimeout(() => getAndSetSemantics(attempt + 1), 12000);
+                    })
+                    .catch(console.log)
+                    .finally(() => m.redraw());
+        },
+        getWidgetPayload = (widget = {} as VPTypeBI.WidgetCompound) =>
+            $U.object.deepCleanClone(widget, ["_temp", "owner", "created"], (cloned) => {
+                cloned.metrics = {
+                    x: cloned.metrics?.x?.map(({ id }) => id) || [],
+                    y: cloned.metrics?.y?.map(({ id }) => id) || [],
+                    single: cloned.metrics?.single?.map(({ id }) => id) || [],
+                } as any;
+                if (cloned.type == "html") {
+                    cloned.option.value = flushWidgetHtml(widget);
+                }
+            }),
+        savedWidgetPlacements = () =>
+            board.widgets
+                ?.filter((widget) => widget?.id && !widget._temp?.new)
+                // "" = the first page (the server clears the widget's page)
+                .map(({ id, grid, page }) => ({ id, grid, page: page ?? "" })) ?? [],
+        /** Save payload without the thumbnail export; enough to rebuild the server session. */
+        getSessionPayload = () =>
+            $U.object.deepCleanClone(board, ["_temp", "owner", "created", "widgets", "counts", "images"], (cloned) => {
+                cloned.sources = cloned.sources?.map(({ from, entity }: any) => ({
+                    from,
+                    entity: entity?.id ?? entity,
+                })) as any;
+                cloned.widgets = board.widgets?.filter((widget) => !widget._temp?.new).map(getWidgetPayload) as any;
+            }),
+        /**
+         * The server keeps the board being edited in an in-memory session (2h idle, lost on restart). When a call
+         * finds it gone the server answers SESSION_EXPIRED; rebuild it from the board on screen and retry once,
+         * so edits and unsaved widgets survive. Wrapped once per connection; every BI component shares it.
+         */
+        guardSession = (connection: any) => {
+            if (!connection || connection.__vpSessionGuard) return;
+            connection.__vpSessionGuard = true;
+            const invoke = connection.invoke.bind(connection);
+            connection.invoke = async (method: string, ...args: Array<any>) => {
+                try {
+                    return await invoke(method, ...args);
+                } catch (error: any) {
+                    if (
+                        method == $V.api.hub.methods.sessionRestore ||
+                        !String(error?.message ?? error).includes("SESSION_EXPIRED")
+                    )
+                        throw error;
+                    console.warn("dashboard_session_restore", method);
+                    await invoke($V.api.hub.methods.sessionRestore, getSessionPayload(), session);
+                    return invoke(method, ...args);
+                }
+            };
+        },
+        getBoardPayload = async () => {
+            const images = await $U.export.image(widgetsDOM, true, 0.25);
+            return $U.object.deepCleanClone(board, ["_temp", "owner", "created", "widgets", "counts"], (cloned) => {
+                cloned.sources = cloned.sources?.map(({ from, entity }) => ({ from, entity: entity.id })) as any;
+                cloned.widgets = board.widgets?.map(getWidgetPayload) as any;
+                cloned.images = images;
+            });
+        },
+        reloadWidgetsGrid = () => {
+            gridID = $U.random.id();
+            m.redraw();
+        };
+
+    dialog._screen.size = "jumbo";
+    // a dashboard is built on the full screen, like any BI canvas (not a pop-out)
+    dialog._screen.max = true;
+    dialog._screen.className = "BIBoardUpsert";
+    $U.socket.connect(hub)?.listen({
+        transient,
+        conversations,
+        transform: (response) => {
+            recordTrace(buildTrace, response);
+            setTimeout(
+                () =>
+                    requestAnimationFrame(() => {
+                        conversationsDOM
+                            ?.querySelector(".BIBuildTrace")
+                            ?.scrollIntoView({ behavior: "smooth", block: "end" });
+                    }),
+                200,
+            );
+            return {
+                title: response.step,
+                items: response.data?.map?.((title: any) => ({ title: title?.title || title })),
+            };
+        },
+    });
+    //Load for proto only
+    // a prompt from the dashboards page without its data: it waits, typed in, until a source is chosen
+    if (attrs.prompt && !(attrs.auto && attrs.sources?.length)) {
+        transient.html = attrs.prompt;
+        attrs.prompt = undefined;
+    }
+    $V.api.isProto && initializeData();
+    return {
+        onremove: () => {
+            $U.socket.disconnect(hub);
+            resizeObserver?.disconnect();
+            codeEditorInstance.dispose();
+        },
+        view: ({ attrs: {} }) => {
+            const isSaving = status.save.busy,
+                isApplying = status.apply.busy,
+                isAsking = transient.asking,
+                isBusy = attrs._status?.busy || isSaving || isApplying || isAsking,
+                isHubConnected = hub.connected,
+                isVibe = current.tab == "vibe",
+                currentWidget = current.widget;
+            return (
+                <>
+                    {/* Vibe: the conversation is the left column (sources a compact strip above it) */}
+                    <aside
+                        data-aside-chat={isVibe ? "true" : "false"}
+                        data-has-conversation={conversations.length ? "true" : "false"}
+                    >
+                        <header>
+                            <h3 class="vp:sh-text-gradient-linear vp:text-lg vp:font-semibold">{$L.l008}</h3>
+                            {/** Tabs Buttons */}
+                            <div class="vp:join">
+                                {/** Vibe Tab */}
+                                {m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: (
+                                        <button
+                                            class="vp:join-item vp:btn vp:btn-sm"
+                                            data-tab-active={isVibe}
+                                            onclick={() => (current.tab = "vibe")}
+                                        >
+                                            <i class={$A.icons.ui.sparkleFill} />
+                                            {$L.l615}
+                                        </button>
+                                    ),
+                                    content: $L.l458,
+                                })}
+                                {/** Model Tab*/}
+                                {m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: (
+                                        <button
+                                            class="vp:join-item vp:btn vp:btn-sm"
+                                            data-tab-active={!isVibe}
+                                            onclick={() => (current.tab = "model")}
+                                        >
+                                            <i class={$A.icons.ui.databaseDT} />
+                                            {$L.l616}
+                                        </button>
+                                    ),
+                                    content: $L.l617,
+                                })}
+                            </div>
+                        </header>
+                        {/** Left side workbench */}
+                        <section class="vp:flex">
+                            <fieldset
+                                disabled={isBusy}
+                                data-scroll-content
+                                class={`vp:flex vp:min-w-0 vp:grow vp:flex-col vp:px-5 vp:py-4 ${currentWidget ? "vp:self-start" : ""}`.trim()}
+                            >
+                                {isVibe
+                                    ? /** Vibe - Sources */
+                                      m(BIBoardSources, {
+                                          board,
+                                          getAndSetSemantics,
+                                          loading: !!entity && !biboardState.touched,
+                                      })
+                                    : /** Model - Widget config */
+                                      m(BIWidgetModify, {
+                                          board,
+                                          widget: currentWidget,
+                                          onPageChange: showPage,
+                                          apply: () => upsertWidget(),
+                                          busy: isApplying,
+                                          oninit: fallbackCurrentWidget,
+                                          onbeforeupdate: fallbackCurrentWidget,
+                                      })}
+                            </fieldset>
+                            {m(ScrollThumb, { invisible: true, padding: 5 })}
+                        </section>
+                        {isVibe ? (
+                            /** AI Generate */
+                            <footer>
+                                <fieldset disabled={!isHubConnected} class="vp:grid vp:w-full vp:gap-4">
+                                    {/** Conversations */}
+                                    {!!conversations.length && (
+                                        <div
+                                            class="vp:grid vp:content-start vp:gap-4"
+                                            data-chat-thread
+                                            oncreate={({ dom }) => (conversationsDOM = dom as HTMLElement)}
+                                        >
+                                            {m(ConversationList, {
+                                                // the build trace replaces the generic "thinking" steps
+                                                list: conversations.filter(({ type }) => type != "thought"),
+                                                size: "small",
+                                                asking: transient.asking,
+                                            })}
+                                            {m(BIBuildTrace, { trace: buildTrace, working: transient.asking })}
+                                        </div>
+                                    )}
+                                    {/** Chat Input */}
+                                    {m(ChatInput, {
+                                        hub,
+                                        transient,
+                                        size: "small",
+                                        controls: false,
+                                        disabled: isBusy,
+                                        action: generateBoard,
+                                        className: "vp:bg-secondary/3 vp:[&_textarea]:min-h-16!",
+                                        placeholder: hub.waiting
+                                            ? $L.l594 //Connecting
+                                            : !isHubConnected
+                                              ? $L.l596 //Not connected
+                                              : transient.asking
+                                                ? $L.l595 //Working
+                                                : $L.l440, //Describe the dashboard,
+                                        onMount: (ask) => (generateBoardStateful = ask),
+                                    })}
+                                    {/** Generate button */}
+                                    <button
+                                        disabled={isBusy}
+                                        class="vp:btn vp:sh-action-gradient vp:text-white"
+                                        onclick={generateBoardStateful}
+                                    >
+                                        <i class={isAsking ? $A.icons.ui.spinnerRing : $A.icons.ui.aiLine} />
+                                        {$L.l455}
+                                    </button>
+                                </fieldset>
+                            </footer>
+                        ) : (
+                            /** Model Actions */
+                            <footer>
+                                <fieldset disabled={isBusy || !currentWidget} class="vp:join vp:w-full vp:*:flex-1">
+                                    {/** Query */}
+                                    {currentWidget?.type == "html" ||
+                                        m(FloatingPopper, {
+                                            options: { placement: "bottom-start", arrow: true },
+                                            anchor: (
+                                                <button class="vp:join-item vp:btn vp:btn-sm">
+                                                    <i class={$A.icons.ui.databasePower} />
+                                                    {$L.l298}
+                                                </button>
+                                            ),
+                                            content: currentWidget ? (
+                                                m(BIWidgetQuery, {
+                                                    widget: currentWidget,
+                                                    session,
+                                                    hub,
+                                                    upsertWidget,
+                                                    getAndSetSemantics,
+                                                    editor: {
+                                                        instance: codeEditorInstance,
+                                                        container: codeEditorContainer,
+                                                    },
+                                                })
+                                            ) : (
+                                                <></> //Use fragment (do not use null)
+                                            ),
+                                        })}
+                                    {/** Apply */}
+                                    {/* one Apply: it says "with AI" when the widget's instruction box has text */}
+                                    {(() => {
+                                        const withAI = !!currentWidget?.instruction?.trim();
+                                        return (
+                                            <button
+                                                class={`vp:join-item vp:btn vp:btn-sm ${withAI ? "vp:sh-action-gradient vp:text-white" : "vp:btn-soft vp:btn-primary"} ${currentWidget ? "vp:border-primary/13" : ""}`.trim()}
+                                                onclick={() => upsertWidget()}
+                                            >
+                                                <i
+                                                    class={
+                                                        isApplying
+                                                            ? $A.icons.ui.spinnerRing
+                                                            : withAI
+                                                              ? $A.icons.ui.sparkleFill
+                                                              : $A.icons.ui.checkSquare
+                                                    }
+                                                />
+                                                {withAI ? $L.l1133 : $L.l419}
+                                            </button>
+                                        );
+                                    })()}
+                                </fieldset>
+                            </footer>
+                        )}
+                    </aside>
+                    <article>
+                        <header>
+                            {/* Semantics */}
+                            {m(FloatingPopper, {
+                                options: { placement: "bottom-start", arrow: true },
+                                anchor: (
+                                    <button class="vp:btn vp:btn-sm">
+                                        <i class={$A.icons.repository.schema} />
+                                        {$L.l441}
+                                        <i class={$A.icons.ui.chevronDown} />
+                                    </button>
+                                ),
+                                content: m(BIBoardSemantics, { board }),
+                            })}
+                            {/** Chart palette */}
+                            {m(BIPalettePicker, { board, onChange: reloadWidgetsGrid })}
+                            {/** Name (Title) */}
+                            <h3 class="vp:m-auto vp:text-lg vp:font-medium vp:font-stretch-ultra-condensed">
+                                {board.name}
+                            </h3>
+                            {/** Add & Save */}
+                            <fieldset disabled={!board.sources?.length || isBusy} class="vp:join">
+                                {/** Add Widget */}
+                                {m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: (
+                                        <button
+                                            class="new-widget grid-stack-item vp:join-item vp:btn vp:btn-sm"
+                                            gs-w={3}
+                                            gs-h={2}
+                                        >
+                                            <i class={`${$A.icons.ui.cursorAdd} vp:text-sm`} />
+                                            {$L.l280}
+                                        </button>
+                                    ),
+                                    content: $L.l618,
+                                })}
+                                {/** Save Board */}
+                                {m(FloatingPopper, {
+                                    options: { arrow: true },
+                                    anchor: (
+                                        <button class="vp:join-item vp:btn vp:btn-primary vp:btn-sm">
+                                            <i class={isSaving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
+                                            {$L.l047}
+                                        </button>
+                                    ),
+                                    content: (
+                                        <fieldset class="vp:grid vp:max-w-64 vp:gap-4 vp:p-4" disabled={isBusy}>
+                                            {/** Name */}
+                                            {m(FormInput, {
+                                                title: $L.l064,
+                                                target: board,
+                                                field: "name",
+                                                required: true,
+                                                className: "vp:[&_label]:input-sm",
+                                            })}
+                                            {/** Note */}
+                                            {m(FormTextarea, {
+                                                title: $L.l069,
+                                                target: board,
+                                                field: "note",
+                                                className: "vp:[&_textarea]:textarea-sm",
+                                            })}
+                                            {/** Schedule */}
+                                            {m(FormSchedule, {
+                                                target: board,
+                                                field: "schedule",
+                                                title: $L.l333,
+                                                required: true,
+                                                placement: "left",
+                                                className: "vp:[&_button]:btn-sm",
+                                            })}
+                                            {/** Save */}
+                                            <button class="vp:btn vp:btn-primary vp:btn-sm" onclick={saveBoard}>
+                                                <i class={isSaving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
+                                                {$L.l047}
+                                            </button>
+                                        </fieldset>
+                                    ),
+                                })}
+                            </fieldset>
+                            {/** Remove all & Dialog controls */}
+                            {m(DialogControls, {
+                                dialog,
+                                join: true,
+                                arrow: true,
+                                statuses: [{ busy: isBusy }],
+                                /** Remove all widgets */
+                                childBefore: m(FloatingPopper, {
+                                    anchor: (
+                                        <button
+                                            disabled={!board.widgets?.length}
+                                            class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
+                                        >
+                                            <i class={$A.icons.ui.delete} />
+                                        </button>
+                                    ),
+                                    items: [
+                                        {
+                                            id: "tooltip",
+                                            mode: "tooltip",
+                                            content: $L.l625,
+                                        },
+                                        {
+                                            id: "confirm",
+                                            placement: "bottom-end",
+                                            arrow: true,
+                                            content: (
+                                                <ul class="vp:sh-menu">
+                                                    <li data-menu-title>{$L.l625}?</li>
+                                                    <li>
+                                                        {" "}
+                                                        <button
+                                                            onclick={() => {
+                                                                board._temp?.batchRemove(
+                                                                    board.widgets?.map(({ id }) => id),
+                                                                );
+                                                                board.widgets = [];
+                                                                document.body.click();
+                                                            }}
+                                                            class="vp:btn vp:btn-error vp:btn-sm"
+                                                        >
+                                                            <i class={$A.icons.ui.delete} />
+                                                            {$L.l433}
+                                                        </button>
+                                                    </li>
+                                                </ul>
+                                            ),
+                                        },
+                                    ],
+                                }),
+                            })}
+                        </header>
+                        {/** Pages (tabs) */}
+                        {m(BIPageTabs, {
+                            board,
+                            active: current.page,
+                            editable: true,
+                            onSelect: showPage,
+                            onChange: () => m.redraw(),
+                            onRemoveWidgets: (ids) =>
+                                hub.connected &&
+                                hub.connection
+                                    ?.invoke($V.api.hub.methods.widgetSync, session, savedWidgetPlacements(), ids)
+                                    .catch(console.log),
+                        })}
+                        {/** Filters on this page and where each applies */}
+                        {m(BIFilterScopes, { board, page: current.page, onChange: () => m.redraw() })}
+                        <section class="vp:relative">
+                            <div data-scroll-content class="vp:grid vp:min-h-full vp:px-5 vp:py-2">
+                                {!skeleton && m(BIBoardAnalysis, { analysis: (board as any).analysis })}
+                                {/** keyed by gridID to remount the grid; wrapped so its unkeyed sibling is allowed */}
+                                {[
+                                    <div class="vp:grid" key={gridID + (current.page ?? "")}>
+                                        {skeleton
+                                            ? /** Preview Skeleton */
+                                              m(BIWidgetsGrid, { hub, session, board: skeleton, skeleton: true })
+                                            : entity && !biboardState.touched
+                                              ? /** Loading Skeleton */
+                                                m(SkeletonBIBoard, { header: false })
+                                              : /** Main Widgets */
+                                                m(BIWidgetsGrid, {
+                                                    board,
+                                                    hub,
+                                                    session,
+                                                    page: current.page,
+                                                    mode: "edit",
+                                                    disabled: isBusy,
+                                                    active: isVibe ? $V.separator : current.widget?.id,
+                                                    actions: {
+                                                        select: (widget) => (current.widget = widget),
+                                                        edit: (widget) => {
+                                                            current.widget = widget;
+                                                            current.tab = "model";
+                                                        },
+                                                        delete: (widget) =>
+                                                            current.widget?.id == widget.id &&
+                                                            (current.widget = undefined),
+                                                    },
+                                                    oncreate: ({ dom }) => (widgetsDOM = dom as HTMLElement),
+                                                    onremove: () => (widgetsDOM = null),
+                                                })}
+                                    </div>,
+                                ]}
+                            </div>
+                            {m(ScrollThumb, { padding: 5 })}
+                        </section>
+                    </article>
+                </>
+            );
+        },
+    };
+};

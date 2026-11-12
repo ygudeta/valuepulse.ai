@@ -1,0 +1,377 @@
+{
+    "id": "d3f1a2b4-c5e6-7890-abcd-ef1234567890",
+    "name": "Airline Operations Command Center",
+    "status": "active",
+    "created": "2026-03-07T10:00:00.000Z",
+    "note": "Real-time airline operations monitoring across domestic and international routes with 12-month trending and delay analysis.",
+    "domain": "airlines",
+    "theme": {
+        "mode": "dark",
+        "palette": ["#507AF2", "#29B7FD", "#15B882", "#F2A329", "#AD7DFF", "#BFE11F", "#ED6187"]
+    },
+    "counts": { "widgets": 12 },
+    "filters": [
+        {
+            "id": "1",
+            "type": "select",
+            "label": "Region",
+            "mode": "single",
+            "options": [
+                { "id": "1", "label": "North America" },
+                { "id": "2", "label": "Europe" },
+                { "id": "3", "label": "APAC" }
+            ]
+        },
+        { "id": "2", "type": "date", "label": "Date Range", "mode": "range" },
+        { "id": "3", "type": "range", "label": "Delay Threshold (min)", "mode": "number" }
+    ],
+    "widgets": [
+        {
+            "id": "air-kpi-1",
+            "type": "gauge",
+            "name": "On-Time Performance",
+            "note": "Percentage of flights arriving within 15 minutes of schedule",
+            "grid": { "x": 0, "y": 0, "w": 3, "h": 4 },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [{ "name": "Rate", "type": "number" }],
+                    "source": [[87.4]]
+                }
+            },
+            "series": [{ "id": 1, "name": "OTP", "color": "#15B882", "rgb": "21, 184, 130" }]
+        },
+        {
+            "id": "air-kpi-2",
+            "type": "gauge",
+            "name": "Load Factor",
+            "note": "Average seat occupancy across all routes",
+            "grid": { "x": 3, "y": 0, "w": 3, "h": 4 },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [{ "name": "Percent", "type": "number" }],
+                    "source": [[84.2]]
+                }
+            },
+            "series": [{ "id": 1, "name": "Load Factor", "color": "#507AF2", "rgb": "80, 122, 242" }]
+        },
+        {
+            "id": "air-kpi-3",
+            "type": "gauge",
+            "name": "Revenue / ASK",
+            "note": "Revenue per available seat kilometer in cents",
+            "grid": { "x": 6, "y": 0, "w": 3, "h": 4 },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [{ "name": "Cents", "type": "number" }],
+                    "source": [[8.24]]
+                }
+            },
+            "series": [{ "id": 1, "name": "RASK", "color": "#29B7FD", "rgb": "41, 183, 253" }]
+        },
+        {
+            "id": "air-kpi-4",
+            "type": "gauge",
+            "name": "CASM Index",
+            "note": "Cost per available seat mile vs prior year",
+            "grid": { "x": 9, "y": 0, "w": 3, "h": 4 },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [{ "name": "Cents", "type": "number" }],
+                    "source": [[12.81]]
+                }
+            },
+            "series": [{ "id": 1, "name": "CASM", "color": "#F2A329", "rgb": "242, 163, 41" }]
+        },
+        {
+            "id": "air-hero-area",
+            "type": "area",
+            "name": "Monthly Flight Volume",
+            "note": "Domestic, international, and charter operations showing seasonal patterns over 12 months",
+            "grid": { "x": 0, "y": 2, "w": 8, "h": 5 },
+            "view": {
+                "type": "area",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Month", "type": "ordinal" },
+                        { "name": "Domestic", "type": "number" },
+                        { "name": "International", "type": "number" },
+                        { "name": "Charter", "type": "number" }
+                    ],
+                    "source": [
+                        ["Jan 25", 18200, 8400, 1200],
+                        ["Feb 25", 17650, 8100, 1050],
+                        ["Mar 25", 19800, 9200, 1380],
+                        ["Apr 25", 20400, 9800, 1520],
+                        ["May 25", 21800, 10600, 1750],
+                        ["Jun 25", 24200, 12400, 2200],
+                        ["Jul 25", 25800, 13800, 2680],
+                        ["Aug 25", 25200, 13400, 2450],
+                        ["Sep 25", 22100, 11200, 1880],
+                        ["Oct 25", 20800, 10400, 1620],
+                        ["Nov 25", 19200, 9600, 1400],
+                        ["Dec 25", 22400, 11800, 2100]
+                    ]
+                }
+            },
+            "series": [
+                { "id": 1, "name": "Domestic", "color": "#507AF2", "rgb": "80, 122, 242" },
+                { "id": 2, "name": "International", "color": "#29B7FD", "rgb": "41, 183, 253" },
+                { "id": 3, "name": "Charter", "color": "#15B882", "rgb": "21, 184, 130" }
+            ]
+        },
+        {
+            "id": "air-donut-fleet",
+            "type": "donut",
+            "name": "Fleet Utilization Mix",
+            "note": "Block hours by aircraft family",
+            "grid": { "x": 8, "y": 2, "w": 4, "h": 3 },
+            "view": {
+                "type": "donut",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Aircraft", "type": "ordinal" },
+                        { "name": "BlockHours", "type": "number" }
+                    ],
+                    "source": [
+                        ["B737 MAX", 42800],
+                        ["A320neo", 38500],
+                        ["B787", 18200],
+                        ["A350", 15600],
+                        ["B777", 12900],
+                        ["E175", 8400],
+                        ["CRJ-900", 5200]
+                    ]
+                }
+            },
+            "series": [
+                { "id": 1, "name": "B737 MAX", "color": "#507AF2", "rgb": "80, 122, 242" },
+                { "id": 2, "name": "A320neo", "color": "#29B7FD", "rgb": "41, 183, 253" },
+                { "id": 3, "name": "B787", "color": "#15B882", "rgb": "21, 184, 130" },
+                { "id": 4, "name": "A350", "color": "#F2A329", "rgb": "242, 163, 41" },
+                { "id": 5, "name": "B777", "color": "#AD7DFF", "rgb": "173, 125, 255" },
+                { "id": 6, "name": "E175", "color": "#BFE11F", "rgb": "191, 225, 31" },
+                { "id": 7, "name": "CRJ-900", "color": "#ED6187", "rgb": "237, 97, 135" }
+            ]
+        },
+        {
+            "id": "air-line-otp",
+            "type": "line",
+            "name": "On-Time Trend by Cause",
+            "note": "Delay attribution tracking over 12 weeks",
+            "grid": { "x": 8, "y": 5, "w": 4, "h": 2 },
+            "view": {
+                "type": "line",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Week", "type": "ordinal" },
+                        { "name": "Weather", "type": "number" },
+                        { "name": "Mechanical", "type": "number" },
+                        { "name": "ATC", "type": "number" }
+                    ],
+                    "source": [
+                        ["W1", 4.2, 2.1, 1.8],
+                        ["W2", 5.8, 1.9, 2.2],
+                        ["W3", 3.1, 2.4, 1.5],
+                        ["W4", 6.2, 1.8, 2.8],
+                        ["W5", 2.4, 2.6, 1.2],
+                        ["W6", 3.8, 2.2, 1.9],
+                        ["W7", 7.1, 1.5, 3.1],
+                        ["W8", 4.5, 2.3, 2.0],
+                        ["W9", 2.8, 2.0, 1.6],
+                        ["W10", 3.2, 1.7, 2.4],
+                        ["W11", 5.4, 2.1, 1.8],
+                        ["W12", 4.0, 1.9, 2.1]
+                    ]
+                }
+            },
+            "series": [
+                { "id": 1, "name": "Weather", "color": "#F2A329", "rgb": "242, 163, 41" },
+                { "id": 2, "name": "Mechanical", "color": "#ED6187", "rgb": "237, 97, 135" },
+                { "id": 3, "name": "ATC", "color": "#AD7DFF", "rgb": "173, 125, 255" }
+            ]
+        },
+        {
+            "id": "air-bar-routes",
+            "type": "bar",
+            "name": "Top Route Performance",
+            "note": "Revenue and passenger count by route with on-time indicators",
+            "grid": { "x": 0, "y": 7, "w": 5, "h": 4 },
+            "view": {
+                "type": "bar",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Route", "type": "ordinal" },
+                        { "name": "Revenue", "type": "number" },
+                        { "name": "Passengers", "type": "number" }
+                    ],
+                    "source": [
+                        ["JFK → LAX", 92, 148],
+                        ["ATL → ORD", 78, 132],
+                        ["SFO → JFK", 85, 124],
+                        ["DFW → MIA", 64, 108],
+                        ["SEA → LAX", 58, 96],
+                        ["BOS → DCA", 52, 88],
+                        ["ORD → DEN", 48, 84],
+                        ["LAX → HNL", 44, 72]
+                    ]
+                }
+            },
+            "series": [
+                { "id": 1, "name": "Revenue ($M)", "color": "#507AF2", "rgb": "80, 122, 242" },
+                { "id": 2, "name": "Passengers (K)", "color": "#29B7FD", "rgb": "41, 183, 253" }
+            ]
+        },
+        {
+            "id": "air-funnel-disruption",
+            "type": "funnel",
+            "name": "Flight Disruption Cascade",
+            "note": "How scheduled flights progress through operational stages",
+            "grid": { "x": 5, "y": 7, "w": 3, "h": 4 },
+            "view": {
+                "type": "funnel",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Stage", "type": "ordinal" },
+                        { "name": "Flights", "type": "number" }
+                    ],
+                    "source": [
+                        ["Scheduled", 25000],
+                        ["Cleared", 24650],
+                        ["Departed", 24350],
+                        ["Arrived", 23740],
+                        ["On-Time Arrival", 21120]
+                    ]
+                }
+            },
+            "series": [
+                { "id": 1, "name": "Flights", "color": "#507AF2", "rgb": "80, 122, 242" },
+                { "id": 2, "name": "Cleared", "color": "#29B7FD", "rgb": "41, 183, 253" },
+                { "id": 3, "name": "Departed", "color": "#15B882", "rgb": "21, 184, 130" },
+                { "id": 4, "name": "Arrived", "color": "#F2A329", "rgb": "242, 163, 41" },
+                { "id": 5, "name": "On-Time", "color": "#AD7DFF", "rgb": "173, 125, 255" }
+            ]
+        },
+        {
+            "id": "air-scatter-rev-delay",
+            "type": "scatter",
+            "name": "Route Revenue vs Avg Delay",
+            "note": "Bubble size reflects passenger volume - identify profitable but delayed routes",
+            "grid": { "x": 8, "y": 7, "w": 4, "h": 4 },
+            "view": {
+                "type": "scatter",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Route", "type": "ordinal" },
+                        { "name": "RevenueM", "type": "number" },
+                        { "name": "AvgDelayMin", "type": "number" },
+                        { "name": "PaxK", "type": "number" }
+                    ],
+                    "source": [
+                        ["JFK-LAX", 92, 14.2, 148],
+                        ["ATL-ORD", 78, 8.5, 132],
+                        ["SFO-JFK", 85, 16.8, 124],
+                        ["DFW-MIA", 64, 11.2, 108],
+                        ["SEA-LAX", 58, 9.4, 96],
+                        ["BOS-DCA", 52, 7.2, 88],
+                        ["ORD-DEN", 48, 12.8, 84],
+                        ["LAX-HNL", 44, 18.5, 72],
+                        ["JFK-LHR", 110, 22.4, 86],
+                        ["LAX-NRT", 95, 19.8, 64]
+                    ]
+                }
+            },
+            "series": [{ "id": 1, "name": "Routes", "color": "#AD7DFF", "rgb": "173, 125, 255" }]
+        },
+        {
+            "id": "air-heatmap-delays",
+            "type": "heatmap",
+            "name": "Airport Delay Heatmap",
+            "note": "Average delay minutes by airport and time of day - darker = longer delays",
+            "grid": { "x": 0, "y": 11, "w": 7, "h": 3 },
+            "view": {
+                "type": "heatmap",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Airport", "type": "ordinal" },
+                        { "name": "Hour", "type": "ordinal" },
+                        { "name": "AvgDelay", "type": "number" }
+                    ],
+                    "source": [
+                        ["JFK", "6am", 8],
+                        ["JFK", "9am", 14],
+                        ["JFK", "12pm", 22],
+                        ["JFK", "3pm", 35],
+                        ["JFK", "6pm", 48],
+                        ["JFK", "9pm", 28],
+                        ["LAX", "6am", 6],
+                        ["LAX", "9am", 12],
+                        ["LAX", "12pm", 18],
+                        ["LAX", "3pm", 28],
+                        ["LAX", "6pm", 38],
+                        ["LAX", "9pm", 22],
+                        ["ATL", "6am", 5],
+                        ["ATL", "9am", 10],
+                        ["ATL", "12pm", 16],
+                        ["ATL", "3pm", 24],
+                        ["ATL", "6pm", 32],
+                        ["ATL", "9pm", 18],
+                        ["ORD", "6am", 9],
+                        ["ORD", "9am", 18],
+                        ["ORD", "12pm", 26],
+                        ["ORD", "3pm", 38],
+                        ["ORD", "6pm", 52],
+                        ["ORD", "9pm", 30],
+                        ["DFW", "6am", 4],
+                        ["DFW", "9am", 8],
+                        ["DFW", "12pm", 14],
+                        ["DFW", "3pm", 20],
+                        ["DFW", "6pm", 28],
+                        ["DFW", "9pm", 16],
+                        ["SFO", "6am", 12],
+                        ["SFO", "9am", 20],
+                        ["SFO", "12pm", 15],
+                        ["SFO", "3pm", 22],
+                        ["SFO", "6pm", 34],
+                        ["SFO", "9pm", 24]
+                    ]
+                }
+            },
+            "series": [{ "id": 1, "name": "Delay Minutes", "color": "#F2A329", "rgb": "242, 163, 41" }]
+        },
+        {
+            "id": "air-map-network",
+            "type": "map",
+            "name": "Route Network Coverage",
+            "note": "Hub locations sized by daily departures",
+            "grid": { "x": 7, "y": 11, "w": 5, "h": 3 },
+            "view": {
+                "type": "map",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Hub", "type": "ordinal" },
+                        { "name": "Lat", "type": "number" },
+                        { "name": "Lon", "type": "number" },
+                        { "name": "DailyDepartures", "type": "number" }
+                    ],
+                    "source": [
+                        ["Atlanta", 33.75, -84.39, 420],
+                        ["Chicago", 41.88, -87.63, 380],
+                        ["Los Angeles", 34.05, -118.24, 350],
+                        ["Dallas", 32.78, -96.8, 340],
+                        ["New York JFK", 40.64, -73.78, 390],
+                        ["San Francisco", 37.62, -122.38, 280],
+                        ["Miami", 25.76, -80.19, 260],
+                        ["Seattle", 47.45, -122.31, 220],
+                        ["Denver", 39.86, -104.67, 310],
+                        ["Boston", 42.37, -71.02, 195]
+                    ]
+                }
+            },
+            "series": [{ "id": 1, "name": "Hubs", "color": "#507AF2", "rgb": "80, 122, 242" }]
+        }
+    ]
+}

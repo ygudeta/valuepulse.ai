@@ -1,0 +1,301 @@
+/** RepositoriesTree */
+.RepositoriesTree {
+    @apply vp:flex vp:flex-col vp:gap-4;
+    .RepositoryItems {
+        @apply vp:grid vp:gap-0.5 vp:text-sm;
+        & > li {
+            @apply vp:grid vp:gap-0.5;
+            & > a {
+                @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-1.5 vp:overflow-hidden vp:rounded-lg vp:px-1.5 vp:py-1 vp:transition-colors vp:duration-200 vp:hover:bg-base-content/7;
+                &:has([data-floating-active]) {
+                    @apply vp:bg-base-200;
+                }
+                &[data-repository-disabled] {
+                    @apply vp:pointer-events-none vp:bg-base-content/3 vp:text-base-content/50 vp:grayscale;
+                }
+                &[data-repository-active],
+                &:active {
+                    @apply vp:bg-base-content vp:text-base-100;
+                }
+                &:has(i[style]:first-child) {
+                    @apply vp:ml-5;
+                }
+                & > i {
+                    @apply vp:shrink-0 vp:text-xs;
+                    &:not([style]) {
+                        @apply vp:text-xs vp:opacity-50 vp:hover:opacity-100;
+                    }
+                    &[style] {
+                        color: var(--color);
+                        @apply vp:text-xs;
+                    }
+                }
+                & > button {
+                    @apply vp:ml-auto vp:text-sm vp:btn-xs;
+                    &:not([data-floating-active]) {
+                        @apply vp:btn-ghost;
+                    }
+                }
+                & > span {
+                    @apply vp:overflow-hidden vp:whitespace-nowrap;
+                }
+            }
+            & > ul {
+                @apply vp:ml-3 vp:border-l vp:border-base-content/10 vp:pl-1.75;
+            }
+        }
+    }
+
+    & > [data-items-wrapper] {
+        @apply vp:px-2.5 vp:pb-3;
+    }
+
+    &[data-floating-content] {
+        @apply vp:flex vp:max-w-96 vp:flex-col vp:gap-0!;
+        [data-repository-search] {
+            @apply vp:p-4 vp:pb-2;
+        }
+        & > [data-items-wrapper] {
+            @apply vp:max-h-107 vp:overflow-auto vp:pb-4;
+        }
+    }
+}
+
+/** RepositoryLineage */
+.RepositoryLineage {
+    @apply vp:min-h-2/3;
+    &::before {
+        content: "";
+        @apply vp:absolute vp:top-0 vp:left-0 vp:-z-1 vp:size-full vp:opacity-50 vp:sh-bg-gradient-radial;
+    }
+
+    &[data-lineage-free] {
+        @apply vp:flex;
+        & > section {
+            @apply vp:grow;
+        }
+    }
+
+    &[data-lineage-mini] [data-graph-nodes] > li > div {
+        @apply vp:px-3 vp:py-2;
+        .EntityAvatar {
+            @apply vp:size-7;
+        }
+    }
+
+    .GraphBoard {
+        background-size: 16px 16px;
+        background-position:
+            0 0,
+            16px 16px;
+        background-image:
+            radial-gradient(oklch(from var(--color-base-content) l c h / 0.1) 0%, transparent 10%),
+            radial-gradient(oklch(from var(--color-base-content) l c h / 0.1) 0%, transparent 10%);
+    }
+
+    [data-lineage-source] {
+        @apply vp:mx-auto vp:flex vp:items-center vp:gap-2 vp:text-sm;
+        & > a {
+            @apply vp:relative;
+            &:not(:first-child) {
+                @apply vp:pl-8;
+                &::before {
+                    content: "";
+                    @apply vp:absolute vp:top-1.75 vp:left-2 vp:block vp:size-1.75 vp:rotate-45 vp:border-t vp:border-r vp:border-secondary/60 vp:bg-transparent;
+                }
+            }
+        }
+    }
+
+    [data-graph-nodes] > li > div {
+        @apply vp:grid vp:w-67 vp:gap-3 vp:rounded-2xl vp:bg-base-100 vp:p-4 vp:text-sm vp:shadow-xs;
+        &[data-node-base] {
+            @apply vp:ring-5 vp:ring-base-content/3;
+            & > b {
+                @apply vp:absolute vp:-top-5.5 vp:left-1/2 vp:-translate-x-1/2 vp:sh-text-gradient-linear vp:text-xs vp:uppercase;
+            }
+        }
+        /** Anchors */
+        & > button {
+            @apply vp:absolute vp:top-1/2 vp:z-1 vp:flex vp:-translate-y-1/2 vp:rounded-full vp:text-base;
+            &[data-anchor-tail] {
+                left: -0.5625rem;
+                @apply vp:text-secondary;
+            }
+            &[data-anchor-head] {
+                right: -0.5625rem;
+                @apply vp:text-primary;
+            }
+            &:not(:disabled) {
+                @apply vp:cursor-pointer;
+                i {
+                    @apply vp:scale-75;
+                }
+                &:hover i {
+                    @apply vp:sh-bg-gradient-linear;
+                }
+            }
+            &::before {
+                content: "";
+                @apply vp:absolute vp:size-full vp:rounded-full vp:border-2 vp:border-base-300 vp:bg-base-100;
+            }
+            &:disabled {
+                &::before {
+                    @apply vp:scale-75;
+                }
+                i {
+                    @apply vp:scale-50;
+                }
+            }
+        }
+    }
+    /** Vertical anchors */
+    [data-graph-direction="TB"] [data-graph-nodes] > li > div > button {
+        @apply vp:top-auto vp:left-1/2 vp:-translate-x-1/2 vp:translate-y-0;
+        &[data-anchor-tail] {
+            top: -0.5625rem;
+        }
+        &[data-anchor-head] {
+            bottom: -0.5625rem;
+            right: auto;
+        }
+    }
+
+    [data-repository-header] {
+        @apply vp:flex vp:justify-between vp:gap-2;
+        & > small {
+            @apply vp:mr-auto vp:self-center vp:text-xs vp:text-ash;
+        }
+    }
+
+    [data-graph-links] {
+        [data-stop-begin] {
+            stop-color: oklch(from var(--color-primary) l c h / 1);
+        }
+        [data-stop-end] {
+            stop-color: oklch(from var(--color-secondary) l c h / 0.4);
+        }
+        path {
+            @apply vp:sh-animate-dashflow;
+        }
+    }
+
+    [data-repository-definitions] {
+        @apply vp:grid vp:gap-2 vp:border-t vp:border-dashed vp:border-ash/13 vp:pt-3 vp:text-smx;
+        & > button {
+            @apply vp:flex vp:w-full vp:cursor-pointer vp:items-center vp:justify-between vp:gap-4 vp:text-primary vp:hover:text-secondary;
+            span {
+                @apply vp:flex vp:items-center vp:gap-2;
+            }
+            i {
+                @apply vp:opacity-70;
+            }
+        }
+        & > ul {
+            @apply vp:grid vp:max-h-100 vp:gap-1.5 vp:overflow-y-auto;
+            & > li {
+                @apply vp:flex vp:items-center vp:gap-2;
+                i {
+                    @apply vp:text-ash vp:opacity-70;
+                }
+            }
+        }
+    }
+}
+
+/** RepositoryDetails */
+.RepositoryDetails {
+    @apply vp:text-sm;
+    [data-repository-defintions] {
+        @apply vp:overflow-hidden;
+        table {
+            thead {
+                &:nth-child(1) th {
+                    @apply vp:border-t vp:border-ash/13 vp:py-2 vp:font-normal;
+                    border-top-style: dashed;
+                }
+                &:nth-child(2) {
+                    @apply vp:bg-ash/5 vp:text-xs vp:text-ash;
+                }
+            }
+            tbody {
+                @apply vp:text-smx;
+                /** Name & Type */
+                span {
+                    @apply vp:flex vp:items-center vp:gap-2;
+                    i {
+                        @apply vp:text-sm vp:text-ash/80;
+                    }
+                }
+                /** Tags */
+                ul {
+                    @apply vp:flex vp:flex-wrap vp:gap-1 vp:text-xs vp:text-ash vp:font-stretch-ultra-condensed;
+                    li {
+                        @apply vp:rounded-sm vp:border vp:border-ash/13 vp:bg-ash/5 vp:px-1;
+                    }
+                }
+            }
+            tr > *:first-child {
+                @apply vp:pl-5;
+            }
+            tr > *:last-child {
+                @apply vp:pr-5 vp:text-right;
+            }
+        }
+    }
+    [data-generated-definition] {
+        @apply vp:bg-linear-to-r vp:from-tertiary/7 vp:via-info/7 vp:to-transparent;
+    }
+}
+
+/** RepositoryPreview */
+.RepositoryPreview {
+    &[data-preview-tabular] {
+        table {
+            thead > tr > * {
+                @apply vp:bg-base-200 vp:text-base-content/66;
+            }
+            tr > *:first-child {
+                @apply vp:pl-5.5!;
+            }
+            tr > *:last-child {
+                @apply vp:pr-5.5!;
+            }
+            span {
+                @apply vp:flex vp:gap-1;
+                i {
+                    @apply vp:text-xs vp:text-ash;
+                }
+            }
+        }
+    }
+}
+
+/** QualityInsights */
+.QualityInsights {
+    @apply vp:grid vp:grid-cols-6 vp:gap-5;
+    & > div {
+        @apply vp:rounded-xl vp:border vp:border-base-content/7;
+    }
+    .ChartBoard {
+        @apply vp:min-h-56;
+    }
+    [data-quality-analyzed] {
+        @apply vp:flex vp:flex-col vp:bg-linear-to-r vp:from-transparent vp:via-ash/7 vp:to-transparent vp:p-2 vp:text-center;
+        small {
+            @apply vp:font-semibold vp:text-ash/80;
+        }
+        ul {
+            @apply vp:flex vp:grow vp:justify-evenly;
+            li {
+                @apply vp:flex vp:flex-col vp:justify-center;
+                b {
+                    @apply vp:text-2xl vp:font-stretch-ultra-condensed;
+                }
+                span {
+                    @apply vp:text-xsd vp:opacity-50;
+                }
+            }
+        }
+    }
+}

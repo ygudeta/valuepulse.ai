@@ -1,0 +1,28 @@
+/** AuthPage */
+.AuthPage {
+    @apply vp:flex vp:min-h-screen vp:flex-col vp:items-center vp:justify-center vp:gap-16 vp:p-4;
+    [data-brand] {
+        @apply vp:flex vp:flex-col vp:items-center vp:gap-2 vp:hover:text-primary;
+        b {
+            @apply vp:font-outfit vp:text-4xl;
+        }
+    }
+    [data-providers] {
+        @apply vp:flex vp:flex-col vp:items-center vp:gap-3;
+        h4 {
+            @apply vp:sh-text-gradient-linear vp:pb-4 vp:text-center vp:text-4xl vp:font-extralight;
+        }
+        button {
+            @apply vp:min-w-80 vp:gap-4 vp:px-6 vp:py-5;
+            i:last-child {
+                @apply vp:text-xs vp:opacity-70;
+            }
+        }
+        b {
+            @apply vp:mr-auto;
+        }
+    }
+    [data-footer] {
+        @apply vp:grid vp:text-center vp:text-xs;
+    }
+}

@@ -1,0 +1,416 @@
+{
+    "id": "9e3c7a3f-9e3c-4a5b-8e9c-7a3f9e3c7a3f",
+    "name": "Storage efficiency prompts for Marketing department",
+    "note": "This set of prompts is designed to enhance storage efficiency within the Marketing Department by encouraging strategic thinking and innovative practices. The prompts aim to optimize data management, streamline workflows, and improve resource allocation.",
+    "created": "2025-01-04T19:04:32.993Z",
+    "owner": {
+        "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+        "name": "Zoe Claire",
+        "email": "zoe@claire",
+        "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+            "name": "Management",
+            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+            "color": "oklch(82% 0.189 84.429)"
+        },
+        "status": "active"
+    },
+    "conversations": [
+        {
+            "type": "prompt",
+            "html": "Generate the statuses of the workflows distributed within the categories Pending, Approved, Tracked, and Rejected using a pie chart, and display the breakdown visually.",
+            "created": "2025-01-04T19:04:32.993Z",
+            "owner": {
+                "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                    "name": "Management",
+                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                "status": "active"
+            }
+        },
+        {
+            "type": "response",
+            "created": "2025-01-04T19:04:32.993Z",
+            "chunks": [
+                {
+                    "type": "html",
+                    "data": "This pie chart visually represents the distribution of item statuses across four categories: <b>Pending</b>, <b>Approved</b>, <b>Tracked</b>, and <b>Rejected</b>. Each slice of the chart is proportional to the count of items in each category."
+                },
+                {
+                    "id": "f2edb85c-f73a-4f37-9f03-6c45f089dbab",
+                    "type": "chart",
+                    "title": "Here is the graph showing the Request-Approval Workflows from June 2024 to Jun 2025",
+                    "data": {
+                        "option": {
+                            "backgroundColor": "transparent",
+                            "grid": {
+                                "left": 100,
+                                "right": 0,
+                                "top": 0
+                            },
+                            "title": {
+                                "text": "54",
+                                "left": "center",
+                                "top": "center",
+                                "textVerticalAlign": "middle"
+                            },
+                            "tooltip": {
+                                "trigger": "item"
+                            },
+                            "legend": {
+                                "bottom": 0,
+                                "itemWidth": 10,
+                                "itemHeight": 10
+                            },
+                            "series": [
+                                {
+                                    "type": "pie",
+                                    "center": ["50%", "45%"],
+                                    "radius": ["50%", "75%"],
+                                    "padAngle": 2,
+                                    "itemStyle": {
+                                        "borderRadius": 4
+                                    },
+                                    "data": [
+                                        {
+                                            "value": 11,
+                                            "name": "Pending"
+                                        },
+                                        {
+                                            "value": 19,
+                                            "name": "Approved"
+                                        },
+                                        {
+                                            "value": 9,
+                                            "name": "Tracked"
+                                        },
+                                        {
+                                            "value": 15,
+                                            "name": "Rejected"
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    },
+                    "chunks": [
+                        {
+                            "type": "buttons",
+                            "justify": "right",
+                            "data": [
+                                {
+                                    "html": "Use this & Save",
+                                    "color": "primary",
+                                    "action": {
+                                        "type": "set",
+                                        "prompt": "Use this & Save: Average retail price by brand",
+                                        "reference": "f2edb85c-f73a-4f37-9f03-6c45f089dbab",
+                                        "value": {
+                                            "type": "pie",
+                                            "option": {
+                                                "backgroundColor": "transparent",
+                                                "grid": {
+                                                    "left": 100,
+                                                    "right": 0,
+                                                    "top": 0
+                                                },
+                                                "title": {
+                                                    "text": "54",
+                                                    "left": "center",
+                                                    "top": "center",
+                                                    "textVerticalAlign": "middle"
+                                                },
+                                                "tooltip": {
+                                                    "trigger": "item"
+                                                },
+                                                "legend": {
+                                                    "bottom": 0,
+                                                    "itemWidth": 10,
+                                                    "itemHeight": 10
+                                                },
+                                                "series": [
+                                                    {
+                                                        "type": "pie",
+                                                        "center": ["50%", "45%"],
+                                                        "radius": ["50%", "75%"],
+                                                        "padAngle": 2,
+                                                        "itemStyle": {
+                                                            "borderRadius": 4
+                                                        },
+                                                        "data": [
+                                                            {
+                                                                "value": 11,
+                                                                "name": "Pending"
+                                                            },
+                                                            {
+                                                                "value": 19,
+                                                                "name": "Approved"
+                                                            },
+                                                            {
+                                                                "value": 9,
+                                                                "name": "Tracked"
+                                                            },
+                                                            {
+                                                                "value": 15,
+                                                                "name": "Rejected"
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "type": "list",
+                    "title": "It may be helpful to ask",
+                    "data": [
+                        {
+                            "html": "Show the percentage breakdown of each item status in a pie chart.",
+                            "action": {
+                                "type": "followup"
+                            }
+                        },
+                        {
+                            "html": "Display how products are distributed across workflow statuses",
+                            "action": {
+                                "type": "followup"
+                            }
+                        },
+                        {
+                            "html": "Illustrate the distribution of status categories among all items.",
+                            "action": {
+                                "type": "followup"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "prompt",
+            "html": "Generate a Sankey diagram showing how items flow between Poducts, Connections, Threads, Jobs, Explorer, and Boards.",
+            "created": "2025-01-04T19:04:32.993Z",
+            "owner": {
+                "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                    "name": "Management",
+                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                "status": "active"
+            }
+        },
+        {
+            "type": "response",
+            "created": "2025-01-04T19:04:32.993Z",
+            "chunks": [
+                {
+                    "type": "html",
+                    "data": "This diagram visualizes flows between six nodes, illustrating how quantities (such as items or activities) are transferred from sources like Poducts and Connections to targets such as Threads, Jobs, Explorer, and Boards."
+                },
+                {
+                    "id": "8ca132ba-b041-4eaa-a147-4ba48df4d0fa",
+                    "type": "chart",
+                    "data": {
+                        "option": {
+                            "backgroundColor": "transparent",
+                            "tooltip": {
+                                "trigger": "item"
+                            },
+                            "series": {
+                                "type": "sankey",
+                                "layout": "none",
+                                "top": 10,
+                                "bottom": 10,
+                                "left": 10,
+                                "right": 50,
+                                "nodeWidth": 10,
+                                "nodeGap": 20,
+                                "label": {
+                                    "fontSize": 10
+                                },
+                                "emphasis": {
+                                    "focus": "adjacency"
+                                },
+                                "data": [
+                                    {
+                                        "name": "Poducts"
+                                    },
+                                    {
+                                        "name": "Connections"
+                                    },
+                                    {
+                                        "name": "Threads"
+                                    },
+                                    {
+                                        "name": "Jobs"
+                                    },
+                                    {
+                                        "name": "Explorer"
+                                    },
+                                    {
+                                        "name": "Boards"
+                                    }
+                                ],
+                                "links": [
+                                    {
+                                        "source": "Poducts",
+                                        "target": "Threads",
+                                        "value": 5
+                                    },
+                                    {
+                                        "source": "Poducts",
+                                        "target": "Jobs",
+                                        "value": 3
+                                    },
+                                    {
+                                        "source": "Connections",
+                                        "target": "Explorer",
+                                        "value": 8
+                                    },
+                                    {
+                                        "source": "Poducts",
+                                        "target": "Explorer",
+                                        "value": 3
+                                    },
+                                    {
+                                        "source": "Explorer",
+                                        "target": "Threads",
+                                        "value": 1
+                                    },
+                                    {
+                                        "source": "Explorer",
+                                        "target": "Boards",
+                                        "value": 2
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    "chunks": [
+                        {
+                            "type": "buttons",
+                            "justify": "right",
+                            "data": [
+                                {
+                                    "html": "Use this & Save",
+                                    "color": "primary",
+                                    "action": {
+                                        "type": "set",
+                                        "prompt": "Use this & Save: Average retail price by brand",
+                                        "reference": "8ca132ba-b041-4eaa-a147-4ba48df4d0fa",
+                                        "value": {
+                                            "type": "sankey",
+                                            "option": {
+                                                "backgroundColor": "transparent",
+                                                "tooltip": {
+                                                    "trigger": "item"
+                                                },
+                                                "series": {
+                                                    "type": "sankey",
+                                                    "layout": "none",
+                                                    "top": 10,
+                                                    "bottom": 10,
+                                                    "left": 10,
+                                                    "right": 50,
+                                                    "nodeWidth": 10,
+                                                    "nodeGap": 20,
+                                                    "label": {
+                                                        "fontSize": 10
+                                                    },
+                                                    "emphasis": {
+                                                        "focus": "adjacency"
+                                                    },
+                                                    "data": [
+                                                        {
+                                                            "name": "Poducts"
+                                                        },
+                                                        {
+                                                            "name": "Connections"
+                                                        },
+                                                        {
+                                                            "name": "Threads"
+                                                        },
+                                                        {
+                                                            "name": "Jobs"
+                                                        },
+                                                        {
+                                                            "name": "Explorer"
+                                                        },
+                                                        {
+                                                            "name": "Boards"
+                                                        }
+                                                    ],
+                                                    "links": [
+                                                        {
+                                                            "source": "Poducts",
+                                                            "target": "Threads",
+                                                            "value": 5
+                                                        },
+                                                        {
+                                                            "source": "Poducts",
+                                                            "target": "Jobs",
+                                                            "value": 3
+                                                        },
+                                                        {
+                                                            "source": "Connections",
+                                                            "target": "Explorer",
+                                                            "value": 8
+                                                        },
+                                                        {
+                                                            "source": "Poducts",
+                                                            "target": "Explorer",
+                                                            "value": 3
+                                                        },
+                                                        {
+                                                            "source": "Explorer",
+                                                            "target": "Threads",
+                                                            "value": 1
+                                                        },
+                                                        {
+                                                            "source": "Explorer",
+                                                            "target": "Boards",
+                                                            "value": 2
+                                                        }
+                                                    ]
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

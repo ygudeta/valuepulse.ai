@@ -1,0 +1,14 @@
+/** AIModelsPage */
+.AIModelsPage {
+    [data-components-list] {
+        thead th {
+            @apply vp:text-base vp:uppercase;
+        }
+        tbody tr > td:first-child {
+            @apply vp:font-mono vp:text-base-content/66;
+        }
+        [data-component-header] {
+            @apply vp:text-sm vp:text-base-content/66 vp:font-stretch-ultra-condensed;
+        }
+    }
+}

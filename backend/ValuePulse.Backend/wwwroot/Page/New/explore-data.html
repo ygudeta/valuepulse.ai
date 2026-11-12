@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ValuePulse | Data Explorer</title>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link href="https://cdn.jsdelivr.net/npm/simple-datatables@latest/dist/style.css" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } };
+    </script>
+    <style>
+        html, body { height: 100%; margin: 0; overflow: hidden; }
+        .scroll-area::-webkit-scrollbar { width: 6px; }
+        .scroll-area::-webkit-scrollbar-track { background: transparent; }
+        .scroll-area::-webkit-scrollbar-thumb { background-color: #d4d4d8; border-radius: 4px; }
+        .dark .scroll-area::-webkit-scrollbar-thumb { background-color: #3f3f46; }
+        .thinking-dot { animation: bounce 1.4s infinite ease-in-out both; }
+        .thinking-dot:nth-child(1) { animation-delay: -0.32s; }
+        .thinking-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        .source-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; }
+        .source-tag-product { background: #dbeafe; color: #1e40af; }
+        .dark .source-tag-product { background: #1e3a5f; color: #93c5fd; }
+        .source-tag-query { background: #fef3c7; color: #92400e; }
+        .dark .source-tag-query { background: #451a03; color: #fcd34d; }
+        .source-tag-repository { background: #d1fae5; color: #065f46; }
+        .dark .source-tag-repository { background: #064e3b; color: #6ee7b7; }
+        .quick-action { transition: all 0.15s; }
+        .quick-action:hover { transform: translateY(-1px); box-shadow: 0 4px 12px -2px rgba(0,0,0,0.12); }
+        .tab-btn { padding: 8px 16px; font-size: 0.8rem; font-weight: 500; border-bottom: 2px solid transparent; transition: all 0.15s; cursor: pointer; }
+        .tab-btn.active { border-bottom-color: #0284c7; color: #0284c7; }
+        .tab-btn:not(.active) { color: #71717a; }
+        .tab-btn:hover:not(.active) { color: #3f3f46; }
+        .dark .tab-btn:hover:not(.active) { color: #a1a1aa; }
+    </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 dark:bg-black dark:text-zinc-100 transition-colors duration-200">
+    <div class="flex flex-col h-full">
+        <!-- Header -->
+        <header class="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 px-6 py-3 flex justify-between items-center z-20">
+            <div class="flex items-center gap-2">
+                <div class="h-8 w-8 bg-emerald-600 rounded-lg flex items-center justify-center text-white font-bold shadow-sm">VP</div>
+                <span class="text-lg font-bold tracking-tight text-zinc-800 dark:text-zinc-100">Data Explorer</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="themeToggle" class="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                    <svg id="theme-icon-light" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                    <svg id="theme-icon-dark" class="hidden h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+                </button>
+            </div>
+        </header>
+
+        <div class="flex-1 flex min-h-0 overflow-hidden">
+            <!-- Sidebar -->
+            <aside class="w-72 flex-shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col">
+                <div class="p-4 border-b border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">Connect to Data</h3>
+                    <select id="source-type" class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm py-2 px-3">
+                        <option value="product">Product</option>
+                        <option value="query">Query</option>
+                        <option value="repository">Repository</option>
+                    </select>
+                    <select id="source-entity" class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm py-2 px-3">
+                        <option value="">Select...</option>
+                    </select>
+                    <button id="connect-btn" class="w-full text-sm py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-500 font-medium transition-colors">Connect</button>
+                </div>
+                <div class="p-4 flex-1 overflow-y-auto scroll-area">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Tables</h3>
+                    <div id="tables-list" class="space-y-1 text-sm">
+                        <p class="text-zinc-400 text-xs italic">Connect to a source to see tables</p>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <div class="flex-1 flex flex-col min-h-0">
+                <!-- Tabs -->
+                <div class="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center px-4 gap-1">
+                    <button class="tab-btn active" data-tab="chat">Chat</button>
+                    <button class="tab-btn" data-tab="schema">Schema</button>
+                    <button class="tab-btn" data-tab="sample">Sample Data</button>
+                    <button class="tab-btn" data-tab="profile">Profile</button>
+                    <button class="tab-btn" data-tab="sql">SQL Runner</button>
+                </div>
+
+                <!-- Tab Panels -->
+                <div class="flex-1 overflow-hidden">
+                    <!-- Chat Tab -->
+                    <div id="tab-chat" class="tab-panel h-full flex flex-col">
+                        <div id="explore-chat" class="flex-1 overflow-y-auto scroll-area p-6 space-y-4">
+                            <div class="text-center py-12">
+                                <div class="inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-emerald-100 dark:bg-emerald-900/30 mb-4">
+                                    <svg class="w-7 h-7 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                                </div>
+                                <h2 class="text-lg font-semibold text-zinc-700 dark:text-zinc-200 mb-2">Explore your data</h2>
+                                <p class="text-sm text-zinc-400 max-w-sm mx-auto mb-6">Connect to a source, then ask questions like "list my tables", "describe orders table", or "show sample from customers".</p>
+                                <div class="flex flex-wrap gap-2 justify-center" id="quick-actions">
+                                    <button class="quick-action px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-300 dark:hover:border-emerald-700" onclick="window.sendExploreMessage('List all my tables')">List all tables</button>
+                                    <button class="quick-action px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-300 dark:hover:border-emerald-700" onclick="window.sendExploreMessage('Show me an overview of my data')">Data overview</button>
+                                    <button class="quick-action px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:border-emerald-300 dark:hover:border-emerald-700" onclick="window.sendExploreMessage('What relationships exist between my tables?')">Find relationships</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800 p-4">
+                            <div class="max-w-3xl mx-auto flex gap-3">
+                                <input id="explore-input" type="text" class="flex-1 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 py-3 px-4 shadow-sm focus:ring-2 focus:ring-emerald-500 transition-colors" placeholder="Ask about your data...">
+                                <button id="explore-send" class="bg-emerald-600 text-white px-6 rounded-xl font-medium hover:bg-emerald-500 whitespace-nowrap transition-colors active:scale-95">
+                                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Schema Tab -->
+                    <div id="tab-schema" class="tab-panel h-full overflow-y-auto scroll-area p-6 hidden">
+                        <div id="schema-content" class="max-w-4xl mx-auto">
+                            <p class="text-zinc-400 text-sm">Select a table from the sidebar to view its schema.</p>
+                        </div>
+                    </div>
+
+                    <!-- Sample Tab -->
+                    <div id="tab-sample" class="tab-panel h-full overflow-y-auto scroll-area p-6 hidden">
+                        <div id="sample-content" class="max-w-6xl mx-auto">
+                            <p class="text-zinc-400 text-sm">Select a table from the sidebar to view sample data.</p>
+                        </div>
+                    </div>
+
+                    <!-- Profile Tab -->
+                    <div id="tab-profile" class="tab-panel h-full overflow-y-auto scroll-area p-6 hidden">
+                        <div id="profile-content" class="max-w-6xl mx-auto">
+                            <p class="text-zinc-400 text-sm">Select a table from the sidebar to view its profile.</p>
+                        </div>
+                    </div>
+
+                    <!-- SQL Tab -->
+                    <div id="tab-sql" class="tab-panel h-full flex flex-col hidden">
+                        <div class="flex-shrink-0 p-4 border-b border-zinc-200 dark:border-zinc-800">
+                            <textarea id="sql-editor" rows="5" class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-3 font-mono text-sm focus:ring-2 focus:ring-emerald-500" placeholder="SELECT * FROM your_table LIMIT 10"></textarea>
+                            <button id="run-sql-btn" class="mt-2 px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-500 transition-colors">Run Query</button>
+                        </div>
+                        <div id="sql-result" class="flex-1 overflow-y-auto scroll-area p-4">
+                            <p class="text-zinc-400 text-sm">Query results will appear here.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simple-datatables@latest" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+    <script src="js/components.js"></script>
+    <script src="js/initializers.js"></script>
+    <script src="js/explore-data.js"></script>
+    <script>
+        const toggleBtn = document.getElementById('themeToggle');
+        const html = document.documentElement;
+        const lightIcon = document.getElementById('theme-icon-light');
+        const darkIcon = document.getElementById('theme-icon-dark');
+        const applyTheme = (isDark) => {
+            html.classList.toggle('dark', isDark);
+            lightIcon.classList.toggle('hidden', isDark);
+            darkIcon.classList.toggle('hidden', !isDark);
+            localStorage.setItem('isDarkMode', isDark);
+            if (window.activeCharts && window.initializeChart) {
+                setTimeout(() => {
+                    document.querySelectorAll('.echart-init').forEach(c => {
+                        const old = window.activeCharts.get(c.id);
+                        if (old) { old.dispose(); window.activeCharts.delete(c.id); }
+                        window.initializeChart(c);
+                    });
+                }, 50);
+            }
+        };
+        toggleBtn.addEventListener('click', () => applyTheme(!html.classList.contains('dark')));
+        const saved = localStorage.getItem('isDarkMode');
+        applyTheme(saved === 'true' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    </script>
+</body>
+</html>

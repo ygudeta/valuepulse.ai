@@ -1,0 +1,11 @@
+{
+  "description": "Sends CreateDashboard via SignalR and waits for DashboardCreated + widget events.",
+  "input": {
+    "sessionId": "test-session-dashboard-001",
+    "productId": "test-product-001",
+    "prompt": "Show me a simple bar chart of campaign budget by channel"
+  },
+  "invariants": {
+    "expectedEvents": ["DashboardCreated", "WidgetComplete"]
+  }
+}

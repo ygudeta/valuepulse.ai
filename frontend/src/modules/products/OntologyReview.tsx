@@ -1,0 +1,723 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { $A } from "@core/associatives";
+import { FloatingPopper } from "@elements/FloatingPopper";
+import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+
+/**
+ * Human review of an AI-generated ontology: edit entities, mark them reviewed, certify.
+ * The backend rejects changes made on a stale copy (version) and removes certification when content changes.
+ */
+
+type Graph = VPTypeProducts.OntologyEntitiesGraph;
+type Entity = VPTypeProducts.OntologyEntityNode;
+
+/** Shared context the ontology screen passes to the review components. */
+export type OntologyReviewContext = {
+    data: Graph | undefined;
+    productId: () => string | number;
+    /** Data assets of the product, offered as a starting point for a new entity. */
+    assets: () => Array<VPTypeProducts.AssetLight>;
+    canEdit: () => boolean;
+    canCertify: () => boolean;
+    /** Replace the ontology shown on screen (after a save), keeping `keepKey` selected. */
+    apply: (graph: Graph, keepKey?: string) => void;
+    /** Reload from the server (e.g. after someone else changed it). */
+    reload: () => void;
+    /** Entity being edited: { key } for an existing one, {} for a new one, null when not editing. */
+    editing: null | { key?: string };
+};
+
+const ATTRIBUTE_TYPES = ["string", "number", "integer", "decimal", "date", "datetime", "boolean"];
+
+const call = (ctx: OntologyReviewContext, url: string, method: "PUT" | "POST", body: object): Promise<Graph> =>
+    $U.http
+        .query<Graph>({ url, method, params: { id: ctx.productId() }, body, background: true })
+        .then((res: any) => res?.data ?? res);
+
+/** Shows the server's message; on a version conflict also reloads the latest ontology. */
+const fail = (ctx: OntologyReviewContext, e: any) => {
+    const message = e?.response?.message || $L.l104;
+    $U.toast.open({ type: "error", message });
+    if (e?.code == 409 && e?.response?.details?.version) ctx.reload();
+    return Promise.reject(e);
+};
+
+/** Attributes that match no column of their entity's source table (grounded === false). */
+const ungroundedOf = (entity?: Entity) => (entity?.attributes ?? []).filter((a) => a.grounded === false);
+const ungroundedCount = (graph?: Graph) => (graph?.entities ?? []).reduce((n, e) => n + ungroundedOf(e).length, 0);
+
+const reviewedCount = (graph?: Graph) => (graph?.entities ?? []).filter((e) => e.review?.status && e.review.status != "ai").length;
+
+const shortDate = (d?: VPTypeApp.DateTime | null) =>
+    d ? new Date(d as any).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+
+const toPayloadEntity = (e: Entity) => ({
+    key: e.key,
+    name: e.name,
+    type: e.type,
+    description: e.description ?? "",
+    symbol: e.symbol,
+    color: e.color,
+    attributes: (e.attributes ?? []).map(({ name, type, description, column }) => ({ name, type, description, column })),
+});
+
+/** Maps a repository column type onto one of the ontology attribute types. */
+const toAttributeType = (columnType?: string) => {
+    const t = (columnType || "").toLowerCase();
+    if (/^(int|integer|bigint|smallint|tinyint)$/.test(t)) return "integer";
+    if (/^(decimal|numeric|float|double|real|number)/.test(t)) return "decimal";
+    if (t.startsWith("timestamp") || t == "datetime") return "datetime";
+    if (t == "date") return "date";
+    if (t == "boolean" || t == "bool") return "boolean";
+    return "string";
+};
+
+/** "customer_orders" → "Customer Orders" */
+const toEntityName = (value: string) =>
+    value
+        .replace(/[_\-.]+/g, " ")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .trim()
+        .replace(/\s+/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Loads a repository (table, view, file…) with its column definitions. */
+const loadRepository = (id: string | number) =>
+    $U.http
+        .query<VPTypeRepositories.RepositoryCompound>({
+            url: $V.api.endpoints.repository.document,
+            method: "GET",
+            params: { id },
+            background: true,
+        })
+        .then((res: any) => (res?.data ?? res) as VPTypeRepositories.RepositoryCompound);
+
+/* ------------------------------------------------------------------ header bar */
+
+export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext }> = () => {
+    let busy = false;
+    const act = (ctx: OntologyReviewContext, url: string) => {
+        busy = true;
+        call(ctx, url, "POST", { version: ctx.data?.version ?? 1 })
+            .then((graph) => ctx.apply(graph))
+            .catch((e) => fail(ctx, e).catch(() => undefined))
+            .finally(() => {
+                busy = false;
+                m.redraw();
+            });
+    };
+    return {
+        view: ({ attrs: { ctx } }) => {
+            const graph = ctx.data;
+            if (!graph) return null;
+            const total = graph.entities.length,
+                done = reviewedCount(graph),
+                certified = graph.certification?.status == "certified",
+                allReviewed = total > 0 && done == total,
+                ungrounded = ungroundedCount(graph),
+                canCertify = allReviewed && ungrounded == 0,
+                history = graph.history ?? [];
+            return (
+                <div class="OntologyReviewBar" data-certified={String(certified)}>
+                    {certified ? (
+                        <span data-status="certified">
+                            <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                            {$L.l816
+                                .replace("%by%", graph.certification?.by || "")
+                                .replace("%date%", shortDate(graph.certification?.at))}
+                        </span>
+                    ) : (
+                        <span data-status="draft">
+                            <i class={$A.icons.ui.sparkleFill} />
+                            <b>{$L.l790}</b>
+                            <span>{$L.l792.replace("%done%", String(done)).replace("%total%", String(total))}</span>
+                            <span data-review-meter>
+                                <span style={`width:${total ? (done / total) * 100 : 0}%`} />
+                            </span>
+                        </span>
+                    )}
+                    {ungrounded > 0 &&
+                        m(FloatingPopper, {
+                            options: { mode: "tooltip" },
+                            anchor: (
+                                <span data-status="ungrounded">
+                                    <i class="vp:i-[hugeicons--alert-02]" />
+                                    {$L.l832.replace("%count%", String(ungrounded))}
+                                </span>
+                            ),
+                            content: <div class="vp:max-w-64">{$L.l831}</div>,
+                        })}
+                    {ctx.canEdit() && !ctx.editing && (
+                        <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ctx.editing = {})}>
+                            <i class={$A.icons.ui.plus} />
+                            {$L.l804}
+                        </button>
+                    )}
+                    {ctx.canCertify() &&
+                        (certified ? (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-xs"
+                                disabled={busy}
+                                onclick={() => act(ctx, $V.api.endpoints.products.ontologyUncertify)}
+                            >
+                                {$L.l795}
+                            </button>
+                        ) : (
+                            m(FloatingPopper, {
+                                options: { mode: "tooltip" },
+                                anchor: (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-xs vp:btn-primary"
+                                        disabled={busy || !canCertify}
+                                        onclick={() => act(ctx, $V.api.endpoints.products.ontologyCertify)}
+                                    >
+                                        <i class={busy ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--checkmark-badge-01]"} />
+                                        {$L.l793}
+                                    </button>
+                                ),
+                                content: ungrounded > 0 ? $L.l835 : allReviewed ? $L.l793 : $L.l794,
+                            })
+                        ))}
+                    {m(FloatingPopper, {
+                        options: { placement: "bottom-end" },
+                        anchor: (
+                            <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" aria-label={$L.l796}>
+                                <i class="vp:i-[hugeicons--clock-01]" />
+                            </button>
+                        ),
+                        content: (
+                            <div class="OntologyHistory">
+                                <b>{$L.l796}</b>
+                                {history.length ? (
+                                    <ol>
+                                        {history.map((h) => (
+                                            <li>
+                                                <small>
+                                                    {$U.date.local(h.at)} · {h.by}
+                                                </small>
+                                                <span>{h.summary}</span>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                ) : (
+                                    <small>{$L.l797}</small>
+                                )}
+                            </div>
+                        ),
+                    })}
+                </div>
+            );
+        },
+    };
+};
+
+/* ------------------------------------------------------------------ per-entity review */
+
+export const OntologyReviewChip: m.ClosureComponent<{ ctx: OntologyReviewContext; entity: Entity }> = () => {
+    let busy = false;
+    return {
+        view: ({ attrs: { ctx, entity } }) => {
+            const status = entity.review?.status ?? "ai",
+                reviewed = status != "ai",
+                label =
+                    status == "edited"
+                        ? $L.l800.replace("%by%", entity.review?.by || "")
+                        : status == "reviewed"
+                          ? $L.l799.replace("%by%", entity.review?.by || "")
+                          : $L.l798;
+            return (
+                <div class="OntologyReviewChip" data-status={status}>
+                    <span>
+                        <i class={reviewed ? "vp:i-[hugeicons--checkmark-circle-02]" : $A.icons.ui.sparkleFill} />
+                        {label}
+                    </span>
+                    {ctx.canEdit() && (
+                        <span class="vp:ml-auto vp:flex vp:gap-1">
+                            {status != "edited" && (
+                                <button
+                                    type="button"
+                                    class={`vp:btn vp:btn-xs ${reviewed ? "vp:btn-ghost" : "vp:btn-success vp:btn-soft"}`}
+                                    disabled={busy || (!reviewed && ungroundedOf(entity).length > 0)}
+                                    title={!reviewed && ungroundedOf(entity).length > 0 ? $L.l835 : undefined}
+                                    onclick={() => {
+                                        busy = true;
+                                        call(ctx, $V.api.endpoints.products.ontologyReview, "POST", {
+                                            version: ctx.data?.version ?? 1,
+                                            keys: [entity.key],
+                                            reviewed: !reviewed,
+                                        })
+                                            .then((graph) => ctx.apply(graph, entity.key))
+                                            .catch((e) => fail(ctx, e).catch(() => undefined))
+                                            .finally(() => {
+                                                busy = false;
+                                                m.redraw();
+                                            });
+                                    }}
+                                >
+                                    {reviewed ? $L.l802 : $L.l801}
+                                </button>
+                            )}
+                            <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ctx.editing = { key: entity.key })}>
+                                <i class={$A.icons.ui.edit} />
+                                {$L.l803}
+                            </button>
+                        </span>
+                    )}
+                </div>
+            );
+        },
+    };
+};
+
+/* ------------------------------------------------------------------ editor */
+
+type DraftLink = { id: string; dir: "out" | "in"; other: string; label: string; description: string };
+type Draft = {
+    key: string;
+    isNew: boolean;
+    name: string;
+    type: string;
+    description: string;
+    attributes: Array<{ name: string; type: string; description: string; column: string }>;
+    links: Array<DraftLink>;
+};
+
+const makeDraft = (graph: Graph, key?: string): Draft => {
+    const entity = key ? graph.entities.find((e) => e.key == key) : undefined;
+    if (!entity)
+        return {
+            key: `new:${$U.random.id()}`,
+            isNew: true,
+            name: "",
+            type: graph.entities[0]?.type ?? "Object",
+            description: "",
+            attributes: [],
+            links: [],
+        };
+    return {
+        key: entity.key,
+        isNew: false,
+        name: entity.name,
+        type: entity.type,
+        description: entity.description ?? "",
+        attributes: (entity.attributes ?? []).map((a) => ({
+            name: a.name,
+            type: a.type || "string",
+            description: a.description ?? "",
+            column: a.column ?? "",
+        })),
+        links: graph.edges
+            .filter((e) => e.source == entity.key || e.target == entity.key)
+            .map((e) => ({
+                id: $U.random.id(),
+                dir: e.source == entity.key ? "out" : "in",
+                other: e.source == entity.key ? e.target : e.source,
+                label: e.label,
+                description: e.description ?? "",
+            })),
+    };
+};
+
+export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewContext }> = ({ attrs }) => {
+    let draft = makeDraft(attrs.ctx.data!, attrs.ctx.editing?.key),
+        saving = false,
+        confirmDelete = false,
+        error = "",
+        /** Where a new entity starts from: nothing, one of the product's assets, or a table in a connection. */
+        source = "blank" as "blank" | "asset" | "connection",
+        sourceAssetId = "",
+        sourceLoading = false,
+        sourceNote = "";
+
+    /** Fills the draft's name, description and attributes from a repository's columns. */
+    const fillFrom = (repository: { id: string | number; name: string }) => {
+        sourceLoading = true;
+        sourceNote = "";
+        loadRepository(repository.id)
+            .then((full) => {
+                const name = full?.name || repository.name;
+                draft.name = toEntityName(name).slice(0, 80);
+                draft.description = full?.note || draft.description;
+                draft.attributes = (full?.definitions ?? [])
+                    .slice()
+                    .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0))
+                    .map((d) => ({ name: d.name, type: toAttributeType(d.type), description: d.note ?? "", column: "" }));
+                sourceNote = $L.l828.replace("%name%", full?.path || name);
+            })
+            .catch(() => (sourceNote = $L.l830.replace("%name%", repository.name)))
+            .finally(() => {
+                sourceLoading = false;
+                m.redraw();
+            });
+    };
+
+    const close = (ctx: OntologyReviewContext) => (ctx.editing = null);
+
+    const submit = (ctx: OntologyReviewContext, remove = false) => {
+        const graph = ctx.data!;
+        const wasCertified = graph.certification?.status == "certified";
+        const others = graph.entities.filter((e) => e.key != draft.key).map(toPayloadEntity);
+        const keptEdges = graph.edges.filter((e) => e.source != draft.key && e.target != draft.key);
+        const original = graph.entities.find((e) => e.key == draft.key);
+        const entities = remove
+            ? others
+            : [
+                  ...others,
+                  {
+                      ...(original ? toPayloadEntity(original) : {}),
+                      key: draft.key,
+                      name: draft.name,
+                      type: draft.type,
+                      description: draft.description,
+                      attributes: draft.attributes
+                          .filter((a) => a.name.trim())
+                          .map((a) => ({ ...a, column: a.column || undefined })),
+                  },
+              ];
+        const edges = remove
+            ? keptEdges
+            : [
+                  ...keptEdges,
+                  ...draft.links
+                      .filter((l) => l.other && l.label.trim())
+                      .map((l) => ({
+                          source: l.dir == "out" ? draft.key : l.other,
+                          target: l.dir == "out" ? l.other : draft.key,
+                          label: l.label,
+                          description: l.description,
+                      })),
+              ];
+        saving = true;
+        error = "";
+        call(ctx, $V.api.endpoints.products.ontology, "PUT", { version: graph.version ?? 1, entities, edges })
+            .then((saved) => {
+                const keep = remove ? undefined : saved.entities.find((e) => e.name.trim() == draft.name.trim())?.key;
+                ctx.editing = null;
+                ctx.apply(saved, keep);
+                $U.toast.open({
+                    type: "success",
+                    message: wasCertified && saved.certification?.status != "certified" ? $L.l822 : $L.l823,
+                });
+            })
+            .catch((e) => {
+                error = e?.response?.message || $L.l104;
+                if (e?.code == 409 && e?.response?.details?.version) ctx.reload();
+            })
+            .finally(() => {
+                saving = false;
+                m.redraw();
+            });
+    };
+
+    return {
+        view: ({ attrs: { ctx } }) => {
+            const graph = ctx.data;
+            if (!graph) return null;
+            const types = [...new Set(graph.entities.map((e) => e.type).filter(Boolean))],
+                attrTypes = [...new Set([...ATTRIBUTE_TYPES, ...graph.entities.flatMap((e) => e.attributes.map((a) => a.type))])].filter(Boolean),
+                candidates = graph.entities.filter((e) => e.key != draft.key).sort((a, b) => a.name.localeCompare(b.name)),
+                /** Real columns of this entity's table: when present every attribute must point at one. */
+                columns = graph.entities.find((e) => e.key == draft.key)?.columns ?? null,
+                columnNames = new Set((columns ?? []).map((c) => c.name)),
+                assets = ctx.assets().filter((a) => a.repository),
+                canPickConnection = $U.auth.can($A.permissions.connectionsList, $A.scopes.connections);
+            return (
+                <form
+                    class="OntologyEntityEditor"
+                    onsubmit={(e: Event) => {
+                        e.preventDefault();
+                        submit(ctx);
+                    }}
+                >
+                    <fieldset disabled={saving}>
+                        {draft.isNew && (
+                            <div data-source>
+                                <span>{$L.l824}</span>
+                                <div class="vp:join vp:w-full" role="radiogroup" aria-label={$L.l824}>
+                                    {(
+                                        [
+                                            ["blank", $L.l825],
+                                            ["asset", $L.l159],
+                                            ...(canPickConnection ? [["connection", $L.l038]] : []),
+                                        ] as Array<[typeof source, string]>
+                                    ).map(([value, label]) => (
+                                        <button
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={String(source == value)}
+                                            class={`vp:btn vp:btn-xs vp:join-item vp:flex-1 ${source == value ? "vp:btn-primary" : ""}`}
+                                            onclick={() => {
+                                                source = value;
+                                                sourceNote = "";
+                                            }}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {source == "asset" &&
+                                    (assets.length ? (
+                                        <select
+                                            class="vp:select vp:select-sm vp:w-full"
+                                            aria-label={$L.l826}
+                                            disabled={sourceLoading}
+                                            value={sourceAssetId}
+                                            onchange={(e: Event) => {
+                                                sourceAssetId = (e.target as HTMLSelectElement).value;
+                                                const asset = assets.find((a) => String(a.id) == sourceAssetId);
+                                                asset?.repository && fillFrom(asset.repository);
+                                            }}
+                                        >
+                                            <option value="" disabled>
+                                                {$L.l826}
+                                            </option>
+                                            {assets.map((a) => (
+                                                <option value={String(a.id)}>
+                                                    {a.name}
+                                                    {a.repository?.name && a.repository.name != a.name ? ` · ${a.repository.name}` : ""}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <small data-source-note>{$L.l829}</small>
+                                    ))}
+                                {source == "connection" &&
+                                    m(RepositoryPick, {
+                                        anchor: (
+                                            <button type="button" class="vp:btn vp:btn-sm vp:w-full" disabled={sourceLoading}>
+                                                <i class={$A.icons.ui.library} />
+                                                {$L.l827}
+                                            </button>
+                                        ),
+                                        onclick: (repository, { isFoundation }) => {
+                                            if (isFoundation) {
+                                                fillFrom(repository);
+                                                return true;
+                                            }
+                                        },
+                                        onPick: (_connection, close) => close(),
+                                    })}
+                                {sourceLoading ? (
+                                    <small data-source-note>
+                                        <i class={$A.icons.ui.spinnerRing} />
+                                    </small>
+                                ) : (
+                                    sourceNote && <small data-source-note>{sourceNote}</small>
+                                )}
+                            </div>
+                        )}
+                        <label>
+                            <span>{$L.l806}</span>
+                            <input
+                                class="vp:input vp:input-sm vp:w-full"
+                                required
+                                maxlength={80}
+                                value={draft.name}
+                                oninput={(e: InputEvent) => (draft.name = (e.target as HTMLInputElement).value)}
+                            />
+                        </label>
+                        <label>
+                            <span>{$L.l807}</span>
+                            <input
+                                class="vp:input vp:input-sm vp:w-full"
+                                list="ontology-entity-types"
+                                value={draft.type}
+                                oninput={(e: InputEvent) => (draft.type = (e.target as HTMLInputElement).value)}
+                            />
+                            <datalist id="ontology-entity-types">
+                                {types.map((t) => (
+                                    <option value={t} />
+                                ))}
+                            </datalist>
+                        </label>
+                        <label>
+                            <span>{$L.l808}</span>
+                            <textarea
+                                class="vp:textarea vp:textarea-sm vp:w-full"
+                                rows={3}
+                                value={draft.description}
+                                oninput={(e: InputEvent) => (draft.description = (e.target as HTMLTextAreaElement).value)}
+                            />
+                        </label>
+
+                        {/* Attributes */}
+                        <strong>
+                            {$L.l683}
+                            <small>{draft.attributes.length}</small>
+                        </strong>
+                        <ol data-rows>
+                            {draft.attributes.map((a, i) => (
+                                <li>
+                                    <div class="vp:join vp:w-full">
+                                        <input
+                                            class="vp:input vp:input-sm vp:join-item vp:flex-2"
+                                            placeholder={$L.l810}
+                                            aria-label={$L.l810}
+                                            value={a.name}
+                                            oninput={(e: InputEvent) => (a.name = (e.target as HTMLInputElement).value)}
+                                        />
+                                        <select
+                                            class="vp:select vp:select-sm vp:join-item vp:flex-1"
+                                            aria-label={$L.l807}
+                                            value={a.type}
+                                            onchange={(e: Event) => (a.type = (e.target as HTMLSelectElement).value)}
+                                        >
+                                            {attrTypes.map((t) => (
+                                                <option value={t}>{t}</option>
+                                            ))}
+                                        </select>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            aria-label={$L.l045}
+                                            onclick={() => draft.attributes.splice(i, 1)}
+                                        >
+                                            <i class={$A.icons.ui.delete} />
+                                        </button>
+                                    </div>
+                                    {columns && (
+                                        <select
+                                            class={`vp:select vp:select-xs vp:w-full ${columnNames.has(a.column) ? "" : "vp:select-warning"}`}
+                                            aria-label={$L.l833}
+                                            data-attribute-column
+                                            value={columnNames.has(a.column) ? a.column : ""}
+                                            onchange={(e: Event) => {
+                                                a.column = (e.target as HTMLSelectElement).value;
+                                                const picked = columns.find((c) => c.name == a.column);
+                                                if (picked && !a.name.trim()) a.name = picked.label || toEntityName(picked.name);
+                                                if (picked?.type) a.type = toAttributeType(picked.type);
+                                            }}
+                                        >
+                                            <option value="" disabled>
+                                                {$L.l834}
+                                            </option>
+                                            {columns.map((c) => (
+                                                <option value={c.name}>
+                                                    {c.name}
+                                                    {c.label ? ` · ${c.label}` : ""}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+                                    <input
+                                        class="vp:input vp:input-xs vp:w-full"
+                                        placeholder={$L.l808}
+                                        aria-label={$L.l808}
+                                        value={a.description}
+                                        oninput={(e: InputEvent) => (a.description = (e.target as HTMLInputElement).value)}
+                                    />
+                                </li>
+                            ))}
+                        </ol>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-xs vp:btn-ghost"
+                            onclick={() => draft.attributes.push({ name: "", type: "string", description: "", column: "" })}
+                        >
+                            <i class={$A.icons.ui.plus} />
+                            {$L.l809}
+                        </button>
+
+                        {/* Relationships */}
+                        <strong>
+                            {$L.l444}
+                            <small>{draft.links.length}</small>
+                        </strong>
+                        <ol data-rows>
+                            {draft.links.map((l, i) => (
+                                <li>
+                                    <div class="vp:join vp:w-full">
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            title={l.dir == "out" ? $L.l819 : $L.l820}
+                                            aria-label={l.dir == "out" ? $L.l819 : $L.l820}
+                                            onclick={() => (l.dir = l.dir == "out" ? "in" : "out")}
+                                        >
+                                            <i class={l.dir == "out" ? $A.icons.ui.arrowRight : "vp:i-[hugeicons--arrow-left-02]"} />
+                                        </button>
+                                        <input
+                                            class="vp:input vp:input-sm vp:join-item vp:flex-1"
+                                            placeholder={$L.l812}
+                                            aria-label={$L.l812}
+                                            value={l.label}
+                                            oninput={(e: InputEvent) => (l.label = (e.target as HTMLInputElement).value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            onclick={() => draft.links.splice(i, 1)}
+                                        >
+                                            <i class={$A.icons.ui.delete} />
+                                        </button>
+                                    </div>
+                                    <select
+                                        class="vp:select vp:select-xs vp:w-full"
+                                        aria-label={$L.l813}
+                                        value={l.other}
+                                        onchange={(e: Event) => (l.other = (e.target as HTMLSelectElement).value)}
+                                    >
+                                        <option value="" disabled>
+                                            {$L.l813}
+                                        </option>
+                                        {candidates.map((c) => (
+                                            <option value={c.key}>{c.name}</option>
+                                        ))}
+                                    </select>
+                                </li>
+                            ))}
+                        </ol>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-xs vp:btn-ghost"
+                            disabled={!candidates.length}
+                            onclick={() => draft.links.push({ id: $U.random.id(), dir: "out", other: "", label: "", description: "" })}
+                        >
+                            <i class={$A.icons.ui.plus} />
+                            {$L.l811}
+                        </button>
+
+                        {error && (
+                            <p role="alert" data-error>
+                                {error}
+                            </p>
+                        )}
+
+                        <div data-actions>
+                            <button
+                                type="submit"
+                                class="vp:btn vp:btn-sm vp:btn-primary"
+                                disabled={
+                                    !draft.name.trim() ||
+                                    (!!columns && draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column)))
+                                }
+                                title={columns && draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column)) ? $L.l835 : undefined}
+                            >
+                                <i class={saving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
+                                {$L.l814}
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-sm" onclick={() => close(ctx)}>
+                                {$L.l815}
+                            </button>
+                            {!draft.isNew && (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm vp:btn-ghost vp:ml-auto vp:text-error"
+                                    onclick={() => (confirmDelete ? submit(ctx, true) : (confirmDelete = true))}
+                                >
+                                    <i class={$A.icons.ui.delete} />
+                                    {confirmDelete ? $L.l821.replace("%name%", draft.name) : $L.l805}
+                                </button>
+                            )}
+                        </div>
+                    </fieldset>
+                </form>
+            );
+        },
+    };
+};

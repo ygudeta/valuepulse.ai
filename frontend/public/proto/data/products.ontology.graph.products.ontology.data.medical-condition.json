@@ -1,0 +1,312 @@
+{
+  "nodes": [
+    {
+      "key": "medical-condition-26",
+      "name": "Kidney Disease",
+      "values": [
+        "COND-526",
+        "Kidney Disease"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-50",
+      "name": "COPD",
+      "values": [
+        "COND-550",
+        "COPD"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-3",
+      "name": "Heart Failure",
+      "values": [
+        "COND-503",
+        "Heart Failure"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-2",
+      "name": "Hypertension",
+      "values": [
+        "COND-502",
+        "Hypertension"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-33",
+      "name": "Heart Failure",
+      "values": [
+        "COND-533",
+        "Heart Failure"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-28",
+      "name": "Sepsis",
+      "values": [
+        "COND-528",
+        "Sepsis"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-38",
+      "name": "Cancer",
+      "values": [
+        "COND-538",
+        "Cancer"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-55",
+      "name": "Appendicitis",
+      "values": [
+        "COND-555",
+        "Appendicitis"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-1",
+      "name": "Diabetes Type 2",
+      "values": [
+        "COND-501",
+        "Diabetes Type 2"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "medical-condition-14",
+      "name": "Pneumonia",
+      "values": [
+        "COND-514",
+        "Pneumonia"
+      ],
+      "entity": "products.ontology.data.medical-condition.json"
+    },
+    {
+      "key": "admission-7",
+      "name": "Admission ADM-10007",
+      "values": [
+        "ADM-10007",
+        "2024-02-19 00:00:00",
+        "Home",
+        "Urgent",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-52",
+      "name": "Admission ADM-10052",
+      "values": [
+        "ADM-10052",
+        "2024-12-30 00:00:00",
+        "Skilled Nursing Facility",
+        "Trauma",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-9",
+      "name": "Admission ADM-10009",
+      "values": [
+        "ADM-10009",
+        "2024-03-04 00:00:00",
+        "Deceased",
+        "Trauma",
+        "Dr. Christopher Brown"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-38",
+      "name": "Admission ADM-10038",
+      "values": [
+        "ADM-10038",
+        "2024-09-23 00:00:00",
+        "Hospice",
+        "Urgent",
+        "Dr. Jennifer Adams"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-4",
+      "name": "Admission ADM-10004",
+      "values": [
+        "ADM-10004",
+        "2024-01-29 00:00:00",
+        "Skilled Nursing Facility",
+        "Trauma",
+        "Dr. Lisa Kumar"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-29",
+      "name": "Admission ADM-10029",
+      "values": [
+        "ADM-10029",
+        "2024-07-22 00:00:00",
+        "Rehabilitation",
+        "Observation",
+        "Dr. Elizabeth Wilson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-12",
+      "name": "Admission ADM-10012",
+      "values": [
+        "ADM-10012",
+        "2024-03-25 00:00:00",
+        "Rehabilitation",
+        "Urgent",
+        "Dr. Emily Watson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-14",
+      "name": "Admission ADM-10014",
+      "values": [
+        "ADM-10014",
+        "2024-04-08 00:00:00",
+        "Hospice",
+        "Urgent",
+        "Dr. Elizabeth Wilson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-57",
+      "name": "Admission ADM-10057",
+      "values": [
+        "ADM-10057",
+        "2025-02-03 00:00:00",
+        "Transferred",
+        "Newborn",
+        "Dr. Patricia Johnson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-16",
+      "name": "Admission ADM-10016",
+      "values": [
+        "ADM-10016",
+        "2024-04-22 00:00:00",
+        "Home",
+        "Trauma",
+        "Dr. Michael Ross"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    }
+  ],
+  "edges": [
+    {
+      "source": "admission-7",
+      "target": "medical-condition-3",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-52",
+      "target": "medical-condition-3",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-9",
+      "target": "medical-condition-3",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-9",
+      "target": "medical-condition-33",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-38",
+      "target": "medical-condition-50",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-38",
+      "target": "medical-condition-55",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-4",
+      "target": "medical-condition-14",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-4",
+      "target": "medical-condition-38",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-4",
+      "target": "medical-condition-2",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-29",
+      "target": "medical-condition-28",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-29",
+      "target": "medical-condition-26",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-12",
+      "target": "medical-condition-55",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-14",
+      "target": "medical-condition-26",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-57",
+      "target": "medical-condition-28",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-57",
+      "target": "medical-condition-14",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-57",
+      "target": "medical-condition-55",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-16",
+      "target": "medical-condition-1",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-16",
+      "target": "medical-condition-2",
+      "label": "DIAGNOSED_WITH"
+    },
+    {
+      "source": "admission-16",
+      "target": "medical-condition-50",
+      "label": "DIAGNOSED_WITH"
+    }
+  ],
+  "summary": "Diagnosis graph linking admissions to the medical conditions documented during each stay."
+}

@@ -1,0 +1,501 @@
+{
+    "base": {
+        "id": "713bde4d-c581-4a20-bc7e-72bf94e7465c",
+        "name": "campaigns",
+        "type": "table",
+        "path": "initiative.antivape.campaigns",
+        "note": "Tracks user engagement data across various digital platforms. Contains detailed interaction logs, timestamps, campaign IDs, and user identifiers.",
+        "figure": {
+            "label": "rows",
+            "value": "637K"
+        },
+        "platform": {
+            "key": "databricks",
+            "label": "Databricks",
+            "image": "/images/platforms/databricks.png",
+            "type": "database"
+        },
+        "definitions": [
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7d",
+                "type": "primarykey",
+                "name": "id",
+                "note": "Primary key for the table",
+                "ordinal": 1
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7e",
+                "type": "foreignkey",
+                "name": "account_id",
+                "note": "Foreign key linking to the accounts table",
+                "ordinal": 2
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7f",
+                "type": "varchar",
+                "name": "campaign_id",
+                "note": "Unique identifier for the campaign",
+                "ordinal": 3
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d80",
+                "type": "varchar",
+                "name": "campaign_name",
+                "note": "Name of the campaign",
+                "ordinal": 4
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d81",
+                "type": "text",
+                "name": "description",
+                "note": "Description of the campaign",
+                "ordinal": 5
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d82",
+                "type": "date",
+                "name": "start_date",
+                "note": "Start date of the campaign",
+                "ordinal": 6
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d83",
+                "type": "date",
+                "name": "end_date",
+                "note": "End date of the campaign",
+                "ordinal": 7
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d84",
+                "type": "varchar",
+                "name": "target_audience",
+                "note": "Target audience for the campaign",
+                "ordinal": 8
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d85",
+                "type": "varchar",
+                "name": "audience_segment",
+                "note": "Segment of the audience being targeted",
+                "ordinal": 9
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d86",
+                "type": "decimal",
+                "name": "budget",
+                "note": "Budget allocated to the campaign",
+                "ordinal": 10
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d87",
+                "type": "varchar",
+                "name": "channel",
+                "note": "Marketing channel used in the campaign",
+                "ordinal": 11
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d88",
+                "type": "varchar",
+                "name": "platform",
+                "note": "Platform where the campaign runs (e.g., Facebook, Google)",
+                "ordinal": 12
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d89",
+                "type": "int",
+                "name": "impressions",
+                "note": "Number of impressions of the campaign",
+                "ordinal": 13
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8a",
+                "type": "int",
+                "name": "clicks",
+                "note": "Number of clicks from the campaign",
+                "ordinal": 14
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8b",
+                "type": "float",
+                "name": "engagement_rate",
+                "note": "Engagement rate of the campaign",
+                "ordinal": 15
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8c",
+                "type": "varchar",
+                "name": "status",
+                "note": "Current status of the campaign (e.g., active, paused)",
+                "ordinal": 16
+            },
+            {
+                "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8d",
+                "type": "boolean",
+                "name": "is_targeted",
+                "note": "Whether the campaign is targeted or not",
+                "ordinal": 17
+            }
+        ]
+    },
+    "sources": [
+        {
+            "id": "c850a345-59c1-4317-8a76-08adc9220455",
+            "name": "departments",
+            "type": "table",
+            "path": "truth.faculties.departmentes",
+            "note": "Stores information about each organizational department, including its unique identifier, name, manager, reporting hierarchy, and location.",
+            "figure": {
+                "label": "rows",
+                "value": "1.2M"
+            },
+            "platform": {
+                "key": "amazon-redshift",
+                "label": "Amazon Redshift",
+                "image": "/images/platforms/amazon_redshift.png",
+                "type": "database"
+            },
+            "definitions": [
+                {
+                    "id": "c3a1f2b8-5d6e-4f7c-a9b0-12f345678901",
+                    "type": "primarykey",
+                    "name": "id",
+                    "note": "Primary key for the department table",
+                    "ordinal": 1
+                },
+                {
+                    "id": "d4b2e3c9-7f8a-5g6h-b0c1-23g456789012",
+                    "type": "foreignkey",
+                    "name": "company_id",
+                    "note": "Foreign key linking to the company table",
+                    "ordinal": 2
+                },
+                {
+                    "id": "e5c3f4d0-9b0c-6h7i-c1d2-34h567890123",
+                    "type": "varchar",
+                    "name": "department_name",
+                    "note": "Name of the department",
+                    "ordinal": 3
+                },
+                {
+                    "id": "f6d4g5e1-b1d0-7i8j-d2e3-45i678901234",
+                    "type": "varchar",
+                    "name": "department_code",
+                    "note": "Unique code for the department",
+                    "ordinal": 4
+                },
+                {
+                    "id": "a7e5h6f2-c2e1-8j9k-e3f4-56j789012345",
+                    "type": "text",
+                    "name": "description",
+                    "note": "Detailed description of the department",
+                    "ordinal": 5
+                },
+                {
+                    "id": "b8f6i7g3-d3f2-9k0l-f4g5-67k890123456",
+                    "type": "varchar",
+                    "name": "manager_name",
+                    "note": "Name of the department manager",
+                    "ordinal": 6
+                },
+                {
+                    "id": "c9g7j8h4-e4g3-a1b2-g5h6-78l901234567",
+                    "type": "int",
+                    "name": "employee_count",
+                    "note": "Number of employees in the department",
+                    "ordinal": 7
+                },
+                {
+                    "id": "d0h8k9i5-f5h4-b2c3-h6i7-89m012345678",
+                    "type": "date",
+                    "name": "established_date",
+                    "note": "Date when the department was established",
+                    "ordinal": 8
+                },
+                {
+                    "id": "e1i9l0j6-g6i5-c3d4-i7j8-90n123456789",
+                    "type": "varchar",
+                    "name": "location",
+                    "note": "Physical location of the department",
+                    "ordinal": 9
+                },
+                {
+                    "id": "f2j0m1k7-h7j6-d4e5-j8k9-01o234567890",
+                    "type": "boolean",
+                    "name": "is_active",
+                    "note": "Whether the department is currently active",
+                    "ordinal": 10
+                }
+            ]
+        },
+        {
+            "id": "c248dea9-5483-4817-bd6a-3908b6384bda",
+            "name": "campaign_master_plan",
+            "type": "file",
+            "path": "/mnt/marketing_data/planning/",
+            "note": "Contains all documents, assets, and reference materials related to the overarching plan for a marketing or organizational campaign.",
+            "figure": {
+                "label": "size",
+                "value": "150KB"
+            },
+            "platform": {
+                "key": "azure-storage",
+                "label": "Azure Storage",
+                "image": "/images/platforms/azure_storage.png",
+                "type": "file"
+            },
+            "definitions": [
+                {
+                    "id": "b1d2e3f4-56ab-78cd-90ef-1234567890ab",
+                    "type": "file",
+                    "name": "campaign_overview.docx",
+                    "size": "150 KB",
+                    "created": "2025-08-01T09:15:00Z",
+                    "modified": "2025-08-02T12:30:00Z"
+                },
+                {
+                    "id": "c2e3f4b1-67ac-89de-01fg-2345678901bc",
+                    "type": "file",
+                    "name": "budget_plan.xlsx",
+                    "size": "500 KB",
+                    "created": "2025-08-01T09:30:00Z",
+                    "modified": "2025-08-02T11:45:00Z"
+                },
+                {
+                    "id": "d3f4b1c2-78bd-90ef-12gh-3456789012cd",
+                    "type": "file",
+                    "name": "target_audience.json",
+                    "size": "200 KB",
+                    "created": "2025-08-01T09:45:00Z",
+                    "modified": "2025-08-02T14:00:00Z"
+                },
+                {
+                    "id": "e4b1c2d3-89ce-01fg-23hi-4567890123de",
+                    "type": "folder",
+                    "name": "assets",
+                    "size": "0 KB",
+                    "created": "2025-08-01T10:00:00Z",
+                    "modified": "2025-08-01T10:00:00Z"
+                },
+                {
+                    "id": "f5c2d3e4-90df-12gh-34ij-5678901234ef",
+                    "type": "file",
+                    "name": "creative_assets.zip",
+                    "size": "2.5 MB",
+                    "created": "2025-08-01T10:15:00Z",
+                    "modified": "2025-08-02T15:30:00Z"
+                },
+                {
+                    "id": "a6d3e4f5-01eg-23hi-45jk-6789012345fa",
+                    "type": "file",
+                    "name": "report_final.pdf",
+                    "size": "1.2 MB",
+                    "created": "2025-08-01T10:45:00Z",
+                    "modified": "2025-08-02T16:00:00Z"
+                },
+                {
+                    "id": "b7e4f5a6-12fh-34ij-56kl-7890123456ab",
+                    "type": "folder",
+                    "name": "analysis",
+                    "size": "0 KB",
+                    "created": "2025-08-01T11:00:00Z",
+                    "modified": "2025-08-01T11:00:00Z"
+                },
+                {
+                    "id": "c8f5a6b7-23gi-45jk-67lm-8901234567bc",
+                    "type": "file",
+                    "name": "campaign_analysis.csv",
+                    "size": "1.8 MB",
+                    "created": "2025-08-01T11:30:00Z",
+                    "modified": "2025-08-02T17:00:00Z"
+                }
+            ]
+        }
+    ],
+    "targets": [
+        {
+            "id": "a6ac4f55-d7ec-4814-9a65-73d8656e1e6f",
+            "name": "vw_active_engagement",
+            "type": "view",
+            "path": "performance.vw_active_engagement",
+            "note": "Provides aggregated real-time or historical metrics on active user engagement.",
+            "figure": {
+                "label": "rows",
+                "value": "99.4K"
+            },
+            "platform": {
+                "key": "oracledb",
+                "label": "OracleDB",
+                "image": "/images/platforms/oracle_db.png",
+                "type": "database"
+            },
+            "definitions": [
+                {
+                    "id": "c2f9e7d4-1a3b-4c5d-8e6f-0ab123456789",
+                    "type": "string",
+                    "name": "campaign_id",
+                    "note": "Unique identifier for the campaign",
+                    "ordinal": 1
+                },
+                {
+                    "id": "b7e8a2c3-d4f5-6g7h-8i9j-0k1234567890",
+                    "type": "string",
+                    "name": "campaign_name",
+                    "note": "Name of the campaign",
+                    "ordinal": 2
+                },
+                {
+                    "id": "e1f2b3c4-d5g6-7h8i-9j0k-123456789abc",
+                    "type": "date",
+                    "name": "start_date",
+                    "note": "Start date of the campaign",
+                    "ordinal": 3
+                },
+                {
+                    "id": "f1a2b3c4-d5e6-7f8g-9h0i-123456789def",
+                    "type": "date",
+                    "name": "end_date",
+                    "note": "End date of the campaign",
+                    "ordinal": 4
+                },
+                {
+                    "id": "a1b2c3d4-e5f6-7g8h-9i0j-123456789012",
+                    "type": "decimal",
+                    "name": "budget",
+                    "note": "Allocated budget for the campaign",
+                    "ordinal": 5
+                },
+                {
+                    "id": "b2c3d4e5-f6g7-8h9i-j0k1-234567890123",
+                    "type": "string",
+                    "name": "channel",
+                    "note": "Marketing channel used (e.g., social media, search engine)",
+                    "ordinal": 6
+                },
+                {
+                    "id": "c3d4e5f6-g7h8-9i0j-k1l2-345678901234",
+                    "type": "string",
+                    "name": "platform",
+                    "note": "Platform where the campaign is running (e.g., Facebook, Google)",
+                    "ordinal": 7
+                },
+                {
+                    "id": "d4e5f6g7-h8i9-0j1k-l2m3-456789012345",
+                    "type": "int",
+                    "name": "impressions",
+                    "note": "Number of impressions the campaign has generated",
+                    "ordinal": 8
+                },
+                {
+                    "id": "e5f6g7h8-i9j0-k1l2-m3n4-567890123456",
+                    "type": "int",
+                    "name": "clicks",
+                    "note": "Number of clicks generated by the campaign",
+                    "ordinal": 9
+                },
+                {
+                    "id": "f6g7h8i9-j0k1-l2m3-n4o5-678901234567",
+                    "type": "float",
+                    "name": "engagement_rate",
+                    "note": "Engagement rate for the campaign (clicks/impressions)",
+                    "ordinal": 10
+                },
+                {
+                    "id": "g7h8i9j0-k1l2-m3n4-o5p6-789012345678",
+                    "type": "string",
+                    "name": "status",
+                    "note": "Current status of the campaign (e.g., active, paused, completed)",
+                    "ordinal": 11
+                }
+            ]
+        },
+        {
+            "id": "99a93e32-c8b2-423a-b06d-debb15f793f3",
+            "name": "agg_monthly_campaign_roi",
+            "type": "table",
+            "path": "analytics_db.agg_monthly_campaign_roi",
+            "note": "Aggregates monthly return on investment (ROI) metrics for marketing campaigns.",
+            "figure": {
+                "label": "rows",
+                "value": "250"
+            },
+            "platform": {
+                "key": "postgresql",
+                "label": "PostgreSQL",
+                "image": "/images/platforms/pgsql_db.png",
+                "type": "database"
+            },
+            "definitions": [
+                {
+                    "id": "7f9a6d2e-8b12-4c3d-bf45-0ab123456789",
+                    "type": "string",
+                    "name": "campaign_id",
+                    "note": "Unique identifier for the campaign",
+                    "ordinal": 1
+                },
+                {
+                    "id": "a1b2c3d4-e5f6-4789-abcd-123456abcdef",
+                    "type": "date",
+                    "name": "month",
+                    "note": "Month for which the ROI is calculated",
+                    "ordinal": 2
+                },
+                {
+                    "id": "f0e1d2c3-b4a5-6789-cdef-9876543210ab",
+                    "type": "decimal",
+                    "name": "budget",
+                    "note": "Total budget allocated for the campaign in the given month",
+                    "ordinal": 3
+                },
+                {
+                    "id": "123e4567-e89b-12d3-a456-426614174000",
+                    "type": "decimal",
+                    "name": "revenue",
+                    "note": "Total revenue generated from the campaign in the given month",
+                    "ordinal": 4
+                },
+                {
+                    "id": "987e6543-d21f-0987-abc0-fedcba987654",
+                    "type": "decimal",
+                    "name": "profit",
+                    "note": "Total profit generated from the campaign in the given month",
+                    "ordinal": 5
+                },
+                {
+                    "id": "42f8e7a6-b9d1-3c2a-8e4f-1234567890ab",
+                    "type": "float",
+                    "name": "roi",
+                    "note": "Return on investment (ROI) for the campaign in the given month (revenue - budget) / budget",
+                    "ordinal": 6
+                },
+                {
+                    "id": "b1c2d3e4-f567-89ab-cdef-0123456789ab",
+                    "type": "int",
+                    "name": "impressions",
+                    "note": "Number of impressions generated by the campaign in the given month",
+                    "ordinal": 7
+                },
+                {
+                    "id": "c5d6e7f8-a9b0-1c2d-3e4f-567890abcdef",
+                    "type": "int",
+                    "name": "clicks",
+                    "note": "Number of clicks generated by the campaign in the given month",
+                    "ordinal": 8
+                },
+                {
+                    "id": "d4e5f6a7-b8c9-d0e1-f234-567890abcd12",
+                    "type": "float",
+                    "name": "engagement_rate",
+                    "note": "Engagement rate for the campaign in the given month (clicks / impressions)",
+                    "ordinal": 9
+                },
+                {
+                    "id": "e1234567-89ab-cdef-0123-456789abcdef",
+                    "type": "string",
+                    "name": "status",
+                    "note": "Current status of the campaign for the given month (e.g., active, paused, completed)",
+                    "ordinal": 10
+                }
+            ]
+        }
+    ]
+}

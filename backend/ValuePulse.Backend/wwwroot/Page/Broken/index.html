@@ -1,0 +1,93 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ValuePulse | Advanced Agent</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+
+    <!-- Libraries and Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/simple-datatables@latest/dist/style.css" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+
+    <!-- Configuration and Custom Styles -->
+    <script>
+        // Tailwind config remains here as it's required by the Tailwind script
+        window.tailwind = window.tailwind || {};
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    
+                    colors: {
+                        'accent': '#0284c7'  
+                    }
+                }
+            },
+            plugins: [],
+        };
+    </script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="h-full bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="border-b border-zinc-200 dark:border-zinc-800">
+            <div class="mx-auto w-full max-w-[900px] px-5 sm:px-6 py-3 flex items-center justify-between">
+                <div class="text-xl font-bold text-sky-600 dark:text-sky-400 tracking-tight">ValuePulse</div>
+                <button id="themeToggle" class="rounded-lg p-2 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    <svg id="theme-icon-light" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 4.343a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM6.464 13.536a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75H2.75a.75.75 0 010-1.5H4.25A.75.75 0 015 10zM14.596 15.657a.75.75 0 01-1.06 0l-1.06-1.06a.75.75 0 011.06-1.06l1.06 1.06a.75.75 0 010 1.06zM5.404 5.404a.75.75 0 01-1.06 0L3.28 4.343a.75.75 0 111.06-1.06l1.061 1.06a.75.75 0 010 1.06z"></path></svg>
+                    <svg id="theme-icon-dark" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M7.455 2.104a.75.75 0 00-.81 1.259 7.5 7.5 0 009.058 9.058.75.75 0 001.26-.81 5.25 5.25 0 00-9.507-9.507z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1">
+            <div id="chat-container" class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 h-full flex flex-col">
+                <div id="chat-scroll" class="flex-1 overflow-y-auto py-6 space-y-6">
+                    <!-- Welcome Message -->
+                    <article class="message-bubble agent-message-container flex items-start gap-3">
+                        <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                        <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft p-5 max-w-2xl">
+                            <p class="font-semibold mb-2">Welcome!</p>
+                            <p>I'm an advanced data agent, ready to analyze data, find anomalies, create forecasts, and build dashboards. How can I help you today?</p>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </main>
+
+        <div id="status-bar" class="w-full bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6">
+                <p id="agent-status-text" class="text-xs text-center text-zinc-500 dark:text-zinc-400 opacity-0 transition-opacity h-5"></p>
+            </div>
+        </div>
+
+        <footer class="sticky bottom-0 border-t border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 py-3">
+                <div class="relative">
+                    <textarea id="user-input" rows="1" placeholder="Ask a follow-up..." class="w-full resize-none rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 py-3 pr-24 shadow-sm focus:outline-none focus:ring-1 focus:ring-accent/60 placeholder:text-zinc-400"></textarea>
+                    <div class="absolute right-2 bottom-2">
+                        <button id="send-btn" class="rounded-lg bg-accent text-white text-sm px-3 py-1.5 shadow-sm hover:brightness-110 active:scale-95 transition-transform">Send</button>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simple-datatables@latest" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+
+    <!-- Application Scripts -->
+    <script src="js/components.js"></script>
+    <script src="js/initializers.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

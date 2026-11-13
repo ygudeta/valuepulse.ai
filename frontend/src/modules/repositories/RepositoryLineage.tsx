@@ -14,7 +14,6 @@ import { ProductProfile } from "@modules/products/ProductProfile";
 import { RepositoriesTree } from "@modules/repositories/RepositoriesTree";
 import { RepositoryProfile } from "@modules/repositories/RepositoryProfile";
 import { RepositoryOptions } from "@modules/repositories/RepositoryOptions";
-import { ColumnLineage } from "@modules/repositories/ColumnLineage";
 
 const SkeletonLineage = {
     view: () => {
@@ -73,7 +72,10 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
         graphEdges = [] as string[],
         graphLinks = [] as NonNullable<GraphBoard["links"]>,
         graphNodes = [] as VPTypeRepositories.RepositoryCompound[],
-        firstNodeID = undefined as string | undefined;
+        firstNodeID = undefined as string | undefined,
+        /** Column-level lineage: draw every column wire (toggle) or the end-to-end path of one picked column */
+        wiresAll = false,
+        traced = undefined as { table: string; column: string } | undefined;
     const {
             isDialog = true,
             source: { entity, from },
@@ -168,7 +170,8 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
             }
             nodes.set(repository.id, repository);
         },
-        setNodesAndEdges = ({ base, sources, targets }: VPTypeRepositories.Lineage, fresh = false) => {
+        setNodesAndEdges = (lineage: VPTypeRepositories.Lineage, fresh = false) => {
+            const { base, sources, targets } = lineage;
             if (fresh) {
                 nodes.clear();
                 edges.clear();
@@ -176,6 +179,7 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                 traverse.loading.clear();
             }
             fresh && (base._expanded = true); //Base is expanded initially
+            mergeFlows(lineage.columns);
             mergeRepository(base);
             sources.forEach((source) => {
                 mergeRepository(source);
@@ -193,11 +197,81 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
         loadLineage = (id: string, fresh = true) => {
             lineageState.params.id = id;
             if (fresh) {
+                traced = undefined;
+                flows.clear();
                 delete lineageState.data;
                 lineageState.touched = false;
                 delete lineageState.params.objects;
             }
             lineageState.get({ drop: true }).then((response) => response && setNodesAndEdges(response, fresh));
+        },
+        /** Column flows of every table loaded on the graph (base + expanded neighbours), so paths can run end to end */
+        flows = new Map<string, VPTypeRepositories.ColumnFlow>(),
+        columnID = (table?: string, column?: string) => `c~${(table || "").toLowerCase()}~${(column || "").toLowerCase()}`,
+        flowLinkID = (flow: VPTypeRepositories.ColumnFlow) =>
+            `${columnID(flow.sourceTable, flow.sourceColumn)}${$V.separator}${columnID(flow.targetTable, flow.targetColumn)}`,
+        mergeFlows = (columns?: VPTypeRepositories.ColumnFlow[]) =>
+            (columns || []).forEach((flow) => flows.set(flowLinkID(flow), flow)),
+        /** The picked column's whole path: everything it is computed from (upstream) and feeds (downstream), hop by hop */
+        tracedFlows = () => {
+            if (!traced) return [] as VPTypeRepositories.ColumnFlow[];
+            const all = Array.from(flows.values()),
+                found = new Set<VPTypeRepositories.ColumnFlow>(),
+                walk = (start: string, down: boolean) => {
+                    const queue = [start],
+                        seen = new Set(queue);
+                    while (queue.length) {
+                        const at = queue.shift()!;
+                        all.forEach((flow) => {
+                            const from = columnID(flow.sourceTable, flow.sourceColumn),
+                                to = columnID(flow.targetTable, flow.targetColumn);
+                            if ((down ? from : to) != at) return;
+                            found.add(flow);
+                            const next = down ? to : from;
+                            !seen.has(next) && (seen.add(next), queue.push(next));
+                        });
+                    }
+                };
+            const start = columnID(traced.table, traced.column);
+            walk(start, true);
+            walk(start, false);
+            return Array.from(found);
+        },
+        activeFlows = () => (traced ? tracedFlows() : wiresAll ? Array.from(flows.values()) : []),
+        /** Columns on the traced path (marked, nothing else is dimmed) */
+        tracedColumns = () => {
+            const ids = new Set<string>();
+            if (!traced) return ids;
+            ids.add(columnID(traced.table, traced.column));
+            tracedFlows().forEach((flow) => {
+                ids.add(columnID(flow.sourceTable, flow.sourceColumn));
+                ids.add(columnID(flow.targetTable, flow.targetColumn));
+            });
+            return ids;
+        },
+        /** Open the tables that hold a wired column (their column lists carry the wire anchors), then redraw */
+        rewire = () => {
+            const ends = new Set<string>();
+            activeFlows().forEach((flow) => {
+                ends.add(columnID(flow.sourceTable, flow.sourceColumn));
+                ends.add(columnID(flow.targetTable, flow.targetColumn));
+            });
+            nodes.forEach((node) => {
+                if ((node as any).definitions?.some((d: any) => ends.has(columnID(node.path, d?.name)))) node._expanded = true;
+            });
+            m.redraw.sync();
+            tools?.draw(); // re-layout with the wider gaps and fit the graph
+        },
+        traceColumn = (table: string | undefined, column: string | undefined) => {
+            if (!table || !column) return;
+            traced =
+                traced && columnID(traced.table, traced.column) == columnID(table, column) ? undefined : { table, column };
+            rewire();
+        },
+        toggleWires = () => {
+            wiresAll = !wiresAll;
+            traced = undefined;
+            rewire();
         },
         getFreshLineage = () =>
             (isFrom.repository || isFrom.asset) &&
@@ -211,7 +285,12 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
     getFreshLineage();
     return {
         view: ({ attrs: { free, mini, resize, navigation } }) => {
-            const base = lineageState.data?.base;
+            const base = lineageState.data?.base,
+                hits = tracedColumns(),
+                wires = activeFlows().map((flow) => ({
+                    id: flowLinkID(flow),
+                    className: traced ? "col-wire col-wire-traced" : "col-wire",
+                }));
             return (
                 <article
                     class={isDialog ? "vp:z-1" : "RepositoryLineage"}
@@ -294,13 +373,25 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                             }),
                                     })
                                   : null}
+                            {/** Column-level lineage: draw every column-to-column wire */}
+                            {!!lineageState.data?.columns?.length && (
+                                <label data-col-toggle title={$L.l1844}>
+                                    <input
+                                        type="checkbox"
+                                        class="vp:toggle vp:toggle-primary vp:toggle-xs"
+                                        checked={wiresAll}
+                                        onchange={toggleWires}
+                                    />
+                                    {$L.l1834}
+                                </label>
+                            )}
                             {/* Options & Export */}
                             {m(GraphOptions, { board, tools, firstNodeID, title: `lineage_${base?.name || ""}` })}
                             {/** Dialog controls */}
                             {isDialog && m(DialogControls, { dialog: attrs, join: true })}
                         </header>
                     )}
-                    <section class="vp:relative vp:flex">
+                    <section class="vp:relative vp:flex" data-col-wires={wires.length ? "on" : undefined}>
                         {isFrom.picker && !lineageState.touched ? (
                             lineageState.loading ? (
                                 m(SkeletonLineage)
@@ -321,8 +412,10 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                 resize,
                                 navigation,
                                 edges: graphEdges,
-                                links: graphLinks,
-                                gaps: mini ? { x: 2, y: 2 } : board.gaps,
+                                links: [...graphLinks, ...wires],
+                                // column wires need room between the tables to fan out readably
+                                fitScale: wires.length > 0, // expanded tables are tall: zoom out so every wire end shows
+                                gaps: wires.length ? { x: mini ? 8 : 14, y: board.gaps.y } : mini ? { x: 2, y: 2 } : board.gaps,
                                 direction: board.direction,
                                 curvature: board.curvature,
                                 onMount: (_tools) => (tools = _tools),
@@ -400,7 +493,23 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                                         {repository._expanded && (
                                                             <ul>
                                                                 {definitions?.map((definition) => (
-                                                                    <li>
+                                                                    <li
+                                                                        data-col-hit={
+                                                                            hits.has(columnID(repository.path, definition?.name))
+                                                                                ? "on"
+                                                                                : undefined
+                                                                        }
+                                                                        onclick={() => traceColumn(repository.path, definition?.name)}
+                                                                    >
+                                                                        {/** wire anchors: fed on the left, feeds on the right */}
+                                                                        <span
+                                                                            data-col-anchor="in"
+                                                                            data-anchor-tail={columnID(repository.path, definition?.name)}
+                                                                        />
+                                                                        <span
+                                                                            data-col-anchor="out"
+                                                                            data-anchor-head={columnID(repository.path, definition?.name)}
+                                                                        />
                                                                         <i
                                                                             class={
                                                                                 (icons as any)[definition.type] ||
@@ -420,15 +529,6 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                 }),
                             })
                         )}
-                        {/** Column-level lineage of the base table */}
-                        {lineageState.data && base?.type != "job" && [
-                            m(ColumnLineage, {
-                                key: base?.id,
-                                columns: lineageState.data.columns,
-                                refreshedAt: lineageState.data.refreshedAt,
-                                mini,
-                            }),
-                        ]}
                     </section>
                 </article>
             );

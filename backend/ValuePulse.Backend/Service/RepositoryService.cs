@@ -455,7 +455,22 @@ namespace ValuePulse.Backend.Services
 
             // 1. Fetch Base Table
             var baseTableDto = await _arangoService.GetTableWithColumnsByIdAsync(repoId);
-            if (baseTableDto == null) return null;
+            if (baseTableDto?.Table == null)
+            {
+                // A table outside the extracted catalog (external node, id = its full name): nothing more to expand
+                if (!entityId.Contains('.')) return null;
+                return new Lineage
+                {
+                    Base = new RepositoryTable
+                    {
+                        Id = entityId,
+                        Name = entityId.Split('.').Last(),
+                        Path = entityId,
+                        Type = RepositoryType.Table,
+                        Note = "External Table"
+                    }
+                };
+            }
 
             // 2. Fetch Lineage Graph Data
             var lineageVertex = await _arangoService.GetTableLineagesByTableIdAsync(repoId);
@@ -874,13 +889,17 @@ namespace ValuePulse.Backend.Services
                 else
                 {
                     // If it's an external table (not in our catalog yet), return a lightweight object
+                    // columns come from the source system with the lineage, so external tables can still be traced by column
+                    var definitions = (refItem.Columns ?? new List<ColumnVertex>()).Select(MapColumnVertexToDefinition).ToList();
                     return new RepositoryTable
                     {
                         Id = fullTableName, // Fallback ID
                         Name = refItem.TableInfo.Name,
                         Path = fullTableName,
                         Type = RepositoryType.Table, // IMPORTANT for UI icons
-                        Note = "External Table"
+                        Note = "External Table",
+                        Definitions = definitions,
+                        Figure = new Figure { Label = FigureType.Columns, Value = definitions.Count }
                     };
                 }
             }

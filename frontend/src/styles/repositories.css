@@ -93,6 +93,10 @@
             radial-gradient(oklch(from var(--color-base-content) l c h / 0.1) 0%, transparent 10%);
     }
 
+    [data-col-toggle] {
+        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-1.5 vp:text-xs vp:whitespace-nowrap vp:text-base-content/80;
+    }
+
     [data-lineage-source] {
         @apply vp:mx-auto vp:flex vp:items-center vp:gap-2 vp:text-sm;
         & > a {
@@ -168,6 +172,20 @@
         }
     }
 
+    /* column wires: every mapping, or the traced path */
+    [data-col-wires] [data-repository-definitions] > ul {
+        @apply vp:max-h-none;
+    }
+    [data-graph-links] path.col-wire {
+        animation: none;
+        stroke: oklch(from var(--color-primary) l c h / 0.45);
+        stroke-width: 1.25;
+        stroke-dasharray: none;
+    }
+    [data-graph-links] path.col-wire-traced {
+        stroke: var(--color-primary);
+        stroke-width: 2;
+    }
     [data-graph-links] {
         [data-stop-begin] {
             stop-color: oklch(from var(--color-primary) l c h / 1);
@@ -194,9 +212,26 @@
         & > ul {
             @apply vp:grid vp:max-h-100 vp:gap-1.5 vp:overflow-y-auto;
             & > li {
-                @apply vp:flex vp:items-center vp:gap-2;
+                @apply vp:relative vp:-mx-1 vp:flex vp:cursor-pointer vp:items-center vp:gap-2 vp:rounded vp:px-1 vp:hover:bg-base-200;
+                /* invisible wire anchors at the card's edges */
+                [data-col-anchor] {
+                    @apply vp:pointer-events-none vp:absolute vp:top-1/2 vp:size-px;
+                }
+                [data-col-anchor="in"] {
+                    left: -1.1rem;
+                }
+                [data-col-anchor="out"] {
+                    right: -1.1rem;
+                }
                 i {
                     @apply vp:text-ash vp:opacity-70;
+                }
+                /* column-level lineage: the traced column and the columns it feeds / is fed by */
+                &[data-col-hit] {
+                    @apply vp:bg-primary/12 vp:font-semibold vp:text-primary;
+                    i {
+                        @apply vp:text-primary vp:opacity-100;
+                    }
                 }
             }
         }
@@ -297,81 +332,5 @@
                 }
             }
         }
-    }
-}
-
-/** ColumnLineage (side panel of RepositoryLineage) */
-.ColumnLineage {
-    @apply vp:relative vp:z-1 vp:flex vp:shrink-0 vp:flex-col vp:gap-2 vp:overflow-hidden;
-    &:not([data-col-closed]) {
-        @apply vp:w-[26rem] vp:max-w-[45%] vp:border-l vp:border-base-300 vp:bg-base-100/90 vp:p-3 vp:backdrop-blur;
-    }
-    &[data-col-mini]:not([data-col-closed]) {
-        @apply vp:w-80;
-    }
-    &[data-col-closed] {
-        @apply vp:absolute vp:right-2 vp:bottom-2;
-    }
-    & > header {
-        @apply vp:flex vp:items-center vp:justify-between;
-        h4 {
-            @apply vp:flex vp:items-center vp:gap-1.5 vp:text-sm vp:font-semibold;
-            small {
-                @apply vp:font-normal vp:opacity-60;
-            }
-        }
-    }
-    [data-col-head],
-    ol > li {
-        @apply vp:grid vp:items-start vp:gap-x-3;
-        &[data-col-layout="both"] {
-            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-        }
-        &[data-col-layout="up"] {
-            grid-template-columns: minmax(0, 1fr) auto;
-        }
-        &[data-col-layout="down"] {
-            grid-template-columns: auto minmax(0, 1fr);
-        }
-    }
-    [data-col-head] {
-        @apply vp:px-1 vp:text-[0.7rem] vp:tracking-wide vp:uppercase vp:opacity-60;
-    }
-    & > ol {
-        @apply vp:-mx-1 vp:grow vp:overflow-y-auto vp:text-xs;
-        & > li {
-            @apply vp:rounded-md vp:px-1 vp:py-1.5;
-            &:nth-child(odd) {
-                @apply vp:bg-base-200/60;
-            }
-        }
-    }
-    [data-col-self] {
-        @apply vp:self-start vp:rounded vp:bg-primary/10 vp:px-1.5 vp:py-0.5 vp:font-mono vp:font-semibold vp:text-primary;
-    }
-    [data-col-from],
-    [data-col-to] {
-        @apply vp:flex vp:min-w-0 vp:flex-col vp:gap-0.5;
-        li {
-            @apply vp:flex vp:min-w-0 vp:items-baseline vp:truncate;
-        }
-        b {
-            @apply vp:font-mono vp:font-medium;
-        }
-    }
-    [data-col-from] li {
-        @apply vp:justify-end vp:text-right;
-    }
-    [data-col-table] {
-        @apply vp:truncate vp:opacity-60;
-        &::after {
-            content: ".";
-        }
-    }
-    [data-col-entity] {
-        @apply vp:ml-1 vp:rounded vp:bg-base-300/70 vp:px-1 vp:text-[0.6rem] vp:opacity-80;
-    }
-    & > footer {
-        @apply vp:text-[0.7rem] vp:opacity-60;
     }
 }

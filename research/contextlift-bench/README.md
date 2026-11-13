@@ -20,9 +20,9 @@ Models: small models only, run with identical settings (no stronger reference mo
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | Anthropic API | Ready |
 | GPT-5.4 mini (`gpt-5.4-mini`, version 2026-03-17) | Azure OpenAI, `valuepulse.openai.azure.com` | **Deployment to create** |
 | GPT-5.4 nano (optional) | Azure OpenAI | Optional |
-| Cursor Composer 2.5 | Cursor agent only (no model API) | Exploratory track, not in core results |
+| Cursor Composer 2.5 (`composer-2.5`) | Cursor SDK (`cursor-sdk`), tools disabled | Verified working (Nov 13) |
 
-Estimated cost: **$232** for the core study (Haiku + GPT-5.4 mini), $290 with 25% contingency. See COST_ESTIMATE.md.
+Estimated cost: **$373** for the core study (Haiku + GPT-5.4 mini + Composer), $466 with 25% contingency. See COST_ESTIMATE.md.
 
 **Status: plan only. No experiments have been run and no results are claimed.**
 

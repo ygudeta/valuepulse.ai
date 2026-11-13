@@ -18,11 +18,11 @@ Models: small models only, run with identical settings (no stronger reference mo
 | Model | Access | Status |
 |---|---|---|
 | Claude Haiku 5.5 (`claude-haiku-5-5`) | Anthropic API | Ready |
-| GPT-5.4 mini (`gpt-5.4-mini`, version 2026-03-17) | Azure OpenAI, `valuepulse.openai.azure.com` | **Deployment to create** |
-| GPT-5.4 nano (optional) | Azure OpenAI | Optional |
+| GPT-6 Luna (`gpt-6-luna`) | OpenAI API | Verified working (Nov 13); same price as Haiku 5.5 |
+| GPT-5 nano (optional) | OpenAI API | Optional, cheapest |
 | Cursor Composer 2.5 (`composer-2.5`) | Cursor SDK (`cursor-sdk`), tools disabled | Verified working (Nov 13) |
 
-Estimated cost: **$373** for the core study (Haiku + GPT-5.4 mini + Composer), $466 with 25% contingency. See COST_ESTIMATE.md.
+Estimated cost: **$196** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $245 with 25% contingency. See COST_ESTIMATE.md.
 
 **Status: plan only. No experiments have been run and no results are claimed.**
 

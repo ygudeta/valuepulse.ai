@@ -4,7 +4,7 @@ Prepared Nov 13, 2026. Implements [docs/source-protocol.md](docs/source-protocol
 
 ## 1. Questions we answer
 
-1. On identical tasks and settings (matched as far as each API allows), how do Claude Haiku 5.5, GPT-5.4 mini (Azure OpenAI) and Cursor Composer 2.5 differ in **accuracy, latency and cost**?
+1. On identical tasks and settings (matched as far as each API allows), how do Claude Haiku 5.5, OpenAI GPT-6 Luna and Cursor Composer 2.5 differ in **accuracy, latency and cost**?
 2. Does **ValuePulse context** improve accuracy over schema-only, BIRD's own descriptions, and a generic enrichment baseline?
 3. Does the gain hold when context size is **matched** (ValuePulse context is ~14× larger today, see §5)?
 4. How much gain remains **without BIRD's question-specific evidence** (the realistic enterprise case)?
@@ -30,13 +30,13 @@ blended into BIRD scores.
 | Model | Access | Exact ID | Status |
 |---|---|---|---|
 | Claude Haiku 5.5 | Anthropic API (direct) | `claude-haiku-5-5` | Ready |
-| GPT-5.4 mini | **Azure OpenAI**, `valuepulse.openai.azure.com` | model `gpt-5.4-mini`, version `2026-03-17` | **Deployment to create** (the resource can deploy it; today it has `gpt-4.1-mini`, `o4-mini`, `text-embedding-3-small`) |
-| GPT-5.4 nano (optional) | Azure OpenAI, same resource | `gpt-5.4-nano`, version `2026-03-17` | Optional second OpenAI tier |
+| GPT-6 Luna | **OpenAI API** (direct) | `gpt-6-luna` | **Verified Nov 13**: correct SQL in 2.1 s with `reasoning_effort: low` and `max_completion_tokens`; no hidden prompt overhead. Same list price as Haiku 5.5 ($0.10 / $0.50 per 1M), OpenAI's newest small tier |
+| GPT-5 nano (optional) | OpenAI API | `gpt-5-nano` | Cheapest OpenAI model ($0.05 / $0.40), two generations older |
 | Cursor Composer 2.5 | Official **Cursor SDK** (`cursor-sdk` 1.3.1, `Agent.prompt`) | `composer-2.5` | **Verified Nov 13**: correct SQL in 3.0 s with tools disabled; billed 3,441 input tokens for a ~70-token prompt (Cursor adds ~3.4K tokens of its own instructions per call) |
 
 No stronger reference model: the study compares small models with each other and across context levels.
 
-ValuePulse already routes any AI component to any provider (AI Models page, Azure OpenAI included), so the research
+ValuePulse already routes any AI component to any provider (AI Models page, OpenAI included), so the research
 and PulseBI tiers run the **real** ValuePulse agents with the model swapped per run. For Composer this needs a small
 **local bridge**: an OpenAI-compatible endpoint built on `cursor-sdk`, registered like the existing local providers
 (LM Studio / Ollama). It is built and tested in M1.
@@ -53,14 +53,14 @@ latency class) and every **run setting** is held identical:
 | Setting | Value (same for every model) |
 |---|---|
 | Prompt and context | Byte-identical prompt text and serialized context per arm; same output contract |
-| Output format | One JSON object `{sql, answer_basis}` validated against the same schema (Anthropic: JSON output; Azure: `response_format` json_schema) |
+| Output format | One JSON object `{sql, answer_basis}` validated against the same schema (Anthropic: JSON output; OpenAI: `response_format` json_schema; Composer: prompt-enforced, validated after) |
 | Max output tokens | 2,048 for SQL; 16,000 for research and PulseBI |
-| Reasoning effort | Both are reasoning models: Haiku `effort` and GPT `reasoning_effort` set to **low** for SQL, **medium** for research and PulseBI; the pilot also runs the other level as a sensitivity check |
-| Temperature / top-p | Provider defaults for both (Haiku 5.5 rejects non-default sampling; GPT-5.x reasoning models fix them). Variation is measured by repeats |
+| Reasoning effort | Haiku `effort` and Luna `reasoning_effort` set to **low** for SQL, **medium** for research and PulseBI (both verified to accept it); the pilot also runs the other level as a sensitivity check |
+| Temperature / top-p | Provider defaults (Haiku 5.5 rejects non-default sampling; OpenAI reasoning models fix them). Variation is measured by repeats |
 | Tools | None for SQL; the same ValuePulse tools for research and PulseBI |
 | Timeout, retries | 120 s per call; retry transport errors only, at most 2; every attempt billed and logged |
-| Concurrency, region | Concurrency 2, interleaved model order, US regions; record the Azure deployment region |
-| Caching | Primary track: no explicit caching. Azure and Cursor cache long prompts automatically: cached tokens are logged. A labelled cache-on track can follow |
+| Concurrency, region | Concurrency 2, interleaved model order; record each provider's reported region / inference geography |
+| Caching | Primary track: no explicit caching. OpenAI and Cursor cache long prompts automatically: cached tokens are logged. A labelled cache-on track can follow |
 
 **What Composer can't match:** the Cursor SDK has no setting for max output tokens, reasoning effort or temperature, and
 it adds ~3.4K tokens of its own instructions. Composer results carry a "matched where possible" label; the prompt,
@@ -119,11 +119,11 @@ deltas with 95% bootstrap CIs clustered by database, McNemar as a supplement, an
 |---|---|---|---|
 | **M0 Inventory** | `docs/inventory.md`: counts, checksums, evaluator, licences | Verified local artifacts | $0 |
 | **M1 Offline harness** | `vpbench` CLI (Python, uv): loader, frozen splits, gold isolation, context adapters C0–C4, provider interface + mock, logging, cost cap, resume, evaluator | Smoke run with the **mock** provider, no API keys, no gold leakage | $0 |
-| **M2 Paid pilot** | 60 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-5.4 mini + Composer | Results reconciled with logs; variance measured | **$20** |
-| **M3 Core SQL study** | 500 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$190** |
+| **M2 Paid pilot** | 60 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-6 Luna + Composer | Results reconciled with logs; variance measured | **$10** |
+| **M3 Core SQL study** | 500 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$100** |
 | **M4 Report** | Markdown paper + tables/figures generated from runs | Every number traces to a log | $0 |
-| **M5a Deep research** | 25 cases × 2 arms × 3 repeats | Rubric validated against human review | **$220** |
-| **M5b PulseBI** | 15 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$45** |
+| **M5a Deep research** | 25 cases × 2 arms × 3 repeats | Rubric validated against human review | **$110** |
+| **M5b PulseBI** | 15 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$20** |
 
 Hard caps are enforced in code (reserve before each call; refuse paid calls when no cap is set). M5 does not delay the SQL release.
 
@@ -131,8 +131,9 @@ Hard caps are enforced in code (reserve before each call; refuse paid calls when
 
 - **Composer settings:** max tokens, reasoning effort and temperature can't be set through the SDK; results are labelled.
 - **Composer bridge** for research/PulseBI is new code (M1) and adds a small per-call agent start-up time: measured separately.
-- **No size disclosure:** "comparable" means same tier and identical settings, not proven equal parameter counts.
-- **Azure deployment:** `gpt-5.4-mini` must be deployed on the Azure OpenAI resource (portal, or install the Azure CLI and sign in). Check its quota (tokens per minute) covers concurrency 2.
+- **No size disclosure:** "comparable" means same tier and price class and identical settings, not proven equal parameter counts.
+- **OpenAI rate limits:** check the key's tokens-per-minute limit for `gpt-6-luna` covers concurrency 2 with 38K-token prompts.
+- **Tokenizers differ:** the same prompt was 93 tokens on Haiku and 43 on Luna, so cost is compared in dollars, never token counts.
 - **Prices move:** all estimates use unverified planning prices (COST_ESTIMATE.md); re-verify on official pages before M2.
 - **ValuePulse context is proprietary:** we publish the exported snapshots, not the generator.
 - **Anthropic credit ran out twice today:** set a console spend limit before M2.

@@ -4,12 +4,12 @@
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| 1 | GPT-5.4 nano as a second OpenAI tier | Add / skip | Optional (+$55) |
-| 2 | Azure deployment | Create `gpt-5.4-mini` (2026-03-17) on `valuepulse.openai.azure.com` in the portal, or install the Azure CLI | Required before any GPT run; check tokens-per-minute quota |
+| 1 | GPT-5 nano as a second, cheapest OpenAI model | Add / skip | Optional (+$15) |
+| 2 | OpenAI rate limits | Check the key's tokens-per-minute for gpt-6-luna | Must cover concurrency 2 with 38K-token prompts |
 | 3 | Composer bridge for research/PulseBI | Build the local OpenAI-compatible bridge on cursor-sdk / SQL tiers only | Build it in M1 (needed to run Composer inside ValuePulse agents) |
-| 4 | Core size | 500 frozen questions ($151) / full dev 1,534 ($463) | 500 frozen, stratified, disjoint from pilot |
+| 4 | Core size | 500 frozen questions ($81) / full dev 1,534 ($249) | 500 frozen, stratified, disjoint from pilot |
 | 5 | Evidence-on track in M3 | Keep / drop | Keep for the pilot; decide for M3 from pilot results |
-| 6 | Spend caps | M2 $20, M3 $190, M5a $220, M5b $45 | As listed; also Anthropic, Azure and Cursor spend limits |
+| 6 | Spend caps | M2 $10, M3 $100, M5a $110, M5b $20 | As listed; also Anthropic, OpenAI and Cursor spend limits |
 | 7 | ValuePulse context export | What can be published | Publish exported snapshots for the 11 BIRD DBs (public data) |
 | 8 | Engine for core SQL | SQLite (native) / local Postgres-MySQL-MSSQL-Oracle copies | SQLite for the official evaluator; engines as an extension |
 
@@ -21,3 +21,4 @@
 - 2026-11-13 (owner): **no stronger reference model**; small models only, with comparable settings; GPT runs on **Azure OpenAI**.
 - 2026-11-13: research answers are cross-graded (each model judges the other's, never its own) plus blinded human review, because a small judge grading itself is biased.
 - 2026-11-13: Composer 2.5 joins the core study through the official Cursor SDK (owner's suggestion). Smoke test: correct SQL in 3.0 s, tools disabled, empty sandbox cwd, 3,441 billed input tokens for a ~70-token prompt. Max tokens, reasoning effort and temperature can't be set: results labelled "matched where possible".
+- 2026-11-13 (owner): OpenAI runs through the **OpenAI API** (owner's key), not Azure; choose the cheapest model closest to Haiku 5.5 / Composer 2.5. Picked **gpt-6-luna**: $0.10 / $0.50 per 1M (official pricing page), the same as Haiku 5.5, and OpenAI's newest small tier. Smoke test: correct SQL in 2.1 s with reasoning_effort low and max_completion_tokens. GPT-5.4 mini dropped (7.5× the price).

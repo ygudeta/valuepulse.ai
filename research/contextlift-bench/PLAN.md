@@ -141,7 +141,44 @@ Hard caps are enforced in code (reserve before each call; refuse paid calls when
   model, enough to see large context effects but not small ones. 6 research questions and 4 boards are case studies:
   reported as exploratory, with no significance claims. Scale up later by re-running with larger frozen splits.
 
-## 9. Repository layout (to build in M1)
+## 9. Publication (open release of all testing)
+
+Owner decision, Nov 13, 2026: **publish the exported ValuePulse context; keep ValuePulse's prompts and product code private.**
+
+| Published | Format |
+|---|---|
+| Per-question records: question ID, database, difficulty, hint on/off, model + exact version + settings, context arm and a link to the exact context, prompt, raw model output, parsed SQL, its result, BIRD gold result, score, failure type, latency, tokens, cost | JSONL + Parquet |
+| Exported ValuePulse context snapshots for the 11 BIRD databases (semantic views, classifications, KPIs, ontology, relationships) | JSON, one file per database |
+| The benchmark harness, its neutral SQL prompt and the generic-enrichment baseline | Code |
+| Research answers, judge scores and notes; PulseBI board definitions and screenshots | JSONL, JSON, PNG |
+| Aggregate tables, charts, HTML results page, paper | Generated from the records |
+
+| Not published | Why |
+|---|---|
+| ValuePulse SQL-generation prompt and dialect rules, agent prompts, product code | Owner's IP decision |
+| API keys, headers, local paths | Secrets: a scrubber runs before every release and fails the build on any match |
+| Hidden model reasoning | Not exposed by providers; only token counts are published |
+| Cursor's injected instructions | Not visible to us; the measured overhead is reported |
+| The BIRD databases themselves | Download script + checksums point to BIRD's official copy |
+
+Consequences:
+- **T1/T2 (SQL) are fully reproducible**: the harness prompt is public and identical across models and arms; only the
+  context changes, and every context is published.
+- **T3/T4 (research, PulseBI) run inside ValuePulse's agents**: their published records keep the question, exported
+  context, final answer or board, scores, time and cost, but replace internal prompt text with a SHA-256 fingerprint.
+  The report states that these tiers cannot be re-run independently.
+
+Licensing: BIRD-derived data (questions, gold SQL, descriptions, results built from them) is released under
+**CC BY-SA 4.0** with attribution; database-specific source terms are checked per database before release. Harness code
+under Apache-2.0, docs under CC BY 4.0. Each model provider's output terms are re-checked at release and recorded in
+`THIRD_PARTY_NOTICES.md`.
+
+Where: a **separate public repo** (`contextlift-bench`), created at release time from the open parts of this folder;
+GitHub Pages for the results page; optional Hugging Face dataset and Zenodo DOI. Nothing is published without the
+owner's approval. Mock results carry a flag that keeps them out of every published table, and failed or retried runs
+stay in the released records.
+
+## 10. Repository layout (to build in M1)
 
 ```
 research/contextlift-bench/

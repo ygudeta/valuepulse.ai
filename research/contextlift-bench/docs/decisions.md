@@ -10,7 +10,6 @@
 | 4 | Core size | 125 frozen questions ($20, decided) / scale up later | 125, stratified (~11 per DB), disjoint from the 15-question pilot |
 | 5 | Evidence-on track in M3 | Keep / drop | Keep for the pilot; decide for M3 from pilot results |
 | 6 | Spend caps | M2 $3, M3 $25, M5a $25, M5b $6 | As listed; also Anthropic, OpenAI and Cursor spend limits |
-| 7 | ValuePulse context export | What can be published | Publish exported snapshots for the 11 BIRD DBs (public data) |
 | 8 | Engine for core SQL | SQLite (native) / local Postgres-MySQL-MSSQL-Oracle copies | SQLite for the official evaluator; engines as an extension |
 
 ## Made
@@ -23,3 +22,4 @@
 - 2026-11-13: Composer 2.5 joins the core study through the official Cursor SDK (owner's suggestion). Smoke test: correct SQL in 3.0 s, tools disabled, empty sandbox cwd, 3,441 billed input tokens for a ~70-token prompt. Max tokens, reasoning effort and temperature can't be set: results labelled "matched where possible".
 - 2026-11-13 (owner): OpenAI runs through the **OpenAI API** (owner's key), not Azure; choose the cheapest model closest to Haiku 5.5 / Composer 2.5. Picked **gpt-6-luna**: $0.10 / $0.50 per 1M (official pricing page), the same as Haiku 5.5, and OpenAI's newest small tier. Smoke test: correct SQL in 2.1 s with reasoning_effort low and max_completion_tokens. GPT-5.4 mini dropped (7.5× the price).
 - 2026-11-13 (owner): every tier cut by 75%: pilot 60→15, core SQL 500→125, deep research 25→6, PulseBI 15→4. Core estimate $50 ($63 with contingency). Research and PulseBI become exploratory case studies (no significance claims).
+- 2026-11-13 (owner): open release of all testing (questions, outputs, scores). **Publish the exported ValuePulse context; keep ValuePulse's prompts, rules and product code private.** SQL tiers stay fully reproducible (public harness prompt); research/PulseBI records replace internal prompt text with a fingerprint. Release to a separate public repo, only with the owner's approval.

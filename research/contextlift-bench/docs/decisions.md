@@ -7,7 +7,7 @@
 | 1 | GPT-5.4 nano as a second OpenAI tier | Add / skip | Optional (+$55) |
 | 2 | Azure deployment | Create `gpt-5.4-mini` (2026-03-17) on `valuepulse.openai.azure.com` in the portal, or install the Azure CLI | Required before any GPT run; check tokens-per-minute quota |
 | 3 | Composer | Exploratory Cursor-agent track / exclude | Exploratory only: its settings can't be matched |
-| 4 | Core size | 500 frozen questions ($190) / full dev ($582) | 500 frozen, stratified, disjoint from pilot |
+| 4 | Core size | 500 frozen questions ($90) / full dev 1,534 ($278) | 500 frozen, stratified, disjoint from pilot |
 | 5 | Evidence-on track in M3 | Keep / drop | Keep for the pilot; decide for M3 from pilot results |
 | 6 | Spend caps | M2 $15, M3 $115, M5a $140, M5b $30 | As listed; also an Anthropic console limit and an Azure budget alert |
 | 7 | ValuePulse context export | What can be published | Publish exported snapshots for the 11 BIRD DBs (public data) |

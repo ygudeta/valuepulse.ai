@@ -227,6 +227,59 @@ declare global {
             chunks?: Array<VPTypeAIChats.ChunkCompound>;
         };
 
+        /** How an answer was reached: product, data products read, matched concepts, PulseBI-style stages */
+        type AnswerContext = {
+            question?: string;
+            productId?: number;
+            productName?: string;
+            ontologyProductId?: number;
+            assets: Array<{ id: number; name: string; tableKey?: string; table?: string; entity?: string; used: boolean }>;
+            concepts: Array<string>;
+            stages: Array<{ title: string; stage: Record<string, any> }>;
+            /** What the answer measures and assumes, and how much of the entity it covers */
+            basis?: {
+                metric?: string;
+                measure?: string;
+                entity?: string;
+                assumptions?: Array<string>;
+                /** what an entity needs to appear ("airports with departing flights that have bookings") */
+                appearsWhen?: string;
+                shown?: number;
+                total?: number;
+                truncated?: boolean;
+                /** key figures of the main measure over the full answer (computed in the warehouse) */
+                figures?: {
+                    measure: string;
+                    format: "number" | "currency" | "percent" | "percent100";
+                    rows: number;
+                    total?: number;
+                    average?: number;
+                    min?: number;
+                    max?: number;
+                    minLabel?: string;
+                    maxLabel?: string;
+                    top5Share?: number;
+                };
+            };
+        };
+
+        type ChunkContext = {
+            id: string;
+            type: "context";
+            data: VPTypeAIChats.AnswerContext;
+            title?: string;
+            symbol?: string;
+            color?: string;
+        };
+
+        /** Deep research evidence: supporting tables and SQL, folded */
+        type ChunkEvidence = {
+            id: string;
+            type: "evidence";
+            data: Array<VPTypeAIChats.ChunkCompound>;
+            title?: string;
+        };
+
         type ChunkQuality = {
             id: string;
             type: "quality";
@@ -248,6 +301,7 @@ declare global {
                 | VPTypeAIChats.ChunkLineage
                 | VPTypeAIChats.ChunkKPIs
                 | VPTypeAIChats.ChunkQuality
+                | VPTypeAIChats.ChunkContext
                 | { type: undefined }
             >;
             names?: Array<string>;
@@ -272,6 +326,8 @@ declare global {
             | VPTypeAIChats.ChunkTabs
             | VPTypeAIChats.ChunkRecords
             | VPTypeAIChats.ChunkQuality
+            | VPTypeAIChats.ChunkContext
+            | VPTypeAIChats.ChunkEvidence
             | VPTypeAIChats.ChunkIntroduction;
 
         type ResponseAction = (chunkAction: VPTypeAIChats.ChunkAction) => void;
@@ -338,6 +394,8 @@ declare global {
         type ChatAnnex = {
             source?: VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "repository" | "product" | "biwidget">;
             mode?: "enterprise" | "websearch";
+            /** Deep research: a planned, multi-step analysis with a cited report (product chats) */
+            research?: boolean;
             /** Omit - only for UI */
             omit?: Array<
                 | VPTypeAIChats.ChatAnnex["mode"]

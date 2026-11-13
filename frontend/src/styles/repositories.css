@@ -299,3 +299,79 @@
         }
     }
 }
+
+/** ColumnLineage (side panel of RepositoryLineage) */
+.ColumnLineage {
+    @apply vp:relative vp:z-1 vp:flex vp:shrink-0 vp:flex-col vp:gap-2 vp:overflow-hidden;
+    &:not([data-col-closed]) {
+        @apply vp:w-[26rem] vp:max-w-[45%] vp:border-l vp:border-base-300 vp:bg-base-100/90 vp:p-3 vp:backdrop-blur;
+    }
+    &[data-col-mini]:not([data-col-closed]) {
+        @apply vp:w-80;
+    }
+    &[data-col-closed] {
+        @apply vp:absolute vp:right-2 vp:bottom-2;
+    }
+    & > header {
+        @apply vp:flex vp:items-center vp:justify-between;
+        h4 {
+            @apply vp:flex vp:items-center vp:gap-1.5 vp:text-sm vp:font-semibold;
+            small {
+                @apply vp:font-normal vp:opacity-60;
+            }
+        }
+    }
+    [data-col-head],
+    ol > li {
+        @apply vp:grid vp:items-start vp:gap-x-3;
+        &[data-col-layout="both"] {
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        }
+        &[data-col-layout="up"] {
+            grid-template-columns: minmax(0, 1fr) auto;
+        }
+        &[data-col-layout="down"] {
+            grid-template-columns: auto minmax(0, 1fr);
+        }
+    }
+    [data-col-head] {
+        @apply vp:px-1 vp:text-[0.7rem] vp:tracking-wide vp:uppercase vp:opacity-60;
+    }
+    & > ol {
+        @apply vp:-mx-1 vp:grow vp:overflow-y-auto vp:text-xs;
+        & > li {
+            @apply vp:rounded-md vp:px-1 vp:py-1.5;
+            &:nth-child(odd) {
+                @apply vp:bg-base-200/60;
+            }
+        }
+    }
+    [data-col-self] {
+        @apply vp:self-start vp:rounded vp:bg-primary/10 vp:px-1.5 vp:py-0.5 vp:font-mono vp:font-semibold vp:text-primary;
+    }
+    [data-col-from],
+    [data-col-to] {
+        @apply vp:flex vp:min-w-0 vp:flex-col vp:gap-0.5;
+        li {
+            @apply vp:flex vp:min-w-0 vp:items-baseline vp:truncate;
+        }
+        b {
+            @apply vp:font-mono vp:font-medium;
+        }
+    }
+    [data-col-from] li {
+        @apply vp:justify-end vp:text-right;
+    }
+    [data-col-table] {
+        @apply vp:truncate vp:opacity-60;
+        &::after {
+            content: ".";
+        }
+    }
+    [data-col-entity] {
+        @apply vp:ml-1 vp:rounded vp:bg-base-300/70 vp:px-1 vp:text-[0.6rem] vp:opacity-80;
+    }
+    & > footer {
+        @apply vp:text-[0.7rem] vp:opacity-60;
+    }
+}

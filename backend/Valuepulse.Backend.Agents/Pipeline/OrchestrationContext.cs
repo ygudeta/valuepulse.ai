@@ -134,6 +134,14 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public List<SemanticViewVertex> SemanticViews { get; set; } = new();
         public List<OntologyConceptVertex> OntologyConcepts { get; set; } = new();
         public List<string> PrimaryConceptTableIds { get; set; } = new();
+        /// <summary>Business concepts matched in the current question (ontology labels); shown in the answer's context.</summary>
+        public List<string> ResolvedConceptLabels { get; set; } = new();
+        /// <summary>What the current answer measures and assumes (set by SQL generation, coverage filled after it runs).</summary>
+        public AnswerBasis? AnswerBasis { get; set; }
+        /// <summary>Answer mode for the current question: null (one query) or "research" (deep research).</summary>
+        public string? Mode { get; set; }
+        /// <summary>True for a benchmark run: the answer is not saved as a thread.</summary>
+        public bool SkipPersist { get; set; }
         public bool AreRelationshipsInfered { get; set; } = false;
         public List<SourceRequest> Sources { get; set; }
 

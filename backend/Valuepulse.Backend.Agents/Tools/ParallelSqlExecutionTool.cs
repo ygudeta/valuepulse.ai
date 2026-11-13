@@ -191,8 +191,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
                 if (payload.VisualPattern == "Geospatial")
                 {
-                    if (nameLower.Contains("lat")) col.Kind = "Latitude";
-                    if (nameLower.Contains("lon") || nameLower.Contains("lng")) col.Kind = "Longitude";
+                    if (Helpers.ColumnClassifier.IsGeoLatitude(nameLower)) col.Kind = "Latitude";
+                    if (Helpers.ColumnClassifier.IsGeoLongitude(nameLower)) col.Kind = "Longitude";
                 }
             }
 

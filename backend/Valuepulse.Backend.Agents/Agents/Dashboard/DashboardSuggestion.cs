@@ -151,6 +151,10 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
     // --- NEW CLASS: The Final Decision from VisualIntelligenceTool ---
     public class VisualDirective
     {
+        /// <summary>When set, the chart plots only these value columns (the table still shows every column).</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public List<string>? PlotOnly { get; set; }
+
         [JsonPropertyName("chartType")]
         public string ChartType { get; set; } // "bar", "line", "kpi", "table", "empty"
 

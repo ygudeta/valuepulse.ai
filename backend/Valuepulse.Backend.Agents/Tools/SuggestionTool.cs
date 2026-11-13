@@ -40,6 +40,7 @@ namespace Valuepulse.Backend.Agents.Tools
             parameters.TryGetValue("sample_data", out var sampleDataObject);
             var sampleDataJson = sampleDataObject as string;
 
+
             parameters.TryGetValue("available_capabilities", out var capabilitiesObj);
             var capabilities = capabilitiesObj switch
             {
@@ -156,7 +157,7 @@ namespace Valuepulse.Backend.Agents.Tools
         {
             var historyContext = string.Join("\n", context.ConversationHistory.Select(h => $"{h.Role}: {h.Content}"));
 
-            var prompt = BuildSuggestionPrompt(historyContext, semanticContext, sampleDataJson, capabilities);
+            var prompt = BuildSuggestionPrompt(historyContext, semanticContext, sampleDataJson, capabilities, context.AnswerBasis?.Describe(shownBesideChart: true) ?? "");
             var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
 
             try
@@ -172,8 +173,26 @@ namespace Valuepulse.Backend.Agents.Tools
             }
         }
 
-        private string BuildSuggestionPrompt(string historyContext, string semanticContext, string sampleDataJson, List<string> capabilities)
+        private string BuildSuggestionPrompt(string historyContext, string semanticContext, string sampleDataJson, List<string> capabilities, string answerBasis = "")
         {
+            var sampleRows = 0;
+            try { if (!string.IsNullOrWhiteSpace(sampleDataJson) && sampleDataJson.TrimStart().StartsWith("[")) sampleRows = System.Text.Json.JsonDocument.Parse(sampleDataJson).RootElement.GetArrayLength(); } catch { }
+            var shownMatch = System.Text.RegularExpressions.Regex.Match(answerBasis ?? "", @"complete: (\d+) rows");
+            var sampleNote = shownMatch.Success && int.TryParse(shownMatch.Groups[1].Value, out var shownRows) && shownRows > sampleRows && sampleRows > 0
+                ? $" — {sampleRows} of the {shownRows} result rows (the first and last ones). The reader sees all {shownRows}; never refer to {sampleRows} rows or pairs."
+                : "";
+            var basis = string.IsNullOrWhiteSpace(answerBasis)
+                ? ""
+                : $@"
+                # What the result measures
+                {answerBasis}
+                - Name the metric as written above (e.g. ""booking revenue""), not a generic ""revenue"".
+                - The summary states FINDINGS (leaders, gaps, shares, outliers). Do not restate how the metric is computed,
+                  the attribution, the coverage count or the assumptions: they are shown next to the chart.
+                - No filler sentences; every sentence must carry a number or a comparison.
+                - The rows above are the first rows of the result, not a sample of the data: never call the result a sample.
+                  If not every item appears (shown < total), say how many appear out of how many exist.
+                ";
             bool hasData = !string.IsNullOrWhiteSpace(sampleDataJson) && sampleDataJson.Length > 5 && sampleDataJson != "[]";
             int suggestionCount = hasData && sampleDataJson.Length > 200 ? 8 : (hasData ? 5 : 3);
 
@@ -215,11 +234,12 @@ namespace Valuepulse.Backend.Agents.Tools
                 - **Semantic Model (Available Measures/Dims):** 
                 {semanticContext}
                 
-                # Sample Data (Result of last query)
+                # Sample Data (Result of last query){sampleNote}
                 ```json
                 {sampleDataJson}
                 ```
 
+                {basis}
                 # Your Task
                 {analystInstructions}
 

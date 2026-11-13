@@ -200,12 +200,11 @@ export const ProductOptions: m.Component<ProductOptions> = {
                         <button
                             data-ai-chat
                             onclick={() => {
-                                const productId = Number(entity.id);
+                                const productId = Number(entity.id),
+                                    annex: VPTypeAIChats.ChatAnnex = { source: { from: "product", entity } as any };
                                 return $U.dialog.open(ThreadDrawer, {
                                     callbacks,
-                                    annex: {
-                                        source: { from: "product", entity },
-                                    },
+                                    annex,
                                     hub: {
                                         url: `${$V.api.hub.endpoints.chat}?productId=${productId}`,
                                     },
@@ -214,6 +213,8 @@ export const ProductOptions: m.Component<ProductOptions> = {
                                             productId,
                                             sessionId: session,
                                             message: chunkAction?.prompt || transient.html,
+                                            // deep research: a planned, multi-step analysis (chosen in the input's + menu)
+                                            mode: annex.research ? "research" : undefined,
                                         },
                                     ],
                                 });

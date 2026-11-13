@@ -205,6 +205,25 @@ public class AgentResponseMapper : IAgentResponseMapper
             }
         }
 
+        // 2b. How the answer was reached: product, assets read, ontology, definitions. Placed before Lineage.
+        if (payload.AnswerContext != null)
+        {
+            var context = new FormatAnswerContextDto { Title = null, Data = payload.AnswerContext };
+            var tabsDto = queryResultChunks.OfType<FormatTabsDto>().FirstOrDefault();
+            if (tabsDto != null)
+            {
+                tabsDto.Names ??= new List<string>();
+                var at = tabsDto.Names.IndexOf("Lineage");
+                if (at < 0 || at > tabsDto.Data.Count) at = tabsDto.Data.Count;
+                tabsDto.Data.Insert(Math.Min(at, tabsDto.Data.Count), context);
+                tabsDto.Names.Insert(Math.Min(at, tabsDto.Names.Count), "Ontology");
+            }
+            else
+            {
+                queryResultChunks.Add(context);
+            }
+        }
+
         // 3. Data Quality tab only when the orchestrator supplied a quality aggregate (non-null).
         if (payload.QualityInsights != null)
         {
@@ -299,6 +318,9 @@ public class AgentResponseMapper : IAgentResponseMapper
 
                 case "map":
                     var rawStaticNode = vizOptions?["static"] ?? vizOptions?["Static"];
+                    var layer = (vizOptions?["layer"] ?? vizOptions?["Layer"])?.ToString();
+                    // a flow or region map may carry no points of its own
+                    if (rawStaticNode is not JsonArray && layer is "flows" or "regions") rawStaticNode = new JsonArray();
                     if (rawStaticNode is JsonArray rawArray)
                     {
                         var markers = rawArray.Select(item => new MapMarkerDto
@@ -314,15 +336,32 @@ public class AgentResponseMapper : IAgentResponseMapper
                         },
                             Extra = item["note"] != null
                                 ? new List<string> { item["note"].ToString() }
-                                : new List<string>()
+                                : new List<string>(),
+                            Scale = Number(item["scale"]),
+                            Endpoint = item["endpoint"]?.GetValue<bool>() == true ? true : null,
+                            M = item["m"] is JsonArray ms ? ms.Select(Number).ToArray() : null,
                         }).ToList();
+                        var rawMeasures = (vizOptions?["measures"] ?? vizOptions?["Measures"]) as JsonArray;
 
                         var mapDto = new FormatMapDto
                         {
                             Title = null,
                             Data = new ViewMapDto
                             {
-                                Static = markers
+                                Static = markers,
+                                Layer = layer,
+                                Flows = (vizOptions?["flows"] ?? vizOptions?["Flows"])?.DeepClone(),
+                                Regions = (vizOptions?["regions"] ?? vizOptions?["Regions"])?.DeepClone(),
+                                RegionLevel = (vizOptions?["regionLevel"] ?? vizOptions?["RegionLevel"])?.ToString(),
+                                Dimension = (vizOptions?["dimension"] ?? vizOptions?["Dimension"])?.ToString(),
+                                Measures = rawMeasures?.Select(x => new MapMeasureDto
+                                {
+                                    Name = x?["name"]?.ToString() ?? "",
+                                    Min = Number(x?["min"]) ?? 0,
+                                    Max = Number(x?["max"]) ?? 0,
+                                    MinLabel = x?["minLabel"]?.ToString(),
+                                    MaxLabel = x?["maxLabel"]?.ToString(),
+                                }).ToList(),
                             }
                         };
 
@@ -868,5 +907,13 @@ public class AgentResponseMapper : IAgentResponseMapper
         return new AgentResponseBuilder()
             .WithSuggestions(suggestions.Select(s => new SuggestedAction { DisplayText = s, Payload = s }), "Related Analyses")
             .Build();
+    }
+
+    /// <summary>A JSON number (or numeric string) as double; null when absent or not a number.</summary>
+    private static double? Number(JsonNode? node)
+    {
+        if (node == null) return null;
+        try { if (node is JsonValue v && v.TryGetValue<double>(out var d)) return d; } catch { }
+        return double.TryParse(node.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p) ? p : null;
     }
 }

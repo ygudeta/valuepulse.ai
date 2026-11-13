@@ -62,6 +62,9 @@ namespace Valuepulse.Backend.Agents.Tools
             return Task.FromResult<object>(queryContexts);
         }
 
+        private static readonly System.Text.RegularExpressions.Regex RateName =
+            new(@"\b(rate|share|ratio|pct|percent|percentage|factor)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         private string RecommendChartType(QueryModel query)
         {
             var cols = query.Output.Columns.Data;
@@ -78,6 +81,17 @@ namespace Valuepulse.Backend.Agents.Tools
 
             var dims = classified.Where(c => c.Classification == ColumnClass.Dimension).ToList();
             var metrics = classified.Where(c => c.Classification == ColumnClass.Metric).ToList();
+
+            // a code and its name (DTW / Detroit Metropolitan) are one category: both unique on every row
+            if (dimCount == 2 && rowCount > 1)
+            {
+                bool UniquePerRow(ClassifiedColumn d)
+                {
+                    var i = classified.IndexOf(d);
+                    return rows.Select(r => i < r.Count ? r[i]?.ToString() : null).Distinct().Count() == rowCount;
+                }
+                if (dims.All(UniquePerRow)) dimCount = 1;
+            }
 
             // 1. Scalar KPI / gauge (gauge only when classified as percent and value fits 0–100 dial)
             if (rowCount == 1 && metricCount >= 1 && dimCount == 0 && timeCount == 0)
@@ -121,6 +135,16 @@ namespace Valuepulse.Backend.Agents.Tools
             // 5. Time series (line / area / combo)
             if (timeCount >= 1 && metricCount >= 1)
                 return metricCount >= 4 ? "combo" : metricCount >= 2 ? "area" : "line";
+
+            // 5b. A rate or share by category (cancellation rate by airport): rank the rate; its numerator and
+            // denominator are supporting columns, not axes of a scatter
+            if (dimCount == 1 && metricCount >= 2 && metrics.Any(m => m.IsPercent || RateName.IsMatch((m.Name ?? "").Replace('_', ' '))))
+                return "bar";
+
+            // 5c. One row per measure ("metric | disrupted | undisrupted"): the rows carry different units (minutes, a ratio,
+            // passengers), so no single axis or radar fits them: a comparison table reads best
+            if (dims.Count >= 1 && System.Text.RegularExpressions.Regex.IsMatch(dims[0].Name ?? "", @"^(metric|measure|kpi|indicator|statistic|stat)(_name)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                return "table";
 
             // 6. Multi-metric radar (before scatter/bubble so it's reachable)
             if (metricCount >= 3 && dimCount <= 1 && rowCount <= 20)

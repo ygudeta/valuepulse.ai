@@ -1,4 +1,5 @@
 import m from "mithril";
+import { PulseIqTeam } from "@modules/aichats/AnswerActions";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -66,7 +67,10 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                 isBusy = isAsking || hub.waiting || busy,
                 isInactive = $V.api.isProto ? false : disabled || hub.waiting || !hub.connected,
                 isEnterprise = annex?.mode == "enterprise",
-                isWebsearch = annex?.mode == "websearch";
+                isWebsearch = annex?.mode == "websearch",
+                // deep research needs a data product to research
+                canResearch = annex?.source?.from == "product",
+                isResearch = canResearch && !!annex?.research;
             return (
                 <fieldset
                     data-chat-size={size}
@@ -135,6 +139,26 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                 >
                                                                     <i class={$A.icons.ui.building} />
                                                                     {$L.l424}
+                                                                    <i
+                                                                        class={`${$A.icons.ui.dot} vp:scale-70 vp:opacity-40`}
+                                                                    />
+                                                                </button>
+                                                            </li>
+                                                        )}
+                                                        {/** Deep research (product chats) */}
+                                                        {canResearch && (
+                                                            <li>
+                                                                <button
+                                                                    data-menu-active={isResearch}
+                                                                    title={$L.l1793}
+                                                                    onclick={() => {
+                                                                        annex.research = !isResearch;
+                                                                        close();
+                                                                        onAnnex?.();
+                                                                    }}
+                                                                >
+                                                                    <i class="vp:i-[hugeicons--search-visual]" />
+                                                                    {$L.l1792}
                                                                     <i
                                                                         class={`${$A.icons.ui.dot} vp:scale-70 vp:opacity-40`}
                                                                     />
@@ -326,6 +350,36 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                             {annex.source &&
                                                 m(EntityProfile, { source: annex.source, profile: { mini: true } })}
                                         </div>
+                                    )}
+                                    {/** Deep research: a visible on/off switch in product chats */}
+                                    {canResearch && (
+                                        <button
+                                            type="button"
+                                            data-research-toggle
+                                            aria-pressed={isResearch ? "true" : "false"}
+                                            title={$L.l1793}
+                                            onclick={() => (annex.research = !isResearch)}
+                                        >
+                                            <i class="vp:i-[hugeicons--search-visual]" />
+                                            <span>{$L.l1792}</span>
+                                        </button>
+                                    )}
+                                    {/** Monitor & Benchmark for the people who manage the data product */}
+                                    {canResearch && $U.auth.can($A.permissions.productUpdate, $A.scopes.products) && (
+                                        <button
+                                            type="button"
+                                            data-research-toggle
+                                            title={$L.l1818}
+                                            onclick={() =>
+                                                $U.dialog.open(PulseIqTeam, {
+                                                    productId: (annex.source as any)?.entity?.id,
+                                                    productName: (annex.source as any)?.entity?.name,
+                                                })
+                                            }
+                                        >
+                                            <i class="vp:i-[hugeicons--view]" />
+                                            <span>{$L.l1819}</span>
+                                        </button>
                                     )}
                                     {/** Mode - Websearch */}
                                     {isWebsearch && (

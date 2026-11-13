@@ -220,10 +220,10 @@ namespace ValuePulse.Backend.API.Controllers
 
             // 3. Register Recurring Job (The Schedule)
 
-            // Default to "Every 10 Minutes" if no schedule provided
+            // Default: nightly at 2 AM in the connection's timezone (first run is the full load above; nightly runs pick up changes)
             string cronExpression = !string.IsNullOrWhiteSpace(payload.Schedule?.Cron)
                                       ? payload.Schedule.Cron
-                                      : "0 0 * * *";
+                                      : "0 2 * * *";
 
             // Handle Timezone (default to UTC if invalid/missing)
             TimeZoneInfo timeZone = TimeZoneInfo.Utc;

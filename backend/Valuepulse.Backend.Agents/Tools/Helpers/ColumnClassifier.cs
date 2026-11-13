@@ -199,22 +199,23 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             return IsGeoLatitude(nameLower) || IsGeoLongitude(nameLower);
         }
 
-        internal static bool IsGeoLatitude(string nameLower)
+        /// <summary>Name words: "dep_lat" -> dep, lat; "pickupLatitude" -> pickup, latitude.</summary>
+        private static string[] Words(string name) =>
+            System.Text.RegularExpressions.Regex.Replace(name ?? "", "([a-z0-9])([A-Z])", "$1 $2")
+                .ToLowerInvariant()
+                .Split(new[] { '_', ' ', '-', '.', '/' }, StringSplitOptions.RemoveEmptyEntries);
+
+        // whole words only: "cancellation_rate", "relation", "population", "salon" are not coordinates
+        public static bool IsGeoLatitude(string nameLower)
         {
             if (GeoLatNames.Contains(nameLower)) return true;
-            return nameLower.Contains("latitude") || (nameLower.Contains("lat") && !nameLower.Contains("late") && !nameLower.Contains("plat"));
+            return Words(nameLower).Any(w => w is "lat" or "latitude");
         }
 
-        internal static bool IsGeoLongitude(string nameLower)
+        public static bool IsGeoLongitude(string nameLower)
         {
             if (GeoLonNames.Contains(nameLower)) return true;
-            return nameLower.Contains("longitude")
-                || nameLower.Contains("lng")
-                || (nameLower.Contains("lon")
-                    && !nameLower.Contains("lone")
-                    && !nameLower.Contains("long")
-                    && !nameLower.Contains("olon")
-                    && !nameLower.Contains("alon"));
+            return Words(nameLower).Any(w => w is "lon" or "lng" or "longitude");
         }
 
         private static bool IsTimeName(string nameLower)

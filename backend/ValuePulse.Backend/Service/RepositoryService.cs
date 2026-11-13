@@ -492,11 +492,30 @@ namespace ValuePulse.Backend.Services
                 }
             }
 
+            static string Full(ValuePulse.Backend.Models.Graph.DTO.ColumnInfo? c) =>
+                string.Join(".", new[] { c?.TableInfo?.CatalogName, c?.TableInfo?.SchemaName, c?.TableInfo?.Name }.Where(x => !string.IsNullOrEmpty(x)));
+            var columns = (lineageVertex?.TableLineageResponse?.ColumnLineage ?? new())
+                .Where(e => e.SourceColumn != null && e.TargetColumn != null
+                            && ((e.Direction == "upstream" && includeSources) || (e.Direction == "downstream" && includeTargets)))
+                .Select(e => new ColumnFlow
+                {
+                    Direction = e.Direction ?? "",
+                    SourceTable = Full(e.SourceColumn),
+                    SourceColumn = e.SourceColumn.Name ?? "",
+                    TargetTable = Full(e.TargetColumn),
+                    TargetColumn = e.TargetColumn.Name ?? "",
+                    EntityType = e.EntityType,
+                    LastSeen = e.LastSeen,
+                })
+                .ToList();
+
             return new Lineage
             {
                 Base = MapTableDtoToRepo(baseTableDto) as RepositoryTable,
                 Sources = sources,
-                Targets = targets
+                Targets = targets,
+                Columns = columns,
+                RefreshedAt = lineageVertex?.RefreshedAt
             };
         }
 

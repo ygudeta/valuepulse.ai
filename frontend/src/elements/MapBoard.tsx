@@ -572,7 +572,19 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                         .map((x) => x.trim()),
                 ),
             );
+            // airports seen at their own longitude, and those only reached across the date line (drawn on the
+            // world copy next to the route's origin, so the far-side dot would sit alone and widen the view)
+            const atHome = new Set<string>(),
+                wrapped = new Set<string>(),
+                endName = (flow: any, i: number) => String(flow.name ?? "").split("→")[i]?.trim() ?? "";
             if (option?.layer == "flows") {
+                drawnFlows.forEach((flow) => {
+                    const fLon = flow.from[1],
+                        tLon0 = flow.to[1],
+                        tLon = tLon0 + 360 * Math.round((fLon - tLon0) / 360);
+                    atHome.add(endName(flow, 0));
+                    (tLon != tLon0 ? wrapped : atHome).add(endName(flow, 1));
+                });
                 drawnFlows
                     // wide lines underneath so thin ones stay visible and hoverable
                     .forEach((flow) => {
@@ -623,6 +635,7 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                 // flow endpoints: small neutral dots (the lines carry the values)
                 if ((point as any).endpoint) {
                     if (!ends.has(String(name ?? "").trim())) return;
+                    if (wrapped.has(String(name ?? "").trim()) && !atHome.has(String(name ?? "").trim())) return;
                     const dot = L.circleMarker(latlon as any as L.LatLngExpression, {
                         radius: 3.5,
                         fillColor: dark ? "#e5e7eb" : "#334155",

@@ -68,6 +68,7 @@ const Associative = {
             map: $L.l292,
             kpis: $L.l564,
             quality: $L.l307,
+            context: $L.l1777,
         },
 
         /** Entities */
@@ -694,6 +695,7 @@ const Associative = {
             sql: "vp:i-[hugeicons--database]",
             tabs: "vp:i-[hugeicons--radio-button]",
             map: "vp:i-[hugeicons--map-pinpoint-01]",
+            context: "vp:i-[hugeicons--hierarchy-square-03]",
             kpis: "vp:i-[hugeicons--analytics-up]",
             quality: "vp:i-[hugeicons--star-award-01]",
         },

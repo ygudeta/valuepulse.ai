@@ -157,8 +157,8 @@ const MetricCard: m.ClosureComponent<{ metric: any }> = () => {
                 <small>
                     {$L.l1077} {metric.source}
                     {metric.table ? ` · ${metric.table}` : ""}
-                    {" · "}
-                    {plural(metric.usedIn?.length ?? 0, $L.l1065, $L.l1064)}
+                    {/* dashboards say which widgets use it; a chat answer has none */}
+                    {!!metric.usedIn?.length && ` · ${plural(metric.usedIn.length, $L.l1065, $L.l1064)}`}
                 </small>
                 {metric.kind == "composed" && <small data-warn>{$L.l1078}</small>}
                 {metric.formula &&
@@ -339,8 +339,9 @@ const details: Record<TraceStageName, (s: Stage) => any> = {
 
 /* ---------------------------------------------------------------- component */
 
-export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boolean }> = () => {
-    let collapsed = false,
+export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boolean; collapsed?: boolean; heading?: string }> = ({ attrs }) => {
+    // a chat answer shows its reasoning as one line until opened; a dashboard build shows it open
+    let collapsed = !!attrs.collapsed,
         showNotes = false;
     const open = new Set<TraceStageName>();
     return {
@@ -379,7 +380,10 @@ export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boo
                                         : $A.icons.ui.aiLine
                             }
                         />
-                        <span>{headline}</span>
+                        <span>
+                            {attrs.heading && <b data-trace-heading>{attrs.heading}</b>}
+                            {headline}
+                        </span>
                         <i class={collapsed ? $A.icons.ui.chevronRight : $A.icons.ui.chevronDown} />
                     </button>
                     {!collapsed && (

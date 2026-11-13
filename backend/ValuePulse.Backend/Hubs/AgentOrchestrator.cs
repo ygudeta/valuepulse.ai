@@ -46,6 +46,8 @@ public class AgentOrchestrator
     private readonly RepositoryService _repositoryService;
     private readonly RepositoryQualityLoader _repositoryQualityLoader;
     private readonly SqlGlotClient _sqlGlotClient;
+    private readonly ChatAnswerContextService _answerContext;
+    private readonly ChatResearchService _research;
     private readonly ICurrentUserContext _currentUser;
 
     public AgentOrchestrator(
@@ -64,8 +66,12 @@ public class AgentOrchestrator
         RepositoryService repositoryService,
         RepositoryQualityLoader repositoryQualityLoader,
         SqlGlotClient sqlGlotClient,
-        ICurrentUserContext currentUser)
+        ICurrentUserContext currentUser,
+        ChatAnswerContextService answerContext,
+        ChatResearchService research)
     {
+        _answerContext = answerContext;
+        _research = research;
         _hubContext = hubContext;
         _logger = logger;
         _graphService = graphService;
@@ -105,6 +111,16 @@ public class AgentOrchestrator
             //            timestamp = DateTime.UtcNow
             //        });
             //};
+
+            // 0. DEEP RESEARCH: a planned, multi-step analysis with a cited report (chosen by the user)
+            if (context.Mode == "research")
+            {
+                await context.ReportProgressAsync("Understanding your question...", "working", null);
+                result = await _research.RunAsync(context);
+                if (result.Success && result.Output != null)
+                    await PersistThreadAsync(context, result);
+                return await FinalizeOutput(result, context);
+            }
 
             // 1. ROUTE
             await context.ReportProgressAsync("Understanding your question...", "working", null);
@@ -291,7 +307,7 @@ public class AgentOrchestrator
             _logger.LogError(ex, "Error in orchestration for session {SessionId}", context.SessionId);
             result = new OrchestrationResult
             {
-                Output = $"I'm sorry, an unexpected error occurred: {ex.Message}",
+                Output = FriendlyFailure(ex),
                 ShouldTerminate = true,
                 Success = false
             };
@@ -318,6 +334,19 @@ public class AgentOrchestrator
     // NOTE: You will also need a small helper class/method to deserialize the SourceRecord 
     // if it doesn't already exist. You can place this inside the Orchestrator or a helper file.
 
+
+    /// <summary>What the reader sees when an answer fails: plain words; the technical detail stays in the log.</summary>
+    public static string FriendlyFailure(Exception ex)
+    {
+        var m = ex.ToString();
+        if (m.Contains("credit balance", StringComparison.OrdinalIgnoreCase) || m.Contains("billing", StringComparison.OrdinalIgnoreCase))
+            return "I can't answer right now: the AI service for this workspace is out of credit. Please ask your administrator to top it up.";
+        if (m.Contains("rate_limit", StringComparison.OrdinalIgnoreCase) || m.Contains("429") || m.Contains("overloaded", StringComparison.OrdinalIgnoreCase))
+            return "The AI service is busy right now. Please try again in a minute.";
+        if (m.Contains("Databricks", StringComparison.OrdinalIgnoreCase) || m.Contains("SQLSTATE", StringComparison.OrdinalIgnoreCase))
+            return "I couldn't get the data for this answer. Please try again, or rephrase the question.";
+        return "Something went wrong while answering. Please try again.";
+    }
 
     // --- Helpers (Preserved) ---
     private async Task ReportStep(OrchestrationContext context, string message)
@@ -359,25 +388,17 @@ public class AgentOrchestrator
     {
         string? tableKey = NormalizeExplicitTableKey(explicitTableKey);
 
-        if (string.IsNullOrEmpty(tableKey) && !string.IsNullOrEmpty(context.SqlState?.LastExecutedSql) && (context.ScopedMetadata?.Count ?? 0) > 1)
+        // the tables the executed SQL reads: the Lineage tab shows the first, the Context tab all of them
+        var executedTables = new List<string>();
+        var sql = context.SqlState?.LastExecutedSql;
+        if (!string.IsNullOrEmpty(sql))
         {
             try
             {
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection?.PlatformName);
-                var metadata = await _sqlGlotClient.ExtractMetadataAsync(
-                    new SQLRequest { Sql = context.SqlState.LastExecutedSql, Dialect = dialect ?? "postgres" });
-
+                var metadata = await _sqlGlotClient.ExtractMetadataAsync(new SQLRequest { Sql = sql, Dialect = dialect ?? "postgres" });
                 if (metadata?.Tables?.Any() == true && string.IsNullOrEmpty(metadata.Error))
-                {
-                    var executedTableNames = metadata.Tables
-                        .Select(t => t.ToLowerInvariant().Trim())
-                        .ToHashSet();
-
-                    var matchedTable = context.ScopedMetadata.FirstOrDefault(sm =>
-                        executedTableNames.Contains(sm.TableVertex?.Name?.ToLowerInvariant()));
-
-                    tableKey = matchedTable?.TableVertex?.Key;
-                }
+                    executedTables = metadata.Tables.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
             }
             catch (Exception ex)
             {
@@ -385,14 +406,35 @@ public class AgentOrchestrator
             }
         }
 
+        if (string.IsNullOrEmpty(tableKey) && executedTables.Count > 0 && (context.ScopedMetadata?.Count ?? 0) > 1)
+        {
+            var executedTableNames = executedTables.Select(t => t.ToLowerInvariant().Trim()).ToHashSet();
+            var lastSegments = executedTables.Select(t => t.Split('.').Last().Trim('`', '"').ToLowerInvariant()).ToHashSet();
+            var matchedTable = context.ScopedMetadata!.FirstOrDefault(sm =>
+                executedTableNames.Contains(sm.TableVertex?.Name?.ToLowerInvariant() ?? "")
+                || lastSegments.Contains(sm.TableVertex?.Name?.ToLowerInvariant() ?? ""));
+            tableKey = matchedTable?.TableVertex?.Key;
+        }
+
         tableKey ??= context.ScopedMetadata?.FirstOrDefault()?.TableVertex?.Key;
 
+        AnswerContext? answer = null;
+        try
+        {
+            answer = await _answerContext.BuildAsync(context, executedTables, sql);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to build the answer context");
+        }
+
+        ValuePulse.Backend.Models.API.Repository.RepositoryBase? repo = null;
+        RepositoryQuality? quality = null;
         if (!string.IsNullOrEmpty(tableKey))
         {
-            var repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + tableKey);
+            repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + tableKey);
             if (repo != null)
             {
-                RepositoryQuality? quality = null;
                 try
                 {
                     quality = await _repositoryQualityLoader.LoadRepositoryQualityAsync("Table/" + tableKey);
@@ -404,15 +446,18 @@ public class AgentOrchestrator
 
                 if (quality != null && !RepositoryQualityHasDisplayableData(quality))
                     quality = null;
-
-                var finalPayload = new QueryResultWithLineage
-                {
-                    QueryResult = richResult,
-                    Repository = repo,
-                    QualityInsights = quality
-                };
-                orchestrationResult.Output = finalPayload;
             }
+        }
+
+        if (repo != null || answer != null)
+        {
+            orchestrationResult.Output = new QueryResultWithLineage
+            {
+                QueryResult = richResult,
+                Repository = repo,
+                QualityInsights = quality,
+                AnswerContext = answer,
+            };
         }
     }
 
@@ -472,6 +517,7 @@ public class AgentOrchestrator
 
     private async Task PersistThreadAsync(OrchestrationContext context, OrchestrationResult result)
     {
+        if (context.SkipPersist) return;
         try
         {
             var assistantConversation = result.Output as Conversation ??

@@ -21,7 +21,12 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
                 // This turns: ` col ` -> `col`, " col " -> "col", [ col ] -> [col]
                 // It preserves internal spaces: "My Column" remains "My Column"
-                formatted = Regex.Replace(formatted, @"(?<=[`""\[])\s+|\s+(?=[`""\]])", "");
+                // Each quoted name is matched whole, so only the padding INSIDE it goes: an opening and a closing
+                // backtick are the same character, and trimming around every backtick also glued keywords to names
+                // ("WITH`cte`AS").
+                formatted = Regex.Replace(formatted, @"`\s*([^`]*?)\s*`", "`$1`");
+                formatted = Regex.Replace(formatted, @"""\s*([^""]*?)\s*""", "\"$1\"");
+                formatted = Regex.Replace(formatted, @"\[\s*([^\]]*?)\s*\]", "[$1]");
 
                 // 3. Fix Spacing Around Dots (Table . Column -> Table.Column)
                 // This handles all delimiters: `db` . `table` -> `db`.`table`

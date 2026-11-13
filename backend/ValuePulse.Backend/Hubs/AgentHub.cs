@@ -139,6 +139,8 @@ namespace ValuePulse.Backend.API.Hubs
                 kpiContext.Message = request.Message;
                 kpiContext.ConversationHistory.Add(new ChatMessage { Role = "user", Content = $"Run KPI: {cachedKpi.Title}. Context: {cachedKpi.Description}" });
                 kpiContext.PendingActionContext = null;
+                kpiContext.ResolvedConceptLabels = new List<string>();
+                kpiContext.AnswerBasis = null;
 
                 await kpiContext.ReportProgressAsync("Understanding your question...", "working", null);
                 await KpiFastLaneProgressHelper.ReportPreSqlOrchestrationParityAsync(kpiContext, cancellationToken: Context.ConnectionAborted);
@@ -171,6 +173,9 @@ namespace ValuePulse.Backend.API.Hubs
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null; // State is now managed by the agent blueprints, not pending actions.
+            context.ResolvedConceptLabels = new List<string>();
+            context.AnswerBasis = null;
+            context.Mode = string.IsNullOrWhiteSpace(request.Mode) ? null : request.Mode.Trim().ToLowerInvariant();
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.

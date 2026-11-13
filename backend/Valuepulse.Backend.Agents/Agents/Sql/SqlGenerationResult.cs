@@ -9,6 +9,8 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         [JsonPropertyName("sql")]
         public string Sql { get; set; }
         public string Explanation { get; set; }
+        [JsonPropertyName("answer_basis")]
+        public Valuepulse.Backend.Agents.Pipeline.AnswerBasis? AnswerBasis { get; set; }
         public string QueryCategory { get; set; }
         public string PromptUsed { get; set; }
         public QueryModel QueryResult { get; set; }

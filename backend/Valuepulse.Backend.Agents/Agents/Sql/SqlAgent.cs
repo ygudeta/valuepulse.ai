@@ -119,6 +119,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                     // --- Phase 4: Ontology-Aware Schema Scoping ---
                     var conceptDetail = await _conceptResolutionTool.ResolveDetailedAsync(context.Message, context.OntologyConcepts);
                     var resolvedConcepts = conceptDetail.ToConceptList();
+                    context.ResolvedConceptLabels = resolvedConcepts.Select(c => c.Label).Where(l => !string.IsNullOrWhiteSpace(l)).Distinct().ToList();
 
                     if (conceptDetail.OutOfDomain && !resolvedConcepts.Any() && context.Is360Product)
                     {
@@ -204,6 +205,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                     //}
 
                     await context.ReportProgressAsync("Generating SQL query...", "working", null);
+                    context.AnswerBasis = null;
                     var generatedSql = await _sqlGenerationTool.ExecuteAsync(new Dictionary<string, object>
                     {
                         { "user_request", scopingBrief}
@@ -384,11 +386,26 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             }
 
             // 2. UPGRADED Visualization & Intelligence Flow
+            await FillCoverageAsync(context, queryModel);
+
             // A. Suggestions (Preserved from original agent)
             await context.ReportProgressAsync("Analyzing results...", "working", null);
             string sampleDataJson = "[]";
             if (queryModel.Output?.Rows?.Data != null)
-                sampleDataJson = System.Text.Json.JsonSerializer.Serialize(queryModel.Output.Rows.Data.Take(20));
+            {
+                var all = queryModel.Output.Rows.Data;
+                // a long result: its head and tail, plus totals over every row, so the summary describes all of it
+                var sample = all.Count > 40 ? all.Take(30).Concat(all.Skip(all.Count - 10)).ToList() : all;
+                sampleDataJson = System.Text.Json.JsonSerializer.Serialize(sample);
+                // a long or cut result: its figures come from the warehouse, over every row (not from the rows here)
+                // key figures for every ranking/breakdown (tiles above the answer); the summary uses them too when the
+                // result is long or cut
+                if (context.AnswerBasis != null && all.Count > 1)
+                {
+                    var stats = await WarehouseStatsAsync(context, queryModel);
+                    if (all.Count > 40 || context.AnswerBasis.Truncated) context.AnswerBasis.ResultStats = stats;
+                }
+            }
 
             var suggestionResult = await _suggestionTool.ExecuteAsync(new Dictionary<string, object>
             {
@@ -396,6 +413,30 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 { "sample_data", sampleDataJson }
             }, context) as StructuredSuggestionResult;
 
+            var finalPayload = await VisualizeAsync(queryModel, context, context.Message, title);
+            finalPayload.ComplexSuggestions = suggestionResult?.SuggestionComponents ?? new List<FormatCompoundBaseDto>();
+
+            CaptureTurnSummary(context, queryModel, finalPayload, visualHint);
+
+            return new OrchestrationResult
+            {
+                Success = true,
+                Output = new RichAgentResult
+                {
+                    Summary = suggestionResult?.Summary ?? "Here are the results.",
+                    MainOutput = finalPayload,
+                    ComplexSuggestions = finalPayload.ComplexSuggestions
+                },
+                ShouldTerminate = true
+            };
+        }
+
+        /// <summary>
+        /// The visual for a query result: deterministic chart choice, axis mapping, the chart or map, and the table and
+        /// SQL, as one payload the response mapper turns into tabs. Used by single answers and research steps alike.
+        /// </summary>
+        public async Task<DataVisualizationPayload> VisualizeAsync(QueryModel queryModel, OrchestrationContext context, string question, string title)
+        {
             // B. Deterministic Chart Selection
             var chartSelectionInput = new List<QueryModel> { queryModel };
             var resultsWithCharts = await _chartSelectionTool.ExecuteAsync(new Dictionary<string, object> { { "query_results", chartSelectionInput } }, context) as List<QueryModel>;
@@ -404,7 +445,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             bool isChartable = !string.Equals(queryModelWithChart.RecommendedChartType, "table", StringComparison.OrdinalIgnoreCase);
 
             // C. Visual Intelligence (uses RecommendedChartType as a constraint)
-            var vizContext = await _visualIntelligenceTool.AnalyzeAndMapDataForSqlExecutionAsync(queryModelWithChart, context.Message);
+            var vizContext = await _visualIntelligenceTool.AnalyzeAndMapDataForSqlExecutionAsync(queryModelWithChart, question);
 
             // D. Visualization
             await context.ReportProgressAsync("Building visualizations...", "working", null);
@@ -455,22 +496,184 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 },
                 ExecutedSql = queryModel.ExecutedSql,
                 ExecutionTimeMs = queryModel.ExecutionTimeMs,
-                ComplexSuggestions = suggestionResult?.SuggestionComponents ?? new List<FormatCompoundBaseDto>()
+                ComplexSuggestions = new List<FormatCompoundBaseDto>()
             };
+            return finalPayload;
 
-            CaptureTurnSummary(context, queryModel, finalPayload, visualHint);
+        }
 
-            return new OrchestrationResult
+        private static readonly System.Text.RegularExpressions.Regex SkipStat =
+            new(@"(^|_)(id|code|key|year|month|day|lat|latitude|lon|lng|longitude|rank)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>The answer's SQL without its trailing ORDER BY / LIMIT / OFFSET, so it can be wrapped and run in full.</summary>
+        public static string Unlimited(string sql)
+        {
+            var s = (sql ?? "").Trim().TrimEnd(';').Trim();
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+LIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+OFFSET\s+\d+\s*(ROWS)?\s*(FETCH\s+(NEXT|FIRST)\s+\d+\s+ROWS\s+ONLY)?\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            // a trailing ORDER BY (outside any parentheses) is not allowed inside a CTE in every dialect
+            var m = System.Text.RegularExpressions.Regex.Match(s, @"\s+ORDER\s+BY\s+[^()]*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (m.Success) s = s[..m.Index];
+            return s;
+        }
+
+        /// <summary>
+        /// The figures a summary needs, computed in the warehouse over the FULL answer (no row limit): how many rows,
+        /// and for the main measures their total, average, min, max and the top-5 share. The summary never works from
+        /// a truncated or sampled result.
+        /// </summary>
+        public async Task<string?> WarehouseStatsAsync(OrchestrationContext context, QueryModel q)
+        {
+            var cols = q.Output?.Columns?.Data;
+            var rows = q.Output?.Rows?.Data;
+            var sql = q.ExecutedSql ?? context.SqlState?.LastExecutedSql;
+            if (cols == null || rows == null || rows.Count == 0 || string.IsNullOrWhiteSpace(sql)) return null;
+
+            static bool Num(object? v) => v != null && double.TryParse(v.ToString()!.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+            var measures = cols.Select((c, i) => (c.Name, i))
+                .Where(c => !string.IsNullOrWhiteSpace(c.Name) && !SkipStat.IsMatch(c.Name) && rows.Take(50).All(r => c.i < r.Count && (r[c.i] == null || Num(r[c.i]))))
+                .Select(c => c.Name).ToList();
+            // the answer's own metric first ("Flight cancellation rate" -> cancellation_rate), then the rest
+            var metricWords = System.Text.RegularExpressions.Regex.Split((context.AnswerBasis?.Metric ?? "").ToLowerInvariant(), "[^a-z0-9]+").Where(w => w.Length > 2).ToHashSet();
+            int Overlap(string n) => System.Text.RegularExpressions.Regex.Split(n.ToLowerInvariant(), "[^a-z0-9]+").Count(metricWords.Contains);
+            measures = measures.OrderByDescending(Overlap).Take(2).ToList();
+
+            var platform = (context.Connection?.PlatformName ?? "").ToLowerInvariant();
+            string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("spark")
+                ? $"`{n.Replace("`", "")}`" : $"\"{n.Replace("\"", "")}\"";
+            var first = measures.FirstOrDefault();
+            var select = new List<string> { "COUNT(*) AS vp_rows" };
+            foreach (var mName in measures)
+                select.AddRange(new[] { $"SUM({Q(mName)}) AS {Q(mName + "__total")}", $"AVG({Q(mName)}) AS {Q(mName + "__average")}", $"MIN({Q(mName)}) AS {Q(mName + "__min")}", $"MAX({Q(mName)}) AS {Q(mName + "__max")}" });
+            if (first != null) select.Add($"SUM(CASE WHEN vp_rank <= 5 THEN {Q(first)} ELSE 0 END) AS {Q(first + "__top5")}");
+            var statsSql = $"WITH vp_answer AS ({Unlimited(sql)}), vp_ranked AS (SELECT a.*, " +
+                           (first != null ? $"ROW_NUMBER() OVER (ORDER BY {Q(first)} DESC)" : "1") +
+                           $" AS vp_rank FROM vp_answer a) SELECT {string.Join(", ", select)} FROM vp_ranked";
+
+            var answerSql = context.SqlState?.LastExecutedSql;
+            try
             {
-                Success = true,
-                Output = new RichAgentResult
+                var exec = await _sqlExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "sql", statsSql } }, context) as RichAgentResult;
+                var model = (exec?.MainOutput as SqlGenerationResult)?.QueryResult;
+                if (model?.Success != true)
                 {
-                    Summary = suggestionResult?.Summary ?? "Here are the results.",
-                    MainOutput = finalPayload,
-                    ComplexSuggestions = finalPayload.ComplexSuggestions
-                },
-                ShouldTerminate = true
-            };
+                    _logger.LogInformation("Warehouse figures query failed: {Error}", model?.ErrorMessage);
+                    return null;
+                }
+                var names = model.Output!.Columns!.Data!.Select(c => c.Name).ToList();
+                var values = model.Output.Rows!.Data!.FirstOrDefault();
+                if (values == null) return null;
+                double? V(string n) { var i = names.FindIndex(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase)); return i >= 0 && Num(values[i]) ? double.Parse(values[i]!.ToString()!.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture) : null; }
+                string F(double? d) => d == null ? "?" : d.Value.ToString(Math.Abs(d.Value) >= 100 ? "#,##0" : "0.##", System.Globalization.CultureInfo.InvariantCulture);
+                var count = V("vp_rows");
+                if (context.AnswerBasis != null && count != null && context.AnswerBasis.Truncated)
+                    context.AnswerBasis.Total ??= (long)count.Value;
+                if (context.AnswerBasis != null && first != null)
+                {
+                    // the measure's own name and format, and which rows hold its highest and lowest value
+                    var fi = cols.FindIndex(c => c.Name == first);
+                    var labelCols = cols.Select((c, i) => i).Where(i => i != fi && rows.Take(20).All(r => i < r.Count && r[i] != null && !Num(r[i]))).Take(2).ToList();
+                    string? LabelAt(double? target)
+                    {
+                        if (target == null || labelCols.Count == 0) return null;
+                        var row = rows.FirstOrDefault(r => fi < r.Count && Num(r[fi]) && Math.Abs(double.Parse(r[fi]!.ToString()!.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture) - target.Value) < 1e-9);
+                        if (row == null) return null;
+                        var parts = labelCols.Select(i => row[i]?.ToString()).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                        // an origin and a destination read "SEA → JFK"; a code and its name read "LaGuardia (LGA)"
+                        var pair = labelCols.Count == 2 && System.Text.RegularExpressions.Regex.IsMatch(cols[labelCols[0]].Name ?? "", "origin|from|departure|source|src", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                                   && System.Text.RegularExpressions.Regex.IsMatch(cols[labelCols[1]].Name ?? "", "dest|to|arrival|target|dst", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        return parts.Count == 2 && !pair ? $"{parts[1]} ({parts[0]})" : string.Join(" → ", parts);
+                    }
+                    var name = System.Text.RegularExpressions.Regex.Replace(first.Replace('_', ' '), "^(total|sum of|count of)\\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                    var isRate = System.Text.RegularExpressions.Regex.IsMatch(first.Replace('_', ' '), @"\b(rate|share|ratio|pct|percent|percentage|factor)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    var isMoney = System.Text.RegularExpressions.Regex.IsMatch(first.Replace('_', ' '), @"\b(revenue|sales|cost|price|fare|spend|profit|income|amount)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    var max = V(first + "__max");
+                    context.AnswerBasis.Figures = new AnswerFigures
+                    {
+                        Measure = name.Length == 0 ? first : char.ToUpperInvariant(name[0]) + name[1..],
+                        Format = isRate ? (max is <= 1.0001 ? "percent" : "percent100") : isMoney ? "currency" : "number",
+                        Rows = (long)(count ?? rows.Count),
+                        // a rate does not add up: no total, no share
+                        Total = isRate ? null : V(first + "__total"),
+                        Average = V(first + "__average"),
+                        Min = V(first + "__min"),
+                        Max = max,
+                        MinLabel = context.AnswerBasis.Truncated ? null : LabelAt(V(first + "__min")),
+                        MaxLabel = LabelAt(max),
+                        Top5Share = isRate || (count ?? 0) <= 5 ? null : V(first + "__top5") / V(first + "__total"),
+                    };
+                }
+                var parts = measures.Select(mName =>
+                {
+                    var total = V(mName + "__total");
+                    var text = $"{mName}: total {F(total)}, average {F(V(mName + "__average"))}, min {F(V(mName + "__min"))}, max {F(V(mName + "__max"))}";
+                    var top5 = mName == first ? V(mName + "__top5") : null;
+                    if (top5 != null && total is > 0) text += $", top 5 rows hold {F(top5)} ({F(top5 / total * 100)}%)";
+                    return text;
+                });
+                var stats = $"Computed in the warehouse over the FULL result ({F(count)} rows, no row limit): " + string.Join("; ", parts) + ". Use these figures for totals, averages and shares.";
+                _logger.LogInformation("Answer figures from the warehouse: {Stats}", stats);
+                return stats;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Warehouse figures for the summary could not be computed.");
+                return null;
+            }
+            finally
+            {
+                if (context.SqlState != null) context.SqlState.LastExecutedSql = answerSql;
+            }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex Unsafe =
+            new(@"\b(insert|update|delete|merge|drop|alter|create|truncate|grant|revoke|call|exec|copy|put)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Coverage of the answer: rows shown, and how many of the row entity exist (one read-only COUNT the SQL step
+        /// proposed). "9 of 30 airports" tells a reader what is missing from a map or ranking.
+        /// </summary>
+        private async Task FillCoverageAsync(OrchestrationContext context, QueryModel queryModel)
+        {
+            var basis = context.AnswerBasis;
+            if (basis == null) return;
+            var rows = queryModel.Output?.Rows?.Data?.Count ?? 0;
+            basis.Shown = rows;
+            basis.Truncated = rows >= 1000;
+            // a row limit that cut nothing is noise, and "top 10 shown" is false when all 305 came back: keep only
+            // assumptions that describe what actually ran
+            if (!basis.Truncated)
+                basis.Assumptions = basis.Assumptions
+                    .Where(a => !System.Text.RegularExpressions.Regex.IsMatch(a ?? "", @"\b(limit(ed)?|capped|\d{3,}\s+rows)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    .Where(a =>
+                    {
+                        var top = System.Text.RegularExpressions.Regex.Match(a ?? "", @"\btop\s+(\d+)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                        return !top.Success || int.Parse(top.Groups[1].Value) >= rows;
+                    })
+                    .ToList();
+            var sql = basis.CoverageSql?.Trim().TrimEnd(';');
+            if (string.IsNullOrWhiteSpace(basis.Entity) || string.IsNullOrWhiteSpace(sql) || sql.Contains(';') || Unsafe.IsMatch(sql)
+                || !(sql.StartsWith("select", StringComparison.OrdinalIgnoreCase) || sql.StartsWith("with", StringComparison.OrdinalIgnoreCase)))
+                return;
+            // the execution tool records the last executed SQL; the answer's SQL must stay the one follow-ups build on
+            var answerSql = context.SqlState?.LastExecutedSql;
+            try
+            {
+                var exec = await _sqlExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "sql", sql } }, context) as RichAgentResult;
+                var model = (exec?.MainOutput as SqlGenerationResult)?.QueryResult;
+                var cell = model?.Success == true ? model.Output?.Rows?.Data?.FirstOrDefault()?.FirstOrDefault() : null;
+                if (cell != null && long.TryParse(cell.ToString()?.Replace(",", "").Split('.')[0], out var total) && total >= rows)
+                    basis.Total = total;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Coverage query failed; the answer is shown without coverage.");
+            }
+            finally
+            {
+                if (context.SqlState != null) context.SqlState.LastExecutedSql = answerSql;
+            }
         }
 
         private string BuildRepairSchemaContext(OrchestrationContext context, string dialect)

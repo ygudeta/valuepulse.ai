@@ -63,7 +63,7 @@ namespace ValuePulse.Backend.Repository.Graph
 
         public ArangoGraphService(string serverUrl, string dbName, string username, string password, ILogger<ArangoGraphService> logger)
         {
-            var transport = HttpApiTransport.UsingBasicAuth(new Uri(serverUrl), dbName, username, password);
+            var transport = ArangoTransport.Create(serverUrl, dbName, username, password);
             _client = new ArangoDBClient(transport, new SystemTextJsonSerializer());
             //_client = new ArangoDBClient(transport);
             _cursorApi = _client.Cursor;
@@ -2270,6 +2270,34 @@ FOR db IN Database
         /// <param name="key">The unique key (_key) of the vertex.</param>
         /// <param name="document">The document data to insert or merge.</param>
         /// <returns>The _id of the upserted vertex.</returns>
+        /// <summary>Creates a document collection on first use (no-op when it exists).</summary>
+        public async Task EnsureDocumentCollectionAsync(string collectionName)
+        {
+            try { await _client.Collection.GetCollectionAsync(collectionName); }
+            catch
+            {
+                try { await _client.Collection.PostCollectionAsync(new PostCollectionBody { Name = collectionName, Type = ArangoDBNetStandard.CollectionApi.Models.CollectionType.Document }); }
+                catch { /* created concurrently */ }
+            }
+        }
+
+        /// <summary>Runs an AQL query and returns its results.</summary>
+        public async Task<List<T>> QueryAsync<T>(string aql, Dictionary<string, object> bindVars)
+        {
+            var response = await _client.Cursor.PostCursorAsync<T>(new PostCursorBody { Query = aql, BindVars = bindVars });
+            return response.Result.ToList();
+        }
+
+        /// <summary>Deletes one document by key (no error when it is gone).</summary>
+        public async Task DeleteDocumentAsync(string collectionName, string key)
+        {
+            await _client.Cursor.PostCursorAsync<object>(new PostCursorBody
+            {
+                Query = "REMOVE { _key: @key } IN @@c OPTIONS { ignoreErrors: true }",
+                BindVars = new Dictionary<string, object> { { "@c", collectionName }, { "key", key } },
+            });
+        }
+
         public async Task<string> UpsertVertexAsync<T>(string collectionName, string key, T document)
         {
             // AQL UPSERT matches on the _key. 

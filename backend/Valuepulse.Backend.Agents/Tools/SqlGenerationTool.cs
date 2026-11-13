@@ -82,6 +82,9 @@ namespace Valuepulse.Backend.Agents.Tools
                 TierKey = "tier1"
             });
             var parsed = ParseSqlGenerationOutput(rawResponse);
+            // a repair round may omit the basis: keep the one from the first round then
+            if (parsed.AnswerBasis != null && !string.IsNullOrWhiteSpace(parsed.AnswerBasis.Metric))
+                context.AnswerBasis = parsed.AnswerBasis;
 
             return parsed.Sql;
         }
@@ -158,6 +161,35 @@ defined in *** 5. DIALECT RULES *** below. Follow those exactly.
 - `role: SliceKey` or `RichDimension`: Use for GROUP BY and X-Axis/Categories.
 - `role: TimeIndex`: Use for time-series charts.
 
+*** 6b. MAPS ***
+- If the user asks for a map, geo view or locations, the final SELECT MUST include the latitude and longitude
+  columns of the entity being mapped (aliased `latitude` and `longitude`) whenever such columns exist in the metadata,
+  joining the reference table that holds them if needed. Without them, include the most specific place name
+  (city, state/province, country).
+- ROUTES, PATHS AND FLOWS (where we fly, routes, connections, origin to destination, movements between places): return
+  ONE ROW PER ORIGIN-DESTINATION PAIR with the coordinates of BOTH ends, aliased exactly `origin_latitude`,
+  `origin_longitude`, `destination_latitude`, `destination_longitude`, plus `origin` and `destination` codes or names,
+  and one measure for the pair that VARIES between pairs and fits the question: flights operated, weekly frequency,
+  seats, passengers or revenue (never a count that is 1 for every pair, such as the number of routes per route). Join the
+  location reference table twice (once per end) to get the coordinates. Leave out pairs where either end has no
+  coordinates.
+
+*** 6b2. PRECISION ***
+- Rates, shares and ratios: keep at least 4 decimal places (ROUND(x, 4)) or leave them unrounded; never ROUND(x, 2) a
+  0..1 share (0.0476 and 0.0524 must stay distinguishable).
+
+*** 6b3. RANKING RATES FAIRLY ***
+- When ranking or comparing a rate or share across groups (routes, airports, customers), leave out groups too small
+  for the rate to mean much: HAVING the denominator >= a sensible minimum (e.g. 100 flights / events; lower it when
+  most groups are smaller). Name the minimum in `answer_basis.assumptions`.
+
+*** 6c. CHOOSING BETWEEN SIMILAR MEASURES ***
+- When the same measure (e.g. revenue, cost, count of passengers) exists on several tables, use the table whose grain
+  is the business event the question is about (bookings, orders, transactions, flights) over reference or summary
+  tables (routes, directories), and name your choice in `answer_basis.assumptions`.
+- Name the metric specifically in `answer_basis.metric` (""Booking revenue"", not ""Revenue""), WITHOUT its grouping
+  (""Flights operated"", not ""Flights operated per route""): the grouping goes in `answer_basis.entity`.
+
 *** 7. USER REQUEST ***
 {userRequest}
 
@@ -168,20 +200,39 @@ defined in *** 5. DIALECT RULES *** below. Follow those exactly.
 Return JSON ONLY. Ensure the ""sql"" field is valid and executable.
 {{
   ""sql"": ""WITH cte_cleaning AS (...)..."",
-  ""explanation"": ""Explain how you applied semantic measures and ranking/filtering logic.""
+  ""explanation"": ""Explain how you applied semantic measures and ranking/filtering logic."",
+  ""answer_basis"": {{
+    ""metric"": ""Specific business name of the main measure, e.g. Booking revenue"",
+    ""measure"": ""How it is computed, in business words with its source, e.g. Sum of revenue on each booking"",
+    ""entity"": ""What one result row is, singular (e.g. airport); empty when the answer is a single number"",
+    ""assumptions"": [""Short statements a business reader should know: how values are attributed (e.g. to the departure airport), filters, exclusions, which of several similar fields was used. Never mention the row limit, aliases, CTEs or joins on coordinates""],
+    ""appears_when"": ""What one entity needs to appear in the result, in business words, plural (e.g. airports with departing flights that have bookings). Empty when there is no row entity."",
+    ""coverage_sql"": ""One read-only query returning ONE number: how many of the row entity exist in total in its own reference table, e.g. SELECT COUNT(DISTINCT airport_code) AS total FROM <airport table>. Empty when there is no row entity.""
+  }}
 }}";
         }
 
         private SqlGenerationResult ParseSqlGenerationOutput(string llmOutput)
         {
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
             try
             {
                 var jsonContent = LlmJsonHelper.ExtractJsonBlock(llmOutput);
-                return JsonSerializer.Deserialize<SqlGenerationResult>(jsonContent, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                return JsonSerializer.Deserialize<SqlGenerationResult>(jsonContent, options);
             }
             catch (Exception ex)
             {
-                throw new InvalidOperationException($"Failed to parse the SQL generation output. Content: {llmOutput}", ex);
+                // the model sometimes writes an answer, then "Correction:" and a second one: use the last valid object
+                foreach (var block in Enumerable.Reverse(LlmJsonHelper.JsonObjects(llmOutput)))
+                {
+                    try
+                    {
+                        var parsed = JsonSerializer.Deserialize<SqlGenerationResult>(block, options);
+                        if (!string.IsNullOrWhiteSpace(parsed?.Sql)) return parsed!;
+                    }
+                    catch (JsonException) { }
+                }
+                throw new InvalidOperationException("The query could not be written (the model's answer was not valid JSON).", ex);
             }
         }
 

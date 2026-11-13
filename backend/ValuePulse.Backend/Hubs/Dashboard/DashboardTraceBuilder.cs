@@ -145,43 +145,7 @@ public static class DashboardTraceBuilder
             Conflicts = conflicts,
         };
 
-        // ---- business model: entities read, their direct relationships ----
-        TraceModel? model = null;
-        var onto = k?.Ontology;
-        if (onto?.Entities?.Any() == true)
-        {
-            var used = onto.Entities.Where(e => (e.MappedTableIds ?? new()).Any(t => tablesUsed.Contains(Key(t)))).ToList();
-            var usedIds = used.Select(e => e.Id).ToHashSet();
-            var rels = (onto.Relationships ?? new()).Where(r => usedIds.Contains(r.SourceEntityId) || usedIds.Contains(r.TargetEntityId)).ToList();
-            // keep it readable: relationships between used entities first, then a few to neighbours
-            rels = rels.OrderBy(r => usedIds.Contains(r.SourceEntityId) && usedIds.Contains(r.TargetEntityId) ? 0 : 1).Take(10).ToList();
-            var related = rels.SelectMany(r => new[] { r.SourceEntityId, r.TargetEntityId }).Where(id => !usedIds.Contains(id)).ToHashSet();
-            string Name(string id) => onto.Entities.FirstOrDefault(e => e.Id == id)?.Name ?? id;
-            model = new TraceModel
-            {
-                Stage = "model",
-                ProductId = k!.OntologyProductId,
-                ProductName = k.OntologyProductName,
-                Status = k.OntologyStatus,
-                Certified = k.OntologyStatus?.StartsWith("certified") == true,
-                Domain = onto.Domain,
-                Summary = used.Count == 0
-                    ? "The widgets don't map to an ontology entity"
-                    // "Uses … · linked to …" ("connected" is the diagram legend's word for a linked, unused entity)
-                    : $"Uses {JoinNames(used.Select(e => e.Name).ToList())}" + (related.Count > 0 ? $" · linked to {JoinNames(related.Take(4).Select(Name).ToList())}" : ""),
-                Entities = used.Select(e => new TraceEntity { Name = e.Name, Description = e.Description, Table = TableName(e.MappedTableIds?.FirstOrDefault(), datasets, null), Used = true })
-                    .Concat(onto.Entities.Where(e => related.Contains(e.Id)).Select(e => new TraceEntity { Name = e.Name, Description = e.Description, Used = false }))
-                    .ToList(),
-                Relationships = rels.Select(r => new TraceRelationship
-                {
-                    From = Name(r.SourceEntityId),
-                    Verb = string.IsNullOrWhiteSpace(r.RelationshipVerb) ? "relates to" : r.RelationshipVerb.Replace('_', ' ').ToLowerInvariant(),
-                    To = Name(r.TargetEntityId),
-                    Cardinality = r.Cardinality,
-                    Description = r.Description,
-                }).ToList(),
-            };
-        }
+        var model = Model(k, tablesUsed, datasets);
 
         // ---- plan by section ----
         static string Section(string? role) => (role ?? "").ToLowerInvariant() switch
@@ -210,6 +174,49 @@ public static class DashboardTraceBuilder
         };
         plan.Summary = string.Join(" · ", plan.Sections.Select(s => $"{s.Widgets.Count} {(s.Name == "Headline KPIs" ? "headline KPIs" : s.Name.ToLowerInvariant())}"));
         return (definitions, model, plan);
+    }
+
+    /// <summary>The business model behind an answer: ontology entities whose tables were read, and their neighbours.</summary>
+    public static TraceModel? Model(DashboardBusinessKnowledge? k, IReadOnlyCollection<string> tablesUsedIn, List<DatasetReference>? datasets)
+    {
+        var tablesUsed = tablesUsedIn.Select(Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var onto = k?.Ontology;
+        if (onto?.Entities?.Any() == true)
+        {
+            var used = onto.Entities.Where(e => (e.MappedTableIds ?? new()).Any(t => tablesUsed.Contains(Key(t)))).ToList();
+            var usedIds = used.Select(e => e.Id).ToHashSet();
+            var rels = (onto.Relationships ?? new()).Where(r => usedIds.Contains(r.SourceEntityId) || usedIds.Contains(r.TargetEntityId)).ToList();
+            // keep it readable: relationships between used entities first, then a few to neighbours
+            rels = rels.OrderBy(r => usedIds.Contains(r.SourceEntityId) && usedIds.Contains(r.TargetEntityId) ? 0 : 1).Take(10).ToList();
+            var related = rels.SelectMany(r => new[] { r.SourceEntityId, r.TargetEntityId }).Where(id => !usedIds.Contains(id)).ToHashSet();
+            string Name(string id) => onto.Entities.FirstOrDefault(e => e.Id == id)?.Name ?? id;
+            return new TraceModel
+            {
+                Stage = "model",
+                ProductId = k!.OntologyProductId,
+                ProductName = k.OntologyProductName,
+                Status = k.OntologyStatus,
+                Certified = k.OntologyStatus?.StartsWith("certified") == true,
+                Domain = onto.Domain,
+                Summary = used.Count == 0
+                    ? "The widgets don't map to an ontology entity"
+                    // "Uses … · linked to …" ("connected" is the diagram legend's word for a linked, unused entity)
+                    : $"Uses {JoinNames(used.Select(e => e.Name).ToList())}" + (related.Count > 0 ? $" · linked to {JoinNames(related.Take(4).Select(Name).ToList())}" : ""),
+                Entities = used.Select(e => new TraceEntity { Name = e.Name, Description = e.Description, Table = TableName(e.MappedTableIds?.FirstOrDefault(), datasets, null), Used = true })
+                    .Concat(onto.Entities.Where(e => related.Contains(e.Id)).Select(e => new TraceEntity { Name = e.Name, Description = e.Description, Used = false }))
+                    .ToList(),
+                Relationships = rels.Select(r => new TraceRelationship
+                {
+                    From = Name(r.SourceEntityId),
+                    Verb = string.IsNullOrWhiteSpace(r.RelationshipVerb) ? "relates to" : r.RelationshipVerb.Replace('_', ' ').ToLowerInvariant(),
+                    To = Name(r.TargetEntityId),
+                    Cardinality = r.Cardinality,
+                    Description = r.Description,
+                }).ToList(),
+            };
+        }
+
+        return null;
     }
 
     private static IEnumerable<MetricInfo> AllMetrics(DashboardSuggestion w)

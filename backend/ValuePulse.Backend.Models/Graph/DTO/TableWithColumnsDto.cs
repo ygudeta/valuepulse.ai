@@ -126,6 +126,12 @@ namespace ValuePulse.Backend.Models.Graph.DTO
     {
         public ColumnInfo SourceColumn { get; set; }
         public ColumnInfo TargetColumn { get; set; }
+        /// <summary>upstream: the source feeds this table's column; downstream: this table's column feeds the target.</summary>
+        public string Direction { get; set; }
+        /// <summary>What wrote the target (PIPELINE, NOTEBOOK, JOB, DBSQL_QUERY…), when the source system says.</summary>
+        public string EntityType { get; set; }
+        /// <summary>When the source system last saw this flow.</summary>
+        public string LastSeen { get; set; }
     }
 
     /// <summary>

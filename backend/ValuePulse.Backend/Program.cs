@@ -395,6 +395,9 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<DashboardOrchestrator>();
             builder.Services.AddScoped<Valuepulse.Backend.Agents.Agents.Dashboard.DashboardAnalyst>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessContextService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
             builder.Services.AddScoped<PlannerAgent>();
             builder.Services.AddScoped<IAgentResponseMapper, AgentResponseMapper>();
 

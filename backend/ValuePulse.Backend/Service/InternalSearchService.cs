@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Connectors.VectorDB;
 using ValuePulse.Backend.Models.AI;
+using ValuePulse.Backend.Repository.Graph;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -15,14 +17,17 @@ namespace ValuePulse.Backend.API.Service
         private readonly QdrantHybridService _hybridService; // New Service
         private readonly AzureOpenAIEmbeddingService _embeddingService;
         private readonly ILogger<InternalSearchService> _logger;
+        private readonly ArangoGraphService _graph;
         private const string CollectionName = "metadata_collection";
 
         public InternalSearchService(
             QdrantVectorService qdrantService,
             QdrantHybridService hybridService,
             AzureOpenAIEmbeddingService embeddingService,
-            ILogger<InternalSearchService> logger)
+            ILogger<InternalSearchService> logger,
+            ArangoGraphService graph)
         {
+            _graph = graph;
             _qdrantService = qdrantService;
             _hybridService = hybridService;
             _embeddingService = embeddingService;
@@ -99,10 +104,10 @@ namespace ValuePulse.Backend.API.Service
                     CollectionName,
                     embedding.ToArray(),
                     effectiveFilter,
-                    limit: 10
+                    limit: 20 // over-fetch: removed tables are dropped below
                 );
 
-                var documents = points.Select(MapPointToDocument).ToList();
+                var documents = await WithoutRemovedTablesAsync(points.Select(MapPointToDocument).ToList());
 
                 // 5. IN-MEMORY RERANKING
                 documents = RerankResults(documents, decision);
@@ -261,6 +266,50 @@ namespace ValuePulse.Backend.API.Service
                 }
             }
             return new Filter { Must = mustConditions };
+        }
+
+        // ---- tables the nightly refresh no longer finds in the source stay out of search
+        private static (DateTime At, HashSet<string> Keys, HashSet<string> Names) _removed = (DateTime.MinValue, new(), new());
+        private static readonly SemaphoreSlim _removedGate = new(1, 1);
+
+        private async Task<(HashSet<string> Keys, HashSet<string> Names)> RemovedTablesAsync()
+        {
+            if (DateTime.UtcNow - _removed.At < TimeSpan.FromMinutes(5)) return (_removed.Keys, _removed.Names);
+            await _removedGate.WaitAsync();
+            try
+            {
+                if (DateTime.UtcNow - _removed.At < TimeSpan.FromMinutes(5)) return (_removed.Keys, _removed.Names);
+                var rows = await _graph.QueryAsync<RemovedTableRow>(
+                    "FOR t IN Table FILTER t.removedAt != null RETURN { key: t._key, fullName: t.fullName }", new Dictionary<string, object>());
+                _removed = (DateTime.UtcNow,
+                    new HashSet<string>(rows.Select(r => r.Key).Where(k => !string.IsNullOrEmpty(k))!, StringComparer.OrdinalIgnoreCase),
+                    new HashSet<string>(rows.Select(r => r.FullName).Where(n => !string.IsNullOrEmpty(n))!, StringComparer.OrdinalIgnoreCase));
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Could not load removed tables; search is unfiltered."); }
+            finally { _removedGate.Release(); }
+            return (_removed.Keys, _removed.Names);
+        }
+
+        private sealed class RemovedTableRow
+        {
+            public string? Key { get; set; }
+            public string? FullName { get; set; }
+        }
+
+        /// <summary>Drops removed tables and the columns / metrics that belong to them.</summary>
+        private async Task<List<UniversalSearchDocument>> WithoutRemovedTablesAsync(List<UniversalSearchDocument> docs)
+        {
+            var (keys, names) = await RemovedTablesAsync();
+            if (keys.Count == 0 && names.Count == 0) return docs;
+            string? P(UniversalSearchDocument d, string k) => d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue(k, out var v) ? v?.ToString() : null;
+            return docs.Where(d =>
+            {
+                var id = d.Id ?? "";
+                var key = id.Contains('/') ? id[(id.LastIndexOf('/') + 1)..] : id;
+                if (string.Equals(d.Type, "Table", StringComparison.OrdinalIgnoreCase) && keys.Contains(key)) return false;
+                var full = P(d, "full_name") ?? P(d, "parent_full_name");
+                return full == null || !names.Contains(full);
+            }).ToList();
         }
 
         private UniversalSearchDocument MapPointToDocument(ScoredPoint point)

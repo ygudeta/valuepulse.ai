@@ -334,7 +334,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     var fmt = ValueFormat(cols[c], rows, c, label);
                     var vs = rows.Where(r => r != null && r.Count > c && r[c] != null).Select(r => VizDataHelper.ExtractDouble(r[c])).Where(v => !double.IsNaN(v)).ToList();
                     double lo = vs.Count > 0 ? vs.Min() : 0, hi = vs.Count > 0 ? vs.Max() : 0;
-                    return new MapMeasure(c, label, lo, hi, FormatForTooltip(lo, fmt), FormatForTooltip(hi, fmt));
+                    return new MapMeasure(c, label, lo, hi, FormatCompact(lo, fmt), FormatCompact(hi, fmt));
                 }).ToList();
         }
 
@@ -579,7 +579,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 var fmt = ValueFormat(cols[c], rows, c, label);
                 var vs = rows.Where(r => r != null && r.Count > c && r[c] != null).Select(r => VizDataHelper.ExtractDouble(r[c])).Where(v => !double.IsNaN(v)).ToList();
                 double lo = vs.Count > 0 ? vs.Min() : 0, hi = vs.Count > 0 ? vs.Max() : 0;
-                return new { idx = c, name = label, min = lo, max = hi, minLabel = FormatForTooltip(lo, fmt), maxLabel = FormatForTooltip(hi, fmt) };
+                return new { idx = c, name = label, min = lo, max = hi, minLabel = FormatCompact(lo, fmt), maxLabel = FormatCompact(hi, fmt) };
             }).ToList();
 
             var staticList = new List<object>();
@@ -697,7 +697,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     break;
 
                 default:
-                    view.Dataset = ShapeForChart(BuildStandardDataset(cols, rows, metrics), chartType.ToString());
+                    view.Dataset = ShapeForChart(PlotOnly(BuildStandardDataset(cols, rows, metrics), ctx.Directive?.PlotOnly), chartType.ToString());
                     break;
             }
 
@@ -866,6 +866,21 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             return t.Length == 0 ? column : char.ToUpperInvariant(t[0]) + t[1..];
         }
 
+        private static readonly Regex MoneyWords = new(@"\b(revenue|sales|cost|costs|price|fare|fares|spend|profit|income|amount|margin usd|gmv)\b", RegexOptions.IgnoreCase);
+        private static readonly Regex CountWords = new(@"\b(count|number|num|qty|quantity|bookings|passengers|per)\b", RegexOptions.IgnoreCase);
+
+        /// <summary>Short label for a legend end: $6.7M, 45.2K, 12.5%.</summary>
+        internal static string FormatCompact(double v, string format)
+        {
+            if (double.IsNaN(v)) return "-";
+            if (format is "percent" or "percent100") return FormatForTooltip(v, format);
+            var a = Math.Abs(v);
+            var (n, unit) = a >= 1e9 ? (v / 1e9, "B") : a >= 1e6 ? (v / 1e6, "M") : a >= 1e4 ? (v / 1e3, "K") : (v, "");
+            var text = unit == "" ? (a >= 100 ? n.ToString("#,##0", System.Globalization.CultureInfo.InvariantCulture) : n.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))
+                                  : n.ToString(Math.Abs(n) >= 100 ? "0" : "0.#", System.Globalization.CultureInfo.InvariantCulture) + unit;
+            return (format == "currency" ? "$" : "") + text;
+        }
+
         private static readonly Regex RatioWords = new(@"\b(rate|share|percent|pct|ratio|performance|factor|compliance|utili[sz]ation|otp)\b|%", RegexOptions.IgnoreCase);
 
         /// <summary>
@@ -874,7 +889,9 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         /// </summary>
         internal static string ValueFormat(ColumnInfo col, List<List<object>> rows, int idx, string displayName = null)
         {
-            var currency = string.Equals(col?.Format, "Currency", StringComparison.OrdinalIgnoreCase);
+            var currency = string.Equals(col?.Format, "Currency", StringComparison.OrdinalIgnoreCase)
+                           || (string.IsNullOrEmpty(col?.Format) && MoneyWords.IsMatch(((col?.Name ?? "") + " " + (displayName ?? "")).Replace('_', ' '))
+                               && !CountWords.IsMatch(((col?.Name ?? "") + " " + (displayName ?? "")).Replace('_', ' ')));
             var named = string.Equals(col?.Format, "Percent", StringComparison.OrdinalIgnoreCase)
                         || RatioWords.IsMatch((col?.Name ?? "").Replace('_', ' ')) || RatioWords.IsMatch(displayName ?? "");
             // "ancillary share of revenue" is a share, not money: a ratio word wins over a currency guess from "revenue"
@@ -892,6 +909,22 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         }
 
         // --- Data Builders ---
+
+        /// <summary>Keep the category columns and only the listed value columns (a rate without its own counts).</summary>
+        private static ChartDataset PlotOnly(ChartDataset dataset, List<string>? keep)
+        {
+            if (keep == null || keep.Count == 0) return dataset;
+            var idx = dataset.Dimensions
+                .Select((d, i) => (d, i))
+                .Where(x => x.d.Type != "number" || keep.Contains(x.d.Name, StringComparer.OrdinalIgnoreCase))
+                .Select(x => x.i)
+                .ToList();
+            if (idx.Count == dataset.Dimensions.Count || !idx.Any(i => dataset.Dimensions[i].Type == "number")) return dataset;
+            var shaped = new ChartDataset();
+            shaped.Dimensions.AddRange(idx.Select(i => dataset.Dimensions[i]));
+            foreach (var row in dataset.Source) shaped.Source.Add(idx.Select(i => i < row.Count ? row[i] : null).ToList());
+            return shaped;
+        }
 
         private static ChartDataset BuildStandardDataset(List<ColumnInfo> cols, List<List<object>> rows, Metrics metrics)
         {

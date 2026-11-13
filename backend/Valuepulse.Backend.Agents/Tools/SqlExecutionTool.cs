@@ -140,7 +140,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
             if (decimal.TryParse(cell.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal decimalValue))
             {
-                if (Math.Abs(decimalValue) > 0 && Math.Abs(decimalValue) < 0.01m)
+                // shares and rates (0..1) keep 4 decimals: 0.0567 is 5.67%, not 6%; larger values keep 2
+                if (Math.Abs(decimalValue) > 0 && Math.Abs(decimalValue) < 1m)
                 {
                     return Math.Round(decimalValue, 4);
                 }

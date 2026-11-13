@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using System.Diagnostics;
 using ColumnInfo = ValuePulse.Backend.Models.API.Explorer.ColumnInfo;
+using LineageColumn = ValuePulse.Backend.Models.Graph.DTO.ColumnInfo;
 using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Connectors.Search;
 using ValuePulse.Backend.Repository.DataQuality;
@@ -132,6 +133,8 @@ namespace ValuePulse.Backend.Repository.Repository
                     await _graphService.UpsertEdgeAsync("HasSchema", catalogId, schemaId);
 
                     schema.Tables = await metadataExtractor.GetUnityTablesAsync(catalog.Name, schema.Name, cancellationToken);
+                    var columnFlows = await LoadColumnFlowsAsync(metadataExtractor, catalog.Name, schema.Name, cancellationToken);
+                    var currentSchema = schema;
 
                     var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 10, CancellationToken = cancellationToken };
 
@@ -264,43 +267,6 @@ namespace ValuePulse.Backend.Repository.Repository
                                 //    await scopedRuleService.SuggestAndSaveInitialRulesAsync(tableId, tableVertex.FullName);
                                 //}
 
-                                // F. Lineage
-                                try
-                                {
-                                    var lineage = await lineageClient.GetTableLineageWithColumnsNewAsync(table.FullName?.Replace("`", ""));
-                                    if (lineage != null)
-                                    {
-                                        string lineageKey = GenerateDeterministicKey($"{tableCanonical}|lineage");
-                                        await EnrichLineageWithColumnsAsync(lineage, metadataExtractor);
-
-                                        var lineageVertex = new TableLineageVertex
-                                        {
-                                            Key = lineageKey,
-                                            TableLineageResponse = lineage,
-                                            Catalog = catalog.Name,
-                                            Schema = schema.Name,
-                                            Table = table.Name
-                                        };
-                                        string lineageId = await _graphService.UpsertVertexAsync("TableLineage", lineageKey, lineageVertex);
-                                        await _graphService.UpsertEdgeAsync("HasLineage", tableId, lineageId);
-                                    }
-                                }
-                                catch (Exception ex) { _logger.LogWarning(ex, "Lineage fetch failed for {TableName}", table.FullName); }
-
-                                // G. Stats
-                                string statsKey = GenerateDeterministicKey($"{tableCanonical}|stats");
-                                var tableStatsVertex = new TableStatsVertex
-                                {
-                                    Key = statsKey,
-                                    TableName = table.Name,
-                                    SchemaName = schema.Name,
-                                    EstimatedRowCount = table.RowCount ?? 0,
-                                    TableSizeInBytes = table.SizeInBytes ?? 0,
-                                    LastActivityTimestamp = table.LastModified ?? DateTime.MinValue
-                                };
-                                string statsId = await _graphService.UpsertVertexAsync("TableStats", statsKey, tableStatsVertex);
-                                await _graphService.UpsertEdgeAsync("HasStats", tableId, statsId);
-
                                 // H. Enqueue Pipeline Jobs (Using scoped scheduler)
                                 if (parentJobId > 0)
                                 {
@@ -313,9 +279,58 @@ namespace ValuePulse.Backend.Repository.Repository
                             }
                             else
                             {
+                                // Unchanged columns: refresh the size/row figures only (cheap DESCRIBE DETAIL)
+                                try
+                                {
+                                    if (isStreaming) await metadataExtractor.PopulateStreamingTableDetailAsync(table, ct);
+                                    else if (!isView) await metadataExtractor.PopulateTableDetailAsync(table, ct);
+                                }
+                                catch (Exception ex) { _logger.LogWarning(ex, "Detail refresh failed for {TableName}", table.FullName); }
+
+                                long previousRows = existingVertex.RowCount;
+                                if (table.RowCount.HasValue)
+                                {
+                                    existingVertex.RowCount = table.RowCount.Value;
+                                    if (previousRows > 0 && Math.Abs(table.RowCount.Value - previousRows) > previousRows * 0.10)
+                                        _logger.LogInformation("Row count of {TableName} moved more than 10% ({Before} → {After}); profiles may be stale.", table.FullName, previousRows, table.RowCount.Value);
+                                }
                                 existingVertex.LastSeenAt = DateTime.UtcNow;
-                                await _graphService.UpsertVertexAsync("Table", tableKey, existingVertex); 
+                                await _graphService.UpsertVertexAsync("Table", tableKey, existingVertex);
                                 await _graphService.UpsertEdgeAsync("HasTable", schemaId, tableId);
+                            }
+
+                            // A table that was marked removed is back in the source (upserts skip nulls, so clear explicitly)
+                            if (existingVertex?.RemovedAt != null)
+                            {
+                                await _graphService.QueryAsync<object>("UPDATE @key WITH { removedAt: null } IN Table OPTIONS { keepNull: false } RETURN null",
+                                    new Dictionary<string, object> { { "key", tableKey } });
+                                _logger.LogInformation("Table {TableName} is back in the source; no longer marked removed.", table.FullName);
+                            }
+
+                            // F. Lineage (every run: table + column lineage, rewritten only when it changed)
+                            try
+                            {
+                                await UpsertTableLineageAsync(tableCanonical, tableId, catalog.Name, currentSchema.Name, table,
+                                    lineageClient, metadataExtractor, columnFlows, ct);
+                            }
+                            catch (Exception ex) { _logger.LogWarning(ex, "Lineage fetch failed for {TableName}", table.FullName); }
+
+                            // G. Stats (every run)
+                            if (!isView)
+                            {
+                                string statsKey = GenerateDeterministicKey($"{tableCanonical}|stats");
+                                var tableStatsVertex = new TableStatsVertex
+                                {
+                                    Key = statsKey,
+                                    TableName = table.Name,
+                                    SchemaName = currentSchema.Name,
+                                    EstimatedRowCount = table.RowCount ?? existingVertex?.RowCount ?? 0,
+                                    TableSizeInBytes = table.SizeInBytes ?? 0,
+                                    LastActivityTimestamp = table.LastModified ?? DateTime.MinValue,
+                                    LastSeenAt = DateTime.UtcNow
+                                };
+                                string statsId = await _graphService.UpsertVertexAsync("TableStats", statsKey, tableStatsVertex);
+                                await _graphService.UpsertEdgeAsync("HasStats", tableId, statsId);
                             }
 
                             
@@ -325,6 +340,9 @@ namespace ValuePulse.Backend.Repository.Repository
                             _logger.LogError(ex, "CRITICAL FAILURE processing table {TableName}", table.FullName);
                         }
                     });
+
+                    try { await MarkRemovedTablesAsync(schemaId, schema.Tables.Select(t => t.Name)); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Could not check removed tables in {Schema}", schema.Name); }
                 }
             }
             return "Metadata Saved & Pipeline Jobs Enqueued";
@@ -347,6 +365,194 @@ namespace ValuePulse.Backend.Repository.Repository
                 await metadataExtractor.GetUnityCatalogsAsync(cancellationToken);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Reloads table lineage only (no metadata, profiles or stats) for the connection's catalog, optionally one
+        /// schema. Same keys as the full extraction, so each table's lineage record is replaced in place.
+        /// </summary>
+        public async Task<(int Tables, int WithLineage, List<string> Failed)> RefreshLineageAsync(long connectionId, string? schemaName, CancellationToken cancellationToken)
+        {
+            var connection = await _context.Connections.FindAsync(new object[] { connectionId }, cancellationToken)
+                             ?? throw new InvalidOperationException($"Connection {connectionId} not found.");
+            string baseUri = connection.Resource.Host;
+            string patToken = connection.Auth.Credentials.Password;
+            string warehouseId = connection.Resource.Cluster;
+            string catalogName = connection.Resource.Catalog;
+            if (string.IsNullOrWhiteSpace(catalogName))
+                throw new InvalidOperationException($"Databricks connection {connectionId} has no catalog configured.");
+
+            var metadataExtractor = new DatabricksSqlMetadataExtractor(baseUri, patToken, warehouseId, (ex, msg) => _logger.LogError(ex, msg));
+            using var lineageClient = new DatabricksLineageClient(baseUri: baseUri, patToken: patToken);
+
+            int tables = 0, withLineage = 0;
+            var failed = new List<string>();
+            string catalogCanonical = $"databricks|{connectionId}|{catalogName}";
+            var schemas = await metadataExtractor.GetUnitySchemasAsync(catalogName, cancellationToken);
+            foreach (var schema in schemas.Where(s => s.Name.ToLower() != "information_schema"
+                                                     && (string.IsNullOrWhiteSpace(schemaName) || string.Equals(s.Name, schemaName, StringComparison.OrdinalIgnoreCase))))
+            {
+                string schemaCanonical = $"{catalogCanonical}|{schema.Name}";
+                var schemaTables = await metadataExtractor.GetUnityTablesAsync(catalogName, schema.Name, cancellationToken);
+                var columnFlows = await LoadColumnFlowsAsync(metadataExtractor, catalogName, schema.Name, cancellationToken);
+                foreach (var table in schemaTables)
+                {
+                    string tableCanonical = $"{schemaCanonical}|{table.Name}";
+                    string tableId = $"Table/{GenerateDeterministicKey(tableCanonical)}";
+                    if (await _graphService.GetTableByIdAsync(tableId) == null) continue; // never extracted: nothing to attach to
+                    tables++;
+                    try
+                    {
+                        if (await UpsertTableLineageAsync(tableCanonical, tableId, catalogName, schema.Name, table,
+                                lineageClient, metadataExtractor, columnFlows, cancellationToken) != LineageWrite.None)
+                            withLineage++;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Lineage refresh failed for {TableName}", table.FullName);
+                        failed.Add(table.Name);
+                    }
+                }
+            }
+            return (tables, withLineage, failed);
+        }
+
+        private enum LineageWrite { None, Unchanged, Written }
+
+        /// <summary>
+        /// Column flows of one schema from system.access.column_lineage, or null when the system table cannot be read
+        /// (system schema not enabled or no grant); then each table falls back to the REST column-lineage API.
+        /// </summary>
+        private async Task<List<DatabricksColumnFlow>?> LoadColumnFlowsAsync(DatabricksSqlMetadataExtractor extractor, string catalog, string schema, CancellationToken ct)
+        {
+            try { return await extractor.GetColumnLineageAsync(catalog, schema, 365, ct); }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "system.access.column_lineage not readable for {Catalog}.{Schema}; using the column-lineage API per column.", catalog, schema);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Table lineage (REST table-lineage API) plus column lineage (system table, or REST per column), stored as the
+        /// table's TableLineage record. The record is rewritten only when its stable content changed; otherwise only
+        /// RefreshedAt moves.
+        /// </summary>
+        private async Task<LineageWrite> UpsertTableLineageAsync(string tableCanonical, string tableId, string catalog, string schema, DatabricksTable table,
+            DatabricksLineageClient lineageClient, DatabricksSqlMetadataExtractor extractor, List<DatabricksColumnFlow>? schemaFlows, CancellationToken ct)
+        {
+            var lineage = await lineageClient.GetTableLineageWithColumnsNewAsync(table.FullName?.Replace("`", ""));
+            if (lineage == null) return LineageWrite.None;
+            await EnrichLineageWithColumnsAsync(lineage, extractor);
+            lineage.ColumnLineage = await ColumnLineageForAsync(catalog, schema, table, lineage, lineageClient, extractor, schemaFlows, ct);
+
+            string lineageKey = GenerateDeterministicKey($"{tableCanonical}|lineage");
+            string hash = LineageHash(lineage);
+            var now = DateTime.UtcNow;
+            TableLineageVertex? existing = null;
+            try { existing = await _graphService.GetVertexByKeyAsync<TableLineageVertex>("TableLineage", lineageKey); } catch { }
+            if (existing != null && existing.ContentHash == hash)
+            {
+                await _graphService.PatchVertexAsync("TableLineage", lineageKey, new Dictionary<string, object> { { "refreshedAt", now } });
+                return LineageWrite.Unchanged;
+            }
+
+            var lineageVertex = new TableLineageVertex
+            {
+                Key = lineageKey,
+                TableLineageResponse = lineage,
+                Catalog = catalog,
+                Schema = schema,
+                Table = table.Name,
+                ContentHash = hash,
+                RefreshedAt = now,
+                ChangedAt = now,
+                CreatedDate = existing?.CreatedDate is { } c && c > DateTime.MinValue ? c : now,
+                LastUpdatedAt = now,
+            };
+            string lineageId = await _graphService.UpsertVertexAsync("TableLineage", lineageKey, lineageVertex);
+            await _graphService.UpsertEdgeAsync("HasLineage", tableId, lineageId);
+            return LineageWrite.Written;
+        }
+
+        private async Task<List<ColumnLineageEntry>> ColumnLineageForAsync(string catalog, string schema, DatabricksTable table, TableLineageResponse lineage,
+            DatabricksLineageClient lineageClient, DatabricksSqlMetadataExtractor extractor, List<DatabricksColumnFlow>? schemaFlows, CancellationToken ct)
+        {
+            static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            static LineageColumn Col(string? cat, string? sch, string? tbl, string? col) =>
+                new LineageColumn { Name = col, TableInfo = new TableInfo { CatalogName = cat, SchemaName = sch, Name = tbl } };
+
+            var entries = new List<ColumnLineageEntry>();
+            if (schemaFlows != null)
+            {
+                foreach (var f in schemaFlows)
+                {
+                    bool isTarget = Same(f.TargetCatalog, catalog) && Same(f.TargetSchema, schema) && Same(f.TargetTable, table.Name);
+                    bool isSource = Same(f.SourceCatalog, catalog) && Same(f.SourceSchema, schema) && Same(f.SourceTable, table.Name);
+                    if (!isTarget && !isSource) continue;
+                    entries.Add(new ColumnLineageEntry
+                    {
+                        SourceColumn = Col(f.SourceCatalog, f.SourceSchema, f.SourceTable, f.SourceColumn),
+                        TargetColumn = Col(f.TargetCatalog, f.TargetSchema, f.TargetTable, f.TargetColumn),
+                        Direction = isTarget ? "upstream" : "downstream",
+                        EntityType = f.EntityType,
+                        LastSeen = f.LastSeen,
+                    });
+                }
+            }
+            else if ((lineage.Upstreams?.Count ?? 0) + (lineage.Downstreams?.Count ?? 0) > 0)
+            {
+                // REST fallback: one call per column, only for tables that have table-level lineage at all
+                var columns = table.Columns?.Count > 0 ? table.Columns : await extractor.GetUnityColumnsAsync(table, ct);
+                using var gate = new SemaphoreSlim(4);
+                var tasks = columns.Select(async c =>
+                {
+                    await gate.WaitAsync(ct);
+                    try { return await lineageClient.GetColumnLineageAsync(table.FullName, c.Name, ct); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Column lineage failed for {Table}.{Column}", table.FullName, c.Name); return new List<ColumnLineageEntry>(); }
+                    finally { gate.Release(); }
+                });
+                foreach (var list in await Task.WhenAll(tasks)) entries.AddRange(list);
+            }
+
+            static string Key(LineageColumn c) => $"{c.TableInfo?.CatalogName}.{c.TableInfo?.SchemaName}.{c.TableInfo?.Name}.{c.Name}".ToLowerInvariant();
+            return entries
+                .GroupBy(e => $"{e.Direction}|{Key(e.SourceColumn)}|{Key(e.TargetColumn)}")
+                .Select(g => g.OrderByDescending(e => e.LastSeen).First())
+                .OrderBy(e => e.Direction).ThenBy(e => Key(e.TargetColumn)).ThenBy(e => Key(e.SourceColumn))
+                .ToList();
+        }
+
+        /// <summary>Hash of what the lineage says, leaving out timestamps and query history that change every run.</summary>
+        private static string LineageHash(TableLineageResponse l)
+        {
+            static string T(LineageTableReference r) => $"{r.TableInfo?.CatalogName}.{r.TableInfo?.SchemaName}.{r.TableInfo?.Name}|{r.FileInfo?.Path}|{r.SourceType}|"
+                + string.Join(",", (r.Columns ?? new()).Select(c => c.Name + ":" + c.DataType).OrderBy(x => x))
+                + "|" + string.Join(",", r.JobInfos.Select(j => j.JobId).Concat(r.PipelineInfos.Select(p => p.PipelineId)).Concat(r.NotebookInfos.Select(n => n.NotebookId)).OrderBy(x => x));
+            var parts = new List<string>();
+            parts.AddRange((l.Upstreams ?? new()).Select(r => "U" + T(r)).OrderBy(x => x));
+            parts.AddRange((l.Downstreams ?? new()).Select(r => "D" + T(r)).OrderBy(x => x));
+            parts.AddRange((l.ColumnLineage ?? new()).Select(e => $"C{e.Direction}|{e.SourceColumn?.TableInfo?.CatalogName}.{e.SourceColumn?.TableInfo?.SchemaName}.{e.SourceColumn?.TableInfo?.Name}.{e.SourceColumn?.Name}>{e.TargetColumn?.TableInfo?.CatalogName}.{e.TargetColumn?.TableInfo?.SchemaName}.{e.TargetColumn?.TableInfo?.Name}.{e.TargetColumn?.Name}|{e.EntityType}".ToLowerInvariant()).OrderBy(x => x));
+            parts.AddRange((l.Jobs ?? new()).Select(j => "J" + j.JobId).OrderBy(x => x));
+            parts.AddRange((l.Pipelines ?? new()).Select(p => "P" + p.PipelineId).OrderBy(x => x));
+            parts.AddRange((l.Notebooks ?? new()).Select(n => "N" + n.NotebookId).OrderBy(x => x));
+            parts.AddRange((l.Dashboards ?? new()).Select(d => "B" + d.DashboardId).OrderBy(x => x));
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", parts))));
+        }
+
+        /// <summary>
+        /// Tables of this schema that the source no longer lists get RemovedAt (kept, not deleted, so products and
+        /// history that reference them still resolve). A table that comes back is cleared on its next run.
+        /// </summary>
+        private async Task MarkRemovedTablesAsync(string schemaId, IEnumerable<string> sourceTableNames)
+        {
+            var present = new HashSet<string>(sourceTableNames, StringComparer.OrdinalIgnoreCase);
+            var graphTables = await _graphService.GetTablesForSchema(schemaId);
+            foreach (var t in graphTables.Where(t => t.RemovedAt == null && !present.Contains(t.Name)))
+            {
+                await _graphService.PatchVertexAsync("Table", t.Key, new Dictionary<string, object> { { "removedAt", DateTime.UtcNow } });
+                _logger.LogInformation("Table {Table} is no longer in the source; marked removed.", t.FullName ?? t.Name);
+            }
         }
 
         private async Task EnrichLineageWithColumnsAsync(TableLineageResponse lineage, DatabricksSqlMetadataExtractor metadataExtractor)

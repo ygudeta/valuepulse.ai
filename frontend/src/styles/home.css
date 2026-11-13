@@ -5,7 +5,7 @@
         @apply vp:opacity-70;
     }
     [data-chat-board] {
-        @apply vp:mx-auto vp:flex vp:w-full vp:max-w-3xl vp:grow vp:flex-col vp:justify-center vp:gap-10 vp:pt-6 vp:text-sm;
+        @apply vp:mx-auto vp:flex vp:w-full vp:max-w-7xl vp:grow vp:flex-col vp:justify-center vp:gap-10 vp:px-6 vp:pt-6 vp:text-sm vp:lg:px-10;
     }
     [data-chat-moto] {
         @apply vp:flex vp:flex-col vp:items-center vp:gap-4 vp:bg-transparent vp:pb-8;

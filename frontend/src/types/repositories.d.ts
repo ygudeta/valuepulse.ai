@@ -464,6 +464,19 @@ declare global {
             base: VPTypeRepositories.RepositoryCompound;
             sources: Array<VPTypeRepositories.RepositoryCompound>;
             targets: Array<VPTypeRepositories.RepositoryCompound>;
+            /** Column-level lineage of the base table, from the source system */
+            columns?: Array<ColumnFlow>;
+            refreshedAt?: string;
+        };
+
+        type ColumnFlow = {
+            direction: "upstream" | "downstream" | string;
+            sourceTable: string;
+            sourceColumn: string;
+            targetTable: string;
+            targetColumn: string;
+            entityType?: string;
+            lastSeen?: string;
         };
     }
 }

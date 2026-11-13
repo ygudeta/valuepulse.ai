@@ -28,6 +28,9 @@ namespace ValuePulse.Backend.Models.Graph
 
         public string SchemaHash { get; set; }
 
+        /// <summary>Set when the nightly refresh no longer finds the table in the source; cleared if it comes back.</summary>
+        public DateTime? RemovedAt { get; set; }
+
         [JsonPropertyName("icon")]
         public string? Icon { get; set; }
 

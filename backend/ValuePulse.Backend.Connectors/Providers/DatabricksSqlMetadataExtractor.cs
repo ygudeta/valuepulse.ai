@@ -321,6 +321,35 @@ namespace ValuePulse.Backend.Connectors.Providers
             }
         }
 
+        /// <summary>
+        /// Column-to-column lineage touching one schema, read in bulk from the Unity Catalog system table
+        /// <c>system.access.column_lineage</c> (one row per read/write event). Rows without a target are plain reads
+        /// and are skipped; each source→target column pair is returned once with when it was last seen.
+        /// Throws when the system table is not enabled or readable; callers fall back to the REST column-lineage API.
+        /// </summary>
+        public async Task<List<DatabricksColumnFlow>> GetColumnLineageAsync(string catalog, string schema, int days = 365, CancellationToken cancellationToken = default)
+        {
+            static string Q(string v) => (v ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
+            var sql = $@"SELECT source_table_catalog, source_table_schema, source_table_name, source_column_name,
+       target_table_catalog, target_table_schema, target_table_name, target_column_name,
+       max(entity_type) AS entity_type, CAST(max(event_time) AS STRING) AS last_seen
+FROM system.access.column_lineage
+WHERE source_table_full_name IS NOT NULL AND target_table_full_name IS NOT NULL
+  AND source_column_name IS NOT NULL AND target_column_name IS NOT NULL
+  AND ((source_table_catalog = '{Q(catalog)}' AND source_table_schema = '{Q(schema)}')
+    OR (target_table_catalog = '{Q(catalog)}' AND target_table_schema = '{Q(schema)}'))
+  AND event_time >= current_timestamp() - INTERVAL {Math.Max(1, days)} DAYS
+GROUP BY 1, 2, 3, 4, 5, 6, 7, 8";
+            var rows = await RunQueryAsync(sql, cancellationToken);
+            string V(Dictionary<string, string> r, string k) => r.TryGetValue(k, out var v) && !string.IsNullOrEmpty(v) ? v : null;
+            return rows.Select(r => new DatabricksColumnFlow
+            {
+                SourceCatalog = V(r, "source_table_catalog"), SourceSchema = V(r, "source_table_schema"), SourceTable = V(r, "source_table_name"), SourceColumn = V(r, "source_column_name"),
+                TargetCatalog = V(r, "target_table_catalog"), TargetSchema = V(r, "target_table_schema"), TargetTable = V(r, "target_table_name"), TargetColumn = V(r, "target_column_name"),
+                EntityType = V(r, "entity_type"), LastSeen = V(r, "last_seen"),
+            }).Where(f => f.SourceTable != null && f.TargetTable != null).ToList();
+        }
+
         private async Task<List<Dictionary<string, string>>> RunQueryAsync(string sql, CancellationToken cancellationToken = default)
         {
             var statementBody = new { statement = sql, warehouse_id = _warehouseId };
@@ -370,20 +399,37 @@ namespace ValuePulse.Backend.Connectors.Providers
             }
 
         EndPolling:
-            if (!finalDoc.TryGetProperty("result", out var resultNode) || !resultNode.TryGetProperty("data_array", out var dataArray) || !resultNode.TryGetProperty("schema", out var schemaElement))
-                return new List<Dictionary<string, string>>();
+            // Statement Execution API: column names live in manifest.schema.columns; rows in result.data_array, in chunks
+            JsonElement columnsElement = default;
+            bool hasColumns = (finalDoc.TryGetProperty("manifest", out var manifest) && manifest.TryGetProperty("schema", out var mSchema) && mSchema.TryGetProperty("columns", out columnsElement))
+                              || (finalDoc.TryGetProperty("result", out var legacy) && legacy.TryGetProperty("schema", out columnsElement));
+            if (!hasColumns) return new List<Dictionary<string, string>>();
+            var columnNames = columnsElement.EnumerateArray().Select(col => col.GetProperty("name").GetString()).ToList();
 
-            var columnNames = schemaElement.EnumerateArray().Select(col => col.GetProperty("name").GetString()).ToList();
             var rows = new List<Dictionary<string, string>>();
-            foreach (var row in dataArray.EnumerateArray())
+            void AddRows(JsonElement resultNode)
             {
-                var rowItems = row.EnumerateArray().ToList();
-                var rowDict = new Dictionary<string, string>();
-                for (int i = 0; i < columnNames.Count; i++)
+                if (!resultNode.TryGetProperty("data_array", out var dataArray) || dataArray.ValueKind != JsonValueKind.Array) return;
+                foreach (var row in dataArray.EnumerateArray())
                 {
-                    rowDict[columnNames[i]] = rowItems[i].ToString();
+                    var rowItems = row.EnumerateArray().ToList();
+                    var rowDict = new Dictionary<string, string>();
+                    for (int i = 0; i < columnNames.Count && i < rowItems.Count; i++)
+                        rowDict[columnNames[i]] = rowItems[i].ValueKind == JsonValueKind.Null ? null : rowItems[i].ToString();
+                    rows.Add(rowDict);
                 }
-                rows.Add(rowDict);
+            }
+
+            if (!finalDoc.TryGetProperty("result", out var firstChunk)) return rows;
+            AddRows(firstChunk);
+            string nextLink = firstChunk.TryGetProperty("next_chunk_internal_link", out var link) ? link.GetString() : null;
+            for (int guard = 0; !string.IsNullOrEmpty(nextLink) && guard < 200; guard++)
+            {
+                var chunkResponse = await _httpRetryPolicy.ExecuteAsync(() => _http.GetAsync($"{_baseUri}{nextLink}", cancellationToken));
+                chunkResponse.EnsureSuccessStatusCode();
+                using var chunkDoc = JsonDocument.Parse(await chunkResponse.Content.ReadAsStringAsync());
+                AddRows(chunkDoc.RootElement);
+                nextLink = chunkDoc.RootElement.TryGetProperty("next_chunk_internal_link", out var l2) ? l2.GetString() : null;
             }
             return rows;
         }
@@ -391,6 +437,21 @@ namespace ValuePulse.Backend.Connectors.Providers
     }
 
     #region Data Transfer Objects
+
+    /// <summary>One source column feeding one target column (from system.access.column_lineage).</summary>
+    public class DatabricksColumnFlow
+    {
+        public string SourceCatalog { get; set; }
+        public string SourceSchema { get; set; }
+        public string SourceTable { get; set; }
+        public string SourceColumn { get; set; }
+        public string TargetCatalog { get; set; }
+        public string TargetSchema { get; set; }
+        public string TargetTable { get; set; }
+        public string TargetColumn { get; set; }
+        public string EntityType { get; set; }
+        public string LastSeen { get; set; }
+    }
 
     public class DatabricksCatalog
     {

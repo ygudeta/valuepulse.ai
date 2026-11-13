@@ -538,10 +538,81 @@ Never mix these up. Latitude is always Y, Longitude is always X.
             if (forSqlExecutionFlow && !string.IsNullOrWhiteSpace(directive.WidgetTitle))
                 directive.WidgetTitle = directive.WidgetTitle.Trim();
 
+            KeepRateOnly(directive, profile, userQuestion);
+            FocusMainMeasure(directive, profile, userQuestion);
+
             AssignIcon(directive);
             context.Directive = directive;
 
             return context;
+        }
+
+        /// <summary>
+        /// Three or more measures on one bar or line chart (flights, minutes, revenue) share no scale: plot the one the
+        /// question is about (else the first); the others stay in the table and tooltip.
+        /// </summary>
+        private static void FocusMainMeasure(VisualDirective directive, DataPhysicsProfile profile, string? userQuestion)
+        {
+            if (directive.PlotOnly != null) return;
+            var type = (directive.ChartType ?? "").ToLowerInvariant();
+            if (type is not ("bar" or "line" or "area" or "column")) return;
+            static bool Numeric(object? v) => v != null && double.TryParse(v.ToString()!.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+            var values = profile.Columns
+                .Where(p => p.IsMetric || (!p.IsTime && !p.IsGeoLatitude && !p.IsGeoLongitude && p.Samples?.Count > 0 && p.Samples.All(Numeric)
+                                           && !System.Text.RegularExpressions.Regex.IsMatch(p.Name ?? "", @"(^|_)(id|code|year|month)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Select(p => p.Name).ToList();
+            if (values.Count < 3) return;
+            var words = System.Text.RegularExpressions.Regex.Split((userQuestion ?? "").ToLowerInvariant(), "[^a-z0-9]+").Where(w => w.Length > 3).ToHashSet();
+            static string Norm(string w) => w switch { "avg" => "average", "pct" => "percent", "cnt" => "count", "num" => "number", _ => w };
+            // groups of different sizes compare fairly on averages and rates, not on totals
+            double Score(string n)
+            {
+                var parts = System.Text.RegularExpressions.Regex.Split(n.ToLowerInvariant(), "[^a-z0-9]+").Select(Norm).ToList();
+                double score = parts.Count(words.Contains);
+                if (parts.Any(x => x is "average" or "mean" or "median" or "rate" or "share" or "percent" or "ratio")) score += 0.5;
+                if (parts.Any(x => x is "total" or "sum" or "count")) score -= 0.5;
+                return score;
+            }
+            var main = values.OrderByDescending(Score).ThenBy(values.IndexOf).First();
+            if (directive.AxisMapping == null) directive.AxisMapping = new AxisMapping();
+            directive.AxisMapping.YAxisColumns = new List<string> { main };
+            directive.PlotOnly = new List<string> { main };
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex RateWords =
+            new(@"\b(rate|share|ratio|pct|percent|percentage|factor)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// A rate plotted next to its own counts (cancellation rate with cancelled and total flights) hides the rate
+        /// and needs a second axis. Plot the rate alone; the counts stay in the table and tooltip.
+        /// </summary>
+        private static void KeepRateOnly(VisualDirective directive, DataPhysicsProfile profile, string? userQuestion)
+        {
+            var type = (directive.ChartType ?? "").ToLowerInvariant();
+            if (type is not ("bar" or "line" or "area" or "column")) return;
+            bool IsRate(string c) =>
+                RateWords.IsMatch((c ?? "").Replace('_', ' '))
+                || profile.Columns.Any(p => string.Equals(p.Name, c, StringComparison.OrdinalIgnoreCase) && p.IsPercent);
+            // the value columns of the result (the model's y list may leave the rate out)
+            static bool Numeric(object? v) => v != null && double.TryParse(v.ToString()!.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+            var values = profile.Columns
+                .Where(p => p.IsMetric || (!p.IsTime && !p.IsGeoLatitude && !p.IsGeoLongitude && p.Samples?.Count > 0 && p.Samples.All(Numeric)
+                                           && !System.Text.RegularExpressions.Regex.IsMatch(p.Name ?? "", @"(^|_)(id|code|year|month)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Select(p => p.Name).ToList();
+            var ys = directive.AxisMapping?.YAxisColumns ?? new List<string>();
+            var rates = values.Where(IsRate).ToList();
+            var askedForRate = ys.Any(IsRate) || RateWords.IsMatch(userQuestion ?? "")
+                               || System.Text.RegularExpressions.Regex.IsMatch(userQuestion ?? "", @"\b(what|which)\s+(share|percentage|proportion|fraction)\b|%", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            // only the rate's own counts (cancelled / total flights) give way to it; an average delay or a revenue does not
+            var countLike = new System.Text.RegularExpressions.Regex(@"(^|_)(count|total|number|num|flights|events|bookings|passengers|cancelled|disrupted|records|rows)($|_)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var others = values.Where(v => !IsRate(v)).ToList();
+            var onlyCounts = others.All(o => countLike.IsMatch(o) && !o.StartsWith("avg", StringComparison.OrdinalIgnoreCase));
+            if (askedForRate && rates.Count > 0 && rates.Count < values.Count && onlyCounts)
+            {
+                if (directive.AxisMapping == null) directive.AxisMapping = new AxisMapping();
+                directive.AxisMapping!.YAxisColumns = rates;
+                directive.PlotOnly = rates;
+            }
         }
         /// <summary>
         /// A specialized prompt that forces the AI to act as a Data Visualization Architect,
@@ -766,8 +837,8 @@ Never mix these up. Latitude is always Y, Longitude is always X.
 
                 // Detect Coordinate Types via Naming Convention
                 string nameLower = profile.Name.ToLower();
-                bool isLat = nameLower.Contains("lat") || nameLower.Contains("latitude");
-                bool isLon = nameLower.Contains("lon") || nameLower.Contains("lng") || nameLower.Contains("longitude");
+                bool isLat = Helpers.ColumnClassifier.IsGeoLatitude(nameLower);
+                bool isLon = Helpers.ColumnClassifier.IsGeoLongitude(nameLower);
 
                 if (isLat) profile.Type = "Latitude";
                 else if (isLon) profile.Type = "Longitude";
@@ -847,8 +918,8 @@ Never mix these up. Latitude is always Y, Longitude is always X.
                 physics.IsCurrency = format == "currency";
                 physics.IsPercent = format == "percent";
 
-                physics.IsGeoLatitude = classification.Contains("latitude") || name.Contains("lat");
-                physics.IsGeoLongitude = classification.Contains("longitude") || name.Contains("lon");
+                physics.IsGeoLatitude = classification.Contains("latitude") || Helpers.ColumnClassifier.IsGeoLatitude(name.ToLowerInvariant());
+                physics.IsGeoLongitude = classification.Contains("longitude") || Helpers.ColumnClassifier.IsGeoLongitude(name.ToLowerInvariant());
 
                 physics.IsIdentifier =
                     !physics.IsMetric &&

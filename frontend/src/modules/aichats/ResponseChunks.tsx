@@ -11,6 +11,7 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
 import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { ChunkContext, AnswerBasis, answerContextOf, highlightFigures } from "@modules/aichats/AnswerContext";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
@@ -94,7 +95,7 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    <div class="vp:sh-prose">{m.trust(fixTextResponse(data))}</div>
+                    <div class="vp:sh-prose">{m.trust(highlightFigures(fixTextResponse(data)))}</div>
                 </li>
             );
         },
@@ -477,7 +478,11 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    {m(ExpanderPanel, m(MapBoard, { option: data }))}
+                    {m(
+                        ExpanderPanel,
+                        // a chat answer about a route network draws every route (a dashboard tile keeps the top 30)
+                        m(MapBoard, { option: data, display: mapDisplay(data as any) }),
+                    )}
                     {!!chunks?.length && m(ResponseChunks, { chunks, action: attrs.action })}
                 </li>
             );
@@ -497,24 +502,42 @@ const fixTextResponse = (text?: string) =>
         };
         return {
             view: ({ attrs }) => {
-                const { title, data, names, symbol, color } = attrs.chunk,
-                    action = attrs.action;
+                const { title, symbol, color } = attrs.chunk,
+                    // a tab this version of the page can't draw is left out (no "No model for" panel)
+                    drawable = new Set(["table", "chart", "sql", "map", "kpis", "quality", "lineage", "context"]),
+                    kept = attrs.chunk.data.map((c, i) => [c, attrs.chunk.names?.[i]] as const).filter(([c]) => drawable.has((c as any)?.type)),
+                    data = kept.map(([c]) => c),
+                    names = kept.map(([, n]) => n) as Array<string>,
+                    action = attrs.action,
+                    // what the answer measures, how much it covers, what it assumes: above the chart
+                    context = answerContextOf({ chunks: [attrs.chunk] } as any);
+                // "[3] Most impacted routes": the step number becomes a badge, the rest the card title
+                const step = /^\[(\d+)\]\s*(.*)$/.exec(title ?? ""),
+                    cardTitle = step ? step[2] : title;
                 return (
-                    <li data-chunk-tabs>
-                        {title && (
-                            <p data-chunk-title>
-                                {m(TitleSymbol, { symbol, color })}
-                                {title}
-                            </p>
-                        )}
+                    <li data-chunk-tabs data-card>
                         <div>
-                            <div>
-                                {data.map((chunk, index) => (
-                                    <button data-tab-active={active == index} onclick={() => (active = index)}>
-                                        <i class={$A.safe.icon("widgets", chunk.type)} />
-                                        {(names || [])[index] || $A.safe.label("widgets", chunk.type)}
-                                    </button>
-                                ))}
+                            {/** card header: title on the left, the views (chart, table, SQL, ontology, lineage) on the right */}
+                            <div data-card-head>
+                                <p data-card-title>
+                                    {step && <span data-step-badge>{step[1]}</span>}
+                                    {!step && symbol && m(TitleSymbol, { symbol, color })}
+                                    {cardTitle && <b>{cardTitle}</b>}
+                                </p>
+                                <nav>
+                                    {data.map((chunk, index) => (
+                                        <button
+                                            type="button"
+                                            data-tab-active={active == index}
+                                            aria-pressed={active == index ? "true" : "false"}
+                                            onclick={() => (active = index)}
+                                        >
+                                            <i class={$A.safe.icon("widgets", chunk.type)} />
+                                            {/* saved answers named this tab "Context"; it is the Ontology tab now */}
+                                            <span>{(chunk.type != "context" && (names || [])[index]) || $A.safe.label("widgets", chunk.type)}</span>
+                                        </button>
+                                    ))}
+                                </nav>
                             </div>
                             <ul
                                 oncreate={({ dom }) => setContentActive(dom)}
@@ -542,6 +565,8 @@ const fixTextResponse = (text?: string) =>
                                             return m(ChunkQuality, props);
                                         case "lineage":
                                             return m(ChunkLineage, props as any);
+                                        case "context":
+                                            return m(ChunkContext, props as any);
                                         /** For debugging (uncaught type) */
                                         default:
                                             return (
@@ -553,6 +578,7 @@ const fixTextResponse = (text?: string) =>
                                 })}
                             </ul>
                         </div>
+                        {context?.basis?.metric && m(AnswerBasis, { context })}
                     </li>
                 );
             },
@@ -564,6 +590,45 @@ interface ResponseChunks {
     action?: VPTypeAIChats.ResponseAction;
     colorStore?: VPTypeApp.ColorStore;
 }
+
+/**
+ * How a chat answer's map is drawn: a route network shows every route; when the answer carries a rate or share
+ * (disruption rate, cancellation rate), colour follows it on a red ramp and size/width follows the first measure
+ * (volume), so the map shows where the problem is, not just where the traffic is.
+ */
+const mapDisplay = (data: { layer?: string; measures?: Array<{ name: string }> }) => {
+    const display: Record<string, any> = {},
+        measures = data?.measures ?? [],
+        rate = measures.findIndex((x) => /\b(rate|share|pct|percent|percentage)\b|%/i.test(x.name) && !/flag/i.test(x.name));
+    if (data?.layer == "flows") display.top = 0;
+    if (rate > 0) {
+        display.colorBy = rate;
+        display.sizeBy = 0;
+        display.color = "orange";
+    }
+    return Object.keys(display).length ? (display as any) : undefined;
+};
+
+/** Deep research evidence: the supporting tables and SQL, folded until asked for. */
+const ChunkEvidence: m.ClosureComponent<{
+    chunk: VPTypeAIChats.ChunkEvidence;
+    action?: VPTypeAIChats.ResponseAction;
+    colorStore?: VPTypeApp.ColorStore;
+}> = () => {
+    let open = false;
+    return {
+        view: ({ attrs: { chunk, action, colorStore } }) => (
+            <li data-chunk-evidence data-open={open ? "true" : "false"}>
+                <button type="button" onclick={() => (open = !open)}>
+                    <i class={open ? "vp:i-[hugeicons--arrow-down-01]" : "vp:i-[hugeicons--arrow-right-01]"} />
+                    <span>{open ? $L.l1804 : $L.l1803}</span>
+                    {chunk.title && <small>{chunk.title}</small>}
+                </button>
+                {open && m(ResponseChunks, { chunks: chunk.data, action, colorStore })}
+            </li>
+        ),
+    };
+};
 
 export const ResponseChunks: m.Component<ResponseChunks> = {
     view: ({ attrs: { chunks, action, colorStore } }) => (
@@ -594,6 +659,11 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                         return m(ChunkRecords, { action, chunk, colorStore });
                     case "lineage":
                         return m(ChunkLineage, { action, chunk, colorStore });
+                    case "context":
+                        // a research report's overall context feeds its Reasoning; each visual carries its own Ontology
+                        return null;
+                    case "evidence":
+                        return m(ChunkEvidence, { chunk, action, colorStore });
                     case "sql":
                         return m(ChunkSQL, { action, chunk });
                     case "map":

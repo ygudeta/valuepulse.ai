@@ -12,6 +12,8 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public long? UserId { get; set; }
         public string SessionId { get; set; }
         public string RequestType { get; set; } = "Chat";
+        /// <summary>"research" runs PulseIQ deep research (a planned, multi-step analysis) instead of one query.</summary>
+        public string? Mode { get; set; }
         public string? ParentContextId { get; set; }
 
         public List<SourceRequest> Sources { get; set; }

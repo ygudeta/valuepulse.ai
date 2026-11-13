@@ -2,6 +2,7 @@ using System;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Net.Http.Json;
@@ -57,6 +58,35 @@ namespace ValuePulse.Backend.Connectors.Lineage
             if (uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return "https://" + uri.Substring(7);
             if (!uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return "https://" + uri;
             return uri;
+        }
+
+        /// <summary>
+        /// Column lineage for one column from the REST lineage-tracking API (GET column-lineage): the columns it is
+        /// computed from (upstream) and the columns computed from it (downstream). Used when the
+        /// system.access.column_lineage table is not available.
+        /// </summary>
+        public async Task<List<ColumnLineageEntry>> GetColumnLineageAsync(string qualifiedTableName, string columnName, CancellationToken cancellationToken = default)
+        {
+            var (catalog, schema, table) = ParseQualifiedName(qualifiedTableName.Replace("`", "").Trim());
+            var url = $"{_baseUri}{ColumnLineageEndpoint}?table_name={Uri.EscapeDataString($"{catalog}.{schema}.{table}")}&column_name={Uri.EscapeDataString(columnName)}";
+            var response = await _httpClient.GetAsync(url, cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return new List<ColumnLineageEntry>();
+            response.EnsureSuccessStatusCode();
+            var root = await response.Content.ReadFromJsonAsync<JsonElement>(_jsonOptions, cancellationToken);
+            var self = new ColumnInfo { Name = columnName, TableInfo = new TableInfo { CatalogName = catalog, SchemaName = schema, Name = table } };
+            ColumnInfo Col(JsonElement e) => new ColumnInfo
+            {
+                Name = GetStringSafe(e, "name"),
+                TableInfo = new TableInfo { CatalogName = GetStringSafe(e, "catalog_name"), SchemaName = GetStringSafe(e, "schema_name"), Name = GetStringSafe(e, "table_name") }
+            };
+            var result = new List<ColumnLineageEntry>();
+            if (TryGetPropertyIgnoreCase(root, "upstream_cols", out var ups) && ups.ValueKind == JsonValueKind.Array)
+                foreach (var e in ups.EnumerateArray())
+                    result.Add(new ColumnLineageEntry { SourceColumn = Col(e), TargetColumn = self, Direction = "upstream", LastSeen = GetStringSafe(e, "lineage_timestamp") });
+            if (TryGetPropertyIgnoreCase(root, "downstream_cols", out var downs) && downs.ValueKind == JsonValueKind.Array)
+                foreach (var e in downs.EnumerateArray())
+                    result.Add(new ColumnLineageEntry { SourceColumn = self, TargetColumn = Col(e), Direction = "downstream", LastSeen = GetStringSafe(e, "lineage_timestamp") });
+            return result.Where(r => !string.IsNullOrEmpty(r.SourceColumn.Name) && !string.IsNullOrEmpty(r.TargetColumn.Name)).ToList();
         }
 
         public async Task<TableLineageResponse> GetTableLineageWithColumnsNewAsync(string qualifiedTableName, bool includeEntityLineage = true)

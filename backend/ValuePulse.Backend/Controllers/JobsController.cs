@@ -159,18 +159,25 @@ namespace ValuePulse.Backend.API.Controllers
             if (job.CompanyId != _currentUser.CompanyId)
                 return Forbid();
 
-            // 1. Connection Schedule (Hardcoded Daily sync)
+            // 1. Connection schedule: the same recurring job the connection registered at creation
             if (job.ConnectionId.HasValue)
             {
-                // Note: Per your requirements, connections use a hardcoded daily CRON
-                // but we call the scheduler to ensure it's registered.
-                string recurringJobId = $"connection-sync-{job.ConnectionId}";
+                long connectionId = job.ConnectionId.Value;
+                string cron = string.IsNullOrWhiteSpace(payload.Schedule?.Cron) ? "0 2 * * *" : payload.Schedule!.Cron;
+                TimeZoneInfo timeZone = TimeZoneInfo.Utc;
+                if (!string.IsNullOrWhiteSpace(payload.Schedule?.Timezone))
+                {
+                    try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(payload.Schedule.Timezone); }
+                    catch (TimeZoneNotFoundException) { return BadRequest($"Unknown timezone '{payload.Schedule.Timezone}'."); }
+                }
+                RecurringJob.RemoveIfExists($"connection-sync-{connectionId}"); // legacy id registered by an older version
                 RecurringJob.AddOrUpdate<JobExecutionService>(
-                    recurringJobId,
-                    s => s.RunMetadataExtractionJob(0, null, default), // Launcher will handle ID creation
-                    Cron.Daily(2)); // Hardcoded to 2 AM
+                    $"connection-{connectionId}-metadata",
+                    s => s.RunScheduledMetadataExtraction(connectionId, CancellationToken.None),
+                    cron,
+                    new RecurringJobOptions { TimeZone = timeZone });
 
-                return Ok(new { message = "Connection sync schedule updated to hardcoded daily 2 AM preference." });
+                return Ok(new { message = $"Connection metadata refresh scheduled ({cron}, {timeZone.Id})." });
             }
 
             // 2. Dashboard Schedule (Dynamic CRON from payload or Board)

@@ -67,6 +67,37 @@ public static class LlmJsonHelper
         return content.Substring(startIndex, endIndex - startIndex + 1);
     }
 
+    /// <summary>
+    /// Every balanced top-level JSON object in the text, in order (strings and escapes respected). A model sometimes
+    /// answers, then writes "Correction:" and a second object; callers can then prefer the last valid one.
+    /// </summary>
+    public static List<string> JsonObjects(string content)
+    {
+        var found = new List<string>();
+        if (string.IsNullOrEmpty(content)) return found;
+        int depth = 0, start = -1;
+        bool inString = false, escaped = false;
+        for (int i = 0; i < content.Length; i++)
+        {
+            var c = content[i];
+            if (inString)
+            {
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') inString = false;
+                continue;
+            }
+            if (c == '"' && depth > 0) { inString = true; continue; }
+            if (c == '{') { if (depth++ == 0) start = i; }
+            else if (c == '}' && depth > 0 && --depth == 0 && start >= 0)
+            {
+                found.Add(content.Substring(start, i - start + 1));
+                start = -1;
+            }
+        }
+        return found;
+    }
+
     public static string DashboardExtractJsonBlock(string rawResponse)
     {
         if (string.IsNullOrWhiteSpace(rawResponse))

@@ -243,7 +243,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         UserId = request.UserId,
                         VectorCollectionName = "metadata_collection",
                         SemanticViews = semanticViews,
-                        ScopedMetadata = metaDatas,
+                        ScopedMetadata = WithoutRemoved(metaDatas),
                         Datasets = datasets,
                         VirtualQueryDefinitions = virtualDefs,
                         VirtualToPhysicalTableMap = virtualToPhysical,
@@ -376,7 +376,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         VectorCollectionName = "metadata_collection",
                         Connection = activeConnection,
                         SemanticViews = semanticViews,
-                        ScopedMetadata = metaDatas,
+                        ScopedMetadata = WithoutRemoved(metaDatas),
                         Datasets = datasets,
                         OntologyConcepts = ontologyConcepts,
                         Is360Product = is360ChatProduct,
@@ -572,7 +572,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                 SessionId = sessionId,
                 ConnectionId = connectionId,
                 Connection = connection,
-                ScopedMetadata = metadata,
+                ScopedMetadata = WithoutRemoved(metadata),
                 SemanticViews = semanticViews,
                 Datasets = datasets,
                 OntologyConcepts = ontologyConcepts,
@@ -762,5 +762,9 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
         public Task<CachedKpi?> GetCachedKpiAsync(string connectionId, string title)
             => _memoryService.GetCachedKpiAsync(connectionId, title);
+
+        /// <summary>Tables the nightly refresh no longer finds in the source are left out of the agent's context.</summary>
+        private static List<TableEmbeddingDto> WithoutRemoved(List<TableEmbeddingDto> tables) =>
+            tables.Where(t => t.TableVertex?.RemovedAt == null).ToList();
     }
 }

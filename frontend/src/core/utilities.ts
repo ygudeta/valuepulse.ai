@@ -920,6 +920,8 @@ export const $U = {
                             axisLabel: {
                                 ...(axisOptions as any).axisLabel,
                                 hideOverlap: true,
+                                // a ranked list names every bar (up to 30); ECharts would otherwise label every other one
+                                ...(isHorizontal && (dataset.source?.length ?? 0) <= 30 ? { interval: 0 } : {}),
                                 formatter: (value: any) => $U.chart.axisCategoryLabel(value, dataset),
                             },
                             ...(isHorizontal ? { splitLine: { show: false } } : {}),

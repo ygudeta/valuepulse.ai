@@ -14,6 +14,7 @@ import { ProductProfile } from "@modules/products/ProductProfile";
 import { RepositoriesTree } from "@modules/repositories/RepositoriesTree";
 import { RepositoryProfile } from "@modules/repositories/RepositoryProfile";
 import { RepositoryOptions } from "@modules/repositories/RepositoryOptions";
+import { ColumnLineage } from "@modules/repositories/ColumnLineage";
 
 const SkeletonLineage = {
     view: () => {
@@ -299,7 +300,7 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                             {isDialog && m(DialogControls, { dialog: attrs, join: true })}
                         </header>
                     )}
-                    <section class="vp:flex">
+                    <section class="vp:relative vp:flex">
                         {isFrom.picker && !lineageState.touched ? (
                             lineageState.loading ? (
                                 m(SkeletonLineage)
@@ -419,6 +420,15 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                 }),
                             })
                         )}
+                        {/** Column-level lineage of the base table */}
+                        {lineageState.data && base?.type != "job" && [
+                            m(ColumnLineage, {
+                                key: base?.id,
+                                columns: lineageState.data.columns,
+                                refreshedAt: lineageState.data.refreshedAt,
+                                mini,
+                            }),
+                        ]}
                     </section>
                 </article>
             );

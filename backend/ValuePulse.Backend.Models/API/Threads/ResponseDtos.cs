@@ -16,6 +16,8 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatRecordsDto), "records")]
     [JsonDerivedType(typeof(FormatLineageDto), "lineage")]
     [JsonDerivedType(typeof(FormatQualityDto), "quality")]
+    [JsonDerivedType(typeof(FormatAnswerContextDto), "context")]
+    [JsonDerivedType(typeof(FormatEvidenceDto), "evidence")]
     [JsonDerivedType(typeof(FormatTabsDto), "tabs")]
     [JsonDerivedType(typeof(FormatTableDto), "table")]
     [JsonDerivedType(typeof(FormatChartDto), "chart")]
@@ -442,6 +444,83 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         public RepositoryQuality Data { get; set; } = null!;
     }
 
+    /// <summary>
+    /// Chunk type "context": how an answer was reached. The product it was asked against, every asset of that product
+    /// (the ones the SQL read marked used), the business concepts matched in the question, and the reasoning stages in
+    /// the same shape as PulseBI's build trace (data, definitions, model, results).
+    /// </summary>
+    public class FormatAnswerContextDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public AnswerContext Data { get; set; } = new();
+    }
+
+    /// <summary>Chunk type "evidence": supporting tables and SQL, folded behind "Show evidence" (deep research).</summary>
+    public class FormatEvidenceDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public List<FormatCompoundBaseDto> Data { get; set; } = new();
+    }
+
+    public class AnswerContext
+    {
+        [JsonPropertyName("question")] public string? Question { get; set; }
+        [JsonPropertyName("productId")] public long? ProductId { get; set; }
+        [JsonPropertyName("productName")] public string? ProductName { get; set; }
+        /// <summary>The product whose ontology is drawn (the 360 product, or the asset's own when it has one).</summary>
+        [JsonPropertyName("ontologyProductId")] public long? OntologyProductId { get; set; }
+        [JsonPropertyName("assets")] public List<AnswerAsset> Assets { get; set; } = new();
+        [JsonPropertyName("concepts")] public List<string> Concepts { get; set; } = new();
+        /// <summary>What the answer measures and assumes, and how much of the entity it covers.</summary>
+        [JsonPropertyName("basis")] public AnswerBasisDto? Basis { get; set; }
+        /// <summary>Trace stages, each {title, stage}; stage carries the PulseBI trace fields (stage, summary, ...).</summary>
+        [JsonPropertyName("stages")] public List<AnswerStage> Stages { get; set; } = new();
+    }
+
+    public class AnswerBasisDto
+    {
+        [JsonPropertyName("metric")] public string? Metric { get; set; }
+        [JsonPropertyName("measure")] public string? Measure { get; set; }
+        [JsonPropertyName("entity")] public string? Entity { get; set; }
+        [JsonPropertyName("assumptions")] public List<string> Assumptions { get; set; } = new();
+        [JsonPropertyName("appearsWhen")] public string? AppearsWhen { get; set; }
+        [JsonPropertyName("shown")] public int? Shown { get; set; }
+        [JsonPropertyName("total")] public long? Total { get; set; }
+        [JsonPropertyName("truncated")] public bool Truncated { get; set; }
+        /// <summary>Key figures of the main measure over the full answer (computed in the warehouse).</summary>
+        [JsonPropertyName("figures")] public AnswerFiguresDto? Figures { get; set; }
+    }
+
+    public class AnswerFiguresDto
+    {
+        [JsonPropertyName("measure")] public string Measure { get; set; } = "";
+        [JsonPropertyName("format")] public string Format { get; set; } = "number";
+        [JsonPropertyName("rows")] public long Rows { get; set; }
+        [JsonPropertyName("total")] public double? Total { get; set; }
+        [JsonPropertyName("average")] public double? Average { get; set; }
+        [JsonPropertyName("min")] public double? Min { get; set; }
+        [JsonPropertyName("max")] public double? Max { get; set; }
+        [JsonPropertyName("minLabel")] public string? MinLabel { get; set; }
+        [JsonPropertyName("maxLabel")] public string? MaxLabel { get; set; }
+        [JsonPropertyName("top5Share")] public double? Top5Share { get; set; }
+    }
+
+    public class AnswerAsset
+    {
+        [JsonPropertyName("id")] public long Id { get; set; }
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("tableKey")] public string? TableKey { get; set; }
+        [JsonPropertyName("table")] public string? Table { get; set; }
+        [JsonPropertyName("entity")] public string? Entity { get; set; }
+        [JsonPropertyName("used")] public bool Used { get; set; }
+    }
+
+    public class AnswerStage
+    {
+        [JsonPropertyName("title")] public string Title { get; set; } = "";
+        [JsonPropertyName("stage")] public object Stage { get; set; } = new();
+    }
+
     // Matches TypeAIChat.FormatTabs
     public class FormatTabsDto : FormatCompoundBaseDto
     {
@@ -525,6 +604,28 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
         [JsonPropertyName("extra")]
         public List<string> Extra { get; set; } = new();
+
+        /// <summary>Point size, 0.8..2.4, from the first measure (bigger = larger value).</summary>
+        [JsonPropertyName("scale")]
+        public double? Scale { get; set; }
+
+        /// <summary>Each measure on 0..1, in the order of <see cref="ViewMapDto.Measures"/> (size / colour / legend).</summary>
+        [JsonPropertyName("m")]
+        public double?[]? M { get; set; }
+
+        /// <summary>A flow's end (drawn as a small neutral dot).</summary>
+        [JsonPropertyName("endpoint")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? Endpoint { get; set; }
+    }
+
+    public class MapMeasureDto
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("min")] public double Min { get; set; }
+        [JsonPropertyName("max")] public double Max { get; set; }
+        [JsonPropertyName("minLabel")] public string? MinLabel { get; set; }
+        [JsonPropertyName("maxLabel")] public string? MaxLabel { get; set; }
     }
 
     public class ViewMapDto
@@ -532,6 +633,28 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         // This matches "static?: Array<...>"
         [JsonPropertyName("static")]
         public List<MapMarkerDto> Static { get; set; } = new();
+
+        /// <summary>The numeric columns behind the points: the map sizes and shades by them and shows a legend.</summary>
+        [JsonPropertyName("measures")]
+        public List<MapMeasureDto>? Measures { get; set; }
+
+        /// <summary>points (default) | flows (a line per origin-destination pair) | regions (choropleth).</summary>
+        [JsonPropertyName("layer")]
+        public string? Layer { get; set; }
+
+        /// <summary>Flow lines: {id, name, note, from:[lat,lon], to:[lat,lon], m:[...]}, passed through as built.</summary>
+        [JsonPropertyName("flows")]
+        public System.Text.Json.Nodes.JsonNode? Flows { get; set; }
+
+        /// <summary>Choropleth regions, their outline level and the source column, passed through as built.</summary>
+        [JsonPropertyName("regions")]
+        public System.Text.Json.Nodes.JsonNode? Regions { get; set; }
+
+        [JsonPropertyName("regionLevel")]
+        public string? RegionLevel { get; set; }
+
+        [JsonPropertyName("dimension")]
+        public string? Dimension { get; set; }
 
     }
 

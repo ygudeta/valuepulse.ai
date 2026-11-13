@@ -10,6 +10,7 @@
 | 4 | Core size | 125 frozen questions ($20, decided) / scale up later | 125, stratified (~11 per DB), disjoint from the 15-question pilot |
 | 5 | Evidence-on track in M3 | Keep / drop | Keep for the pilot; decide for M3 from pilot results |
 | 6 | Spend caps | M2 $3, M3 $25, M5a $25, M5b $6 | As listed; also Anthropic, OpenAI and Cursor spend limits |
+| 9 | BIRD licence | BIRD is CC BY-NC 4.0, academic use only; non-academic use needs the BIRD team's permission | **Owner emails bird.bench23@gmail.com before M2**, describing a vendor-run study with an open release; until then, offline work only |
 | 8 | Engine for core SQL | SQLite (native) / local Postgres-MySQL-MSSQL-Oracle copies | SQLite for the official evaluator; engines as an extension |
 
 ## Made
@@ -23,3 +24,8 @@
 - 2026-11-13 (owner): OpenAI runs through the **OpenAI API** (owner's key), not Azure; choose the cheapest model closest to Haiku 5.5 / Composer 2.5. Picked **gpt-6-luna**: $0.10 / $0.50 per 1M (official pricing page), the same as Haiku 5.5, and OpenAI's newest small tier. Smoke test: correct SQL in 2.1 s with reasoning_effort low and max_completion_tokens. GPT-5.4 mini dropped (7.5× the price).
 - 2026-11-13 (owner): every tier cut by 75%: pilot 60→15, core SQL 500→125, deep research 25→6, PulseBI 15→4. Core estimate $50 ($63 with contingency). Research and PulseBI become exploratory case studies (no significance claims).
 - 2026-11-13 (owner): open release of all testing (questions, outputs, scores). **Publish the exported ValuePulse context; keep ValuePulse's prompts, rules and product code private.** SQL tiers stay fully reproducible (public harness prompt); research/PulseBI records replace internal prompt text with a fingerprint. Release to a separate public repo, only with the owner's approval.
+- 2026-11-13 (owner): T3/T4 tasks frozen (docs/tasks.md) with reference answers in gold/tasks/.
+- 2026-11-13: BIRD's licence is CC BY-NC 4.0, academic use only (README at commit dec31ae), not CC BY-SA as the source protocol says. Paid runs and publication wait for the BIRD team's answer (open decision 9).
+- 2026-11-13: Composer runs with `fast=false` pinned (Cursor's default is fast). The Cursor SDK has no max-token, effort or temperature settings (confirmed: only `fast` is exposed).
+- 2026-11-13: the Composer bridge is a plain OpenAI-compatible text endpoint, because ValuePulse's OpenAI-compatible path sends one text prompt with no tool calling. Each call is capped, logged, and uses no tools and an empty sandbox.
+- 2026-11-13: frozen splits (seed 20261113): smoke 11, pilot 15, final 125 (simple 76 / moderate 38 / challenging 11), final disjoint from the pilot.

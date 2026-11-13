@@ -117,6 +117,9 @@ deltas with 95% bootstrap CIs clustered by database, McNemar as a supplement, an
 
 | | Deliverable | Gate | Spend cap |
 |---|---|---|---|
+Status Nov 13, 2026: **M0 and M1 done** (inventory, frozen splits, harness, 20 offline tests incl. parity with BIRD's
+official evaluator, Composer bridge). M2 waits on decision 9 (BIRD licence).
+
 | **M0 Inventory** | `docs/inventory.md`: counts, checksums, evaluator, licences | Verified local artifacts | $0 |
 | **M1 Offline harness** | `vpbench` CLI (Python, uv): loader, frozen splits, gold isolation, context adapters C0–C4, provider interface + mock, logging, cost cap, resume, evaluator | Smoke run with the **mock** provider, no API keys, no gold leakage | $0 |
 | **M2 Paid pilot** | 15 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-6 Luna + Composer | Results reconciled with logs; variance measured | **$3** |
@@ -168,9 +171,12 @@ Consequences:
   context, final answer or board, scores, time and cost, but replace internal prompt text with a SHA-256 fingerprint.
   The report states that these tiers cannot be re-run independently.
 
-Licensing: BIRD-derived data (questions, gold SQL, descriptions, results built from them) is released under
-**CC BY-SA 4.0** with attribution; database-specific source terms are checked per database before release. Harness code
-under Apache-2.0, docs under CC BY 4.0. Each model provider's output terms are re-checked at release and recorded in
+Licensing (corrected Nov 13, 2026 after reading BIRD's README at commit `dec31ae`): BIRD data is **CC BY-NC 4.0** and
+"constructed and distributed for academic use instead of commercial use"; non-academic use needs permission from the
+BIRD team (bird.bench23@gmail.com). Because ValuePulse is a commercial product, **ask the BIRD team before running the
+paid study or publishing** (open decision 9). BIRD-derived records (questions, gold SQL, descriptions, results built
+from them) are released under CC BY-NC 4.0 with attribution, or under whatever the BIRD team grants. The evaluator code
+is MIT (Alibaba Research). Harness code under Apache-2.0, docs under CC BY 4.0. Each model provider's output terms are re-checked at release and recorded in
 `THIRD_PARTY_NOTICES.md`.
 
 Where: a **separate public repo** (`contextlift-bench`), created at release time from the open parts of this folder;

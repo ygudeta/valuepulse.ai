@@ -10,15 +10,15 @@ Reproduce with `python3 scripts/estimate.py`. **Estimates only: no paid run has 
 | Claude Haiku 5.5 | Anthropic API | 0.10 | 0.50 | Prompts ≤100K tokens ($0.50/$2.50 above) |
 | GPT-6 Luna | OpenAI API | 0.10 | 0.50 | Official OpenAI pricing page, read Nov 13, 2026; cached input $0.01 |
 | GPT-5 nano (optional) | OpenAI API | 0.05 | 0.40 | Same page; cheapest OpenAI model, older generation |
-| Cursor Composer 2.5 | Cursor SDK (`cursor-sdk` 1.3.1) | 0.50 | 2.50 | Plus ~3,370 hidden input tokens per call (measured); the SDK reports billed tokens and cost per run |
+| Cursor Composer 2.5 | Cursor SDK (`cursor-sdk` 1.3.1) | 0.50 | 2.50 | Plus ~3,370 hidden input tokens per call (measured). **Fast variant is Cursor's default; the harness pins `fast=false`** (fast may bill differently) |
 
 ## Token assumptions (measured where possible)
 
 | Item | Tokens | Basis |
 |---|---|---|
-| C0 schema-only SQL prompt | 1,500 in | Measured BIRD dev DDL ≈ 920 tokens + instructions |
-| C1 + BIRD descriptions | 3,300 in | Measured description CSVs ≈ 1,760 tokens |
-| C2 + generic profiling | 8,000 in | Assumed until built |
+| C0 schema-only SQL prompt | 1,000 in | Measured by `vpbench` (avg 875 schema tokens + prompt), Nov 13 |
+| C1 + BIRD descriptions | 2,650 in | Measured by `vpbench` (avg 2,519 context tokens) |
+| C2 + generic profiling | 4,250 in | Measured by `vpbench` (avg 4,106 context tokens; max 9,000) |
 | C3 / C4 ValuePulse context | 38,000 in | Measured: average PulseIQ SQL-generation call (242 calls, Nov 13) |
 | SQL output | 600 out | Typical; cap is 2,048 for every model |
 | Deep research task | 714,000 in / 25,000 out | Measured: 12 PulseIQ research sessions |
@@ -38,16 +38,16 @@ Reproduce with `python3 scripts/estimate.py`. **Estimates only: no paid run has 
 | Milestone | Design | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | **Total** |
 |---|---|---|---|---|---|
 | M0–M1 offline | Inventory, harness, mock runs, Composer bridge | – | – | – | **$0** (plus cents of smoke tests) |
-| M2 pilot | 15 Q × C0/C1/C3 × 3 repeats | $0.23 | $0.23 | $1.39 | **$2** |
-| M3 core SQL | 125 frozen Q × C0–C4 × evidence on/off | $2.60 | $2.60 | $15.08 | **$20** |
+| M2 pilot | 15 Q × C0/C1/C3 × 3 repeats | $0.23 | $0.23 | $1.37 | **$2** |
+| M3 core SQL | 125 frozen Q × C0–C4 × evidence on/off | $2.47 | $2.47 | $14.47 | **$19** |
 | M5a deep research | 6 cases × C1/C3 × 3 repeats | $3.02 | $3.02 | $15.10 | **$21** |
 | M5b PulseBI | 4 specs × C1/C3 × 3 repeats | $0.61 | $0.61 | $3.04 | **$4** |
 | Judging + context preparation | Cross-grading + enrichment of 11 BIRD DBs | | | | **~$2.50** |
 
 | | Total | With 25% contingency |
 |---|---|---|
-| **Core (Haiku 5.5 + GPT-6 Luna + Composer 2.5)** | **$50** | **$63** |
-| Core + GPT-5 nano | $54 | $67 |
+| **Core (Haiku 5.5 + GPT-6 Luna + Composer 2.5)** | **$49** | **$61** |
+| Core + GPT-5 nano | $53 | $66 |
 
 Previous sizes (pilot 60, core 500, research 25, PulseBI 15) cost $196 ($245); see git history.
 

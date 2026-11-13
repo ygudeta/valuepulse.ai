@@ -52,7 +52,7 @@ BIRD-SQL
 
 Official project: https://bird-bench.github.io/
 
-Use its downloadable development resources and official execution evaluator, pinned to a specific release and commit. Record source URLs, release date, checksums, licenses, and any local modifications. The project advertises CC BY-SA 4.0 for its data; verify the exact downloaded artifacts and any database-specific terms before redistribution. Keep benchmark labels and split names exactly as distributed. Do not claim coverage of every BIRD domain if the chosen split contains only a subset.
+Use its downloadable development resources and official execution evaluator, pinned to a specific release and commit. Record source URLs, release date, checksums, licenses, and any local modifications. The project advertises CC BY-SA 4.0 for its data [owner note, Nov 13, 2026: the BIRD README at commit dec31ae says CC BY-NC 4.0, academic use only; see PLAN.md §9]; verify the exact downloaded artifacts and any database-specific terms before redistribution. Keep benchmark labels and split names exactly as distributed. Do not claim coverage of every BIRD domain if the chosen split contains only a subset.
 
 Agentar-Scale-SQL: Advancing Text-to-SQL through Orchestrated Test-Time Scaling
 

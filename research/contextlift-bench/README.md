@@ -13,14 +13,16 @@ tasks across four levels of work:
 | T3 | Deep research (multi-step, cited answer) | Custom cases on BIRD databases (not an official BIRD result) |
 | T4 | PulseBI dashboard build | Custom specs on BIRD databases (not an official BIRD result) |
 
-Models (exact IDs fixed only after live access and pricing checks):
+Models: small models only, run with identical settings (no stronger reference model):
 
-| Role | Candidate | Status |
+| Model | Access | Status |
 |---|---|---|
-| Economical | Anthropic Claude Haiku 5.5 | Key available |
-| Economical | OpenAI small model (GPT-5.4 mini / nano, or a newer tier) | **No OpenAI key configured yet** |
-| Economical, exploratory | Cursor Composer 2.5 | **No documented model API**; separate system-level track only (see PLAN §3) |
-| Reference | Anthropic Claude Sonnet 5.5 | Key available |
+| Claude Haiku 5.5 (`claude-haiku-5-5`) | Anthropic API | Ready |
+| GPT-5.4 mini (`gpt-5.4-mini`, version 2026-03-17) | Azure OpenAI, `valuepulse.openai.azure.com` | **Deployment to create** |
+| GPT-5.4 nano (optional) | Azure OpenAI | Optional |
+| Cursor Composer 2.5 | Cursor agent only (no model API) | Exploratory track, not in core results |
+
+Estimated cost: **$232** for the core study (Haiku + GPT-5.4 mini), $290 with 25% contingency. See COST_ESTIMATE.md.
 
 **Status: plan only. No experiments have been run and no results are claimed.**
 

@@ -4,7 +4,7 @@ Prepared Nov 13, 2026. Implements [docs/source-protocol.md](docs/source-protocol
 
 ## 1. Questions we answer
 
-1. On identical tasks, how do Haiku 5.5, an OpenAI small model and Cursor Composer differ in **accuracy, latency and cost**?
+1. On identical tasks with identical settings, how do Claude Haiku 5.5 and GPT-5.4 mini (Azure OpenAI) differ in **accuracy, latency and cost**?
 2. Does **ValuePulse context** improve accuracy over schema-only, BIRD's own descriptions, and a generic enrichment baseline?
 3. Does the gain hold when context size is **matched** (ValuePulse context is ~14× larger today, see §5)?
 4. How much gain remains **without BIRD's question-specific evidence** (the realistic enterprise case)?
@@ -19,23 +19,42 @@ ValuePulse is a hypothesis to test, not a presumed winner. A negative result is 
 |---|---|---|---|
 | T1 Simple SQL | BIRD `simple` questions | Official BIRD execution accuracy (EX) | part of a 500-question frozen set |
 | T2 Medium/hard SQL | BIRD `moderate` + `challenging` | Official EX | part of the same set |
-| T3 Deep research | 25 multi-part questions on BIRD DBs (incl. unanswerable ones) | Claim/evidence spec: required facts, numeric checks, citations, required abstentions; blinded human + validated LLM judge | 25 cases |
+| T3 Deep research | 25 multi-part questions on BIRD DBs (incl. unanswerable ones) | Claim/evidence spec: required facts, numeric checks, citations, required abstentions; blinded human review plus **cross-grading** (each model judges the other's answers, never its own; disagreements go to a human) | 25 cases |
 | T4 PulseBI build | 15 dashboard specs on BIRD DBs | Acceptance gates: valid board, correct metric/aggregation/filters, values match a reference query, usable visual; screenshot review | 15 specs |
 
 BIRD difficulty labels stay as distributed. T3/T4 are **custom ValuePulse extensions**, reported separately and never
 blended into BIRD scores.
 
-## 3. Models and access
+## 3. Models (small models only, no stronger reference)
 
-| Model | Access path | Notes |
-|---|---|---|
-| Claude Haiku 5.5 | Anthropic API (direct) | Adaptive thinking on by default: record effort, count thinking in output tokens |
-| OpenAI small (GPT-5.4 mini or nano, or newer) | OpenAI API (direct) | **Needs an OpenAI API key.** Exact ID chosen after a live model-list + price check |
-| Cursor Composer 2.5 | No documented model API | Cursor's key covers the Cloud Agents API only. Per protocol §4: **separate system-level exploratory track** (Cursor agent runs the same prompt), reported apart from the core table; never compare subscription fees to token prices. Unofficial OpenAI-style proxies are excluded from the core study |
-| Claude Sonnet 5.5 (reference) | Anthropic API | Estimates the remaining quality gap |
+| Model | Access | Exact ID | Status |
+|---|---|---|---|
+| Claude Haiku 5.5 | Anthropic API (direct) | `claude-haiku-5-5` | Ready |
+| GPT-5.4 mini | **Azure OpenAI**, `valuepulse.openai.azure.com` | model `gpt-5.4-mini`, version `2026-03-17` | **Deployment to create** (the resource can deploy it; today it has `gpt-4.1-mini`, `o4-mini`, `text-embedding-3-small`) |
+| GPT-5.4 nano (optional) | Azure OpenAI, same resource | `gpt-5.4-nano`, version `2026-03-17` | Optional second OpenAI tier |
+| Cursor Composer 2.5 | No documented model API | – | Exploratory system-level track only (Cursor agent); not in the core table, because its settings can't be matched |
 
-ValuePulse already routes any AI component to any provider (AI Models page), so T3/T4 run the **real** ValuePulse
-agents with the model swapped per run. No separate agent is rebuilt.
+No stronger reference model: the study compares small models with each other and across context levels.
+
+ValuePulse already routes any AI component to any provider (AI Models page, Azure OpenAI included), so the research
+and PulseBI tiers run the **real** ValuePulse agents with the model swapped per run.
+
+## 3a. Comparable parameters
+
+Parameter counts are not disclosed for Haiku 5.5, GPT-5.4 mini or Composer, so models are matched by **tier** (price and
+latency class) and every **run setting** is held identical:
+
+| Setting | Value (same for every model) |
+|---|---|
+| Prompt and context | Byte-identical prompt text and serialized context per arm; same output contract |
+| Output format | One JSON object `{sql, answer_basis}` validated against the same schema (Anthropic: JSON output; Azure: `response_format` json_schema) |
+| Max output tokens | 2,048 for SQL; 16,000 for research and PulseBI |
+| Reasoning effort | Both are reasoning models: Haiku `effort` and GPT `reasoning_effort` set to **low** for SQL, **medium** for research and PulseBI; the pilot also runs the other level as a sensitivity check |
+| Temperature / top-p | Provider defaults for both (Haiku 5.5 rejects non-default sampling; GPT-5.x reasoning models fix them). Variation is measured by repeats |
+| Tools | None for SQL; the same ValuePulse tools for research and PulseBI |
+| Timeout, retries | 120 s per call; retry transport errors only, at most 2; every attempt billed and logged |
+| Concurrency, region | Concurrency 2, interleaved model order, US regions; record the Azure deployment region |
+| Caching | Primary track: no explicit caching. Azure caches long prompts automatically: cached tokens are logged. A labelled cache-on track can follow |
 
 ## 4. Data and leakage policy
 
@@ -90,18 +109,19 @@ deltas with 95% bootstrap CIs clustered by database, McNemar as a supplement, an
 |---|---|---|---|
 | **M0 Inventory** | `docs/inventory.md`: counts, checksums, evaluator, licences | Verified local artifacts | $0 |
 | **M1 Offline harness** | `vpbench` CLI (Python, uv): loader, frozen splits, gold isolation, context adapters C0–C4, provider interface + mock, logging, cost cap, resume, evaluator | Smoke run with the **mock** provider, no API keys, no gold leakage | $0 |
-| **M2 Paid pilot** | 60 Q × C0/C1/C3 × 3 repeats × models | Results reconciled with logs; variance measured | **$40** |
-| **M3 Core SQL study** | 500 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$250** |
+| **M2 Paid pilot** | 60 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-5.4 mini | Results reconciled with logs; variance measured | **$15** |
+| **M3 Core SQL study** | 500 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$115** |
 | **M4 Report** | Markdown paper + tables/figures generated from runs | Every number traces to a log | $0 |
-| **M5a Deep research** | 25 cases × 2 arms × 3 repeats | Rubric validated against human review | **$330** |
-| **M5b PulseBI** | 15 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$70** |
+| **M5a Deep research** | 25 cases × 2 arms × 3 repeats | Rubric validated against human review | **$140** |
+| **M5b PulseBI** | 15 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$30** |
 
 Hard caps are enforced in code (reserve before each call; refuse paid calls when no cap is set). M5 does not delay the SQL release.
 
 ## 8. Risks
 
-- **Composer access:** without a model API, Composer cannot be in the core table (exploratory track only).
-- **OpenAI key** is not configured: the GPT arm is blocked until one is added.
+- **Composer access:** without a model API its settings can't be matched, so it stays out of the core table.
+- **No size disclosure:** "comparable" means same tier and identical settings, not proven equal parameter counts.
+- **Azure deployment:** `gpt-5.4-mini` must be deployed on the Azure OpenAI resource (portal, or install the Azure CLI and sign in). Check its quota (tokens per minute) covers concurrency 2.
 - **Prices move:** all estimates use unverified planning prices (COST_ESTIMATE.md); re-verify on official pages before M2.
 - **ValuePulse context is proprietary:** we publish the exported snapshots, not the generator.
 - **Anthropic credit ran out twice today:** set a console spend limit before M2.

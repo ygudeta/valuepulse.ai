@@ -4,12 +4,12 @@
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
-| 1 | OpenAI model | GPT-5.4 mini, GPT-5.4 nano, newer small tier | Run mini as "GPT small"; add nano if budget allows. Verify IDs live |
-| 2 | OpenAI API key | Add `OPENAI_API_KEY` to a private env file | Required before any GPT run |
-| 3 | Composer | Exploratory system-level track via Cursor agent / exclude | Exploratory track only, unless Cursor documents a model API |
+| 1 | GPT-5.4 nano as a second OpenAI tier | Add / skip | Optional (+$55) |
+| 2 | Azure deployment | Create `gpt-5.4-mini` (2026-03-17) on `valuepulse.openai.azure.com` in the portal, or install the Azure CLI | Required before any GPT run; check tokens-per-minute quota |
+| 3 | Composer | Exploratory Cursor-agent track / exclude | Exploratory only: its settings can't be matched |
 | 4 | Core size | 500 frozen questions ($190) / full dev ($582) | 500 frozen, stratified, disjoint from pilot |
 | 5 | Evidence-on track in M3 | Keep / drop | Keep for the pilot; decide for M3 from pilot results |
-| 6 | Spend caps | M2 $40, M3 $250, M5a $330, M5b $70 | As listed; also set an Anthropic console limit |
+| 6 | Spend caps | M2 $15, M3 $115, M5a $140, M5b $30 | As listed; also an Anthropic console limit and an Azure budget alert |
 | 7 | ValuePulse context export | What can be published | Publish exported snapshots for the 11 BIRD DBs (public data) |
 | 8 | Engine for core SQL | SQLite (native) / local Postgres-MySQL-MSSQL-Oracle copies | SQLite for the official evaluator; engines as an extension |
 
@@ -18,3 +18,5 @@
 - 2026-11-13: name **ContextLift Bench**; folder `research/contextlift-bench` in `ygudeta/valuepulse.ai`.
 - 2026-11-13: pin BIRD dev `dev_20240627/dev.json` as the question source of truth.
 - 2026-11-13: T3 (research) and T4 (PulseBI) are custom extensions, reported separately from BIRD EX.
+- 2026-11-13 (owner): **no stronger reference model**; small models only, with comparable settings; GPT runs on **Azure OpenAI**.
+- 2026-11-13: research answers are cross-graded (each model judges the other's, never its own) plus blinded human review, because a small judge grading itself is biased.

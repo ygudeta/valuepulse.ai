@@ -23,17 +23,21 @@ def call(price, inp, out=OUT, extra=0):
     return ((inp + extra) * i + out * o) / 1e6
 
 
+# Owner, Nov 13, 2026: every tier cut by 75% (was pilot 60, core 500, research 25, PulseBI 15)
+PILOT_Q, CORE_Q, RESEARCH_CASES, PULSEBI_SPECS = 15, 125, 6, 4
+
+
 def plan(models):
     """Cost per milestone for a set of models."""
     m = {}
-    m["M2 pilot: 60 Q x C0,C1,C3 x 3 repeats, evidence-off"] = {
-        k: sum(call(p, CTX[a], extra=OVERHEAD_IN.get(k, 0)) for a in ("C0", "C1", "C3")) * 60 * 3 for k, p in models.items()}
-    m["M3 core SQL: 500 frozen Q x C0-C4 x evidence on/off"] = {
-        k: sum(call(p, CTX[a], extra=OVERHEAD_IN.get(k, 0)) for a in CTX) * 500 * 2 for k, p in models.items()}
-    m["M5a deep research: 25 cases x C1,C3 x 3 repeats (714K in / 25K out per case)"] = {
-        k: call(p, 714_000, 25_000) * 25 * 2 * 3 for k, p in models.items()}
-    m["M5b PulseBI: 15 specs x C1,C3 x 3 repeats (153K in / 20K out per build)"] = {
-        k: call(p, 153_000, 20_000) * 15 * 2 * 3 for k, p in models.items()}
+    m[f"M2 pilot: {PILOT_Q} Q x C0,C1,C3 x 3 repeats, evidence-off"] = {
+        k: sum(call(p, CTX[a], extra=OVERHEAD_IN.get(k, 0)) for a in ("C0", "C1", "C3")) * PILOT_Q * 3 for k, p in models.items()}
+    m[f"M3 core SQL: {CORE_Q} frozen Q x C0-C4 x evidence on/off"] = {
+        k: sum(call(p, CTX[a], extra=OVERHEAD_IN.get(k, 0)) for a in CTX) * CORE_Q * 2 for k, p in models.items()}
+    m[f"M5a deep research: {RESEARCH_CASES} cases x C1,C3 x 3 repeats (714K in / 25K out per case)"] = {
+        k: call(p, 714_000, 25_000) * RESEARCH_CASES * 2 * 3 for k, p in models.items()}
+    m[f"M5b PulseBI: {PULSEBI_SPECS} specs x C1,C3 x 3 repeats (153K in / 20K out per build)"] = {
+        k: call(p, 153_000, 20_000) * PULSEBI_SPECS * 2 * 3 for k, p in models.items()}
     return m
 
 
@@ -54,14 +58,14 @@ for k, p in {**CORE, **OPTIONAL, **EXPLORATORY}.items():
 
 core = report("CORE: Haiku 5.5 + GPT-6 Luna + Composer 2.5", CORE)
 # research answers are judged once per answer by a small model, validated against a blinded human sample
-judge = 25 * 2 * 3 * len(CORE) * call(CORE["claude-haiku-5-5"], 20_000, 1_500)
+judge = RESEARCH_CASES * 2 * 3 * len(CORE) * call(CORE["claude-haiku-5-5"], 20_000, 1_500)
 prep = 2.2  # ValuePulse enrichment of 11 BIRD DBs (~75 tables) + generic profiling baseline
 core_total = core + judge + prep
 print(f"\njudge ${judge:.2f}  context preparation ${prep:.2f}")
 print(f"CORE TOTAL: ${core_total:.0f}   +25% contingency: ${core_total * 1.25:.0f}")
 
 nano = report("OPTIONAL: + GPT-5 nano (cheapest, older)", OPTIONAL)
-nano_total = nano + 25 * 2 * 3 * call(CORE["claude-haiku-5-5"], 20_000, 1_500)
+nano_total = nano + RESEARCH_CASES * 2 * 3 * call(CORE["claude-haiku-5-5"], 20_000, 1_500)
 print(f"\nWITH NANO: ${core_total + nano_total:.0f}   +25%: ${(core_total + nano_total) * 1.25:.0f}")
 
 

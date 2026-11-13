@@ -33,38 +33,37 @@ Reproduce with `python3 scripts/estimate.py`. **Estimates only: no paid run has 
 | Composer 2.5 (Cursor SDK, incl. overhead) | $0.0039 | $0.0048 | $0.0222 |
 | GPT-5 nano (optional) | $0.0003 | $0.0004 | $0.0021 |
 
-## Estimate by milestone (core: Haiku 5.5 + GPT-6 Luna + Composer 2.5)
+## Estimate by milestone (core: Haiku 5.5 + GPT-6 Luna + Composer 2.5; every tier cut by 75%)
 
 | Milestone | Design | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | **Total** |
 |---|---|---|---|---|---|
 | M0–M1 offline | Inventory, harness, mock runs, Composer bridge | – | – | – | **$0** (plus cents of smoke tests) |
-| M2 pilot | 60 Q × C0/C1/C3 × 3 repeats | $0.93 | $0.93 | $5.57 | **$7** |
-| M3 core SQL | 500 frozen Q × C0–C4 × evidence on/off | $10.38 | $10.38 | $60.33 | **$81** |
-| M5a deep research | 25 cases × C1/C3 × 3 repeats | $12.59 | $12.59 | $62.92 | **$88** |
-| M5b PulseBI | 15 specs × C1/C3 × 3 repeats | $2.28 | $2.28 | $11.38 | **$16** |
-| Judging + context preparation | Cross-grading + enrichment of 11 BIRD DBs | | | | **~$3** |
+| M2 pilot | 15 Q × C0/C1/C3 × 3 repeats | $0.23 | $0.23 | $1.39 | **$2** |
+| M3 core SQL | 125 frozen Q × C0–C4 × evidence on/off | $2.60 | $2.60 | $15.08 | **$20** |
+| M5a deep research | 6 cases × C1/C3 × 3 repeats | $3.02 | $3.02 | $15.10 | **$21** |
+| M5b PulseBI | 4 specs × C1/C3 × 3 repeats | $0.61 | $0.61 | $3.04 | **$4** |
+| Judging + context preparation | Cross-grading + enrichment of 11 BIRD DBs | | | | **~$2.50** |
 
 | | Total | With 25% contingency |
 |---|---|---|
-| **Core (Haiku 5.5 + GPT-6 Luna + Composer 2.5)** | **$196** | **$245** |
-| Core + GPT-5 nano | $211 | $264 |
+| **Core (Haiku 5.5 + GPT-6 Luna + Composer 2.5)** | **$50** | **$63** |
+| Core + GPT-5 nano | $54 | $67 |
 
-Composer is about 71% of the spend: at $0.50 / $2.50 plus ~3.4K hidden tokens per call it costs 5× Haiku and Luna.
+Previous sizes (pilot 60, core 500, research 25, PulseBI 15) cost $196 ($245); see git history.
 
-Milestone spend caps (enforced in code): M2 $10, M3 $100, M5a $110, M5b $20. Also set Anthropic, OpenAI and Cursor
-spend limits.
+Milestone spend caps (enforced in code): M2 $3, M3 $25, M5a $25, M5b $6. Also set Anthropic, OpenAI and Cursor spend limits.
 
 ## How to cut cost further
 
 - Prompt caching of the ValuePulse context as a labelled cache-on track (about 90% less C3/C4 input).
 - Drop the evidence-on track in M3 (−50% of M3) if the pilot answers that question.
-- Run Composer on the SQL tiers only (−$74), if its research/PulseBI results matter less.
+- Run Composer on the SQL tiers only (−$18), if its research/PulseBI results matter less.
 
 ## Time
 
 | | Calendar time |
 |---|---|
 | M0–M1 build (offline harness, tests) | 1–2 working sessions |
-| M2 pilot run | about 1 hour |
-| M3 core run | about 3–6 hours at concurrency 2 |
-| M5a / M5b | about 1 day each including human review |
+| M2 pilot run | about 15 minutes |
+| M3 core run | about 1–2 hours at concurrency 2 |
+| M5a / M5b | about half a day each including human review |

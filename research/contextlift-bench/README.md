@@ -22,7 +22,9 @@ Models: small models only, run with identical settings (no stronger reference mo
 | GPT-5 nano (optional) | OpenAI API | Optional, cheapest |
 | Cursor Composer 2.5 (`composer-2.5`) | Cursor SDK (`cursor-sdk`), tools disabled | Verified working (Nov 13) |
 
-Estimated cost: **$196** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $245 with 25% contingency. See COST_ESTIMATE.md.
+Size (owner, Nov 13: every tier cut by 75%): 15 pilot + 125 core SQL questions, 6 deep-research questions, 4 PulseBI
+board specs. Estimated cost: **$50** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $63 with 25%
+contingency. See COST_ESTIMATE.md.
 
 **Status: plan only. No experiments have been run and no results are claimed.**
 

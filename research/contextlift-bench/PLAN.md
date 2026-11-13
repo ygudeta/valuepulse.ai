@@ -17,10 +17,10 @@ ValuePulse is a hypothesis to test, not a presumed winner. A negative result is 
 
 | Tier | What | Gold / acceptance | Size (final) |
 |---|---|---|---|
-| T1 Simple SQL | BIRD `simple` questions | Official BIRD execution accuracy (EX) | part of a 500-question frozen set |
+| T1 Simple SQL | BIRD `simple` questions | Official BIRD execution accuracy (EX) | part of a 125-question frozen set |
 | T2 Medium/hard SQL | BIRD `moderate` + `challenging` | Official EX | part of the same set |
-| T3 Deep research | 25 multi-part questions on BIRD DBs (incl. unanswerable ones) | Claim/evidence spec: required facts, numeric checks, citations, required abstentions; blinded human review plus **cross-grading** (each model judges the other's answers, never its own; disagreements go to a human) | 25 cases |
-| T4 PulseBI build | 15 dashboard specs on BIRD DBs | Acceptance gates: valid board, correct metric/aggregation/filters, values match a reference query, usable visual; screenshot review | 15 specs |
+| T3 Deep research | 6 multi-part questions on BIRD DBs (incl. at least one unanswerable) | Claim/evidence spec: required facts, numeric checks, citations, required abstentions; blinded human review plus **cross-grading** (each model judges the other's answers, never its own; disagreements go to a human) | 6 cases |
+| T4 PulseBI build | 4 dashboard specs on BIRD DBs | Acceptance gates: valid board, correct metric/aggregation/filters, values match a reference query, usable visual; screenshot review | 4 specs |
 
 BIRD difficulty labels stay as distributed. T3/T4 are **custom ValuePulse extensions**, reported separately and never
 blended into BIRD scores.
@@ -75,8 +75,8 @@ context, tools (none), timeout, retries and concurrency are identical.
   record checksums.
 - Frozen splits, saved with seed and selection code:
   - **smoke**: 11 questions (1 per DB)
-  - **pilot/tuning**: 60 questions, stratified by DB × difficulty
-  - **final**: 500 questions, disjoint from the pilot, natural difficulty proportions (or reweighted, disclosed)
+  - **pilot/tuning**: 15 questions, stratified by DB × difficulty
+  - **final**: 125 questions (about 11 per database), disjoint from the pilot, natural difficulty proportions (or reweighted, disclosed)
 - Gold SQL and gold results live in an evaluator-only folder. They never enter prompts, context builders, caches or repair feedback.
 - Model-generated SQL runs only against read-only snapshots, with time, row and memory limits.
 - Contamination risk (public BIRD in training data) is disclosed.
@@ -119,11 +119,11 @@ deltas with 95% bootstrap CIs clustered by database, McNemar as a supplement, an
 |---|---|---|---|
 | **M0 Inventory** | `docs/inventory.md`: counts, checksums, evaluator, licences | Verified local artifacts | $0 |
 | **M1 Offline harness** | `vpbench` CLI (Python, uv): loader, frozen splits, gold isolation, context adapters C0–C4, provider interface + mock, logging, cost cap, resume, evaluator | Smoke run with the **mock** provider, no API keys, no gold leakage | $0 |
-| **M2 Paid pilot** | 60 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-6 Luna + Composer | Results reconciled with logs; variance measured | **$10** |
-| **M3 Core SQL study** | 500 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$100** |
+| **M2 Paid pilot** | 15 Q × C0/C1/C3 × 3 repeats × Haiku + GPT-6 Luna + Composer | Results reconciled with logs; variance measured | **$3** |
+| **M3 Core SQL study** | 125 Q × C0–C4 × evidence on/off | Pre-registered; complete logs; no selective reruns | **$25** |
 | **M4 Report** | Markdown paper + tables/figures generated from runs | Every number traces to a log | $0 |
-| **M5a Deep research** | 25 cases × 2 arms × 3 repeats | Rubric validated against human review | **$110** |
-| **M5b PulseBI** | 15 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$20** |
+| **M5a Deep research** | 6 cases × 2 arms × 3 repeats | Rubric validated against human review | **$25** |
+| **M5b PulseBI** | 4 specs × 2 arms × 3 repeats | Gates checked with screenshots | **$6** |
 
 Hard caps are enforced in code (reserve before each call; refuse paid calls when no cap is set). M5 does not delay the SQL release.
 
@@ -137,7 +137,9 @@ Hard caps are enforced in code (reserve before each call; refuse paid calls when
 - **Prices move:** all estimates use unverified planning prices (COST_ESTIMATE.md); re-verify on official pages before M2.
 - **ValuePulse context is proprietary:** we publish the exported snapshots, not the generator.
 - **Anthropic credit ran out twice today:** set a console spend limit before M2.
-- **Small T3/T4 sets** give wide confidence intervals: report as exploratory.
+- **Reduced sizes (owner, Nov 13: −75%)**: 125 SQL questions give roughly ±8–9 percentage-point confidence intervals per
+  model, enough to see large context effects but not small ones. 6 research questions and 4 boards are case studies:
+  reported as exploratory, with no significance claims. Scale up later by re-running with larger frozen splits.
 
 ## 9. Repository layout (to build in M1)
 

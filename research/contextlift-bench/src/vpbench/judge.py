@@ -153,7 +153,15 @@ def run(cap_usd):
     out.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(out / "ledger.json", cap_usd)
     path = out / "records.jsonl"
-    done = {json.loads(l)["key"] for l in path.read_text().splitlines()} if path.exists() else set()
+    done = set()
+    if path.exists():
+        # items whose grading partly failed (transport errors) are graded again; the rest are kept
+        rows = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+        keep = [r for r in rows if not any(g.get("error") or g.get("overall") is None for g in r["grades"])]
+        if len(keep) != len(rows):
+            path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep))
+            print(f"re-grading {len(rows) - len(keep)} partly failed items")
+        done = {r["key"] for r in keep}
     n = 0
     for it in items():
         if it["key"] in done:

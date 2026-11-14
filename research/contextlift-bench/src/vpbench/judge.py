@@ -67,10 +67,18 @@ def vp_board_text(result):
         cfg = w.get("config") or {}
         keep["chart"] = cfg.get("chartType") if isinstance(cfg, dict) else None
         sql = next((d.get("sql") or d.get("query") for d in _walk(w) if isinstance(d.get("sql") or d.get("query"), str)), None)
-        data = next((d.get("data") or d.get("rows") for d in _walk(w)
-                     if isinstance(d.get("data") or d.get("rows"), list) and (d.get("data") or d.get("rows"))), None)
+        opt = w.get("option") if isinstance(w.get("option"), dict) else {}
         keep["sql"] = sql
-        keep["data_first_rows"] = (data or [])[:12]
+        if w.get("type") == "html":
+            keep["text"] = re.sub(r"<[^>]+>", " ", str(opt.get("value") or ""))[:1200]
+            keep.pop("sql", None)
+        elif "value" in opt:
+            keep["value"] = opt.get("value")  # KPI tile
+            keep["format"] = opt.get("format")
+        elif opt.get("rows"):
+            keep["columns"], keep["rows_first_12"] = opt.get("columns"), opt["rows"][:12]
+        else:
+            keep["data"] = "chart: data loads when displayed; grade the query and chart type"
         lines.append(json.dumps(keep, ensure_ascii=False, default=str)[:2500])
     return "\n".join(lines)
 

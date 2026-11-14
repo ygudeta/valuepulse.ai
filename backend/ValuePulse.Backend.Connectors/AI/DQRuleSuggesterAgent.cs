@@ -107,7 +107,7 @@ namespace ValuePulse.Backend.Connectors.AI
             fullPrompt.AppendLine("```");
             if (!string.IsNullOrEmpty(sampleDataSection)) fullPrompt.AppendLine(sampleDataSection);
 
-            var rawResponse = await _openAIService.GetChatCompletionAsync(fullPrompt.ToString());
+            var rawResponse = await _openAIService.GetChatCompletionAsync(fullPrompt.ToString(), new AiModelRequestContext { ComponentId = "dq-rule-suggester", ComponentName = "Data Quality Rule Suggester", TierKey = "tier2" });
             var cleanJson = StripMarkdownJsonBlock(rawResponse);
 
             List<LLMSuggestedRule> aiSuggestions;

@@ -317,7 +317,7 @@ namespace ValuePulse.Backend.Repository.Repository
                     var row = new List<object>();
                     for (int i = 0; i < reader.FieldCount; i++)
                     {
-                        row.Add(await reader.IsDBNullAsync(i, cancellationToken) ? null : reader.GetValue(i));
+                        row.Add(await reader.IsDBNullAsync(i, cancellationToken) ? null : ReadOracleValue(reader, i));
                     }
                     rows.Add(row);
                 }
@@ -376,5 +376,20 @@ namespace ValuePulse.Backend.Repository.Repository
             }
             catch (Exception logEx) { _logger.LogError(logEx, "Failed to log query."); }
         }
-    }
+    
+        /// <summary>
+        /// A cell as a .NET value. Oracle NUMBER carries up to 38 digits; an AVG or a division (1/3) does not fit in a .NET
+        /// decimal (28), and GetValue throws "Specified cast is not valid". Such values are read as OracleDecimal and
+        /// rounded to 28 significant digits.
+        /// </summary>
+        internal static object ReadOracleValue(System.Data.Common.DbDataReader reader, int i)
+        {
+            try { return reader.GetValue(i); }
+            catch (InvalidCastException) when (reader is Oracle.ManagedDataAccess.Client.OracleDataReader oracle)
+            {
+                var value = oracle.GetOracleDecimal(i);
+                return Oracle.ManagedDataAccess.Types.OracleDecimal.SetPrecision(value, 28).Value;
+            }
+        }
+}
 }

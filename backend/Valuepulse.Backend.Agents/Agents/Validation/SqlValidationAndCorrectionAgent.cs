@@ -32,7 +32,7 @@ namespace Valuepulse.Backend.Agents.Agents.Validation
 
             context.SqlState.IsValid = false;
             var correctionPrompt = BuildCorrectionPrompt(sqlToValidate, dialect, validationResult.Message);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(correctionPrompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(correctionPrompt, context.AiFor("sql-validation-agent", "Sql Validation Agent", "tier1"));
 
             try
             {

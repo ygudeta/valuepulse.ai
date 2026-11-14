@@ -426,7 +426,10 @@ public class AgentResponseMapper : IAgentResponseMapper
             builder.AddTabs(tabContent, tabNames, "");
         }
 
-        return builder.Build();
+        var chunks = builder.Build();
+        // the visual can be added to a PulseBI dashboard as a live widget
+        if (payload.Widget != null && chunks.OfType<FormatTabsDto>().LastOrDefault() is { } tabs) tabs.Widget = payload.Widget;
+        return chunks;
     }
     /// <summary>
     /// A centralized helper method to format any table cell value before it's sent to the frontend.

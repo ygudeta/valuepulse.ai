@@ -30,7 +30,8 @@ public static class SqlDialectPromptRules
             case "sqlserver":
                 quoting = "RULE: [MUST] Quote identifiers with brackets `[]`. Case-insensitive.\n  - EXAMPLE: `SELECT [UserID] FROM [dbo].[Orders]`";
                 paging = "RULE: [MUST] Use `OFFSET ... FETCH NEXT ... ROWS ONLY`. **CRITICAL**: You MUST provide an `ORDER BY` clause. If specific ordering is not required, use `ORDER BY (SELECT NULL)` to satisfy syntax requirements.";
-                dateFuncs = "RULE: [MUST] Use `GETDATE()`, `DATEADD(unit, amount, date)`, `DATEDIFF(unit, start, end)`. Avoid `DATE_TRUNC`.";
+                dateFuncs = "RULE: [MUST] Use `GETDATE()`, `DATEADD(unit, amount, date)`, `DATEDIFF(unit, start, end)`. Avoid `DATE_TRUNC`.\n" +
+                            "RULE: [MUST] Dates stored as text (varchar/nvarchar, e.g. '2014-09-13 04:03:39.0'): convert with `TRY_CAST(col AS DATETIME2)` and NO style number. A style code (`TRY_CONVERT(DATETIME, col, 126)`) only matches one exact layout and silently turns every other value into NULL. Use a style only when the column's samples show that exact layout.";
                 safeDivision = "RULE: [MUST] Use `NULLIF(denominator, 0)` for division.";
                 booleanLogic = "RULE: [MUST] T-SQL uses `BIT` (0/1). You MUST compare explicitly: `WHERE [IsActive] = 1`. Do NOT use `WHERE [IsActive]` or `IS TRUE`.";
                 aliasRule = "RULE: [MUST] Computed aliases cannot be used in `GROUP BY` or `WHERE` at the same level. Define in a CTE first.";
@@ -51,7 +52,10 @@ public static class SqlDialectPromptRules
                 aliasRule = "RULE: [MUST] Cannot use aliases in `GROUP BY`. Repeat the expression.";
                 concat = "RULE: [MUST] Use `||`.";
                 stringAgg = "RULE: [MUST] Use `LISTAGG(col, ', ') WITHIN GROUP (ORDER BY col)`.";
-                matching = "RULE: [MUST] Oracle is case-sensitive when identifiers are quoted. Use `UPPER(col) = UPPER(val)` for case-insensitive comparison on unquoted names.";
+                matching = "RULE: [MUST] Oracle is case-sensitive when identifiers are quoted. Use `UPPER(col) = UPPER(val)` for case-insensitive comparison on unquoted names.\n" +
+                           "RULE: [MUST] Text columns listed with type CLOB or NCLOB in the schema (e.g. `ATOM_ID (CLOB)`) cannot be compared, joined, grouped, sorted, used in DISTINCT, IN, UNION or set operations (ORA-22848, ORA-00932). " +
+                           "Wherever a CLOB column is used in `=`, `<>`, `IN`, a JOIN condition, `GROUP BY`, `ORDER BY`, `DISTINCT`, `UNION` or `COUNT(DISTINCT ...)`, wrap it as `DBMS_LOB.SUBSTR(col, 4000, 1)` on BOTH sides of a join. " +
+                           "EXAMPLE: `JOIN \"ATOM\" a ON DBMS_LOB.SUBSTR(c.\"ATOM_ID\", 4000, 1) = DBMS_LOB.SUBSTR(a.\"ATOM_ID\", 4000, 1)`; `WHERE DBMS_LOB.SUBSTR(t.\"LABEL\", 4000, 1) = '-'`.";
                 forbiddenFuncs = "RULE: [MUST NOT] Use `LIMIT`, `GETDATE()`, or MySQL-style backticks around identifiers. No semicolons `;` at end.";
                 timeBoundaries = "RULE: [SHOULD] For 'Today', use `TRUNC(SYSDATE)`.";
                 break;

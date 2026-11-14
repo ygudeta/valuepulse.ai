@@ -74,6 +74,7 @@ public class QueryController : ControllerBase
                     result = await _databricksRepository.ExecuteQuery(connectionDb, request, new CancellationToken());
                     break;
                 case "postgres":
+                case "postgresql":
                     await _postgresRepository.ExecutePostgresQueryAsync(connectionDb, request, new CancellationToken());
                     break;
                 case "mysql":

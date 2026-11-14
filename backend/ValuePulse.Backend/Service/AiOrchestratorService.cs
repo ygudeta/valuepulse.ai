@@ -20,6 +20,9 @@ namespace ValuePulse.Backend.API.Service
         private readonly IAiChatCompletionClient _chat;
         private readonly AiModelRequestContext _routerContext;
         private readonly ILogger<AiOrchestratorService> _logger;
+        private readonly IAiModelSelectionResolver? _resolver;
+        private readonly IAiUsageLogger? _usage;
+        private readonly ValuePulse.Backend.API.Services.Auth.ICurrentUserContext? _user;
 
         // OPTIMIZED PROMPT FOR PHI-4-MINI
         private const string SystemPrompt = @"
@@ -99,8 +102,14 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
         public AiOrchestratorService(
             IAiChatCompletionClient chat,
             IConfiguration configuration,
-            ILogger<AiOrchestratorService> logger)
+            ILogger<AiOrchestratorService> logger,
+            IAiModelSelectionResolver? resolver = null,
+            IAiUsageLogger? usage = null,
+            ValuePulse.Backend.API.Services.Auth.ICurrentUserContext? user = null)
         {
+            _resolver = resolver;
+            _usage = usage;
+            _user = user;
             _logger = logger;
             _chat = chat;
             // High-volume, latency-sensitive routing + summaries run on a small Claude model (Haiku by default).
@@ -118,14 +127,14 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
 
             try
             {
-                var completion = await _chat.CompleteAsync(
+                var completion = await CompleteForAsync("ai-orchestrator-routing", "AI Orchestrator Routing",
                     new AiChatCompletionRequest
                     {
                         SystemPrompt = "Respond with a single JSON object only, no prose and no code fences.",
                         Prompt = prompt,
                         MaxTokens = 4000,
                     },
-                    _routerContext);
+                    CancellationToken.None);
 
                 // Strip code fences defensively before parsing.
                 string rawJson = completion.Text
@@ -170,14 +179,13 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
                     ? BuildWebSummarizerUserContent(userQuery, documents)
                     : BuildEnterpriseSummarizerUserContent(userQuery, decision, documents);
 
-                var completion = await _chat.CompleteAsync(
+                var completion = await CompleteForAsync("ai-orchestrator-summarization", "AI Orchestrator Summarization",
                     new AiChatCompletionRequest
                     {
                         SystemPrompt = SearchSummarizerSystemPrompt,
                         Prompt = userContent,
                         MaxTokens = 4000,
                     },
-                    _routerContext,
                     cancellationToken);
                 var text = completion.Text?.Trim();
                 return string.IsNullOrWhiteSpace(text) ? null : text;
@@ -186,6 +194,42 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
             {
                 _logger.LogWarning(ex, "Search result summarization failed; returning no summary.");
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Runs a search call as a named AI component, so the AI Models page decides its model (company override or
+        /// default, then platform routing) and usage is logged. Falls back to the fixed router model when the request
+        /// has no company (e.g. background use).
+        /// </summary>
+        private async Task<AiChatCompletionResult> CompleteForAsync(string componentId, string componentName, AiChatCompletionRequest request, CancellationToken cancellationToken)
+        {
+            long companyId = 0;
+            try { companyId = _user?.CompanyId ?? 0; } catch { /* no user on this request */ }
+            if (_resolver == null || companyId <= 0)
+                return await _chat.CompleteAsync(request, _routerContext, cancellationToken);
+
+            var context = await _resolver.ResolveChatAsync(new AiModelRequestContext
+            {
+                CompanyId = companyId,
+                UserId = _user!.UserId,
+                ComponentId = componentId,
+                ComponentName = componentName,
+                TierKey = "tier2",
+            }, cancellationToken);
+            request.MaxTokens = context.MaxTokens ?? request.MaxTokens;
+            try
+            {
+                var result = await _chat.CompleteAsync(request, context, cancellationToken);
+                if (_usage != null)
+                    await _usage.LogAsync(new AiUsageLogEntry { Context = context, Usage = result.Usage, LatencyMs = result.LatencyMs, Succeeded = true }, cancellationToken);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                if (_usage != null)
+                    await _usage.LogAsync(new AiUsageLogEntry { Context = context, Succeeded = false, ErrorCode = ex.GetType().Name }, cancellationToken);
+                throw;
             }
         }
 

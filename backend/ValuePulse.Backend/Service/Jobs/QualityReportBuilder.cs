@@ -1,3 +1,4 @@
+using ValuePulse.Backend.Connectors.AI;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -413,7 +414,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     "Never comment on missing metadata (purpose, audience, owner). If previousRows is null this is the first report: say the baseline is set, and that changes will be tracked from the next report, without treating it as a problem.\n" +
                     $"Verdict from the rules (keep it unless the facts clearly say otherwise): {verdict}.\nFacts: {JsonSerializer.Serialize(facts)}\n" +
                     "Reply with JSON only: {\"verdict\": \"usable\" | \"caution\" | \"stop\", \"text\": \"...\", \"findings\": [{\"title\": \"...\", \"detail\": \"...\", \"level\": \"info\" | \"warning\" | \"critical\"}]}";
-                var raw = (await ai.GetChatCompletionAsync(prompt)).Trim();
+                var raw = (await ai.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "quality-report-writer", ComponentName = "Quality Report Writer", TierKey = "tier2" })).Trim();
                 int a = raw.IndexOf('{'), b = raw.LastIndexOf('}');
                 if (a < 0 || b <= a) return fallback;
                 using var doc = JsonDocument.Parse(raw[a..(b + 1)]);

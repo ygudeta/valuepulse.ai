@@ -169,7 +169,8 @@ INSTRUCTIONS:
 ";
 
             var completionText = await _chat.GetChatCompletionAsync(
-                prompt + "\nRespond with the JSON object only, no prose and no code fences.");
+                prompt + "\nRespond with the JSON object only, no prose and no code fences.",
+                new AiModelRequestContext { ComponentId = "external-search-synthesizer", ComponentName = "External Search Synthesizer", TierKey = "tier2" });
             completionText = completionText.Replace("```json", "").Replace("```", "").Trim();
 
             using var doc = JsonDocument.Parse(completionText);

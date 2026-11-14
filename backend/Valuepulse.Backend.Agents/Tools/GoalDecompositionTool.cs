@@ -30,7 +30,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             var schemaContext = SemanticModelMapper.ToSemanticModel(context.ScopedMetadata);
             var prompt = BuildDecompositionPrompt(userGoal, schemaContext);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("goal-decomposition-tool", "Goal Decomposition Tool", "tier1"));
 
             try
             {

@@ -9,9 +9,35 @@ using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Models.Graph.DTO;
 using ValuePulse.Backend.Models.Graph.Semantic;
+using ValuePulse.Backend.DialectRules;
 
 public static class SemanticModelMapper
 {
+    /// <summary>Every known column name of a view's table: physical columns, table columns, physical dimensions and the
+    /// scoped graph metadata. Used to repair column names the AI wrote as single-quoted text.</summary>
+    /// <summary>Does graph metadata describe this view's table? View table IDs come as a bare key ("abc"),
+    /// a full id ("Table/abc") or a name, so all three forms are compared.</summary>
+    public static bool IsTable(TableEmbeddingDto m, string? tableId)
+    {
+        var t = m?.TableVertex;
+        if (t == null || string.IsNullOrEmpty(tableId)) return false;
+        return t.Id == tableId || t.Key == tableId || t.Name == tableId
+               || tableId.EndsWith("/" + t.Key) || (t.Id ?? "").EndsWith("/" + tableId);
+    }
+
+    public static List<string> ColumnNamesOf(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata = null)
+    {
+        var names = new List<string>();
+        if (view == null) return names;
+        if (view.Columns != null) names.AddRange(view.Columns.Where(c => c != null).Select(c => c.Name));
+        if (view.TableColumns != null) names.AddRange(view.TableColumns.Select(c => c.Name));
+        if (view.Dimensions != null) names.AddRange(view.Dimensions.Where(d => d.DerivationType == "Physical" || string.Equals(d.Name, d.Expression, StringComparison.OrdinalIgnoreCase)).Select(d => d.Name));
+        var physical = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        if (physical?.ColumnVertices != null) names.AddRange(physical.ColumnVertices.Select(c => c.Name));
+        if (physical?.ColumnsWithProfiles != null) names.AddRange(physical.ColumnsWithProfiles.Where(c => c.Column != null).Select(c => c.Column.Name));
+        return names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
 
     public static string ToSemanticModel(List<TableEmbeddingDto> tables)
     {
@@ -236,6 +262,7 @@ public static class SemanticModelMapper
         foreach (var item in viewsWithProfiles)
         {
             var view = item.View;
+            var viewColumns = ColumnNamesOf(view, scopedMetadata);
             var profiles = item.Profiles ?? new List<ColumnProfileSnapshotVertex>();
             var profileLookup = profiles.ToDictionary(p => p.ColumnName, p => p, StringComparer.OrdinalIgnoreCase);
 
@@ -271,10 +298,10 @@ public static class SemanticModelMapper
                 foreach (var m in view.Measures.Where(x => x.IsValid))
                 {
                     sb.AppendLine($"      - id: {m.Name}");
-                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+                    sb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
 
                     if (typeHint.Contains("Virtual"))
-                        sb.AppendLine($"        source_col: \"{Sanitize(m.Expression)}\"");
+                        sb.AppendLine($"        source_col: \"{SqlValue(m.Expression)}\"");
 
                     if (m.Synonyms != null && m.Synonyms.Any())
                         sb.AppendLine($"        synonyms: [{string.Join(", ", m.Synonyms)}]");
@@ -307,7 +334,7 @@ public static class SemanticModelMapper
                     if (isCalculated)
                     {
                         sb.AppendLine($"        type: derived");
-                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                        sb.AppendLine($"        logic: \"{SqlValue(QuotedColumnFixer.Fix(d.Expression, viewColumns, dialect))}\"");
                     }
                     else
                     {
@@ -315,7 +342,7 @@ public static class SemanticModelMapper
                         sb.AppendLine($"        column: \"{d.Name}\"");
                         var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
                         if (!string.IsNullOrWhiteSpace(columnInSql))
-                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                            sb.AppendLine($"        column_in_sql: \"{SqlValue(columnInSql)}\"");
                     }
 
                     if (d.Synonyms != null && d.Synonyms.Any())
@@ -368,7 +395,7 @@ public static class SemanticModelMapper
                     sb.AppendLine($"      - target_table: {rel.TargetTableId}");
 
                     // 1. Explicit Condition (Easier to copy-paste)
-                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+                    sb.AppendLine($"        condition: \"{SqlValue(rel.JoinExpression)}\"");
 
                     // 2. Integrity Hint (Helps LLM decide INNER vs LEFT JOIN)
                     // High overlap (>90%) implies a Safe Join (INNER). Low overlap implies strict LEFT JOIN needed.
@@ -594,6 +621,11 @@ public static class SemanticModelMapper
         return SqlIdentifierHelper.FormatColumnIdentifier(col.Name, dialect);
     }
 
+    /// <summary>SQL text inside a double-quoted YAML value: escape backslashes and double quotes. Never swap " for ',
+    /// which turns a quoted column ("Enrollment (K-12)") into a text literal, and never truncate.</summary>
+    private static string SqlValue(string? sql) =>
+        string.IsNullOrWhiteSpace(sql) ? "" : sql.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ").Trim();
+
     private static string Sanitize(string input, int maxLength = -1)
     {
         if (string.IsNullOrWhiteSpace(input)) return "";
@@ -691,6 +723,7 @@ public static class SemanticModelMapper
         {
             var item = group.First();
             var view = item.View;
+            var viewColumns = ColumnNamesOf(view, scopedMetadata);
 
             var profileLookup = (item.Profiles ?? Enumerable.Empty<ColumnProfileSnapshotVertex>())
                 .GroupBy(p => p.ColumnName, StringComparer.OrdinalIgnoreCase)
@@ -723,7 +756,7 @@ public static class SemanticModelMapper
                 foreach (var m in view.Measures.Where(m => m.IsValid).OrderBy(m => m.Name))
                 {
                     sb.AppendLine($"      - id: {m.Name}");
-                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+                    sb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
 
                     if (!string.IsNullOrWhiteSpace(m.Description))
                         sb.AppendLine($"        desc: \"{Sanitize(m.Description, 80)}\"");
@@ -745,7 +778,7 @@ public static class SemanticModelMapper
                     if (derived)
                     {
                         sb.AppendLine("        type: derived");
-                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                        sb.AppendLine($"        logic: \"{SqlValue(QuotedColumnFixer.Fix(d.Expression, viewColumns, dialect))}\"");
                     }
                     else
                     {
@@ -753,7 +786,7 @@ public static class SemanticModelMapper
                         sb.AppendLine($"        column: \"{d.Name}\"");
                         var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
                         if (!string.IsNullOrWhiteSpace(columnInSql))
-                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                            sb.AppendLine($"        column_in_sql: \"{SqlValue(columnInSql)}\"");
                     }
 
                     profileLookup.TryGetValue(d.Name, out var profile);
@@ -784,7 +817,7 @@ public static class SemanticModelMapper
                 foreach (var rel in view.Relationships)
                 {
                     sb.AppendLine($"      - target_table: {rel.TargetTableId}");
-                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+                    sb.AppendLine($"        condition: \"{SqlValue(rel.JoinExpression)}\"");
                     sb.AppendLine($"        cardinality: {rel.Cardinality ?? "many_to_one"}");
                 }
             }

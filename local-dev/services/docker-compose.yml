@@ -1,0 +1,47 @@
+# ValuePulse local services (instead of the shared server 172.191.188.214).
+# Credentials come from ../.env.services:  docker compose --env-file ../.env.services up -d
+name: valuepulse-services
+services:
+  arangodb:
+    image: arangodb:3.12.4
+    container_name: vp-arangodb
+    restart: unless-stopped
+    environment:
+      ARANGO_ROOT_PASSWORD: ${ARANGO_ROOT_PASSWORD}
+      ARANGODB_OVERRIDE_DETECTED_TOTAL_MEMORY: 1536M
+    ports: ["127.0.0.1:8529:8529"]
+    volumes: ["arango-data:/var/lib/arangodb3", "arango-apps:/var/lib/arangodb3-apps"]
+  qdrant:
+    image: qdrant/qdrant:v1.14.1
+    container_name: vp-qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
+    ports: ["127.0.0.1:6333:6333", "127.0.0.1:6334:6334"]
+    volumes: ["qdrant-data:/qdrant/storage"]
+  sqlglot:
+    build:
+      context: ../../ValuePulse.Backend-master/sqlglot_api
+      dockerfile: ../../local-dev/services/sqlglot.Dockerfile
+    container_name: vp-sqlglot
+    restart: unless-stopped
+    ports: ["127.0.0.1:8000:8000"]
+  airflow:
+    image: apache/airflow:2.10.5-python3.11
+    container_name: vp-airflow
+    restart: unless-stopped
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    command: >
+      bash -c "airflow db migrate &&
+      (airflow users create --username airflow --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Local --lastname Admin --role Admin --email airflow@localhost || true) &&
+      airflow standalone"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["airflow-home:/opt/airflow"]
+volumes:
+  arango-data:
+  arango-apps:
+  qdrant-data:
+  airflow-home:

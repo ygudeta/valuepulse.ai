@@ -121,13 +121,18 @@ const plural = (word: string, n = 2) =>
     n == 1 ? word : /[^aeiou]y$/i.test(word) ? word.slice(0, -1) + "ies" : /(s|x|ch|sh)$/i.test(word) ? word + "es" : word + "s";
 
 /** The answer's headline, above its summary: the metric by its row entity ("Booking revenue by airport"). */
+export const answerTitleText = (context?: VPTypeAIChats.AnswerContext) => {
+    const b = context?.basis;
+    if (!b?.metric) return "";
+    // "Flights operated per route" already names its grouping: no "by origin-destination route" after it
+    const grouped = !b.entity || /\b(per|by|for each|across)\b/i.test(b.metric);
+    return grouped ? b.metric : $L.l1785.replace("%m%", b.metric).replace("%e%", b.entity!);
+};
+
 export const AnswerTitle: m.Component<{ context: VPTypeAIChats.AnswerContext }> = {
     view: ({ attrs: { context } }) => {
-        const b = context.basis;
-        if (!b?.metric) return null;
-        // "Flights operated per route" already names its grouping: no "by origin-destination route" after it
-        const grouped = !b.entity || /\b(per|by|for each|across)\b/i.test(b.metric);
-        return <h2 data-answer-title>{grouped ? b.metric : $L.l1785.replace("%m%", b.metric).replace("%e%", b.entity!)}</h2>;
+        const title = answerTitleText(context);
+        return title ? <h2 data-answer-title>{title}</h2> : null;
     },
 };
 
@@ -234,6 +239,42 @@ export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> =
  * Key numbers in a plain-text summary stand out: amounts, percentages, multiples and counts are bold, and codes like
  * SEA-JFK are tagged. Text that already carries markup is left as it is.
  */
+const FIGURE = /\$?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?(?:%|[KMB]\b|million\b|billion\b|pts?\b)|x\b)?/g;
+const CODE = /\b([A-Z]{3}(?:[-–][A-Z]{3})?)\b/g;
+const emphasized = new Map<string, string>();
+/**
+ * Figures stand out in report text (chat and slides): amounts, percentages and counts in bold, years and small numbers
+ * plain, and airport / route codes as tags. Works on HTML (only text outside tags changes); results are memoized.
+ */
+export const emphasize = (html: string) => {
+    const known = emphasized.get(html);
+    if (known != undefined) return known;
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    const walker = document.createTreeWalker(t.content, NodeFilter.SHOW_TEXT),
+        nodes: Array<Text> = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    nodes.forEach((node) => {
+        if (node.parentElement?.closest("strong, b, sup, code, a, h1, h2, h3, h4, [data-key-figures]")) return;
+        const text = node.data;
+        FIGURE.lastIndex = 0;
+        CODE.lastIndex = 0;
+        if (!FIGURE.test(text) && !CODE.test(text)) return;
+        const span = document.createElement("span");
+        span.innerHTML = text
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(FIGURE, (m) => (/^-?(\d{1,2}|(19|20)\d{2})$/.test(m) ? m : `<strong data-figure>${m}</strong>`))
+            .replace(CODE, `<span data-code>$1</span>`);
+        node.replaceWith(...Array.from(span.childNodes));
+    });
+    const out = t.innerHTML;
+    if (emphasized.size > 500) emphasized.clear();
+    emphasized.set(html, out);
+    return out;
+};
+
+
 export const highlightFigures = (text: string) =>
     /<[a-z]/i.test(text)
         ? text

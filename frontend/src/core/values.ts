@@ -343,6 +343,8 @@ export const $V = {
                 components: "/proto/data/aimodels.components.json",
                 providers: "/proto/data/aimodels.providers.json",
                 models: "/proto/data/aimodels.models.json",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 me: "/proto/data/users.document.json",
@@ -473,6 +475,7 @@ export const $V = {
                 suggestions: "/proto/data/bi.document.json",
                 widgets: "/proto/data/bi.widgets.json",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
             },
             threads: {
                 collection: "/proto/data/threads.collection.json",
@@ -532,6 +535,8 @@ export const $V = {
                 components: "/aimodels/components",
                 providers: "/aimodels/providers",
                 models: "/aimodels/providers/:id",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 meX: "/proto/data/users.document.json",
@@ -684,6 +689,7 @@ export const $V = {
                 suggestions: "/bi/suggestions",
                 widgets: "/bi/:id/widgets",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
             },
             threads: {
                 collection: "/threads",
@@ -736,6 +742,8 @@ export const $V = {
                 components: "/aimodels/components",
                 providers: "/aimodels/providers",
                 models: "/aimodels/providers/:id",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 me: "/users/me",
@@ -859,6 +867,7 @@ export const $V = {
                 permissions: "/bi/:id/permissions",
                 audit: "/bi/:id/audit",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
                 documentFilter: "/bi/:id/filter",
             },
             threads: {

@@ -151,17 +151,24 @@ class SqlGlotService:
         try:
             tree = parse_one(sql, read=dialect)
 
-            # If an ORDER BY clause already exists, we don't need to add one.
-            # Pagination will be applied to the existing order.
-            if not tree.args.get('order'):
-                # For query structures like UNION, INTERSECT, EXCEPT, or VALUES, the
-                # safest and most universally compatible way to add a default order
-                # is by the position of the first column.
-                # sqlglot represents `ORDER BY 1` as a numeric literal.
+            # A query that already bounds its own rows (LIMIT 1 for "the highest", TOP 5, FETCH FIRST 3 ROWS,
+            # LIMIT 1 OFFSET 2 for "the third") IS the answer: replacing its limit with the page size would return
+            # the whole ranking. Keep it, unless it asks for more rows than a page and has no offset of its own.
+            own_limit = tree.args.get('limit') or tree.args.get('fetch')
+            own_offset = tree.args.get('offset')
+            if own_limit is not None or own_offset is not None:
+                try:
+                    n = int((own_limit.expression if own_limit is not None else None).name) if own_limit is not None else None
+                except Exception:
+                    n = None
+                if own_offset is not None or offset > 0 or n is None or n <= limit:
+                    return sql
+
+            # OFFSET ... FETCH needs an ORDER BY in T-SQL (and reads best ordered in Oracle); elsewhere the query's own
+            # row order is kept rather than re-sorted by its first column.
+            if not tree.args.get('order') and dialect in ('tsql', 'oracle'):
                 tree = tree.order_by(exp.Literal.number(1))
 
-            # Apply limit and offset. sqlglot is smart and will overwrite any
-            # existing limit or offset clauses, preventing syntax errors.
             paginated_tree = tree.limit(limit).offset(offset)
 
             return paginated_tree.sql(dialect=dialect)

@@ -1,3 +1,4 @@
+using System;
 namespace ValuePulse.Backend.Connectors.AI;
 
 public enum AiProviderKind
@@ -34,7 +35,10 @@ public static class AiProviderRuntimeCatalog
         Descriptor("bkx4e4x0gr", AiProviderKind.Anthropic, "https://api.anthropic.com/v1", "api-key"),
         Descriptor("6yv9ofkjoi", AiProviderKind.Azure, null, "api-key", "resource-name"),
         Descriptor("muutq96xuz", AiProviderKind.Azure, null, "api-key", "resource-name"),
-        Descriptor("spguw8qcjt", AiProviderKind.OpenAiCompatible, "https://bridge.baseten.co/v1", "api-key"),
+        Descriptor("spguw8qcjt", AiProviderKind.OpenAiCompatible, "https://inference.baseten.co/v1", "api-key"),
+        Descriptor(AiProviderIds.Databricks, AiProviderKind.OpenAiCompatible, null, "token", "host"),
+        Descriptor(AiProviderIds.Ollama, AiProviderKind.OpenAiCompatible, "http://localhost:11434/v1", "api-key", "base-url"),
+        Descriptor(AiProviderIds.LmStudio, AiProviderKind.OpenAiCompatible, "http://127.0.0.1:1234/v1", "api-key", "base-url"),
         Descriptor("scmhi4p9k1", AiProviderKind.OpenAiCompatible, "https://api.cerebras.ai/v1", "api-key"),
         Descriptor("km3ho01mzf", AiProviderKind.OpenAiCompatible, null, "api-token", "account-id", "gateway-id"),
         Descriptor("vsjg4fhfjk", AiProviderKind.OpenAiCompatible, null, "api-key", "account-id"),
@@ -103,6 +107,14 @@ public static class AiProviderRuntimeCatalog
             !string.IsNullOrWhiteSpace(configuredEndpoint))
             return configuredEndpoint.TrimEnd('/');
 
+        // a server address set for the provider (local model servers, self-hosted gateways)
+        if (TryGetSetting(providerSettings, "base-url", out var baseUrl))
+            return baseUrl.TrimEnd('/');
+
+        // Databricks model serving: OpenAI-compatible at https://<workspace>/serving-endpoints
+        if (descriptor.ProviderId == AiProviderIds.Databricks && TryGetSetting(providerSettings, "host", out var host))
+            return AiProviderIds.DatabricksServingUrl(host);
+
         if (descriptor.ProviderId == "km3ho01mzf" &&
             TryGetSetting(providerSettings, "account-id", out var accountId) &&
             TryGetSetting(providerSettings, "gateway-id", out var gatewayId))
@@ -138,4 +150,25 @@ public static class AiProviderRuntimeCatalog
         string apiKeySettingKey,
         params string[] extraSettingKeys) =>
         new(providerId, kind, defaultEndpoint?.TrimEnd('/'), apiKeySettingKey, extraSettingKeys);
+}
+
+/// <summary>Providers added beyond the models.dev catalog: Databricks model serving and local model servers.</summary>
+public static class AiProviderIds
+{
+    public const string Databricks = "dbx7srv0me";
+    public const string Ollama = "olm4lcl8hs";
+    public const string LmStudio = "lms2lcl9dv";
+
+    /// <summary>Their model lists come from the provider itself (workspace endpoints, models pulled locally).</summary>
+    public static bool IsLive(string? providerId) => providerId is Databricks or Ollama or LmStudio;
+
+    /// <summary>Local servers need no key.</summary>
+    public static bool IsKeyless(string? providerId) => providerId is Ollama or LmStudio;
+
+    public static string DatabricksServingUrl(string host)
+    {
+        var h = host.Trim().TrimEnd('/');
+        if (!h.StartsWith("http", StringComparison.OrdinalIgnoreCase)) h = "https://" + h;
+        return h + "/serving-endpoints";
+    }
 }

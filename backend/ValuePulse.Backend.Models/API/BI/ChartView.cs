@@ -24,6 +24,10 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("annotations")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<ChartAnnotation>? Annotations { get; set; }
+
+        /// <summary>Emphasis: the first N rows are the answer (the worst / best / top ones) and are drawn in colour, the rest in grey.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("emphasis")]
+        public int? Emphasis { get; set; }
     }
 
     public class ChartAnnotation

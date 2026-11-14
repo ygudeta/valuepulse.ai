@@ -172,7 +172,7 @@ Output: {{ ""resolved_concepts"": [], ""out_of_domain"": true, ""ambiguous"": fa
   ""reasoning"": ""Brief explanation""
 }}";
 
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "concept-resolution-tool", ComponentName = "Concept Resolution Tool", TierKey = "tier2" });
 
             if (string.IsNullOrWhiteSpace(rawResponse))
                 return new ConceptResolutionDetail { OutOfDomain = false, Reasoning = "Empty LLM response." };

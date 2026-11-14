@@ -46,7 +46,7 @@ namespace Valuepulse.Backend.Agents.Tools
             }
 
             var prompt = BuildPromptForKpiGeneration(glossary);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("kpi-suggestion-tool", "Kpi Suggestion Tool", "tier3"));
 
             try
             {

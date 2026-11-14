@@ -47,7 +47,7 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
         if (!callerPinnedModel)
             ApplyConfiguredRouting(resolved);
 
-        await ApplyComponentSelectionAsync(resolved, cancellationToken);
+        await ApplyComponentSelectionAsync(resolved, cancellationToken, companyDefault: !callerPinnedModel);
 
         ResolveCatalogModelId(resolved);
         await ApplyProviderRuntimeAsync(resolved, cancellationToken);
@@ -58,7 +58,7 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
     {
         var resolved = Copy(context);
         ApplyDefaults(resolved, _embeddingDefaults.ProviderId, _embeddingDefaults.ModelId, _embeddingDefaults.DeploymentName, _embeddingDefaults.Endpoint, _embeddingDefaults.ApiKey);
-        await ApplyComponentSelectionAsync(resolved, cancellationToken);
+        await ApplyComponentSelectionAsync(resolved, cancellationToken, companyDefault: false);
         ResolveCatalogModelId(resolved);
         await ApplyProviderRuntimeAsync(resolved, cancellationToken);
         return resolved;
@@ -118,14 +118,40 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
         context.DeploymentName = resolvedApiModelId;
     }
 
-    private async Task ApplyComponentSelectionAsync(AiModelRequestContext context, CancellationToken cancellationToken)
+    /// <summary>
+    /// Company choices from the AI Models page: the component's own override wins, then the company default
+    /// (chat components only, and only when the caller didn't pin a model). Either may set just max tokens.
+    /// </summary>
+    private async Task ApplyComponentSelectionAsync(AiModelRequestContext context, CancellationToken cancellationToken, bool companyDefault)
     {
         if (context.CompanyId is not > 0 || string.IsNullOrWhiteSpace(context.ComponentId))
             return;
 
-        var companyId = context.CompanyId;
-        var componentId = context.ComponentId;
-        var selection = await _cache.GetOrCreateAsync(("ai-component-selection", companyId, componentId), async e =>
+        var companyId = context.CompanyId.Value;
+        var own = await SelectionAsync(companyId, context.ComponentId, cancellationToken);
+        var fallback = companyDefault && !AiEffectiveModel.IsEmbedding(context.ComponentId)
+            ? await SelectionAsync(companyId, AiComponentCatalog.SystemWideComponentId, cancellationToken)
+            : null;
+
+        var pick = !string.IsNullOrWhiteSpace(own?.ModelId) ? own : !string.IsNullOrWhiteSpace(fallback?.ModelId) ? fallback : null;
+        if (pick != null)
+        {
+            context.ProviderId = pick.ProviderId;
+            context.ProviderKind = AiProviderKind.Unsupported;
+            context.ModelId = pick.ModelId;
+            context.DeploymentName = pick.ModelId;
+            context.Endpoint = null;
+            context.ApiKey = null;
+            context.ProviderSettings = new Dictionary<string, string?>();
+        }
+
+        var maxTokens = AiEffectiveModel.MaxTokensOf(own?.Settings) ?? AiEffectiveModel.MaxTokensOf(fallback?.Settings);
+        if (maxTokens != null)
+            context.MaxTokens = maxTokens;
+    }
+
+    private Task<ValuePulse.Backend.Models.DB.AiComponentModelSelectionDb?> SelectionAsync(long companyId, string componentId, CancellationToken cancellationToken) =>
+        _cache.GetOrCreateAsync(("ai-component-selection", (long?)companyId, componentId), async e =>
         {
             e.AbsoluteExpirationRelativeToNow = SettingsCacheTtl;
             using var scope = _scopes.CreateScope();
@@ -134,18 +160,6 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.CompanyId == companyId && s.ComponentId == componentId, cancellationToken);
         });
-
-        if (selection == null)
-            return;
-
-        context.ProviderId = selection.ProviderId;
-        context.ProviderKind = AiProviderKind.Unsupported;
-        context.ModelId = selection.ModelId;
-        context.DeploymentName = selection.ModelId;
-        context.Endpoint = null;
-        context.ApiKey = null;
-        context.ProviderSettings = new Dictionary<string, string?>();
-    }
 
     private async Task ApplyProviderRuntimeAsync(AiModelRequestContext context, CancellationToken cancellationToken)
     {
@@ -169,6 +183,25 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
 
             if (config != null)
                 settings = config.Settings;
+
+            // Databricks model serving runs in the same workspace as the company's Databricks connection
+            if (providerId == AiProviderIds.Databricks &&
+                (!settings.TryGetValue("host", out var h) || string.IsNullOrWhiteSpace(h) || !settings.TryGetValue("token", out var t) || string.IsNullOrWhiteSpace(t)))
+            {
+                var fromConnection = await _cache.GetOrCreateAsync(("ai-databricks-connection", companyId), async e =>
+                {
+                    e.AbsoluteExpirationRelativeToNow = SettingsCacheTtl;
+                    using var scope = _scopes.CreateScope();
+                    return await AiProviderDirectory.DatabricksFromConnectionAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), companyId!.Value, cancellationToken);
+                });
+                if (fromConnection != null)
+                {
+                    var merged = new Dictionary<string, string?>(settings);
+                    foreach (var (k, v) in fromConnection)
+                        if (!merged.TryGetValue(k, out var existing) || string.IsNullOrWhiteSpace(existing)) merged[k] = v;
+                    settings = merged;
+                }
+            }
         }
 
         context.ProviderSettings = new Dictionary<string, string?>(settings);

@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using ValuePulse.Backend.Connectors.AI;
+using ValuePulse.Backend.DialectRules;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Models.Graph.Semantic;
@@ -34,13 +35,14 @@ namespace ValuePulse.Backend.Connectors.AI
         public async Task<DiscoveryResult> DiscoverSemanticAssetsAsync(
             TableVertex table,
             List<ColumnVertex> columns,
-            List<ColumnProfileSnapshotVertex> profiles)
+            List<ColumnProfileSnapshotVertex> profiles,
+            string? platform = null)
         {
             if (columns == null || !columns.Any())
                 return new DiscoveryResult();
 
-            var prompt = BuildDiscoveryPrompt(table, columns, profiles);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var prompt = BuildDiscoveryPrompt(table, columns, profiles, platform);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "metric-discovery-agent", ComponentName = "Metric Discovery Agent", TierKey = "tier2" });
 
             try
             {
@@ -95,6 +97,11 @@ namespace ValuePulse.Backend.Connectors.AI
                         Synonyms = d.Synonyms ?? new List<string>()
                     }).ToList();
                 }
+
+                // a column written as 'Some Column' is a text literal, not a column: quote it as an identifier
+                var columnNames = columns.Select(c => c.Name).ToList();
+                foreach (var m in result.Measures) m.Expression = QuotedColumnFixer.Fix(m.Expression, columnNames, platform);
+                foreach (var d in result.Dimensions) d.Expression = QuotedColumnFixer.Fix(d.Expression, columnNames, platform);
 
                 return result;
             }
@@ -176,7 +183,7 @@ namespace ValuePulse.Backend.Connectors.AI
             return sb.ToString();
         }
 
-        private string BuildDiscoveryPrompt(TableVertex table, List<ColumnVertex> columns, List<ColumnProfileSnapshotVertex> profiles)
+        private string BuildDiscoveryPrompt(TableVertex table, List<ColumnVertex> columns, List<ColumnProfileSnapshotVertex> profiles, string? platform = null)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"Analyze `{table.FullName}`. Generate Measures and Dimensions.");
@@ -220,6 +227,9 @@ namespace ValuePulse.Backend.Connectors.AI
             sb.AppendLine("3. Use the property name 'expression', NOT 'sql'.");
             sb.AppendLine("4. 'label' must be a human-friendly display name, such as 'Total Revenue' for 'total_revenue'.");
             sb.AppendLine("5. 'synonyms' must be an array of alternate business-friendly names for the measure or dimension.");
+            var example = QuotedColumnFixer.QuoteIdentifier("Enrollment (K-12)", platform);
+            sb.AppendLine($"6. **Column names are identifiers, never text**: single quotes make a text value, so 'Enrollment (K-12)' is a string, not a column. " +
+                          $"Write column names with spaces or symbols as {example}{(string.IsNullOrWhiteSpace(platform) ? "" : $" ({platform} SQL)")}, and plain names unquoted.");
 
             sb.AppendLine("### OUTPUT JSON STRUCTURE");
             sb.AppendLine(@"{

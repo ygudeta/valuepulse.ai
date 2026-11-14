@@ -44,6 +44,8 @@ export const HomePage: m.ClosureComponent = () => {
                         mode: (modeEnums as any)[annex.mode || (annex.source ? "source" : "")],
                         source: annex.mode ? null : { from: annex.source?.from, entity: annex.source?.entity.id },
                         parentContextId: null,
+                        // the Deep research switch (product chats only)
+                        research: !annex.mode && annex.source?.from == "product" && !!annex.research,
                     },
                 ],
             });

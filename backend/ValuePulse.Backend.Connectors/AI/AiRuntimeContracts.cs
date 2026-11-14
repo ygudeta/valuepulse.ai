@@ -46,6 +46,10 @@ public sealed class AiEmbeddingOptions
 public sealed class AiProviderRuntimeOptions
 {
     public Dictionary<string, string> OpenAiCompatibleEndpoints { get; set; } = new();
+    /// <summary>Local model servers (Ollama, LM Studio) answer one or two requests at a time: calls beyond this wait in the backend.</summary>
+    public int LocalModelConcurrency { get; set; } = 2;
+    /// <summary>A local model can take minutes per answer; the default 100s HTTP limit would cancel queued work.</summary>
+    public int LocalModelTimeoutMinutes { get; set; } = 15;
     public string AzureApiVersion { get; set; } = "2024-10-21";
     public string AnthropicVersion { get; set; } = "2023-06-01";
     /// <summary>Claude effort level: low | medium | high | xhigh | max. Claude Opus 5.5 and Haiku 5.5 default to medium.</summary>

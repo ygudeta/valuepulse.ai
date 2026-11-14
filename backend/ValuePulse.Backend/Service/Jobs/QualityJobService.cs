@@ -294,7 +294,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     prompt.AppendLine($"Columns: {string.Join(", ", names)}. Up to 10 failing rows (••• = masked):");
                     foreach (var r in shown.Take(10)) prompt.AppendLine(string.Join(" | ", r));
                     prompt.AppendLine("Reply with JSON only: {\"explanation\": \"...\", \"cause\": \"...\", \"proposal\": {\"kind\": \"fix-data\" | \"change-check\" | \"accept\", \"text\": \"...\", \"conditions\": { only for change-check: the new conditions, same keys as the check } }}");
-                    var raw = (await ai.GetChatCompletionAsync(prompt.ToString())).Trim();
+                    var raw = (await ai.GetChatCompletionAsync(prompt.ToString(), new AiModelRequestContext { ComponentId = "quality-investigation", ComponentName = "Quality Investigation", TierKey = "tier2" })).Trim();
                     var a = raw.IndexOf('{'); var b = raw.LastIndexOf('}');
                     if (a >= 0 && b > a)
                     {
@@ -463,7 +463,8 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     // the report: what the table looked like, what moved, and the AI's bottom line (a report failing must not fail the run)
                     try
                     {
-                        await BuildReportAsync(profile, tableId, summaryId.Split('/').Last(), snapshots, checkResults, connection, dialectString);
+                        using (AiCallScope.ForCompany(connection.CompanyId))
+                            await BuildReportAsync(profile, tableId, summaryId.Split('/').Last(), snapshots, checkResults, connection, dialectString);
                     }
                     catch (Exception rex) { _logger.LogWarning(rex, "Quality report failed for {Table}", tableId); }
 

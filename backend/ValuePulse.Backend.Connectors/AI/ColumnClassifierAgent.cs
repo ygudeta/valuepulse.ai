@@ -71,7 +71,7 @@ namespace ValuePulse.Backend.Connectors.AI
             {
                 try
                 {
-                    var raw = await _openAIService.GetChatCompletionAsync(BuildPrompt(tableName, batch.Select(Input).ToList()));
+                    var raw = await _openAIService.GetChatCompletionAsync(BuildPrompt(tableName, batch.Select(Input).ToList()), new AiModelRequestContext { ComponentId = "column-classifier", ComponentName = "Column Classifier", TierKey = "tier2" });
                     var parsed = JsonSerializer.Deserialize<List<ColumnClassificationResult>>(StripMarkdownJsonBlock(raw), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     foreach (var r in parsed ?? new()) if (!string.IsNullOrWhiteSpace(r.Name)) results[r.Name] = r;
                 }

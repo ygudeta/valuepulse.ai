@@ -42,8 +42,13 @@ namespace Valuepulse.Backend.Agents.Tools
                 {
                     foreach (var view in context.SemanticViews)
                     {
-                        var physicalTable = context.ScopedMetadata?
-                            .FirstOrDefault(m => m.TableVertex.Id == view.TableId || m.TableVertex.Name == view.TableId);
+                        var physicalTable = context.ScopedMetadata?.FirstOrDefault(m => global::SemanticModelMapper.IsTable(m, view.TableId));
+
+                        // every physical column of the table, not only the ones that became semantic dimensions or
+                        // measures: the prompt's `physical_columns` allow-list is built from these, and without them a
+                        // name, date or id column (drivers.forename, member.first_name) is invisible to the SQL
+                        if ((view.Columns == null || view.Columns.Count == 0) && physicalTable?.ColumnsWithProfiles?.Count > 0)
+                            view.Columns = physicalTable.ColumnsWithProfiles.Select(c => c.Column).Where(c => c != null).ToList();
 
                         viewsWithProfiles.Add(new SemanticViewWithProfilesDto
                         {

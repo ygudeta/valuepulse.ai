@@ -158,12 +158,14 @@ namespace Valuepulse.Backend.Agents.Tools
 
         private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken)
         {
-            var request = new QueryRequestModel { Input = sql, Dialect = dialect };
+            // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,
+            // Postgres / SQL Server / Oracle 100), and answers, charts and summaries see a cut result
+            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap };
 
             return connection.PlatformName?.ToLowerInvariant() switch
             {
                 "databricks" => await _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
-                "postgres" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
+                "postgres" or "postgresql" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
                 "mysql" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracledb" => await _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),

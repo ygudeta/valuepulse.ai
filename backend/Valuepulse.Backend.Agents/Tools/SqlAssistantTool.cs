@@ -66,7 +66,7 @@ namespace Valuepulse.Backend.Agents.Tools
             string prompt = BuildPromptSimple(dialect, userRequest, currentSql, metadataContext, dialectRules, historyText);
 
             // 5. Call AI
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("sql-assistant-tool", "Sql Assistant Tool", "tier1"));
             return ParseOutput(rawResponse);
         }
 

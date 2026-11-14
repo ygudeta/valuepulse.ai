@@ -131,7 +131,7 @@ namespace Valuepulse.Backend.Agents.Agents.Suggestion
                    - JSON Schema: {{ ""tool_name"": ""display_general_summary"" }}
                 ";
 
-            var rawResponse = await _openAIService.GetChatCompletionAsync(masterPrompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(masterPrompt, context.AiFor("exploration-agent", "Exploration Agent", "tier2"));
             var toolChoiceJson = LlmJsonHelper.ExtractJsonBlock(rawResponse);
 
             var toolChoice = JsonSerializer.Deserialize<BaseToolChoice>(toolChoiceJson);
@@ -155,7 +155,7 @@ namespace Valuepulse.Backend.Agents.Agents.Suggestion
 
                     var tableNames = tables.Select(t => t.TableVertex.Comment ?? t.TableVertex.Name);
                     var suggestionPrompt = $"The user is viewing this list of tables: {string.Join(", ", tableNames)}. Suggest 3 interesting tables they should investigate further by asking to 'describe' them. Return a JSON object with a single key 'suggestions' which is a list of strings. Example: {{ \"suggestions\": [\"Describe the 'fact_sales' table\"] }}";
-                    var suggestionJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(suggestionPrompt));
+                    var suggestionJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(suggestionPrompt, context.AiFor("exploration-agent", "Exploration Agent", "tier2")));
                     var suggestions = JsonSerializer.Deserialize<SuggestionResult>(suggestionJson)?.Suggestions;
 
                     richResult = new RichAgentResult { MainOutput = tableListComponent, Suggestions = suggestions ?? new List<string>() };
@@ -182,7 +182,7 @@ namespace Valuepulse.Backend.Agents.Agents.Suggestion
 
                         var columnNames = targetTable.ColumnVertices.Select(c => c.Name);
                         var followupPrompt = $"The user is viewing the schema for the '{targetTable.TableVertex.Name}' table, which has these columns: {string.Join(", ", columnNames)}. Suggest ONE single, powerful, clickable action to take next. Examples: 'Profile this table for statistical insights', 'Show total sales by region'. Return a JSON object with a single key 'question'. Example: {{ \"question\": \"Profile the '{targetTable.TableVertex.Name}' table\" }}";
-                        var followupJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(followupPrompt));
+                        var followupJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(followupPrompt, context.AiFor("exploration-agent", "Exploration Agent", "tier2")));
                         var followupQuestion = JsonSerializer.Deserialize<FollowUpResult>(followupJson)?.Question;
 
                         richResult = new RichAgentResult
@@ -206,7 +206,7 @@ namespace Valuepulse.Backend.Agents.Agents.Suggestion
                 default:
                     var summaryPrompt = $@"The user has asked a general question about exploring the data. Based on the schema provided, write a brief, engaging summary of what this data contains and what it could be used for. Then, suggest 2-3 foundational next steps. Return a single JSON object with two keys: `summary` and `suggestions`.
                         Schema: {detailedSchemaForLLM}";
-                    var summaryJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(summaryPrompt));
+                    var summaryJson = LlmJsonHelper.ExtractJsonBlock(await _openAIService.GetChatCompletionAsync(summaryPrompt, context.AiFor("exploration-agent", "Exploration Agent", "tier2")));
                     var summaryResult = JsonSerializer.Deserialize<ExplorationSummaryComponent>(summaryJson,
                                                                                                  new JsonSerializerOptions
                                                                                                  {

@@ -104,6 +104,14 @@ public sealed class ChatResearchService
         [JsonPropertyName("cross_checks")] public List<CrossCheck> CrossChecks { get; set; } = new();
         [JsonPropertyName("caveats")] public List<string> Caveats { get; set; } = new();
         [JsonPropertyName("next")] public List<string> Next { get; set; } = new();
+        [JsonPropertyName("key_figures")] public List<KeyFigure> KeyFigures { get; set; } = new();
+    }
+
+    public sealed class KeyFigure
+    {
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        [JsonPropertyName("value")] public string Value { get; set; } = "";
+        [JsonPropertyName("note")] public string? Note { get; set; }
     }
 
     private sealed class StepRun
@@ -314,11 +322,21 @@ Return JSON only:
                 if (attempt == 1) { run.Error = error; break; }
                 run.Sql = await _sqlGeneration.ExecuteAsync(new Dictionary<string, object>
                 {
-                    { "user_request", $"{request}\n\nThe previous SQL failed.\nFAILED SQL: {run.Sql}\nERROR: {error}\nFix it." },
+                    { "user_request", $"{request}\n\nThe previous SQL failed.\nFAILED SQL: {run.Sql}\nERROR: {error}\nFix it.{Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.RepairHint(error)}" },
                 }, context) as string;
                 run.Basis = context.AnswerBasis ?? run.Basis;
             }
             if (string.IsNullOrWhiteSpace(run.Sql)) run.Error ??= "No query could be written for this step.";
+            // ran but empty: one retry as a ranking without the step's own cut-offs
+            if (run.Result?.Success == true && run.Result.Output?.Rows?.Data is { Count: 0 })
+            {
+                context.AnswerBasis = run.Basis;
+                if (await _sqlAgent.RelaxEmptyAsync(context, run.Sql!, request) is { } relaxed)
+                {
+                    (run.Sql, run.Result) = relaxed;
+                    run.Basis = context.AnswerBasis ?? run.Basis;
+                }
+            }
             if (run.Basis != null && run.Result?.Success == true)
             {
                 run.Basis.Shown = run.Result.Output?.Rows?.Data?.Count;
@@ -380,6 +398,8 @@ Return JSON only:
             if (r.Basis != null) evidence.AppendLine($"Basis: {r.Basis.Describe()}");
             if (!r.Ok) { evidence.AppendLine($"This step could not run: {FriendlyError(r.Error)}"); continue; }
             if (r.Stats != null) evidence.AppendLine(r.Stats);
+            var money = r.Result?.Output?.Columns?.Data?.Select(c => c.Name).Where(n => MoneyColumn.IsMatch(n ?? "")).ToList();
+            if (money?.Count > 0) evidence.AppendLine($"Money columns (US dollars): {string.Join(", ", money)}");
             evidence.AppendLine(Table(r.Result!, RowsForModel));
         }
 
@@ -405,12 +425,19 @@ are most exposed"", ""By disruption type""):
 - Totals, averages and shares come from the ""Computed in the warehouse"" figures; the listed rows are only the first and
   last rows of each result. Never say a ranking covers only the listed rows; never call a result a sample.
 - Never invent numbers. When one step returned no rows but another answers the question, answer from the one with data.
-- Write rates and shares as percentages (19.0%, not 0.19) and large numbers with separators (18,946).
+- Format every number for a business reader:
+  money (the ""Money columns"" and anything named revenue, cost, price, fare, sales, spend) with a $ sign, compact when
+  large: $99.1M, $4.13M, $872K, and exact when small: $1,240, $94; a negative amount as -$1.5M;
+  rates and shares as percentages (19.0%, not 0.19); counts with separators (18,946) or compact when very large (1.2M flights).
+- `key_figures`: the 3-4 numbers a reader should remember (the total, the average, the best and the worst, or the
+  measured impact), each with a short `label` (2-4 words), the formatted `value` (as above) and a short `note` (what or
+  when, e.g. ""Dec 2025"", ""per month"", ""vs 85.7% without""). Only figures from the evidence.
 
 Return JSON only:
 {{ ""title"": ""{plan.Title.Replace("\"", "'")}"", ""answer"": ""..."",
   ""sections"": [{{ ""heading"": ""..."", ""text"": ""..."", ""bullets"": [{{ ""text"": ""..."", ""steps"": [1] }}], ""visual_step"": 1 }}],
-  ""cross_checks"": [{{ ""text"": ""..."", ""status"": ""agree"", ""steps"": [1, 3] }}], ""caveats"": [""...""], ""next"": [""...""] }}";
+  ""cross_checks"": [{{ ""text"": ""..."", ""status"": ""agree"", ""steps"": [1, 3] }}], ""caveats"": [""...""], ""next"": [""...""],
+  ""key_figures"": [{{ ""label"": ""..."", ""value"": ""$99.1M"", ""note"": ""..."" }}] }}";
         try
         {
             var raw = await _ai.GetChatCompletionAsync(prompt, Ctx(context, "research-report", "Research Report"));
@@ -489,6 +516,7 @@ Return JSON only:
             for (var i = 0; i < tabs.Data.Count; i++)
                 if (tabs.Data[i] is FormatTableDto) tabs.Data[i] = ReadableTable(r);
             AddOntologyAndLineage(tabs, r);
+            if (tabs.Widget != null) tabs.Widget.Title = r.Step.Title;
             return tabs;
         }
         catch { return null; }
@@ -501,6 +529,14 @@ Return JSON only:
             Title = $"[{r.Number}] {r.Step.Title}",
             Names = new List<string> { "Table", "SQL" },
             Data = new List<FormatCompoundBaseDto> { ReadableTable(r), new FormatSqlDto { Data = SqlFormatterHelper.Format(r.Sql!) } },
+            // no chart for this step: it can still go on a dashboard as a table
+            Widget = new AnswerWidgetDto
+            {
+                Title = r.Step.Title,
+                Sql = r.Sql!,
+                ChartType = "table",
+                Columns = r.Result?.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new(),
+            },
         };
         AddOntologyAndLineage(tabs, r);
         return tabs;
@@ -528,7 +564,7 @@ Return JSON only:
     {
         var chunks = new List<FormatCompoundBaseDto>
         {
-            new FormatMarkdownDto { Data = $"## {report.Title}\n\n{report.Answer}" },
+            new FormatMarkdownDto { Data = $"## {report.Title}\n\n{KeyFiguresHtml(report.KeyFigures)}{report.Answer}" },
         };
         var shown = new HashSet<int>();
 
@@ -587,6 +623,20 @@ Return JSON only:
                 }).ToList(),
             });
         return chunks;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MoneyColumn =
+        new(@"(revenue|sales|amount|cost|price|fare|spend|profit|income|usd|dollar)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The report's key figures as tiles above its answer (the same tiles a single answer shows).</summary>
+    private static string KeyFiguresHtml(List<KeyFigure> figures)
+    {
+        var shown = figures.Where(f => !string.IsNullOrWhiteSpace(f.Label) && !string.IsNullOrWhiteSpace(f.Value)).Take(4).ToList();
+        if (shown.Count == 0) return "";
+        var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+        return "<ul data-key-figures>" + string.Concat(shown.Select((f, i) =>
+                   $"<li{(i == 0 ? " data-accent=\"true\"" : "")}><small>{e(f.Label)}</small><b>{e(f.Value)}</b>{(string.IsNullOrWhiteSpace(f.Note) ? "" : $"<span>{e(f.Note)}</span>")}</li>"))
+               + "</ul>\n\n";
     }
 
     private static FormatTabsDto Retitle(FormatTabsDto t, StepRun r)

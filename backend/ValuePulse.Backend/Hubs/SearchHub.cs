@@ -40,6 +40,7 @@ namespace ValuePulse.Backend.API.Hubs
         private readonly AppDbContext _context;
         private readonly ArangoGraphService _arangoGraphService;
         private readonly ICurrentUserContext _currentUser;
+        private readonly IServiceScopeFactory _scopes;
 
         /// <summary>Silent UI trigger: product chat requests KPI intro without running the agent.</summary>
         internal const string SilentProductIntroQuery = "GIVE_ME_KPIS_OR_AN_INTRODUCTION_FOR_THIS_PRODUCT";
@@ -54,8 +55,10 @@ namespace ValuePulse.Backend.API.Hubs
             SqlAgent sqlAgent,
             AppDbContext context,
             ArangoGraphService arangoGraphService,
-            ICurrentUserContext currentUser)
+            ICurrentUserContext currentUser,
+            IServiceScopeFactory scopes)
         {
+            _scopes = scopes;
             _aiRouter = aiRouter;
             _internalSearch = internalSearch;
             _externalSearch = externalSearch;
@@ -187,6 +190,33 @@ namespace ValuePulse.Backend.API.Hubs
                 Sources = new List<SourceRequest> { request.Source }
             };
 
+            if (silentIntro)
+            {
+                // The welcome card needs only the product's KPIs (about 1 s). The chat context (every table's meaning,
+                // ontology, connection: 3-4 s) is built in the background, so it is ready by the first question.
+                await Groups.AddToGroupAsync(Context.ConnectionId, request.SessionId);
+                var intro = await BuildProductIntroductionConversationAsync(
+                    _context, _arangoGraphService, _sessionManager, Context.ConnectionId, introProductId);
+                var connectionId = Context.ConnectionId;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var scope = _scopes.CreateScope();
+                        var sessions = scope.ServiceProvider.GetRequiredService<ISessionManager>();
+                        var warm = await sessions.GetActiveContextForRequestAsync(agentRequest, connectionId);
+                        warm.ReportProgressAsync = (step, status, payload) => Task.CompletedTask;
+                        await sessions.FinalizeRequestAsync(warm, new OrchestrationResult { Success = true, Output = intro }, agentRequest);
+                    }
+                    catch (Exception ex)
+                    {
+                        // the first question builds it instead
+                        Console.Error.WriteLine($"Warming the chat context for product {introProductId} failed: {ex.Message}");
+                    }
+                });
+                return intro;
+            }
+
             var context = await _sessionManager.GetActiveContextForRequestAsync(agentRequest, Context.ConnectionId);
 
             await Groups.AddToGroupAsync(Context.ConnectionId, context.SessionId);
@@ -232,18 +262,10 @@ namespace ValuePulse.Backend.API.Hubs
                 context.ReportProgressAsync = (step, status, payload) => Task.CompletedTask;
             }
 
-            if (silentIntro)
-            {
-                var intro = await BuildProductIntroductionConversationAsync(
-                    _context, _arangoGraphService, _sessionManager, Context.ConnectionId, introProductId);
-
-                var orchestrationResult = new OrchestrationResult { Success = true, Output = intro };
-                await _sessionManager.FinalizeRequestAsync(context, orchestrationResult, agentRequest);
-                return intro;
-            }
 
             // Fast lane: cached KPI from product intro (same connection as CacheInitialKpisAsync).
-            var cachedKpi = await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
+            // deep research is a planned, multi-step analysis: never the single-KPI fast lane
+            var cachedKpi = request.Research ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
             if (cachedKpi != null)
             {
                 var kpiContext = await _sessionManager.GetActiveContextForRequestAsync(agentRequest, Context.ConnectionId);
@@ -310,6 +332,8 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Query });
             }
+            // the Deep research switch in the chat input (product chats)
+            context.Mode = request.Research ? "research" : null;
 
             var result = await _agentOrchestrator.ProcessAsync(context);
 
@@ -355,6 +379,8 @@ namespace ValuePulse.Backend.API.Hubs
         /// <summary>
         /// Same KPI + introduction payload as AgentHub <c>SendKpiCardsAsync</c>, as a <see cref="Conversation"/>.
         /// </summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (DateTime At, List<KPIVertex> Kpis)> KpiPool = new();
+
         internal static async Task<Conversation> BuildProductIntroductionConversationAsync(
             AppDbContext context,
             ArangoGraphService arangoGraphService,
@@ -376,7 +402,10 @@ namespace ValuePulse.Backend.API.Hubs
                 };
             }
 
-            var kpis = await CollectKpisForProductAsync(context, arangoGraphService, product);
+            // the product's KPI pool changes rarely: keep it 10 minutes (the 3 shown are still picked fresh each time)
+            var kpis = KpiPool.TryGetValue(productId, out var pooled) && pooled.At > DateTime.UtcNow.AddMinutes(-10)
+                ? pooled.Kpis
+                : (KpiPool[productId] = (DateTime.UtcNow, await CollectKpisForProductAsync(context, arangoGraphService, product))).Kpis;
             return await ComposeIntroductionConversationAsync(sessionManager, connectionId, kpis, product, arangoGraphService);
         }
 
@@ -427,11 +456,10 @@ namespace ValuePulse.Backend.API.Hubs
 
                 var repoKpiResults = await Task.WhenAll(repoTasks);
 
+                // the whole pool: the introduction picks 3 at random each time
                 return repoKpiResults
                     .SelectMany(x => x)
                     .DistinctBy(k => k.Id)
-                    .OrderBy(_ => Guid.NewGuid())
-                    .Take(3)
                     .ToList();
             }
 
@@ -680,5 +708,8 @@ namespace ValuePulse.Backend.API.Hubs
         public SourceRequest Source { get; set; }
 
         public string ParentContextId { get; set; }
+
+        /// <summary>Deep research (product chats): a planned, multi-step analysis with a cited report.</summary>
+        public bool Research { get; set; }
     }
 }

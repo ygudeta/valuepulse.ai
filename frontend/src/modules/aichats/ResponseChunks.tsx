@@ -11,7 +11,7 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
 import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
-import { ChunkContext, AnswerBasis, answerContextOf, highlightFigures } from "@modules/aichats/AnswerContext";
+import { ChunkContext, AnswerBasis, answerContextOf, highlightFigures, emphasize } from "@modules/aichats/AnswerContext";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
@@ -111,7 +111,7 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    <div class="vp:sh-prose">{m.trust(Marked.parse(fixTextResponse(data), { async: false }))}</div>
+                    <div class="vp:sh-prose">{m.trust(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string))}</div>
                 </li>
             );
         },

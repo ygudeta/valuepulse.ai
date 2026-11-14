@@ -133,7 +133,7 @@ namespace ValuePulse.Backend.API.Service
             try
             {
                 // Now passing 'profiles' to the agent
-                var discoveryResult = await _semanticDiscoveryAgent.DiscoverSemanticAssetsAsync(table, enrichedColumns, profiles);
+                var discoveryResult = await _semanticDiscoveryAgent.DiscoverSemanticAssetsAsync(table, enrichedColumns, profiles, hierarchy?.Database?.Type);
                 IntegrateDiscoveredAssets(view, discoveryResult);
             }
             catch (Exception ex)
@@ -143,6 +143,7 @@ namespace ValuePulse.Backend.API.Service
 
             // 5. RELATIONSHIPS & KPIs
             await InferVerifiedRelationshipsAsync(view, enrichedColumns, table.FullName);
+            await KeepDiscoveredRelationshipsAsync(view, tableId);
             await ValidateAndIntegrateKpisAsync(view, kpis, table, enrichedColumns);
 
             if (save)
@@ -240,7 +241,7 @@ namespace ValuePulse.Backend.API.Service
                     Label = profile?.DisplayName ?? col.Name,
                     Description = profile?.Description,
                     DataType = col.DataType,
-                    Expression = $"{profile?.SuggestedAggregations?.FirstOrDefault() ?? "SUM"}({col.Name})",
+                    Expression = $"{profile?.SuggestedAggregations?.FirstOrDefault() ?? "SUM"}({(System.Text.RegularExpressions.Regex.IsMatch(col.Name, "[^A-Za-z0-9_]") ? ValuePulse.Backend.DialectRules.QuotedColumnFixer.QuoteIdentifier(col.Name, view.Provenance?.SourceSystem) : col.Name)})",
                     Classification = col.Classification,
                     Synonyms = profile?.Synonyms ?? new List<string>(),
                     IsValid = true
@@ -256,6 +257,30 @@ namespace ValuePulse.Backend.API.Service
             }
 
             return tableId.StartsWith("Table/") ? tableId.Substring("Table/".Length) : tableId;
+        }
+
+        /// <summary>
+        /// A rebuild only re-derives relationships from declared foreign keys. Joins found earlier by data-driven
+        /// discovery (product builds) live only on the saved view, and the save overwrites it, so carry them over;
+        /// otherwise every rebuild (including a retried pipeline job) leaves the product with no joins.
+        /// </summary>
+        private async Task KeepDiscoveredRelationshipsAsync(SemanticViewVertex view, string tableId)
+        {
+            try
+            {
+                var previous = await _viewRepository.GetLatestViewForTableAsync(tableId);
+                foreach (var rel in previous?.Relationships ?? new List<Relationship>())
+                {
+                    var duplicate = view.Relationships.Any(r =>
+                        string.Equals(r.TargetTableId, rel.TargetTableId, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(r.JoinExpression?.Trim(), rel.JoinExpression?.Trim(), StringComparison.OrdinalIgnoreCase));
+                    if (!duplicate) view.Relationships.Add(rel);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not carry over relationships for {TableId}", tableId);
+            }
         }
 
         private async Task InferVerifiedRelationshipsAsync(SemanticViewVertex view, List<ColumnVertex> columns, string tableName)

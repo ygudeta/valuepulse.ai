@@ -317,7 +317,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             string percentileFunc = nd switch
             {
-                "postgres" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName})",
+                "postgres" or "postgresql" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName})",
                 "tsql" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName}) OVER ()",
                 "snowflake" => $"MEDIAN({quotedColName})",
                 "databricks" => $"PERCENTILE({quotedColName}, 0.5)",
@@ -427,7 +427,7 @@ namespace Valuepulse.Backend.Agents.Tools
             return connection.PlatformName?.ToLowerInvariant() switch
             {
                 "databricks" => await _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
-                "postgres" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
+                "postgres" or "postgresql" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
                 "mysql" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracle" or "oracledb" => await _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" or "sqlserver" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),

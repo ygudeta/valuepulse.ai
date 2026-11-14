@@ -437,7 +437,9 @@ namespace ValuePulse.Backend.API.Service.Jobs
                 job.StartedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
 
-                await action();
+                // AI calls in this step run for the connection's company (its AI Models settings, its usage)
+                using (job.CompanyId > 0 ? AiCallScope.ForCompany(job.CompanyId) : null)
+                    await action();
 
                 job.Status = JobStatus.Succeeded;
                 job.FinishedAt = DateTime.UtcNow;

@@ -131,6 +131,13 @@ Use exactly three CTEs in this order. Do not merge steps or skip any.
 
 2. **`cte_aggregation`**
    - Perform all GROUP BY and metric computation here.
+   - ANSWER GRAIN RULE: match the grain the question asks for. A plain lookup or list ('list the event names
+     attended by X', 'what is the email of …', 'which diagnosis …', 'name the …') returns the matching values per
+     record: pass rows through here WITHOUT GROUP BY or counts (use DISTINCT only when the question says distinct /
+     unique / types of). Aggregate only when the question asks for a number, total, average, share, ranking or
+     'most / least common'.
+   - Put the columns the question asks for FIRST, in the order asked; add at most two supporting columns (a label or
+     the measure the answer was ranked by).
    - Use measure `expr` values verbatim from the schema — do not rewrite them.
    - ID vs LABEL RULE: Never SELECT a raw ID column (role: Identifier) in the 
      final output. JOIN to the dimension table and select a descriptive label 

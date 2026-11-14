@@ -702,6 +702,157 @@ namespace ValuePulse.Backend.API.Controllers
             return await SaveOrUpdateBoardInternal(null, request);
         }
 
+        public sealed class FromAnswerInput
+        {
+            /// <summary>Existing dashboard to add to; empty = create a new one named <see cref="Name"/>.</summary>
+            public string? BoardId { get; set; }
+            public string? Name { get; set; }
+            /// <summary>The data product the answer queried (becomes a source of the dashboard).</summary>
+            public long ProductId { get; set; }
+            /// <summary>Page (tab) the widgets go on; on an existing dashboard a new page is added with this name.</summary>
+            public string? Page { get; set; }
+            public List<AnswerWidgetDto> Widgets { get; set; } = new();
+        }
+
+        /// <summary>
+        /// PulseIQ answer → PulseBI: adds an answer's visuals (their SQL and chart settings) to an existing dashboard or a
+        /// new one, as live widgets that refresh like any other, then runs them once so the dashboard opens with data.
+        /// </summary>
+        [HttpPost("from-answer")]
+        public async Task<IActionResult> AddFromAnswer([FromBody] FromAnswerInput input)
+        {
+            var specs = input?.Widgets?.Where(w => !string.IsNullOrWhiteSpace(w?.Sql)).ToList() ?? new();
+            if (specs.Count == 0) return BadRequest("Nothing to add: the answer has no query.");
+            if (input!.ProductId <= 0) return BadRequest("The answer's data product is unknown.");
+            if (string.IsNullOrWhiteSpace(input.BoardId) && string.IsNullOrWhiteSpace(input.Name)) return BadRequest("Name the new dashboard.");
+
+            BoardVertex board;
+            var isNew = string.IsNullOrWhiteSpace(input.BoardId);
+            if (isNew)
+            {
+                board = new BoardVertex
+                {
+                    Name = input.Name!.Trim(),
+                    Description = "Built from a PulseIQ answer.",
+                    Status = FlagsEntityStatus.Active,
+                    Widgets = new List<WidgetCommon>(),
+                    Sources = new List<SourceRecord>(),
+                };
+            }
+            else
+            {
+                var key = input.BoardId!.Contains('/') ? input.BoardId.Split('/')[1] : input.BoardId;
+                var existing = await _graphService.GetBoardByIdAsync($"Board/{key}");
+                if (existing == null) return NotFound("Dashboard not found.");
+                if (existing.CompanyId.HasValue && existing.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+                board = existing;
+                board.Widgets ??= new List<WidgetCommon>();
+                board.Sources ??= new List<SourceRecord>();
+            }
+
+            // the answer's product must be a source, or the dashboard can't run its queries
+            var productKey = input.ProductId.ToString();
+            if (!board.Sources.Any(src => string.Equals(src.TryGetValue("from", out var f) ? f?.ToString() : src.From, "product", StringComparison.OrdinalIgnoreCase)
+                                          && (src.TryGetValue("entity", out var e) ? e?.ToString() : null) == productKey))
+            {
+                var rec = new SourceRecord { From = "product" };
+                rec["from"] = "product";
+                rec["entity"] = productKey;
+                board.Sources.Add(rec);
+            }
+
+            // where the widgets go: a page of their own on a dashboard that has pages, else below what's there
+            string? pageId = null;
+            var pageName = string.IsNullOrWhiteSpace(input.Page) ? "From PulseIQ" : input.Page!.Trim();
+            if (isNew || board.Pages?.Count > 0)
+            {
+                board.Pages ??= new List<BoardPage>();
+                var baseId = "pulseiq-" + new string(pageName.ToLowerInvariant().Where(char.IsLetterOrDigit).Take(24).ToArray());
+                pageId = baseId;
+                for (var n = 2; board.Pages.Any(p => p.Id == pageId); n++) pageId = $"{baseId}-{n}";
+                board.Pages.Add(new BoardPage { Id = pageId, Name = pageName });
+            }
+            var top = pageId != null ? 0 : board.Widgets.Select(w => (w.Grid?.Y ?? 0) + (w.Grid?.H ?? 0)).DefaultIfEmpty(0).Max();
+
+            var i = 0;
+            var names = new HashSet<string>(board.Widgets.Select(w => w.Name ?? ""), StringComparer.OrdinalIgnoreCase);
+            foreach (var spec in specs)
+            {
+                var w = WidgetFromAnswer(spec);
+                // refresh matches results to widgets by name: keep names unique on the board
+                var name = w.Name; for (var n = 2; !names.Add(name); n++) name = $"{w.Name} ({n})";
+                w.Name = name;
+                var wide = specs.Count == 1 || w.Type is "table" or "map";
+                w.Grid = wide
+                    ? new GridPosition { X = 0, Y = top, W = 12, H = 6 }
+                    : new GridPosition { X = (i % 2) * 6, Y = top, W = 6, H = 5 };
+                if (wide || i % 2 == 1) { top += w.Grid.H; i = 0; } else i++;
+                w.Page = pageId;
+                w.Owner = new UserLight { Id = _currentUser.UserId.ToString() };
+                w.Sources = new List<SourceRecord>();
+                board.Widgets.Add(w);
+            }
+
+            string finalKey;
+            if (isNew)
+            {
+                board.Created = DateTime.UtcNow;
+                board.CompanyId = _currentUser.CompanyId;
+                board.Owner = new UserLight { Id = _currentUser.UserId.ToString() };
+                var createdId = await _graphService.CreateBoardAsync(board);
+                finalKey = createdId.Contains('/') ? createdId.Split('/')[1] : createdId;
+            }
+            else
+            {
+                finalKey = board.Key!;
+                await _graphService.UpdateVertexAsync<BoardVertex>("Board", finalKey, board);
+            }
+
+            // run the new widgets once so the dashboard opens with data (a failed refresh still leaves them saved)
+            var refreshed = true;
+            try { await _dashboardJobService.RunManualRefreshAsync(finalKey); }
+            catch (Exception ex) { refreshed = false; _logger.LogWarning(ex, "Refresh after adding PulseIQ widgets to {Board} failed", finalKey); }
+
+            return Ok(new { data = new { id = finalKey, name = board.Name, page = pageId, added = specs.Count, created = isNew, refreshed } });
+        }
+
+        /// <summary>An answer visual as a dashboard widget: chart type, axes, measures and dimensions from the answer.</summary>
+        private static WidgetCommon WidgetFromAnswer(AnswerWidgetDto spec)
+        {
+            var type = (spec.ChartType ?? "table").ToLowerInvariant();
+            WidgetCommon w = type switch
+            {
+                "kpi" => new WidgetKpi { Option = new WidgetKpi.KpiOption { Value = "..." } },
+                "map" => new WidgetMap { Option = new ViewMap() },
+                "table" => new WidgetTable { Option = new ViewTable() },
+                _ => new WidgetChart { Option = new EChartsInitOpts() },
+            };
+            var measures = spec.Measures.Count > 0 ? spec.Measures : spec.Y;
+            var dims = spec.Dimensions.Count > 0
+                ? spec.Dimensions
+                : new[] { spec.X, spec.Series }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).ToList();
+            w.Type = type;
+            w.Id = Guid.NewGuid().ToString();
+            w.Name = string.IsNullOrWhiteSpace(spec.Title) ? "PulseIQ answer" : spec.Title!.Trim();
+            w.Description = spec.Description;
+            w.Insight = spec.Description;
+            w.Created = DateTime.UtcNow;
+            w.LayoutRole = type == "kpi" ? "KPI" : "Analysis";
+            w.Query = spec.Sql;
+            w.QueryTemplate = spec.Sql;
+            w.Measures = measures.Distinct().Select(m => new Measure { Id = m, Name = m, Label = m }).ToList();
+            w.Dimensions = dims.Distinct().Select(d => new Dimension { Id = d, Name = d, Label = d }).ToList();
+            // without known axes (an answer saved before it carried them) the refresh picks the layout from the chart type
+            w.Config = string.IsNullOrWhiteSpace(spec.X) && (spec.Y == null || spec.Y.Count == 0)
+                ? null
+                : new WidgetConfig
+                {
+                    ChartType = type,
+                    AxisMapping = new ConfigAxisMapping { X = spec.X, Y = spec.Y ?? new(), Series = spec.Series, Size = spec.Size },
+                };
+            return w;
+        }
+
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateBoard(string id, [FromBody] BoardGenRequest request)
         {

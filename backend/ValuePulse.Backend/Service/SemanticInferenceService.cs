@@ -97,6 +97,7 @@ namespace ValuePulse.Backend.API.Service
                         queryResult = await _databricksRepository.ExecuteQuery(connection, queryRequest, CancellationToken.None);
                         break;
                     case "postgres":
+                    case "postgresql":
                         queryResult = await _postgresRepository.ExecutePostgresQueryAsync(connection, queryRequest, CancellationToken.None);
                         break;
                     case "mysql":
@@ -269,6 +270,8 @@ namespace ValuePulse.Backend.API.Service
                         return $"SELECT * FROM ({sql}) SchemaWrapper WHERE 1=0";
 
                     case "postgres":
+
+                    case "postgresql":
                     case "mysql":
                     case "databricks":
                     case "snowflake":

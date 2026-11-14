@@ -724,10 +724,12 @@ export const $U = {
                             formatter: (value: any) => $U.chart.valueLabel(value),
                         },
                         axisTick: { show: false },
+                        // gridlines are solid hairlines one shade off the surface (dashes read as thresholds)
                         splitLine: {
                             lineStyle: {
-                                type: "dashed",
-                                color: "rgba(140,150,170,0.22)",
+                                type: "solid",
+                                width: 1,
+                                color: "rgba(140,150,170,0.16)",
                             },
                         },
                         axisLine: { lineStyle: { opacity: 0 } },
@@ -881,6 +883,8 @@ export const $U = {
                             return { axes: axisFor(formats[0] ?? "number"), index: () => 0 };
                         })();
                         const isArea = type == "area",
+                            // several series: thin lines only (stacked translucent fills turn into a muddy block)
+                            seriesCount = Math.max(0, (dataset.dimensions?.length ?? 1) - 1),
                             isCombo = type == "combo",
                             isScatter = type == "scatter",
                             /**
@@ -899,6 +903,16 @@ export const $U = {
                                 return labels.length >= 6 || avg > 9;
                             })(),
                             pointCount = dataset.source?.length ?? 0;
+                        // emphasis: the categories the question is about (the first rows of the answer, before any
+                        // re-sorting) are drawn in colour with their value; the rest are grey context
+                        const emphasized = (() => {
+                            const n = Number((view as any).emphasis) || 0;
+                            if (!n || seriesCount != 1 || type != "bar") return undefined;
+                            // remembered on the view: the options are rebuilt on the same, already re-sorted rows
+                            const v = view as any;
+                            v._emphasized ||= (dataset.source ?? []).slice(0, n).map((row: any) => String(row?.[0]));
+                            return new Set<string>(v._emphasized);
+                        })();
                         if (isHorizontal) {
                             const userSort =
                                 widget?.display?.sort && widget.display.sort != "auto"
@@ -908,14 +922,23 @@ export const $U = {
                                       : undefined;
                             // a horizontal category axis runs bottom-up: largest at the top by default, or the
                             // user's order (already applied, first row = top) reversed onto the axis
+                            // with emphasis, the emphasized end of the ranking goes on top (the worst first when the
+                            // question is about the lowest); a sort, so building the options twice gives the same order
+                            const rows = [...(dataset.source ?? [])],
+                                value = (r: any) => Number(r?.[1]) || 0,
+                                mean = (list: Array<any>) => list.reduce((n, r) => n + value(r), 0) / Math.max(1, list.length),
+                                lowEnd = !!emphasized && mean(rows.filter((r: any) => emphasized.has(String(r?.[0])))) < mean(rows);
                             dataset.source = userSort
-                                ? [...(dataset.source ?? [])].reverse()
-                                : [...(dataset.source ?? [])].sort(
-                                      (a: any, b: any) => (Number(a?.[1]) || 0) - (Number(b?.[1]) || 0),
-                                  );
+                                ? rows.reverse()
+                                : rows.sort((a: any, b: any) => (lowEnd ? value(b) - value(a) : value(a) - value(b)));
                         }
+                        // values on both sides of zero: the category axis sits on zero and is drawn as a hairline baseline
+                        const signedValues = (dataset.source ?? []).some((row: any) =>
+                            (Array.isArray(row) ? row.slice(1) : []).some((v: any) => Number(v) < 0),
+                        );
                         const categoryAxis = {
                             ...axisOptions,
+                            ...(signedValues ? { axisLine: { show: true, onZero: true, lineStyle: { opacity: 1, width: 1, color: "rgba(140,150,170,0.55)" } } } : {}),
                             type: "category",
                             axisLabel: {
                                 ...(axisOptions as any).axisLabel,
@@ -926,14 +949,26 @@ export const $U = {
                             },
                             ...(isHorizontal ? { splitLine: { show: false } } : {}),
                         };
+                        // every series named in the legend: up to 8 wrap onto extra rows instead of paging ("1/2" hides series)
+                        const legendRows = (() => {
+                            if (isBoxPlotCandle || seriesCount < 2 || seriesCount > 8) return 1;
+                            const width = (dataset.dimensions ?? [])
+                                .slice(1)
+                                .reduce((w: number, d: any) => w + String($U.chart.valueLabel(d?.displayName || d?.name || "")).length * 6.6 + 22, 0);
+                            return Math.max(1, Math.ceil(width / 520));
+                        })();
                         return {
                             ...commonOptions,
+                            legend: {
+                                ...(commonOptions as any).legend,
+                                ...(seriesCount >= 2 && seriesCount <= 8 ? { type: "plain", left: 0, right: 0, align: "auto" } : {}),
+                            },
                             boundaryGap: false,
                             // axis labels stay inside the card (no clipped "-12-31"); a second axis gets room on the right
                             grid: {
                                 left: 4,
                                 right: Array.isArray(valueAxes.axes) ? 4 : 12,
-                                top: isBoxPlotCandle ? 12 : 34,
+                                top: isBoxPlotCandle ? 12 : 34 + (legendRows - 1) * 20,
                                 bottom: dataset.source.length > 60 ? 62 : isBoxPlotCandle ? 8 : 30,
                                 outerBoundsMode: "same",
                                 outerBoundsContain: "axisLabel",
@@ -978,6 +1013,22 @@ export const $U = {
                                         encode,
                                         yAxisIndex: isHorizontal ? undefined : valueAxes.index(dimension),
                                         markLine: index == 0 ? markLine : undefined,
+                                        // the emphasized bars carry their value (selective direct labels, never every bar)
+                                        ...(isBar && emphasized
+                                            ? {
+                                                  label: {
+                                                      show: true,
+                                                      position: isHorizontal ? "right" : "top",
+                                                      fontSize: $U.chart.ink().size.label,
+                                                      fontWeight: 600,
+                                                      color: $U.chart.ink().label,
+                                                      formatter: (p: any) =>
+                                                          emphasized.has(String(Array.isArray(p?.value) ? p.value[0] : p?.name))
+                                                              ? $U.number.formatted(Array.isArray(p?.value) ? p.value[column] : p?.value, format)
+                                                              : "",
+                                                  },
+                                              }
+                                            : {}),
                                         tooltip: {
                                             valueFormatter: (value: number) => $U.number.formatted(value, format),
                                         },
@@ -989,7 +1040,8 @@ export const $U = {
                                         boxWidth: [10, 30],
                                         //stack: "total",
                                         itemStyle: {
-                                            borderRadius: isHorizontal ? [0, 6, 6, 0] : [6, 6, 0, 0],
+                                            // 4px rounded data ends, square on the baseline
+                                            borderRadius: isHorizontal ? [0, 4, 4, 0] : [4, 4, 0, 0],
                                             color: isCandle
                                                 ? $U.chart.colorGradient([
                                                       [0, `rgba(${rgb},${0.6})`],
@@ -1003,6 +1055,13 @@ export const $U = {
                                                         (widget?.display?.better == "lower")
                                                             ? lossColor
                                                             : `rgba(${rgb},0.92)`
+                                                  : isBar && emphasized
+                                                    ? (p: any) =>
+                                                          emphasized.has(String(Array.isArray(p?.value) ? p.value[0] : p?.name))
+                                                              ? `rgba(${rgb},0.95)`
+                                                              : $U.color.isDark()
+                                                                ? $A.colors.other.dark
+                                                                : $A.colors.other.light
                                                   : isBar
                                                     ? `rgba(${rgb},0.92)`
                                                     : isBoxplot
@@ -1016,12 +1075,12 @@ export const $U = {
                                         // dots only when there are few points; long series read as a clean line
                                         showSymbol: isScatter || pointCount <= 24,
                                         symbolSize: isScatter ? 14 : isCombo ? 5 : 5,
-                                        lineStyle: { width: isCombo ? 2 : 2.25 },
+                                        lineStyle: { width: 2 },
                                         emphasis: { focus: "series" },
-                                        areaStyle: isArea
+                                        areaStyle: isArea && seriesCount == 1
                                             ? {
                                                   color: $U.chart.colorGradient([
-                                                      [0, `rgba(${rgb},${0.22})`],
+                                                      [0, `rgba(${rgb},${0.16})`],
                                                       [1, `rgba(${rgb},${0})`],
                                                   ]),
                                               }

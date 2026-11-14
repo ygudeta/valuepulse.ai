@@ -37,7 +37,7 @@ namespace Valuepulse.Backend.Agents.Tools
             }
 
             var prompt = BuildPromptForWorkflowGeneration(glossary);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("workflow-suggestion-tool", "Workflow Suggestion Tool", "tier2"));
 
             try
             {

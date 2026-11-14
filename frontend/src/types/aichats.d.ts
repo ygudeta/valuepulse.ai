@@ -308,6 +308,23 @@ declare global {
             title?: string;
             symbol?: string;
             color?: string;
+            /** the visual as a PulseBI widget (its SQL and chart settings) */
+            widget?: VPTypeAIChats.AnswerWidget;
+        };
+
+        /** An answer's visual, ready to add to a dashboard as a live widget */
+        type AnswerWidget = {
+            title?: string;
+            description?: string;
+            sql: string;
+            chartType: string;
+            x?: string;
+            y?: Array<string>;
+            series?: string;
+            size?: string;
+            columns?: Array<string>;
+            measures?: Array<string>;
+            dimensions?: Array<string>;
         };
 
         type ChunkCompound =

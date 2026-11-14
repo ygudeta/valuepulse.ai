@@ -111,6 +111,7 @@ namespace ValuePulse.Backend.API.Hubs.Orchestrator
                         _context, _arangoGraphService, _sessionManager, connectionId, productId);
                 }
 
+                context.Mode = request.Research ? "research" : null;
                 var result = await _agentOrchestrator.ProcessAsync(context);
                 return result.Output as Conversation;
             }

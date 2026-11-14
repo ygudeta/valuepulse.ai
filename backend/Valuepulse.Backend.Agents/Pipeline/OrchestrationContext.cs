@@ -1,4 +1,5 @@
 using System;
+using ValuePulse.Backend.Connectors.AI;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -93,6 +94,21 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
     public class OrchestrationContext
     {
+        /// <summary>
+        /// Request context for one named AI component (as listed on the AI Models page): the model is picked by the
+        /// company's override / default and platform routing, and usage is logged against the component.
+        /// </summary>
+        public AiModelRequestContext AiFor(string componentId, string componentName, string tierKey) => new()
+        {
+            CompanyId = TenantId,
+            UserId = UserId,
+            SessionId = SessionId,
+            ThreadId = ThreadId,
+            ComponentId = componentId,
+            ComponentName = componentName,
+            TierKey = tierKey
+        };
+
         public string Message { get; set; }
         public string SessionId { get; set; }
         public string ConnectionId { get; set; }

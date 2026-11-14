@@ -207,28 +207,58 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         var endpoint = RequireEndpoint(runtime);
         var apiKey = RequireApiKey(context, runtime);
         var modelId = RequireModelId(context);
-        var response = await PostJsonAsync(
-            $"{endpoint}/chat/completions",
-            new
+        // local model servers: queue here (a few at a time) with a long timeout instead of flooding the server
+        var local = AiProviderIds.IsKeyless(runtime.ProviderId);
+        var gate = local ? LocalGates.GetOrAdd(endpoint, _ => new SemaphoreSlim(Math.Max(1, _options.LocalModelConcurrency))) : null;
+        if (gate != null) await gate.WaitAsync(cancellationToken);
+        try
+        {
+        // OpenAI reasoning models (o-series, gpt-5, gpt-6...) reject max_tokens and any non-default sampling
+        object body = runtime.Kind == AiProviderKind.OpenAi && IsOpenAiReasoningModel(modelId)
+            ? new
+            {
+                model = modelId,
+                messages = new[] { new { role = "user", content = request.Prompt } },
+                max_completion_tokens = request.MaxTokens,
+                seed = request.Seed
+            }
+            : new
             {
                 model = modelId,
                 messages = new[] { new { role = "user", content = request.Prompt } },
                 max_tokens = request.MaxTokens,
                 temperature = request.Temperature,
-                top_p = request.TopP,
+                // Claude models (on Databricks, Bedrock gateways...) reject temperature and top_p together
+                top_p = request.Temperature != null ? null : request.TopP,
                 seed = request.Seed
-            },
+            };
+        var response = await PostJsonAsync(
+            $"{endpoint}/chat/completions",
+            body,
             message =>
             {
                 message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             },
-            cancellationToken);
+            cancellationToken,
+            local ? TimeSpan.FromMinutes(Math.Max(1, _options.LocalModelTimeoutMinutes)) : null);
 
         using var document = await ReadJsonAsync(response, cancellationToken);
         var root = document.RootElement;
         var text = ReadOpenAiText(root);
         var usage = TryReadOpenAiUsage(root) ?? EstimateUsage(request.Prompt, text);
         return (text, usage);
+        }
+        finally { gate?.Release(); }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> LocalGates = new();
+
+    /// <summary>OpenAI models that take max_completion_tokens and only default sampling.</summary>
+    internal static bool IsOpenAiReasoningModel(string? modelId)
+    {
+        var m = (modelId ?? "").Trim().ToLowerInvariant();
+        if (m.Contains("chat-latest")) return false; // gpt-5-chat-latest is a non-reasoning chat model
+        return System.Text.RegularExpressions.Regex.IsMatch(m, @"^(o\d|gpt-5|gpt-6)");
     }
 
     private async Task<(string Text, AiTokenUsage Usage)> CompleteAzureAsync(
@@ -337,8 +367,12 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
 
     internal static AnthropicClient GetAnthropicClient(string apiKey, string? baseUrl) =>
         AnthropicClients.GetOrAdd((apiKey, baseUrl), k => k.BaseUrl is null
-            ? new AnthropicClient { ApiKey = k.Key }
-            : new AnthropicClient { ApiKey = k.Key, BaseUrl = k.BaseUrl });
+            // explicit limits: with the SDK defaults one stalled call could hold a chat or research step ~30 min
+            ? new AnthropicClient { ApiKey = k.Key, Timeout = AnthropicCallTimeout, MaxRetries = 1 }
+            : new AnthropicClient { ApiKey = k.Key, BaseUrl = k.BaseUrl, Timeout = AnthropicCallTimeout, MaxRetries = 1 });
+
+    /// <summary>Longest a single Anthropic call may take (16K output tokens fit comfortably).</summary>
+    internal static readonly TimeSpan AnthropicCallTimeout = TimeSpan.FromMinutes(6);
 
     /// <summary>The catalog stores "https://api.anthropic.com/v1"; the SDK wants the host root. Null = SDK default.</summary>
     private static string? ToAnthropicBaseUrl(string? endpoint)
@@ -495,9 +529,11 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         string url,
         object payload,
         Action<HttpRequestMessage> configure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
         var client = _httpClientFactory.CreateClient();
+        if (timeout != null) client.Timeout = timeout.Value;
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(
@@ -608,6 +644,9 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         if (context.ProviderSettings.TryGetValue(runtime.ApiKeySettingKey, out var value) &&
             !string.IsNullOrWhiteSpace(value))
             return value;
+
+        if (AiProviderIds.IsKeyless(runtime.ProviderId))
+            return "local"; // local model servers (Ollama, LM Studio) accept any key
 
         throw new InvalidOperationException($"AI provider '{runtime.ProviderId}' credential '{runtime.ApiKeySettingKey}' is missing.");
     }

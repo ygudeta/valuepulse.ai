@@ -73,7 +73,7 @@ namespace ValuePulse.Backend.Connectors.AI
             var prompt = BuildFrontierPrompt(table, columns, canonicalDialect, promptDialectHints, sampleRowsJson, sampleAttempted);
 
             // 2. Execute AI
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "kpi-generator", ComponentName = "KPI Generator", TierKey = "tier2" });
 
             try
             {

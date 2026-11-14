@@ -701,6 +701,10 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     break;
             }
 
+            // the rows the question is about (the worst / best / top N) stand out; the rest are context
+            if (ctx.Directive?.Emphasis is > 0 && view.Dataset?.Dimensions?.Count == 2 && (view.Dataset.Source?.Count ?? 0) > ctx.Directive.Emphasis)
+                view.Emphasis = ctx.Directive.Emphasis;
+
             // a missing category reads as "Unspecified", never as a blank legend entry or slice
             if (view.Dataset?.Source != null && view.Dataset.Dimensions?.Count > 0 && view.Dataset.Dimensions[0].Type != "number")
                 foreach (var row in view.Dataset.Source)
@@ -839,7 +843,8 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     .Concat(series.Select(sname => new ChartDimension { Name = sname, DisplayName = Readable(sname), Type = "number", Format = valueDim.Format }))
                     .ToList(),
                 Source = xs.Select(x => new List<object> { x }
-                        .Concat(series.Select(sname => (object)(cells[Key(x)].TryGetValue(sname, out var v) ? v : 0d)))
+                        // a missing cell is a gap, not a zero, for rates (a 0% dive that never happened); amounts are 0
+                        .Concat(series.Select(sname => cells[Key(x)].TryGetValue(sname, out var v) ? (object)v : additive ? 0d : null!))
                         .ToList())
                     .ToList(),
             };

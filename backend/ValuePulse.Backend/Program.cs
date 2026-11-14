@@ -253,8 +253,10 @@ namespace ValuePulse.Backend
             builder.Services.AddSingleton<AiLocalModelCatalog>();
             builder.Services.AddScoped<IAiModelSelectionResolver, AiModelSelectionResolver>();
             builder.Services.AddScoped<IAiUsageLogger, AiUsageLogger>();
+            builder.Services.AddScoped<AiProviderDirectory>();
             builder.Services.AddScoped<AiModelCatalogService>();
             builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
+            builder.Services.AddScoped<ValuePulse.Backend.Connectors.AI.IAiCallerContext, ValuePulse.Backend.API.Services.AiModels.AiCallerContext>();
             builder.Services.AddScoped<OpenAIService>();
             builder.Services.AddScoped<OpenAiConnector>();
 
@@ -404,8 +406,8 @@ namespace ValuePulse.Backend
             //sqlglot for query validation etc...
             builder.Services.AddHttpClient<SqlGlotClient>(client =>
             {
-                //client.BaseAddress = new Uri("http://localhost:8000");
-                client.BaseAddress = new Uri("http://172.191.188.214:8000");
+                // SqlGlot:BaseUrl (local dev runs it on http://localhost:8000)
+                client.BaseAddress = new Uri(builder.Configuration["SqlGlot:BaseUrl"] ?? "http://localhost:8000");
             });
 
 

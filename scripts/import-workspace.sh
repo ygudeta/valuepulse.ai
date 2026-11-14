@@ -24,8 +24,13 @@ rsync -a --delete "${COMMON[@]}" \
   "$WS/web-spa-client-prod/" "$REPO/frontend/"
 
 mkdir -p "$REPO/local-dev"
-for f in run-backend.sh start-db.sh package.json package-lock.json scopes.json; do
+for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
   [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"
+done
+# local services (no secrets: credentials stay in local-dev/.env.services)
+mkdir -p "$REPO/local-dev/services"
+for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do
+  [ -f "$WS/local-dev/services/$f" ] && cp "$WS/local-dev/services/$f" "$REPO/local-dev/services/$f"
 done
 
 if [ -n "$TESTS" ]; then

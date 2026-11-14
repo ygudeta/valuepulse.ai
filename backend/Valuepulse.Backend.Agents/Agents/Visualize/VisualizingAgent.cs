@@ -29,7 +29,7 @@ namespace Valuepulse.Backend.Agents.Agents.Visualization
             var chartType = DetermineChartType(queryResult.Output.Columns);
             var prompt = BuildVisualizationPrompt(queryResult, chartType);
 
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("visualizing-agent", "Visualizing Agent", "tier2"));
 
             try
             {

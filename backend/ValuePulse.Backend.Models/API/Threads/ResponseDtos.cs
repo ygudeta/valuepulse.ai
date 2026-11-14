@@ -530,6 +530,27 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
         [JsonPropertyName("names")]
         public List<string>? Names { get; set; }
+
+        /// <summary>How to rebuild this visual as a live PulseBI widget (its SQL and chart settings), so it can be added to a dashboard without asking again.</summary>
+        [JsonPropertyName("widget")]
+        public AnswerWidgetDto? Widget { get; set; }
+    }
+
+    /// <summary>An answer's visual as a dashboard widget: the query and how it is drawn.</summary>
+    public class AnswerWidgetDto
+    {
+        [JsonPropertyName("title")] public string? Title { get; set; }
+        [JsonPropertyName("description")] public string? Description { get; set; }
+        [JsonPropertyName("sql")] public string Sql { get; set; } = "";
+        /// <summary>bar, line, pie, map, kpi, table, ...</summary>
+        [JsonPropertyName("chartType")] public string ChartType { get; set; } = "table";
+        [JsonPropertyName("x")] public string? X { get; set; }
+        [JsonPropertyName("y")] public List<string> Y { get; set; } = new();
+        [JsonPropertyName("series")] public string? Series { get; set; }
+        [JsonPropertyName("size")] public string? Size { get; set; }
+        [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
+        [JsonPropertyName("measures")] public List<string> Measures { get; set; } = new();
+        [JsonPropertyName("dimensions")] public List<string> Dimensions { get; set; } = new();
     }
 
 

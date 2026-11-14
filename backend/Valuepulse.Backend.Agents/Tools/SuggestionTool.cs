@@ -158,7 +158,7 @@ namespace Valuepulse.Backend.Agents.Tools
             var historyContext = string.Join("\n", context.ConversationHistory.Select(h => $"{h.Role}: {h.Content}"));
 
             var prompt = BuildSuggestionPrompt(historyContext, semanticContext, sampleDataJson, capabilities, context.AnswerBasis?.Describe(shownBesideChart: true) ?? "");
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("suggestion-tool", "Suggestion Tool", "tier2"));
 
             try
             {

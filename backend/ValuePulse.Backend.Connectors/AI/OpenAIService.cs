@@ -21,22 +21,39 @@ namespace ValuePulse.Backend.Connectors.AI
         private readonly IAiModelSelectionResolver _selectionResolver;
         private readonly IAiUsageLogger _usageLogger;
         private readonly AiDefaultProviderOptions _defaults;
+        private readonly IAiCallerContext? _caller;
 
         public OpenAIService(
             IAiChatCompletionClient chatCompletionClient,
             IAiModelSelectionResolver selectionResolver,
             IAiUsageLogger usageLogger,
-            IOptions<AiDefaultProviderOptions> defaults)
+            IOptions<AiDefaultProviderOptions> defaults,
+            IAiCallerContext? caller = null)
         {
             _chatCompletionClient = chatCompletionClient;
             _selectionResolver = selectionResolver;
             _usageLogger = usageLogger;
             _defaults = defaults.Value;
+            _caller = caller;
         }
 
-        public async Task<string> NewGetChatCompletionAsync(string prompt)
+        /// <summary>Every call names its AI component (AI Models page) and runs for a company: fill in the company when the caller didn't.</summary>
+        private AiModelRequestContext ForCaller(AiModelRequestContext context)
         {
-            return await GetChatCompletionAsync(prompt);
+            if (context.CompanyId is > 0) return context;
+            long? company = AiCallScope.CompanyId, user = null;
+            if (company is not > 0)
+            {
+                try { company = _caller?.CompanyId; user = _caller?.UserId; } catch { /* no signed-in user (background work) */ }
+            }
+            if (company is not > 0) return context;
+            return new AiModelRequestContext
+            {
+                CompanyId = company, UserId = context.UserId ?? user, SessionId = context.SessionId, ThreadId = context.ThreadId,
+                ComponentId = context.ComponentId, ComponentName = context.ComponentName, TierKey = context.TierKey, MaxTokens = context.MaxTokens,
+                ProviderId = context.ProviderId, ProviderKind = context.ProviderKind, ModelId = context.ModelId, DeploymentName = context.DeploymentName,
+                Endpoint = context.Endpoint, ApiKey = context.ApiKey, ProviderSettings = context.ProviderSettings,
+            };
         }
 
         /// <summary>Chat completion for a named AI component; the model is picked by Ai:Routing / company settings.</summary>
@@ -47,21 +64,16 @@ namespace ValuePulse.Backend.Connectors.AI
         public Task<string> GetChatCompletionDeterministicForComponentAsync(string prompt, string componentId, CancellationToken cancellationToken = default) =>
             GetChatCompletionDeterministicAsync(prompt, new AiModelRequestContext { ComponentId = componentId }, cancellationToken);
 
-        public async Task<string> GetChatCompletionAsync(string prompt)
-        {
-            return await GetChatCompletionAsync(prompt, CreateFallbackContext());
-        }
-
         public async Task<string> GetChatCompletionAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default)
         {
-            var resolvedContext = await _selectionResolver.ResolveChatAsync(context, cancellationToken);
+            var resolvedContext = await _selectionResolver.ResolveChatAsync(ForCaller(context), cancellationToken);
             try
             {
                 var result = await _chatCompletionClient.CompleteAsync(
                     new AiChatCompletionRequest
                     {
                         Prompt = prompt,
-                        MaxTokens = context?.MaxTokens ?? _defaults.MaxTokens,
+                        MaxTokens = resolvedContext.MaxTokens ?? _defaults.MaxTokens, // caller value, or the admin override from AI Models
                         Temperature = _defaults.Temperature,
                         TopP = _defaults.TopP
                     },
@@ -90,22 +102,17 @@ namespace ValuePulse.Backend.Connectors.AI
             }
         }
 
-        public Task<string> GetChatCompletionDeterministicAsync(string prompt, CancellationToken cancellationToken = default)
-        {
-            return GetChatCompletionDeterministicAsync(prompt, CreateFallbackContext(), cancellationToken);
-        }
-
         public async Task<string> GetChatCompletionDeterministicAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default)
         {
             const long deterministicSeed = 42;
-            var resolvedContext = await _selectionResolver.ResolveChatAsync(context, cancellationToken);
+            var resolvedContext = await _selectionResolver.ResolveChatAsync(ForCaller(context), cancellationToken);
             try
             {
                 var result = await _chatCompletionClient.CompleteAsync(
                     new AiChatCompletionRequest
                     {
                         Prompt = prompt,
-                        MaxTokens = _defaults.MaxTokens,
+                        MaxTokens = resolvedContext.MaxTokens ?? _defaults.MaxTokens,
                         Temperature = 0d,
                         TopP = 1d,
                         Seed = deterministicSeed
@@ -134,16 +141,6 @@ namespace ValuePulse.Backend.Connectors.AI
                 throw;
             }
         }
-
-        private AiModelRequestContext CreateFallbackContext() =>
-            new()
-            {
-                ProviderId = _defaults.ProviderId,
-                ModelId = _defaults.ModelId,
-                DeploymentName = _defaults.DeploymentName,
-                Endpoint = _defaults.Endpoint,
-                ApiKey = _defaults.ApiKey
-            };
 
         /// <summary>
         /// Generates a KPI-aware, business-focused description for a RepositoryBase (Asset) data product.
@@ -220,14 +217,17 @@ Your goal is to generate two business-friendly fields for an asset data product:
 Rules for ""description"":
 - 130 to 150 characters.
 - Start with an action verb such as Unifies, Tracks, Monitors, Consolidates, Enables.
-- Describe the business purpose and value.
-- Mention at least one business outcome or KPI impact.
+- Say what the data covers and what it is used for, in the language of its own domain (sport, healthcare, chemistry,
+  education, finance, retail, community...). Infer the domain from the names and attributes.
+- Mention an outcome only when it fits that domain (a race result, a diagnosis, a test score, a loan default). Never
+  force commercial terms (revenue, growth, churn, margin, sales, ROI) onto data that is not commercial.
+- Write names as ordinary words (""molecules and atoms""), never raw identifiers in capitals or with underscores.
 - Avoid technical dataset words like table, column, schema, join.
 
 Rules for ""chatContext"":
 - 90 to 150 characters.
 - Start with ""Ask about"".
-- Name 2 or 3 business themes or analytical questions users can explore.
+- Name 2 or 3 themes or analytical questions users can explore, in the domain's own terms.
 - Make it sound natural for an analyst or business user chatting with this product.
 - Avoid technical implementation details.
 
@@ -264,14 +264,17 @@ Your goal is to generate two business-friendly fields for a 360 product composed
 Rules for ""description"":
 - 130 to 150 characters.
 - Start with an action verb such as Unifies, Tracks, Monitors, Consolidates, Enables.
-- Describe the business purpose of combining these sources.
-- Mention a unified KPI impact such as growth, visibility, efficiency, churn, margin, or performance.
+- Say what the combined data covers and what it lets people analyse, in the language of its own domain (sport,
+  healthcare, chemistry, education, finance, retail, community...). Infer the domain from the sources.
+- Mention an outcome only when it fits that domain. Never force commercial terms (revenue, growth, churn, margin,
+  sales, ROI) onto data that is not commercial.
+- Write names as ordinary words (""molecules, atoms and bonds""), never raw identifiers in capitals or with underscores.
 - Avoid technical dataset words like table, column, schema, join.
 
 Rules for ""chatContext"":
 - 90 to 150 characters.
 - Start with ""Ask about"".
-- Mention 2 or 3 business themes users can explore across the combined data.
+- Mention 2 or 3 themes users can explore across the combined data, in the domain's own terms.
 - Make it sound natural for a business chat experience.
 - Avoid technical implementation details.
 
@@ -291,6 +294,9 @@ Return valid JSON only with exactly this shape:
         /// Generates a description for a '360' data product.
         /// This method is the specialist for products where kit = "360".
         /// </summary>
+        private static AiModelRequestContext Component(string id, string name, string tier) =>
+            new() { ComponentId = id, ComponentName = name, TierKey = tier };
+
         public async Task<string> GenerateProductDescriptionAsync(ProductThreeSixtyCreatePayload payload, string kit)
         {
             var promptBuilder = new StringBuilder();
@@ -305,7 +311,7 @@ Return valid JSON only with exactly this shape:
             promptBuilder.AppendLine("---------------------------\n");
             promptBuilder.AppendLine("Generated Description:");
 
-            return await GetChatCompletionAsync(promptBuilder.ToString());
+            return await GetChatCompletionAsync(promptBuilder.ToString(), Component("product-description-generator", "Product Description Generator", "tier2"));
         }
 
         /// <summary>
@@ -328,12 +334,12 @@ Return valid JSON only with exactly this shape:
             promptBuilder.AppendLine("--------------------------\n");
             promptBuilder.AppendLine("Generated Description:");
 
-            return await GetChatCompletionAsync(promptBuilder.ToString());
+            return await GetChatCompletionAsync(promptBuilder.ToString(), Component("explorer-description-generator", "Explorer Description Generator", "tier2"));
         }
 
         private async Task<ProductAiGenerationResult> GenerateProductAiResultAsync(string prompt)
         {
-            var rawResponse = await GetChatCompletionAsync(prompt);
+            var rawResponse = await GetChatCompletionAsync(prompt, Component("product-description-generator", "Product Description Generator", "tier2"));
             return ParseProductAiGenerationResult(rawResponse);
         }
 
@@ -387,11 +393,6 @@ Return valid JSON only with exactly this shape:
             }
         }
 
-        public async IAsyncEnumerable<string> GetChatCompletionStreamAsync(string prompt, [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            // Current hub paths use non-streaming completions; keep this API as a compatibility shim.
-            yield return await GetChatCompletionAsync(prompt, CreateFallbackContext(), cancellationToken);
-        }
 
     }
 }

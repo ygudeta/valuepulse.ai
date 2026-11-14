@@ -584,7 +584,7 @@ namespace ValuePulse.Backend.API.Controllers
 
                 var rootName = ResolveEntityName(content, key);
                 var prompt = BuildGraphNarrativePrompt(rootName, query, physicsJson);
-                var response = await _openAIService.GetChatCompletionAsync(prompt);
+                var response = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "ontology-graph-summary", ComponentName = "Ontology Graph Summary", TierKey = "tier2" });
                 var clean = StripCodeFences(response);
 
                 return string.IsNullOrWhiteSpace(clean) ? markdownFallback : clean;

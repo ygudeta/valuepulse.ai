@@ -13,11 +13,13 @@ public class AiModelsController : ControllerBase
 {
     private readonly AiModelCatalogService _catalog;
     private readonly ICurrentUserContext _currentUser;
+    private readonly AiProviderDirectory _directory;
 
-    public AiModelsController(AiModelCatalogService catalog, ICurrentUserContext currentUser)
+    public AiModelsController(AiModelCatalogService catalog, ICurrentUserContext currentUser, AiProviderDirectory directory)
     {
         _catalog = catalog;
         _currentUser = currentUser;
+        _directory = directory;
     }
 
     [HttpGet("providers")]
@@ -46,7 +48,7 @@ public class AiModelsController : ControllerBase
         if (!HasPermission("aimodelsList"))
             return Forbid();
 
-        var models = await _catalog.GetModelsAsync(id, cancellationToken);
+        var models = await _catalog.GetModelsAsync(_currentUser.CompanyId, id, cancellationToken);
         return Ok(models);
     }
 
@@ -154,8 +156,9 @@ public class AiModelsController : ControllerBase
         if (!HasPermission("aimodelUpdate"))
             return Forbid();
 
-        await _catalog.MarkProviderTestedAsync(_currentUser.CompanyId, id, succeeded: true, cancellationToken);
-        return Ok(new { message = "Provider configuration accepted.", status = "configured" });
+        var (ok, message) = await _directory.TestAsync(_currentUser.CompanyId, id, cancellationToken);
+        await _catalog.MarkProviderTestedAsync(_currentUser.CompanyId, id, succeeded: ok, cancellationToken);
+        return Ok(new { ok, message, status = ok ? "configured" : "invalid" });
     }
 
     [HttpGet("usage")]

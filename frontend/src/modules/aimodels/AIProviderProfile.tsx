@@ -30,7 +30,8 @@ export const AIProviderProfile: m.Component<AIProviderProfile> = {
             } = {} as VPTypeEntities.Profile,
         },
     }) => {
-        const { name, image, description } = entity,
+        const { name, image, description, status } = entity,
+            ready = status == "platform" || status == "configured" || status == "connected" || status == "running",
             noToolip = tooltip === false;
         return m(FloatingPopper, {
             options: { mode: "tooltip", placement: noToolip ? undefined : tooltip },
@@ -57,7 +58,12 @@ export const AIProviderProfile: m.Component<AIProviderProfile> = {
                             <span class={bold ? "vp:font-semibold" : undefined}>{name}</span>
                             {noToolip || <i class={$A.icons.ui.info} />}
                         </p>
-                        {mini || <small>{sub || $U.text.ellipsis(description, 45)}</small>}
+                        {mini || (
+                            <small>
+                                {ready && <b data-provider-ready>{status == "running" ? "Running" : status == "platform" ? "Included" : "Connected"} · </b>}
+                                {sub || $U.text.ellipsis(description, 45)}
+                            </small>
+                        )}
                     </div>
                 </div>
             ),

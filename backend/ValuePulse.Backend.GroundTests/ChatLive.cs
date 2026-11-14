@@ -147,4 +147,70 @@ public class ChatLive
         catch (Exception ex) { json = "ERROR " + ex; }
         File.WriteAllText(outPath, json);
     }
+
+    /// <summary>BIRD benchmark: each item of BENCH_IN asked on its 360 product (3 at a time); SQL + result table to BENCH_OUT.</summary>
+    [Fact]
+    public async Task BirdBench()
+    {
+        var input = Environment.GetEnvironmentVariable("BENCH_IN");
+        var outPath = Environment.GetEnvironmentVariable("BENCH_OUT");
+        if (string.IsNullOrWhiteSpace(input) || string.IsNullOrWhiteSpace(outPath)) return;
+        var items = JsonDocument.Parse(File.ReadAllText(input)).RootElement.EnumerateArray().ToList();
+        using var f = new Factory();
+        var gate = new SemaphoreSlim(3);
+        var results = new ConcurrentDictionary<int, object>();
+        static IEnumerable<JsonElement> Walk(JsonElement e)
+        {
+            if (e.ValueKind == JsonValueKind.Object) { yield return e; foreach (var p in e.EnumerateObject()) foreach (var x in Walk(p.Value)) yield return x; }
+            else if (e.ValueKind == JsonValueKind.Array) foreach (var v in e.EnumerateArray()) foreach (var x in Walk(v)) yield return x;
+        }
+        await Task.WhenAll(items.Select(async item =>
+        {
+            await gate.WaitAsync();
+            var id = item.GetProperty("id").GetInt32();
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var scope = f.Services.CreateScope();
+                var hub = ActivatorUtilities.CreateInstance<AgentHub>(scope.ServiceProvider);
+                hub.Context = new DashboardLive.CallerCtx();
+                hub.Groups = new DashboardLive.FakeGroups();
+                hub.Clients = new CallerClients();
+                var evidence = item.GetProperty("evidence").GetString();
+                var message = item.GetProperty("question").GetString() + (string.IsNullOrWhiteSpace(evidence) ? "" : $"\n\nHint: {evidence}");
+                var result = await hub.ProcessUserMessage(new UserMessageRequest
+                {
+                    SessionId = "bird-" + id + "-" + Guid.NewGuid().ToString("N")[..6],
+                    Message = message,
+                    ProductId = item.GetProperty("product").GetInt64(),
+                    UserId = 2,
+                    TenantId = 2,
+                });
+                var doc = JsonDocument.Parse(JsonSerializer.Serialize(result, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+                var all = Walk(doc.RootElement).ToList();
+                var table = all.FirstOrDefault(e => e.TryGetProperty("type", out var t) && t.GetString() == "table");
+                var sql = all.FirstOrDefault(e => e.TryGetProperty("type", out var t) && t.GetString() == "sql");
+                // a single figure may come back as a KPI tile instead of a table
+                var kpi = all.FirstOrDefault(e => e.TryGetProperty("type", out var t) && t.GetString() == "kpis");
+                var kpiRows = kpi.ValueKind == JsonValueKind.Object && kpi.TryGetProperty("data", out var kd) && kd.ValueKind == JsonValueKind.Array
+                    ? kd.EnumerateArray().Select(k => new[] { k.TryGetProperty("value", out var v) ? v.ToString() : "" }).ToList()
+                    : null;
+                var text = all.Where(e => e.TryGetProperty("type", out var t) && (t.GetString() == "html" || t.GetString() == "markdown") && e.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.String)
+                    .Select(e => e.GetProperty("data").GetString()).FirstOrDefault();
+                results[id] = new
+                {
+                    id,
+                    seconds = Math.Round(sw.Elapsed.TotalSeconds, 1),
+                    sql = sql.ValueKind == JsonValueKind.Object ? sql.GetProperty("data").GetString() : null,
+                    columns = table.ValueKind == JsonValueKind.Object ? table.GetProperty("data").GetProperty("columns").Clone() : default(JsonElement?),
+                    rows = table.ValueKind == JsonValueKind.Object ? table.GetProperty("data").GetProperty("rows").Clone()
+                        : kpiRows != null ? JsonSerializer.SerializeToElement(kpiRows) : default(JsonElement?),
+                    text,
+                };
+            }
+            catch (Exception ex) { results[id] = new { id, seconds = Math.Round(sw.Elapsed.TotalSeconds, 1), error = ex.Message }; }
+            finally { gate.Release(); }
+        }));
+        File.WriteAllText(outPath, JsonSerializer.Serialize(results.OrderBy(k => k.Key).Select(k => k.Value), new JsonSerializerOptions { WriteIndented = true }));
+    }
 }

@@ -40,7 +40,10 @@ public static class AiProviderCatalog
         ["ivfxewm514"] = "venice",
         ["edca6cx03t"] = "vercel",
         ["umov16kaft"] = "zenmux",
-        ["zvxt7dckls"] = "xai"
+        ["zvxt7dckls"] = "xai",
+        [ValuePulse.Backend.Connectors.AI.AiProviderIds.Databricks] = "databricks",
+        [ValuePulse.Backend.Connectors.AI.AiProviderIds.LmStudio] = "lmstudio",
+        [ValuePulse.Backend.Connectors.AI.AiProviderIds.Ollama] = "ollama"
     };
 
     public static IReadOnlyList<AiProviderDto> CreateProviders()
@@ -81,6 +84,9 @@ public static class AiProviderCatalog
             Provider("ivfxewm514", "Venice AI", "/proto/images/providers/venice.svg", "Private AI inference platform with uncensored model access.", Setting("api-key", "API Key")),
             Provider("edca6cx03t", "Vercel AI Gateway", "/proto/images/providers/vercel.svg", "TypeScript toolkit for building AI applications with React, Next.js, and Node.js.", Setting("api-key", "API Key")),
             Provider("umov16kaft", "ZenMux", "/proto/images/providers/zenmux.svg", "AI infrastructure platform providing custom model support and unified access to various language models.", Setting("api-key", "API Key")),
+            Provider(ValuePulse.Backend.Connectors.AI.AiProviderIds.Databricks, "Databricks", "/proto/images/providers/databricks.png", "Model serving endpoints in your Databricks workspace (Claude, GPT, Gemini, Llama and your own models). Uses your Databricks connection when no token is set here.", Optional("host", "Workspace URL"), Optional("token", "Access token")),
+            Provider(ValuePulse.Backend.Connectors.AI.AiProviderIds.Ollama, "Ollama (local)", null, "Models running on your own machine or server with Ollama. Lists the models you have pulled.", Optional("base-url", "Server URL (default http://localhost:11434/v1)")),
+            Provider(ValuePulse.Backend.Connectors.AI.AiProviderIds.LmStudio, "LM Studio (local)", null, "Models served locally by LM Studio. Lists the models loaded in it.", Optional("base-url", "Server URL (default http://127.0.0.1:1234/v1)")),
             Provider("zvxt7dckls", "xAI", "/proto/images/providers/xai.svg", "AI company developing Grok, a conversational model with real-time knowledge access.", Setting("api-key", "API Key"))
         };
     }
@@ -91,7 +97,7 @@ public static class AiProviderCatalog
     public static AiProviderDto? GetProvider(string providerId) =>
         CreateProviders().FirstOrDefault(p => p.Id == providerId);
 
-    private static AiProviderDto Provider(string id, string name, string image, string description, params AiProviderSettingDto[] settings) =>
+    private static AiProviderDto Provider(string id, string name, string? image, string description, params AiProviderSettingDto[] settings) =>
         new()
         {
             Id = id,
@@ -103,4 +109,7 @@ public static class AiProviderCatalog
 
     private static AiProviderSettingDto Setting(string key, string label) =>
         new() { Key = key, Label = label, Required = true };
+
+    private static AiProviderSettingDto Optional(string key, string label) =>
+        new() { Key = key, Label = label, Required = false };
 }

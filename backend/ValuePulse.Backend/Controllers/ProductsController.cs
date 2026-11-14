@@ -922,9 +922,9 @@ namespace ValuePulse.Backend.API.Controllers
                 var label = rt.FriendlyName.Trim();
                 if (label.Length > 400)
                     label = label[..400];
-                return $"{label} Product";
+                return label;
             }
-            return $"{repoDetails.Name} Product";
+            return repoDetails.Name;
         }
 
         private async Task<ProductBaseFull> MapProductDbToFull(ProductDB product)

@@ -29,7 +29,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 or "mssql"
                 or "sqlserver" => QuoteTSql(rawName),
                 "oracle" => QuoteOracle(rawName),
-                "postgres" => QuotePostgres(rawName),
+                "postgres" or "postgresql" => QuotePostgres(rawName),
                 "mysql" => QuoteMySql(rawName),
                 _ => rawName   // unknown dialect — emit raw, don't guess
             };

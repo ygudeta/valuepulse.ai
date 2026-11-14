@@ -21,9 +21,17 @@ namespace ValuePulse.Backend.API.Service
         private readonly string? _apiKey;
         private readonly string _model;
 
-        public ClaudeWebSearch(IConfiguration configuration, ILogger<ClaudeWebSearch> logger)
+        private readonly IAiModelSelectionResolver? _resolver;
+        private readonly IAiUsageLogger? _usage;
+        private readonly IAiCallerContext? _caller;
+
+        public ClaudeWebSearch(IConfiguration configuration, ILogger<ClaudeWebSearch> logger,
+            IAiModelSelectionResolver? resolver = null, IAiUsageLogger? usage = null, IAiCallerContext? caller = null)
         {
             _logger = logger;
+            _resolver = resolver;
+            _usage = usage;
+            _caller = caller;
             _apiKey = Program.ResolveAnthropicApiKey(configuration);
             var defaultProvider = configuration["Ai:Defaults:Chat:ProviderId"];
             var defaultModel = configuration["Ai:Defaults:Chat:ModelId"];
@@ -39,13 +47,27 @@ namespace ValuePulse.Backend.API.Service
 
             var client = Clients.GetOrAdd(_apiKey, k => new AnthropicClient { ApiKey = k });
 
+            // "Web Search" on the AI Models page: the company can override the model (Claude only: the web search
+            // tool is Anthropic's) or cap its output; usage is logged like every other AI component.
+            var context = new AiModelRequestContext { ComponentId = "web-search", ComponentName = "Web Search", TierKey = "tier2" };
+            try { context.CompanyId = AiCallScope.CompanyId ?? _caller?.CompanyId; context.UserId = _caller?.UserId; } catch { }
+            string model = _model;
+            int maxTokens = 16000;
+            if (_resolver != null && context.CompanyId is > 0)
+            {
+                context = await _resolver.ResolveChatAsync(context);
+                if (context.ProviderId == Program.AnthropicProviderId && !string.IsNullOrWhiteSpace(context.ModelId)) model = context.ModelId!;
+                maxTokens = context.MaxTokens ?? maxTokens;
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
             Beta.BetaMessage response;
             try
             {
                 response = await client.Beta.Messages.Create(new Beta.MessageCreateParams
                 {
-                    Model = _model,
-                    MaxTokens = 16000,
+                    Model = model,
+                    MaxTokens = maxTokens,
                     OutputConfig = new Beta.BetaOutputConfig { Effort = Beta.Effort.Medium },
                     Betas = ["server-side-fallback-2026-07-01"],
                     Fallbacks = new Beta.Default(),
@@ -63,8 +85,22 @@ namespace ValuePulse.Backend.API.Service
             catch (AnthropicApiException ex)
             {
                 _logger.LogError(ex, "Claude web search failed for query {Query}", query);
+                if (_usage != null) await _usage.LogAsync(new AiUsageLogEntry { Context = context, Succeeded = false, ErrorCode = ex.GetType().Name });
                 throw;
             }
+            if (_usage != null)
+                await _usage.LogAsync(new AiUsageLogEntry
+                {
+                    Context = context,
+                    Usage = new AiTokenUsage
+                    {
+                        InputTokens = (int)response.Usage.InputTokens,
+                        OutputTokens = (int)response.Usage.OutputTokens,
+                        CacheReadTokens = (int)(response.Usage.CacheReadInputTokens ?? 0),
+                    },
+                    LatencyMs = watch.ElapsedMilliseconds,
+                    Succeeded = true,
+                });
 
             if (response.StopReason == "refusal")
             {

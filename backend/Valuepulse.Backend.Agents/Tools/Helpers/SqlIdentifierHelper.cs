@@ -34,7 +34,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 "snowflake" => FormatSnowflakeIdentifier(name),
                 "databricks" or "bigquery" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 "tsql" => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]",
-                "oracle" or "postgres" => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
+                "oracle" or "postgres" or "postgresql" => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
                 "mysql" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 _ => name
             };

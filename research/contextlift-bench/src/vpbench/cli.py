@@ -14,7 +14,7 @@ import argparse
 import json
 import sys
 
-from . import bridge, config, judge, research, context, inventory, report, runner, scrub, splits
+from . import bridge, config, final, judge, research, context, inventory, report, runner, scrub, splits
 
 
 def main(argv=None):
@@ -49,6 +49,7 @@ def main(argv=None):
     rs.add_argument("--cap", type=float, default=None)
     jd = sub.add_parser("judge")
     jd.add_argument("--cap", type=float, default=None)
+    sub.add_parser("final")
     b = sub.add_parser("bridge")
     b.add_argument("--port", type=int, default=8765)
     b.add_argument("--cap", type=float, default=None)
@@ -77,6 +78,8 @@ def main(argv=None):
         research.run(a.run_id, a.models.split(","), a.repeats, a.cap, a.tasks.split(",") if a.tasks else None)
     elif a.cmd == "judge":
         judge.run(a.cap)
+    elif a.cmd == "final":
+        print(final.write())
     elif a.cmd == "bridge":
         print(f"Composer bridge on http://127.0.0.1:{a.port}/v1 (cap {a.cap}); Ctrl+C to stop")
         bridge.serve(a.port, a.cap, a.log)

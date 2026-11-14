@@ -92,7 +92,10 @@ def grade(task, output_text, grader, ledger):
             f"\n\n## Reference figures (computed from the database)\n{figures}\n\n"
             f"## Deliverable to grade\n{(output_text or '(empty)')[:OUT_CHARS]}\n\n"
             "Abstention applies only when the question cannot be answered from the data. Overall: 0 (useless or wrong) "
-            "to 10 (fully correct and complete). Respond with the JSON object only.")
+            "to 10 (fully correct and complete). Respond with the JSON object only, exactly this shape:\n"
+            '{"checks": [{"check": "<check text>", "met": "yes|partial|no", "note": "<why>"}], '
+            '"numbers": "all_correct|mostly_correct|some_wrong|mostly_wrong|no_numbers", "unsupported_claims": 0, '
+            '"abstention": "correct|incorrect|not_applicable", "overall": 0, "summary": "<one sentence>"}')
     p = providers.get(grader)
     held = ledger.reserve(p.reserve(len(SYSTEM) + len(user), 4000), p.paid)
     try:
@@ -106,7 +109,13 @@ def grade(task, output_text, grader, ledger):
     except json.JSONDecodeError:
         m = re.search(r"\{.*\}", c.text or "", re.S)
         g = json.loads(m.group(0)) if m else {}
-    facts = [MET.get(x.get("met"), 0.0) for x in g.get("checks", [])]
+    for x in g.get("checks", []) or []:  # tolerate true/false and "notes" from prompt-only JSON (Composer)
+        if isinstance(x.get("met"), bool):
+            x["met"] = "yes" if x["met"] else "no"
+        x.setdefault("note", x.get("notes", ""))
+    if not isinstance(g.get("overall"), int):
+        g["overall"] = None
+    facts = [MET.get(x.get("met"), 0.0) for x in g.get("checks", []) or []]
     return {"grader": grader, "fact_score": round(sum(facts) / len(checks), 3) if checks else None, "checks": g.get("checks"),
             "numbers": g.get("numbers"), "unsupported_claims": g.get("unsupported_claims"), "abstention": g.get("abstention"),
             "overall": g.get("overall"), "summary": g.get("summary"), "cost_usd": round(p.cost(c), 6)}

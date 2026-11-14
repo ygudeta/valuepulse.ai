@@ -54,8 +54,12 @@ public class ModelSwapLive
 
         // 1. snapshot overrides (restored exactly at the end, even on failure)
         List<AiComponentModelSelectionDb> snapshot = new();
-        await In(async sp => snapshot = await sp.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>()
-            .AiComponentModelSelections.AsNoTracking().Where(x => x.CompanyId == 2).ToListAsync());
+        if (Environment.GetEnvironmentVariable("SWAP_RESTORE_FROM") is { Length: > 0 } restoreFrom)
+            // the run script keeps the original snapshot, so a killed task never becomes the new "original"
+            snapshot = JsonSerializer.Deserialize<List<AiComponentModelSelectionDb>>(File.ReadAllText(restoreFrom)) ?? new();
+        else
+            await In(async sp => snapshot = await sp.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>()
+                .AiComponentModelSelections.AsNoTracking().Where(x => x.CompanyId == 2).ToListAsync());
         File.WriteAllText(Path.Combine(outDir, "_overrides-snapshot.json"), JsonSerializer.Serialize(snapshot.Select(x => new { x.ComponentId, x.ProviderId, x.ModelId, x.Settings })));
         var log = new List<string> { $"snapshot: {snapshot.Count} overrides" };
         try
@@ -81,9 +85,12 @@ public class ModelSwapLive
             log.Add($"set {set} components to {providerId}/{model}");
 
             // 4. tasks
-            foreach (var t in tasks)
+            var only = Environment.GetEnvironmentVariable("SWAP_ONLY");
+            var repIndex = Environment.GetEnvironmentVariable("SWAP_REPEAT_INDEX");
+            foreach (var t in tasks.Where(t => string.IsNullOrEmpty(only) || t.GetProperty("id").GetString() == only))
             for (var rep = 0; rep < repeats; rep++)
             {
+                if (repIndex is { Length: > 0 } && rep != int.Parse(repIndex)) continue;
                 var id = t.GetProperty("id").GetString()!;
                 var kind = t.GetProperty("kind").GetString()!;
                 var product = t.GetProperty("product").GetInt64();
@@ -121,7 +128,7 @@ public class ModelSwapLive
                 try
                 {
                     // a hung task is recorded as a timeout and the run moves on (its threads are abandoned)
-                    if (await Task.WhenAny(work, Task.Delay(limit)) != work) error = $"timeout after {limit.TotalMinutes} min";
+                    if (await Task.WhenAny(work, Task.Delay(limit)).ConfigureAwait(false) != work) error = $"timeout after {limit.TotalMinutes} min";
                     else await work;
                 }
                 catch (Exception ex) { error = ex.GetType().Name + ": " + ex.Message; }
@@ -135,7 +142,7 @@ public class ModelSwapLive
                 var record = new { id, kind, product, prompt, repeat = rep, providerId, model, seconds, error, startedUtc = start, calls, result };
                 File.WriteAllText(Path.Combine(outDir, $"{id}-r{rep}.json"), JsonSerializer.Serialize(record, Json));
                 log.Add($"{id} r{rep}: {seconds}s, {calls.Count} calls ({calls.Count(c => !c.ok)} failed), models [{string.Join(",", calls.Select(c => c.model).Distinct())}] {error}");
-                File.WriteAllLines(Path.Combine(outDir, "_log.txt"), log);
+                File.AppendAllLines(Path.Combine(outDir, "_log.txt"), log); log.Clear();
             }
         }
         finally
@@ -151,7 +158,7 @@ public class ModelSwapLive
                 await db.SaveChangesAsync();
             });
             log.Add("restored overrides");
-            File.WriteAllLines(Path.Combine(outDir, "_log.txt"), log);
+            File.AppendAllLines(Path.Combine(outDir, "_log.txt"), log); log.Clear();
         }
     }
 }

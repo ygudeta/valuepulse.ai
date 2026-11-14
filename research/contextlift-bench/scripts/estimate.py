@@ -15,7 +15,7 @@ EXPLORATORY = {}
 OVERHEAD_IN = {"cursor composer-2.5": 3_370}
 
 OUT = 600  # output tokens per SQL call, the same cap for every model (SQL + reasoning allowance)
-CTX = {"C0": 1000, "C1": 2650, "C2": 4250, "C3": 38000, "C4": 38000}  # C0-C2 measured by vpbench (Nov 13); C3/C4 from PulseIQ logs
+CTX = {"C0": 1000, "C1": 2650, "C2": 4250, "C3": 12800, "C4": 11150}  # all measured by vpbench (Nov 13): C3/C4 = exported ValuePulse context
 
 
 def call(price, inp, out=OUT, extra=0):

@@ -118,7 +118,7 @@ deltas with 95% bootstrap CIs clustered by database, McNemar as a supplement, an
 | | Deliverable | Gate | Spend cap |
 |---|---|---|---|
 Status Nov 13, 2026: **M0 and M1 done** (inventory, frozen splits, harness, 20 offline tests incl. parity with BIRD's
-official evaluator, Composer bridge). M2 waits on decision 9 (BIRD licence).
+official evaluator, Composer bridge). **M2 pilot done** ($1.80; docs/pilot-results.md). Publication waits on decision 9 (BIRD licence).
 
 | **M0 Inventory** | `docs/inventory.md`: counts, checksums, evaluator, licences | Verified local artifacts | $0 |
 | **M1 Offline harness** | `vpbench` CLI (Python, uv): loader, frozen splits, gold isolation, context adapters C0–C4, provider interface + mock, logging, cost cap, resume, evaluator | Smoke run with the **mock** provider, no API keys, no gold leakage | $0 |

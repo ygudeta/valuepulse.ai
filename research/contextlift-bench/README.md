@@ -23,7 +23,7 @@ Models: small models only, run with identical settings (no stronger reference mo
 | Cursor Composer 2.5 (`composer-2.5`) | Cursor SDK (`cursor-sdk`), tools disabled | Verified working (Nov 13) |
 
 Size (owner, Nov 13: every tier cut by 75%): 15 pilot + 125 core SQL questions, 6 deep-research questions, 4 PulseBI
-board specs. Estimated cost: **$49** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $61 with 25%
+board specs. Estimated cost: **$39** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $49 with 25%
 contingency. See COST_ESTIMATE.md.
 
 **Status (Nov 13, 2026): M0 inventory and M1 offline harness done; tasks frozen. No paid run yet and no results

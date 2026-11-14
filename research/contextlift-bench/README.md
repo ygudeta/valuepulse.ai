@@ -26,8 +26,7 @@ Size (owner, Nov 13: every tier cut by 75%): 15 pilot + 125 core SQL questions, 
 board specs. Estimated cost: **$39** for the core study (Haiku 5.5 + GPT-6 Luna + Composer 2.5), $49 with 25%
 contingency. See COST_ESTIMATE.md.
 
-**Status (Nov 13, 2026): M0 inventory and M1 offline harness done; tasks frozen. No paid run yet and no results
-claimed.** Paid runs wait on the BIRD licence question (decision 9).
+**Status (Nov 14, 2026): study complete.** Findings: [docs/REPORT.md](docs/REPORT.md); generated tables: [docs/RESULTS.md](docs/RESULTS.md). Publication waits on the BIRD licence question (decision 9).
 
 Quick start (offline, no keys):
 

@@ -102,34 +102,38 @@ Exploratory case studies (6 questions, 4 boards, 3 repeats): no significance cla
 | Model | Arm | n | Overall (0–10) | Required facts met | Median s | Hangs/errors | Flagged for review |
 |---|---|---|---|---|---|---|---|
 | Haiku 5.5 | C1 | 18 | 5.1 | 49% | 15 | 0 | 5 |
-| Haiku 5.5 | C3 | 10 | 3.3 | 44% | 126 | 0 | 3 |
+| Haiku 5.5 | C3 | 18 | 3.4 | 47% | 126 | 1 | 3 |
 | GPT-6 Luna | C1 | 18 | 4.5 | 50% | 18 | 0 | 7 |
+| GPT-6 Luna | C3 | 18 | 2.9 | 39% | 129 | 0 | 1 |
 | Composer 2.5 | C1 | 18 | 4.0 | 57% | 83 | 0 | 1 |
+| Composer 2.5 | C3 | 18 | 2.9 | 48% | 150 | 0 | 2 |
 
 Per task (mean overall, all models):
 
 | Task | C1 | C3 |
 |---|---|---|
-| R1 | 4.1 | 0.8 |
-| R2 | 3.7 | 2.0 |
-| R3 | 3.9 | 4.8 |
-| R4 | 6.1 | 8.5 |
-| R5 | 3.3 | 2.5 |
-| R6 | 6.3 | 4.5 |
+| R1 | 4.1 | 0.9 |
+| R2 | 3.7 | 2.2 |
+| R3 | 3.9 | 2.9 |
+| R4 | 6.1 | 6.1 |
+| R5 | 3.3 | 2.3 |
+| R6 | 6.3 | 3.8 |
 
 ### Boards
 
 | Model | Arm | n | Overall (0–10) | Required facts met | Median s | Hangs/errors | Flagged for review |
 |---|---|---|---|---|---|---|---|
-| Haiku 5.5 | C3 | 5 | 4.6 | 69% | 88 | 0 | 0 |
+| Haiku 5.5 | C3 | 12 | 5.4 | 73% | 88 | 0 | 1 |
+| GPT-6 Luna | C3 | 12 | 4.7 | 60% | 97 | 0 | 4 |
+| Composer 2.5 | C3 | 12 | 3.8 | 58% | 118 | 0 | 1 |
 
 Per task (mean overall, all models):
 
 | Task | C1 | C3 |
 |---|---|---|
-| B1 | – | 4.8 |
-| B2 | – | 6.0 |
-| B3 | – | 3.5 |
-| B4 | – | 4.0 |
+| B1 | – | 4.6 |
+| B2 | – | 6.3 |
+| B3 | – | 2.8 |
+| B4 | – | 4.8 |
 
-Grading spend: $0.46.
+Grading spend: $0.85.

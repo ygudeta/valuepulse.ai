@@ -1,0 +1,137 @@
+# ContextLift Bench: does richer context let small models do enterprise analytics?
+
+Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, which is generated from the run records
+(`vpbench final`). Pilot numbers: `docs/pilot-results.md`. Plan and decisions: `PLAN.md`, `docs/decisions.md`.
+
+## Summary
+
+- **On BIRD text-to-SQL, ValuePulse context did not beat BIRD's own column descriptions.** Without question hints, adding
+  the exported ValuePulse context to BIRD's descriptions (C3) changed accuracy by −1.6, 0.0 and +2.4 points for
+  Claude Haiku 5.5, GPT-6 Luna and Composer 2.5, none distinguishable from zero.
+- **ValuePulse context alone is worse than BIRD's descriptions** (C4: −5.6 to −9.6 points), and significantly worse at
+  equal size for Luna and Composer (C4m: −12.0 and −7.2).
+- **Volume is not the lever.** C3 trimmed to the size of C1 scored slightly above full C3 for every model (+1.6 to +4.8 vs
+  C1, not significant): the extra ~10K tokens dilute rather than help.
+- **Generic automated profiling (C2: types, null rates, frequent values) was the only context to beat C1 clearly**, and
+  only for Composer (+6.4 points), at a third of C3's cost.
+- **With BIRD's question-specific hints, more context mostly hurts:** C3 cost Luna 7.2 points.
+- **Cost:** C3 costs 3–5× more per correct answer than C1 (Haiku $0.0043 vs $0.0009; Luna $0.0027 vs $0.0006; Composer
+  $0.0182 vs $0.0083). Composer is 2–3× slower than Haiku/Luna with long tails (p90 9–13 s).
+- **Model ranking:** the three small models are within a few points of each other on SQL; Haiku is the most accurate
+  overall, Luna the cheapest, Composer the most expensive and slowest.
+
+- **Deep research: ValuePulse's research mode scored below a plain research loop on every model.** Graded blind
+  (0–10), the plain loop with BIRD's descriptions averaged 5.1 / 4.5 / 4.0 (Haiku / Luna / Composer) against 3.4 / 2.9 /
+  2.9 inside ValuePulse, and took 15–80 s per answer against about 2–2.5 minutes. The cause is the same gap as in SQL:
+  on R1 ValuePulse did not know that loan status B/D means default and invented a "repayment-burden" proxy (0.9 vs 4.1).
+  It matched the baseline only where no coded values matter (R4, 6.1 vs 6.1).
+- **Dashboards inside ValuePulse were usable but imperfect:** 5.4 / 4.7 / 3.8 out of 10, with 73% / 60% / 58% of the
+  required checks met, built in 1.5–2 minutes. Totals and the default rule were often exactly right (682 loans,
+  $103.3M); typical misses were the wrong grain (district instead of region) and charts that do not answer the brief
+  (B3 constructor performance: 2.8).
+- **Total measured spend: about $27** (SQL $14.77, research baseline $0.86, ValuePulse runs $8.20, grading $0.85, pilot
+  $1.80), below the $39 estimate.
+
+## What was compared
+
+| | |
+|---|---|
+| Models | Claude Haiku 5.5 (Anthropic API), GPT-6 Luna (OpenAI API), Cursor Composer 2.5 (Cursor SDK, tools off, empty sandbox, fast mode off) |
+| SQL tasks | 125 BIRD dev questions (frozen, seeded, all 11 databases; 76 simple / 38 moderate / 11 challenging), native SQLite, official EX rule |
+| Context arms | C0 schema · C1 + BIRD descriptions · C2 + generic profile · C3 + ValuePulse · C4 ValuePulse only · C2m/C3m/C4m trimmed to C1's size |
+| Evidence | off (primary, the enterprise case) and on (BIRD's hints), same for every arm |
+| Research / boards | 6 research questions and 4 dashboard briefs on the same databases, 3 repeats, graded blind against reference answers |
+| Spend | about $27 total: SQL $14.77 · research baseline $0.86 · ValuePulse runs $8.20 (Haiku $1.26, Luna $0.60, Composer $6.34) · grading $0.85 · pilot $1.80 |
+
+## Text-to-SQL results
+
+No question hints (evidence off), BIRD execution accuracy, 95% interval over databases:
+
+| Context | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| C0 schema | 53.6% | 46.4% | 48.0% |
+| C1 + BIRD descriptions | 56.8% | 53.6% | 52.8% |
+| C2 + generic profile | 54.4% | 56.0% | **59.2%** |
+| C3 + ValuePulse | 55.2% | 53.6% | 55.2% |
+| C4 ValuePulse only | 51.2% | 44.0% | 46.4% |
+| C3m (C3 trimmed to C1 size) | 58.4% | 56.8% | 57.6% |
+
+Paired change vs C1 on the same questions (points; `*` = 95% interval excludes zero):
+
+| | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| C2 − C1 | −2.4 | +2.4 | **+6.4 \*** |
+| C3 − C1 | −1.6 | 0.0 | +2.4 |
+| C4 − C1 | −5.6 | −9.6 | −6.4 |
+| C3m − C1 | +1.6 | +3.2 | +4.8 |
+| C4m − C1 | −6.4 | **−12.0 \*** | **−7.2 \*** |
+
+With BIRD's hints (evidence on) every model gains 8–14 points, and context differences shrink; C3 is significantly
+worse than C1 for Luna (−7.2) and ValuePulse-only is worse for Haiku (−8.8). Full tables, cost per correct answer,
+latency and difficulty splits: `docs/RESULTS.md`.
+
+Reading the pattern:
+- BIRD's descriptions already contain what the questions need (value meanings such as `'No Colour'`, code tables such as
+  loan status A–D). ValuePulse's semantic model restates the schema with generated measures and dimensions but carries
+  fewer value meanings, so it adds tokens without adding the missing facts.
+- Error review (pilot, confirmed on spot checks): ValuePulse's derived fields pull models toward reshaping answers
+  (e.g. `DATE()` around a timestamp), which BIRD's exact-match rule counts as wrong.
+- The size-matched arms show the effect is not about prompt length alone: at equal size ValuePulse-only context is still
+  clearly worse than BIRD's descriptions.
+
+## Deep research and dashboards
+
+| Research (6 questions × 3 repeats) | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| Plain loop + BIRD descriptions (C1): overall / facts met / median time | 5.1 / 49% / 15 s | 4.5 / 50% / 18 s | 4.0 / 57% / 83 s |
+| ValuePulse research mode (C3) | 3.4 / 47% / 126 s | 2.9 / 39% / 129 s | 2.9 / 48% / 150 s |
+
+| Dashboards (4 briefs × 3 repeats, ValuePulse builder) | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| Overall / required checks met / median build time | 5.4 / 73% / 88 s | 4.7 / 60% / 97 s | 3.8 / 58% / 118 s |
+
+Per task (mean of all models): research R1 loan risk 4.1 → 0.9, R2 fuel consumption 3.7 → 2.2, R3 pit stops 3.9 → 2.9,
+R4 club budgets 6.1 → 6.1, R5 charter schools 3.3 → 2.3, R6 unanswerable cost 6.3 → 3.8 (C1 → C3). Boards: B1 loans 4.6,
+B2 fuel sales 6.3, B3 constructors 2.8, B4 community 4.8.
+
+What went wrong inside ValuePulse (from the graders' notes):
+- **Coded values without meaning:** R1 used a payment-to-principal proxy instead of status B/D defaults; R6 searched
+  diagnosis text for "thromb" and reported zero thrombosis patients, missing the `Thrombosis` severity column.
+- **Grain drift:** regional questions answered by district (R1, B1).
+- **One genuine timeout** (Haiku R2, 20 minutes) and one run that produced only a failure notice.
+- The plain loop was not immune: it often gave partial answers, and graders flagged 13 of its 54 answers for human review
+  (vs 6 for ValuePulse), so absolute scores carry grader noise; the C1-vs-C3 gap is consistent across all three models.
+
+Graders disagreed enough to flag 25 of 144 graded outputs for human review (listed in `runs/judging/records.jsonl`,
+`needs_human_review`). No board baseline exists outside ValuePulse, so boards compare models only.
+
+## What this means for ValuePulse
+
+1. **Add value semantics to the semantic model**: frequent values with meanings per categorical column (what BIRD's
+   descriptions and generic profiling provide). This is the gap the SQL results point to.
+2. **Keep the context lean**: trimmed C3 did at least as well as full C3; prefer the columns, joins and value meanings a
+   question needs over the full model (ValuePulse's question-scoped YAML path exists; it was not tested here).
+3. **Engineering fixes made during the study** (all in the ValuePulse backend, with tests):
+   - YAML builder swapped `"` for `'`, turning quoted columns into text literals; fixed, plus a deterministic repair of
+     misquoted columns before the AI repair step.
+   - Table-ID lookup dropped physical-column lists for some products; fixed.
+   - OpenAI reasoning models (gpt-5/gpt-6/o-series) could not be called (`max_tokens`, temperature); fixed.
+   - A semantic-view rebuild (e.g. a retried pipeline job) erased data-driven joins; fixed and joins restored.
+   - Anthropic calls had no timeout; now 6 minutes with one retry.
+
+## Caveats
+
+- **Small samples.** 125 SQL questions give intervals of roughly ±10 points per arm; paired deltas are tighter. Research
+  and boards are case studies (6 and 4 tasks).
+- **BIRD is public**; models may have seen it. All arms share that exposure.
+- **Licence:** BIRD is CC BY-NC 4.0 (academic use). The owner chose to run before hearing from the BIRD team;
+  publication waits for their answer.
+- **Composer** cannot set max tokens, reasoning effort or temperature and adds ~3.4K tokens of its own instructions per
+  call; results are "matched where possible".
+- **ValuePulse context was converted to SQLite** by a fixed policy (86% of expressions run on SQLite); the products
+  themselves live on Postgres, MySQL, SQL Server and Oracle copies of the BIRD data.
+- **Research/boards ran inside ValuePulse on views regenerated once** after the SQL export (same tables and joins,
+  different AI-written measures). An overnight Mac sleep inflated some SQL latencies (medians unaffected; p90 slightly)
+  and interrupted several ValuePulse tasks, which were re-run.
+- **Graders are the small models themselves** (cross-graded, never self-graded); items where graders disagree are flagged
+  for human review and listed in RESULTS.md.

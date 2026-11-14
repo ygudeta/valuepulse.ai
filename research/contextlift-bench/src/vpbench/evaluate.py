@@ -8,6 +8,7 @@ import threading
 
 from . import data, sqlexec
 
+GOLD_TIMEOUT_S = 600.0
 _gold_cache = {}
 _lock = threading.Lock()
 
@@ -16,7 +17,8 @@ def gold_rows(qid, db_id):
     with _lock:
         if qid in _gold_cache:
             return _gold_cache[qid]
-    rows, _ = sqlexec.execute(db_id, data.gold_sql(qid))
+    # the reference answer gets a generous limit: the 30 s limit applies to model-written SQL, not to computing gold
+    rows, _ = sqlexec.execute(db_id, data.gold_sql(qid), timeout_s=GOLD_TIMEOUT_S)
     with _lock:
         _gold_cache[qid] = rows
     return rows
@@ -36,7 +38,11 @@ def score(qid, db_id, sql):
     if not sql or not sql.strip():
         out["outcome"] = "no_sql"
         return out
-    gold = gold_rows(qid, db_id)
+    try:
+        gold = gold_rows(qid, db_id)
+    except Exception as e:  # never let a reference-answer problem stop a run: record it and exclude the item
+        out.update(outcome="gold_error", error=f"{type(e).__name__}: {e}"[:300])
+        return out
     out["gold"] = preview(gold)
     try:
         pred, ms = sqlexec.execute(db_id, sql)

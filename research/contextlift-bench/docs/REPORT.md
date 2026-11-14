@@ -30,8 +30,12 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
   required checks met, built in 1.5–2 minutes. Totals and the default rule were often exactly right (682 loans,
   $103.3M); typical misses were the wrong grain (district instead of region) and charts that do not answer the brief
   (B3 constructor performance: 2.8).
-- **Total measured spend: about $27** (SQL $14.77, research baseline $0.86, ValuePulse runs $8.20, grading $0.85, pilot
-  $1.80), below the $39 estimate.
+- **Re-test (fresh questions): value dictionaries did not help as delivered.** Adding stored values and AI-drafted
+  meanings to ValuePulse's context changed accuracy by 0.0 / −4.0 / +4.0 points; a plain 4K-token generic profile beat
+  it for every model by 7–14 points. The value facts help (Composer +14 on value-dependent questions), but inside a
+  14K-token semantic model they are drowned out.
+- **Total measured spend: about $37** (including the $9.69 re-test) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
+  grading $0.85, pilot $1.80).
 
 ## What was compared
 
@@ -81,6 +85,41 @@ Reading the pattern:
   (e.g. `DATE()` around a timestamp), which BIRD's exact-match rule counts as wrong.
 - The size-matched arms show the effect is not about prompt length alone: at equal size ValuePulse-only context is still
   clearly worse than BIRD's descriptions.
+
+## Re-test: value dictionaries (Nov 14, pre-registered)
+
+After the main study, ValuePulse's SQL context gained, per column, its full description, unit and (for categorical
+columns) every stored value with an AI-drafted meaning. Design and expectations were written down before the run
+(`docs/retest-plan.md`) and tested on 125 **fresh** BIRD questions (`final2`), 2,625 calls, $9.69.
+
+| No hints, fresh questions | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| Schema only | 49.6% | 40.0% | 48.0% |
+| + BIRD descriptions (C1) | 52.0% | 46.4% | 47.2% |
+| + generic profile (C2) | **56.8%** | **52.8%** | **53.6%** |
+| ValuePulse before (C4n) | 46.4% | 43.2% | 42.4% |
+| ValuePulse + value dictionaries (C4v) | 46.4% | 39.2% | 46.4% |
+| BIRD descriptions + ValuePulse + values (C3v) | 48.8% | 46.4% | 47.2% |
+
+Pre-registered comparisons (paired, points, 95% CI, `*` = excludes zero): the change itself (C4v − C4n) 0.0 / −4.0 /
++4.0; ValuePulse alone vs BIRD descriptions (C4v − C1) **−5.6\*** / −7.2 / −0.8; vs generic profile (C4v − C2)
+**−10.4\* / −13.6\* / −7.2\***.
+
+**The expectation was not met.** Value dictionaries did not measurably improve ValuePulse's context, and ValuePulse
+alone still trails both BIRD's descriptions and a plain generic profile.
+
+What the data says about why:
+- **The information helps; the delivery doesn't.** On the 29 questions that filter on a listed value, the dictionaries
+  lifted Composer from 34.5% to 48.3% and Luna from 34.5% to 37.9% (Haiku 41.4% → 37.9%; n = 29, indicative only).
+- **Size and noise dominate.** The generic profile gives the same kind of facts (types, frequent values, ranges) in
+  about 4,100 tokens and wins for every model; ValuePulse with values is about 14,500 tokens, most of it generated
+  measures and derived dimensions. The main study pointed the same way (C3 trimmed to C1's size beat full C3).
+- **Split-to-split variation is large:** BIRD descriptions beat schema-only by 3–7 points on `final` but only 1–6
+  (and −0.8 for Composer) on `final2`, so single-split differences under about 5 points should not be read as real.
+
+Next step this points to (not yet tested): a **lean ValuePulse context** for SQL generation (physical columns with
+descriptions, units and value lists, plus joins) and the generated measures only when a question needs one. That is
+what the generic profile already approximates, with ValuePulse adding certified meanings and verified joins on top.
 
 ## Deep research and dashboards
 

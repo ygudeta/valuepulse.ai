@@ -93,6 +93,36 @@ Outcomes over all calls: correct 3,508, wrong_result 2,457, timeout 12, executio
 Total SQL spend: $14.77.
 
 
+## Re-test: value dictionaries (pre-registered, fresh questions)
+
+125 new BIRD questions (`splits/final2.json`, disjoint from the main study), evidence off. Design and expectations were written before the run: `docs/retest-plan.md`.
+
+2,625 graded calls.
+
+| Context | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| C0 schema | 49.6% (43–56) n=125 | 40.0% (31–50) n=125 | 48.0% (41–56) n=125 |
+| C1 + BIRD descriptions | 52.0% (46–58) n=125 | 46.4% (37–56) n=125 | 47.2% (41–54) n=125 |
+| C2 + generic profile | 56.8% (52–62) n=125 | 52.8% (43–64) n=125 | 53.6% (43–63) n=125 |
+| C4n ValuePulse, before (control) | 46.4% (39–54) n=125 | 43.2% (37–49) n=125 | 42.4% (35–50) n=125 |
+| C4v ValuePulse + value dictionaries | 46.4% (38–55) n=125 | 39.2% (30–49) n=125 | 46.4% (39–54) n=125 |
+| C3n BIRD descriptions + ValuePulse before | 50.4% (40–61) n=125 | 44.0% (33–55) n=125 | 47.2% (39–56) n=125 |
+| C3v BIRD descriptions + ValuePulse + values | 48.8% (39–59) n=125 | 46.4% (34–59) n=125 | 47.2% (39–55) n=125 |
+
+Pre-registered comparisons (paired, same questions; points, 95% CI; `*` excludes zero):
+
+| Comparison | Meaning | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|---|
+| C4v − C4n | the change itself | +0.0 (-4 to +4) | -4.0 (-13 to +4) | +4.0 (-2 to +11) |
+| C4v − C1 | ValuePulse alone vs human docs | -5.6 (-10 to -1) * | -7.2 (-15 to +5) | -0.8 (-8 to +6) |
+| C3v − C1 | adds on top of human docs | -3.2 (-9 to +2) | +0.0 (-11 to +16) | +0.0 (-8 to +7) |
+| C4v − C2 | vs generic profile | -10.4 (-17 to -4) * | -13.6 (-20 to -7) * | -7.2 (-13 to -2) * |
+| C3v − C3n | the change, with BIRD docs | -1.6 (-6 to +4) | +2.4 (-7 to +14) | +0.0 (-6 to +8) |
+
+Cost per correct answer ($): Haiku 5.5 C1 0.0010, C4v 0.0055; GPT-6 Luna C1 0.0008, C4v 0.0040; Composer 2.5 C1 0.0095, C4v 0.0242
+Re-test spend: $9.59.
+
+
 ## Deep research (T3) and PulseBI boards (T4)
 
 Exploratory case studies (6 questions, 4 boards, 3 repeats): no significance claims. C1 = plain research loop with BIRD descriptions; C3 = the same question inside ValuePulse (research mode / dashboard builder) with every AI component on the model. Graded blind by the two models that did not produce the output.

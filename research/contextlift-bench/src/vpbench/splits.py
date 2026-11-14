@@ -65,7 +65,10 @@ def make(seed=config.SEED):
     # final: 125 = 11 per database + 4 extra to the 4 largest databases, natural difficulty mix per database
     per_db = {db: 11 + (1 if db in largest else 0) for db in dbs}
     final = [q for db in dbs for q in take(db, per_db[db])]
-    return {"smoke": smoke, "pilot": pilot, "final": final}
+    # final2 (added Nov 14, 2026 for the value-dictionary re-test): a second disjoint 125 drawn the same way, so changes
+    # made after reading results on `final` are tested on questions nobody has looked at
+    final2 = [q for db in dbs for q in take(db, per_db[db])]
+    return {"smoke": smoke, "pilot": pilot, "final": final, "final2": final2}
 
 
 def freeze(seed=config.SEED, force=False):
@@ -73,6 +76,7 @@ def freeze(seed=config.SEED, force=False):
     made = make(seed)
     ids = {k: {q["question_id"] for q in v} for k, v in made.items()}
     assert not ids["final"] & ids["pilot"], "final overlaps pilot"
+    assert not ids["final2"] & (ids["final"] | ids["pilot"]), "final2 overlaps final or pilot"
     written = {}
     for name, qs in made.items():
         path = config.SPLITS / f"{name}.json"

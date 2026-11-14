@@ -12,7 +12,7 @@ Policy, applied mechanically and nothing else:
 Outputs contexts/valuepulse/<db>.md (the context text), raw/<db>.yaml (untouched export) and manifest.json (checksums,
 products, engines, validity counts).
 
-    uv run python scripts/export_valuepulse.py <raw-export-folder>
+    uv run python scripts/export_valuepulse.py <raw-export-folder> [output folder name, default valuepulse]
 """
 import hashlib
 import json
@@ -105,7 +105,9 @@ def convert(db, text, engine):
     return "\n".join(out) + "\n", stats
 
 
-def main(src):
+def main(src, out_name="valuepulse"):
+    global OUT
+    OUT = config.CONTEXTS / out_name
     src = Path(src)
     log = {l.split()[0]: l.split()[4].rstrip(":") for l in (src / "_log.txt").read_text().splitlines()}
     (OUT / "raw").mkdir(parents=True, exist_ok=True)
@@ -125,4 +127,4 @@ def main(src):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "valuepulse")

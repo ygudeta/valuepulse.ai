@@ -109,8 +109,12 @@ def profile(db_id):
     return text
 
 
-def valuepulse(db_id):
-    path = config.CONTEXTS / "valuepulse" / f"{db_id}.md"
+# ValuePulse context variants: folder per arm suffix ("" = the Nov 13 export used in the main study)
+VP_FOLDERS = {"": "valuepulse", "n": "valuepulse-control", "v": "valuepulse-values"}
+
+
+def valuepulse(db_id, variant=""):
+    path = config.CONTEXTS / VP_FOLDERS[variant] / f"{db_id}.md"
     if not path.exists():
         raise FileNotFoundError(f"ValuePulse context not exported yet: {path} (run the export step)")
     return path.read_text()
@@ -121,15 +125,19 @@ def _section(title, body):
 
 
 def build(arm, db_id):
+    """Arms: C0-C4; suffix n/v picks a ValuePulse variant for C3/C4 (control / with value dictionaries); suffix m = size-matched."""
     matched = arm.endswith("m")
     base = arm[:-1] if matched else arm
+    variant = ""
+    if base[-1:] in ("n", "v") and base[:-1] in ("C3", "C4"):
+        base, variant = base[:-1], base[-1]
     s = [_section("Schema", schema(db_id))]
     if base in ("C1", "C2", "C3"):
         s.append(_section("Column descriptions", descriptions(db_id)))
     if base == "C2":
         s.append(_section("Data profile", profile(db_id)))
     if base in ("C3", "C4"):
-        s.append(_section("Business context", valuepulse(db_id)))
+        s.append(_section("Business context", valuepulse(db_id, variant)))
     if base not in config.ARMS:
         raise ValueError(f"unknown arm {arm}")
     text = "\n\n".join(s)

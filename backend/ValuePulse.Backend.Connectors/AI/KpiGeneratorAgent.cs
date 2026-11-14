@@ -48,7 +48,8 @@ namespace ValuePulse.Backend.Connectors.AI
             string systemDialect,
             string promptDialectHints,
             string? sampleRowsJson = null,
-            bool? sampleAttempted = null)
+            bool? sampleAttempted = null,
+            IReadOnlyDictionary<string, string>? observed = null)
         {
             if (columns == null || !columns.Any())
             {
@@ -70,7 +71,7 @@ namespace ValuePulse.Backend.Connectors.AI
             string canonicalDialect = sqlDialectEnum.Value.ToSqlGlotString();
 
             // 1. Build Hardened Prompt
-            var prompt = BuildFrontierPrompt(table, columns, canonicalDialect, promptDialectHints, sampleRowsJson, sampleAttempted);
+            var prompt = BuildFrontierPrompt(table, columns, canonicalDialect, promptDialectHints, sampleRowsJson, sampleAttempted, observed);
 
             // 2. Execute AI
             var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "kpi-generator", ComponentName = "KPI Generator", TierKey = "tier2" });
@@ -127,7 +128,8 @@ namespace ValuePulse.Backend.Connectors.AI
             string systemDialect,
             string promptDialectHints,
             string? sampleRowsJson,
-            bool? sampleAttempted)
+            bool? sampleAttempted,
+            IReadOnlyDictionary<string, string>? observed = null)
         {
             var simplifiedColumns = columns.Select(c => new
             {
@@ -154,6 +156,14 @@ namespace ValuePulse.Backend.Connectors.AI
             sb.AppendLine("### 2. SCHEMA CONTEXT (STRICT)");
             sb.AppendLine(JsonSerializer.Serialize(simplifiedColumns, new JsonSerializerOptions { WriteIndented = true }));
             sb.AppendLine("RULE: You may ONLY use the exact column names listed above. Do not hallucinate columns.");
+            if (observed is { Count: > 0 })
+            {
+                sb.AppendLine();
+                sb.AppendLine("### 2b. OBSERVED DATA (measured on the full table)");
+                foreach (var c in columns.Where(c => c.Name != null && observed.ContainsKey(c.Name)))
+                    sb.AppendLine($"- {c.Name}: {observed[c.Name]}");
+                sb.AppendLine("RULE: filter codes and categories only with the listed values (use their meanings; meanings confirmed by a person are authoritative) and parse dates only in the observed format. Never assume a coding scheme or date format that is not shown.");
+            }
 
             if (sampleAttempted == true)
             {

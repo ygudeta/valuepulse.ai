@@ -57,6 +57,25 @@ namespace ValuePulse.Backend.Models.Graph
         public int? DistinctValues { get; set; }
 
         public DateTime? ValuesAt { get; set; }
+
+        /// <summary>Observed facts about the stored data (refreshed with the value dictionary): what generators of
+        /// measures, dimensions, KPIs and SQL must build on instead of assuming formats or codes.</summary>
+        public ColumnDataProfile? DataProfile { get; set; }
+    }
+
+    /// <summary>What a column really holds, measured on the source.</summary>
+    public class ColumnDataProfile
+    {
+        public long? Rows { get; set; }
+        public long? NonNull { get; set; }
+        public double? EmptyPct { get; set; }
+        public long? Distinct { get; set; }
+        /// <summary>Smallest and largest stored value as text (omitted for sensitive columns).</summary>
+        public string? Min { get; set; }
+        public string? Max { get; set; }
+        /// <summary>Detected text pattern for dates and codes, e.g. "YYYY-MM-DD", "YYMMDD", "YYYY-MM-DD hh:mm:ss".</summary>
+        public string? Format { get; set; }
+        public DateTime? ProfiledAt { get; set; }
     }
 
     /// <summary>One stored value of a categorical column.</summary>

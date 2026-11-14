@@ -34,6 +34,15 @@ public class ValueDictLive
                 {
                     var r = await svc.BuildForTableAsync(key, draft, 2);
                     log.Add($"product {pid} {r.Table}: {r.Dictionaries} dictionaries, {r.Meanings} meanings{(r.Notes.Count > 0 ? " | " + string.Join("; ", r.Notes) : "")}");
+                    if (Environment.GetEnvironmentVariable("VALUES_REBUILD_VIEWS") == "1")
+                    {
+                        // regenerate measures and dimensions from the observed profile (joins are carried over)
+                        var graph = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+                        var views = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.ISemanticViewService>() as ValuePulse.Backend.API.Service.SemanticViewService ?? throw new InvalidOperationException("SemanticViewService");
+                        var twc = await graph.GetTableWithColumnsByIdAsync("Table/" + key);
+                        var v = await views.BuildForTableAsync(twc!, save: true, force: true);
+                        log.Add($"    view rebuilt: {v?.Measures?.Count} measures, {v?.Dimensions?.Count} dimensions, {v?.Relationships?.Count} joins");
+                    }
                 }
                 catch (Exception ex) { log.Add($"product {pid} {key}: ERROR {ex.GetType().Name}: {ex.Message}"); }
                 File.WriteAllLines(outPath, log);

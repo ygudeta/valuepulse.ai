@@ -48,6 +48,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
 
         private readonly RepositoryService _repositoryService;
         private readonly DialectProviderFactory _dialectFactory;
+        private readonly ValueDictionaryService? _valueDictionary;
 
         public TablePipelineService(
             AppDbContext context,
@@ -63,8 +64,10 @@ namespace ValuePulse.Backend.API.Service.Jobs
             IconSelectionTool iconSelectionTool,
             RepositoryService repositoryService,
             DialectProviderFactory dialectFactory,
-            ILogger<TablePipelineService> logger)
+            ILogger<TablePipelineService> logger,
+            ValueDictionaryService? valueDictionary = null)
         {
+            _valueDictionary = valueDictionary;
             _context = context;
             _graphService = graphService;
             _classifierAgent = classifierAgent;
@@ -188,6 +191,22 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     await _graphService.UpdateVertexAsync<ColumnVertex>("Column", column.Key, column);
                 }
             }
+
+            // Observed data profile and value dictionaries, refreshed on every run (certified meanings are kept). They run
+            // here, before KPI and semantic-view generation, so those build on the stored values and formats instead of
+            // assuming them.
+            if (_valueDictionary != null)
+            {
+                try
+                {
+                    var r = await _valueDictionary.BuildForTableAsync(tableId, draftMeanings: true);
+                    _logger.LogInformation("Data profile for {Table}: {Dicts} value dictionaries, {Meanings} meanings drafted", r.Table, r.Dictionaries, r.Meanings);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Data profile / value dictionary failed for {TableId}; generation continues without it", tableId);
+                }
+            }
         }
 
         [JobDisplayName("Setup Profiling: {1}")]
@@ -275,6 +294,19 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     sampleJson = null;
                 }
 
+                // observed facts per column (profile + value dictionary) so KPIs use real codes and formats
+                Dictionary<string, string>? observed = null;
+                try
+                {
+                    var graphCols = await _graphService.GetColumnsForTable(tableId.StartsWith("Table/") ? tableId : "Table/" + tableId);
+                    observed = graphCols.Where(c => c?.Name != null).GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                        .Select(g => g.First())
+                        .Select(c => (c.Name, Line: ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedAndValues(c)))
+                        .Where(x => x.Line != null)
+                        .ToDictionary(x => x.Name, x => x.Line!, StringComparer.OrdinalIgnoreCase);
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Observed column facts unavailable for {TableId}", tableId); }
+
                 var kpis = await _kpiAgent.GenerateKpisAsync(
                     unifiedTable,
                     tableId,
@@ -282,7 +314,8 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     sqlDialect,
                     promptDialectHints,
                     sampleJson,
-                    sampleAttempted);
+                    sampleAttempted,
+                    observed);
                 await _iconSelectionTool.AssignIconsToKpisAsync(kpis, unifiedTable.Name);
 
                 foreach (var kpi in kpis)

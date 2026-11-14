@@ -55,19 +55,42 @@ namespace ValuePulse.Backend.API.Service
 
             foreach (var col in twc.Columns ?? new List<ColumnVertex>())
             {
-                if (!IsCandidate(col)) continue;
+                if (string.IsNullOrWhiteSpace(col.Name)) continue;
                 var c = QuotedColumnFixer.QuoteIdentifier(col.Name, dialect);
+                // Oracle cannot compare, group or count distinct large text (CLOB): read its first 400 characters as text
+                if (DialectNormalizer.NormalizeForRules(dialect) == "oracle" && (col.DataType ?? "").Contains("clob", StringComparison.OrdinalIgnoreCase))
+                    c = $"DBMS_LOB.SUBSTR({c}, 400, 1)";
+                // 1. profile every column (sensitive ones: counts only, never their smallest/largest values)
+                try
+                {
+                    col.DataProfile = await ProfileAsync(conn, tableSql, c, col, IsSensitive(col), key, dialect, ct);
+                    changed.Add(col);
+                }
+                catch (Exception ex)
+                {
+                    notes.Add($"{col.Name} profile: {ex.Message[..Math.Min(100, ex.Message.Length)]}");
+                }
+                // 2. value dictionary for categorical, safe columns with few distinct values
+                if (!IsCandidate(col)) continue;
+                var distinct = col.DataProfile?.Distinct;
+                if (distinct is 0 or > ColumnValueEntry.MaxValues)
+                {
+                    col.DistinctValues = (int?)distinct;
+                    col.Values = null;
+                    col.ValuesAt = DateTime.UtcNow;
+                    if (!changed.Contains(col)) changed.Add(col);
+                    continue;
+                }
                 try
                 {
                     var rows = await QueryAsync(conn, $"SELECT {c} AS v, COUNT(*) AS n FROM {tableSql} WHERE {c} IS NOT NULL GROUP BY {c} ORDER BY COUNT(*) DESC",
                         ColumnValueEntry.MaxValues + 1, key, dialect, ct);
                     if (rows.Count == 0 || rows.Count > ColumnValueEntry.MaxValues)
                     {
-                        // not categorical (or empty): record the distinct count but keep no values
                         col.DistinctValues = rows.Count;
                         col.Values = null;
                         col.ValuesAt = DateTime.UtcNow;
-                        changed.Add(col);
+                        if (!changed.Contains(col)) changed.Add(col);
                         continue;
                     }
                     var previous = (col.Values ?? new()).ToDictionary(v => v.Value ?? "", v => v);
@@ -76,13 +99,14 @@ namespace ValuePulse.Backend.API.Service
                         var value = r.Count > 0 ? Convert.ToString(r[0], System.Globalization.CultureInfo.InvariantCulture) : null;
                         var count = r.Count > 1 && long.TryParse(Convert.ToString(r[1], System.Globalization.CultureInfo.InvariantCulture), out var n) ? n : 0;
                         var entry = new ColumnValueEntry { Value = value, Count = count };
+                        // keep meanings already drafted or certified for values that are still there
                         if (value != null && previous.TryGetValue(value, out var old))
                             (entry.Meaning, entry.MeaningBy, entry.MeaningByName, entry.MeaningAt) = (old.Meaning, old.MeaningBy, old.MeaningByName, old.MeaningAt);
                         return entry;
                     }).ToList();
                     col.DistinctValues = rows.Count;
                     col.ValuesAt = DateTime.UtcNow;
-                    changed.Add(col);
+                    if (!changed.Contains(col)) changed.Add(col);
                     dicts++;
                 }
                 catch (Exception ex)
@@ -103,13 +127,85 @@ namespace ValuePulse.Backend.API.Service
             }
 
             foreach (var col in changed)
-                await _arango.UpdateVertexAsync(col.Id, new Dictionary<string, object>
+            {
+                var patch = new Dictionary<string, object>
                 {
                     ["values"] = (object?)col.Values ?? new List<ColumnValueEntry>(),
-                    ["distinctValues"] = col.DistinctValues ?? 0,
+                    ["distinctValues"] = col.DistinctValues ?? (int?)col.DataProfile?.Distinct ?? 0,
                     ["valuesAt"] = col.ValuesAt ?? DateTime.UtcNow,
-                });
+                };
+                if (col.DataProfile != null) patch["dataProfile"] = col.DataProfile;
+                await _arango.UpdateVertexAsync(col.Id, patch);
+            }
             return new TableResult(twc.Table.Name, twc.Columns?.Count ?? 0, dicts, meanings, notes);
+        }
+
+        internal static bool IsSensitive(ColumnVertex col)
+        {
+            var sens = (col.Classification?.Sensitivity ?? col.Sensitivity ?? "").ToLowerInvariant();
+            return col.SemanticProfile?.IsPII == true || sens is "confidential" or "restricted";
+        }
+
+        /// <summary>Counts, range and text format of one column; falls back step by step for types that cannot be
+        /// compared (large text, binary) so every column gets at least its row and null counts.</summary>
+        private async Task<ColumnDataProfile> ProfileAsync(ConnectionDB conn, string tableSql, string c, ColumnVertex col, bool sensitive,
+            string key, string dialect, CancellationToken ct)
+        {
+            var attempts = sensitive
+                ? new[] { $"SELECT COUNT(*) AS r, COUNT({c}) AS nn, COUNT(DISTINCT {c}) AS d FROM {tableSql}", $"SELECT COUNT(*) AS r, COUNT({c}) AS nn FROM {tableSql}" }
+                : new[]
+                {
+                    $"SELECT COUNT(*) AS r, COUNT({c}) AS nn, COUNT(DISTINCT {c}) AS d, MIN({c}) AS mn, MAX({c}) AS mx FROM {tableSql}",
+                    $"SELECT COUNT(*) AS r, COUNT({c}) AS nn, COUNT(DISTINCT {c}) AS d FROM {tableSql}",
+                    $"SELECT COUNT(*) AS r, COUNT({c}) AS nn FROM {tableSql}",
+                };
+            Exception? last = null;
+            foreach (var sql in attempts)
+            {
+                try
+                {
+                    var rows = await QueryAsync(conn, sql, 1, key, dialect, ct);
+                    if (rows.Count == 0) continue;
+                    var r = rows[0];
+                    string? At(int i) => r.Count > i ? Convert.ToString(r[i], System.Globalization.CultureInfo.InvariantCulture) : null;
+                    long? L(int i) => long.TryParse(At(i), out var v) ? v : null;
+                    var p = new ColumnDataProfile { Rows = L(0), NonNull = L(1), Distinct = L(2), ProfiledAt = DateTime.UtcNow };
+                    if (p.Rows is > 0 && p.NonNull != null) p.EmptyPct = Math.Round(100.0 * (p.Rows.Value - p.NonNull.Value) / p.Rows.Value, 1);
+                    if (r.Count > 4)
+                    {
+                        p.Min = Clip(At(3)); p.Max = Clip(At(4));
+                        p.Format = DetectFormat(p.Min, p.Max, col.DataType);
+                    }
+                    return p;
+                }
+                catch (Exception ex) { last = ex; }
+            }
+            throw last ?? new InvalidOperationException("profile query returned no rows");
+        }
+
+        private static string? Clip(string? v) => v == null ? null : v.Length <= 60 ? v : v[..60] + "...";
+
+        /// <summary>Text pattern of dates and codes stored as text, read from the smallest and largest values.</summary>
+        internal static string? DetectFormat(string? min, string? max, string? dataType)
+        {
+            var t = (dataType ?? "").ToLowerInvariant();
+            if (t.Contains("date") || t.Contains("time")) return "native date/time";
+            string? One(string? v)
+            {
+                if (string.IsNullOrWhiteSpace(v)) return null;
+                v = v.Trim();
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?(\.\d+)?$")) return "YYYY-MM-DD hh:mm:ss";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{4}-\d{2}-\d{2}$")) return "YYYY-MM-DD";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{4}/\d{2}/\d{2}$")) return "YYYY/MM/DD";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{1,2}/\d{1,2}/\d{4}$")) return "M/D/YYYY or D/M/YYYY";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^(19|20)\d{2}(0[1-9]|1[0-2])$")) return "YYYYMM";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")) return "YYYYMMDD";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")) return "YYMMDD";
+                if (System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{1,2}:\d{2}(:\d{2})?(\.\d+)?$")) return "time (m:ss or h:mm:ss)";
+                return null;
+            }
+            var a = One(min); var b = One(max);
+            return a != null && a == b ? a : null;
         }
 
         /// <summary>A column gets a dictionary when it can be categorical and is safe to sample.</summary>

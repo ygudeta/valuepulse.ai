@@ -95,7 +95,7 @@ Total SQL spend: $14.77.
 
 ## Re-test: value dictionaries (pre-registered, fresh questions)
 
-125 new BIRD questions (`splits/final2.json`, disjoint from the main study), evidence off. Design and expectations were written before the run: `docs/retest-plan.md`.
+125 new BIRD questions (`splits/final2.json`, disjoint from the earlier sets), evidence off. Design and expectations were written before the run: `docs/retest-plan.md`.
 
 2,625 graded calls.
 
@@ -119,8 +119,40 @@ Pre-registered comparisons (paired, same questions; points, 95% CI; `*` excludes
 | C4v − C2 | vs generic profile | -10.4 (-17 to -4) * | -13.6 (-20 to -7) * | -7.2 (-13 to -2) * |
 | C3v − C3n | the change, with BIRD docs | -1.6 (-6 to +4) | +2.4 (-7 to +14) | +0.0 (-6 to +8) |
 
-Cost per correct answer ($): Haiku 5.5 C1 0.0010, C4v 0.0055; GPT-6 Luna C1 0.0008, C4v 0.0040; Composer 2.5 C1 0.0095, C4v 0.0242
+Cost per correct answer ($): Haiku 5.5 C1 0.0010, C2 0.0016, C4n 0.0047, C4v 0.0055, C3n 0.0048, C3v 0.0057; GPT-6 Luna C1 0.0008, C2 0.0011, C4n 0.0031, C4v 0.0040, C3n 0.0034, C3v 0.0037; Composer 2.5 C1 0.0095, C2 0.0112, C4n 0.0240, C4v 0.0242, C3n 0.0218, C3v 0.0245
 Re-test spend: $9.59.
+
+
+## Re-test 2: profile-informed generation and layout (pre-registered, fresh questions)
+
+125 new BIRD questions (`splits/final3.json`, disjoint from the earlier sets), evidence off. Design and expectations were written before the run: `docs/retest2-plan.md`.
+
+8 graded calls.
+
+| Context | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| C0 schema | 100.0% (100–100) n=1 | – | – |
+| C1 + BIRD descriptions | – | – | 100.0% (100–100) n=1 |
+| C2 + generic profile | 100.0% (100–100) n=1 | 0.0% (0–0) n=1 | – |
+| C4v ValuePulse + values (re-test 1) | – | 100.0% (100–100) n=1 | – |
+| C4c rebuilt from profile, classic order | – | – | – |
+| C4p rebuilt, profile first | 100.0% (100–100) n=1 | – | 0.0% (0–0) n=1 |
+| C4l rebuilt, lean | 100.0% (100–100) n=1 | – | – |
+
+Pre-registered comparisons (paired, same questions; points, 95% CI; `*` excludes zero):
+
+| Comparison | Meaning | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|---|
+| C4c − C4v | profile-informed generation | – | – | – |
+| C4p − C4c | profile first (ordering) | – | – | – |
+| C4l − C4c | lean | – | – | – |
+| C4p − C1 | profile first vs human docs | – | – | – |
+| C4l − C1 | lean vs human docs | – | – | – |
+| C4p − C2 | profile first vs generic profile | – | – | – |
+| C4l − C2 | lean vs generic profile | – | – | – |
+
+Cost per correct answer ($): Haiku 5.5 C1 –, C2 0.0003, C4v –, C4c –, C4p 0.0020, C4l 0.0007; GPT-6 Luna C1 –, C2 –, C4v 0.0023, C4c –, C4p –, C4l –; Composer 2.5 C1 0.0040, C2 –, C4v –, C4c –, C4p –, C4l –
+Re-test spend: $0.03.
 
 
 ## Deep research (T3) and PulseBI boards (T4)

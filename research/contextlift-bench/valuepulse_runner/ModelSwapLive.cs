@@ -92,7 +92,8 @@ public class ModelSwapLive
                 var start = DateTime.UtcNow;
                 var sw = Stopwatch.StartNew();
                 object? result = null; string? error = null;
-                try
+                var limit = TimeSpan.FromMinutes(kind == "research" ? 20 : 30);
+                var work = Task.Run(async () =>
                 {
                     using var scope = f.Services.CreateScope();
                     if (kind == "research")
@@ -116,6 +117,12 @@ public class ModelSwapLive
                         });
                         result = new { board?.Id, board?.Name, board?.Pages, board?.Filters, board?.Widgets };
                     }
+                });
+                try
+                {
+                    // a hung task is recorded as a timeout and the run moves on (its threads are abandoned)
+                    if (await Task.WhenAny(work, Task.Delay(limit)) != work) error = $"timeout after {limit.TotalMinutes} min";
+                    else await work;
                 }
                 catch (Exception ex) { error = ex.GetType().Name + ": " + ex.Message; }
                 var seconds = Math.Round(sw.Elapsed.TotalSeconds, 1);

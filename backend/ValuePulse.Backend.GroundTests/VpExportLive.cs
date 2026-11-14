@@ -15,6 +15,8 @@ public class VpExportLive
         var outDir = Environment.GetEnvironmentVariable("VPEXPORT_OUT");
         if (string.IsNullOrWhiteSpace(outDir)) return;
         Directory.CreateDirectory(outDir);
+        // VPEXPORT_DETAIL=0 exports the control version (columns as name and type only)
+        global::SemanticModelMapper.IncludeColumnDetail = Environment.GetEnvironmentVariable("VPEXPORT_DETAIL") != "0";
         using var f = new DashboardLive.Factory();
         foreach (var pair in Environment.GetEnvironmentVariable("VPEXPORT")!.Split(','))
         {

@@ -177,6 +177,19 @@ public class DataQualityService
                     steward.SuggestedDescription = null;
                     changed = true;
                 }
+                if (defPayload.Values != null && column.Values != null)
+                {
+                    // a person confirming or correcting a value's meaning certifies it (the AI never overwrites it)
+                    foreach (var vm in defPayload.Values)
+                    {
+                        var entry = column.Values.FirstOrDefault(v => v.Value == vm.Value);
+                        if (entry == null) continue;
+                        var meaning = string.IsNullOrWhiteSpace(vm.Meaning) ? null : vm.Meaning.Trim();
+                        if (entry.MeaningBy == "person" && string.Equals(entry.Meaning, meaning, StringComparison.Ordinal)) continue;
+                        (entry.Meaning, entry.MeaningBy, entry.MeaningByName, entry.MeaningAt) = (meaning, "person", userName.Value, now);
+                        changed = true;
+                    }
+                }
                 if (defPayload.Tags != null && !(column.Tags ?? new()).SequenceEqual(defPayload.Tags))
                 {
                     column.Tags = defPayload.Tags;
@@ -931,7 +944,9 @@ public class DataQualityService
         Type = MapDataTypeToColumnType(col.DataType),
         Ordinal = col.OrdinalPosition,
         Classification = col.Classification.ToClassification(),
-        Tags = col.Tags
+        Tags = col.Tags,
+        Stewardship = col.Stewardship,
+        Values = col.Values
     };
 
     private static ColumnType MapDataTypeToColumnType(string dataType) => ColumnTypes.FromDataType(dataType);

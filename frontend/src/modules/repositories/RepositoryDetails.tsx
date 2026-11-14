@@ -9,6 +9,7 @@ import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { DefinitionRules } from "@modules/repositories/DefinitionRules";
 import { DefinitionUpdate } from "@modules/repositories/DefinitionUpdate";
+import { ColumnValues } from "@modules/repositories/ColumnValues";
 import { ClassificationChips, needsReview } from "@modules/repositories/ClassificationChips";
 import { FormTextarea } from "@elements/FormTextarea";
 
@@ -45,10 +46,14 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                     params: { id: entity.id },
                     body: {
                         note: only ? undefined : repository?.note,
-                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification }) => ({
+                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification, values }) => ({
                             id,
                             note,
                             tags,
+                            // only value meanings a person edited or confirmed (they become certified)
+                            values: only
+                                ? values?.filter((v: any) => v._certify).map(({ value, meaning }: any) => ({ value, meaning }))
+                                : undefined,
                             rules: rules?.map(({ id, conditions }) => ({
                                 id,
                                 conditions: conditions?.map(({ id, value }) => ({ id, value })),
@@ -320,7 +325,11 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                                                 })}
                                             </th>
                                             {/** Note (description) */}
-                                            <td>{definition.note}</td>
+                                            <td>
+                                                {definition.note}
+                                                {!isGenerated &&
+                                                    m(ColumnValues, { definition })}
+                                            </td>
                                             {/** Classification */}
                                             <td>
                                                 <div data-class-cell>

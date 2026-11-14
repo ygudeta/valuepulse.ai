@@ -1040,7 +1040,8 @@ namespace ValuePulse.Backend.Services
             Ordinal = col.OrdinalPosition,
             Classification = col.Classification.ToClassification(),
             Tags = col.Tags,
-            Stewardship = col.Stewardship
+            Stewardship = col.Stewardship,
+            Values = col.Values
         };
 
         private static ColumnType MapDataTypeToColumnType(string dataType) => ColumnTypes.FromDataType(dataType);

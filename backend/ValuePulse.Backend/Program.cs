@@ -520,6 +520,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<DataQualityRuleGeneratorService>();
             builder.Services.AddScoped<IDqRuleSuggestionOrchestrator>(sp => sp.GetRequiredService<DataQualityRuleGeneratorService>());
             builder.Services.AddScoped<DataQualityService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Service.ValueDictionaryService>();
             builder.Services.AddScoped<RepositoryService>();
             builder.Services.AddScoped<RepositoryQualityLoader>();
             builder.Services.AddScoped<BoardFilteringService>();

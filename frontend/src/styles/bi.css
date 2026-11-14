@@ -3327,3 +3327,63 @@
         border-color: #9aa0a6;
     }
 }
+
+/* Value dictionary under a column's description (table Details tab, read-only) */
+[data-column-values] {
+    @apply vp:mt-1.5 vp:text-xs;
+}
+[data-column-values] > summary {
+    @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:cursor-pointer vp:text-base-content/70 vp:select-none;
+}
+[data-column-values] > summary > span {
+    @apply vp:rounded vp:px-1.5 vp:py-0.5 vp:bg-base-200 vp:text-base-content/70;
+}
+[data-column-values] > summary > span[data-pending="true"] {
+    @apply vp:bg-warning/15;
+}
+[data-column-values] > ul {
+    @apply vp:mt-1.5 vp:flex vp:flex-col vp:gap-1;
+}
+[data-column-values] > ul > li {
+    @apply vp:grid vp:items-baseline vp:gap-x-2;
+    grid-template-columns: auto 3.5rem 1fr auto;
+}
+[data-column-values] code,
+[data-value-meanings] code {
+    @apply vp:font-mono vp:text-[11px] vp:rounded vp:bg-base-200 vp:px-1 vp:justify-self-start;
+}
+[data-column-values] small,
+[data-value-meanings] small {
+    @apply vp:text-right vp:tabular-nums vp:text-base-content/60;
+}
+[data-column-values] em {
+    @apply vp:not-italic vp:text-base-content/50 vp:whitespace-nowrap;
+}
+[data-column-values] li[data-certified="true"] > i,
+[data-value-meanings] li > i {
+    @apply vp:text-success;
+}
+[data-column-values] > p {
+    @apply vp:mt-1 vp:text-base-content/60;
+}
+
+/* Value meanings in the column edit panel (wider panel when a column has values) */
+[data-definition-update]:has([data-value-meanings]) {
+    @apply vp:w-[30rem] vp:max-w-[min(30rem,calc(100vw-2rem))];
+}
+[data-definition-update] [data-value-meanings] > span {
+    @apply vp:flex vp:items-center vp:gap-1;
+}
+[data-definition-update] [data-value-meanings] > ul {
+    @apply vp:flex vp:flex-col vp:flex-nowrap vp:gap-1.5 vp:max-h-72 vp:overflow-y-auto vp:text-xs vp:text-base-content vp:font-stretch-normal;
+}
+[data-definition-update] [data-value-meanings] > ul > li {
+    @apply vp:grid vp:items-center vp:gap-x-2;
+    grid-template-columns: minmax(2.5rem, auto) 3rem 1fr 1.75rem;
+}
+[data-definition-update] [data-value-meanings] > ul > li > input {
+    @apply vp:w-full;
+}
+[data-definition-update] [data-value-meanings] > ul > li[data-certified="true"] > input {
+    @apply vp:border-success/50;
+}

@@ -31,6 +31,10 @@ namespace ValuePulse.Backend.Models.API.Repository
         [JsonPropertyName("ordinal")]
         public int? Ordinal { get; set; }
 
+        /// <summary>Value dictionary of a categorical column: stored values, row counts, meanings (AI draft or certified).</summary>
+        [JsonPropertyName("values")]
+        public List<ValuePulse.Backend.Models.Graph.ColumnValueEntry>? Values { get; set; }
+
         [JsonPropertyName("rules")]
         public List<QualityRule> Rules { get; set; } = new List<QualityRule>();
 

@@ -46,6 +46,34 @@ namespace ValuePulse.Backend.Models.Graph
         /// </summary>
         public SemanticProfile SemanticProfile { get; set; }
 
+        /// <summary>
+        /// Value dictionary for a categorical column: every distinct stored value (up to <see cref="ColumnValueEntry.MaxValues"/>)
+        /// with its row count and what it means. Meanings start as AI drafts and become certified when a person confirms or edits
+        /// them. Null when the column is not categorical, is sensitive, or has more distinct values than the limit.
+        /// </summary>
+        public List<ColumnValueEntry>? Values { get; set; }
+
+        /// <summary>Distinct non-null values found when the dictionary was built (more than the limit = not categorical).</summary>
+        public int? DistinctValues { get; set; }
+
+        public DateTime? ValuesAt { get; set; }
+    }
+
+    /// <summary>One stored value of a categorical column.</summary>
+    public class ColumnValueEntry
+    {
+        public const int MaxValues = 30;
+
+        public string? Value { get; set; }
+        public long Count { get; set; }
+
+        /// <summary>What the value stands for in business terms (e.g. "B" = "contract finished, loan not paid").</summary>
+        public string? Meaning { get; set; }
+
+        /// <summary>"ai" (draft) or "person" (certified: the AI never overwrites it).</summary>
+        public string? MeaningBy { get; set; }
+        public string? MeaningByName { get; set; }
+        public DateTime? MeaningAt { get; set; }
     }
 
     /// <summary>

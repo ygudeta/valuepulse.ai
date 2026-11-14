@@ -167,6 +167,56 @@ export const DefinitionUpdate: m.ClosureComponent<DefinitionUpdate> = () => {
                                             ),
                                     ];
                                 })()}
+                                {/** Value meanings (categorical columns): edit or confirm; only touched values are saved and certified */}
+                                {definition.values?.length ? (
+                                    <div class="FormControl" data-value-meanings>
+                                        <span>
+                                            {$L.l1938}{" "}
+                                            <span class="vp:opacity-60">
+                                                (<b>{definition.values.length}</b>)
+                                            </span>
+                                            {!isGenerated && (
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs vp:ml-auto"
+                                                    onclick={() => definition.values?.forEach((v: any) => (v._certify = true))}
+                                                >
+                                                    <i class="vp:i-[tabler--checks]" /> {$L.l1939}
+                                                </button>
+                                            )}
+                                        </span>
+                                        <ul>
+                                            {definition.values.map((v: any) => (
+                                                <li data-certified={v.meaningBy === "person" || !!v._certify}>
+                                                    <code>{v.value === "" ? "' '" : v.value}</code>
+                                                    <small>{Number(v.count).toLocaleString()}</small>
+                                                    <input
+                                                        type="text"
+                                                        class="vp:input vp:input-sm"
+                                                        placeholder={$L.l1932}
+                                                        value={v.meaning ?? ""}
+                                                        oninput={(e: Event) => {
+                                                            v.meaning = (e.target as HTMLInputElement).value;
+                                                            v._certify = true;
+                                                        }}
+                                                    />
+                                                    {v.meaningBy === "person" && !v._certify ? (
+                                                        <i class="vp:i-[tabler--rosette-discount-check]" title={$L.l1936} />
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square"
+                                                            title={$L.l1940}
+                                                            onclick={() => (v._certify = !v._certify)}
+                                                        >
+                                                            <i class={v._certify ? "vp:i-[tabler--circle-check-filled]" : "vp:i-[tabler--circle-check]"} />
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ) : null}
                                 {/** Tags */}
                                 <div class="FormControl">
                                     <span>

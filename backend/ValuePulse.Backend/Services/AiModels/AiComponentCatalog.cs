@@ -155,6 +155,7 @@ public static class AiComponentCatalog
             new("column-classifier", "Column Classifier", "Agent", "metadata", "Metadata", "tier2", "Labels each column (identifier, measure, date, sensitive data...) from its name and sample values."),
             new("dq-rule-suggester", "Data Quality Rule Suggester", "Agent", "metadata", "Metadata", "tier2", "Suggests the starting data quality checks for each table."),
             new("kpi-generator", "KPI Generator", "Agent", "metadata", "Metadata", "tier2", "Proposes KPIs and the SQL behind them for each table."),
+            new("value-meaning-agent", "Value Meaning Agent", "Agent", "metadata", "Metadata", "tier2", "Drafts what each stored value of a categorical column means (people can certify it)."),
             new("metric-discovery-agent", "Metric Discovery Agent", "Agent", "metadata", "Metadata", "tier2", "Finds the measures and dimensions when a table's semantic view is built."),
             new("product-description-generator", "Product Description Generator", "Tool", "products", "Products", "tier2", "Suggests names and descriptions for data products and 360 products."),
             new("explorer-description-generator", "Explorer Description Generator", "Tool", "products", "Products", "tier2", "Describes a saved Explorer query."),

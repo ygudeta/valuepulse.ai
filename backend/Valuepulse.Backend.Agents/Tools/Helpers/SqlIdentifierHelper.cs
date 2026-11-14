@@ -60,6 +60,17 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         {
             var d = string.IsNullOrWhiteSpace(dialect) ? null : DialectNormalizer.NormalizeForRules(dialect);
 
+            // MySQL has no catalog level: a database IS a schema, so a name is schema.table (database.schema.table is a syntax error)
+            if (d == "mysql")
+            {
+                var schema = !string.IsNullOrWhiteSpace(schemaName) ? schemaName : databaseName;
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(schema)) parts.Add(schema);
+                if (!string.IsNullOrWhiteSpace(tableName)) parts.Add(tableName);
+                if (parts.Count == 0) return "";
+                return TableNameQuoter.Quote(string.Join(".", parts), dialect);
+            }
+
             if (d == "oracle")
             {
                 var parts = new List<string>();

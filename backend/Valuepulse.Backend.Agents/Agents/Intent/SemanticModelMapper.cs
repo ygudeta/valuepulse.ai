@@ -25,6 +25,61 @@ public static class SemanticModelMapper
                || tableId.EndsWith("/" + t.Key) || (t.Id ?? "").EndsWith("/" + tableId);
     }
 
+    /// <summary>The graph's current column records for a view's table (a saved view keeps a copy from when it was built,
+    /// which lacks later descriptions, certifications and value dictionaries).</summary>
+    private static Dictionary<string, ColumnVertex> LiveColumns(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata)
+    {
+        var map = new Dictionary<string, ColumnVertex>(StringComparer.OrdinalIgnoreCase);
+        var physical = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        foreach (var c in (physical?.ColumnsWithProfiles?.Select(x => x.Column) ?? Enumerable.Empty<ColumnVertex>())
+                     .Concat(physical?.ColumnVertices ?? new List<ColumnVertex>()))
+            if (c?.Name != null && !map.ContainsKey(c.Name)) map[c.Name] = c;
+        return map;
+    }
+
+    /// <summary>
+    /// One physical column for the SQL prompt: name, type, unit, what it means (marked certified when a person wrote it)
+    /// and, for categorical columns, every stored value with its row count and meaning. Values are what the data really
+    /// holds, so filters can use them exactly ('B', not 'default').
+    /// </summary>
+    /// <summary>Experiments only (ContextLift control arm): false = physical columns as name and type, as before value
+    /// dictionaries and descriptions were added.</summary>
+    public static bool IncludeColumnDetail { get; set; } = true;
+
+    internal static void AppendPhysicalColumn(StringBuilder sb, ColumnVertex col)
+    {
+        if (!IncludeColumnDetail)
+        {
+            sb.AppendLine($"      - {col.Name} ({col.DataType})");
+            return;
+        }
+        var line = new StringBuilder($"      - {col.Name} ({col.DataType})");
+        if (!string.IsNullOrWhiteSpace(col.Classification?.Unit)) line.Append($" [unit: {col.Classification!.Unit}]");
+        var desc = col.Description ?? col.SemanticProfile?.Description;
+        if (!string.IsNullOrWhiteSpace(desc))
+        {
+            var certified = col.Stewardship?.DescriptionBy == "person";
+            line.Append($": {Clip(desc, 220)}{(certified ? " [certified]" : "")}");
+        }
+        sb.AppendLine(line.ToString());
+        if (col.Values is { Count: > 0 } values)
+        {
+            var parts = values.Select(v =>
+            {
+                var text = $"'{(v.Value ?? "").Replace("'", "''")}' ({v.Count:N0})";
+                if (!string.IsNullOrWhiteSpace(v.Meaning)) text += $" = {Clip(v.Meaning, 80)}{(v.MeaningBy == "person" ? " [certified]" : "")}";
+                return text;
+            });
+            sb.AppendLine($"        values: {string.Join("; ", parts)}");
+        }
+    }
+
+    private static string Clip(string s, int max)
+    {
+        var t = s.Replace("\r", " ").Replace("\n", " ").Trim();
+        return t.Length <= max ? t : t[..max].TrimEnd() + "...";
+    }
+
     public static List<string> ColumnNamesOf(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata = null)
     {
         var names = new List<string>();
@@ -316,7 +371,7 @@ public static class SemanticModelMapper
                             sb.AppendLine($"        meaning: \"{Sanitize(m.Description, 120)}\"");
                     }
                     else if (!string.IsNullOrWhiteSpace(m.Description))
-                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 60)}\"");
+                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 200)}\"");
                 }
             }
 
@@ -373,11 +428,10 @@ public static class SemanticModelMapper
             // --- 5. PHYSICAL COLUMNS ---
             if (view.Columns != null && view.Columns.Any())
             {
-                sb.AppendLine("    physical_columns: # STRICT ALLOW-LIST");
+                sb.AppendLine("    physical_columns: # STRICT ALLOW-LIST (meaning, unit and stored values per column)");
+                var live = LiveColumns(view, scopedMetadata);
                 foreach (var col in view.Columns.OrderBy(c => c.Name))
-                {
-                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
-                }
+                    AppendPhysicalColumn(sb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col);
             }
 
             // --- 6. JOINS ---
@@ -759,7 +813,7 @@ public static class SemanticModelMapper
                     sb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
 
                     if (!string.IsNullOrWhiteSpace(m.Description))
-                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 80)}\"");
+                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 200)}\"");
                 }
             }
 
@@ -806,8 +860,9 @@ public static class SemanticModelMapper
             if (view.Columns?.Any() == true)
             {
                 sb.AppendLine("    physical_columns:");
+                var live = LiveColumns(view, scopedMetadata);
                 foreach (var col in view.Columns.OrderBy(c => c.Name))
-                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
+                    AppendPhysicalColumn(sb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col);
             }
 
             // ---- JOINS ----

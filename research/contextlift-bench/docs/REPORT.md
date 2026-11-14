@@ -22,8 +22,9 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
 
 - **Deep research: ValuePulse's research mode scored below a plain research loop on every model.** Graded blind
   (0–10), the plain loop with BIRD's descriptions averaged 5.1 / 4.5 / 4.0 (Haiku / Luna / Composer) against 3.4 / 2.9 /
-  2.9 inside ValuePulse, and took 15–80 s per answer against about 2–2.5 minutes. The cause is the same gap as in SQL:
-  on R1 ValuePulse did not know that loan status B/D means default and invented a "repayment-burden" proxy (0.9 vs 4.1).
+  2.9 inside ValuePulse, and took 15–80 s per answer against about 2–2.5 minutes. On R1 the context already held a ready
+  `problem_loan_rate` (status B/D, synonym "default rate"), yet the research agent invented a "repayment-burden" proxy
+  (0.9 vs 4.1): the agent did not use context it had.
   It matched the baseline only where no coded values matter (R4, 6.1 vs 6.1).
 - **Dashboards inside ValuePulse were usable but imperfect:** 5.4 / 4.7 / 3.8 out of 10, with 73% / 60% / 58% of the
   required checks met, built in 1.5–2 minutes. Totals and the default rule were often exactly right (682 loans,
@@ -71,9 +72,11 @@ worse than C1 for Luna (−7.2) and ValuePulse-only is worse for Haiku (−8.8).
 latency and difficulty splits: `docs/RESULTS.md`.
 
 Reading the pattern:
-- BIRD's descriptions already contain what the questions need (value meanings such as `'No Colour'`, code tables such as
-  loan status A–D). ValuePulse's semantic model restates the schema with generated measures and dimensions but carries
-  fewer value meanings, so it adds tokens without adding the missing facts.
+- BIRD's descriptions spell out what each code means and the units (loan status A–D one by one; Thrombosis 0–3 where 1 is
+  the *most* serious; amounts in US dollars). ValuePulse's context encodes codes only inside generated metrics (B+D =
+  "problem", 0 vs non-zero), cuts descriptions at 60 characters and omits units, so questions about a single code or a
+  unit are not answerable from it. Its strengths, explicit joins and ready metrics, matter less on BIRD's questions.
+- Some values are in neither: `'No Colour'` (missing eye colour) appears only in the generic profile (C2).
 - Error review (pilot, confirmed on spot checks): ValuePulse's derived fields pull models toward reshaping answers
   (e.g. `DATE()` around a timestamp), which BIRD's exact-match rule counts as wrong.
 - The size-matched arms show the effect is not about prompt length alone: at equal size ValuePulse-only context is still
@@ -95,8 +98,9 @@ R4 club budgets 6.1 → 6.1, R5 charter schools 3.3 → 2.3, R6 unanswerable cos
 B2 fuel sales 6.3, B3 constructors 2.8, B4 community 4.8.
 
 What went wrong inside ValuePulse (from the graders' notes):
-- **Coded values without meaning:** R1 used a payment-to-principal proxy instead of status B/D defaults; R6 searched
-  diagnosis text for "thromb" and reported zero thrombosis patients, missing the `Thrombosis` severity column.
+- **Context present but not used:** R1 used a payment-to-principal proxy although the context defines a B/D default rate;
+  R6 searched diagnosis text for "thromb" and reported zero thrombosis patients although the `thrombosis` column (synonym
+  "thrombosis severity") is in the context.
 - **Grain drift:** regional questions answered by district (R1, B1).
 - **One genuine timeout** (Haiku R2, 20 minutes) and one run that produced only a failure notice.
 - The plain loop was not immune: it often gave partial answers, and graders flagged 13 of its 54 answers for human review
@@ -107,11 +111,14 @@ Graders disagreed enough to flag 25 of 144 graded outputs for human review (list
 
 ## What this means for ValuePulse
 
-1. **Add value semantics to the semantic model**: frequent values with meanings per categorical column (what BIRD's
-   descriptions and generic profiling provide). This is the gap the SQL results point to.
-2. **Keep the context lean**: trimmed C3 did at least as well as full C3; prefer the columns, joins and value meanings a
+1. **Add value semantics to the semantic model**: the meaning of each code and the unit per column, full (not
+   60-character) descriptions, and frequent values for categorical columns (what BIRD's descriptions and generic
+   profiling provide). This is the gap the SQL results point to.
+2. **Make research mode use the context it has**: it ignored a ready default-rate metric and a thrombosis column;
+   a simple query-and-look loop scored higher.
+3. **Keep the context lean**: trimmed C3 did at least as well as full C3; prefer the columns, joins and value meanings a
    question needs over the full model (ValuePulse's question-scoped YAML path exists; it was not tested here).
-3. **Engineering fixes made during the study** (all in the ValuePulse backend, with tests):
+4. **Engineering fixes made during the study** (all in the ValuePulse backend, with tests):
    - YAML builder swapped `"` for `'`, turning quoted columns into text literals; fixed, plus a deterministic repair of
      misquoted columns before the AI repair step.
    - Table-ID lookup dropped physical-column lists for some products; fixed.

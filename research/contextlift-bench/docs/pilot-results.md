@@ -14,8 +14,8 @@ What the pilot shows (to test in M3, not claims):
 - **C1 (BIRD's own descriptions) helps Haiku and Luna; ValuePulse context (C3) does not, on these 15 questions.** Composer
   is the exception: C3 is its best arm.
 - **Why C3 loses (error review):** C3 pushes models toward ValuePulse's derived fields; on q670 Haiku wrapped the right
-  answer in `DATE()` and failed BIRD's exact-match; on q753 it missed the value meaning `'No Colour'` that C1's
-  descriptions spell out. ValuePulse context carries fewer value semantics than BIRD's notes.
+  answer in `DATE()` and failed BIRD's exact-match; on q753 it missed the value `'No Colour'` (correction, Nov 14: BIRD's descriptions do not mention it either; only the
+  generic profile shows it, so this pilot difference is noise or chance).
 - **Repeat noise:** 16 of 135 question × arm × model cells had mixed outcomes across 3 repeats, so M3 keeps 2 evidence
   tracks but single repeats are not enough for per-question claims.
 - **Composer** costs ~10–20× more per correct answer than Haiku/Luna and is 2–3× slower, with long tails.

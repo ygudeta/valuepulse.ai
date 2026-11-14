@@ -68,7 +68,9 @@ def make(seed=config.SEED):
     # final2 (added Nov 14, 2026 for the value-dictionary re-test): a second disjoint 125 drawn the same way, so changes
     # made after reading results on `final` are tested on questions nobody has looked at
     final2 = [q for db in dbs for q in take(db, per_db[db])]
-    return {"smoke": smoke, "pilot": pilot, "final": final, "final2": final2}
+    # final3 (added Nov 14, 2026 for the profile/layout test): a third disjoint 125
+    final3 = [q for db in dbs for q in take(db, per_db[db])]
+    return {"smoke": smoke, "pilot": pilot, "final": final, "final2": final2, "final3": final3}
 
 
 def freeze(seed=config.SEED, force=False):
@@ -77,6 +79,7 @@ def freeze(seed=config.SEED, force=False):
     ids = {k: {q["question_id"] for q in v} for k, v in made.items()}
     assert not ids["final"] & ids["pilot"], "final overlaps pilot"
     assert not ids["final2"] & (ids["final"] | ids["pilot"]), "final2 overlaps final or pilot"
+    assert not ids["final3"] & (ids["final"] | ids["final2"] | ids["pilot"]), "final3 overlaps an earlier split"
     written = {}
     for name, qs in made.items():
         path = config.SPLITS / f"{name}.json"

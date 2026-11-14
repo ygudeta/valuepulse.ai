@@ -29,7 +29,7 @@ def test_splits_disjoint_and_reproducible():
 
 @pytest.mark.parametrize("arm", ["C0", "C1", "C2", "C2m", "C3", "C3m", "C4", "C4m", "C3n", "C3v", "C4n", "C4v"])
 def test_no_gold_sql_in_prompts(arm):
-    for q in splits.load("pilot") + splits.load("final") + splits.load("final2"):
+    for q in splits.load("pilot") + splits.load("final") + splits.load("final2") + splits.load("final3"):
         for ev in (None, q["evidence"]):
             text = _norm(prompt.SYSTEM + prompt.user(q["db_id"], context.build(arm, q["db_id"]), q["question"], ev))
             assert _norm(data.gold_sql(q["question_id"])) not in text

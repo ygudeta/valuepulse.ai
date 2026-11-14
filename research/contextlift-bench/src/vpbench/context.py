@@ -110,7 +110,9 @@ def profile(db_id):
 
 
 # ValuePulse context variants: folder per arm suffix ("" = the Nov 13 export used in the main study)
-VP_FOLDERS = {"": "valuepulse", "n": "valuepulse-control", "v": "valuepulse-values"}
+VP_FOLDERS = {"": "valuepulse", "n": "valuepulse-control", "v": "valuepulse-values",
+              # profile-informed rebuild (Nov 14): classic order, profile-first, lean
+              "c": "valuepulse-classic", "p": "valuepulse-profile-first", "l": "valuepulse-lean"}
 
 
 def valuepulse(db_id, variant=""):
@@ -129,7 +131,7 @@ def build(arm, db_id):
     matched = arm.endswith("m")
     base = arm[:-1] if matched else arm
     variant = ""
-    if base[-1:] in ("n", "v") and base[:-1] in ("C3", "C4"):
+    if base[-1:] in ("n", "v", "c", "p", "l") and base[:-1] in ("C3", "C4"):
         base, variant = base[:-1], base[-1]
     s = [_section("Schema", schema(db_id))]
     if base in ("C1", "C2", "C3"):

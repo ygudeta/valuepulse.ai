@@ -6,13 +6,15 @@
   vpbench run --run-id X --split smoke --arms C0,C1 --models mock [--cap 3.00] [--evidence off,on] [--repeats 1]
   vpbench report --run-id X
   vpbench scrub [--env-file F ...]         secret scan; non-zero exit on any hit
+  vpbench research --run-id X --models M1,M2 [--repeats 3] [--tasks R1,R2] --cap 2.00   T3 baseline (C1)
+  vpbench judge --cap 8.00                 blind cross-grading of T3/T4 outputs
   vpbench bridge --port 8765 --cap 5.00   OpenAI-compatible Composer endpoint for ValuePulse agents (127.0.0.1)
 """
 import argparse
 import json
 import sys
 
-from . import bridge, config, context, inventory, report, runner, scrub, splits
+from . import bridge, config, judge, research, context, inventory, report, runner, scrub, splits
 
 
 def main(argv=None):
@@ -39,6 +41,14 @@ def main(argv=None):
     sc = sub.add_parser("scrub")
     sc.add_argument("--root", default=str(config.ROOT))
     sc.add_argument("--env-file", action="append", default=[])
+    rs = sub.add_parser("research")
+    rs.add_argument("--run-id", required=True)
+    rs.add_argument("--models", required=True)
+    rs.add_argument("--repeats", type=int, default=3)
+    rs.add_argument("--tasks", default=None)
+    rs.add_argument("--cap", type=float, default=None)
+    jd = sub.add_parser("judge")
+    jd.add_argument("--cap", type=float, default=None)
     b = sub.add_parser("bridge")
     b.add_argument("--port", type=int, default=8765)
     b.add_argument("--cap", type=float, default=None)
@@ -63,6 +73,10 @@ def main(argv=None):
         print(report.markdown(a.run_id))
     elif a.cmd == "report":
         print(report.markdown(a.run_id))
+    elif a.cmd == "research":
+        research.run(a.run_id, a.models.split(","), a.repeats, a.cap, a.tasks.split(",") if a.tasks else None)
+    elif a.cmd == "judge":
+        judge.run(a.cap)
     elif a.cmd == "bridge":
         print(f"Composer bridge on http://127.0.0.1:{a.port}/v1 (cap {a.cap}); Ctrl+C to stop")
         bridge.serve(a.port, a.cap, a.log)

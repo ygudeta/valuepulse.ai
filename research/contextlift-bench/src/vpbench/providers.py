@@ -61,7 +61,7 @@ class MockProvider(Provider):
     """Offline stand-in: no network, no key, no cost. Writes a naive COUNT(*) over the first table named in the question."""
     name, paid = "mock", False
 
-    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT):
+    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT, schema=None):
         start = time.monotonic()
         tables = re.findall(r'CREATE TABLE\s+[`"\[]?(\w+)', user, re.I)
         q = user.split("## Question", 1)[-1].lower()
@@ -81,14 +81,14 @@ class AnthropicProvider(Provider):
         self._sdk = anthropic
         self.client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"], timeout=config.CALL_TIMEOUT_S, max_retries=0)
 
-    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT):
+    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT, schema=None):
         a = self._sdk
         start, ttft = time.monotonic(), None
         try:
             with self.client.messages.stream(
                 model=self.model, max_tokens=max_tokens, system=system,
                 messages=[{"role": "user", "content": user}],
-                output_config={"effort": effort, "format": {"type": "json_schema", "schema": prompt.OUTPUT_SCHEMA}},
+                output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema or prompt.OUTPUT_SCHEMA}},
             ) as stream:
                 for event in stream:
                     if ttft is None and event.type == "content_block_delta":
@@ -114,14 +114,14 @@ class OpenAIProvider(Provider):
         self._sdk = openai
         self.client = openai.OpenAI(api_key=os.environ["OPENAI_API_KEY"], timeout=config.CALL_TIMEOUT_S, max_retries=0)
 
-    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT):
+    def complete(self, system, user, max_tokens=config.SQL_MAX_TOKENS, effort=config.SQL_EFFORT, schema=None):
         o = self._sdk
         start, ttft, parts, usage, meta = time.monotonic(), None, [], None, {}
         try:
             stream = self.client.chat.completions.create(
                 model=self.model, max_completion_tokens=max_tokens, reasoning_effort=effort,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                response_format={"type": "json_schema", "json_schema": {"name": "sql_answer", "schema": prompt.OUTPUT_SCHEMA, "strict": True}},
+                response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema or prompt.OUTPUT_SCHEMA, "strict": True}},
                 stream=True, stream_options={"include_usage": True},
             )
             for chunk in stream:
@@ -159,7 +159,7 @@ class CursorProvider(Provider):
         self.key = os.environ["CURSOR_API_KEY"]
         self.params = config.MODELS[model].get("params", {})
 
-    def complete(self, system, user, max_tokens=None, effort=None):
+    def complete(self, system, user, max_tokens=None, effort=None, schema=None):
         c = self._sdk
         sandbox = tempfile.mkdtemp(prefix="clb-composer-")
         start = time.monotonic()

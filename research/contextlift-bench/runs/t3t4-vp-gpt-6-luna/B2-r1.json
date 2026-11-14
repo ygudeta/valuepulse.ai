@@ -1,0 +1,1177 @@
+{
+  "id": "B2",
+  "kind": "board",
+  "product": 195,
+  "prompt": "Build a fuel sales dashboard for gas stations: revenue by country and station segment, top 10 products by revenue, and daily transaction volume.",
+  "repeat": 1,
+  "providerId": "wfrdzzmkiy",
+  "model": "gpt-6-luna",
+  "seconds": 85.8,
+  "error": null,
+  "startedUtc": "2026-11-14T14:24:43.230375Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9887,
+      "input": 8210,
+      "output": 917,
+      "cacheRead": 8207
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 32502,
+      "input": 13932,
+      "output": 3789,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 15985,
+      "input": 6710,
+      "output": 1849,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 27614,
+      "input": 6753,
+      "output": 2807,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1330,
+      "input": 229,
+      "output": 64,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1537,
+      "input": 219,
+      "output": 66,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 843,
+      "input": 2679,
+      "output": 36,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13125,
+      "input": 1394,
+      "output": 1388,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "255c0710-666f-4707-80c4-48ea0fa0da24",
+    "name": "Fuel Sales by Station",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_Country",
+        "type": "select",
+        "label": "Country",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "CZE",
+            "label": "CZE"
+          },
+          {
+            "id": "SVK",
+            "label": "SVK"
+          }
+        ]
+      },
+      {
+        "id": "GF_StationSegment",
+        "type": "select",
+        "label": "Gas Station Segment",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "Discount",
+            "label": "Discount"
+          },
+          {
+            "id": "Noname",
+            "label": "Noname"
+          },
+          {
+            "id": "Other",
+            "label": "Other"
+          },
+          {
+            "id": "Premium",
+            "label": "Premium"
+          },
+          {
+            "id": "Value for money",
+            "label": "Value for money"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 425576.1599999998,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--cash-multiple]",
+          "format": "currency",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:26:08.951085Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_total_revenue",
+            "name": "kpi_total_revenue",
+            "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Revenue",
+            "description": "Total monetary amount paid across all fuel transactions",
+            "synonym": [
+              "Total Revenue"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_total_revenue",
+              "name": "Total Revenue",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+              "description": "Total monetary amount paid across all fuel transactions",
+              "display": "Total Revenue",
+              "synonym": "Total Revenue",
+              "sqlAlias": "total_revenue",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060t\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060 AS \u0060t\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060t\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT SUM(COALESCE(\u0060cte_cleaning\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060t\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060 AS \u0060t\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060t\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT SUM(COALESCE(\u0060cte_cleaning\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060",
+        "layoutRole": "Hero",
+        "insight": "Total revenue was $425,576.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "b8814116-3a6d-4450-956e-c1da6c9aa506",
+        "name": "Total Revenue",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 1000,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--counter]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:26:08.956083Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 2,
+          "x": 6,
+          "y": 4
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "transaction_count",
+            "name": "transaction_count",
+            "expression": "COUNT(TransactionID)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Transaction Count",
+            "description": "Number of distinct transaction records.",
+            "synonym": [
+              "number of transactions",
+              "transaction volume",
+              "transaction total",
+              "txn count"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "transaction_count",
+              "name": "Transaction Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(TransactionID)",
+              "description": "Number of distinct transaction records.",
+              "display": "Transaction Count",
+              "synonym": "number of transactions, transaction volume, transaction total, txn count",
+              "sqlAlias": "transaction_count",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060t\u0060.\u0060TransactionID\u0060 AS \u0060TransactionID\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060 AS \u0060t\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060t\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT COUNT(\u0060cte_cleaning\u0060.\u0060TransactionID\u0060) AS \u0060transaction_count\u0060\n  FROM \u0060cte_cleaning\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060transaction_count\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060transaction_count\u0060\nFROM \u0060final_select\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060t\u0060.\u0060TransactionID\u0060 AS \u0060TransactionID\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060 AS \u0060t\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060t\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT COUNT(\u0060cte_cleaning\u0060.\u0060TransactionID\u0060) AS \u0060transaction_count\u0060\n  FROM \u0060cte_cleaning\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060transaction_count\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060transaction_count\u0060\nFROM \u0060final_select\u0060",
+        "layoutRole": "Hero",
+        "insight": "The dashboard reports 1,000 transactions.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "de06e90e-ff49-4169-871e-9dad2930b5bc",
+        "name": "Transaction Count",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "layer": "regions",
+          "regionLevel": "country",
+          "dimension": "gasstations_country",
+          "regions": [
+            {
+              "id": "719e1c16-1931-496c-b766-0cd94130cda3",
+              "code": "CZE",
+              "name": "CZE",
+              "note": "\u003Cb\u003ETotal Revenue:\u003C/b\u003E $422,789\u003Cbr/\u003E",
+              "m": [
+                1
+              ]
+            },
+            {
+              "id": "5896d69a-02c8-4e7f-ae6e-f022a5324cb1",
+              "code": "SVK",
+              "name": "SVK",
+              "note": "\u003Cb\u003ETotal Revenue:\u003C/b\u003E $2,787\u003Cbr/\u003E",
+              "m": [
+                0
+              ]
+            }
+          ],
+          "static": [],
+          "measures": [
+            {
+              "name": "Total Revenue",
+              "min": 2786.92,
+              "max": 422789.23999999976,
+              "minLabel": "$2,787",
+              "maxLabel": "$423K"
+            }
+          ]
+        },
+        "view": null,
+        "type": "map",
+        "created": "2026-11-14T14:26:08.956927Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 7,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [
+          {
+            "id": "j_gasstations_Country",
+            "name": "Country",
+            "type": "longtext",
+            "flag": "dimension",
+            "label": "Country",
+            "description": "The country in which the gas station is located.",
+            "synonym": [
+              "nation",
+              "country name",
+              "location country"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_total_revenue",
+            "name": "kpi_total_revenue",
+            "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Revenue",
+            "description": "Total monetary amount paid across all fuel transactions",
+            "synonym": [
+              "Total Revenue"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_gasstations_Country",
+              "name": "Country",
+              "type": "longtext",
+              "flag": "dimension",
+              "expression": "j_gasstations.Country",
+              "description": "The country in which the gas station is located.",
+              "display": "Country",
+              "synonym": "nation, country name, location country",
+              "sqlAlias": "gasstations_country"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_total_revenue",
+              "name": "Total Revenue",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+              "description": "Total monetary amount paid across all fuel transactions",
+              "display": "Total Revenue",
+              "synonym": "Total Revenue",
+              "sqlAlias": "total_revenue",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060j_gasstations\u0060.\u0060Country\u0060 AS \u0060Country\u0060,\n         \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT \u0060cte_cleaning\u0060.\u0060Country\u0060 AS \u0060gasstations_country\u0060,\n         SUM(COALESCE(\u0060cte_cleaning\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060\n  GROUP BY \u0060cte_cleaning\u0060.\u0060Country\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060gasstations_country\u0060,\n         \u0060cte_aggregation\u0060.\u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060gasstations_country\u0060,\n       \u0060final_select\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT \u0060j_gasstations\u0060.\u0060Country\u0060 AS \u0060Country\u0060,\n         \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060gasstations\u0060 AS \u0060j_gasstations\u0060\n    ON \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060GasStationID\u0060 = \u0060j_gasstations\u0060.\u0060GasStationID\u0060\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT \u0060cte_cleaning\u0060.\u0060Country\u0060 AS \u0060gasstations_country\u0060,\n         SUM(COALESCE(\u0060cte_cleaning\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060\n  GROUP BY \u0060cte_cleaning\u0060.\u0060Country\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT \u0060cte_aggregation\u0060.\u0060gasstations_country\u0060,\n         \u0060cte_aggregation\u0060.\u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060\n)\nSELECT \u0060final_select\u0060.\u0060gasstations_country\u0060,\n       \u0060final_select\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060",
+        "layoutRole": "Chart",
+        "insight": "Which countries generate the most fuel revenue? Shade each country by Total Revenue.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "6cf0496e-578c-4696-8868-7d4ae1474410",
+        "name": "Total Revenue by Country",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "pie",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "gasstations_segment",
+                "type": "ordinal",
+                "displayName": "Gas Station Segment"
+              },
+              {
+                "name": "total_revenue",
+                "type": "number",
+                "displayName": "Total Revenue",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "Premium",
+                259366.2
+              ],
+              [
+                "Value for money",
+                58638.90000000002
+              ],
+              [
+                "Noname",
+                55265.30999999999
+              ],
+              [
+                "Discount",
+                43461.03999999999
+              ],
+              [
+                "Other",
+                8844.71
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "Premium",
+              "label": "Revenue concentrated in Premium",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "pie",
+        "created": "2026-11-14T14:26:08.958727Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 19
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [
+          {
+            "id": "j_gasstations_Segment",
+            "name": "Gas Station Segment",
+            "type": null,
+            "flag": "dimension",
+            "label": "Gas Station Segment",
+            "description": "j_gasstations.Segment",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_total_revenue",
+            "name": "kpi_total_revenue",
+            "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Revenue",
+            "description": "Total monetary amount paid across all fuel transactions",
+            "synonym": [
+              "Total Revenue"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_gasstations_Segment",
+              "name": "Gas Station Segment",
+              "type": "longtext",
+              "flag": "dimension",
+              "expression": "j_gasstations.Segment",
+              "sqlAlias": "gasstations_segment"
+            }
+          ],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_total_revenue",
+              "name": "Total Revenue",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+              "description": "Total monetary amount paid across all fuel transactions",
+              "display": "Total Revenue",
+              "synonym": "Total Revenue",
+              "sqlAlias": "total_revenue",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060j_gasstations\u0060.\u0060Segment\u0060 AS \u0060gasstations_segment\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060gasstations_segment\u0060 AS \u0060gasstations_segment\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060gasstations_segment\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060gasstations_segment\u0060 AS \u0060gasstations_segment\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060total_revenue\u0060 DESC\n  LIMIT 25 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060gasstations_segment\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060j_gasstations\u0060.\u0060Segment\u0060 AS \u0060gasstations_segment\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060gasstations_segment\u0060 AS \u0060gasstations_segment\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060gasstations_segment\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060gasstations_segment\u0060 AS \u0060gasstations_segment\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060total_revenue\u0060 DESC\n  LIMIT 25 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060gasstations_segment\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "layoutRole": "Chart",
+        "insight": "Premium generated $259,366, or 60.9% of revenue; Value for money and Noname followed at $58,639 and $55,265.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "f79adce0-bd39-4445-a7e5-d59ca3460878",
+        "name": "Total Revenue by Gas Station Segment",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "columns": [
+            "product_id",
+            "total_revenue"
+          ],
+          "rows": [
+            [
+              "2",
+              "$345,669"
+            ],
+            [
+              "9",
+              "$27,261"
+            ],
+            [
+              "5",
+              "$24,639"
+            ],
+            [
+              "20",
+              "$7,234"
+            ],
+            [
+              "8",
+              "$4,000"
+            ],
+            [
+              "31",
+              "$3,296"
+            ],
+            [
+              "19",
+              "$2,293"
+            ],
+            [
+              "15",
+              "$1,803"
+            ],
+            [
+              "23",
+              "$1,628"
+            ],
+            [
+              "317",
+              "$1,490"
+            ],
+            [
+              "36",
+              "$1,346"
+            ],
+            [
+              "322",
+              "$1,128"
+            ],
+            [
+              "22",
+              "$861"
+            ],
+            [
+              "25",
+              "$605"
+            ],
+            [
+              "11",
+              "$506"
+            ],
+            [
+              "48",
+              "$492"
+            ],
+            [
+              "12",
+              "$247"
+            ],
+            [
+              "7",
+              "$211"
+            ],
+            [
+              "72",
+              "$197"
+            ],
+            [
+              "44",
+              "$181"
+            ]
+          ]
+        },
+        "view": null,
+        "type": "table",
+        "created": "2026-11-14T14:26:08.96Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 19
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [
+          {
+            "id": "product_id",
+            "name": "product_id",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Product ID",
+            "description": "Unique identifier of the product sold in the transaction.",
+            "synonym": [
+              "product key",
+              "SKU id",
+              "item id",
+              "product number"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_total_revenue",
+            "name": "kpi_total_revenue",
+            "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Revenue",
+            "description": "Total monetary amount paid across all fuel transactions",
+            "synonym": [
+              "Total Revenue"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "product_id",
+              "name": "Product ID",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "ProductID",
+              "description": "Unique identifier assigned to each product in the catalog.",
+              "display": "Product ID",
+              "synonym": "product key, SKU id, item id, product number",
+              "sqlAlias": "product_id"
+            },
+            {
+              "id": "kpi_total_revenue",
+              "name": "Total Revenue",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+              "description": "Total monetary amount paid across all fuel transactions",
+              "display": "Total Revenue",
+              "synonym": "Total Revenue",
+              "sqlAlias": "total_revenue",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060ProductID\u0060 AS \u0060product_id\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060product_id\u0060 AS \u0060product_id\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060product_id\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060product_id\u0060 AS \u0060product_id\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060total_revenue\u0060 DESC\n  LIMIT 25 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060product_id\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060ProductID\u0060 AS \u0060product_id\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060product_id\u0060 AS \u0060product_id\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060product_id\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060product_id\u0060 AS \u0060product_id\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060total_revenue\u0060 DESC\n  LIMIT 25 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060product_id\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "layoutRole": "Chart",
+        "insight": "Which 10 products lead fuel revenue? Rank products by Total Revenue in descending order.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "2bb1194e-6bc7-492a-bf46-5d3e897e3e17",
+        "name": "Top 10 Products by Total Revenue",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "area",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "transaction_date",
+                "type": "time",
+                "displayName": "Transaction Date"
+              },
+              {
+                "name": "transaction_count",
+                "type": "number",
+                "displayName": "Transaction Count",
+                "format": "number"
+              },
+              {
+                "name": "total_revenue",
+                "type": "number",
+                "displayName": "Total Revenue",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "2012-08-23",
+                10,
+                6853.790000000001
+              ],
+              [
+                "2012-08-24",
+                492,
+                201690.35000000012
+              ],
+              [
+                "2012-08-25",
+                425,
+                181449.5300000001
+              ],
+              [
+                "2012-08-26",
+                73,
+                35582.490000000005
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "area",
+        "created": "2026-11-14T14:26:08.960629Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 6,
+          "x": 0,
+          "y": 13
+        },
+        "semantic": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+        "dimensions": [
+          {
+            "id": "transaction_date",
+            "name": "transaction_date",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Transaction Date",
+            "description": "Calendar date on which the transaction occurred, converted to a date type.",
+            "synonym": [
+              "sale date",
+              "purchase date",
+              "date of transaction",
+              "day"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "transaction_count",
+            "name": "transaction_count",
+            "expression": "COUNT(TransactionID)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Transaction Count",
+            "description": "Number of distinct transaction records.",
+            "synonym": [
+              "number of transactions",
+              "transaction volume",
+              "transaction total",
+              "txn count"
+            ]
+          },
+          {
+            "id": "kpi_total_revenue",
+            "name": "kpi_total_revenue",
+            "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Revenue",
+            "description": "Total monetary amount paid across all fuel transactions",
+            "synonym": [
+              "Total Revenue"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "transaction_date",
+              "name": "Transaction Date",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATE(Date)",
+              "description": "Calendar date on which the transaction occurred, converted to a date type.",
+              "display": "Transaction Date",
+              "synonym": "sale date, purchase date, date of transaction, day",
+              "sqlAlias": "transaction_date"
+            }
+          ],
+          "y": [
+            {
+              "id": "transaction_count",
+              "name": "Transaction Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(TransactionID)",
+              "description": "Number of distinct transaction records.",
+              "display": "Transaction Count",
+              "synonym": "number of transactions, transaction volume, transaction total, txn count",
+              "sqlAlias": "transaction_count",
+              "format": "number"
+            },
+            {
+              "id": "kpi_total_revenue",
+              "name": "Total Revenue",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(\u0060Price\u0060, 0))",
+              "description": "Total monetary amount paid across all fuel transactions",
+              "display": "Total Revenue",
+              "synonym": "Total Revenue",
+              "sqlAlias": "total_revenue",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    DATE(\u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Date\u0060) AS \u0060transaction_date\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060TransactionID\u0060 AS \u0060TransactionID\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE (0 = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN (NULL))\n    AND (0 = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN (NULL))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060transaction_date\u0060 AS \u0060transaction_date\u0060,\n    COUNT(\u0060c\u0060.\u0060TransactionID\u0060) AS \u0060transaction_count\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060transaction_date\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060transaction_date\u0060 AS \u0060transaction_date\u0060,\n    \u0060a\u0060.\u0060transaction_count\u0060 AS \u0060transaction_count\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060transaction_date\u0060 ASC\n  LIMIT 18446744073709551615 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060transaction_date\u0060, \u0060f\u0060.\u0060transaction_count\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "queryTemplate": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    DATE(\u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Date\u0060) AS \u0060transaction_date\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060TransactionID\u0060 AS \u0060TransactionID\u0060,\n    \u0060debit_card_specializing\u0060.\u0060transactions_1k\u0060.\u0060Price\u0060 AS \u0060Price\u0060\n  FROM debit_card_specializing.transactions_1k\n  LEFT JOIN debit_card_specializing.gasstations AS j_gasstations ON debit_card_specializing.transactions_1k.GasStationID = j_gasstations.GasStationID\n  WHERE ({{GF_Country_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Country\u0060 IN ({{GF_Country_VALUES}}))\n    AND ({{GF_StationSegment_ACTIVE}} = 0 OR \u0060j_gasstations\u0060.\u0060Segment\u0060 IN ({{GF_StationSegment_VALUES}}))\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060transaction_date\u0060 AS \u0060transaction_date\u0060,\n    COUNT(\u0060c\u0060.\u0060TransactionID\u0060) AS \u0060transaction_count\u0060,\n    SUM(COALESCE(\u0060c\u0060.\u0060Price\u0060, 0)) AS \u0060total_revenue\u0060\n  FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY \u0060c\u0060.\u0060transaction_date\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060a\u0060.\u0060transaction_date\u0060 AS \u0060transaction_date\u0060,\n    \u0060a\u0060.\u0060transaction_count\u0060 AS \u0060transaction_count\u0060,\n    \u0060a\u0060.\u0060total_revenue\u0060 AS \u0060total_revenue\u0060\n  FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060\n  ORDER BY \u0060a\u0060.\u0060transaction_date\u0060 ASC\n  LIMIT 18446744073709551615 OFFSET 0\n)\nSELECT \u0060f\u0060.\u0060transaction_date\u0060, \u0060f\u0060.\u0060transaction_count\u0060, \u0060f\u0060.\u0060total_revenue\u0060\nFROM \u0060final_select\u0060 AS \u0060f\u0060",
+        "layoutRole": "Chart",
+        "insight": "Across August 23\u201326, August 24 peaked at 492 transactions and $201,690 revenue.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 195,
+              "name": "Debit Card Specializing 360",
+              "note": "Unifies gas station fuel card transactions, customer profiles, products and monthly consumption to analyse spending patterns and station performance.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "1ef56a2c-6976-472b-9a35-0ae2ce05316a",
+        "name": "Daily Revenue and Transaction Volume",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003EFuel Sales by Station\u003C/h2\u003E\u003Cp\u003EUnderstand where fuel revenue comes from, which products lead sales, and how daily transaction volume changes.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003EFor:\u003C/strong\u003E Gas station network managers \u0026nbsp;\u00B7\u0026nbsp; \u003Cstrong\u003EData:\u003C/strong\u003E Aug 2012 \u0026nbsp;\u00B7\u0026nbsp; \u003Cstrong\u003ESource:\u003C/strong\u003E Debit Card Specializing 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003ERevenue totaled $425,576 across 1,000 transactions, with 60.9% of revenue concentrated in the Premium segment.\u003C/li\u003E\u003Cli\u003EPremium generated $259,366, or 60.9% of revenue; Value for money and Noname followed at $58,639 and $55,265.\u003C/li\u003E\u003Cli\u003EAcross August 23\u201326, August 24 peaked at 492 transactions and $201,690 revenue.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "316b4721-672f-4125-9b98-90a793d7c819",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Revenue\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ETotal monetary amount paid across all fuel transactions\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETransaction Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of distinct transaction records.\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 3,
+          "x": 0,
+          "y": 24
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "3df8dcd6-53fc-4b7e-ae16-67bc4dc30e1a",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

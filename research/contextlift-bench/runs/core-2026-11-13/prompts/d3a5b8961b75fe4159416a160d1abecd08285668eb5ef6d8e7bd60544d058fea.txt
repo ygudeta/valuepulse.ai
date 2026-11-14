@@ -1,0 +1,120 @@
+# Database: debit_card_specializing
+
+## Schema
+CREATE TABLE customers
+(
+    CustomerID INTEGER UNIQUE     not null
+        primary key,
+    Segment    TEXT null,
+    Currency   TEXT null
+);
+
+CREATE TABLE gasstations
+(
+    GasStationID INTEGER    UNIQUE   not null
+        primary key,
+    ChainID      INTEGER          null,
+    Country      TEXT null,
+    Segment      TEXT null
+);
+
+CREATE TABLE products
+(
+    ProductID   INTEGER   UNIQUE      not null
+        primary key,
+    Description TEXT null
+);
+
+CREATE TABLE "transactions_1k"
+(
+    TransactionID INTEGER
+        primary key autoincrement,
+    Date          DATE,
+    Time          TEXT,
+    CustomerID    INTEGER,
+    CardID        INTEGER,
+    GasStationID  INTEGER,
+    ProductID     INTEGER,
+    Amount        INTEGER,
+    Price         REAL
+);
+
+CREATE TABLE "yearmonth"
+(
+    CustomerID  INTEGER not null
+        references customers
+            on update cascade on delete cascade
+        references customers,
+    Date        TEXT    not null,
+    Consumption REAL,
+    primary key (Date, CustomerID)
+);
+
+## Column descriptions
+Table customers:
+- CustomerID (integer): identification of the customer
+- Segment (text): client segment
+- Currency (text)
+
+Table gasstations:
+- GasStationID (integer): Gas Station ID
+- ChainID (integer): Chain ID
+- Country (text)
+- Segment (text): chain segment
+
+Table products:
+- ProductID (integer): Product ID
+- Description (text)
+
+Table transactions_1k:
+- TransactionID (integer): Transaction ID
+- Date (date)
+- Time (text)
+- CustomerID (integer): Customer ID
+- CardID (integer): Card ID
+- GasStationID (integer): Gas Station ID
+- ProductID (integer): Product ID
+- Amount (integer)
+- Price (real) | values: commonsense evidence: total price = Amount x Price
+
+Table yearmonth:
+- CustomerID (integer): Customer ID
+- Date (text)
+- Consumption (real): consumption
+
+## Data profile
+Table customers: 32461 rows
+- CustomerID INTEGER: 0.0% empty, 32461 distinct; range 3 .. 53314
+- Segment TEXT: 0.0% empty, 3 distinct; top: SME (26763), LAM (3658), KAM (2040)
+- Currency TEXT: 0.0% empty, 2 distinct; top: CZK (30459), EUR (2002)
+
+Table gasstations: 5716 rows
+- GasStationID INTEGER: 0.0% empty, 5716 distinct; range 44 .. 5772
+- ChainID INTEGER: 0.0% empty, 233 distinct; range 1 .. 290
+- Country TEXT: 0.0% empty, 2 distinct; top: CZE (4836), SVK (880)
+- Segment TEXT: 0.0% empty, 5 distinct; top: Other (2392), Premium (1428), Noname (1005), Value for money (597), Discount (294)
+
+Table products: 591 rows
+- ProductID INTEGER: 0.0% empty, 591 distinct; range 1 .. 630
+- Description TEXT: 0.0% empty, 529 distinct; range **Acquirer Event Fee** .. Úctovné sl.
+
+Table transactions_1k: 1000 rows
+- TransactionID INTEGER: 0.0% empty, 1000 distinct; range 1 .. 1000
+- Date DATE: 0.0% empty, 4 distinct; top: 2012-08-24 (492), 2012-08-25 (425), 2012-08-26 (73), 2012-08-23 (10)
+- Time TEXT: 0.0% empty, 599 distinct; range 00:07:00 .. 23:20:00
+- CustomerID INTEGER: 0.0% empty, 517 distinct; range 96 .. 49838
+- CardID INTEGER: 0.0% empty, 902 distinct; range 26228 .. 775970
+- GasStationID INTEGER: 0.0% empty, 437 distinct; range 48 .. 5481
+- ProductID INTEGER: 0.0% empty, 28 distinct; top: 2 (523), 5 (239), 317 (43), 15 (41), 9 (27)
+- Amount INTEGER: 0.0% empty, 83 distinct; range 0 .. 264
+- Price REAL: 0.0% empty, 930 distinct; range 1.76 .. 5762.49
+
+Table yearmonth: 383282 rows
+- CustomerID INTEGER: 0.0% empty, 30566 distinct; range 5 .. 52353
+- Date TEXT: 0.0% empty, 21 distinct; top: 201305 (25506), 201304 (25487), 201306 (25378), 201307 (25239), 201303 (25054)
+- Consumption REAL: 0.0% empty, 279091 distinct; range -582092.86 .. 2052187.11
+
+## Question
+There's one customer spent 214582.17 in the June of 2013, which currency did he/she use?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

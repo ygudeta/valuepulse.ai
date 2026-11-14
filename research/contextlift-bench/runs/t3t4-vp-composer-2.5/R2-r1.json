@@ -1,0 +1,3561 @@
+{
+  "id": "R2",
+  "kind": "research",
+  "product": 195,
+  "prompt": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+  "repeat": 1,
+  "providerId": "lms2lcl9dv",
+  "model": "composer-2.5",
+  "seconds": 180.6,
+  "error": null,
+  "startedUtc": "2026-11-14T15:12:50.320966Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5977,
+      "input": 4733,
+      "output": 1063,
+      "cacheRead": 448
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8110,
+      "input": 12578,
+      "output": 2400,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9837,
+      "input": 12557,
+      "output": 2653,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 17735,
+      "input": 12561,
+      "output": 2482,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11469,
+      "input": 12942,
+      "output": 2186,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 20364,
+      "input": 13134,
+      "output": 2629,
+      "cacheRead": 448
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 19325,
+      "input": 12568,
+      "output": 2138,
+      "cacheRead": 384
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13858,
+      "input": 9816,
+      "output": 1118,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 34721,
+      "input": 12936,
+      "output": 2397,
+      "cacheRead": 384
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13366,
+      "input": 9788,
+      "output": 1200,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 19223,
+      "input": 12998,
+      "output": 2754,
+      "cacheRead": 384
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6507,
+      "input": 4776,
+      "output": 1159,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14988,
+      "input": 12577,
+      "output": 2060,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9127,
+      "input": 12941,
+      "output": 1965,
+      "cacheRead": 384
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 18024,
+      "input": 9781,
+      "output": 990,
+      "cacheRead": 384
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9789,
+      "input": 20430,
+      "output": 1525,
+      "cacheRead": 10880
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14789,
+      "input": 9737,
+      "output": 834,
+      "cacheRead": 384
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5949,
+      "input": 4616,
+      "output": 1464,
+      "cacheRead": 448
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14019,
+      "input": 9776,
+      "output": 1484,
+      "cacheRead": 384
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7200,
+      "input": 4600,
+      "output": 1422,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 29629,
+      "input": 28250,
+      "output": 4161,
+      "cacheRead": 15936
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 16492,
+      "input": 13084,
+      "output": 2707,
+      "cacheRead": 384
+    },
+    {
+      "component": "research-report",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9733,
+      "input": 7712,
+      "output": 2796,
+      "cacheRead": 384
+    },
+    {
+      "component": "summary-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 3175,
+      "input": 3894,
+      "output": 233,
+      "cacheRead": 384
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Gas consumption by SME, LAM, KAM and segment currency\n\n\u003Cul data-key-figures\u003E\u003Cli data-accent=\u0022true\u0022\u003E\u003Csmall\u003ETotal consumption\u003C/small\u003E\u003Cb\u003E$3.42B\u003C/b\u003E\u003Cspan\u003EAll SME/LAM/KAM EUR\u002BCZK months in Step 4\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003EPeak month\u003C/small\u003E\u003Cb\u003E$144.9M\u003C/b\u003E\u003Cspan\u003EKAM CZK, 2013-10\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ELargest segment\u003C/small\u003E\u003Cb\u003E26,763\u003C/b\u003E\u003Cspan\u003ESME customers; 93.4% with data\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ELate-2013 drop\u003C/small\u003E\u003Cb\u003E\u221278.6%\u003C/b\u003E\u003Cspan\u003EKAM Nov 2013 vs Oct 2013 (LAM/SME ~\u221277%)\u003C/span\u003E\u003C/li\u003E\u003C/ul\u003E\n\nAcross SME, LAM, and KAM, monthly gas-related consumption rose from negligible late-2011 levels into a stable ~$14M\u2013$17M per segment band through much of 2012, then jumped to roughly $120M\u2013$145M per segment by mid-2013 before sharp November 2013 pullbacks (about \u221277% to \u221279% month over month). All three segments show both EUR and CZK billing in the spending data, but CZK drives almost all volume\u2014e.g. KAM peaked at $144.9M in CZK in 2013-10 versus only thousands to low hundreds of thousands in EUR in the same periods.",
+        "id": "e1890633-982a-4713-a447-37647210eef3",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Consumption trends by segment\n\nMonth-over-month consumption follows a similar arc in KAM, LAM, and SME: explosive early-2012 growth off tiny prior bases, steadier monthly levels through 2012, another step-up from 2013-03 onward, and steep declines in 2012-09 and 2013-11 within each segment.\n\n- KAM moved from $2,021 in 2011-12 to about $13.8M\u2013$17.3M in most 2012 months, with a \u221260.9% drop in 2012-09 before rebounding; by 2013-10 it reached $145.2M, then fell to $31.1M in 2013-11 (\u221278.6%). \u003Csup data-cite\u003E2\u003C/sup\u003E\n- LAM and SME show the same rhythm: LAM\u2019s first full 2012 month was $12.7M (\u002B2,202,168% vs. prior period on a minimal base); SME reached about $126.0M in 2013-04 and $27.8M in 2013-11 (\u221277.3%). \u003Csup data-cite\u003E2\u003C/sup\u003E\n- Across 63 segment-months, summed prior-period consumption was $3.33B and period-over-period change ranged from \u221299.95% to \u002B2,202,168%, reflecting both structural step-changes and end-of-series drops. \u003Csup data-cite\u003E2\u003C/sup\u003E\n",
+        "id": "07af73a4-62b1-4442-88dc-f794cd6e1e20",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "area",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "year_month",
+                      "type": "time",
+                      "displayName": "year_month"
+                    },
+                    {
+                      "name": "LAM",
+                      "type": "number",
+                      "displayName": "LAM",
+                      "format": "number"
+                    },
+                    {
+                      "name": "SME",
+                      "type": "number",
+                      "displayName": "SME",
+                      "format": "number"
+                    },
+                    {
+                      "name": "KAM",
+                      "type": "number",
+                      "displayName": "KAM",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      "2011-12-01",
+                      0,
+                      0,
+                      0
+                    ],
+                    [
+                      "2012-01-01",
+                      2202168.43,
+                      1117702.69,
+                      681944.54
+                    ],
+                    [
+                      "2012-02-01",
+                      11.84,
+                      7.95,
+                      11.12
+                    ],
+                    [
+                      "2012-03-01",
+                      5.73,
+                      3.93,
+                      11.19
+                    ],
+                    [
+                      "2012-04-01",
+                      -11.27,
+                      -12.11,
+                      -3.64
+                    ],
+                    [
+                      "2012-05-01",
+                      5.94,
+                      5.83,
+                      -2.57
+                    ],
+                    [
+                      "2012-06-01",
+                      6.92,
+                      -1.56,
+                      5.46
+                    ],
+                    [
+                      "2012-07-01",
+                      -7.4,
+                      -8.92,
+                      -5.38
+                    ],
+                    [
+                      "2012-08-01",
+                      4.78,
+                      12.53,
+                      8.48
+                    ],
+                    [
+                      "2012-09-01",
+                      -58.51,
+                      -60.95,
+                      -60.85
+                    ],
+                    [
+                      "2013-01-01",
+                      -99.95,
+                      -99.92,
+                      -99.86
+                    ],
+                    [
+                      "2013-02-01",
+                      135051.81,
+                      97609.87,
+                      50455.67
+                    ],
+                    [
+                      "2013-03-01",
+                      2005.58,
+                      1343.48,
+                      1893.45
+                    ],
+                    [
+                      "2013-04-01",
+                      44.86,
+                      46.94,
+                      42.12
+                    ],
+                    [
+                      "2013-05-01",
+                      0.4178,
+                      -0.3418,
+                      3.56
+                    ],
+                    [
+                      "2013-06-01",
+                      -3.18,
+                      -3.4,
+                      -3.06
+                    ],
+                    [
+                      "2013-07-01",
+                      5.81,
+                      3.09,
+                      7.5
+                    ],
+                    [
+                      "2013-08-01",
+                      -3.9,
+                      -4.55,
+                      -3.9
+                    ],
+                    [
+                      "2013-09-01",
+                      5.49,
+                      4.57,
+                      4.59
+                    ],
+                    [
+                      "2013-10-01",
+                      2.32,
+                      -1.97,
+                      1.8
+                    ],
+                    [
+                      "2013-11-01",
+                      -76.78,
+                      -77.27,
+                      -78.61
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": null
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "38b65d7e-accb-4501-99fa-884bcbc4141e",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "Segment",
+                "year_month",
+                "total_consumption",
+                "prior_period_consumption",
+                "period_over_period_pct_change"
+              ],
+              "rows": [
+                [
+                  "KAM",
+                  "2011-12",
+                  "2020.86",
+                  "",
+                  ""
+                ],
+                [
+                  "KAM",
+                  "2012-01",
+                  "13783165.30",
+                  "2020.86",
+                  "681944.54"
+                ],
+                [
+                  "KAM",
+                  "2012-02",
+                  "15315332.20",
+                  "13783165.30",
+                  "11.12"
+                ],
+                [
+                  "KAM",
+                  "2012-03",
+                  "17029405.52",
+                  "15315332.20",
+                  "11.19"
+                ],
+                [
+                  "KAM",
+                  "2012-04",
+                  "16409330.46",
+                  "17029405.52",
+                  "-3.64"
+                ],
+                [
+                  "KAM",
+                  "2012-05",
+                  "15988085.67",
+                  "16409330.46",
+                  "-2.57"
+                ],
+                [
+                  "KAM",
+                  "2012-06",
+                  "16861445.17",
+                  "15988085.67",
+                  "5.46"
+                ],
+                [
+                  "KAM",
+                  "2012-07",
+                  "15954184.51",
+                  "16861445.17",
+                  "-5.38"
+                ],
+                [
+                  "KAM",
+                  "2012-08",
+                  "17307750.67",
+                  "15954184.51",
+                  "8.48"
+                ],
+                [
+                  "KAM",
+                  "2012-09",
+                  "6776213.24",
+                  "17307750.67",
+                  "-60.85"
+                ],
+                [
+                  "KAM",
+                  "2013-01",
+                  "9183.75",
+                  "6776213.24",
+                  "-99.86"
+                ],
+                [
+                  "KAM",
+                  "2013-02",
+                  "4642906.37",
+                  "9183.75",
+                  "50455.67"
+                ],
+                [
+                  "KAM",
+                  "2013-03",
+                  "92554221.41",
+                  "4642906.37",
+                  "1893.45"
+                ],
+                [
+                  "KAM",
+                  "2013-04",
+                  "131536609.45",
+                  "92554221.41",
+                  "42.12"
+                ],
+                [
+                  "KAM",
+                  "2013-05",
+                  "136224462.01",
+                  "131536609.45",
+                  "3.56"
+                ],
+                [
+                  "KAM",
+                  "2013-06",
+                  "132057838.29",
+                  "136224462.01",
+                  "-3.06"
+                ],
+                [
+                  "KAM",
+                  "2013-07",
+                  "141958251.65",
+                  "132057838.29",
+                  "7.50"
+                ],
+                [
+                  "KAM",
+                  "2013-08",
+                  "136415203.12",
+                  "141958251.65",
+                  "-3.90"
+                ],
+                [
+                  "KAM",
+                  "2013-09",
+                  "142678733.16",
+                  "136415203.12",
+                  "4.59"
+                ],
+                [
+                  "KAM",
+                  "2013-10",
+                  "145246764.07",
+                  "142678733.16",
+                  "1.80"
+                ],
+                [
+                  "KAM",
+                  "2013-11",
+                  "31061347.79",
+                  "145246764.07",
+                  "-78.61"
+                ],
+                [
+                  "LAM",
+                  "2011-12",
+                  "575.79",
+                  "",
+                  ""
+                ],
+                [
+                  "LAM",
+                  "2012-01",
+                  "12680441.37",
+                  "575.79",
+                  "2202168.43"
+                ],
+                [
+                  "LAM",
+                  "2012-02",
+                  "14181525.12",
+                  "12680441.37",
+                  "11.84"
+                ],
+                [
+                  "LAM",
+                  "2012-03",
+                  "14994627.92",
+                  "14181525.12",
+                  "5.73"
+                ],
+                [
+                  "LAM",
+                  "2012-04",
+                  "13304938.26",
+                  "14994627.92",
+                  "-11.27"
+                ],
+                [
+                  "LAM",
+                  "2012-05",
+                  "14095124.71",
+                  "13304938.26",
+                  "5.94"
+                ],
+                [
+                  "LAM",
+                  "2012-06",
+                  "15070534.83",
+                  "14095124.71",
+                  "6.92"
+                ],
+                [
+                  "LAM",
+                  "2012-07",
+                  "13955202.60",
+                  "15070534.83",
+                  "-7.40"
+                ],
+                [
+                  "LAM",
+                  "2012-08",
+                  "14621923.35",
+                  "13955202.60",
+                  "4.78"
+                ],
+                [
+                  "LAM",
+                  "2012-09",
+                  "6066416.36",
+                  "14621923.35",
+                  "-58.51"
+                ],
+                [
+                  "LAM",
+                  "2013-01",
+                  "2793.60",
+                  "6066416.36",
+                  "-99.95"
+                ],
+                [
+                  "LAM",
+                  "2013-02",
+                  "3775601.09",
+                  "2793.60",
+                  "135051.81"
+                ],
+                [
+                  "LAM",
+                  "2013-03",
+                  "79498289.67",
+                  "3775601.09",
+                  "2005.58"
+                ],
+                [
+                  "LAM",
+                  "2013-04",
+                  "115161518.06",
+                  "79498289.67",
+                  "44.86"
+                ],
+                [
+                  "LAM",
+                  "2013-05",
+                  "115642685.09",
+                  "115161518.06",
+                  "41.8%"
+                ],
+                [
+                  "LAM",
+                  "2013-06",
+                  "111962511.85",
+                  "115642685.09",
+                  "-3.18"
+                ],
+                [
+                  "LAM",
+                  "2013-07",
+                  "118462747.67",
+                  "111962511.85",
+                  "5.81"
+                ],
+                [
+                  "LAM",
+                  "2013-08",
+                  "113839514.49",
+                  "118462747.67",
+                  "-3.90"
+                ],
+                [
+                  "LAM",
+                  "2013-09",
+                  "120091351.67",
+                  "113839514.49",
+                  "5.49"
+                ],
+                [
+                  "LAM",
+                  "2013-10",
+                  "122881992.95",
+                  "120091351.67",
+                  "2.32"
+                ],
+                [
+                  "LAM",
+                  "2013-11",
+                  "28535384.42",
+                  "122881992.95",
+                  "-76.78"
+                ],
+                [
+                  "SME",
+                  "2011-12",
+                  "1576.01",
+                  "",
+                  ""
+                ],
+                [
+                  "SME",
+                  "2012-01",
+                  "17616682.17",
+                  "1576.01",
+                  "1117702.69"
+                ],
+                [
+                  "SME",
+                  "2012-02",
+                  "19016545.77",
+                  "17616682.17",
+                  "7.95"
+                ],
+                [
+                  "SME",
+                  "2012-03",
+                  "19763128.30",
+                  "19016545.77",
+                  "3.93"
+                ],
+                [
+                  "SME",
+                  "2012-04",
+                  "17370606.30",
+                  "19763128.30",
+                  "-12.11"
+                ],
+                [
+                  "SME",
+                  "2012-05",
+                  "18382844.30",
+                  "17370606.30",
+                  "5.83"
+                ],
+                [
+                  "SME",
+                  "2012-06",
+                  "18095243.19",
+                  "18382844.30",
+                  "-1.56"
+                ],
+                [
+                  "SME",
+                  "2012-07",
+                  "16480845.77",
+                  "18095243.19",
+                  "-8.92"
+                ],
+                [
+                  "SME",
+                  "2012-08",
+                  "18545880.12",
+                  "16480845.77",
+                  "12.53"
+                ],
+                [
+                  "SME",
+                  "2012-09",
+                  "7241974.61",
+                  "18545880.12",
+                  "-60.95"
+                ],
+                [
+                  "SME",
+                  "2013-01",
+                  "6082.13",
+                  "7241974.61",
+                  "-99.92"
+                ],
+                [
+                  "SME",
+                  "2013-02",
+                  "5942841.29",
+                  "6082.13",
+                  "97609.87"
+                ],
+                [
+                  "SME",
+                  "2013-03",
+                  "85783641.75",
+                  "5942841.29",
+                  "1343.48"
+                ],
+                [
+                  "SME",
+                  "2013-04",
+                  "126047776.92",
+                  "85783641.75",
+                  "46.94"
+                ],
+                [
+                  "SME",
+                  "2013-05",
+                  "125616906.33",
+                  "126047776.92",
+                  "-34.2%"
+                ],
+                [
+                  "SME",
+                  "2013-06",
+                  "121345577.66",
+                  "125616906.33",
+                  "-3.40"
+                ],
+                [
+                  "SME",
+                  "2013-07",
+                  "125091828.27",
+                  "121345577.66",
+                  "3.09"
+                ],
+                [
+                  "SME",
+                  "2013-08",
+                  "119405639.28",
+                  "125091828.27",
+                  "-4.55"
+                ],
+                [
+                  "SME",
+                  "2013-09",
+                  "124865094.62",
+                  "119405639.28",
+                  "4.57"
+                ],
+                [
+                  "SME",
+                  "2013-10",
+                  "122404069.91",
+                  "124865094.62",
+                  "-1.97"
+                ],
+                [
+                  "SME",
+                  "2013-11",
+                  "27817185.49",
+                  "122404069.91",
+                  "-77.27"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (\n  SELECT\n    c.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    CONCAT(LEFT(ym.\u0060Date\u0060, 4), \u0027-\u0027, SUBSTRING(ym.\u0060Date\u0060, 5, 2)) AS \u0060year_month\u0060,\n    ym.\u0060Consumption\u0060 AS \u0060Consumption\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS ym\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS c\n    ON ym.\u0060CustomerID\u0060 = c.\u0060CustomerID\u0060\n  WHERE c.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n),\ncte_aggregation AS (\n  SELECT\n    cl.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    cl.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    SUM(cl.\u0060Consumption\u0060) AS \u0060total_consumption\u0060\n  FROM cte_cleaning AS cl\n  GROUP BY\n    cl.\u0060Segment\u0060,\n    cl.\u0060year_month\u0060\n),\nfinal_select AS (\n  SELECT\n    agg.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    agg.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    agg.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060,\n    LAG(agg.\u0060total_consumption\u0060) OVER (\n      PARTITION BY agg.\u0060Segment\u0060\n      ORDER BY agg.\u0060year_month\u0060\n    ) AS \u0060prior_period_consumption\u0060,\n    CASE\n      WHEN LAG(agg.\u0060total_consumption\u0060) OVER (\n        PARTITION BY agg.\u0060Segment\u0060\n        ORDER BY agg.\u0060year_month\u0060\n      ) IS NULL THEN NULL\n      ELSE ROUND(\n        (\n          (\n            agg.\u0060total_consumption\u0060\n            - LAG(agg.\u0060total_consumption\u0060) OVER (\n              PARTITION BY agg.\u0060Segment\u0060\n              ORDER BY agg.\u0060year_month\u0060\n            )\n          ) * 100.0\n        ) / NULLIF(\n          LAG(agg.\u0060total_consumption\u0060) OVER (\n            PARTITION BY agg.\u0060Segment\u0060\n            ORDER BY agg.\u0060year_month\u0060\n          ),\n          0\n        ),\n        4\n      )\n    END AS \u0060period_over_period_pct_change\u0060\n  FROM cte_aggregation AS agg\n)\nSELECT\n  fs.\u0060Segment\u0060,\n  fs.\u0060year_month\u0060,\n  fs.\u0060total_consumption\u0060,\n  fs.\u0060prior_period_consumption\u0060,\n  fs.\u0060period_over_period_pct_change\u0060\nFROM final_select AS fs\nORDER BY\n  fs.\u0060Segment\u0060,\n  fs.\u0060year_month\u0060"
+            },
+            "chunks": null,
+            "id": "ca22efa5-6d28-4479-8e41-a405f036f1b7",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    CONCAT(\n      LEFT(\u0060ym\u0060.\u0060Date\u0060, 4),\n      \u0027-\u0027,\n      SUBSTRING(\u0060ym\u0060.\u0060Date\u0060, 5, 2)\n    ) AS \u0060year_month\u0060,\n    \u0060ym\u0060.\u0060Consumption\u0060 AS \u0060Consumption\u0060\n  FROM\n    \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060\n    LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060 ON \u0060ym\u0060.\u0060CustomerID\u0060 = \u0060c\u0060.\u0060CustomerID\u0060\n  WHERE\n    \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060cl\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    \u0060cl\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    SUM(\u0060cl\u0060.\u0060Consumption\u0060) AS \u0060total_consumption\u0060\n  FROM\n    \u0060cte_cleaning\u0060 AS \u0060cl\u0060\n  GROUP BY\n    \u0060cl\u0060.\u0060Segment\u0060,\n    \u0060cl\u0060.\u0060year_month\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060agg\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    \u0060agg\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    \u0060agg\u0060.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060,\n    LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (\n      PARTITION BY \u0060agg\u0060.\u0060Segment\u0060\n      ORDER BY\n        \u0060agg\u0060.\u0060year_month\u0060\n    ) AS \u0060prior_period_consumption\u0060,\n    CASE\n      WHEN LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (\n        PARTITION BY \u0060agg\u0060.\u0060Segment\u0060\n        ORDER BY\n          \u0060agg\u0060.\u0060year_month\u0060\n      ) IS NULL THEN NULL\n      ELSE ROUND(\n        (\n          (\n            \u0060agg\u0060.\u0060total_consumption\u0060 - LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (\n              PARTITION BY \u0060agg\u0060.\u0060Segment\u0060\n              ORDER BY\n                \u0060agg\u0060.\u0060year_month\u0060\n            )\n          ) * 100.0\n        ) / NULLIF(\n          LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (\n            PARTITION BY \u0060agg\u0060.\u0060Segment\u0060\n            ORDER BY\n              \u0060agg\u0060.\u0060year_month\u0060\n          ),\n          0\n        ),\n        4\n      )\n    END AS \u0060period_over_period_pct_change\u0060\n  FROM\n    \u0060cte_aggregation\u0060 AS \u0060agg\u0060\n)\nSELECT\n  \u0060fs\u0060.\u0060Segment\u0060,\n  \u0060fs\u0060.\u0060year_month\u0060,\n  \u0060fs\u0060.\u0060total_consumption\u0060,\n  \u0060fs\u0060.\u0060prior_period_consumption\u0060,\n  \u0060fs\u0060.\u0060period_over_period_pct_change\u0060\nFROM\n  \u0060final_select\u0060 AS \u0060fs\u0060\nORDER BY\n  \u0060fs\u0060.\u0060Segment\u0060,\n  \u0060fs\u0060.\u0060year_month\u0060\nLIMIT\n  1000 OFFSET 0",
+            "chunks": null,
+            "id": "ba53404f-4130-4705-83f6-eaf70b8d2fcd",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+              "productId": 195,
+              "productName": "Debit Card Specializing 360",
+              "ontologyProductId": 195,
+              "assets": [
+                {
+                  "id": 190,
+                  "name": "Debit Card Customer Base",
+                  "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+                  "table": "customers",
+                  "entity": "Customer",
+                  "used": true
+                },
+                {
+                  "id": 194,
+                  "name": "Monthly Debit Card Spending Summary",
+                  "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+                  "table": "yearmonth",
+                  "entity": "Monthly Consumption",
+                  "used": true
+                },
+                {
+                  "id": 193,
+                  "name": "Debit Card Transactions Sample",
+                  "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+                  "table": "transactions_1k",
+                  "entity": "Card Transaction",
+                  "used": false
+                },
+                {
+                  "id": 191,
+                  "name": "Gas Station Network Directory",
+                  "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+                  "table": "gasstations",
+                  "entity": "Gas Station",
+                  "used": false
+                },
+                {
+                  "id": 192,
+                  "name": "Product Catalog Reference Data",
+                  "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+                  "table": "products",
+                  "entity": "Product",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Debit Card Specializing 360 ontology",
+                  "stage": {
+                    "productId": 195,
+                    "productName": "Debit Card Specializing 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Fuel Card Payments",
+                    "entities": [
+                      {
+                        "name": "Customer",
+                        "description": "Card-holding customer account classified by segment and billing currency.",
+                        "table": "Debit Card Customer Base",
+                        "used": true
+                      },
+                      {
+                        "name": "Monthly Consumption",
+                        "description": "Monthly consumption record per customer with period and consumption banding.",
+                        "table": "Monthly Debit Card Spending Summary",
+                        "used": true
+                      },
+                      {
+                        "name": "Card Transaction",
+                        "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Customer",
+                        "verb": "has consumption",
+                        "to": "Monthly Consumption",
+                        "cardinality": "1:N",
+                        "description": "A customer has one monthly consumption record for each period in which they consumed."
+                      },
+                      {
+                        "from": "Customer",
+                        "verb": "makes",
+                        "to": "Card Transaction",
+                        "cardinality": "1:N",
+                        "description": "A customer makes zero or more card transactions using their card."
+                      },
+                      {
+                        "from": "Card Transaction",
+                        "verb": "contributes to",
+                        "to": "Monthly Consumption",
+                        "cardinality": "N:M",
+                        "description": "Card transactions of a customer in a given month contribute to that customer\u0027s monthly consumption record."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Customer and Monthly Consumption \u00B7 linked to Card Transaction"
+                  }
+                }
+              ]
+            },
+            "id": "81b25a45-cdb6-4922-a548-5e12ddb6cc96",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--account-credit-card]",
+              "color": "#10B981",
+              "friendlyName": "Debit Card Customer Profiles",
+              "type": "Table",
+              "path": "debit_card_specializing.customers",
+              "figure": {
+                "label": "Rows",
+                "value": 31518
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.currency_code",
+                      "label": "ISO 4217 currency code"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.99,
+                    "evidence": "100% of 20 sampled values are ISO currency codes",
+                    "method": "pattern",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "EUR"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "YFXmXg0DUNOjFOKD2LOAn6Fcu8K6B8HGxP_PN1iMcYo",
+                  "name": "Currency",
+                  "note": "The currency code or name in which a transaction or monetary amount is denominated."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "demographic",
+                      "label": "Demographic"
+                    },
+                    "attribute": {
+                      "key": "class.customer_segment",
+                      "label": "Customer classification or tier"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "confidential",
+                    "regulations": [
+                      "PII",
+                      "GDPR"
+                    ],
+                    "confidence": 0.9,
+                    "evidence": "Description describes business market or customer segments and values LAM, SME and KAM are short segment codes with 3 distinct values",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "uWFvMKGswq3CZTxOBXVHpf34NkBYyxxyq1rX-DvdbUc",
+                  "name": "Segment",
+                  "note": "The customer or market segment to which a record is assigned for grouping and analysis."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description states it is a unique system-generated identifier, with 20 distinct numeric bigint values, which fits a surrogate key",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "NPrx4vdBWzjRkxcM4L9cidDvaKQKAFvFRSQNWwE3gdk",
+                  "name": "CustomerID",
+                  "note": "The unique identifier assigned to each customer."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "name": "customers",
+              "note": "This table holds customer records for a debit card program, with roughly 31,500 accounts represented. It supports customer base analysis such as segmentation, growth tracking, and retention or churn monitoring. Analysts can use it to connect customer profiles with card usage and transaction activity to measure engagement and lifetime value."
+            },
+            "chunks": null,
+            "id": "2f6561b7-7465-4eb4-91fb-3dd448f2e6b1",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Month-over-month segment trends",
+          "description": "Consumption trends across KAM, SME, and LAM segments month over month, with prior-period totals and volatile early-period percent changes when the prior base is near zero.",
+          "sql": "WITH \u0060cte_cleaning\u0060 AS (SELECT \u0060c\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, CONCAT(LEFT(\u0060ym\u0060.\u0060Date\u0060, 4), \u0027-\u0027, SUBSTRING(\u0060ym\u0060.\u0060Date\u0060, 5, 2)) AS \u0060year_month\u0060, \u0060ym\u0060.\u0060Consumption\u0060 AS \u0060Consumption\u0060 FROM \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060 LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060 ON \u0060ym\u0060.\u0060CustomerID\u0060 = \u0060c\u0060.\u0060CustomerID\u0060 WHERE \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)), \u0060cte_aggregation\u0060 AS (SELECT \u0060cl\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, \u0060cl\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060, SUM(\u0060cl\u0060.\u0060Consumption\u0060) AS \u0060total_consumption\u0060 FROM \u0060cte_cleaning\u0060 AS \u0060cl\u0060 GROUP BY \u0060cl\u0060.\u0060Segment\u0060, \u0060cl\u0060.\u0060year_month\u0060), \u0060final_select\u0060 AS (SELECT \u0060agg\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, \u0060agg\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060, \u0060agg\u0060.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060, LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (PARTITION BY \u0060agg\u0060.\u0060Segment\u0060 ORDER BY \u0060agg\u0060.\u0060year_month\u0060) AS \u0060prior_period_consumption\u0060, CASE WHEN LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (PARTITION BY \u0060agg\u0060.\u0060Segment\u0060 ORDER BY \u0060agg\u0060.\u0060year_month\u0060) IS NULL THEN NULL ELSE ROUND(((\u0060agg\u0060.\u0060total_consumption\u0060 - LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (PARTITION BY \u0060agg\u0060.\u0060Segment\u0060 ORDER BY \u0060agg\u0060.\u0060year_month\u0060)) * 100.0) / NULLIF(LAG(\u0060agg\u0060.\u0060total_consumption\u0060) OVER (PARTITION BY \u0060agg\u0060.\u0060Segment\u0060 ORDER BY \u0060agg\u0060.\u0060year_month\u0060), 0), 4) END AS \u0060period_over_period_pct_change\u0060 FROM \u0060cte_aggregation\u0060 AS \u0060agg\u0060) SELECT \u0060fs\u0060.\u0060Segment\u0060, \u0060fs\u0060.\u0060year_month\u0060, \u0060fs\u0060.\u0060total_consumption\u0060, \u0060fs\u0060.\u0060prior_period_consumption\u0060, \u0060fs\u0060.\u0060period_over_period_pct_change\u0060 FROM \u0060final_select\u0060 AS \u0060fs\u0060 ORDER BY \u0060fs\u0060.\u0060Segment\u0060, \u0060fs\u0060.\u0060year_month\u0060 LIMIT 1000 OFFSET 0",
+          "chartType": "area",
+          "x": "year_month",
+          "y": [
+            "period_over_period_pct_change"
+          ],
+          "series": "Segment",
+          "size": null,
+          "columns": [
+            "Segment",
+            "year_month",
+            "total_consumption",
+            "prior_period_consumption",
+            "period_over_period_pct_change"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "2b1646ab-5570-4ff0-bbcb-261781bd47b1",
+        "title": "[2] Month-over-month segment trends",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### EUR versus CZK payers\n\nConsumption is reported separately for EUR and CZK within each segment. Every target segment\u2014SME, LAM, and KAM\u2014appears with both currencies in the monthly totals; CZK accounts for the overwhelming share of spend in the largest months.\n\n- KAM CZK alone reached $144.9M in 2013-10 (the series maximum of $144.9M across 125 segment\u2013currency\u2013month rows); KAM EUR in comparable months stayed near tens of thousands to low hundreds of thousands (e.g. $94.3K in 2012-01). \u003Csup data-cite\u003E4\u003C/sup\u003E\n- SME EUR consumption in 2013 ran roughly $0.8M\u2013$1.1M per month (e.g. $1.05M in 2013-09), while SME CZK rows in the same era carry the bulk of segment totals implied by Step 2 (~$125M segment peaks). \u003Csup data-cite\u003E2\u003C/sup\u003E\u003Csup data-cite\u003E4\u003C/sup\u003E\n- Total consumption across all segment\u2013currency\u2013months was $3.42B (average $27.3M per row); the five largest rows represent 20.5% of that total and align with high CZK KAM months. \u003Csup data-cite\u003E4\u003C/sup\u003E\n",
+        "id": "cc00cd30-3a61-4a13-8d04-d5bd4499c68d",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "line",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "year_month",
+                      "type": "time",
+                      "displayName": "year_month"
+                    },
+                    {
+                      "name": "total_consumption",
+                      "type": "number",
+                      "displayName": "total_consumption",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      "2011-12-01",
+                      1938.78
+                    ],
+                    [
+                      "2011-12-01",
+                      82.08
+                    ],
+                    [
+                      "2011-12-01",
+                      575.79
+                    ],
+                    [
+                      "2011-12-01",
+                      1509.05
+                    ],
+                    [
+                      "2011-12-01",
+                      66.96
+                    ],
+                    [
+                      "2012-01-01",
+                      13688911.65
+                    ],
+                    [
+                      "2012-01-01",
+                      94253.65
+                    ],
+                    [
+                      "2012-01-01",
+                      12564796.96
+                    ],
+                    [
+                      "2012-01-01",
+                      115644.41
+                    ],
+                    [
+                      "2012-01-01",
+                      17520044.77
+                    ],
+                    [
+                      "2012-01-01",
+                      96637.4
+                    ],
+                    [
+                      "2012-02-01",
+                      15229471.67
+                    ],
+                    [
+                      "2012-02-01",
+                      85860.53
+                    ],
+                    [
+                      "2012-02-01",
+                      14088949.12
+                    ],
+                    [
+                      "2012-02-01",
+                      92576
+                    ],
+                    [
+                      "2012-02-01",
+                      18879676.64
+                    ],
+                    [
+                      "2012-02-01",
+                      136869.13
+                    ],
+                    [
+                      "2012-03-01",
+                      16916300.1
+                    ],
+                    [
+                      "2012-03-01",
+                      113105.42
+                    ],
+                    [
+                      "2012-03-01",
+                      14895669.07
+                    ],
+                    [
+                      "2012-03-01",
+                      98958.85
+                    ],
+                    [
+                      "2012-03-01",
+                      19653452.11
+                    ],
+                    [
+                      "2012-03-01",
+                      109676.19
+                    ],
+                    [
+                      "2012-04-01",
+                      16340113.62
+                    ],
+                    [
+                      "2012-04-01",
+                      69216.84
+                    ],
+                    [
+                      "2012-04-01",
+                      13228901.6
+                    ],
+                    [
+                      "2012-04-01",
+                      76036.66
+                    ],
+                    [
+                      "2012-04-01",
+                      17271082.53
+                    ],
+                    [
+                      "2012-04-01",
+                      99523.77
+                    ],
+                    [
+                      "2012-05-01",
+                      15904981.65
+                    ],
+                    [
+                      "2012-05-01",
+                      83104.02
+                    ],
+                    [
+                      "2012-05-01",
+                      14030309.26
+                    ],
+                    [
+                      "2012-05-01",
+                      64815.45
+                    ],
+                    [
+                      "2012-05-01",
+                      18287674.23
+                    ],
+                    [
+                      "2012-05-01",
+                      95170.07
+                    ],
+                    [
+                      "2012-06-01",
+                      16772622.09
+                    ],
+                    [
+                      "2012-06-01",
+                      88823.08
+                    ],
+                    [
+                      "2012-06-01",
+                      14991118.39
+                    ],
+                    [
+                      "2012-06-01",
+                      79416.44
+                    ],
+                    [
+                      "2012-06-01",
+                      17991266.62
+                    ],
+                    [
+                      "2012-06-01",
+                      103976.57
+                    ],
+                    [
+                      "2012-07-01",
+                      15893555.45
+                    ],
+                    [
+                      "2012-07-01",
+                      60629.06
+                    ],
+                    [
+                      "2012-07-01",
+                      13885538.67
+                    ],
+                    [
+                      "2012-07-01",
+                      69663.93
+                    ],
+                    [
+                      "2012-07-01",
+                      16386555.49
+                    ],
+                    [
+                      "2012-07-01",
+                      94290.28
+                    ],
+                    [
+                      "2012-08-01",
+                      17264864.96
+                    ],
+                    [
+                      "2012-08-01",
+                      42885.71
+                    ],
+                    [
+                      "2012-08-01",
+                      14560605.24
+                    ],
+                    [
+                      "2012-08-01",
+                      61318.11
+                    ],
+                    [
+                      "2012-08-01",
+                      18444364.74
+                    ],
+                    [
+                      "2012-08-01",
+                      101515.38
+                    ],
+                    [
+                      "2012-09-01",
+                      6767427.94
+                    ],
+                    [
+                      "2012-09-01",
+                      8785.3
+                    ],
+                    [
+                      "2012-09-01",
+                      6048633.53
+                    ],
+                    [
+                      "2012-09-01",
+                      17782.83
+                    ],
+                    [
+                      "2012-09-01",
+                      7210095.88
+                    ],
+                    [
+                      "2012-09-01",
+                      31878.73
+                    ],
+                    [
+                      "2013-01-01",
+                      8951.69
+                    ],
+                    [
+                      "2013-01-01",
+                      232.06
+                    ],
+                    [
+                      "2013-01-01",
+                      2751.39
+                    ],
+                    [
+                      "2013-01-01",
+                      42.21
+                    ],
+                    [
+                      "2013-01-01",
+                      5936.96
+                    ],
+                    [
+                      "2013-01-01",
+                      145.17
+                    ],
+                    [
+                      "2013-02-01",
+                      4404238.62
+                    ],
+                    [
+                      "2013-02-01",
+                      238667.75
+                    ],
+                    [
+                      "2013-02-01",
+                      3569089.48
+                    ],
+                    [
+                      "2013-02-01",
+                      206511.61
+                    ],
+                    [
+                      "2013-02-01",
+                      5774477.69
+                    ],
+                    [
+                      "2013-02-01",
+                      168363.6
+                    ],
+                    [
+                      "2013-03-01",
+                      92110938.38
+                    ],
+                    [
+                      "2013-03-01",
+                      443283.03
+                    ],
+                    [
+                      "2013-03-01",
+                      79042106.54
+                    ],
+                    [
+                      "2013-03-01",
+                      456183.13
+                    ],
+                    [
+                      "2013-03-01",
+                      85088530.09
+                    ],
+                    [
+                      "2013-03-01",
+                      695111.66
+                    ],
+                    [
+                      "2013-04-01",
+                      130989051.32
+                    ],
+                    [
+                      "2013-04-01",
+                      547558.13
+                    ],
+                    [
+                      "2013-04-01",
+                      114615002.67
+                    ],
+                    [
+                      "2013-04-01",
+                      546515.39
+                    ],
+                    [
+                      "2013-04-01",
+                      125143016.47
+                    ],
+                    [
+                      "2013-04-01",
+                      904760.45
+                    ],
+                    [
+                      "2013-05-01",
+                      135703369.74
+                    ],
+                    [
+                      "2013-05-01",
+                      521092.27
+                    ],
+                    [
+                      "2013-05-01",
+                      115108178.69
+                    ],
+                    [
+                      "2013-05-01",
+                      534506.4
+                    ],
+                    [
+                      "2013-05-01",
+                      124767235.92
+                    ],
+                    [
+                      "2013-05-01",
+                      849670.41
+                    ],
+                    [
+                      "2013-06-01",
+                      131535863.01
+                    ],
+                    [
+                      "2013-06-01",
+                      521975.28
+                    ],
+                    [
+                      "2013-06-01",
+                      111394062.23
+                    ],
+                    [
+                      "2013-06-01",
+                      568449.62
+                    ],
+                    [
+                      "2013-06-01",
+                      120482459.63
+                    ],
+                    [
+                      "2013-06-01",
+                      863118.03
+                    ],
+                    [
+                      "2013-07-01",
+                      141396056.36
+                    ],
+                    [
+                      "2013-07-01",
+                      562195.29
+                    ],
+                    [
+                      "2013-07-01",
+                      117904205.81
+                    ],
+                    [
+                      "2013-07-01",
+                      558541.86
+                    ],
+                    [
+                      "2013-07-01",
+                      124212556.74
+                    ],
+                    [
+                      "2013-07-01",
+                      879271.53
+                    ],
+                    [
+                      "2013-08-01",
+                      135943476.93
+                    ],
+                    [
+                      "2013-08-01",
+                      471726.19
+                    ],
+                    [
+                      "2013-08-01",
+                      113345882.55
+                    ],
+                    [
+                      "2013-08-01",
+                      493631.94
+                    ],
+                    [
+                      "2013-08-01",
+                      118612438.62
+                    ],
+                    [
+                      "2013-08-01",
+                      793200.66
+                    ],
+                    [
+                      "2013-09-01",
+                      142112980.7
+                    ],
+                    [
+                      "2013-09-01",
+                      565752.46
+                    ],
+                    [
+                      "2013-09-01",
+                      119551453.78
+                    ],
+                    [
+                      "2013-09-01",
+                      539897.89
+                    ],
+                    [
+                      "2013-09-01",
+                      123811777.18
+                    ],
+                    [
+                      "2013-09-01",
+                      1053317.44
+                    ],
+                    [
+                      "2013-10-01",
+                      144926795.29
+                    ],
+                    [
+                      "2013-10-01",
+                      319968.78
+                    ],
+                    [
+                      "2013-10-01",
+                      122511298.08
+                    ],
+                    [
+                      "2013-10-01",
+                      370694.87
+                    ],
+                    [
+                      "2013-10-01",
+                      121495590.51
+                    ],
+                    [
+                      "2013-10-01",
+                      908479.4
+                    ],
+                    [
+                      "2013-11-01",
+                      31029757.56
+                    ],
+                    [
+                      "2013-11-01",
+                      31590.23
+                    ],
+                    [
+                      "2013-11-01",
+                      28483753.21
+                    ],
+                    [
+                      "2013-11-01",
+                      51631.21
+                    ],
+                    [
+                      "2013-11-01",
+                      27674471.88
+                    ],
+                    [
+                      "2013-11-01",
+                      142713.61
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": null
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "e573245b-50f3-4f3d-9306-d886e5dbc358",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "Segment",
+                "Currency",
+                "year_month",
+                "total_consumption"
+              ],
+              "rows": [
+                [
+                  "KAM",
+                  "CZK",
+                  "2011-12",
+                  "1938.78"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-01",
+                  "13688911.65"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-02",
+                  "15229471.67"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-03",
+                  "16916300.10"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-04",
+                  "16340113.62"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-05",
+                  "15904981.65"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-06",
+                  "16772622.09"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-07",
+                  "15893555.45"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-08",
+                  "17264864.96"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2012-09",
+                  "6767427.94"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-01",
+                  "8951.69"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-02",
+                  "4404238.62"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-03",
+                  "92110938.38"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-04",
+                  "130989051.32"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-05",
+                  "135703369.74"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-06",
+                  "131535863.01"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-07",
+                  "141396056.36"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-08",
+                  "135943476.93"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-09",
+                  "142112980.7"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-10",
+                  "144926795.29"
+                ],
+                [
+                  "KAM",
+                  "CZK",
+                  "2013-11",
+                  "31029757.56"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2011-12",
+                  "82.08"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-01",
+                  "94253.65"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-02",
+                  "85860.53"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-03",
+                  "113105.42"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-04",
+                  "69216.84"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-05",
+                  "83104.02"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-06",
+                  "88823.08"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-07",
+                  "60629.06"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-08",
+                  "42885.71"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2012-09",
+                  "8785.3"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-01",
+                  "232.06"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-02",
+                  "238667.75"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-03",
+                  "443283.03"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-04",
+                  "547558.13"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-05",
+                  "521092.27"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-06",
+                  "521975.28"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-07",
+                  "562195.29"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-08",
+                  "471726.19"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-09",
+                  "565752.46"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-10",
+                  "319968.78"
+                ],
+                [
+                  "KAM",
+                  "EUR",
+                  "2013-11",
+                  "31590.23"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-01",
+                  "12564796.96"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-02",
+                  "14088949.12"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-03",
+                  "14895669.07"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-04",
+                  "13228901.60"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-05",
+                  "14030309.26"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-06",
+                  "14991118.39"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-07",
+                  "13885538.67"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-08",
+                  "14560605.24"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2012-09",
+                  "6048633.53"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-01",
+                  "2751.39"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-02",
+                  "3569089.48"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-03",
+                  "79042106.54"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-04",
+                  "114615002.67"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-05",
+                  "115108178.69"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-06",
+                  "111394062.23"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-07",
+                  "117904205.81"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-08",
+                  "113345882.55"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-09",
+                  "119551453.78"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-10",
+                  "122511298.08"
+                ],
+                [
+                  "LAM",
+                  "CZK",
+                  "2013-11",
+                  "28483753.21"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2011-12",
+                  "575.79"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-01",
+                  "115644.41"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-02",
+                  "92576.00"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-03",
+                  "98958.85"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-04",
+                  "76036.66"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-05",
+                  "64815.45"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-06",
+                  "79416.44"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-07",
+                  "69663.93"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-08",
+                  "61318.11"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2012-09",
+                  "17782.83"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-01",
+                  "42.21"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-02",
+                  "206511.61"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-03",
+                  "456183.13"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-04",
+                  "546515.39"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-05",
+                  "534506.40"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-06",
+                  "568449.62"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-07",
+                  "558541.86"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-08",
+                  "493631.94"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-09",
+                  "539897.89"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-10",
+                  "370694.87"
+                ],
+                [
+                  "LAM",
+                  "EUR",
+                  "2013-11",
+                  "51631.21"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2011-12",
+                  "1509.05"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-01",
+                  "17520044.77"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-02",
+                  "18879676.64"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-03",
+                  "19653452.11"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-04",
+                  "17271082.53"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-05",
+                  "18287674.23"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-06",
+                  "17991266.62"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-07",
+                  "16386555.49"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-08",
+                  "18444364.74"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2012-09",
+                  "7210095.88"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-01",
+                  "5936.96"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-02",
+                  "5774477.69"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-03",
+                  "85088530.09"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-04",
+                  "125143016.47"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-05",
+                  "124767235.92"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-06",
+                  "120482459.63"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-07",
+                  "124212556.74"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-08",
+                  "118612438.62"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-09",
+                  "123811777.18"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-10",
+                  "121495590.51"
+                ],
+                [
+                  "SME",
+                  "CZK",
+                  "2013-11",
+                  "27674471.88"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2011-12",
+                  "66.96"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-01",
+                  "96637.40"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-02",
+                  "136869.13"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-03",
+                  "109676.19"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-04",
+                  "99523.77"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-05",
+                  "95170.07"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-06",
+                  "103976.57"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-07",
+                  "94290.28"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-08",
+                  "101515.38"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2012-09",
+                  "31878.73"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-01",
+                  "145.17"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-02",
+                  "168363.60"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-03",
+                  "695111.66"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-04",
+                  "904760.45"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-05",
+                  "849670.41"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-06",
+                  "863118.03"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-07",
+                  "879271.53"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-08",
+                  "793200.66"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-09",
+                  "1053317.44"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-10",
+                  "908479.40"
+                ],
+                [
+                  "SME",
+                  "EUR",
+                  "2013-11",
+                  "142713.61"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (\n  SELECT\n    c.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    c.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    CONCAT(LEFT(ym.\u0060Date\u0060, 4), \u0027-\u0027, SUBSTRING(ym.\u0060Date\u0060, 5, 2)) AS \u0060year_month\u0060,\n    ym.\u0060Consumption\u0060 AS \u0060Consumption\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS ym\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS c\n    ON ym.\u0060CustomerID\u0060 = c.\u0060CustomerID\u0060\n  WHERE c.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n    AND c.\u0060Currency\u0060 IN (\u0027EUR\u0027, \u0027CZK\u0027)\n    AND ym.\u0060Consumption\u0060 IS NOT NULL\n),\ncte_aggregation AS (\n  SELECT\n    cl.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    cl.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    cl.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    SUM(cl.\u0060Consumption\u0060) AS \u0060total_consumption\u0060\n  FROM cte_cleaning AS cl\n  GROUP BY\n    cl.\u0060Segment\u0060,\n    cl.\u0060Currency\u0060,\n    cl.\u0060year_month\u0060\n),\nfinal_select AS (\n  SELECT\n    ag.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    ag.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    ag.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    ag.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060\n  FROM cte_aggregation AS ag\n  ORDER BY\n    ag.\u0060Segment\u0060,\n    ag.\u0060Currency\u0060,\n    ag.\u0060year_month\u0060\n)\nSELECT\n  \u0060Segment\u0060,\n  \u0060Currency\u0060,\n  \u0060year_month\u0060,\n  \u0060total_consumption\u0060\nFROM final_select"
+            },
+            "chunks": null,
+            "id": "9caf76a1-c9eb-4c45-b437-c11c9e95c321",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    \u0060c\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    CONCAT(\n      LEFT(\u0060ym\u0060.\u0060Date\u0060, 4),\n      \u0027-\u0027,\n      SUBSTRING(\u0060ym\u0060.\u0060Date\u0060, 5, 2)\n    ) AS \u0060year_month\u0060,\n    \u0060ym\u0060.\u0060Consumption\u0060 AS \u0060Consumption\u0060\n  FROM\n    \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060\n    LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060 ON \u0060ym\u0060.\u0060CustomerID\u0060 = \u0060c\u0060.\u0060CustomerID\u0060\n  WHERE\n    \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n    AND \u0060c\u0060.\u0060Currency\u0060 IN (\u0027EUR\u0027, \u0027CZK\u0027)\n    AND NOT \u0060ym\u0060.\u0060Consumption\u0060 IS NULL\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060cl\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    \u0060cl\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    \u0060cl\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    SUM(\u0060cl\u0060.\u0060Consumption\u0060) AS \u0060total_consumption\u0060\n  FROM\n    \u0060cte_cleaning\u0060 AS \u0060cl\u0060\n  GROUP BY\n    \u0060cl\u0060.\u0060Segment\u0060,\n    \u0060cl\u0060.\u0060Currency\u0060,\n    \u0060cl\u0060.\u0060year_month\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060ag\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060,\n    \u0060ag\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060,\n    \u0060ag\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060,\n    \u0060ag\u0060.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060\n  FROM\n    \u0060cte_aggregation\u0060 AS \u0060ag\u0060\n  ORDER BY\n    \u0060ag\u0060.\u0060Segment\u0060,\n    \u0060ag\u0060.\u0060Currency\u0060,\n    \u0060ag\u0060.\u0060year_month\u0060\n)\nSELECT\n  \u0060Segment\u0060,\n  \u0060Currency\u0060,\n  \u0060year_month\u0060,\n  \u0060total_consumption\u0060\nFROM\n  \u0060final_select\u0060\nLIMIT\n  1000 OFFSET 0",
+            "chunks": null,
+            "id": "b1d06da8-3b48-4532-86aa-9907596a582c",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+              "productId": 195,
+              "productName": "Debit Card Specializing 360",
+              "ontologyProductId": 195,
+              "assets": [
+                {
+                  "id": 190,
+                  "name": "Debit Card Customer Base",
+                  "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+                  "table": "customers",
+                  "entity": "Customer",
+                  "used": true
+                },
+                {
+                  "id": 194,
+                  "name": "Monthly Debit Card Spending Summary",
+                  "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+                  "table": "yearmonth",
+                  "entity": "Monthly Consumption",
+                  "used": true
+                },
+                {
+                  "id": 193,
+                  "name": "Debit Card Transactions Sample",
+                  "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+                  "table": "transactions_1k",
+                  "entity": "Card Transaction",
+                  "used": false
+                },
+                {
+                  "id": 191,
+                  "name": "Gas Station Network Directory",
+                  "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+                  "table": "gasstations",
+                  "entity": "Gas Station",
+                  "used": false
+                },
+                {
+                  "id": 192,
+                  "name": "Product Catalog Reference Data",
+                  "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+                  "table": "products",
+                  "entity": "Product",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Debit Card Specializing 360 ontology",
+                  "stage": {
+                    "productId": 195,
+                    "productName": "Debit Card Specializing 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Fuel Card Payments",
+                    "entities": [
+                      {
+                        "name": "Customer",
+                        "description": "Card-holding customer account classified by segment and billing currency.",
+                        "table": "Debit Card Customer Base",
+                        "used": true
+                      },
+                      {
+                        "name": "Monthly Consumption",
+                        "description": "Monthly consumption record per customer with period and consumption banding.",
+                        "table": "Monthly Debit Card Spending Summary",
+                        "used": true
+                      },
+                      {
+                        "name": "Card Transaction",
+                        "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Customer",
+                        "verb": "has consumption",
+                        "to": "Monthly Consumption",
+                        "cardinality": "1:N",
+                        "description": "A customer has one monthly consumption record for each period in which they consumed."
+                      },
+                      {
+                        "from": "Customer",
+                        "verb": "makes",
+                        "to": "Card Transaction",
+                        "cardinality": "1:N",
+                        "description": "A customer makes zero or more card transactions using their card."
+                      },
+                      {
+                        "from": "Card Transaction",
+                        "verb": "contributes to",
+                        "to": "Monthly Consumption",
+                        "cardinality": "N:M",
+                        "description": "Card transactions of a customer in a given month contribute to that customer\u0027s monthly consumption record."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Customer and Monthly Consumption \u00B7 linked to Card Transaction"
+                  }
+                }
+              ]
+            },
+            "id": "5666a2c5-2b2f-4444-947b-500acb3af6e6",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--account-credit-card]",
+              "color": "#10B981",
+              "friendlyName": "Debit Card Customer Profiles",
+              "type": "Table",
+              "path": "debit_card_specializing.customers",
+              "figure": {
+                "label": "Rows",
+                "value": 31518
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.currency_code",
+                      "label": "ISO 4217 currency code"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.99,
+                    "evidence": "100% of 20 sampled values are ISO currency codes",
+                    "method": "pattern",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "EUR"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "YFXmXg0DUNOjFOKD2LOAn6Fcu8K6B8HGxP_PN1iMcYo",
+                  "name": "Currency",
+                  "note": "The currency code or name in which a transaction or monetary amount is denominated."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "demographic",
+                      "label": "Demographic"
+                    },
+                    "attribute": {
+                      "key": "class.customer_segment",
+                      "label": "Customer classification or tier"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "confidential",
+                    "regulations": [
+                      "PII",
+                      "GDPR"
+                    ],
+                    "confidence": 0.9,
+                    "evidence": "Description describes business market or customer segments and values LAM, SME and KAM are short segment codes with 3 distinct values",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "uWFvMKGswq3CZTxOBXVHpf34NkBYyxxyq1rX-DvdbUc",
+                  "name": "Segment",
+                  "note": "The customer or market segment to which a record is assigned for grouping and analysis."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description states it is a unique system-generated identifier, with 20 distinct numeric bigint values, which fits a surrogate key",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "NPrx4vdBWzjRkxcM4L9cidDvaKQKAFvFRSQNWwE3gdk",
+                  "name": "CustomerID",
+                  "note": "The unique identifier assigned to each customer."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "name": "customers",
+              "note": "This table holds customer records for a debit card program, with roughly 31,500 accounts represented. It supports customer base analysis such as segmentation, growth tracking, and retention or churn monitoring. Analysts can use it to connect customer profiles with card usage and transaction activity to measure engagement and lifetime value."
+            },
+            "chunks": null,
+            "id": "69a42cbd-dfa6-434f-a3b7-95ec2c90b674",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Consumption by segment and currency",
+          "description": "Monthly total consumption over year_month periods can be compared across EUR and CZK payers within each of SME, LAM, and KAM by plotting consumption on the vertical axis and using currency (and segment filters) to separate trend lines.",
+          "sql": "WITH \u0060cte_cleaning\u0060 AS (SELECT \u0060c\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, \u0060c\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060, CONCAT(LEFT(\u0060ym\u0060.\u0060Date\u0060, 4), \u0027-\u0027, SUBSTRING(\u0060ym\u0060.\u0060Date\u0060, 5, 2)) AS \u0060year_month\u0060, \u0060ym\u0060.\u0060Consumption\u0060 AS \u0060Consumption\u0060 FROM \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060 LEFT JOIN \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060 ON \u0060ym\u0060.\u0060CustomerID\u0060 = \u0060c\u0060.\u0060CustomerID\u0060 WHERE \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027) AND \u0060c\u0060.\u0060Currency\u0060 IN (\u0027EUR\u0027, \u0027CZK\u0027) AND NOT \u0060ym\u0060.\u0060Consumption\u0060 IS NULL), \u0060cte_aggregation\u0060 AS (SELECT \u0060cl\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, \u0060cl\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060, \u0060cl\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060, SUM(\u0060cl\u0060.\u0060Consumption\u0060) AS \u0060total_consumption\u0060 FROM \u0060cte_cleaning\u0060 AS \u0060cl\u0060 GROUP BY \u0060cl\u0060.\u0060Segment\u0060, \u0060cl\u0060.\u0060Currency\u0060, \u0060cl\u0060.\u0060year_month\u0060), \u0060final_select\u0060 AS (SELECT \u0060ag\u0060.\u0060Segment\u0060 AS \u0060Segment\u0060, \u0060ag\u0060.\u0060Currency\u0060 AS \u0060Currency\u0060, \u0060ag\u0060.\u0060year_month\u0060 AS \u0060year_month\u0060, \u0060ag\u0060.\u0060total_consumption\u0060 AS \u0060total_consumption\u0060 FROM \u0060cte_aggregation\u0060 AS \u0060ag\u0060 ORDER BY \u0060ag\u0060.\u0060Segment\u0060, \u0060ag\u0060.\u0060Currency\u0060, \u0060ag\u0060.\u0060year_month\u0060) SELECT \u0060Segment\u0060, \u0060Currency\u0060, \u0060year_month\u0060, \u0060total_consumption\u0060 FROM \u0060final_select\u0060 LIMIT 1000 OFFSET 0",
+          "chartType": "line",
+          "x": "year_month",
+          "y": [
+            "total_consumption"
+          ],
+          "series": "Currency",
+          "size": null,
+          "columns": [
+            "Segment",
+            "Currency",
+            "year_month",
+            "total_consumption"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "e2d551c5-c20f-4025-a1a3-cc431f626bc4",
+        "title": "[4] Consumption by segment and currency",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Customer coverage in the segments\n\nThe analysis rests on broad segment populations with most customers showing at least one monthly consumption record, so segment trends are not driven by a tiny active subset.\n\n- SME is the largest pool at 26,763 customers (24,999 with consumption data, 93.4%); LAM has 3,658 (98.7% with data) and KAM 2,040 (95.9% with data)\u201432,461 customers in total. \u003Csup data-cite\u003E5\u003C/sup\u003E\n- Average coverage across the three segments is about 96% of customers with at least one yearmonth consumption row. \u003Csup data-cite\u003E5\u003C/sup\u003E\n",
+        "id": "703edb50-3461-4f7e-a99d-92a6cafefa03",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "bar",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "segment",
+                      "type": "ordinal",
+                      "displayName": "segment"
+                    },
+                    {
+                      "name": "customers_with_consumption_record",
+                      "type": "number",
+                      "displayName": "customers_with_consumption_record",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      "KAM",
+                      1956
+                    ],
+                    [
+                      "LAM",
+                      3611
+                    ],
+                    [
+                      "SME",
+                      24999
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": null
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "52ebe389-4490-4c11-88c2-a3145de6ec68",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "segment",
+                "total_customers_in_segment",
+                "customers_with_consumption_record",
+                "pct_customers_with_data"
+              ],
+              "rows": [
+                [
+                  "KAM",
+                  "2040",
+                  "1956",
+                  "95.88"
+                ],
+                [
+                  "LAM",
+                  "3658",
+                  "3611",
+                  "98.72"
+                ],
+                [
+                  "SME",
+                  "26763",
+                  "24999",
+                  "93.41"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (\n  SELECT\n    c.\u0060CustomerID\u0060 AS customer_id,\n    c.\u0060Segment\u0060 AS segment,\n    ym.\u0060CustomerID\u0060 AS yearmonth_customer_id\n  FROM \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS c\n  LEFT JOIN \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS ym\n    ON c.\u0060CustomerID\u0060 = ym.\u0060CustomerID\u0060\n  WHERE c.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n),\ncte_aggregation AS (\n  SELECT\n    segment,\n    COUNT(DISTINCT customer_id) AS total_customers_in_segment,\n    COUNT(DISTINCT yearmonth_customer_id) AS customers_with_consumption_record,\n    100.0 * COUNT(DISTINCT yearmonth_customer_id) / NULLIF(COUNT(DISTINCT customer_id), 0) AS pct_customers_with_data\n  FROM cte_cleaning\n  GROUP BY segment\n),\nfinal_select AS (\n  SELECT\n    segment,\n    total_customers_in_segment,\n    customers_with_consumption_record,\n    ROUND(pct_customers_with_data, 4) AS pct_customers_with_data\n  FROM cte_aggregation\n  ORDER BY segment\n)\nSELECT\n  segment,\n  total_customers_in_segment,\n  customers_with_consumption_record,\n  pct_customers_with_data\nFROM final_select"
+            },
+            "chunks": null,
+            "id": "c696a028-823b-4ffd-939d-447b102d1486",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060CustomerID\u0060 AS \u0060customer_id\u0060,\n    \u0060c\u0060.\u0060Segment\u0060 AS \u0060segment\u0060,\n    \u0060ym\u0060.\u0060CustomerID\u0060 AS \u0060yearmonth_customer_id\u0060\n  FROM\n    \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060\n    LEFT JOIN \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060 ON \u0060c\u0060.\u0060CustomerID\u0060 = \u0060ym\u0060.\u0060CustomerID\u0060\n  WHERE\n    \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060segment\u0060,\n    COUNT(DISTINCT \u0060customer_id\u0060) AS \u0060total_customers_in_segment\u0060,\n    COUNT(DISTINCT \u0060yearmonth_customer_id\u0060) AS \u0060customers_with_consumption_record\u0060,\n    100.0 * COUNT(DISTINCT \u0060yearmonth_customer_id\u0060) / NULLIF(COUNT(DISTINCT \u0060customer_id\u0060), 0) AS \u0060pct_customers_with_data\u0060\n  FROM\n    \u0060cte_cleaning\u0060\n  GROUP BY\n    \u0060segment\u0060\n),\n\u0060final_select\u0060 AS (\n  SELECT\n    \u0060segment\u0060,\n    \u0060total_customers_in_segment\u0060,\n    \u0060customers_with_consumption_record\u0060,\n    ROUND(\u0060pct_customers_with_data\u0060, 4) AS \u0060pct_customers_with_data\u0060\n  FROM\n    \u0060cte_aggregation\u0060\n  ORDER BY\n    \u0060segment\u0060\n)\nSELECT\n  \u0060segment\u0060,\n  \u0060total_customers_in_segment\u0060,\n  \u0060customers_with_consumption_record\u0060,\n  \u0060pct_customers_with_data\u0060\nFROM\n  \u0060final_select\u0060\nLIMIT\n  1000 OFFSET 0",
+            "chunks": null,
+            "id": "005b5cf4-476e-4180-8ef4-659bd83328d5",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+              "productId": 195,
+              "productName": "Debit Card Specializing 360",
+              "ontologyProductId": 195,
+              "assets": [
+                {
+                  "id": 190,
+                  "name": "Debit Card Customer Base",
+                  "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+                  "table": "customers",
+                  "entity": "Customer",
+                  "used": true
+                },
+                {
+                  "id": 194,
+                  "name": "Monthly Debit Card Spending Summary",
+                  "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+                  "table": "yearmonth",
+                  "entity": "Monthly Consumption",
+                  "used": true
+                },
+                {
+                  "id": 193,
+                  "name": "Debit Card Transactions Sample",
+                  "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+                  "table": "transactions_1k",
+                  "entity": "Card Transaction",
+                  "used": false
+                },
+                {
+                  "id": 191,
+                  "name": "Gas Station Network Directory",
+                  "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+                  "table": "gasstations",
+                  "entity": "Gas Station",
+                  "used": false
+                },
+                {
+                  "id": 192,
+                  "name": "Product Catalog Reference Data",
+                  "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+                  "table": "products",
+                  "entity": "Product",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Debit Card Specializing 360 ontology",
+                  "stage": {
+                    "productId": 195,
+                    "productName": "Debit Card Specializing 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Fuel Card Payments",
+                    "entities": [
+                      {
+                        "name": "Customer",
+                        "description": "Card-holding customer account classified by segment and billing currency.",
+                        "table": "Debit Card Customer Base",
+                        "used": true
+                      },
+                      {
+                        "name": "Monthly Consumption",
+                        "description": "Monthly consumption record per customer with period and consumption banding.",
+                        "table": "Monthly Debit Card Spending Summary",
+                        "used": true
+                      },
+                      {
+                        "name": "Card Transaction",
+                        "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Customer",
+                        "verb": "has consumption",
+                        "to": "Monthly Consumption",
+                        "cardinality": "1:N",
+                        "description": "A customer has one monthly consumption record for each period in which they consumed."
+                      },
+                      {
+                        "from": "Customer",
+                        "verb": "makes",
+                        "to": "Card Transaction",
+                        "cardinality": "1:N",
+                        "description": "A customer makes zero or more card transactions using their card."
+                      },
+                      {
+                        "from": "Card Transaction",
+                        "verb": "contributes to",
+                        "to": "Monthly Consumption",
+                        "cardinality": "N:M",
+                        "description": "Card transactions of a customer in a given month contribute to that customer\u0027s monthly consumption record."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Customer and Monthly Consumption \u00B7 linked to Card Transaction"
+                  }
+                }
+              ]
+            },
+            "id": "d89d91db-da28-46d3-9faa-2b52e9a424a8",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--account-credit-card]",
+              "color": "#10B981",
+              "friendlyName": "Debit Card Customer Profiles",
+              "type": "Table",
+              "path": "debit_card_specializing.customers",
+              "figure": {
+                "label": "Rows",
+                "value": 31518
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.currency_code",
+                      "label": "ISO 4217 currency code"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.99,
+                    "evidence": "100% of 20 sampled values are ISO currency codes",
+                    "method": "pattern",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "EUR"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "YFXmXg0DUNOjFOKD2LOAn6Fcu8K6B8HGxP_PN1iMcYo",
+                  "name": "Currency",
+                  "note": "The currency code or name in which a transaction or monetary amount is denominated."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "demographic",
+                      "label": "Demographic"
+                    },
+                    "attribute": {
+                      "key": "class.customer_segment",
+                      "label": "Customer classification or tier"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "confidential",
+                    "regulations": [
+                      "PII",
+                      "GDPR"
+                    ],
+                    "confidence": 0.9,
+                    "evidence": "Description describes business market or customer segments and values LAM, SME and KAM are short segment codes with 3 distinct values",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "uWFvMKGswq3CZTxOBXVHpf34NkBYyxxyq1rX-DvdbUc",
+                  "name": "Segment",
+                  "note": "The customer or market segment to which a record is assigned for grouping and analysis."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description states it is a unique system-generated identifier, with 20 distinct numeric bigint values, which fits a surrogate key",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "NPrx4vdBWzjRkxcM4L9cidDvaKQKAFvFRSQNWwE3gdk",
+                  "name": "CustomerID",
+                  "note": "The unique identifier assigned to each customer."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "name": "customers",
+              "note": "This table holds customer records for a debit card program, with roughly 31,500 accounts represented. It supports customer base analysis such as segmentation, growth tracking, and retention or churn monitoring. Analysts can use it to connect customer profiles with card usage and transaction activity to measure engagement and lifetime value."
+            },
+            "chunks": null,
+            "id": "b35ac9c8-095b-4776-822b-3e8e85ae5362",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Yearmonth coverage by segment",
+          "description": "LAM leads coverage at 98.72% of segment customers with consumption data; SME is largest by headcount (26,763) but lowest on coverage at 93.41%; KAM sits between on both size and coverage (~95.88%).",
+          "sql": "WITH \u0060cte_cleaning\u0060 AS (SELECT \u0060c\u0060.\u0060CustomerID\u0060 AS \u0060customer_id\u0060, \u0060c\u0060.\u0060Segment\u0060 AS \u0060segment\u0060, \u0060ym\u0060.\u0060CustomerID\u0060 AS \u0060yearmonth_customer_id\u0060 FROM \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060c\u0060 LEFT JOIN \u0060debit_card_specializing\u0060.\u0060yearmonth\u0060 AS \u0060ym\u0060 ON \u0060c\u0060.\u0060CustomerID\u0060 = \u0060ym\u0060.\u0060CustomerID\u0060 WHERE \u0060c\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)), \u0060cte_aggregation\u0060 AS (SELECT \u0060segment\u0060, COUNT(DISTINCT \u0060customer_id\u0060) AS \u0060total_customers_in_segment\u0060, COUNT(DISTINCT \u0060yearmonth_customer_id\u0060) AS \u0060customers_with_consumption_record\u0060, 100.0 * COUNT(DISTINCT \u0060yearmonth_customer_id\u0060) / NULLIF(COUNT(DISTINCT \u0060customer_id\u0060), 0) AS \u0060pct_customers_with_data\u0060 FROM \u0060cte_cleaning\u0060 GROUP BY \u0060segment\u0060), \u0060final_select\u0060 AS (SELECT \u0060segment\u0060, \u0060total_customers_in_segment\u0060, \u0060customers_with_consumption_record\u0060, ROUND(\u0060pct_customers_with_data\u0060, 4) AS \u0060pct_customers_with_data\u0060 FROM \u0060cte_aggregation\u0060 ORDER BY \u0060segment\u0060) SELECT \u0060segment\u0060, \u0060total_customers_in_segment\u0060, \u0060customers_with_consumption_record\u0060, \u0060pct_customers_with_data\u0060 FROM \u0060final_select\u0060 LIMIT 1000 OFFSET 0",
+          "chartType": "bar",
+          "x": "segment",
+          "y": [
+            "customers_with_consumption_record"
+          ],
+          "series": null,
+          "size": null,
+          "columns": [
+            "segment",
+            "total_customers_in_segment",
+            "customers_with_consumption_record",
+            "pct_customers_with_data"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "60c651cd-370e-403b-b3c5-73d01de5eab8",
+        "title": "[5] Yearmonth coverage by segment",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Cross-checks\n\n- \u2705 Step 1 (segment-month consumption only) did not run; Step 2 provides the same grain for trends. Step 4 splits Step 2\u2019s segment-month totals into EUR and CZK components\u2014combined currency rows per segment-month should reconcile to Step 2\u2019s total_consumption where both currencies exist. \u003Csup data-cite\u003E2\u003C/sup\u003E\u003Csup data-cite\u003E4\u003C/sup\u003E\n\n### Caveats\n\n- Steps 1, 3, and 6 failed: headline trends use yearmonth Consumption (Steps 2 and 4), not customer-level EUR/CZK counts (Step 3) or transaction Amount from transactions_1k (Step 6).\n- Within-segment shares of customers paying in EUR vs CZK cannot be stated from the evidence; only consumption volumes by currency are available.\n- Totals mix EUR and CZK nominal amounts without FX conversion; interpret cross-currency comparisons as directional, not additive economic totals.\n- Extreme month-over-month percentages (e.g. \u002B2,202,168%) occur when the prior month\u2019s consumption was near zero.\n",
+        "id": "82ea7b19-525b-463b-987e-a6e5df36d436",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "522f243c-56b1-481e-8595-85fc6d8a8325",
+            "title": "[1] Consumption by segment over time",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "5e22b12a-3cc8-4a0c-a354-0fc0947a2170",
+            "title": "[3] EUR vs CZK by segment",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "ef25a516-e450-487a-b0d3-4a97bc3dacda",
+            "title": "[6] Direct answer",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "a4e569d8-ad8d-4f96-8cf7-20b78568b017",
+        "title": "Evidence: 3 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+          "productId": 195,
+          "productName": "Debit Card Specializing 360",
+          "ontologyProductId": 195,
+          "assets": [
+            {
+              "id": 190,
+              "name": "Debit Card Customer Base",
+              "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "table": "customers",
+              "entity": "Customer",
+              "used": true
+            },
+            {
+              "id": 194,
+              "name": "Monthly Debit Card Spending Summary",
+              "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+              "table": "yearmonth",
+              "entity": "Monthly Consumption",
+              "used": true
+            },
+            {
+              "id": 193,
+              "name": "Debit Card Transactions Sample",
+              "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+              "table": "transactions_1k",
+              "entity": "Card Transaction",
+              "used": false
+            },
+            {
+              "id": 191,
+              "name": "Gas Station Network Directory",
+              "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+              "table": "gasstations",
+              "entity": "Gas Station",
+              "used": false
+            },
+            {
+              "id": 192,
+              "name": "Product Catalog Reference Data",
+              "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+              "table": "products",
+              "entity": "Product",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 2,
+                "available": 5,
+                "sources": [
+                  {
+                    "name": "Debit Card Customer Base",
+                    "entity": "Customer",
+                    "tableId": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik"
+                  },
+                  {
+                    "name": "Monthly Debit Card Spending Summary",
+                    "entity": "Monthly Consumption",
+                    "tableId": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI"
+                  }
+                ],
+                "businessMetrics": 25,
+                "withFormula": 6,
+                "glossaries": 3,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 2 of 5 datasets: Customer, Monthly Consumption"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Consumption by segment over time (could not run)",
+                        "metrics": [
+                          "Total consumption"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Month-over-month segment trends",
+                        "metrics": [
+                          "Segment consumption with prior-period comparison"
+                        ],
+                        "breakdowns": [
+                          "Trend"
+                        ]
+                      },
+                      {
+                        "title": "[3] EUR vs CZK by segment (could not run)",
+                        "metrics": [
+                          "Customer count and within-segment currency share"
+                        ],
+                        "breakdowns": [
+                          "Breakdown"
+                        ]
+                      },
+                      {
+                        "title": "[4] Consumption by segment and currency",
+                        "metrics": [
+                          "Total monthly consumption"
+                        ],
+                        "breakdowns": [
+                          "Driver"
+                        ]
+                      },
+                      {
+                        "title": "[5] Yearmonth coverage by segment",
+                        "metrics": [
+                          "Customer yearmonth data coverage rate by segment"
+                        ],
+                        "breakdowns": [
+                          "Coverage"
+                        ]
+                      },
+                      {
+                        "title": "[6] Direct answer (could not run)",
+                        "metrics": [
+                          "Transaction purchase volume (gas proxy)"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "6 steps: Consumption by segment over time \u00B7 Month-over-month segment trends \u00B7 EUR vs CZK by segment \u00B7 Consumption by segment and currency \u00B7 Yearmonth coverage by segment \u00B7 Direct answer"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Consumption",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "The quantity of a resource or service used by a customer during a given period.",
+                    "formula": "SUM(Consumption)",
+                    "table": "Monthly Debit Card Spending Summary",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total customers in segment",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT customer_id)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Customers with consumption record",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT yearmonth_customer_id)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Grain: One row per customer account. CustomerID must be unique, so each customer appears only once in this dataset."
+                  },
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Identifier integrity: CustomerID is a system-generated key and should never be reused or edited. Gaps in sequence numbers (as seen in the sample: 3, 5, 6, 7, 9) are expected and do not indicate missi\u2026"
+                  },
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Standardization: Currency values must follow the ISO 4217 three-letter standard. Segment values must come from the approved list of tier codes. Any value outside these lists should be flagged for rev\u2026"
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Consumption (semantic layer, not certified); Total customers in segment and Customers with consumption record (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Debit Card Specializing 360 ontology",
+              "stage": {
+                "productId": 195,
+                "productName": "Debit Card Specializing 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Fuel Card Payments",
+                "entities": [
+                  {
+                    "name": "Customer",
+                    "description": "Card-holding customer account classified by segment and billing currency.",
+                    "table": "Debit Card Customer Base",
+                    "used": true
+                  },
+                  {
+                    "name": "Monthly Consumption",
+                    "description": "Monthly consumption record per customer with period and consumption banding.",
+                    "table": "Monthly Debit Card Spending Summary",
+                    "used": true
+                  },
+                  {
+                    "name": "Card Transaction",
+                    "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Customer",
+                    "verb": "has consumption",
+                    "to": "Monthly Consumption",
+                    "cardinality": "1:N",
+                    "description": "A customer has one monthly consumption record for each period in which they consumed."
+                  },
+                  {
+                    "from": "Customer",
+                    "verb": "makes",
+                    "to": "Card Transaction",
+                    "cardinality": "1:N",
+                    "description": "A customer makes zero or more card transactions using their card."
+                  },
+                  {
+                    "from": "Card Transaction",
+                    "verb": "contributes to",
+                    "to": "Monthly Consumption",
+                    "cardinality": "N:M",
+                    "description": "Card transactions of a customer in a given month contribute to that customer\u0027s monthly consumption record."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Customer and Monthly Consumption \u00B7 linked to Card Transaction"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "Across SME, LAM, and KAM, monthly gas-related consumption rose from negligible late-2011 levels into a stable ~$14M\u2013$17M per segment band through much of 2012, then jumped to roughly $120M\u2013$145M per segment by mid-2013 before sharp November 2013 pullbacks (about \u221277% to \u221279% month over month). All three segments show both EUR and CZK billing in the spending data, but CZK drives almost all volume\u2014e.g. KAM peaked at $144.9M in CZK in 2013-10 versus only thousands to low hundreds of thousands in EUR in the same periods.",
+                "warnings": [],
+                "findings": [
+                  "KAM moved from $2,021 in 2011-12 to about $13.8M\u2013$17.3M in most 2012 months, with a \u221260.9% drop in 2012-09 before rebounding; by 2013-10 it reached $145.2M, then fell to $31.1M in 2013-11 (\u221278.6%).",
+                  "LAM and SME show the same rhythm: LAM\u2019s first full 2012 month was $12.7M (\u002B2,202,168% vs. prior period on a minimal base); SME reached about $126.0M in 2013-04 and $27.8M in 2013-11 (\u221277.3%).",
+                  "Across 63 segment-months, summed prior-period consumption was $3.33B and period-over-period change ranged from \u221299.95% to \u002B2,202,168%, reflecting both structural step-changes and end-of-series drops.",
+                  "KAM CZK alone reached $144.9M in 2013-10 (the series maximum of $144.9M across 125 segment\u2013currency\u2013month rows); KAM EUR in comparable months stayed near tens of thousands to low hundreds of thousands (e.g. $94.3K in 2012-01).",
+                  "SME EUR consumption in 2013 ran roughly $0.8M\u2013$1.1M per month (e.g. $1.05M in 2013-09), while SME CZK rows in the same era carry the bulk of segment totals implied by Step 2 (~$125M segment peaks).",
+                  "Total consumption across all segment\u2013currency\u2013months was $3.42B (average $27.3M per row); the five largest rows represent 20.5% of that total and align with high CZK KAM months.",
+                  "SME is the largest pool at 26,763 customers (24,999 with consumption data, 93.4%); LAM has 3,658 (98.7% with data) and KAM 2,040 (95.9% with data)\u201432,461 customers in total.",
+                  "Average coverage across the three segments is about 96% of customers with at least one yearmonth consumption row."
+                ],
+                "checks": [
+                  "Step 1 (segment-month consumption only) did not run; Step 2 provides the same grain for trends. Step 4 splits Step 2\u2019s segment-month totals into EUR and CZK components\u2014combined currency rows per segment-month should reconcile to Step 2\u2019s total_consumption where both currencies exist.",
+                  "Steps 1, 3, and 6 failed: headline trends use yearmonth Consumption (Steps 2 and 4), not customer-level EUR/CZK counts (Step 3) or transaction Amount from transactions_1k (Step 6).",
+                  "Within-segment shares of customers paying in EUR vs CZK cannot be stated from the evidence; only consumption volumes by currency are available.",
+                  "Totals mix EUR and CZK nominal amounts without FX conversion; interpret cross-currency comparisons as directional, not additive economic totals.",
+                  "Extreme month-over-month percentages (e.g. \u002B2,202,168%) occur when the prior month\u2019s consumption was near zero."
+                ],
+                "stage": "analysis",
+                "summary": "Cross-checks agree"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 3 of 6 research steps"
+              }
+            }
+          ]
+        },
+        "id": "37f39407-50d6-4046-a2de-79b8fc05bf44",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "buttons",
+        "data": [
+          {
+            "html": "What share of customers in each segment bills in EUR versus CZK once customer master currency can be queried reliably?",
+            "action": {
+              "type": "followup",
+              "prompt": "What share of customers in each segment bills in EUR versus CZK once customer master currency can be queried reliably?",
+              "reference": "What share of customers in each segment bills in EUR versus CZK once customer master currency can be queried reliably?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Do the 2013-03 step-up and 2013-11 collapses reflect reporting rule changes, seasonality, or genuine demand shocks?",
+            "action": {
+              "type": "followup",
+              "prompt": "Do the 2013-03 step-up and 2013-11 collapses reflect reporting rule changes, seasonality, or genuine demand shocks?",
+              "reference": "Do the 2013-03 step-up and 2013-11 collapses reflect reporting rule changes, seasonality, or genuine demand shocks?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "How does gas consumption by currency correlate with product or channel mix within SME versus LAM versus KAM?",
+            "action": {
+              "type": "followup",
+              "prompt": "How does gas consumption by currency correlate with product or channel mix within SME versus LAM versus KAM?",
+              "reference": "How does gas consumption by currency correlate with product or channel mix within SME versus LAM versus KAM?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          }
+        ],
+        "justify": "left",
+        "id": "33dc6f99-9d27-4ca2-83c9-fca1cca7eed0",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

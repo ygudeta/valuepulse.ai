@@ -1,0 +1,3536 @@
+{
+  "id": "R1",
+  "kind": "research",
+  "product": 165,
+  "prompt": "Which regions have the riskiest loan books, and is loan risk related to a region\u0027s unemployment or average salary?",
+  "repeat": 0,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 68.6,
+  "error": null,
+  "startedUtc": "2026-11-14T08:41:09.646892Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7777,
+      "input": 4309,
+      "output": 1588,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 15871,
+      "input": 31284,
+      "output": 3986,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 27069,
+      "input": 31203,
+      "output": 6791,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14282,
+      "input": 25770,
+      "output": 2648,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 30835,
+      "input": 31266,
+      "output": 7646,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5237,
+      "input": 25666,
+      "output": 1022,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 4736,
+      "input": 2720,
+      "output": 872,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1652,
+      "input": 4505,
+      "output": 218,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9766,
+      "input": 25718,
+      "output": 1678,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9509,
+      "input": 25919,
+      "output": 2146,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5777,
+      "input": 2734,
+      "output": 1202,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8902,
+      "input": 25850,
+      "output": 1769,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7806,
+      "input": 2943,
+      "output": 1708,
+      "cacheRead": 0
+    },
+    {
+      "component": "research-report",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": false,
+      "error": "AnthropicIOException",
+      "latencyMs": 0,
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0
+    },
+    {
+      "component": "summary-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1603,
+      "input": 354,
+      "output": 124,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Loan risk by district vs unemployment and salary\n\nThe analysis ran, but the report could not be written. The evidence for each step is below.",
+        "id": "25532bc6-4e18-47aa-a09a-1fd34ec17e6a",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "chart",
+                "data": {
+                  "option": null,
+                  "view": {
+                    "type": "radar",
+                    "dataset": {
+                      "dimensions": [
+                        {
+                          "name": "district_id",
+                          "type": "number",
+                          "displayName": "District id",
+                          "format": "number"
+                        },
+                        {
+                          "name": "district_name",
+                          "type": "ordinal",
+                          "displayName": "district_name"
+                        },
+                        {
+                          "name": "loan_count",
+                          "type": "number",
+                          "displayName": "loan_count",
+                          "format": "number"
+                        },
+                        {
+                          "name": "total_loan_amount",
+                          "type": "number",
+                          "displayName": "total_loan_amount",
+                          "format": "currency"
+                        },
+                        {
+                          "name": "average_loan_amount",
+                          "type": "number",
+                          "displayName": "average_loan_amount",
+                          "format": "currency"
+                        },
+                        {
+                          "name": "payment_burden",
+                          "type": "number",
+                          "displayName": "payment_burden",
+                          "format": "number"
+                        }
+                      ],
+                      "source": [
+                        [
+                          11,
+                          "Praha - zapad",
+                          11,
+                          1233096,
+                          112099.64,
+                          0.0385
+                        ],
+                        [
+                          70,
+                          "Karvina",
+                          24,
+                          3059820,
+                          127492.5,
+                          0.0354
+                        ],
+                        [
+                          16,
+                          "Jindrichuv Hradec",
+                          11,
+                          1339572,
+                          121779.27,
+                          0.0342
+                        ],
+                        [
+                          55,
+                          "Brno - venkov",
+                          10,
+                          1232232,
+                          123223.2,
+                          0.0302
+                        ],
+                        [
+                          74,
+                          "Ostrava - mesto",
+                          20,
+                          3260220,
+                          163011,
+                          0.0301
+                        ],
+                        [
+                          68,
+                          "Frydek - Mistek",
+                          16,
+                          2053752,
+                          128359.5,
+                          0.0291
+                        ],
+                        [
+                          19,
+                          "Prachatice",
+                          14,
+                          2356692,
+                          168335.14,
+                          0.0285
+                        ],
+                        [
+                          1,
+                          "Hl.m. Praha",
+                          84,
+                          12932412,
+                          153957.29,
+                          0.0282
+                        ],
+                        [
+                          38,
+                          "Louny",
+                          13,
+                          1540056,
+                          118465.85,
+                          0.0275
+                        ],
+                        [
+                          72,
+                          "Olomouc",
+                          14,
+                          2287596,
+                          163399.71,
+                          0.027
+                        ],
+                        [
+                          50,
+                          "Svitavy",
+                          12,
+                          2100084,
+                          175007,
+                          0.0258
+                        ],
+                        [
+                          64,
+                          "Zlin",
+                          17,
+                          3012768,
+                          177221.65,
+                          0.0254
+                        ],
+                        [
+                          54,
+                          "Brno - mesto",
+                          24,
+                          4049400,
+                          168725,
+                          0.0242
+                        ],
+                        [
+                          5,
+                          "Kolin",
+                          10,
+                          1901160,
+                          190116,
+                          0.0241
+                        ],
+                        [
+                          52,
+                          "Usti nad Orlici",
+                          14,
+                          2213160,
+                          158082.86,
+                          0.0232
+                        ]
+                      ]
+                    },
+                    "tree": null,
+                    "graph": null,
+                    "encode": null,
+                    "emphasis": null
+                  },
+                  "action": null
+                },
+                "chunks": null,
+                "id": "2e8f01ae-f038-4117-8969-3f4a2ffc9054",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "district_id",
+                    "district_name",
+                    "loan_count",
+                    "total_loan_amount",
+                    "average_loan_amount",
+                    "payment_burden"
+                  ],
+                  "rows": [
+                    [
+                      "11",
+                      "Praha - zapad",
+                      "11",
+                      "1233096",
+                      "112099.64",
+                      "0.0385"
+                    ],
+                    [
+                      "70",
+                      "Karvina",
+                      "24",
+                      "3059820",
+                      "127492.50",
+                      "0.0354"
+                    ],
+                    [
+                      "16",
+                      "Jindrichuv Hradec",
+                      "11",
+                      "1339572",
+                      "121779.27",
+                      "0.0342"
+                    ],
+                    [
+                      "55",
+                      "Brno - venkov",
+                      "10",
+                      "1232232",
+                      "123223.20",
+                      "0.0302"
+                    ],
+                    [
+                      "74",
+                      "Ostrava - mesto",
+                      "20",
+                      "3260220",
+                      "163011.00",
+                      "0.0301"
+                    ],
+                    [
+                      "68",
+                      "Frydek - Mistek",
+                      "16",
+                      "2053752",
+                      "128359.50",
+                      "0.0291"
+                    ],
+                    [
+                      "19",
+                      "Prachatice",
+                      "14",
+                      "2356692",
+                      "168335.14",
+                      "0.0285"
+                    ],
+                    [
+                      "1",
+                      "Hl.m. Praha",
+                      "84",
+                      "12932412",
+                      "153957.29",
+                      "0.0282"
+                    ],
+                    [
+                      "38",
+                      "Louny",
+                      "13",
+                      "1540056",
+                      "118465.85",
+                      "0.0275"
+                    ],
+                    [
+                      "72",
+                      "Olomouc",
+                      "14",
+                      "2287596",
+                      "163399.71",
+                      "0.0270"
+                    ],
+                    [
+                      "50",
+                      "Svitavy",
+                      "12",
+                      "2100084",
+                      "175007.00",
+                      "0.0258"
+                    ],
+                    [
+                      "64",
+                      "Zlin",
+                      "17",
+                      "3012768",
+                      "177221.65",
+                      "0.0254"
+                    ],
+                    [
+                      "54",
+                      "Brno - mesto",
+                      "24",
+                      "4049400",
+                      "168725.00",
+                      "0.0242"
+                    ],
+                    [
+                      "5",
+                      "Kolin",
+                      "10",
+                      "1901160",
+                      "190116.00",
+                      "0.0241"
+                    ],
+                    [
+                      "52",
+                      "Usti nad Orlici",
+                      "14",
+                      "2213160",
+                      "158082.86",
+                      "0.0232"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n  SELECT\n    t3.[district_id] AS district_id,\n    t3.[A2] AS district_name,\n    t1.[loan_id] AS loan_id,\n    t1.[amount] AS amount,\n    t1.[payments] AS payments\n  FROM [financial].[dbo].[loan] AS t1\n  LEFT JOIN [financial].[dbo].[account] AS t2\n    ON t1.[account_id] = t2.[account_id]\n  LEFT JOIN [financial].[dbo].[district] AS t3\n    ON t2.[district_id] = t3.[district_id]\n  WHERE t3.[district_id] IS NOT NULL\n),\ncte_aggregation AS (\n  SELECT\n    c.district_id,\n    c.district_name,\n    COUNT(DISTINCT c.loan_id) AS loan_count,\n    SUM(c.amount) AS total_loan_amount,\n    AVG(CAST(c.amount AS DECIMAL(18,2))) AS average_loan_amount,\n    SUM(c.payments) / NULLIF(SUM(c.amount), 0) AS payment_burden\n  FROM cte_cleaning AS c\n  GROUP BY c.district_id, c.district_name\n  HAVING COUNT(DISTINCT c.loan_id) \u003E= 10\n)\nSELECT\n  a.district_id,\n  a.district_name,\n  a.loan_count,\n  a.total_loan_amount,\n  a.average_loan_amount,\n  a.payment_burden\nFROM cte_aggregation AS a\nORDER BY a.payment_burden DESC\nOFFSET 0 ROWS FETCH NEXT 15 ROWS ONLY;"
+                },
+                "chunks": null,
+                "id": "bc672159-b6ee-4795-9e87-76b096739df8",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH [cte_cleaning] AS (\n  SELECT\n    [t3].[district_id] AS [district_id],\n    [t3].[A2] AS [district_name],\n    [t1].[loan_id] AS [loan_id],\n    [t1].[amount] AS [amount],\n    [t1].[payments] AS [payments]\n  FROM\n    [financial].[dbo].[loan] AS [t1]\n    LEFT JOIN [financial].[dbo].[account] AS [t2] ON [t1].[account_id] = [t2].[account_id]\n    LEFT JOIN [financial].[dbo].[district] AS [t3] ON [t2].[district_id] = [t3].[district_id]\n  WHERE\n    NOT [t3].[district_id] IS NULL\n),\n[cte_aggregation] AS (\n  SELECT\n    [c].[district_id] AS [district_id],\n    [c].[district_name] AS [district_name],\n    COUNT(DISTINCT [c].[loan_id]) AS [loan_count],\n    SUM([c].[amount]) AS [total_loan_amount],\n    AVG(CAST([c].[amount] AS NUMERIC(18, 2))) AS [average_loan_amount],\n    SUM([c].[payments]) / NULLIF(SUM([c].[amount]), 0) AS [payment_burden]\n  FROM\n    [cte_cleaning] AS [c]\n  GROUP BY\n    [c].[district_id],\n    [c].[district_name]\n  HAVING\n    COUNT(DISTINCT [c].[loan_id]) \u003E= 10\n)\nSELECT\n  [a].[district_id],\n  [a].[district_name],\n  [a].[loan_count],\n  [a].[total_loan_amount],\n  [a].[average_loan_amount],\n  [a].[payment_burden]\nFROM\n  [cte_aggregation] AS [a]\nORDER BY\n  [a].[payment_burden] DESC OFFSET 0 ROWS\nFETCH NEXT\n  15 ROWS ONLY",
+                "chunks": null,
+                "id": "cbfcfc25-9ab8-42ac-b941-2581e094da14",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "Which regions have the riskiest loan books, and is loan risk related to a region\u0027s unemployment or average salary?",
+                  "productId": 165,
+                  "productName": "Financial 360",
+                  "ontologyProductId": 165,
+                  "assets": [
+                    {
+                      "id": 157,
+                      "name": "Financial Account Register",
+                      "tableKey": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                      "table": "account",
+                      "entity": "Account",
+                      "used": true
+                    },
+                    {
+                      "id": 162,
+                      "name": "Loan Portfolio Records",
+                      "tableKey": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+                      "table": "loan",
+                      "entity": "Loan",
+                      "used": true
+                    },
+                    {
+                      "id": 161,
+                      "name": "Regional Financial Districts Reference",
+                      "tableKey": "NAjAG4f7wZOhi6hQyYKbpcc7b6-FK0MRtY7rLQXn5tc",
+                      "table": "district",
+                      "entity": "District",
+                      "used": true
+                    },
+                    {
+                      "id": 164,
+                      "name": "Account Transaction Activity Records",
+                      "tableKey": "mYVN0VeHtACRhxCYEAz8Oq-guefVNtDn_kyuca1pjBw",
+                      "table": "trans",
+                      "entity": "Transaction",
+                      "used": false
+                    },
+                    {
+                      "id": 160,
+                      "name": "Customer Account Ownership Records",
+                      "tableKey": "LgHqCQ9oOVC8VvUlGPd_t4cVZaaEJLoT2PEeH6Fn5Uo",
+                      "table": "disp",
+                      "entity": "Disposition",
+                      "used": false
+                    },
+                    {
+                      "id": 163,
+                      "name": "Customer Order Records",
+                      "tableKey": "ubRfxAfM3JYD8taCane6ADPcsIksMBVxfk1ue1DMx64",
+                      "table": "order",
+                      "entity": "Payment Order",
+                      "used": false
+                    },
+                    {
+                      "id": 159,
+                      "name": "Financial Client Directory",
+                      "tableKey": "3CLZayK8-kJJKiXQArZe0h9-LWuYsPPDEfLswNJOAhE",
+                      "table": "client",
+                      "entity": "Client",
+                      "used": false
+                    },
+                    {
+                      "id": 158,
+                      "name": "Payment Card Portfolio Records",
+                      "tableKey": "ilrt5WUh7vCV8G1c8m0RYDwmAA6UpMOulUopqZ3mRZI",
+                      "table": "card",
+                      "entity": "Card",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Financial 360 ontology",
+                      "stage": {
+                        "productId": 165,
+                        "productName": "Financial 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Banking",
+                        "entities": [
+                          {
+                            "name": "Account",
+                            "description": "A bank account opened in a district, with a defined statement issuance frequency; the hub linking clients, loans, orders and transactions.",
+                            "table": "Financial Account Register",
+                            "used": true
+                          },
+                          {
+                            "name": "Loan",
+                            "description": "A credit facility granted to an account, with amount, term, monthly payment and repayment status.",
+                            "table": "Loan Portfolio Records",
+                            "used": true
+                          },
+                          {
+                            "name": "District",
+                            "description": "Geographic district with region and socio-economic demographics (population, municipalities, unemployment, crime).",
+                            "table": "Regional Financial Districts Reference",
+                            "used": true
+                          },
+                          {
+                            "name": "Client",
+                            "description": "An individual bank customer with demographic attributes such as gender, birth date, age and home district.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Disposition",
+                            "description": "Links a client to an account, defining their right (owner or authorized user) to operate it and request cards.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Payment Order",
+                            "description": "A standing debit instruction from an account to a recipient bank for recurring payments such as insurance, rent or loan installments.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Transaction",
+                            "description": "A posted credit or debit movement on an account, with operation channel, purpose, counterparty bank and resulting balance.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Account",
+                            "verb": "is granted",
+                            "to": "Loan",
+                            "cardinality": "1:N",
+                            "description": "An account may be granted loans, each loan being booked against a single account."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "is opened in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "An account is opened in exactly one district (the servicing branch location)."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "has disposition",
+                            "to": "Disposition",
+                            "cardinality": "1:N",
+                            "description": "An account has one or more dispositions that define which clients may own or operate it."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "issues",
+                            "to": "Payment Order",
+                            "cardinality": "1:N",
+                            "description": "An account issues standing payment orders that debit it for recurring payments."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "records",
+                            "to": "Transaction",
+                            "cardinality": "1:N",
+                            "description": "An account records the credit and debit transactions posted to it."
+                          },
+                          {
+                            "from": "Client",
+                            "verb": "resides in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "A client resides in exactly one home district."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Account, Loan and District \u00B7 linked to Client, Disposition, Payment Order and Transaction"
+                      }
+                    }
+                  ]
+                },
+                "id": "9fd93105-dcc1-4502-9b4d-32bc8692eb1f",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--account-cash]",
+                  "color": "#10B981",
+                  "friendlyName": "Financial Account Master Records",
+                  "type": "Table",
+                  "path": "financial.dbo.account",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 4500
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "temporal",
+                          "label": "Temporal"
+                        },
+                        "attribute": {
+                          "key": "class.date",
+                          "label": "Date value"
+                        },
+                        "kind": "datetime",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.85,
+                        "evidence": "Description says account opening or record creation date, and 98 distinct values fit calendar dates despite the nvarchar type",
+                        "method": "ai",
+                        "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "date is stored as nvarchar, which suggests a compact encoded format. The Berka-style account dataset uses YYMMDD. The regex enforces a 6-digit pattern with a valid month (01-12) and day (01-31). Confirm the format against source data.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "date is the account creation or open date. It is a core attribute and should be populated for every account. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ABubanwqaBQN0Gkt-rpe5roz8ONcaxZSG-QW61SYnFE",
+                      "name": "date",
+                      "note": "The date associated with the account record, stored as a text value."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.category",
+                          "label": "A categorical value from a set of options"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.9,
+                        "evidence": "Description and examples show three fixed statement frequency options with only 3 distinct values",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": [
+                          "POPLATEK MESICNE",
+                          "POPLATEK TYDNE",
+                          "POPLATEK PO OBRATU"
+                        ]
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "validity",
+                          "label": "Validity",
+                          "color": "violet",
+                          "note": "frequency should be validated against a controlled lookup of statement frequency codes. The lookup table name is inferred from the column name and should be confirmed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_frequency_lookup",
+                              "id": "lookupTable",
+                              "label": "Lookup Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "frequency_code",
+                              "id": "lookupField",
+                              "label": "Lookup Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "frequency is a categorical nvarchar column. Based on domain knowledge of the Czech bank account dataset, the expected values are monthly, weekly, and after-transaction issuance. Restricting values to this set prevents free-text drift.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "frequency describes the statement issuance frequency for the account and should always be set. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "qNEXzIYEwFTbbGL-kvJKpQ3bGpcfARNs1QFqhy0xBXU",
+                      "name": "frequency",
+                      "note": "The statement issuance frequency for the account, such as monthly or after each transaction."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.8,
+                        "evidence": "Name and description describe a district key; no specific location-ID class fits, so the generic identifier is used",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "district_id is a bigint code. District codes are typically small positive integers. The range 1 to 77 is a domain assumption based on a standard district count and should be verified against the reference data.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 77,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "integrity",
+                          "label": "Integrity",
+                          "color": "muted",
+                          "note": "district_id is a foreign key by naming convention. Each value must reference an existing district record. The reference table name is inferred from the column name.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "district",
+                              "id": "fkReferenceTable",
+                              "label": "Reference Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "district_id",
+                              "id": "fkReferenceField",
+                              "label": "Reference Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "district_id links each account to its branch district. Every account should have a district, so nulls are not expected. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "xUZVlZcUXDezJY0M_unR0tswDv6d-gII7A_pF4BjYNM",
+                      "name": "district_id",
+                      "note": "The unique identifier of the geographic district where the account is held."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.account_number",
+                          "label": "System or customer account IDs"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "confidential",
+                        "regulations": [],
+                        "confidence": 0.7,
+                        "evidence": "Description names a bank account identifier, though sequential values 1 to 107 suggest a surrogate key",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "account_id is a bigint identifier. Generated keys are typically positive integers, so values below 1 are implausible. The upper bound is left open to the bigint maximum.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 9.223372036854776E+18,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "account_id is named as a surrogate or natural primary key. Each account must be uniquely identifiable, so duplicates are not allowed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_id",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available. account_id is the primary key of the account table, so it must never be null. Baseline rule enforces zero missing values.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ZR4ecsiSAy_Ou5fOIEhynCv7_LceZjjB5rTIjGGS2Vw",
+                      "name": "account_id",
+                      "note": "The unique identifier for a bank account."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                  "name": "account",
+                  "note": "This table holds the master records for customer or financial accounts within the financial database, serving as a core reference for account-level reporting. It supports KPIs such as active account counts, account growth over time, and portfolio composition. Analysts typically use it to segment accounts, track lifecycle changes, and join with transaction or customer data for profitability and retention analysis."
+                },
+                "chunks": null,
+                "id": "ba1fc1cd-2a1e-4275-9db3-33010bfb1f1b",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Chart",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Loan risk ranked by district",
+              "description": "Praha - zapad has the highest payment burden in the top-ranked sample at 3.85%, while Karvina carries the largest loan volume (24 loans, about 3.06M total). Burden values cluster tightly (roughly 3.4% to 3.9% in the sample rows), so the radar will mainly show differences in loan size and volume rather than in burden.",
+              "sql": "WITH [cte_cleaning] AS (SELECT [t3].[district_id] AS [district_id], [t3].[A2] AS [district_name], [t1].[loan_id] AS [loan_id], [t1].[amount] AS [amount], [t1].[payments] AS [payments] FROM [financial].[dbo].[loan] AS [t1] LEFT JOIN [financial].[dbo].[account] AS [t2] ON [t1].[account_id] = [t2].[account_id] LEFT JOIN [financial].[dbo].[district] AS [t3] ON [t2].[district_id] = [t3].[district_id] WHERE NOT [t3].[district_id] IS NULL), [cte_aggregation] AS (SELECT [c].[district_id] AS [district_id], [c].[district_name] AS [district_name], COUNT(DISTINCT [c].[loan_id]) AS [loan_count], SUM([c].[amount]) AS [total_loan_amount], AVG(CAST([c].[amount] AS NUMERIC(18, 2))) AS [average_loan_amount], SUM([c].[payments]) / NULLIF(SUM([c].[amount]), 0) AS [payment_burden] FROM [cte_cleaning] AS [c] GROUP BY [c].[district_id], [c].[district_name] HAVING COUNT(DISTINCT [c].[loan_id]) \u003E= 10) SELECT [a].[district_id], [a].[district_name], [a].[loan_count], [a].[total_loan_amount], [a].[average_loan_amount], [a].[payment_burden] FROM [cte_aggregation] AS [a] ORDER BY [a].[payment_burden] DESC OFFSET 0 ROWS FETCH NEXT 15 ROWS ONLY",
+              "chartType": "radar",
+              "x": "district_name",
+              "y": [
+                "payment_burden",
+                "average_loan_amount",
+                "loan_count",
+                "total_loan_amount"
+              ],
+              "series": "",
+              "size": null,
+              "columns": [
+                "district_id",
+                "district_name",
+                "loan_count",
+                "total_loan_amount",
+                "average_loan_amount",
+                "payment_burden"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "ed08593a-e507-4066-99d5-42463367576e",
+            "title": "[1] Loan risk ranked by district",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "kpis",
+                "data": [
+                  {
+                    "name": "District and Loan Coverage",
+                    "value": "77.00",
+                    "note": "All 77 districts have linked accounts and loans, and all 682 loans link to a valid district, so no districts or loans are missing from the risk ranking.",
+                    "trend": "neutral",
+                    "sign": null,
+                    "color": "#6366F1",
+                    "symbol": "vp:i-[mdi--map-marker-radius]",
+                    "chart": null
+                  }
+                ],
+                "id": "25c8e242-e61e-4748-8a07-830162faa063",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "total_districts",
+                    "districts_with_accounts",
+                    "districts_with_loans",
+                    "districts_without_loans",
+                    "total_loans",
+                    "loans_with_valid_district",
+                    "loans_without_valid_district"
+                  ],
+                  "rows": [
+                    [
+                      "77",
+                      "77",
+                      "77",
+                      "0",
+                      "682",
+                      "682",
+                      "0"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n    SELECT \u0027district\u0027 AS row_source,\n           t1.district_id AS district_id,\n           t2.account_id AS account_id,\n           t3.loan_id AS loan_id\n    FROM [financial].[dbo].[district] t1\n    LEFT JOIN [financial].[dbo].[account] t2 ON t1.district_id = t2.district_id\n    LEFT JOIN [financial].[dbo].[loan] t3 ON t2.account_id = t3.account_id\n    UNION ALL\n    SELECT \u0027loan\u0027 AS row_source,\n           t5.district_id AS district_id,\n           t4.account_id AS account_id,\n           t4.loan_id AS loan_id\n    FROM [financial].[dbo].[loan] t4\n    LEFT JOIN [financial].[dbo].[account] t6 ON t4.account_id = t6.account_id\n    LEFT JOIN [financial].[dbo].[district] t5 ON t6.district_id = t5.district_id\n),\ncte_aggregation AS (\n    SELECT\n        COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 THEN t1.district_id END) AS total_districts,\n        COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 AND t1.account_id IS NOT NULL THEN t1.district_id END) AS districts_with_accounts,\n        COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 AND t1.loan_id IS NOT NULL THEN t1.district_id END) AS districts_with_loans,\n        COUNT(DISTINCT CASE WHEN t1.row_source = \u0027loan\u0027 THEN t1.loan_id END) AS total_loans,\n        COUNT(DISTINCT CASE WHEN t1.row_source = \u0027loan\u0027 AND t1.district_id IS NOT NULL THEN t1.loan_id END) AS loans_with_valid_district\n    FROM cte_cleaning t1\n)\nSELECT\n    t1.total_districts,\n    t1.districts_with_accounts,\n    t1.districts_with_loans,\n    (t1.total_districts - t1.districts_with_loans) AS districts_without_loans,\n    t1.total_loans,\n    t1.loans_with_valid_district,\n    (t1.total_loans - t1.loans_with_valid_district) AS loans_without_valid_district\nFROM cte_aggregation t1;"
+                },
+                "chunks": null,
+                "id": "7e1ff71b-7905-44db-8d42-4a116c93f462",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH [cte_cleaning] AS (\n  SELECT\n    \u0027district\u0027 AS [row_source],\n    [t1].[district_id] AS [district_id],\n    [t2].[account_id] AS [account_id],\n    [t3].[loan_id] AS [loan_id]\n  FROM\n    [financial].[dbo].[district] AS [t1]\n    LEFT JOIN [financial].[dbo].[account] AS [t2] ON [t1].[district_id] = [t2].[district_id]\n    LEFT JOIN [financial].[dbo].[loan] AS [t3] ON [t2].[account_id] = [t3].[account_id]\n  UNION ALL\n  SELECT\n    \u0027loan\u0027 AS [row_source],\n    [t5].[district_id] AS [district_id],\n    [t4].[account_id] AS [account_id],\n    [t4].[loan_id] AS [loan_id]\n  FROM\n    [financial].[dbo].[loan] AS [t4]\n    LEFT JOIN [financial].[dbo].[account] AS [t6] ON [t4].[account_id] = [t6].[account_id]\n    LEFT JOIN [financial].[dbo].[district] AS [t5] ON [t6].[district_id] = [t5].[district_id]\n),\n[cte_aggregation] AS (\n  SELECT\n    COUNT(\n      DISTINCT CASE\n        WHEN [t1].[row_source] = \u0027district\u0027 THEN [t1].[district_id]\n      END\n    ) AS [total_districts],\n    COUNT(\n      DISTINCT CASE\n        WHEN [t1].[row_source] = \u0027district\u0027\n        AND NOT [t1].[account_id] IS NULL THEN [t1].[district_id]\n      END\n    ) AS [districts_with_accounts],\n    COUNT(\n      DISTINCT CASE\n        WHEN [t1].[row_source] = \u0027district\u0027\n        AND NOT [t1].[loan_id] IS NULL THEN [t1].[district_id]\n      END\n    ) AS [districts_with_loans],\n    COUNT(\n      DISTINCT CASE\n        WHEN [t1].[row_source] = \u0027loan\u0027 THEN [t1].[loan_id]\n      END\n    ) AS [total_loans],\n    COUNT(\n      DISTINCT CASE\n        WHEN [t1].[row_source] = \u0027loan\u0027\n        AND NOT [t1].[district_id] IS NULL THEN [t1].[loan_id]\n      END\n    ) AS [loans_with_valid_district]\n  FROM\n    [cte_cleaning] AS [t1]\n)\nSELECT\n  [t1].[total_districts],\n  [t1].[districts_with_accounts],\n  [t1].[districts_with_loans],\n  (\n    [t1].[total_districts] - [t1].[districts_with_loans]\n  ) AS [districts_without_loans],\n  [t1].[total_loans],\n  [t1].[loans_with_valid_district],\n  (\n    [t1].[total_loans] - [t1].[loans_with_valid_district]\n  ) AS [loans_without_valid_district]\nFROM\n  [cte_aggregation] AS [t1]\nORDER BY\n  1 OFFSET 0 ROWS\nFETCH FIRST\n  1000 ROWS ONLY",
+                "chunks": null,
+                "id": "36043c94-0d69-4e97-99bb-a5c75093f351",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "Which regions have the riskiest loan books, and is loan risk related to a region\u0027s unemployment or average salary?",
+                  "productId": 165,
+                  "productName": "Financial 360",
+                  "ontologyProductId": 165,
+                  "assets": [
+                    {
+                      "id": 157,
+                      "name": "Financial Account Register",
+                      "tableKey": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                      "table": "account",
+                      "entity": "Account",
+                      "used": true
+                    },
+                    {
+                      "id": 162,
+                      "name": "Loan Portfolio Records",
+                      "tableKey": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+                      "table": "loan",
+                      "entity": "Loan",
+                      "used": true
+                    },
+                    {
+                      "id": 161,
+                      "name": "Regional Financial Districts Reference",
+                      "tableKey": "NAjAG4f7wZOhi6hQyYKbpcc7b6-FK0MRtY7rLQXn5tc",
+                      "table": "district",
+                      "entity": "District",
+                      "used": true
+                    },
+                    {
+                      "id": 164,
+                      "name": "Account Transaction Activity Records",
+                      "tableKey": "mYVN0VeHtACRhxCYEAz8Oq-guefVNtDn_kyuca1pjBw",
+                      "table": "trans",
+                      "entity": "Transaction",
+                      "used": false
+                    },
+                    {
+                      "id": 160,
+                      "name": "Customer Account Ownership Records",
+                      "tableKey": "LgHqCQ9oOVC8VvUlGPd_t4cVZaaEJLoT2PEeH6Fn5Uo",
+                      "table": "disp",
+                      "entity": "Disposition",
+                      "used": false
+                    },
+                    {
+                      "id": 163,
+                      "name": "Customer Order Records",
+                      "tableKey": "ubRfxAfM3JYD8taCane6ADPcsIksMBVxfk1ue1DMx64",
+                      "table": "order",
+                      "entity": "Payment Order",
+                      "used": false
+                    },
+                    {
+                      "id": 159,
+                      "name": "Financial Client Directory",
+                      "tableKey": "3CLZayK8-kJJKiXQArZe0h9-LWuYsPPDEfLswNJOAhE",
+                      "table": "client",
+                      "entity": "Client",
+                      "used": false
+                    },
+                    {
+                      "id": 158,
+                      "name": "Payment Card Portfolio Records",
+                      "tableKey": "ilrt5WUh7vCV8G1c8m0RYDwmAA6UpMOulUopqZ3mRZI",
+                      "table": "card",
+                      "entity": "Card",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Financial 360 ontology",
+                      "stage": {
+                        "productId": 165,
+                        "productName": "Financial 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Banking",
+                        "entities": [
+                          {
+                            "name": "Account",
+                            "description": "A bank account opened in a district, with a defined statement issuance frequency; the hub linking clients, loans, orders and transactions.",
+                            "table": "Financial Account Register",
+                            "used": true
+                          },
+                          {
+                            "name": "Loan",
+                            "description": "A credit facility granted to an account, with amount, term, monthly payment and repayment status.",
+                            "table": "Loan Portfolio Records",
+                            "used": true
+                          },
+                          {
+                            "name": "District",
+                            "description": "Geographic district with region and socio-economic demographics (population, municipalities, unemployment, crime).",
+                            "table": "Regional Financial Districts Reference",
+                            "used": true
+                          },
+                          {
+                            "name": "Client",
+                            "description": "An individual bank customer with demographic attributes such as gender, birth date, age and home district.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Disposition",
+                            "description": "Links a client to an account, defining their right (owner or authorized user) to operate it and request cards.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Payment Order",
+                            "description": "A standing debit instruction from an account to a recipient bank for recurring payments such as insurance, rent or loan installments.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Transaction",
+                            "description": "A posted credit or debit movement on an account, with operation channel, purpose, counterparty bank and resulting balance.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Account",
+                            "verb": "is granted",
+                            "to": "Loan",
+                            "cardinality": "1:N",
+                            "description": "An account may be granted loans, each loan being booked against a single account."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "is opened in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "An account is opened in exactly one district (the servicing branch location)."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "has disposition",
+                            "to": "Disposition",
+                            "cardinality": "1:N",
+                            "description": "An account has one or more dispositions that define which clients may own or operate it."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "issues",
+                            "to": "Payment Order",
+                            "cardinality": "1:N",
+                            "description": "An account issues standing payment orders that debit it for recurring payments."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "records",
+                            "to": "Transaction",
+                            "cardinality": "1:N",
+                            "description": "An account records the credit and debit transactions posted to it."
+                          },
+                          {
+                            "from": "Client",
+                            "verb": "resides in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "A client resides in exactly one home district."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Account, Loan and District \u00B7 linked to Client, Disposition, Payment Order and Transaction"
+                      }
+                    }
+                  ]
+                },
+                "id": "8c2f7f9e-a95c-4603-9d7f-9d4e10f8e8ec",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--account-cash]",
+                  "color": "#10B981",
+                  "friendlyName": "Financial Account Master Records",
+                  "type": "Table",
+                  "path": "financial.dbo.account",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 4500
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "temporal",
+                          "label": "Temporal"
+                        },
+                        "attribute": {
+                          "key": "class.date",
+                          "label": "Date value"
+                        },
+                        "kind": "datetime",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.85,
+                        "evidence": "Description says account opening or record creation date, and 98 distinct values fit calendar dates despite the nvarchar type",
+                        "method": "ai",
+                        "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "date is stored as nvarchar, which suggests a compact encoded format. The Berka-style account dataset uses YYMMDD. The regex enforces a 6-digit pattern with a valid month (01-12) and day (01-31). Confirm the format against source data.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "date is the account creation or open date. It is a core attribute and should be populated for every account. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ABubanwqaBQN0Gkt-rpe5roz8ONcaxZSG-QW61SYnFE",
+                      "name": "date",
+                      "note": "The date associated with the account record, stored as a text value."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.category",
+                          "label": "A categorical value from a set of options"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.9,
+                        "evidence": "Description and examples show three fixed statement frequency options with only 3 distinct values",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": [
+                          "POPLATEK MESICNE",
+                          "POPLATEK TYDNE",
+                          "POPLATEK PO OBRATU"
+                        ]
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "validity",
+                          "label": "Validity",
+                          "color": "violet",
+                          "note": "frequency should be validated against a controlled lookup of statement frequency codes. The lookup table name is inferred from the column name and should be confirmed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_frequency_lookup",
+                              "id": "lookupTable",
+                              "label": "Lookup Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "frequency_code",
+                              "id": "lookupField",
+                              "label": "Lookup Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "frequency is a categorical nvarchar column. Based on domain knowledge of the Czech bank account dataset, the expected values are monthly, weekly, and after-transaction issuance. Restricting values to this set prevents free-text drift.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "frequency describes the statement issuance frequency for the account and should always be set. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "qNEXzIYEwFTbbGL-kvJKpQ3bGpcfARNs1QFqhy0xBXU",
+                      "name": "frequency",
+                      "note": "The statement issuance frequency for the account, such as monthly or after each transaction."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.8,
+                        "evidence": "Name and description describe a district key; no specific location-ID class fits, so the generic identifier is used",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "district_id is a bigint code. District codes are typically small positive integers. The range 1 to 77 is a domain assumption based on a standard district count and should be verified against the reference data.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 77,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "integrity",
+                          "label": "Integrity",
+                          "color": "muted",
+                          "note": "district_id is a foreign key by naming convention. Each value must reference an existing district record. The reference table name is inferred from the column name.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "district",
+                              "id": "fkReferenceTable",
+                              "label": "Reference Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "district_id",
+                              "id": "fkReferenceField",
+                              "label": "Reference Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "district_id links each account to its branch district. Every account should have a district, so nulls are not expected. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "xUZVlZcUXDezJY0M_unR0tswDv6d-gII7A_pF4BjYNM",
+                      "name": "district_id",
+                      "note": "The unique identifier of the geographic district where the account is held."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.account_number",
+                          "label": "System or customer account IDs"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "confidential",
+                        "regulations": [],
+                        "confidence": 0.7,
+                        "evidence": "Description names a bank account identifier, though sequential values 1 to 107 suggest a surrogate key",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "account_id is a bigint identifier. Generated keys are typically positive integers, so values below 1 are implausible. The upper bound is left open to the bigint maximum.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 9.223372036854776E+18,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "account_id is named as a surrogate or natural primary key. Each account must be uniquely identifiable, so duplicates are not allowed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_id",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available. account_id is the primary key of the account table, so it must never be null. Baseline rule enforces zero missing values.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ZR4ecsiSAy_Ou5fOIEhynCv7_LceZjjB5rTIjGGS2Vw",
+                      "name": "account_id",
+                      "note": "The unique identifier for a bank account."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                  "name": "account",
+                  "note": "This table holds the master records for customer or financial accounts within the financial database, serving as a core reference for account-level reporting. It supports KPIs such as active account counts, account growth over time, and portfolio composition. Analysts typically use it to segment accounts, track lifecycle changes, and join with transaction or customer data for profitability and retention analysis."
+                },
+                "chunks": null,
+                "id": "4fc7d504-6bb5-446f-bdb0-4559fd498003",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "KPI",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Coverage of districts and loans",
+              "description": "All 77 districts have linked accounts and loans, and all 682 loans link to a valid district, so no districts or loans are missing from the risk ranking.",
+              "sql": "WITH [cte_cleaning] AS (SELECT \u0027district\u0027 AS [row_source], [t1].[district_id] AS [district_id], [t2].[account_id] AS [account_id], [t3].[loan_id] AS [loan_id] FROM [financial].[dbo].[district] AS [t1] LEFT JOIN [financial].[dbo].[account] AS [t2] ON [t1].[district_id] = [t2].[district_id] LEFT JOIN [financial].[dbo].[loan] AS [t3] ON [t2].[account_id] = [t3].[account_id] UNION ALL SELECT \u0027loan\u0027 AS [row_source], [t5].[district_id] AS [district_id], [t4].[account_id] AS [account_id], [t4].[loan_id] AS [loan_id] FROM [financial].[dbo].[loan] AS [t4] LEFT JOIN [financial].[dbo].[account] AS [t6] ON [t4].[account_id] = [t6].[account_id] LEFT JOIN [financial].[dbo].[district] AS [t5] ON [t6].[district_id] = [t5].[district_id]), [cte_aggregation] AS (SELECT COUNT(DISTINCT CASE WHEN [t1].[row_source] = \u0027district\u0027 THEN [t1].[district_id] END) AS [total_districts], COUNT(DISTINCT CASE WHEN [t1].[row_source] = \u0027district\u0027 AND NOT [t1].[account_id] IS NULL THEN [t1].[district_id] END) AS [districts_with_accounts], COUNT(DISTINCT CASE WHEN [t1].[row_source] = \u0027district\u0027 AND NOT [t1].[loan_id] IS NULL THEN [t1].[district_id] END) AS [districts_with_loans], COUNT(DISTINCT CASE WHEN [t1].[row_source] = \u0027loan\u0027 THEN [t1].[loan_id] END) AS [total_loans], COUNT(DISTINCT CASE WHEN [t1].[row_source] = \u0027loan\u0027 AND NOT [t1].[district_id] IS NULL THEN [t1].[loan_id] END) AS [loans_with_valid_district] FROM [cte_cleaning] AS [t1]) SELECT [t1].[total_districts], [t1].[districts_with_accounts], [t1].[districts_with_loans], ([t1].[total_districts] - [t1].[districts_with_loans]) AS [districts_without_loans], [t1].[total_loans], [t1].[loans_with_valid_district], ([t1].[total_loans] - [t1].[loans_with_valid_district]) AS [loans_without_valid_district] FROM [cte_aggregation] AS [t1] ORDER BY 1 OFFSET 0 ROWS FETCH FIRST 1000 ROWS ONLY",
+              "chartType": "kpi",
+              "x": "",
+              "y": [
+                "total_districts",
+                "districts_with_accounts",
+                "districts_with_loans",
+                "districts_without_loans",
+                "total_loans",
+                "loans_with_valid_district",
+                "loans_without_valid_district"
+              ],
+              "series": "",
+              "size": null,
+              "columns": [
+                "total_districts",
+                "districts_with_accounts",
+                "districts_with_loans",
+                "districts_without_loans",
+                "total_loans",
+                "loans_with_valid_district",
+                "loans_without_valid_district"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "47fd0209-0110-414a-b4cd-6ff6d89f4c3e",
+            "title": "[2] Coverage of districts and loans",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "chart",
+                "data": {
+                  "option": null,
+                  "view": {
+                    "type": "heatmap",
+                    "dataset": {
+                      "dimensions": [
+                        {
+                          "name": "band_dimension",
+                          "type": "ordinal",
+                          "displayName": "band_dimension"
+                        },
+                        {
+                          "name": "quartile",
+                          "type": "ordinal",
+                          "displayName": "quartile"
+                        },
+                        {
+                          "name": "district_count",
+                          "type": "number",
+                          "displayName": "District count",
+                          "format": "number"
+                        },
+                        {
+                          "name": "min_band_value",
+                          "type": "number",
+                          "displayName": "Min band value",
+                          "format": "number"
+                        },
+                        {
+                          "name": "max_band_value",
+                          "type": "number",
+                          "displayName": "Max band value",
+                          "format": "number"
+                        },
+                        {
+                          "name": "payment_burden",
+                          "type": "number",
+                          "displayName": "payment_burden",
+                          "format": "number"
+                        },
+                        {
+                          "name": "average_loan_amount",
+                          "type": "number",
+                          "displayName": "Average loan amount",
+                          "format": "currency"
+                        }
+                      ],
+                      "source": [
+                        [
+                          "Average Salary (A11)",
+                          "Q1",
+                          5,
+                          8187,
+                          8544,
+                          0.0264,
+                          158877.84
+                        ],
+                        [
+                          "Average Salary (A11)",
+                          "Q2",
+                          4,
+                          8743,
+                          9307,
+                          0.0269,
+                          148107.32
+                        ],
+                        [
+                          "Average Salary (A11)",
+                          "Q3",
+                          4,
+                          9538,
+                          9893,
+                          0.0278,
+                          147184.89
+                        ],
+                        [
+                          "Average Salary (A11)",
+                          "Q4",
+                          4,
+                          9897,
+                          12541,
+                          0.0287,
+                          153301.66
+                        ],
+                        [
+                          "Unemployment Rate (Year 2)",
+                          "Q1",
+                          5,
+                          0.43,
+                          1.86,
+                          0.0282,
+                          149488
+                        ],
+                        [
+                          "Unemployment Rate (Year 2)",
+                          "Q2",
+                          4,
+                          1.96,
+                          3.49,
+                          0.0251,
+                          161654.77
+                        ],
+                        [
+                          "Unemployment Rate (Year 2)",
+                          "Q3",
+                          4,
+                          3.98,
+                          4.79,
+                          0.0273,
+                          159244.44
+                        ],
+                        [
+                          "Unemployment Rate (Year 2)",
+                          "Q4",
+                          4,
+                          5.44,
+                          8.23,
+                          0.0304,
+                          144350.43
+                        ]
+                      ]
+                    },
+                    "tree": null,
+                    "graph": null,
+                    "encode": null,
+                    "emphasis": null
+                  },
+                  "action": null
+                },
+                "chunks": null,
+                "id": "cc93b159-d3a6-4793-86cb-9dc7b1f81c03",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "band_dimension",
+                    "quartile",
+                    "district_count",
+                    "min_band_value",
+                    "max_band_value",
+                    "payment_burden",
+                    "average_loan_amount"
+                  ],
+                  "rows": [
+                    [
+                      "Average Salary (A11)",
+                      "Q1",
+                      "5",
+                      "8187",
+                      "8544",
+                      "0.0264",
+                      "158877.84"
+                    ],
+                    [
+                      "Average Salary (A11)",
+                      "Q2",
+                      "4",
+                      "8743",
+                      "9307",
+                      "0.0269",
+                      "148107.32"
+                    ],
+                    [
+                      "Average Salary (A11)",
+                      "Q3",
+                      "4",
+                      "9538",
+                      "9893",
+                      "0.0278",
+                      "147184.89"
+                    ],
+                    [
+                      "Average Salary (A11)",
+                      "Q4",
+                      "4",
+                      "9897",
+                      "12541",
+                      "0.0287",
+                      "153301.66"
+                    ],
+                    [
+                      "Unemployment Rate (Year 2)",
+                      "Q1",
+                      "5",
+                      "0.4300",
+                      "1.86",
+                      "0.0282",
+                      "149488.00"
+                    ],
+                    [
+                      "Unemployment Rate (Year 2)",
+                      "Q2",
+                      "4",
+                      "1.96",
+                      "3.49",
+                      "0.0251",
+                      "161654.77"
+                    ],
+                    [
+                      "Unemployment Rate (Year 2)",
+                      "Q3",
+                      "4",
+                      "3.98",
+                      "4.79",
+                      "0.0273",
+                      "159244.44"
+                    ],
+                    [
+                      "Unemployment Rate (Year 2)",
+                      "Q4",
+                      "4",
+                      "5.44",
+                      "8.23",
+                      "0.0304",
+                      "144350.43"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (SELECT d.[district_id], d.[A13], d.[A11], l.[loan_id], l.[amount], l.[payments] FROM [financial].[dbo].[loan] AS l INNER JOIN [financial].[dbo].[account] AS a ON l.[account_id] = a.[account_id] INNER JOIN [financial].[dbo].[district] AS d ON a.[district_id] = d.[district_id] WHERE d.[A13] IS NOT NULL AND d.[A11] IS NOT NULL), cte_aggregation AS (SELECT c.[district_id], AVG(c.[A13]) AS avg_unemployment_rate_year2, AVG(CAST(c.[A11] AS FLOAT)) AS avg_salary, COUNT(DISTINCT c.[loan_id]) AS loan_count, SUM(c.[amount]) AS total_amount, SUM(c.[payments]) AS total_payments FROM cte_cleaning AS c GROUP BY c.[district_id] HAVING COUNT(DISTINCT c.[loan_id]) \u003E= 10) SELECT \u0027Unemployment Rate (Year 2)\u0027 AS band_dimension, \u0027Q\u0027 \u002B CAST(u.quartile AS VARCHAR(1)) AS quartile, COUNT(*) AS district_count, MIN(u.band_value) AS min_band_value, MAX(u.band_value) AS max_band_value, SUM(u.total_payments) / NULLIF(SUM(u.total_amount) * 1.0, 0) AS payment_burden, SUM(u.total_amount) * 1.0 / NULLIF(SUM(u.loan_count), 0) AS average_loan_amount FROM (SELECT a.[avg_unemployment_rate_year2] AS band_value, a.[loan_count], a.[total_amount], a.[total_payments], NTILE(4) OVER (ORDER BY a.[avg_unemployment_rate_year2]) AS quartile FROM cte_aggregation AS a) AS u GROUP BY u.quartile UNION ALL SELECT \u0027Average Salary (A11)\u0027 AS band_dimension, \u0027Q\u0027 \u002B CAST(s.quartile AS VARCHAR(1)) AS quartile, COUNT(*) AS district_count, MIN(s.band_value) AS min_band_value, MAX(s.band_value) AS max_band_value, SUM(s.total_payments) / NULLIF(SUM(s.total_amount) * 1.0, 0) AS payment_burden, SUM(s.total_amount) * 1.0 / NULLIF(SUM(s.loan_count), 0) AS average_loan_amount FROM (SELECT a.[avg_salary] AS band_value, a.[loan_count], a.[total_amount], a.[total_payments], NTILE(4) OVER (ORDER BY a.[avg_salary]) AS quartile FROM cte_aggregation AS a) AS s GROUP BY s.quartile ORDER BY band_dimension, quartile"
+                },
+                "chunks": null,
+                "id": "adf013d3-1f15-4123-b101-8c06087c6208",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH [cte_cleaning] AS (\n  SELECT\n    [d].[district_id] AS [district_id],\n    [d].[A13] AS [A13],\n    [d].[A11] AS [A11],\n    [l].[loan_id] AS [loan_id],\n    [l].[amount] AS [amount],\n    [l].[payments] AS [payments]\n  FROM\n    [financial].[dbo].[loan] AS [l]\n    INNER JOIN [financial].[dbo].[account] AS [a] ON [l].[account_id] = [a].[account_id]\n    INNER JOIN [financial].[dbo].[district] AS [d] ON [a].[district_id] = [d].[district_id]\n  WHERE\n    NOT [d].[A13] IS NULL\n    AND NOT [d].[A11] IS NULL\n),\n[cte_aggregation] AS (\n  SELECT\n    [c].[district_id] AS [district_id],\n    AVG([c].[A13]) AS [avg_unemployment_rate_year2],\n    AVG(CAST([c].[A11] AS FLOAT)) AS [avg_salary],\n    COUNT(DISTINCT [c].[loan_id]) AS [loan_count],\n    SUM([c].[amount]) AS [total_amount],\n    SUM([c].[payments]) AS [total_payments]\n  FROM\n    [cte_cleaning] AS [c]\n  GROUP BY\n    [c].[district_id]\n  HAVING\n    COUNT(DISTINCT [c].[loan_id]) \u003E= 10\n)\nSELECT\n  \u0027Unemployment Rate (Year 2)\u0027 AS [band_dimension],\n  \u0027Q\u0027 \u002B CAST([u].[quartile] AS VARCHAR(1)) AS [quartile],\n  COUNT(*) AS [district_count],\n  MIN([u].[band_value]) AS [min_band_value],\n  MAX([u].[band_value]) AS [max_band_value],\n  SUM([u].[total_payments]) / NULLIF(SUM([u].[total_amount]) * 1.0, 0) AS [payment_burden],\n  SUM([u].[total_amount]) * 1.0 / NULLIF(SUM([u].[loan_count]), 0) AS [average_loan_amount]\nFROM\n  (\n    SELECT\n      [a].[avg_unemployment_rate_year2] AS [band_value],\n      [a].[loan_count] AS [loan_count],\n      [a].[total_amount] AS [total_amount],\n      [a].[total_payments] AS [total_payments],\n      NTILE(4) OVER (\n        ORDER BY\n          [a].[avg_unemployment_rate_year2]\n      ) AS [quartile]\n    FROM\n      [cte_aggregation] AS [a]\n  ) AS [u]\nGROUP BY\n  [u].[quartile]\nUNION ALL\nSELECT\n  \u0027Average Salary (A11)\u0027 AS [band_dimension],\n  \u0027Q\u0027 \u002B CAST([s].[quartile] AS VARCHAR(1)) AS [quartile],\n  COUNT(*) AS [district_count],\n  MIN([s].[band_value]) AS [min_band_value],\n  MAX([s].[band_value]) AS [max_band_value],\n  SUM([s].[total_payments]) / NULLIF(SUM([s].[total_amount]) * 1.0, 0) AS [payment_burden],\n  SUM([s].[total_amount]) * 1.0 / NULLIF(SUM([s].[loan_count]), 0) AS [average_loan_amount]\nFROM\n  (\n    SELECT\n      [a].[avg_salary] AS [band_value],\n      [a].[loan_count] AS [loan_count],\n      [a].[total_amount] AS [total_amount],\n      [a].[total_payments] AS [total_payments],\n      NTILE(4) OVER (\n        ORDER BY\n          [a].[avg_salary]\n      ) AS [quartile]\n    FROM\n      [cte_aggregation] AS [a]\n  ) AS [s]\nGROUP BY\n  [s].[quartile]\nORDER BY\n  [band_dimension],\n  [quartile] OFFSET 0 ROWS\nFETCH FIRST\n  1000 ROWS ONLY",
+                "chunks": null,
+                "id": "81e25902-49f0-4203-a5f9-7efea99da567",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "Which regions have the riskiest loan books, and is loan risk related to a region\u0027s unemployment or average salary?",
+                  "productId": 165,
+                  "productName": "Financial 360",
+                  "ontologyProductId": 165,
+                  "assets": [
+                    {
+                      "id": 157,
+                      "name": "Financial Account Register",
+                      "tableKey": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                      "table": "account",
+                      "entity": "Account",
+                      "used": true
+                    },
+                    {
+                      "id": 162,
+                      "name": "Loan Portfolio Records",
+                      "tableKey": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+                      "table": "loan",
+                      "entity": "Loan",
+                      "used": true
+                    },
+                    {
+                      "id": 161,
+                      "name": "Regional Financial Districts Reference",
+                      "tableKey": "NAjAG4f7wZOhi6hQyYKbpcc7b6-FK0MRtY7rLQXn5tc",
+                      "table": "district",
+                      "entity": "District",
+                      "used": true
+                    },
+                    {
+                      "id": 164,
+                      "name": "Account Transaction Activity Records",
+                      "tableKey": "mYVN0VeHtACRhxCYEAz8Oq-guefVNtDn_kyuca1pjBw",
+                      "table": "trans",
+                      "entity": "Transaction",
+                      "used": false
+                    },
+                    {
+                      "id": 160,
+                      "name": "Customer Account Ownership Records",
+                      "tableKey": "LgHqCQ9oOVC8VvUlGPd_t4cVZaaEJLoT2PEeH6Fn5Uo",
+                      "table": "disp",
+                      "entity": "Disposition",
+                      "used": false
+                    },
+                    {
+                      "id": 163,
+                      "name": "Customer Order Records",
+                      "tableKey": "ubRfxAfM3JYD8taCane6ADPcsIksMBVxfk1ue1DMx64",
+                      "table": "order",
+                      "entity": "Payment Order",
+                      "used": false
+                    },
+                    {
+                      "id": 159,
+                      "name": "Financial Client Directory",
+                      "tableKey": "3CLZayK8-kJJKiXQArZe0h9-LWuYsPPDEfLswNJOAhE",
+                      "table": "client",
+                      "entity": "Client",
+                      "used": false
+                    },
+                    {
+                      "id": 158,
+                      "name": "Payment Card Portfolio Records",
+                      "tableKey": "ilrt5WUh7vCV8G1c8m0RYDwmAA6UpMOulUopqZ3mRZI",
+                      "table": "card",
+                      "entity": "Card",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Financial 360 ontology",
+                      "stage": {
+                        "productId": 165,
+                        "productName": "Financial 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Banking",
+                        "entities": [
+                          {
+                            "name": "Account",
+                            "description": "A bank account opened in a district, with a defined statement issuance frequency; the hub linking clients, loans, orders and transactions.",
+                            "table": "Financial Account Register",
+                            "used": true
+                          },
+                          {
+                            "name": "Loan",
+                            "description": "A credit facility granted to an account, with amount, term, monthly payment and repayment status.",
+                            "table": "Loan Portfolio Records",
+                            "used": true
+                          },
+                          {
+                            "name": "District",
+                            "description": "Geographic district with region and socio-economic demographics (population, municipalities, unemployment, crime).",
+                            "table": "Regional Financial Districts Reference",
+                            "used": true
+                          },
+                          {
+                            "name": "Client",
+                            "description": "An individual bank customer with demographic attributes such as gender, birth date, age and home district.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Disposition",
+                            "description": "Links a client to an account, defining their right (owner or authorized user) to operate it and request cards.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Payment Order",
+                            "description": "A standing debit instruction from an account to a recipient bank for recurring payments such as insurance, rent or loan installments.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Transaction",
+                            "description": "A posted credit or debit movement on an account, with operation channel, purpose, counterparty bank and resulting balance.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Account",
+                            "verb": "is granted",
+                            "to": "Loan",
+                            "cardinality": "1:N",
+                            "description": "An account may be granted loans, each loan being booked against a single account."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "is opened in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "An account is opened in exactly one district (the servicing branch location)."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "has disposition",
+                            "to": "Disposition",
+                            "cardinality": "1:N",
+                            "description": "An account has one or more dispositions that define which clients may own or operate it."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "issues",
+                            "to": "Payment Order",
+                            "cardinality": "1:N",
+                            "description": "An account issues standing payment orders that debit it for recurring payments."
+                          },
+                          {
+                            "from": "Account",
+                            "verb": "records",
+                            "to": "Transaction",
+                            "cardinality": "1:N",
+                            "description": "An account records the credit and debit transactions posted to it."
+                          },
+                          {
+                            "from": "Client",
+                            "verb": "resides in",
+                            "to": "District",
+                            "cardinality": "N:1",
+                            "description": "A client resides in exactly one home district."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Account, Loan and District \u00B7 linked to Client, Disposition, Payment Order and Transaction"
+                      }
+                    }
+                  ]
+                },
+                "id": "f9c624ed-1934-4fd5-bba4-75b1af3e178f",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--account-cash]",
+                  "color": "#10B981",
+                  "friendlyName": "Financial Account Master Records",
+                  "type": "Table",
+                  "path": "financial.dbo.account",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 4500
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "temporal",
+                          "label": "Temporal"
+                        },
+                        "attribute": {
+                          "key": "class.date",
+                          "label": "Date value"
+                        },
+                        "kind": "datetime",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.85,
+                        "evidence": "Description says account opening or record creation date, and 98 distinct values fit calendar dates despite the nvarchar type",
+                        "method": "ai",
+                        "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "date is stored as nvarchar, which suggests a compact encoded format. The Berka-style account dataset uses YYMMDD. The regex enforces a 6-digit pattern with a valid month (01-12) and day (01-31). Confirm the format against source data.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "date is the account creation or open date. It is a core attribute and should be populated for every account. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ABubanwqaBQN0Gkt-rpe5roz8ONcaxZSG-QW61SYnFE",
+                      "name": "date",
+                      "note": "The date associated with the account record, stored as a text value."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.category",
+                          "label": "A categorical value from a set of options"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.9,
+                        "evidence": "Description and examples show three fixed statement frequency options with only 3 distinct values",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": [
+                          "POPLATEK MESICNE",
+                          "POPLATEK TYDNE",
+                          "POPLATEK PO OBRATU"
+                        ]
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "validity",
+                          "label": "Validity",
+                          "color": "violet",
+                          "note": "frequency should be validated against a controlled lookup of statement frequency codes. The lookup table name is inferred from the column name and should be confirmed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_frequency_lookup",
+                              "id": "lookupTable",
+                              "label": "Lookup Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "frequency_code",
+                              "id": "lookupField",
+                              "label": "Lookup Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "frequency is a categorical nvarchar column. Based on domain knowledge of the Czech bank account dataset, the expected values are monthly, weekly, and after-transaction issuance. Restricting values to this set prevents free-text drift.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "frequency describes the statement issuance frequency for the account and should always be set. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "qNEXzIYEwFTbbGL-kvJKpQ3bGpcfARNs1QFqhy0xBXU",
+                      "name": "frequency",
+                      "note": "The statement issuance frequency for the account, such as monthly or after each transaction."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.8,
+                        "evidence": "Name and description describe a district key; no specific location-ID class fits, so the generic identifier is used",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "district_id is a bigint code. District codes are typically small positive integers. The range 1 to 77 is a domain assumption based on a standard district count and should be verified against the reference data.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 77,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "integrity",
+                          "label": "Integrity",
+                          "color": "muted",
+                          "note": "district_id is a foreign key by naming convention. Each value must reference an existing district record. The reference table name is inferred from the column name.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "district",
+                              "id": "fkReferenceTable",
+                              "label": "Reference Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "district_id",
+                              "id": "fkReferenceField",
+                              "label": "Reference Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "district_id links each account to its branch district. Every account should have a district, so nulls are not expected. No profiling data is available to confirm this.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "xUZVlZcUXDezJY0M_unR0tswDv6d-gII7A_pF4BjYNM",
+                      "name": "district_id",
+                      "note": "The unique identifier of the geographic district where the account is held."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.account_number",
+                          "label": "System or customer account IDs"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "confidential",
+                        "regulations": [],
+                        "confidence": 0.7,
+                        "evidence": "Description names a bank account identifier, though sequential values 1 to 107 suggest a surrogate key",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": null,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "account_id is a bigint identifier. Generated keys are typically positive integers, so values below 1 are implausible. The upper bound is left open to the bigint maximum.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 9.223372036854776E+18,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "account_id is named as a surrogate or natural primary key. Each account must be uniquely identifiable, so duplicates are not allowed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "account_id",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available. account_id is the primary key of the account table, so it must never be null. Baseline rule enforces zero missing values.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "ZR4ecsiSAy_Ou5fOIEhynCv7_LceZjjB5rTIjGGS2Vw",
+                      "name": "account_id",
+                      "note": "The unique identifier for a bank account."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+                  "name": "account",
+                  "note": "This table holds the master records for customer or financial accounts within the financial database, serving as a core reference for account-level reporting. It supports KPIs such as active account counts, account growth over time, and portfolio composition. Analysts typically use it to segment accounts, track lifecycle changes, and join with transaction or customer data for profitability and retention analysis."
+                },
+                "chunks": null,
+                "id": "fe244568-e02d-4ae2-af37-7285162d0c2c",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Chart",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Risk by unemployment and salary bands",
+              "description": "Across the visible Average Salary (A11) quartiles, payment burden rises from 2.64% (Q1) to 2.78% (Q3) while average loan amount falls from 158,878 to 147,185, so loan size and repayment burden move in opposite directions across salary bands. The Unemployment Rate (A13) rows are not in the sample, so the comparison with unemployment cannot be assessed yet.",
+              "sql": "WITH [cte_cleaning] AS (SELECT [d].[district_id] AS [district_id], [d].[A13] AS [A13], [d].[A11] AS [A11], [l].[loan_id] AS [loan_id], [l].[amount] AS [amount], [l].[payments] AS [payments] FROM [financial].[dbo].[loan] AS [l] INNER JOIN [financial].[dbo].[account] AS [a] ON [l].[account_id] = [a].[account_id] INNER JOIN [financial].[dbo].[district] AS [d] ON [a].[district_id] = [d].[district_id] WHERE NOT [d].[A13] IS NULL AND NOT [d].[A11] IS NULL), [cte_aggregation] AS (SELECT [c].[district_id] AS [district_id], AVG([c].[A13]) AS [avg_unemployment_rate_year2], AVG(CAST([c].[A11] AS FLOAT)) AS [avg_salary], COUNT(DISTINCT [c].[loan_id]) AS [loan_count], SUM([c].[amount]) AS [total_amount], SUM([c].[payments]) AS [total_payments] FROM [cte_cleaning] AS [c] GROUP BY [c].[district_id] HAVING COUNT(DISTINCT [c].[loan_id]) \u003E= 10) SELECT \u0027Unemployment Rate (Year 2)\u0027 AS [band_dimension], \u0027Q\u0027 \u002B CAST([u].[quartile] AS VARCHAR(1)) AS [quartile], COUNT(*) AS [district_count], MIN([u].[band_value]) AS [min_band_value], MAX([u].[band_value]) AS [max_band_value], SUM([u].[total_payments]) / NULLIF(SUM([u].[total_amount]) * 1.0, 0) AS [payment_burden], SUM([u].[total_amount]) * 1.0 / NULLIF(SUM([u].[loan_count]), 0) AS [average_loan_amount] FROM (SELECT [a].[avg_unemployment_rate_year2] AS [band_value], [a].[loan_count] AS [loan_count], [a].[total_amount] AS [total_amount], [a].[total_payments] AS [total_payments], NTILE(4) OVER (ORDER BY [a].[avg_unemployment_rate_year2]) AS [quartile] FROM [cte_aggregation] AS [a]) AS [u] GROUP BY [u].[quartile] UNION ALL SELECT \u0027Average Salary (A11)\u0027 AS [band_dimension], \u0027Q\u0027 \u002B CAST([s].[quartile] AS VARCHAR(1)) AS [quartile], COUNT(*) AS [district_count], MIN([s].[band_value]) AS [min_band_value], MAX([s].[band_value]) AS [max_band_value], SUM([s].[total_payments]) / NULLIF(SUM([s].[total_amount]) * 1.0, 0) AS [payment_burden], SUM([s].[total_amount]) * 1.0 / NULLIF(SUM([s].[loan_count]), 0) AS [average_loan_amount] FROM (SELECT [a].[avg_salary] AS [band_value], [a].[loan_count] AS [loan_count], [a].[total_amount] AS [total_amount], [a].[total_payments] AS [total_payments], NTILE(4) OVER (ORDER BY [a].[avg_salary]) AS [quartile] FROM [cte_aggregation] AS [a]) AS [s] GROUP BY [s].[quartile] ORDER BY [band_dimension], [quartile] OFFSET 0 ROWS FETCH FIRST 1000 ROWS ONLY",
+              "chartType": "heatmap",
+              "x": "quartile",
+              "y": [
+                "payment_burden"
+              ],
+              "series": "band_dimension",
+              "size": null,
+              "columns": [
+                "band_dimension",
+                "quartile",
+                "district_count",
+                "min_band_value",
+                "max_band_value",
+                "payment_burden",
+                "average_loan_amount"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "52db65f5-d007-45d9-a488-41f0e3cfbd96",
+            "title": "[3] Risk by unemployment and salary bands",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "759dccbe-d706-411d-bd64-b95aa180116a",
+        "title": "Evidence: 3 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "Which regions have the riskiest loan books, and is loan risk related to a region\u0027s unemployment or average salary?",
+          "productId": 165,
+          "productName": "Financial 360",
+          "ontologyProductId": 165,
+          "assets": [
+            {
+              "id": 157,
+              "name": "Financial Account Register",
+              "tableKey": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo",
+              "table": "account",
+              "entity": "Account",
+              "used": true
+            },
+            {
+              "id": 162,
+              "name": "Loan Portfolio Records",
+              "tableKey": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+              "table": "loan",
+              "entity": "Loan",
+              "used": true
+            },
+            {
+              "id": 161,
+              "name": "Regional Financial Districts Reference",
+              "tableKey": "NAjAG4f7wZOhi6hQyYKbpcc7b6-FK0MRtY7rLQXn5tc",
+              "table": "district",
+              "entity": "District",
+              "used": true
+            },
+            {
+              "id": 164,
+              "name": "Account Transaction Activity Records",
+              "tableKey": "mYVN0VeHtACRhxCYEAz8Oq-guefVNtDn_kyuca1pjBw",
+              "table": "trans",
+              "entity": "Transaction",
+              "used": false
+            },
+            {
+              "id": 160,
+              "name": "Customer Account Ownership Records",
+              "tableKey": "LgHqCQ9oOVC8VvUlGPd_t4cVZaaEJLoT2PEeH6Fn5Uo",
+              "table": "disp",
+              "entity": "Disposition",
+              "used": false
+            },
+            {
+              "id": 163,
+              "name": "Customer Order Records",
+              "tableKey": "ubRfxAfM3JYD8taCane6ADPcsIksMBVxfk1ue1DMx64",
+              "table": "order",
+              "entity": "Payment Order",
+              "used": false
+            },
+            {
+              "id": 159,
+              "name": "Financial Client Directory",
+              "tableKey": "3CLZayK8-kJJKiXQArZe0h9-LWuYsPPDEfLswNJOAhE",
+              "table": "client",
+              "entity": "Client",
+              "used": false
+            },
+            {
+              "id": 158,
+              "name": "Payment Card Portfolio Records",
+              "tableKey": "ilrt5WUh7vCV8G1c8m0RYDwmAA6UpMOulUopqZ3mRZI",
+              "table": "card",
+              "entity": "Card",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 3,
+                "available": 8,
+                "sources": [
+                  {
+                    "name": "Financial Account Register",
+                    "entity": "Account",
+                    "tableId": "kwtaY_UNMr98KOJhw5DkJYUnJjsqzzdItG4HUUqWvGo"
+                  },
+                  {
+                    "name": "Regional Financial Districts Reference",
+                    "entity": "District",
+                    "tableId": "NAjAG4f7wZOhi6hQyYKbpcc7b6-FK0MRtY7rLQXn5tc"
+                  },
+                  {
+                    "name": "Loan Portfolio Records",
+                    "entity": "Loan",
+                    "tableId": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA"
+                  }
+                ],
+                "businessMetrics": 44,
+                "withFormula": 11,
+                "glossaries": 4,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 3 of 8 datasets: Account, Loan, District"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Loan risk ranked by district",
+                        "metrics": [
+                          "Payment burden"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Coverage of districts and loans",
+                        "metrics": [
+                          "Coverage counts for loan risk ranking"
+                        ],
+                        "breakdowns": [
+                          "Coverage"
+                        ]
+                      },
+                      {
+                        "title": "[3] Risk by unemployment and salary bands",
+                        "metrics": [
+                          "Payment burden and average loan amount by district quartile"
+                        ],
+                        "breakdowns": [
+                          "Driver"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "3 steps: Loan risk ranked by district \u00B7 Coverage of districts and loans \u00B7 Risk by unemployment and salary bands"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Account Record Count",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Total number of account rows, including any duplicate account_id rows.",
+                    "formula": "COUNT(*)",
+                    "table": "Financial Account Register",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Payments",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "The scheduled periodic repayment amount due on the loan.",
+                    "formula": "SUM(payments)",
+                    "table": "Loan Portfolio Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Amount",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "The total principal amount of money lent to the borrower under the loan.",
+                    "formula": "SUM(amount)",
+                    "table": "Loan Portfolio Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Loan Count",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Number of distinct loan records.",
+                    "formula": "COUNT(DISTINCT loan_id)",
+                    "table": "Loan Portfolio Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Average Loan Amount",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Average principal amount per loan.",
+                    "formula": "AVG(CAST(amount AS DECIMAL(18,2)))",
+                    "table": "Loan Portfolio Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Payment to Principal Ratio",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Total scheduled payments divided by total principal lent, indicating the repayment burden relative to loan size.",
+                    "formula": "SUM(payments) / NULLIF(SUM(amount), 0)",
+                    "table": "Loan Portfolio Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total districts",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 THEN t1.district_id END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Districts with accounts",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 AND t1.account_id IS NOT NULL THEN t1.district_id END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Districts with loans",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.row_source = \u0027district\u0027 AND t1.loan_id IS NOT NULL THEN t1.district_id END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total loans",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.row_source = \u0027loan\u0027 THEN t1.loan_id END)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Financial Account Register",
+                    "text": "Grain: One row represents one bank account. Each account_id appears exactly once, so counts of rows equal counts of accounts."
+                  },
+                  {
+                    "table": "Financial Account Register",
+                    "text": "Statement frequency values are standardized: Only three values are allowed (POPLATEK MESICNE for monthly, POPLATEK TYDNE for weekly, and POPLATEK PO OBRATU for after each transaction). Any other valu\u2026"
+                  },
+                  {
+                    "table": "Financial Account Register",
+                    "text": "Opening date is stored as text: The date field is not currently a true date type. It must be converted to a standard date format before it can be used for tenure calculations, time-based filters, or \u2026"
+                  },
+                  {
+                    "table": "Regional Financial Districts Reference",
+                    "text": "Grain: One row per district. The district_id is unique across all 77 districts, so each district appears exactly once."
+                  },
+                  {
+                    "table": "Regional Financial Districts Reference",
+                    "text": "Time periods: Columns with the suffixes 95 and 96 (A12/A15 and A13/A16) represent 1995 and 1996 values. Compare them year over year, but do not add them together."
+                  },
+                  {
+                    "table": "Regional Financial Districts Reference",
+                    "text": "Percentages: Values in A10, A12, and A13 are percentages on a 0 to 100 scale. Do not convert them to decimals before reporting."
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Account Record Count, Payments and Amount (semantic layer, not certified); Total districts, Districts with accounts and Districts with loans (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Financial 360 ontology",
+              "stage": {
+                "productId": 165,
+                "productName": "Financial 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Banking",
+                "entities": [
+                  {
+                    "name": "Account",
+                    "description": "A bank account opened in a district, with a defined statement issuance frequency; the hub linking clients, loans, orders and transactions.",
+                    "table": "Financial Account Register",
+                    "used": true
+                  },
+                  {
+                    "name": "Loan",
+                    "description": "A credit facility granted to an account, with amount, term, monthly payment and repayment status.",
+                    "table": "Loan Portfolio Records",
+                    "used": true
+                  },
+                  {
+                    "name": "District",
+                    "description": "Geographic district with region and socio-economic demographics (population, municipalities, unemployment, crime).",
+                    "table": "Regional Financial Districts Reference",
+                    "used": true
+                  },
+                  {
+                    "name": "Client",
+                    "description": "An individual bank customer with demographic attributes such as gender, birth date, age and home district.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Disposition",
+                    "description": "Links a client to an account, defining their right (owner or authorized user) to operate it and request cards.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Payment Order",
+                    "description": "A standing debit instruction from an account to a recipient bank for recurring payments such as insurance, rent or loan installments.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Transaction",
+                    "description": "A posted credit or debit movement on an account, with operation channel, purpose, counterparty bank and resulting balance.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Account",
+                    "verb": "is granted",
+                    "to": "Loan",
+                    "cardinality": "1:N",
+                    "description": "An account may be granted loans, each loan being booked against a single account."
+                  },
+                  {
+                    "from": "Account",
+                    "verb": "is opened in",
+                    "to": "District",
+                    "cardinality": "N:1",
+                    "description": "An account is opened in exactly one district (the servicing branch location)."
+                  },
+                  {
+                    "from": "Account",
+                    "verb": "has disposition",
+                    "to": "Disposition",
+                    "cardinality": "1:N",
+                    "description": "An account has one or more dispositions that define which clients may own or operate it."
+                  },
+                  {
+                    "from": "Account",
+                    "verb": "issues",
+                    "to": "Payment Order",
+                    "cardinality": "1:N",
+                    "description": "An account issues standing payment orders that debit it for recurring payments."
+                  },
+                  {
+                    "from": "Account",
+                    "verb": "records",
+                    "to": "Transaction",
+                    "cardinality": "1:N",
+                    "description": "An account records the credit and debit transactions posted to it."
+                  },
+                  {
+                    "from": "Client",
+                    "verb": "resides in",
+                    "to": "District",
+                    "cardinality": "N:1",
+                    "description": "A client resides in exactly one home district."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Account, Loan and District \u00B7 linked to Client, Disposition, Payment Order and Transaction"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "The analysis ran, but the report could not be written. The evidence for each step is below.",
+                "warnings": [],
+                "findings": [],
+                "checks": [],
+                "stage": "analysis",
+                "summary": "0 findings"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 3 of 3 research steps"
+              }
+            }
+          ]
+        },
+        "id": "790b6e16-6b0a-41d4-b424-58e7d76ff17f",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

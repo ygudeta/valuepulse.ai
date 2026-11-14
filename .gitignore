@@ -31,5 +31,4 @@ appsettings.*.local.json
 
 # ContextLift Bench: local-only outputs
 research/contextlift-bench/.venv/
-research/contextlift-bench/runs/
 research/contextlift-bench/contexts/cache/

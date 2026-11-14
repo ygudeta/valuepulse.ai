@@ -1,0 +1,3493 @@
+{
+  "id": "B4",
+  "kind": "board",
+  "product": 156,
+  "prompt": "Build a community health dashboard: new users and new posts per month, the share of questions that received an answer, top tags by question count, and average post score.",
+  "repeat": 1,
+  "providerId": "lms2lcl9dv",
+  "model": "composer-2.5",
+  "seconds": 141.1,
+  "error": null,
+  "startedUtc": "2026-11-14T15:29:49.219713Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11863,
+      "input": 25204,
+      "output": 1747,
+      "cacheRead": 448
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 21481,
+      "input": 32210,
+      "output": 4841,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13771,
+      "input": 14281,
+      "output": 2155,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14168,
+      "input": 14228,
+      "output": 2875,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 32366,
+      "input": 13239,
+      "output": 3900,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 36671,
+      "input": 8573,
+      "output": 2478,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-repair",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 25327,
+      "input": 19074,
+      "output": 6789,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7590,
+      "input": 3577,
+      "output": 354,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13998,
+      "input": 3574,
+      "output": 344,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14763,
+      "input": 3578,
+      "output": 294,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11487,
+      "input": 3569,
+      "output": 229,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 21928,
+      "input": 3576,
+      "output": 236,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14769,
+      "input": 3598,
+      "output": 670,
+      "cacheRead": 384
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8705,
+      "input": 6167,
+      "output": 390,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14369,
+      "input": 12741,
+      "output": 2555,
+      "cacheRead": 6848
+    }
+  ],
+  "result": {
+    "id": "55eb2bc1-6343-4e43-8aa9-ffe5d73dc7dc",
+    "name": "Community Health Dashboard",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_PostType",
+        "type": "select",
+        "label": "Post type",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "1",
+            "label": "1"
+          },
+          {
+            "id": "2",
+            "label": "2"
+          },
+          {
+            "id": "3",
+            "label": "3"
+          },
+          {
+            "id": "4",
+            "label": "4"
+          },
+          {
+            "id": "5",
+            "label": "5"
+          },
+          {
+            "id": "6",
+            "label": "6"
+          },
+          {
+            "id": "7",
+            "label": "7"
+          }
+        ]
+      },
+      {
+        "id": "GF_UserLocation",
+        "type": "select",
+        "label": "Member location",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": " ",
+            "label": " "
+          },
+          {
+            "id": "-",
+            "label": "-"
+          },
+          {
+            "id": "!",
+            "label": "!"
+          },
+          {
+            "id": "$$F^{A^{R^{R^{R^{R^{A^{W^{A^{Y}}}}}}}}}$$",
+            "label": "$$F^{A^{R^{R^{R^{R^{A^{W^{A^{Y}}}}}}}}}$$"
+          },
+          {
+            "id": "$\\\\\\\\psi\u0027(x\\\\\\\\in   \\\\\\\\text{India},0)=0$",
+            "label": "$\\\\\\\\psi\u0027(x\\\\\\\\in   \\\\\\\\text{India},0)=0$"
+          },
+          {
+            "id": "(Haryana) India",
+            "label": "(Haryana) India"
+          },
+          {
+            "id": "(Mallorca) Spain",
+            "label": "(Mallorca) Spain"
+          },
+          {
+            "id": ".",
+            "label": "."
+          },
+          {
+            "id": "/home/bedroom/bed",
+            "label": "/home/bedroom/bed"
+          },
+          {
+            "id": "/usr/bin",
+            "label": "/usr/bin"
+          },
+          {
+            "id": ";-)",
+            "label": ";-)"
+          },
+          {
+            "id": "\u2500\u2591stanbul, Turkey",
+            "label": "\u2500\u2591stanbul, Turkey"
+          },
+          {
+            "id": "\u2500\u00C9\u251C\u00E1 N\u00DF\u2551\u2561ng, Vi\u00DF\u2557\u00E7t Nam",
+            "label": "\u2500\u00C9\u251C\u00E1 N\u00DF\u2551\u2561ng, Vi\u00DF\u2557\u00E7t Nam"
+          },
+          {
+            "id": "\u2518\u00E0\u256A\u2593\u256A\u2592\u256A\u2563\u256A\u2310 \u2518\u00E8\u256A\u2524\u2518\u00EA\u256A\u2563, Lebanon",
+            "label": "\u2518\u00E0\u256A\u2593\u256A\u2592\u256A\u2563\u256A\u2310 \u2518\u00E8\u256A\u2524\u2518\u00EA\u256A\u2563, Lebanon"
+          },
+          {
+            "id": "\u251C\u00C4le Maurice",
+            "label": "\u251C\u00C4le Maurice"
+          },
+          {
+            "id": "\u251C\u00E0rhus, Denmark",
+            "label": "\u251C\u00E0rhus, Denmark"
+          },
+          {
+            "id": "\u251C\u00FBstersund, Sweden",
+            "label": "\u251C\u00FBstersund, Sweden"
+          },
+          {
+            "id": "\u2568\u00F9\u2564\u00E2\u2568\u2592\u2568\u2555\u2568\u255C \u2568\u0192\u2568\u255B\u2564\u00E9\u2568\u255B\u2568\u2551",
+            "label": "\u2568\u00F9\u2564\u00E2\u2568\u2592\u2568\u2555\u2568\u255C \u2568\u0192\u2568\u255B\u2564\u00E9\u2568\u255B\u2568\u2551"
+          },
+          {
+            "id": "\u253C\u255Cednik, Serbia",
+            "label": "\u253C\u255Cednik, Serbia"
+          },
+          {
+            "id": "\u253C\u00E1iroki Brijeg, Bosnia and Herzegovina",
+            "label": "\u253C\u00E1iroki Brijeg, Bosnia and Herzegovina"
+          },
+          {
+            "id": "\u253C\u00FC\u251C\u2502d\u253C\u2551, Poland",
+            "label": "\u253C\u00FC\u251C\u2502d\u253C\u2551, Poland"
+          },
+          {
+            "id": "07095",
+            "label": "07095"
+          },
+          {
+            "id": "08691",
+            "label": "08691"
+          },
+          {
+            "id": "1/2 Vietnam \u0026 1/2 Chinese",
+            "label": "1/2 Vietnam \u0026 1/2 Chinese"
+          },
+          {
+            "id": "127.0.0.1",
+            "label": "127.0.0.1"
+          },
+          {
+            "id": "19.293376, 72.871654",
+            "label": "19.293376, 72.871654"
+          },
+          {
+            "id": "20175",
+            "label": "20175"
+          },
+          {
+            "id": "32.7758\u252C\u2591 N, 96.7967\u252C\u2591 W",
+            "label": "32.7758\u252C\u2591 N, 96.7967\u252C\u2591 W"
+          },
+          {
+            "id": "32\u252C\u2591 20\u0027N, 64\u252C\u2591 45\u0027W",
+            "label": "32\u252C\u2591 20\u0027N, 64\u252C\u2591 45\u0027W"
+          },
+          {
+            "id": "37067",
+            "label": "37067"
+          },
+          {
+            "id": "3RFTS",
+            "label": "3RFTS"
+          },
+          {
+            "id": "45:61:72:74:68",
+            "label": "45:61:72:74:68"
+          },
+          {
+            "id": "6",
+            "label": "6"
+          },
+          {
+            "id": "94025",
+            "label": "94025"
+          },
+          {
+            "id": "Aachen Germany",
+            "label": "Aachen Germany"
+          },
+          {
+            "id": "Aachen, Germany",
+            "label": "Aachen, Germany"
+          },
+          {
+            "id": "Aalborg, Denmark",
+            "label": "Aalborg, Denmark"
+          },
+          {
+            "id": "Aalen, Germany",
+            "label": "Aalen, Germany"
+          },
+          {
+            "id": "Aalto University, Finland",
+            "label": "Aalto University, Finland"
+          },
+          {
+            "id": "Aarhus, Denmark",
+            "label": "Aarhus, Denmark"
+          },
+          {
+            "id": "Abbotsford, Canada",
+            "label": "Abbotsford, Canada"
+          },
+          {
+            "id": "Aberdeen, United Kingdom",
+            "label": "Aberdeen, United Kingdom"
+          },
+          {
+            "id": "Aberdeenshire",
+            "label": "Aberdeenshire"
+          },
+          {
+            "id": "Abersychan, United Kingdom",
+            "label": "Abersychan, United Kingdom"
+          },
+          {
+            "id": "Accra, Ghana",
+            "label": "Accra, Ghana"
+          },
+          {
+            "id": "Acton Vale, Canada",
+            "label": "Acton Vale, Canada"
+          },
+          {
+            "id": "Adana, Turkey",
+            "label": "Adana, Turkey"
+          },
+          {
+            "id": "Adelaide, Australia",
+            "label": "Adelaide, Australia"
+          },
+          {
+            "id": "Ado Ekiti, Nigeria",
+            "label": "Ado Ekiti, Nigeria"
+          },
+          {
+            "id": "Ageo-shi, Japan",
+            "label": "Ageo-shi, Japan"
+          },
+          {
+            "id": "Ahmadabad, India",
+            "label": "Ahmadabad, India"
+          },
+          {
+            "id": "Ahmedabad, India",
+            "label": "Ahmedabad, India"
+          },
+          {
+            "id": "Ahmedabad,Gujarat,India",
+            "label": "Ahmedabad,Gujarat,India"
+          },
+          {
+            "id": "AHMEDABD,INDIA",
+            "label": "AHMEDABD,INDIA"
+          },
+          {
+            "id": "Aichi Prefecture, Japan",
+            "label": "Aichi Prefecture, Japan"
+          },
+          {
+            "id": "Aiken, SC",
+            "label": "Aiken, SC"
+          },
+          {
+            "id": "Aiken, SC, USA",
+            "label": "Aiken, SC, USA"
+          },
+          {
+            "id": "Aim the drones at Greencastle, IN",
+            "label": "Aim the drones at Greencastle, IN"
+          },
+          {
+            "id": "Akron, OH",
+            "label": "Akron, OH"
+          },
+          {
+            "id": "Alabama",
+            "label": "Alabama"
+          },
+          {
+            "id": "Alameda, CA",
+            "label": "Alameda, CA"
+          },
+          {
+            "id": "Alamo, CA",
+            "label": "Alamo, CA"
+          },
+          {
+            "id": "Alaska",
+            "label": "Alaska"
+          },
+          {
+            "id": "Albania",
+            "label": "Albania"
+          },
+          {
+            "id": "Albany, NY",
+            "label": "Albany, NY"
+          },
+          {
+            "id": "Alberta",
+            "label": "Alberta"
+          },
+          {
+            "id": "Alberta, Canada",
+            "label": "Alberta, Canada"
+          },
+          {
+            "id": "Albuquerque, NM",
+            "label": "Albuquerque, NM"
+          },
+          {
+            "id": "Albuquerque, NM, United States",
+            "label": "Albuquerque, NM, United States"
+          },
+          {
+            "id": "Alexandria, Egypt",
+            "label": "Alexandria, Egypt"
+          },
+          {
+            "id": "Alexandria, VA",
+            "label": "Alexandria, VA"
+          },
+          {
+            "id": "Algeria",
+            "label": "Algeria"
+          },
+          {
+            "id": "Algiers, Algeria",
+            "label": "Algiers, Algeria"
+          },
+          {
+            "id": "Alicante, Spain",
+            "label": "Alicante, Spain"
+          },
+          {
+            "id": "All over the world",
+            "label": "All over the world"
+          },
+          {
+            "id": "Allahabad, India",
+            "label": "Allahabad, India"
+          },
+          {
+            "id": "Aller\u251C\u2555d, Denmark",
+            "label": "Aller\u251C\u2555d, Denmark"
+          },
+          {
+            "id": "AlMaadi, Cairo, Egypt",
+            "label": "AlMaadi, Cairo, Egypt"
+          },
+          {
+            "id": "Almada, Portugal",
+            "label": "Almada, Portugal"
+          },
+          {
+            "id": "Altadena, CA",
+            "label": "Altadena, CA"
+          },
+          {
+            "id": "Altai, Russia",
+            "label": "Altai, Russia"
+          },
+          {
+            "id": "Altst\u251C\u00F1tten, Switzerland",
+            "label": "Altst\u251C\u00F1tten, Switzerland"
+          },
+          {
+            "id": "America",
+            "label": "America"
+          },
+          {
+            "id": "Amersfoort, Netherlands",
+            "label": "Amersfoort, Netherlands"
+          },
+          {
+            "id": "Ames",
+            "label": "Ames"
+          },
+          {
+            "id": "Ames IA",
+            "label": "Ames IA"
+          },
+          {
+            "id": "Ames, IA",
+            "label": "Ames, IA"
+          },
+          {
+            "id": "Amherst, MA",
+            "label": "Amherst, MA"
+          },
+          {
+            "id": "Amite, LA",
+            "label": "Amite, LA"
+          },
+          {
+            "id": "Amman, Jordan",
+            "label": "Amman, Jordan"
+          },
+          {
+            "id": "Amritsar, India",
+            "label": "Amritsar, India"
+          },
+          {
+            "id": "Amstelveen, The Netherlands",
+            "label": "Amstelveen, The Netherlands"
+          },
+          {
+            "id": "Amsterdam",
+            "label": "Amsterdam"
+          },
+          {
+            "id": "Amsterdam, Netherlands",
+            "label": "Amsterdam, Netherlands"
+          },
+          {
+            "id": "Amsterdam, NL",
+            "label": "Amsterdam, NL"
+          },
+          {
+            "id": "Amsterdam, The Netherlands",
+            "label": "Amsterdam, The Netherlands"
+          },
+          {
+            "id": "Anacortes, WA",
+            "label": "Anacortes, WA"
+          },
+          {
+            "id": "Anchorage, AK",
+            "label": "Anchorage, AK"
+          },
+          {
+            "id": "Ankara",
+            "label": "Ankara"
+          },
+          {
+            "id": "Ankara, Turkey",
+            "label": "Ankara, Turkey"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.675824944071,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--reply]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:32:10.195199Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_answered_question_rate",
+            "name": "kpi_answered_question_rate",
+            "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Answered Question Rate",
+            "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+            "synonym": [
+              "Answered Question Rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_answered_question_rate",
+              "name": "Answered Question Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+              "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+              "display": "Answered Question Rate",
+              "synonym": "Answered Question Rate",
+              "sqlAlias": "answered_question_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[PostTypeId],\n    p.[AnswerCount]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    SUM(CASE WHEN [PostTypeId] = 1 AND COALESCE([AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0\n      / NULLIF(SUM(CASE WHEN [PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [answered_question_rate]\n  FROM cte_aggregation\n)\nSELECT\n  [answered_question_rate]\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[PostTypeId],\n    p.[AnswerCount]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    SUM(CASE WHEN [PostTypeId] = 1 AND COALESCE([AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0\n      / NULLIF(SUM(CASE WHEN [PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [answered_question_rate]\n  FROM cte_aggregation\n)\nSELECT\n  [answered_question_rate]\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "Headline answered rate is 67.6% of questions with an answer in the aggregate view.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "2d6dcc5d-07a5-4f64-b9bf-9884dcd972e5",
+        "name": "Answered Question Rate",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 2.792086205771698,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--thumb-up]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:32:10.202408Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 3,
+          "y": 4
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "average_score",
+            "name": "average_score",
+            "expression": "AVG(CAST(Score AS FLOAT))",
+            "flag": "measure",
+            "type": "FLOAT",
+            "label": "Average Score",
+            "description": "Average net community vote score per post.",
+            "synonym": [
+              "mean score",
+              "avg comment rating",
+              "average vote score"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "average_score",
+              "name": "Average Score",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(CAST(Score AS FLOAT))",
+              "description": "Mean net vote score per comment.",
+              "display": "Average Comment Score",
+              "synonym": "mean score, avg comment rating, average vote score",
+              "sqlAlias": "average_score",
+              "format": "decimal"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[Score]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(CAST([Score] AS FLOAT)) AS [average_score]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [average_score]\n  FROM cte_aggregation\n)\nSELECT\n  [average_score]\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[Score]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(CAST([Score] AS FLOAT)) AS [average_score]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [average_score]\n  FROM cte_aggregation\n)\nSELECT\n  [average_score]\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "Headline average post score is 2.79 net votes across posts.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "503fc627-08c5-4760-bf2d-a3c8c46082b4",
+        "name": "Average Score",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 40325,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--account-group]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:32:10.203098Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 6,
+          "y": 4
+        },
+        "semantic": "-T2Yp1MX6Z6VUReBpBPD3Bo6hXca_YY6SdTZlsjOVLw",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "total_users",
+            "name": "total_users",
+            "expression": "COUNT(Id)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Users",
+            "description": "Count of registered user records in the community.",
+            "synonym": [
+              "total members",
+              "member count",
+              "registered users",
+              "community size"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "total_users",
+              "name": "Total Members",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(Id)",
+              "description": "Count of registered user records in the community.",
+              "display": "Total Users",
+              "synonym": "total members, member count, registered users, community size",
+              "sqlAlias": "total_members",
+              "format": "integer"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    u.[Id]\n  FROM [codebase_community].[dbo].[users] AS u\n  WHERE (0 = 0 OR u.[Location] IN (NULL))\n    AND (\n      0 = 0\n      OR EXISTS (\n        SELECT 1\n        FROM [codebase_community].[dbo].[posts] AS p\n        WHERE p.[OwnerUserId] = u.[Id]\n          AND p.[PostTypeId] IN (NULL)\n      )\n    )\n),\ncte_aggregation AS (\n  SELECT\n    COUNT([Id]) AS [total_members]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [total_members]\n  FROM cte_aggregation\n)\nSELECT\n  [total_members]\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    u.[Id]\n  FROM [codebase_community].[dbo].[users] AS u\n  WHERE ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n    AND (\n      {{GF_PostType_ACTIVE}} = 0\n      OR EXISTS (\n        SELECT 1\n        FROM [codebase_community].[dbo].[posts] AS p\n        WHERE p.[OwnerUserId] = u.[Id]\n          AND p.[PostTypeId] IN ({{GF_PostType_VALUES}})\n      )\n    )\n),\ncte_aggregation AS (\n  SELECT\n    COUNT([Id]) AS [total_members]\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    [total_members]\n  FROM cte_aggregation\n)\nSELECT\n  [total_members]\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "The community totals 40,325 members in the headline count.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "ac2311df-7461-409b-9214-5878bed25137",
+        "name": "Total Members",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 91966,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F43F5E",
+          "symbol": "vp:i-[mdi--forum]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:32:10.20369Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 9,
+          "y": 4
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "total_posts",
+            "name": "total_posts",
+            "expression": "COUNT(Id)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Posts",
+            "description": "Count of all post records, including questions, answers, and other post types.",
+            "synonym": [
+              "post count",
+              "content volume",
+              "number of posts"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "total_posts",
+              "name": "Total Posts",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(Id)",
+              "description": "Count of all post records, including questions, answers, and other post types.",
+              "display": "Total Posts",
+              "synonym": "post count, content volume, number of posts",
+              "sqlAlias": "total_posts",
+              "format": "integer"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[Id]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(c.[Id]) AS [total_posts]\n  FROM cte_cleaning AS c\n),\nfinal_select AS (\n  SELECT\n    a.[total_posts]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[total_posts]\nFROM final_select AS f",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[Id]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(c.[Id]) AS [total_posts]\n  FROM cte_cleaning AS c\n),\nfinal_select AS (\n  SELECT\n    a.[total_posts]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[total_posts]\nFROM final_select AS f",
+        "layoutRole": "Hero",
+        "insight": "The community totals 91,966 posts in the headline count.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "67dd0815-b381-45d2-a698-81ec3bf73ebf",
+        "name": "Total Posts",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "sign_up_month",
+                "type": "time",
+                "displayName": "Sign-up month"
+              },
+              {
+                "name": "new_members",
+                "type": "number",
+                "displayName": "New Members",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "2010-07-01",
+                476
+              ],
+              [
+                "2010-08-01",
+                344
+              ],
+              [
+                "2010-09-01",
+                214
+              ],
+              [
+                "2010-10-01",
+                159
+              ],
+              [
+                "2010-11-01",
+                277
+              ],
+              [
+                "2010-12-01",
+                208
+              ],
+              [
+                "2011-01-01",
+                245
+              ],
+              [
+                "2011-02-01",
+                294
+              ],
+              [
+                "2011-03-01",
+                289
+              ],
+              [
+                "2011-04-01",
+                305
+              ],
+              [
+                "2011-05-01",
+                361
+              ],
+              [
+                "2011-06-01",
+                354
+              ],
+              [
+                "2011-07-01",
+                326
+              ],
+              [
+                "2011-08-01",
+                391
+              ],
+              [
+                "2011-09-01",
+                418
+              ],
+              [
+                "2011-10-01",
+                490
+              ],
+              [
+                "2011-11-01",
+                472
+              ],
+              [
+                "2011-12-01",
+                485
+              ],
+              [
+                "2012-01-01",
+                509
+              ],
+              [
+                "2012-02-01",
+                564
+              ],
+              [
+                "2012-03-01",
+                635
+              ],
+              [
+                "2012-04-01",
+                598
+              ],
+              [
+                "2012-05-01",
+                584
+              ],
+              [
+                "2012-06-01",
+                559
+              ],
+              [
+                "2012-07-01",
+                568
+              ],
+              [
+                "2012-08-01",
+                618
+              ],
+              [
+                "2012-09-01",
+                621
+              ],
+              [
+                "2012-10-01",
+                780
+              ],
+              [
+                "2012-11-01",
+                786
+              ],
+              [
+                "2012-12-01",
+                722
+              ],
+              [
+                "2013-01-01",
+                952
+              ],
+              [
+                "2013-02-01",
+                894
+              ],
+              [
+                "2013-03-01",
+                1095
+              ],
+              [
+                "2013-04-01",
+                1087
+              ],
+              [
+                "2013-05-01",
+                1074
+              ],
+              [
+                "2013-06-01",
+                946
+              ],
+              [
+                "2013-07-01",
+                1001
+              ],
+              [
+                "2013-08-01",
+                892
+              ],
+              [
+                "2013-09-01",
+                943
+              ],
+              [
+                "2013-10-01",
+                1066
+              ],
+              [
+                "2013-11-01",
+                1187
+              ],
+              [
+                "2013-12-01",
+                1094
+              ],
+              [
+                "2014-01-01",
+                1386
+              ],
+              [
+                "2014-02-01",
+                1646
+              ],
+              [
+                "2014-03-01",
+                1625
+              ],
+              [
+                "2014-04-01",
+                1885
+              ],
+              [
+                "2014-05-01",
+                1724
+              ],
+              [
+                "2014-06-01",
+                1774
+              ],
+              [
+                "2014-07-01",
+                1908
+              ],
+              [
+                "2014-08-01",
+                1766
+              ],
+              [
+                "2014-09-01",
+                728
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T15:32:10.204221Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "-T2Yp1MX6Z6VUReBpBPD3Bo6hXca_YY6SdTZlsjOVLw",
+        "dimensions": [
+          {
+            "id": "creation_month",
+            "name": "creation_month",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Account Creation Month",
+            "description": "First day of the month in which the user account was created, for monthly sign-up trends.",
+            "synonym": [
+              "month created",
+              "monthly period",
+              "post month"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_users",
+            "name": "total_users",
+            "expression": "COUNT(Id)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Users",
+            "description": "Count of registered user records in the community.",
+            "synonym": [
+              "total members",
+              "member count",
+              "registered users",
+              "community size"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "creation_month",
+              "name": "Sign-up month",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATEFROMPARTS(YEAR(TRY_CONVERT(DATETIME, CreationDate)), MONTH(TRY_CONVERT(DATETIME, CreationDate)), 1)",
+              "description": "First day of the month in which the post was created, for monthly trend analysis.",
+              "display": "Creation Month",
+              "synonym": "month created, monthly period, post month",
+              "sqlAlias": "sign_up_month"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_users",
+              "name": "New Members",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(Id)",
+              "description": "Count of registered user records in the community.",
+              "display": "Total Users",
+              "synonym": "total members, member count, registered users, community size",
+              "sqlAlias": "new_members",
+              "format": "integer"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT DISTINCT\n    u.[Id],\n    u.[CreationDate]\n  FROM [codebase_community].[dbo].[users] AS u\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON u.[Id] = p.[OwnerUserId]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CONVERT(DATETIME, c.[CreationDate])), MONTH(TRY_CONVERT(DATETIME, c.[CreationDate])), 1) AS [sign_up_month],\n    COUNT(c.[Id]) AS [new_members]\n  FROM cte_cleaning AS c\n  WHERE TRY_CONVERT(DATETIME, c.[CreationDate]) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CONVERT(DATETIME, c.[CreationDate])), MONTH(TRY_CONVERT(DATETIME, c.[CreationDate])), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[sign_up_month],\n    a.[new_members]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[sign_up_month],\n  f.[new_members]\nFROM final_select AS f\nORDER BY\n  f.[sign_up_month] ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT DISTINCT\n    u.[Id],\n    u.[CreationDate]\n  FROM [codebase_community].[dbo].[users] AS u\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON u.[Id] = p.[OwnerUserId]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CONVERT(DATETIME, c.[CreationDate])), MONTH(TRY_CONVERT(DATETIME, c.[CreationDate])), 1) AS [sign_up_month],\n    COUNT(c.[Id]) AS [new_members]\n  FROM cte_cleaning AS c\n  WHERE TRY_CONVERT(DATETIME, c.[CreationDate]) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CONVERT(DATETIME, c.[CreationDate])), MONTH(TRY_CONVERT(DATETIME, c.[CreationDate])), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[sign_up_month],\n    a.[new_members]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[sign_up_month],\n  f.[new_members]\nFROM final_select AS f\nORDER BY\n  f.[sign_up_month] ASC",
+        "layoutRole": "Chart",
+        "insight": "Sign-ups span 2010-07 through 2014-09; monthly new members range 159 to 1,908, ending at 728.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "67714d39-d0ea-4c18-9365-e91310905157",
+        "name": "New Members by Month",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "post_month",
+                "type": "time",
+                "displayName": "Post month"
+              },
+              {
+                "name": "new_posts",
+                "type": "number",
+                "displayName": "New Posts",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "2009-02-01",
+                9
+              ],
+              [
+                "2009-04-01",
+                6
+              ],
+              [
+                "2009-06-01",
+                1
+              ],
+              [
+                "2009-12-01",
+                2
+              ],
+              [
+                "2010-02-01",
+                1
+              ],
+              [
+                "2010-07-01",
+                1010
+              ],
+              [
+                "2010-08-01",
+                1115
+              ],
+              [
+                "2010-09-01",
+                859
+              ],
+              [
+                "2010-10-01",
+                810
+              ],
+              [
+                "2010-11-01",
+                869
+              ],
+              [
+                "2010-12-01",
+                786
+              ],
+              [
+                "2011-01-01",
+                806
+              ],
+              [
+                "2011-02-01",
+                887
+              ],
+              [
+                "2011-03-01",
+                1170
+              ],
+              [
+                "2011-04-01",
+                1057
+              ],
+              [
+                "2011-05-01",
+                1124
+              ],
+              [
+                "2011-06-01",
+                1015
+              ],
+              [
+                "2011-07-01",
+                1055
+              ],
+              [
+                "2011-08-01",
+                1221
+              ],
+              [
+                "2011-09-01",
+                1121
+              ],
+              [
+                "2011-10-01",
+                1343
+              ],
+              [
+                "2011-11-01",
+                1256
+              ],
+              [
+                "2011-12-01",
+                1108
+              ],
+              [
+                "2012-01-01",
+                1402
+              ],
+              [
+                "2012-02-01",
+                1645
+              ],
+              [
+                "2012-03-01",
+                1480
+              ],
+              [
+                "2012-04-01",
+                1544
+              ],
+              [
+                "2012-05-01",
+                1837
+              ],
+              [
+                "2012-06-01",
+                1647
+              ],
+              [
+                "2012-07-01",
+                1749
+              ],
+              [
+                "2012-08-01",
+                1752
+              ],
+              [
+                "2012-09-01",
+                1575
+              ],
+              [
+                "2012-10-01",
+                1974
+              ],
+              [
+                "2012-11-01",
+                1858
+              ],
+              [
+                "2012-12-01",
+                1649
+              ],
+              [
+                "2013-01-01",
+                1842
+              ],
+              [
+                "2013-02-01",
+                1655
+              ],
+              [
+                "2013-03-01",
+                2172
+              ],
+              [
+                "2013-04-01",
+                2355
+              ],
+              [
+                "2013-05-01",
+                2319
+              ],
+              [
+                "2013-06-01",
+                1981
+              ],
+              [
+                "2013-07-01",
+                2709
+              ],
+              [
+                "2013-08-01",
+                2252
+              ],
+              [
+                "2013-09-01",
+                2210
+              ],
+              [
+                "2013-10-01",
+                2378
+              ],
+              [
+                "2013-11-01",
+                2494
+              ],
+              [
+                "2013-12-01",
+                2401
+              ],
+              [
+                "2014-01-01",
+                2711
+              ],
+              [
+                "2014-02-01",
+                2851
+              ],
+              [
+                "2014-03-01",
+                3134
+              ],
+              [
+                "2014-04-01",
+                3312
+              ],
+              [
+                "2014-05-01",
+                3374
+              ],
+              [
+                "2014-06-01",
+                3103
+              ],
+              [
+                "2014-07-01",
+                3360
+              ],
+              [
+                "2014-08-01",
+                3277
+              ],
+              [
+                "2014-09-01",
+                1333
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T15:32:10.205947Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 6,
+          "y": 6
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "creation_month",
+            "name": "creation_month",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Creation Month",
+            "description": "First day of the month in which the post was created, for monthly trend analysis.",
+            "synonym": [
+              "month created",
+              "monthly period",
+              "post month"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_posts",
+            "name": "total_posts",
+            "expression": "COUNT(Id)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Posts",
+            "description": "Count of all post records, including questions, answers, and other post types.",
+            "synonym": [
+              "post count",
+              "content volume",
+              "number of posts"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "creation_month",
+              "name": "Post month",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATEFROMPARTS(YEAR(TRY_CAST(CreaionDate AS DATETIME2)), MONTH(TRY_CAST(CreaionDate AS DATETIME2)), 1)",
+              "description": "First day of the month in which the post was created, for monthly trend analysis.",
+              "display": "Creation Month",
+              "synonym": "month created, monthly period, post month",
+              "sqlAlias": "post_month"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_posts",
+              "name": "New Posts",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(Id)",
+              "description": "Count of all post records, including questions, answers, and other post types.",
+              "display": "Total Posts",
+              "synonym": "post count, content volume, number of posts",
+              "sqlAlias": "new_posts",
+              "format": "integer"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[Id],\n    p.[CreaionDate]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    COUNT(c.[Id]) AS [new_posts]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[new_posts]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[new_posts]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[Id],\n    p.[CreaionDate]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    COUNT(c.[Id]) AS [new_posts]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[new_posts]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[new_posts]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "layoutRole": "Chart",
+        "insight": "Posts span 2009-02 through 2014-09; monthly volume runs 1 to 3,374, ending at 1,333.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "964ae0d5-2c00-4694-bdb9-30dde68f09d6",
+        "name": "New Posts by Month",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "post_month",
+                "type": "time",
+                "displayName": "Post month"
+              },
+              {
+                "name": "answered_question_rate",
+                "type": "number",
+                "displayName": "Answered Question Rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "2009-02-01",
+                1
+              ],
+              [
+                "2009-04-01",
+                1
+              ],
+              [
+                "2009-06-01",
+                null
+              ],
+              [
+                "2009-12-01",
+                1
+              ],
+              [
+                "2010-02-01",
+                null
+              ],
+              [
+                "2010-07-01",
+                0.987654320987
+              ],
+              [
+                "2010-08-01",
+                0.988970588235
+              ],
+              [
+                "2010-09-01",
+                0.991031390134
+              ],
+              [
+                "2010-10-01",
+                0.974895397489
+              ],
+              [
+                "2010-11-01",
+                0.974358974358
+              ],
+              [
+                "2010-12-01",
+                0.987234042553
+              ],
+              [
+                "2011-01-01",
+                0.945454545454
+              ],
+              [
+                "2011-02-01",
+                0.953125
+              ],
+              [
+                "2011-03-01",
+                0.910344827586
+              ],
+              [
+                "2011-04-01",
+                0.923832923832
+              ],
+              [
+                "2011-05-01",
+                0.887828162291
+              ],
+              [
+                "2011-06-01",
+                0.881188118811
+              ],
+              [
+                "2011-07-01",
+                0.859688195991
+              ],
+              [
+                "2011-08-01",
+                0.861171366594
+              ],
+              [
+                "2011-09-01",
+                0.848623853211
+              ],
+              [
+                "2011-10-01",
+                0.839252336448
+              ],
+              [
+                "2011-11-01",
+                0.84749034749
+              ],
+              [
+                "2011-12-01",
+                0.823943661971
+              ],
+              [
+                "2012-01-01",
+                0.832451499118
+              ],
+              [
+                "2012-02-01",
+                0.854324734446
+              ],
+              [
+                "2012-03-01",
+                0.773071104387
+              ],
+              [
+                "2012-04-01",
+                0.8
+              ],
+              [
+                "2012-05-01",
+                0.817671809256
+              ],
+              [
+                "2012-06-01",
+                0.808320950965
+              ],
+              [
+                "2012-07-01",
+                0.764075067024
+              ],
+              [
+                "2012-08-01",
+                0.792401628222
+              ],
+              [
+                "2012-09-01",
+                0.75965665236
+              ],
+              [
+                "2012-10-01",
+                0.724059293044
+              ],
+              [
+                "2012-11-01",
+                0.715419501133
+              ],
+              [
+                "2012-12-01",
+                0.706102117061
+              ],
+              [
+                "2013-01-01",
+                0.715231788079
+              ],
+              [
+                "2013-02-01",
+                0.694789081885
+              ],
+              [
+                "2013-03-01",
+                0.733463035019
+              ],
+              [
+                "2013-04-01",
+                0.710714285714
+              ],
+              [
+                "2013-05-01",
+                0.67914893617
+              ],
+              [
+                "2013-06-01",
+                0.695329087048
+              ],
+              [
+                "2013-07-01",
+                0.708706265256
+              ],
+              [
+                "2013-08-01",
+                0.669838249286
+              ],
+              [
+                "2013-09-01",
+                0.654545454545
+              ],
+              [
+                "2013-10-01",
+                0.584384858044
+              ],
+              [
+                "2013-11-01",
+                0.548646671543
+              ],
+              [
+                "2013-12-01",
+                0.57740585774
+              ],
+              [
+                "2014-01-01",
+                0.584406294706
+              ],
+              [
+                "2014-02-01",
+                0.544394037589
+              ],
+              [
+                "2014-03-01",
+                0.536348025186
+              ],
+              [
+                "2014-04-01",
+                0.535792951541
+              ],
+              [
+                "2014-05-01",
+                0.547930283224
+              ],
+              [
+                "2014-06-01",
+                0.512629161882
+              ],
+              [
+                "2014-07-01",
+                0.538753387533
+              ],
+              [
+                "2014-08-01",
+                0.491001124859
+              ],
+              [
+                "2014-09-01",
+                0.430872483221
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T15:32:10.206511Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "creation_month",
+            "name": "creation_month",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Creation Month",
+            "description": "First day of the month in which the post was created, for monthly trend analysis.",
+            "synonym": [
+              "month created",
+              "monthly period",
+              "post month"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_answered_question_rate",
+            "name": "kpi_answered_question_rate",
+            "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Answered Question Rate",
+            "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+            "synonym": [
+              "Answered Question Rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "creation_month",
+              "name": "Post month",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATEFROMPARTS(YEAR(TRY_CAST(CreaionDate AS DATETIME2)), MONTH(TRY_CAST(CreaionDate AS DATETIME2)), 1)",
+              "description": "First day of the month in which the post was created, for monthly trend analysis.",
+              "display": "Creation Month",
+              "synonym": "month created, monthly period, post month",
+              "sqlAlias": "post_month"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_answered_question_rate",
+              "name": "Answered Question Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+              "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+              "display": "Answered Question Rate",
+              "synonym": "Answered Question Rate",
+              "sqlAlias": "answered_question_rate",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[CreaionDate],\n    p.[PostTypeId],\n    p.[AnswerCount]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    SUM(CASE WHEN c.[PostTypeId] = 1 AND COALESCE(c.[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN c.[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[answered_question_rate]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[answered_question_rate]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[CreaionDate],\n    p.[PostTypeId],\n    p.[AnswerCount]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    SUM(CASE WHEN c.[PostTypeId] = 1 AND COALESCE(c.[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN c.[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[answered_question_rate]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[answered_question_rate]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "layoutRole": "Chart",
+        "insight": "Monthly answered share runs 43.1% to 100.0%; the latest month is 43.1%.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "e4b4cd4a-e9d7-467b-b54f-203b2a4573ed",
+        "name": "Answered Question Rate by Month",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "post_month",
+                "type": "time",
+                "displayName": "Post month"
+              },
+              {
+                "name": "average_score",
+                "type": "number",
+                "displayName": "Average Score",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "2009-02-01",
+                12
+              ],
+              [
+                "2009-04-01",
+                2.5
+              ],
+              [
+                "2009-06-01",
+                1
+              ],
+              [
+                "2009-12-01",
+                4
+              ],
+              [
+                "2010-02-01",
+                0
+              ],
+              [
+                "2010-07-01",
+                10.989108910891089
+              ],
+              [
+                "2010-08-01",
+                7.319282511210762
+              ],
+              [
+                "2010-09-01",
+                7.225844004656578
+              ],
+              [
+                "2010-10-01",
+                6.981481481481482
+              ],
+              [
+                "2010-11-01",
+                5.767548906789413
+              ],
+              [
+                "2010-12-01",
+                6.180661577608142
+              ],
+              [
+                "2011-01-01",
+                5.48014888337469
+              ],
+              [
+                "2011-02-01",
+                5.332581736189402
+              ],
+              [
+                "2011-03-01",
+                5.015384615384615
+              ],
+              [
+                "2011-04-01",
+                4.288552507095553
+              ],
+              [
+                "2011-05-01",
+                4.620106761565836
+              ],
+              [
+                "2011-06-01",
+                4.251231527093596
+              ],
+              [
+                "2011-07-01",
+                4.201895734597157
+              ],
+              [
+                "2011-08-01",
+                4.085995085995086
+              ],
+              [
+                "2011-09-01",
+                3.281891168599465
+              ],
+              [
+                "2011-10-01",
+                4.1347728965003725
+              ],
+              [
+                "2011-11-01",
+                3.6576433121019107
+              ],
+              [
+                "2011-12-01",
+                3.1290613718411553
+              ],
+              [
+                "2012-01-01",
+                3.485734664764622
+              ],
+              [
+                "2012-02-01",
+                3.8139817629179333
+              ],
+              [
+                "2012-03-01",
+                3.0412162162162164
+              ],
+              [
+                "2012-04-01",
+                3.562176165803109
+              ],
+              [
+                "2012-05-01",
+                3.1224823081110507
+              ],
+              [
+                "2012-06-01",
+                3.7680631451123254
+              ],
+              [
+                "2012-07-01",
+                3.4013722126929675
+              ],
+              [
+                "2012-08-01",
+                3.3156392694063928
+              ],
+              [
+                "2012-09-01",
+                3.0425396825396827
+              ],
+              [
+                "2012-10-01",
+                2.671225937183384
+              ],
+              [
+                "2012-11-01",
+                2.48762109795479
+              ],
+              [
+                "2012-12-01",
+                2.4202546998180714
+              ],
+              [
+                "2013-01-01",
+                2.3626492942453856
+              ],
+              [
+                "2013-02-01",
+                2.254380664652568
+              ],
+              [
+                "2013-03-01",
+                2.026243093922652
+              ],
+              [
+                "2013-04-01",
+                1.9749469214437367
+              ],
+              [
+                "2013-05-01",
+                2.1276412246658043
+              ],
+              [
+                "2013-06-01",
+                2.337708228167592
+              ],
+              [
+                "2013-07-01",
+                2.1314138058324104
+              ],
+              [
+                "2013-08-01",
+                2.0510657193605684
+              ],
+              [
+                "2013-09-01",
+                2.0570135746606333
+              ],
+              [
+                "2013-10-01",
+                1.8208578637510513
+              ],
+              [
+                "2013-11-01",
+                1.5312750601443463
+              ],
+              [
+                "2013-12-01",
+                1.6443148688046647
+              ],
+              [
+                "2014-01-01",
+                2.081519734415345
+              ],
+              [
+                "2014-02-01",
+                2.006313574184497
+              ],
+              [
+                "2014-03-01",
+                1.696873005743459
+              ],
+              [
+                "2014-04-01",
+                1.5552536231884058
+              ],
+              [
+                "2014-05-01",
+                1.533195020746888
+              ],
+              [
+                "2014-06-01",
+                1.588462777956816
+              ],
+              [
+                "2014-07-01",
+                1.41875
+              ],
+              [
+                "2014-08-01",
+                1.2813548977723528
+              ],
+              [
+                "2014-09-01",
+                1.2798199549887472
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T15:32:10.207027Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 6,
+          "y": 12
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "creation_month",
+            "name": "creation_month",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Creation Month",
+            "description": "First day of the month in which the post was created, for monthly trend analysis.",
+            "synonym": [
+              "month created",
+              "monthly period",
+              "post month"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "average_score",
+            "name": "average_score",
+            "expression": "AVG(CAST(Score AS FLOAT))",
+            "flag": "measure",
+            "type": "FLOAT",
+            "label": "Average Score",
+            "description": "Average net community vote score per post.",
+            "synonym": [
+              "mean score",
+              "avg comment rating",
+              "average vote score"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "creation_month",
+              "name": "Post month",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATEFROMPARTS(YEAR(TRY_CAST(CreaionDate AS DATETIME2)), MONTH(TRY_CAST(CreaionDate AS DATETIME2)), 1)",
+              "description": "First day of the month in which the post was created, for monthly trend analysis.",
+              "display": "Creation Month",
+              "synonym": "month created, monthly period, post month",
+              "sqlAlias": "post_month"
+            }
+          ],
+          "y": [
+            {
+              "id": "average_score",
+              "name": "Average Score",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(CAST(Score AS FLOAT))",
+              "description": "Mean net vote score per comment.",
+              "display": "Average Comment Score",
+              "synonym": "mean score, avg comment rating, average vote score",
+              "sqlAlias": "average_score",
+              "format": "decimal"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    p.[CreaionDate],\n    p.[Score]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    AVG(CAST(c.[Score] AS FLOAT)) AS [average_score]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[average_score]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[average_score]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    p.[CreaionDate],\n    p.[Score]\n  FROM [codebase_community].[dbo].[posts] AS p\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [post_month],\n    AVG(CAST(c.[Score] AS FLOAT)) AS [average_score]\n  FROM cte_cleaning AS c\n  WHERE TRY_CAST(c.[CreaionDate] AS DATETIME2) IS NOT NULL\n  GROUP BY\n    DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n  SELECT\n    a.[post_month],\n    a.[average_score]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[post_month],\n  f.[average_score]\nFROM final_select AS f\nORDER BY\n  f.[post_month] ASC",
+        "layoutRole": "Chart",
+        "insight": "Monthly average score fell from 12 early to 1.28 in the latest month; post-shift average is about 1.33.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "9dc8507a-694c-4541-ba5f-e6ad56afe66a",
+        "name": "Average Post Score by Month",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "tag",
+                "type": "ordinal",
+                "displayName": "Tag"
+              },
+              {
+                "name": "tag_usage",
+                "type": "number",
+                "displayName": "Tag usage",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "r",
+                7244
+              ],
+              [
+                "regression",
+                5413
+              ],
+              [
+                "time-series",
+                2737
+              ],
+              [
+                "machine-learning",
+                2564
+              ],
+              [
+                "probability",
+                2081
+              ],
+              [
+                "hypothesis-testing",
+                2000
+              ],
+              [
+                "distributions",
+                1880
+              ],
+              [
+                "self-study",
+                1784
+              ],
+              [
+                "logistic",
+                1624
+              ],
+              [
+                "correlation",
+                1585
+              ],
+              [
+                "statistical-significance",
+                1362
+              ],
+              [
+                "bayesian",
+                1342
+              ],
+              [
+                "classification",
+                1338
+              ],
+              [
+                "anova",
+                1333
+              ],
+              [
+                "normal-distribution",
+                1165
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T15:32:10.207469Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 18
+        },
+        "semantic": "hGB5qsuMaoQcv1duAfg5zR2zp4jGFz6B1oAoBuLsu_w",
+        "dimensions": [
+          {
+            "id": "tag_name",
+            "name": "tag_name",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Tag Name",
+            "description": "Text label of the tag used to categorize discussions.",
+            "synonym": [
+              "topic",
+              "tag label",
+              "category name",
+              "subject"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "Count",
+            "name": "Count",
+            "expression": "SUM(Count)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Count",
+            "description": "The number of times a tag has been used across posts.",
+            "synonym": [
+              "usage count",
+              "tag count",
+              "frequency"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "tag_name",
+              "name": "Tag",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "[TagName]",
+              "description": "Text label of the tag used to categorize discussions.",
+              "display": "Tag Name",
+              "synonym": "topic, tag label, category name, subject",
+              "sqlAlias": "tag"
+            }
+          ],
+          "y": [
+            {
+              "id": "Count",
+              "name": "Tag usage",
+              "type": "bigint",
+              "flag": "measure",
+              "expression": "SUM(Count)",
+              "description": "The number of times a tag has been used across posts.",
+              "display": "Count",
+              "synonym": "usage count, tag count, frequency",
+              "sqlAlias": "tag_usage",
+              "format": "integer"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    t.[TagName],\n    t.[Count]\n  FROM [codebase_community].[dbo].[tags] AS t\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON t.[WikiPostId] = p.[Id]\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    c.[TagName] AS [tag],\n    SUM(c.[Count]) AS [tag_usage]\n  FROM cte_cleaning AS c\n  GROUP BY\n    c.[TagName]\n),\nfinal_select AS (\n  SELECT\n    a.[tag],\n    a.[tag_usage]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[tag],\n  f.[tag_usage]\nFROM final_select AS f\nORDER BY\n  f.[tag_usage] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    t.[TagName],\n    t.[Count]\n  FROM [codebase_community].[dbo].[tags] AS t\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON t.[WikiPostId] = p.[Id]\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    c.[TagName] AS [tag],\n    SUM(c.[Count]) AS [tag_usage]\n  FROM cte_cleaning AS c\n  GROUP BY\n    c.[TagName]\n),\nfinal_select AS (\n  SELECT\n    a.[tag],\n    a.[tag_usage]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[tag],\n  f.[tag_usage]\nFROM final_select AS f\nORDER BY\n  f.[tag_usage] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "layoutRole": "Chart",
+        "insight": "Top tag is r with 7,244 uses; regression has 5,413 and time-series 2,737 among 15 tags shown.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "fe76bb01-a96a-48f3-80fc-e448d9999e15",
+        "name": "Top Tags by Usage",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "scatter",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "tagname",
+                "type": "ordinal",
+                "displayName": "Tagname"
+              },
+              {
+                "name": "count",
+                "type": "number",
+                "displayName": "count",
+                "format": "number"
+              },
+              {
+                "name": "tag_has_wiki_flag",
+                "type": "number",
+                "displayName": "tag_has_wiki_flag",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "2sls",
+                16,
+                1
+              ],
+              [
+                "abc",
+                9,
+                1
+              ],
+              [
+                "absolute-risk",
+                5,
+                1
+              ],
+              [
+                "ab-test",
+                52,
+                1
+              ],
+              [
+                "academia",
+                8,
+                0
+              ],
+              [
+                "accuracy",
+                31,
+                0
+              ],
+              [
+                "adjustment",
+                18,
+                0
+              ],
+              [
+                "age",
+                5,
+                0
+              ],
+              [
+                "age-period-cohort",
+                3,
+                0
+              ],
+              [
+                "aggregation",
+                56,
+                1
+              ],
+              [
+                "agreement-statistics",
+                8,
+                0
+              ],
+              [
+                "aic",
+                205,
+                1
+              ],
+              [
+                "algorithms",
+                292,
+                1
+              ],
+              [
+                "amos",
+                34,
+                1
+              ],
+              [
+                "ancova",
+                174,
+                1
+              ],
+              [
+                "anderson-darling",
+                18,
+                1
+              ],
+              [
+                "anosim",
+                2,
+                1
+              ],
+              [
+                "anova",
+                1333,
+                1
+              ],
+              [
+                "application",
+                32,
+                0
+              ],
+              [
+                "approximation",
+                111,
+                0
+              ],
+              [
+                "apriori",
+                2,
+                0
+              ],
+              [
+                "arch",
+                15,
+                0
+              ],
+              [
+                "arima",
+                380,
+                1
+              ],
+              [
+                "arithmetic",
+                35,
+                0
+              ],
+              [
+                "arma",
+                129,
+                1
+              ],
+              [
+                "artificial-intelligence",
+                20,
+                0
+              ],
+              [
+                "association-measure",
+                50,
+                0
+              ],
+              [
+                "association-rules",
+                35,
+                0
+              ],
+              [
+                "assumptions",
+                201,
+                1
+              ],
+              [
+                "astronomy",
+                2,
+                0
+              ],
+              [
+                "asymptotics",
+                92,
+                1
+              ],
+              [
+                "auc",
+                65,
+                1
+              ],
+              [
+                "augmented-dickey-fuller",
+                16,
+                0
+              ],
+              [
+                "autocorrelation",
+                320,
+                1
+              ],
+              [
+                "autoencoders",
+                11,
+                0
+              ],
+              [
+                "automatic-algorithms",
+                4,
+                0
+              ],
+              [
+                "autoregressive",
+                128,
+                1
+              ],
+              [
+                "average",
+                151,
+                1
+              ],
+              [
+                "average-precision",
+                12,
+                0
+              ],
+              [
+                "back-transformation",
+                8,
+                0
+              ],
+              [
+                "bagging",
+                21,
+                0
+              ],
+              [
+                "barplot",
+                21,
+                1
+              ],
+              [
+                "basic-concepts",
+                158,
+                0
+              ],
+              [
+                "bayes",
+                117,
+                1
+              ],
+              [
+                "bayesian",
+                1342,
+                1
+              ],
+              [
+                "bayesian-network",
+                26,
+                0
+              ],
+              [
+                "bayesian-score",
+                3,
+                0
+              ],
+              [
+                "bayes-network",
+                64,
+                0
+              ],
+              [
+                "benchmark",
+                6,
+                0
+              ],
+              [
+                "bernoulli-distribution",
+                63,
+                1
+              ],
+              [
+                "bernoulli-process",
+                3,
+                0
+              ],
+              [
+                "best-practices",
+                53,
+                0
+              ],
+              [
+                "beta",
+                40,
+                1
+              ],
+              [
+                "beta-binomial",
+                29,
+                1
+              ],
+              [
+                "beta-distribution",
+                50,
+                1
+              ],
+              [
+                "beta-regression",
+                22,
+                1
+              ],
+              [
+                "bias",
+                170,
+                1
+              ],
+              [
+                "bic",
+                62,
+                1
+              ],
+              [
+                "big-data",
+                28,
+                1
+              ],
+              [
+                "big-list",
+                36,
+                1
+              ],
+              [
+                "binary",
+                107,
+                1
+              ],
+              [
+                "binary-data",
+                184,
+                1
+              ],
+              [
+                "binning",
+                36,
+                1
+              ],
+              [
+                "binomial",
+                489,
+                1
+              ],
+              [
+                "bioinformatics",
+                73,
+                1
+              ],
+              [
+                "biostatistics",
+                155,
+                1
+              ],
+              [
+                "biplot",
+                18,
+                1
+              ],
+              [
+                "bivariate",
+                67,
+                0
+              ],
+              [
+                "blocking",
+                20,
+                0
+              ],
+              [
+                "blog",
+                3,
+                0
+              ],
+              [
+                "blue",
+                3,
+                1
+              ],
+              [
+                "blup",
+                1,
+                0
+              ],
+              [
+                "bonferroni",
+                58,
+                1
+              ],
+              [
+                "books",
+                174,
+                1
+              ],
+              [
+                "boosting",
+                97,
+                1
+              ],
+              [
+                "bootstrap",
+                448,
+                1
+              ],
+              [
+                "bounds",
+                49,
+                0
+              ],
+              [
+                "boxplot",
+                62,
+                1
+              ],
+              [
+                "bradley-terry-model",
+                5,
+                0
+              ],
+              [
+                "breusch-pagan",
+                4,
+                0
+              ],
+              [
+                "bugs",
+                92,
+                1
+              ],
+              [
+                "business-intelligence",
+                16,
+                0
+              ],
+              [
+                "c#",
+                13,
+                1
+              ],
+              [
+                "c\u002B\u002B",
+                21,
+                1
+              ],
+              [
+                "calc",
+                3,
+                1
+              ],
+              [
+                "calibration",
+                33,
+                1
+              ],
+              [
+                "canonical",
+                1,
+                0
+              ],
+              [
+                "canonical-correlation",
+                27,
+                1
+              ],
+              [
+                "capture-mark-recapture",
+                9,
+                1
+              ],
+              [
+                "car",
+                3,
+                1
+              ],
+              [
+                "car.normal",
+                1,
+                1
+              ],
+              [
+                "careers",
+                22,
+                1
+              ],
+              [
+                "caret",
+                87,
+                1
+              ],
+              [
+                "cart",
+                253,
+                1
+              ],
+              [
+                "case-cohort",
+                9,
+                1
+              ],
+              [
+                "case-control-study",
+                38,
+                1
+              ],
+              [
+                "categorical-data",
+                838,
+                1
+              ],
+              [
+                "cauchy",
+                7,
+                0
+              ],
+              [
+                "causal-inference",
+                139,
+                1
+              ],
+              [
+                "causality",
+                4,
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "scatter",
+        "created": "2026-11-14T15:32:10.20792Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 18
+        },
+        "semantic": "hGB5qsuMaoQcv1duAfg5zR2zp4jGFz6B1oAoBuLsu_w",
+        "dimensions": [
+          {
+            "id": "TagName",
+            "name": "TagName",
+            "type": "nvarchar",
+            "flag": "dimension",
+            "label": "Tag Name",
+            "description": "The text label of the tag used to categorize or classify content.",
+            "synonym": [
+              "tag label",
+              "tag text",
+              "category name"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "Count",
+            "name": "Count",
+            "expression": "SUM(Count)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Count",
+            "description": "The number of times a tag has been used across posts.",
+            "synonym": [
+              "usage count",
+              "tag count",
+              "frequency"
+            ]
+          },
+          {
+            "id": "tag_has_wiki_flag",
+            "name": "Has wiki (1/0)",
+            "expression": "MAX(CASE WHEN [WikiPostId] IS NOT NULL THEN 1 ELSE 0 END)",
+            "flag": "measure",
+            "type": null,
+            "label": "Has wiki (1/0)",
+            "description": "MAX(CASE WHEN [WikiPostId] IS NOT NULL THEN 1 ELSE 0 END)",
+            "synonym": []
+          },
+          {
+            "id": "count",
+            "name": "Count",
+            "expression": "SUM(Count)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Count",
+            "description": "The number of times a tag has been used across posts.",
+            "synonym": [
+              "usage count",
+              "tag count",
+              "frequency"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "count",
+              "name": "count",
+              "type": "bigint",
+              "flag": "measure",
+              "expression": "SUM(Count)",
+              "description": "The number of times a tag has been used across posts.",
+              "display": "Count",
+              "synonym": "usage count, tag count, frequency",
+              "sqlAlias": "count",
+              "format": "integer"
+            }
+          ],
+          "y": [
+            {
+              "id": "tag_has_wiki_flag",
+              "name": "tag_has_wiki_flag",
+              "type": "int",
+              "flag": "measure",
+              "expression": "MAX(CASE WHEN [WikiPostId] IS NOT NULL THEN 1 ELSE 0 END)",
+              "sqlAlias": "tag_has_wiki_flag",
+              "format": "integer"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    t.[TagName],\n    t.[Count],\n    CASE WHEN t.[WikiPostId] IS NOT NULL THEN 1 ELSE 0 END AS [tag_has_wiki_flag]\n  FROM [codebase_community].[dbo].[tags] AS t\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON t.[WikiPostId] = p.[Id]\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE (0 = 0 OR p.[PostTypeId] IN (NULL))\n    AND (0 = 0 OR u.[Location] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    c.[TagName] AS [tagname],\n    c.[Count] AS [count],\n    c.[tag_has_wiki_flag] AS [tag_has_wiki_flag]\n  FROM cte_cleaning AS c\n  GROUP BY\n    c.[TagName],\n    c.[Count],\n    c.[tag_has_wiki_flag]\n),\nfinal_select AS (\n  SELECT\n    a.[tagname],\n    a.[count],\n    a.[tag_has_wiki_flag]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[tagname],\n  f.[count],\n  f.[tag_has_wiki_flag]\nFROM final_select AS f",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    t.[TagName],\n    t.[Count],\n    CASE WHEN t.[WikiPostId] IS NOT NULL THEN 1 ELSE 0 END AS [tag_has_wiki_flag]\n  FROM [codebase_community].[dbo].[tags] AS t\n  LEFT JOIN [codebase_community].[dbo].[posts] AS p\n    ON t.[WikiPostId] = p.[Id]\n  LEFT JOIN [codebase_community].[dbo].[users] AS u\n    ON p.[OwnerUserId] = u.[Id]\n  WHERE ({{GF_PostType_ACTIVE}} = 0 OR p.[PostTypeId] IN ({{GF_PostType_VALUES}}))\n    AND ({{GF_UserLocation_ACTIVE}} = 0 OR u.[Location] IN ({{GF_UserLocation_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    c.[TagName] AS [tagname],\n    c.[Count] AS [count],\n    c.[tag_has_wiki_flag] AS [tag_has_wiki_flag]\n  FROM cte_cleaning AS c\n  GROUP BY\n    c.[TagName],\n    c.[Count],\n    c.[tag_has_wiki_flag]\n),\nfinal_select AS (\n  SELECT\n    a.[tagname],\n    a.[count],\n    a.[tag_has_wiki_flag]\n  FROM cte_aggregation AS a\n)\nSELECT\n  f.[tagname],\n  f.[count],\n  f.[tag_has_wiki_flag]\nFROM final_select AS f",
+        "layoutRole": "Chart",
+        "insight": "Among 100 tags plotted, bayesian has the highest count at 1,342; wiki flags are 0 or 1 per tag.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "49b9979b-641f-4376-989d-47672a2fec00",
+        "name": "Tag Popularity vs Wiki Coverage",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003ECommunity Health Dashboard\u003C/h2\u003E\u003Cp\u003EMonitor monthly community growth, how often questions get answers, which topics dominate, and typical post voting quality.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003EData:\u003C/strong\u003E Feb 2009 \u2013 Sep 2014 \u0026nbsp;\u00B7\u0026nbsp; \u003Cstrong\u003ESource:\u003C/strong\u003E Codebase Community 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EThe community shows 67.6% answered-question rate and 91,966 posts among 40,325 members, but month charts are dominated by early-to-late level shifts\u2014interpret trends with that caution.\u003C/li\u003E\u003Cli\u003ESign-ups span 2010-07 through 2014-09; monthly new members range 159 to 1,908, ending at 728.\u003C/li\u003E\u003Cli\u003EPosts span 2009-02 through 2014-09; monthly volume runs 1 to 3,374, ending at 1,333.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "12a422fa-a58d-4b08-8e3a-e981de3dac55",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAnswered Question Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Score\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage net community vote score per post.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Users\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of registered user records in the community.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Posts\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of all post records, including questions, answers, and other post types.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ECount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EThe number of times a tag has been used across posts.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EHas wiki (1/0)\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECalculated as \u003Ccode\u003EMAX(CASE WHEN [WikiPostId] IS NOT NULL THEN 1 ELSE 0 END)\u003C/code\u003E\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 5,
+          "x": 0,
+          "y": 23
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "b8e49aed-4c4b-423d-bdc9-1aa601b62d1e",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

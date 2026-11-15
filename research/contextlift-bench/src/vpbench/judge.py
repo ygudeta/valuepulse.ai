@@ -139,10 +139,14 @@ def items():
                 yield {"key": f"C1|{r['task']}|{r['model']}|{r['repeat']}", "arm": "C1", "task": tasks[r["task"]], "model": r["model"],
                        "repeat": r["repeat"], "text": r.get("answer") or "", "seconds": r["seconds"], "cost_usd": r["cost_usd"]}
     for d in sorted(config.RUNS.glob("t3t4-vp-*")):
+        # t3t4-vp-<model> = arm C3; t3t4-vp-<variant>-<model> = arm C3-<variant> (research planner variants)
+        rest = d.name[len("t3t4-vp-"):]
+        variant = next((v for v in ("legacy", "certified") if rest.startswith(v + "-")), None)
+        arm = "C3" if variant is None else f"C3-{variant}"
         for f in sorted(d.glob("[RB]*-r*.json")):
             r = json.loads(f.read_text())
             text = vp_research_text(r["result"]) if r["kind"] == "research" else vp_board_text(r["result"])
-            yield {"key": f"C3|{r['id']}|{r['model']}|{r['repeat']}", "arm": "C3", "task": tasks[r["id"]], "model": r["model"],
+            yield {"key": f"{arm}|{r['id']}|{r['model']}|{r['repeat']}", "arm": arm, "task": tasks[r["id"]], "model": r["model"],
                    "repeat": r["repeat"], "text": text, "seconds": r["seconds"], "error": r.get("error"),
                    "calls": len(r["calls"]), "input_tokens": sum(c.get("input") or 0 for c in r["calls"]),
                    "output_tokens": sum(c.get("output") or 0 for c in r["calls"])}

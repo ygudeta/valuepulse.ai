@@ -38,7 +38,10 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
   each column's observed profile added +4.5 points across models; a lean layout (profile, joins, measures) is the best
   ValuePulse context and the new default; putting the profile first did not help (−1.6). The gap to a plain generic
   profile shrank from 10.7 to 4.8 points.
-- **Total measured spend: about $47** (including the $9.69 and $9.98 re-tests) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
+- **Re-test 3: bigger models don't close the gap.** Sonnet 5.5 and GPT-6.1 Sol trail the generic profile with
+  ValuePulse lean context by 4–5 points, like the small models; they add only 2–11 points over Haiku and Luna for 16–20×
+  the cost per correct answer.
+- **Total measured spend: about $72** (including re-tests of $9.69, $9.98 and $25.11) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
   grading $0.85, pilot $1.80).
 
 ## What was compared
@@ -158,6 +161,34 @@ first does not (it pushes the measures the model uses further away); a lean cont
 derived dimensions) is the best ValuePulse layout and the cheapest per correct answer, and is now ValuePulse's default.
 The generic profile is still 4.8 points ahead at a third of the size: trimming measures to those a question needs is the
 next lever.
+
+## Re-test 3: larger models (Nov 14, pre-registered)
+
+Claude Sonnet 5.5 (ValuePulse's production SQL model) and GPT-6.1 Sol ($2 / $10 per 1M tokens each) on the same 125
+questions as re-test 2, 1,250 calls, $25.11. Design: `docs/retest3-plan.md`.
+
+| No hints, `final3` | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | **Sonnet 5.5** | **GPT-6.1 Sol** |
+|---|---|---|---|---|---|
+| Schema only | 60.8% | 45.6% | 51.2% | 65.6% | 56.8% |
+| + BIRD descriptions | 66.4% | 52.8% | 55.2% | **68.8%** | **60.8%** |
+| + generic profile | 61.6% | 54.4% | 61.6% | 68.0% | **60.8%** |
+| ValuePulse classic | 58.4% | 49.6% | 51.2% | 60.8% | 55.2% |
+| ValuePulse lean | 60.8% | 52.0% | 50.4% | 63.2% | 56.8% |
+| Lean − generic profile (points) | −0.8 | −2.4 | −11.2\* | −4.8 | −4.0 |
+| Cost per correct, lean | $0.0035 | $0.0026 | $0.020 | $0.061 | $0.047 |
+
+**Expectations: mostly not met.**
+- **Larger models do not close the gap.** ValuePulse lean trails the generic profile by 4.8 (Sonnet) and 4.0 points
+  (Sol), about the same as the small models (−4.8 pooled). The long context is not the small models' problem alone.
+- **Lean still beats classic** for both (+2.4, +1.6), so lean stays the right default at every size.
+- **Larger models gain less than expected:** Sonnet is 2–5 points above Haiku, Sol 4–11 above Luna, for 16–20× the cost
+  per correct answer. With BIRD descriptions, Sonnet reaches 68.8% at $0.013 per correct answer against Haiku's 66.4%
+  at $0.0008.
+
+What this means for ValuePulse: the remaining gap is in the content of the context, not the reader. Better models will
+not compensate for it; trimming generated measures to what a question needs and keeping value meanings and observed
+facts close to the columns are the levers. For the price, small models with lean, well-described context are the
+better buy for SQL.
 
 ## Deep research and dashboards
 

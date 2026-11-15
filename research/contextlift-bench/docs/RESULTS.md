@@ -155,6 +155,43 @@ Cost per correct answer ($): Haiku 5.5 C1 0.0008, C2 0.0015, C4v 0.0046, C4c 0.0
 Re-test spend: $9.98.
 
 
+## Re-test 3: larger models (pre-registered, same questions as re-test 2)
+
+Claude Sonnet 5.5 (ValuePulse's production SQL model) and GPT-6.1 Sol, both $2 / $10 per 1M tokens, on the 125 questions of `final3`. Design: `docs/retest3-plan.md`.
+
+1,250 graded calls for the larger models.
+
+| Context | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | Sonnet 5.5 | GPT-6.1 Sol |
+|---|---|---|---|---|---|
+| C0 schema | 60.8% (n=125) | 45.6% (n=125) | 51.2% (n=125) | 65.6% (n=125) | 56.8% (n=125) |
+| C1 + BIRD descriptions | 66.4% (n=125) | 52.8% (n=125) | 55.2% (n=125) | 68.8% (n=125) | 60.8% (n=125) |
+| C2 + generic profile | 61.6% (n=125) | 54.4% (n=125) | 61.6% (n=125) | 68.0% (n=125) | 60.8% (n=125) |
+| C4c ValuePulse classic | 58.4% (n=125) | 49.6% (n=125) | 51.2% (n=125) | 60.8% (n=125) | 55.2% (n=125) |
+| C4l ValuePulse lean | 60.8% (n=125) | 52.0% (n=125) | 50.4% (n=125) | 63.2% (n=125) | 56.8% (n=125) |
+
+Paired differences (points, 95% CI; `*` excludes zero):
+
+| Comparison | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | Sonnet 5.5 | GPT-6.1 Sol |
+|---|---|---|---|---|---|
+| C4l − C2 | -0.8 (-5 to +3) | -2.4 (-9 to +6) | -11.2 (-16 to -6) * | -4.8 (-12 to +3) | -4.0 (-11 to +3) |
+| C4c − C2 | -3.2 (-9 to +2) | -4.8 (-9 to -1) * | -10.4 (-17 to -4) * | -7.2 (-13 to -2) * | -5.6 (-13 to +1) |
+| C4l − C4c | +2.4 (-2 to +7) | +2.4 (-3 to +9) | -0.8 (-4 to +2) | +2.4 (-7 to +10) | +1.6 (-2 to +5) |
+| C4l − C1 | -5.6 (-10 to -2) * | -0.8 (-10 to +10) | -4.8 (-12 to +2) | -5.6 (-14 to +4) | -4.0 (-10 to +2) |
+| C2 − C1 | -4.8 (-10 to +0) | +1.6 (-9 to +15) | +6.4 (+1 to +11) * | -0.8 (-6 to +4) | +0.0 (-5 to +5) |
+
+Cost per correct answer ($):
+
+| Context | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | Sonnet 5.5 | GPT-6.1 Sol |
+|---|---|---|---|---|---|
+| C0 | 0.0005 | 0.0005 | 0.0085 | 0.0074 | 0.0054 |
+| C1 | 0.0008 | 0.0007 | 0.0083 | 0.0130 | 0.0103 |
+| C2 | 0.0015 | 0.0011 | 0.0100 | 0.0243 | 0.0187 |
+| C4c | 0.0047 | 0.0035 | 0.0230 | 0.0837 | 0.0612 |
+| C4l | 0.0035 | 0.0026 | 0.0202 | 0.0613 | 0.0465 |
+
+Larger-model spend: $25.11.
+
+
 ## Deep research (T3) and PulseBI boards (T4)
 
 Exploratory case studies (6 questions, 4 boards, 3 repeats): no significance claims. C1 = plain research loop with BIRD descriptions; C3 = the same question inside ValuePulse (research mode / dashboard builder) with every AI component on the model. Graded blind by the two models that did not produce the output.

@@ -42,7 +42,7 @@ public static class SemanticModelMapper
     /// and, for categorical columns, every stored value with its row count and meaning. Values are what the data really
     /// holds, so filters can use them exactly ('B', not 'default').
     /// </summary>
-    public enum ContextLayout { Classic, ProfileFirst, Lean }
+    public enum ContextLayout { Classic, ProfileFirst, Lean, ProfileDimensionsMeasures }
 
     /// <summary>Order of each table's sections in the SQL context. Lean (profile, joins, measures; no derived dimensions)
     /// won the ContextLift re-test 2 on fresh questions: +2.9 points over profile-first, +1.3 over classic, lowest cost.</summary>
@@ -65,7 +65,8 @@ public static class SemanticModelMapper
         if (!string.IsNullOrWhiteSpace(desc))
         {
             var certified = col.Stewardship?.DescriptionBy == "person";
-            line.Append($": {Clip(desc, 220)}{(certified ? " (confirmed by a person)" : "")}");
+            // a person's description is kept nearly whole (it often explains every code); AI drafts stay short
+            line.Append($": {Clip(desc, certified ? 500 : 220)}{(certified ? " (confirmed by a person)" : "")}");
         }
         sb.AppendLine(line.ToString());
         var observed = ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedLine(col);
@@ -478,6 +479,8 @@ public static class SemanticModelMapper
             {
                 case ContextLayout.ProfileFirst: sb.Append(psb).Append(msb).Append(dsb).Append(jsb); break;
                 case ContextLayout.Lean: sb.Append(psb).Append(jsb).Append(msb); break;
+                // certified descriptions + profile, then dimensions, measures (facts) and joins
+                case ContextLayout.ProfileDimensionsMeasures: sb.Append(psb).Append(dsb).Append(msb).Append(jsb); break;
                 default: sb.Append(msb).Append(dsb).Append(psb).Append(jsb); break;
             }
         }

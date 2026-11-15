@@ -41,7 +41,10 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
 - **Re-test 3: bigger models don't close the gap.** Sonnet 5.5 and GPT-6.1 Sol trail the generic profile with
   ValuePulse lean context by 4–5 points, like the small models; they add only 2–11 points over Haiku and Luna for 16–20×
   the cost per correct answer.
-- **Total measured spend: about $72** (including re-tests of $9.69, $9.98 and $25.11) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
+- **Re-test 4: certified meanings help; bulk hurts.** With BIRD's human text as certified descriptions, ValuePulse
+  gains 2.4–5.3 points over its AI-only versions and roughly matches BIRD descriptions, but still trails the compact
+  generic profile by 2.4 points: the extra ~11,000 tokens of generated dimensions and measures cost accuracy.
+- **Total measured spend: about $74** (including re-tests of $9.69, $9.98 and $25.11) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
   grading $0.85, pilot $1.80).
 
 ## What was compared
@@ -190,6 +193,30 @@ not compensate for it; trimming generated measures to what a question needs and 
 facts close to the columns are the levers. For the price, small models with lean, well-described context are the
 better buy for SQL.
 
+## Re-test 4: certified ValuePulse (Nov 14, pre-registered)
+
+BIRD's human-written descriptions were treated as ValuePulse's person-certified column descriptions (in memory, no
+column marked in ValuePulse), with ValuePulse's observed profile and values, then dimensions, measures (facts) and
+joins, in that order. Small models, same 125 questions as re-tests 2–3, 375 calls, $2.05. Design: `docs/retest4-plan.md`.
+
+| Same 125 questions, no hints | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | Pooled |
+|---|---|---|---|---|
+| + BIRD descriptions (C1) | **66.4%** | 52.8% | 55.2% | 58.1% |
+| + generic profile (C2) | 61.6% | **54.4%** | **61.6%** | **59.2%** |
+| ValuePulse lean, AI only (C4l) | 60.8% | 52.0% | 50.4% | 54.4% |
+| **ValuePulse certified (C4x)** | 60.8% | 51.2% | 58.4% | 56.8% |
+
+Pooled (95% CI): vs AI-only lean **+2.4 (+0.8 to +4.0)**, vs AI-only classic **+3.7**, vs AI-only profile-first
+**+5.3**; vs BIRD descriptions −1.3 (n.s.); vs generic profile **−2.4 (−4.5 to −0.3)**. Expectation (C4x ≥ C1 and ≥ C2,
++3 over lean) **mostly not met**.
+
+What it shows: certification clearly helps (every ValuePulse variant gains 2.4–5.3 points with certified meanings).
+The remaining gap to the generic profile comes from the extra material, not the descriptions: C2 holds the same BIRD
+text plus a compact profile (~4,100 tokens); certified ValuePulse adds ~11,000 tokens of dimensions, measures and joins
+and scores 2.4 points lower. On these questions, generated dimensions and measures cost accuracy. The configuration
+this points to: certified meanings + observed profile + verified joins, with measures only when a question asks for a
+metric.
+
 ## Deep research and dashboards
 
 | Research (6 questions × 3 repeats) | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
@@ -248,5 +275,8 @@ Graders disagreed enough to flag 25 of 144 graded outputs for human review (list
 - **Research/boards ran inside ValuePulse on views regenerated once** after the SQL export (same tables and joins,
   different AI-written measures). An overnight Mac sleep inflated some SQL latencies (medians unaffected; p90 slightly)
   and interrupted several ValuePulse tasks, which were re-run.
+- **BIRD's descriptions are human-written but not verified, and partly tailored to its questions** (e.g. "incredibly
+  powerful" = both Card Kingdom IDs present; a copy-paste error describes `cardKingdomId` as "a list of all the colors").
+  They overstate what ordinary documentation gives, so arms that include them (C1, C2, C4x) are upper bounds.
 - **Graders are the small models themselves** (cross-graded, never self-graded); items where graders disagree are flagged
   for human review and listed in RESULTS.md.

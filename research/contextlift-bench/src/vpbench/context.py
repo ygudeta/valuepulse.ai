@@ -114,7 +114,9 @@ VP_FOLDERS = {"": "valuepulse", "n": "valuepulse-control", "v": "valuepulse-valu
               # profile-informed rebuild (Nov 14): classic order, profile-first, lean
               "c": "valuepulse-classic", "p": "valuepulse-profile-first", "l": "valuepulse-lean",
               # BIRD descriptions as person-certified ValuePulse descriptions; profile, dimensions, measures, joins
-              "x": "valuepulse-certified"}
+              "x": "valuepulse-certified",
+              # question-matched measures (same rule as ValuePulse's MeasureMatcher): lean layout
+              "y": "valuepulse-certified-lean", "z": "valuepulse-lean"}
 
 
 def valuepulse(db_id, variant=""):
@@ -128,12 +130,75 @@ def _section(title, body):
     return f"## {title}\n{body}"
 
 
-def build(arm, db_id):
+# --- question-matched measures: a port of ValuePulse's MeasureMatcher (SemanticModelMapper.cs); keep in sync ---
+MATCH_MAX = 6
+MATCH_STOP = set("""the and for with from that this what which who whom whose how many much are was were is of in on at by to as or
+be been per all any each list show give find number count total their there than then them they its his her has have had does
+did not among between into over under about most least more less only also please year years value values name names data
+record records table step deeper analysis answer part""".split())
+
+
+def _stem(w):
+    if w.endswith("ies") and len(w) > 4:
+        return w[:-3] + "y"
+    if w.endswith("es") and len(w) > 4:
+        return w[:-2]
+    if w.endswith("s") and len(w) > 3:
+        return w[:-1]
+    return w
+
+
+def match_terms(text):
+    import re
+    return {_stem(w) for w in (x.lower() for x in re.split(r"[^A-Za-z0-9]+", text or "")) if len(w) >= 3 and w not in MATCH_STOP}
+
+
+def filter_measures(yaml_text, question):
+    """Keep each table's business metrics and up to MATCH_MAX generated measures sharing a term with the question."""
+    import re
+    q = match_terms(question)
+    lines, out, i = yaml_text.splitlines(), [], 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        if re.match(r"^    measures:\s*$", line):
+            items, j = [], i + 1
+            while j < len(lines) and (lines[j].startswith("      ") or lines[j].startswith("      -")):
+                if re.match(r"^      - id: ", lines[j]):
+                    items.append([lines[j]])
+                elif items:
+                    items[-1].append(lines[j])
+                j += 1
+            keep = []
+            for it in items:
+                body = "\n".join(it)
+                if "business_metric: true" in body:
+                    keep.append((99, it))
+                    continue
+                name = re.match(r"^      - id: (.*)$", it[0]).group(1)
+                syn = next((re.sub(r"^\s*synonyms: \[(.*)\]\s*$", r"\1", l) for l in it if l.strip().startswith("synonyms:")), "")
+                terms = match_terms(re.sub(r"([a-z])([A-Z])", r"\1 \2", name).replace("_", " ") + " " + syn)
+                score = len(terms & q)
+                if score:
+                    keep.append((score, it))
+            business = [it for s_, it in keep if s_ == 99]
+            generated = [it for s_, it in sorted((k for k in keep if k[0] != 99), key=lambda k: -k[0])][:MATCH_MAX]
+            if not business and not generated:
+                out.pop()  # no measure for this question: drop the empty heading
+            for it in business + generated:
+                out.extend(it)
+            i = j
+            continue
+        i += 1
+    return "\n".join(out)
+
+
+def build(arm, db_id, question=None):
     """Arms: C0-C4; suffix n/v picks a ValuePulse variant for C3/C4 (control / with value dictionaries); suffix m = size-matched."""
     matched = arm.endswith("m")
     base = arm[:-1] if matched else arm
     variant = ""
-    if base[-1:] in ("n", "v", "c", "p", "l", "x") and base[:-1] in ("C3", "C4"):
+    if base[-1:] in ("n", "v", "c", "p", "l", "x", "y", "z") and base[:-1] in ("C3", "C4"):
         base, variant = base[:-1], base[-1]
     s = [_section("Schema", schema(db_id))]
     if base in ("C1", "C2", "C3"):
@@ -141,7 +206,12 @@ def build(arm, db_id):
     if base == "C2":
         s.append(_section("Data profile", profile(db_id)))
     if base in ("C3", "C4"):
-        s.append(_section("Business context", valuepulse(db_id, variant)))
+        vp = valuepulse(db_id, variant)
+        if variant in ("y", "z"):
+            if question is None:
+                raise ValueError(f"arm {arm} needs the question (measures are matched to it)")
+            vp = filter_measures(vp, question)
+        s.append(_section("Business context", vp))
     if base not in config.ARMS:
         raise ValueError(f"unknown arm {arm}")
     text = "\n\n".join(s)

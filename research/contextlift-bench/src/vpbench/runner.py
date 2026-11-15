@@ -56,7 +56,7 @@ def run(run_id, split, arms, models, evidence=("off",), repeats=1, cap_usd=None,
             return None
         q, arm, model, ev = j["q"], j["arm"], j["model"], j["ev"]
         p = provs[model]
-        ctx = context.build(arm, q["db_id"])
+        ctx = context.build(arm, q["db_id"], question=q["question"])
         user = prompt.user(q["db_id"], ctx, q["question"], q["evidence"] if ev == "on" else None)
         psha = context.fingerprint(prompt.SYSTEM + "\n\x00\n" + user)
         ppath = out / "prompts" / f"{psha}.txt"

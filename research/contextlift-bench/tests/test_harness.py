@@ -27,11 +27,11 @@ def test_splits_disjoint_and_reproducible():
     assert len(final) == 125 and len({q["db_id"] for q in made["final"]}) == 11
 
 
-@pytest.mark.parametrize("arm", ["C0", "C1", "C2", "C2m", "C3", "C3m", "C4", "C4m", "C3n", "C3v", "C4n", "C4v", "C4c", "C4p", "C4l", "C4x"])
+@pytest.mark.parametrize("arm", ["C0", "C1", "C2", "C2m", "C3", "C3m", "C4", "C4m", "C3n", "C3v", "C4n", "C4v", "C4c", "C4p", "C4l", "C4x", "C4z"])
 def test_no_gold_sql_in_prompts(arm):
-    for q in splits.load("pilot") + splits.load("final") + splits.load("final2") + splits.load("final3"):
+    for q in splits.load("pilot") + splits.load("final") + splits.load("final2") + splits.load("final3") + splits.load("final4"):
         for ev in (None, q["evidence"]):
-            text = _norm(prompt.SYSTEM + prompt.user(q["db_id"], context.build(arm, q["db_id"]), q["question"], ev))
+            text = _norm(prompt.SYSTEM + prompt.user(q["db_id"], context.build(arm, q["db_id"], question=q["question"]), q["question"], ev))
             assert _norm(data.gold_sql(q["question_id"])) not in text
 
 
@@ -133,3 +133,21 @@ def test_scrub_detects_without_printing(tmp_path):
     hits = scrub.scan(tmp_path)
     assert {f for f, _ in hits} == {str(tmp_path / "a.json")}
     assert "anthropic_key" in {r for _, r in hits}
+
+
+def test_measure_filter_keeps_matched_and_business():
+    yaml = """  - table_name: loan
+    measures:
+      - id: problem_loan_rate
+        expr: "x"
+        synonyms: [default rate, delinquency rate]
+      - id: total_amount
+        expr: "y"
+        synonyms: [principal sum]
+      - id: board_kpi
+        expr: "z"
+        business_metric: true
+    joins:
+      - target_table: account"""
+    out = context.filter_measures(yaml, "What is the default rate by region?")
+    assert "problem_loan_rate" in out and "board_kpi" in out and "total_amount" not in out and "joins:" in out

@@ -15,7 +15,8 @@ ARMS = ("C0", "C1", "C2", "C3", "C4", "C2m", "C3m", "C4m")
 ARM_LABEL = {"C0": "schema", "C1": "+ BIRD descriptions", "C2": "+ generic profile", "C3": "+ ValuePulse",
              "C4": "ValuePulse only", "C2m": "C2 size-matched", "C3m": "C3 size-matched", "C4m": "C4 size-matched"}
 MODELS = ("claude-haiku-5-5", "gpt-6-luna", "composer-2.5")
-SHORT = {"claude-haiku-5-5": "Haiku 5.5", "gpt-6-luna": "GPT-6 Luna", "composer-2.5": "Composer 2.5"}
+SHORT = {"claude-haiku-5-5": "Haiku 5.5", "gpt-6-luna": "GPT-6 Luna", "composer-2.5": "Composer 2.5",
+         "claude-sonnet-5-5": "Sonnet 5.5", "gpt-6.1-sol": "GPT-6.1 Sol"}
 B = 2000
 
 

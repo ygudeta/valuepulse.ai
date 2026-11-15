@@ -22,6 +22,9 @@ MODELS = {
     "claude-haiku-5-5": {"provider": "anthropic", "price": (0.10, 0.50, 0.01)},
     "gpt-6-luna": {"provider": "openai", "price": (0.10, 0.50, 0.01)},
     "gpt-5-nano": {"provider": "openai", "price": (0.05, 0.40, 0.005)},
+    # larger tier (owner, Nov 14): price-matched pair at $2 / $10; Sonnet 5.5 is ValuePulse's production SQL model
+    "claude-sonnet-5-5": {"provider": "anthropic", "price": (2.00, 10.00, 0.20)},
+    "gpt-6.1-sol": {"provider": "openai", "price": (2.00, 10.00, 0.10)},
     # Cursor bills per run and reports charged cents; this price is only for budget reservations.
     "composer-2.5": {"provider": "cursor", "price": (0.50, 2.50, 0.05), "params": {"fast": "false"}},
 }

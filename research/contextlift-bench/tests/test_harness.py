@@ -27,7 +27,7 @@ def test_splits_disjoint_and_reproducible():
     assert len(final) == 125 and len({q["db_id"] for q in made["final"]}) == 11
 
 
-@pytest.mark.parametrize("arm", ["C0", "C1", "C2", "C2m", "C3", "C3m", "C4", "C4m", "C3n", "C3v", "C4n", "C4v", "C4c", "C4p", "C4l"])
+@pytest.mark.parametrize("arm", ["C0", "C1", "C2", "C2m", "C3", "C3m", "C4", "C4m", "C3n", "C3v", "C4n", "C4v", "C4c", "C4p", "C4l", "C4x"])
 def test_no_gold_sql_in_prompts(arm):
     for q in splits.load("pilot") + splits.load("final") + splits.load("final2") + splits.load("final3"):
         for ev in (None, q["evidence"]):

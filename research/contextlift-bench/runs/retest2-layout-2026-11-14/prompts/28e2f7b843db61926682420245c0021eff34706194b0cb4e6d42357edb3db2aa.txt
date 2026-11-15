@@ -1,0 +1,329 @@
+# Database: codebase_community
+
+## Schema
+CREATE TABLE badges
+(
+    Id     INTEGER          not null
+        primary key,
+    UserId INTEGER          null,
+    Name   TEXT null,
+    Date   DATETIME     null,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE comments
+(
+    Id              INTEGER          not null
+        primary key,
+    PostId          INTEGER          null,
+    Score           INTEGER          null,
+    Text            TEXT     null,
+    CreationDate    DATETIME     null,
+    UserId          INTEGER          null,
+    UserDisplayName TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postHistory
+(
+    Id                INTEGER          not null UNIQUE
+        primary key,
+    PostHistoryTypeId INTEGER          null,
+    PostId            INTEGER          null,
+    RevisionGUID      TEXT null,
+    CreationDate      DATETIME     null,
+    UserId            INTEGER          null,
+    Text              TEXT     null,
+    Comment           TEXT         null,
+    UserDisplayName   TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postLinks
+(
+    Id            INTEGER      not null
+        primary key,
+    CreationDate  DATETIME null,
+    PostId        INTEGER      null,
+    RelatedPostId INTEGER      null,
+    LinkTypeId    INTEGER      null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (RelatedPostId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE posts
+(
+    Id                    INTEGER          not null UNIQUE
+        primary key,
+    PostTypeId            INTEGER          null,
+    AcceptedAnswerId      INTEGER          null,
+    CreaionDate           DATETIME     null,
+    Score                 INTEGER          null,
+    ViewCount             INTEGER          null,
+    Body                  TEXT     null,
+    OwnerUserId           INTEGER          null,
+    LasActivityDate       DATETIME     null,
+    Title                 TEXT null,
+    Tags                  TEXT null,
+    AnswerCount           INTEGER          null,
+    CommentCount          INTEGER          null,
+    FavoriteCount         INTEGER          null,
+    LastEditorUserId      INTEGER          null,
+    LastEditDate          DATETIME     null,
+    CommunityOwnedDate    DATETIME    null,
+    ParentId              INTEGER          null,
+    ClosedDate            DATETIME     null,
+    OwnerDisplayName      TEXT null,
+    LastEditorDisplayName TEXT null,
+        foreign key (LastEditorUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (OwnerUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (ParentId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE tags
+(
+    Id            INTEGER          not null
+        primary key,
+    TagName       TEXT null,
+    Count         INTEGER          null,
+    ExcerptPostId INTEGER          null,
+    WikiPostId    INTEGER          null,
+    foreign key (ExcerptPostId) references posts (Id)
+        on update cascade on delete cascade
+);
+
+CREATE TABLE users
+(
+    Id              INTEGER          not null UNIQUE
+        primary key,
+    Reputation      INTEGER          null,
+    CreationDate    DATETIME     null,
+    DisplayName     TEXT null,
+    LastAccessDate  DATETIME     null,
+    WebsiteUrl      TEXT null,
+    Location        TEXT null,
+    AboutMe         TEXT     null,
+    Views           INTEGER          null,
+    UpVotes         INTEGER          null,
+    DownVotes       INTEGER          null,
+    AccountId       INTEGER          null,
+    Age             INTEGER          null,
+    ProfileImageUrl TEXT null
+);
+
+CREATE TABLE votes
+(
+    Id           INTEGER  not null
+        primary key,
+    PostId       INTEGER  null,
+    VoteTypeId   INTEGER  null,
+    CreationDate DATE null,
+    UserId       INTEGER  null,
+    BountyAmount INTEGER  null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+## Column descriptions
+Table badges:
+- Id (integer): the badge id
+- UserId (integer): User Id; the unique id of the user
+- Name (text): the badge name the user obtained
+- Date (datetime): the date that the user obtained the badge
+
+Table comments:
+- Id (integer): the comment Id
+- PostId (integer): Post Id; the unique id of the post
+- Score (integer): rating score | values: commonsense evidence: The score is from 0 to 100. The score more than 60 refers that the comment is a positive comment. The score less than 60 refers that the comment is a negative comment.
+- Text (text): the detailed content of the comment
+- CreationDate (datetime): Creation Date; the creation date of the comment
+- UserId (integer): User Id; the id of the user who post the comment
+- UserDisplayName (text): User Display Name; user's display name
+
+Table postHistory:
+- Id (integer): the post history id
+- PostHistoryTypeId (integer): Post History Type Id; the id of the post history type
+- PostId (integer): Post Id; the unique id of the post
+- RevisionGUID (integer): Revision GUID; the revision globally unique id of the post
+- CreationDate (datetime): Creation Date; the creation date of the post
+- UserId (integer): User Id; the user who post the post
+- Text (text): the detailed content of the post
+- Comment (text): comments of the post
+- UserDisplayName (text): User Display Name; user's display name
+
+Table postLinks:
+- Id (integer): the post link id
+- CreationDate (datetime): Creation Date; the creation date of the post link
+- PostId (integer): Post Id; the post id
+- RelatedPostId (integer): Related Post Id; the id of the related post
+- LinkTypeId (integer): Link Type Id; the id of the link type
+
+Table posts:
+- Id (integer): the post id
+- PostTypeId (integer): Post Type Id; the id of the post type
+- AcceptedAnswerId (integer): Accepted Answer Id; the accepted answer id of the post
+- CreaionDate (datetime): Creation Date; the creation date of the post
+- Score (integer): the score of the post
+- ViewCount (integer): View Count; the view count of the post | values: commonsense evidence: Higher view count means the post has higher popularity
+- Body (text): the body of the post
+- OwnerUserId (integer): Owner User Id; the id of the owner user
+- LasActivityDate (datetime): Last Activity Date; the last activity date
+- Title (text): the title of the post
+- Tags (text): the tag of the post
+- AnswerCount (integer): Answer Count; the total number of answers of the post
+- CommentCount (integer): Comment Count; the total number of comments of the post
+- FavoriteCount (integer): Favorite Count; the total number of favorites of the post | values: commonsense evidence: more favorite count refers to more valuable posts.
+- LastEditorUserId (integer): Last Editor User Id; the id of the last editor
+- LastEditDate (datetime): Last Edit Date; the last edit date
+- CommunityOwnedDate (datetime): Community Owned Date; the community owned date
+- ParentId (integer): the id of the parent post | values: commonsense evidence: If the parent id is null, the post is the root post. Otherwise, the post is the child post of other post.
+- ClosedDate (data_format): Closed Date; the closed date of the post | values: commonsense evidence: if ClosedDate is null or empty, it means this post is not well-finished if CloseDate is not null or empty, it means this post has well-finished.
+- OwnerDisplayName (text): Owner Display Name; the display name of the post owner
+- LastEditorDisplayName (text): Last Editor Display Name; the display name of the last editor
+
+Table tags:
+- Id (integer): the tag id
+- TagName (text): Tag Name; the name of the tag
+- Count (integer): the count of posts that contain this tag | values: more counts --> this tag is more popular
+- ExcerptPostId (integer): Excerpt Post Id; the excerpt post id of the tag
+- WikiPostId (integer): Wiki Post Id; the wiki post id of the tag
+
+Table users:
+- Id (integer): the user id
+- Reputation (integer): the user's reputation | values: commonsense evidence: The user with higher reputation has more influence.
+- CreationDate (datetime): Creation Date; the creation date of the user account
+- DisplayName (text): Display Name; the user's display name
+- LastAccessDate (datetime): Last Access Date; the last access date of the user account
+- WebsiteUrl (text): Website Url; the website url of the user account
+- Location (text): user's location
+- AboutMe (text): About Me; the self introduction of the user
+- Views (integer): the number of views
+- UpVotes (integer): the number of upvotes
+- DownVotes (integer): the number of downvotes
+- AccountId (integer): Account Id; the unique id of the account
+- Age (integer): user's age | values:  teenager: 13-18  adult: 19-65  elder: > 65
+- ProfileImageUrl (text): Profile Image Url; the profile image url
+
+Table votes:
+- Id (integer): the vote id
+- PostId (integer): Post Id; the id of the post that is voted
+- VoteTypeId (integer): Vote Type Id; the id of the vote type
+- CreationDate (datetime): Creation Date; the creation date of the vote
+- UserId (integer): User Id; the id of the voter
+- BountyAmount (integer): Bounty Amount; the amount of bounty
+
+## Data profile
+Table badges: 79851 rows
+- Id INTEGER: 0.0% empty, 79851 distinct; range 1 .. 92240
+- UserId INTEGER: 0.0% empty, 25078 distinct; range 2 .. 55746
+- Name TEXT: 0.0% empty, 153 distinct; range Altruist .. variance
+- Date DATETIME: 0.0% empty, 65586 distinct; range 2010-07-19 19:39:07.0 .. 2014-09-14 02:31:28.0
+
+Table comments: 174285 rows
+- Id INTEGER: 0.0% empty, 174285 distinct; range 1 .. 221292
+- PostId INTEGER: 0.0% empty, 53416 distinct; range 1 .. 115376
+- Score INTEGER: 0.0% empty, 36 distinct; top: 0 (134873), 1 (25002), 2 (8360), 3 (3195), 4 (1311)
+- Text TEXT: 0.0% empty, 173644 distinct; range ! Thank U very much sir .. ✔. Note that the first function is from …
+- CreationDate DATETIME: 0.0% empty, 174100 distinct; range 2009-02-02 14:45:19.0 .. 2014-09-14 02:04:27.0
+- UserId INTEGER: 1.6% empty, 13647 distinct; range 3 .. 55746
+- UserDisplayName TEXT: 98.4% empty, 926 distinct; range 0xA3 .. ʞɔıu
+
+Table postHistory: 303155 rows
+- Id INTEGER: 0.0% empty, 303155 distinct; range 1 .. 386848
+- PostHistoryTypeId INTEGER: 0.0% empty, 25 distinct; top: 2 (91974), 5 (69413), 3 (42921), 1 (42909), 4 (16008)
+- PostId INTEGER: 0.0% empty, 91976 distinct; range 1 .. 115378
+- RevisionGUID TEXT: 0.0% empty, 193951 distinct; range 00000000-0000-0000-0000-000000000000 .. ffffd732-af8d-4bbf-b781-27eac5afeedd
+- CreationDate DATETIME: 0.0% empty, 189959 distinct; range 2009-02-02 14:21:12.0 .. 2014-09-14 02:54:13.0
+- UserId INTEGER: 7.0% empty, 22107 distinct; range -1 .. 55746
+- Text TEXT: 8.1% empty, 254564 distinct; range  .. •	Since this is time series data you wou…
+- Comment TEXT: 59.8% empty, 43353 distinct; range  .. ~ is \\sim in LaTeX
+- UserDisplayName TEXT: 98.4% empty, 1161 distinct; range  .. ʞɔıu
+
+Table postLinks: 11102 rows
+- Id INTEGER: 0.0% empty, 11102 distinct; range 108 .. 3356789
+- CreationDate DATETIME: 0.0% empty, 9450 distinct; range 2010-07-21 14:47:33.0 .. 2014-09-13 20:54:31.0
+- PostId INTEGER: 0.0% empty, 7604 distinct; range 4 .. 115360
+- RelatedPostId INTEGER: 0.0% empty, 5177 distinct; range 1 .. 115163
+- LinkTypeId INTEGER: 0.0% empty, 2 distinct; top: 1 (10186), 3 (916)
+
+Table posts: 91966 rows
+- Id INTEGER: 0.0% empty, 91966 distinct; range 1 .. 115378
+- PostTypeId INTEGER: 0.0% empty, 7 distinct; top: 2 (47755), 1 (42912), 5 (640), 4 (639), 6 (9)
+- AcceptedAnswerId INTEGER: 84.0% empty, 14697 distinct; range 5 .. 115345
+- CreaionDate DATETIME: 0.0% empty, 91255 distinct; range 2009-02-02 14:21:12.0 .. 2014-09-14 02:09:23.0
+- Score INTEGER: 0.0% empty, 130 distinct; range -19 .. 192
+- ViewCount INTEGER: 53.3% empty, 3714 distinct; range 1 .. 175495
+- Body TEXT: 0.2% empty, 91732 distinct; range 
+
+<p>If I have understood correctly, the… .. uses mathematical and statistical method…
+- OwnerUserId INTEGER: 1.5% empty, 21979 distinct; range -1 .. 55746
+- LasActivityDate DATETIME: 0.0% empty, 72647 distinct; range 2009-02-02 14:24:31.0 .. 2014-09-14 02:54:13.0
+- Title TEXT: 53.3% empty, 42877 distinct; range   How to perform pooled cross-sectional … .. “The statistician should set the probabi…
+- Tags TEXT: 53.3% empty, 28528 distinct; range <ab-test> .. <zipf>
+- AnswerCount INTEGER: 53.3% empty, 31 distinct; top: 1 (17869), 0 (13911), 2 (7280), 3 (2351), 4 (818)
+- CommentCount INTEGER: 0.0% empty, 39 distinct; top: 0 (38553), 1 (15091), 2 (12741), 3 (7965), 4 (5645)
+- FavoriteCount INTEGER: 85.6% empty, 77 distinct; range 0 .. 233
+- LastEditorUserId INTEGER: 51.5% empty, 6578 distinct; range -1 .. 55733
+- LastEditDate DATETIME: 51.0% empty, 44925 distinct; range 2010-07-19 19:21:15.0 .. 2014-09-14 02:54:13.0
+- CommunityOwnedDate DATETIME: 97.3% empty, 1938 distinct; range 2010-07-19 19:13:28.0 .. 2014-09-11 14:06:19.0
+- ParentId INTEGER: 48.1% empty, 29006 distinct; range 1 .. 115375
+- ClosedDate DATETIME: 98.2% empty, 1610 distinct; range 2010-07-19 20:19:46.0 .. 2014-09-13 19:29:33.0
+- OwnerDisplayName TEXT: 97.3% empty, 1613 distinct; range 1800 INFORMATION .. ʞɔıu
+- LastEditorDisplayName TEXT: 99.5% empty, 59 distinct; range Bluey The Dog .. user9410
+
+Table tags: 1032 rows
+- Id INTEGER: 0.0% empty, 1032 distinct; range 1 .. 1869
+- TagName TEXT: 0.0% empty, 1032 distinct; range 2sls .. zipf
+- Count INTEGER: 0.0% empty, 272 distinct; range 1 .. 7244
+- ExcerptPostId INTEGER: 42.2% empty, 596 distinct; range 2331 .. 114058
+- WikiPostId INTEGER: 42.2% empty, 596 distinct; range 2254 .. 114057
+
+Table users: 40325 rows
+- Id INTEGER: 0.0% empty, 40325 distinct; range -1 .. 55747
+- Reputation INTEGER: 0.0% empty, 965 distinct; range 1 .. 87393
+- CreationDate DATETIME: 0.0% empty, 40315 distinct; range 2010-07-19 06:55:26.0 .. 2014-09-14 01:01:44.0
+- DisplayName TEXT: 0.0% empty, 35644 distinct; range    Raid-Mahbouba .. Ｊ. Ｍ.
+- LastAccessDate DATETIME: 0.0% empty, 40287 distinct; range 2010-07-19 06:55:26.0 .. 2014-09-14 03:05:57.0
+- WebsiteUrl TEXT: 79.9% empty, 7787 distinct; range Http://Twitter.com/Firoozye .. https://www.youtube.com/playlist?list=PL…
+- Location TEXT: 71.0% empty, 2464 distinct; range   .. 北京
+- AboutMe TEXT: 76.7% empty, 9140 distinct; range 
+
+
+
+
+
+
+ .. xyzzy
+- Views INTEGER: 0.0% empty, 362 distinct; range 0 .. 20932
+- UpVotes INTEGER: 0.0% empty, 332 distinct; range 0 .. 11442
+- DownVotes INTEGER: 0.0% empty, 76 distinct; range 0 .. 1920
+- AccountId INTEGER: 0.0% empty, 40325 distinct; range -1 .. 5027354
+- Age INTEGER: 79.4% empty, 70 distinct; range 13 .. 94
+- ProfileImageUrl TEXT: 59.1% empty, 13115 distinct; range http://graph.facebook.com/10000000013370… .. https://www.gravatar.com/avatar/ffff9a6e…
+
+Table votes: 38930 rows
+- Id INTEGER: 0.0% empty, 38930 distinct; range 1 .. 43538
+- PostId INTEGER: 0.0% empty, 8584 distinct; range 1 .. 16921
+- VoteTypeId INTEGER: 0.0% empty, 10 distinct; top: 2 (33323), 5 (3365), 1 (1451), 3 (444), 16 (111)
+- CreationDate DATE: 0.0% empty, 287 distinct; range 2010-07-19 .. 2011-05-01
+- UserId INTEGER: 91.2% empty, 509 distinct; range 5 .. 11954
+- BountyAmount INTEGER: 99.7% empty, 6 distinct; top: 50 (53), 100 (30), 25 (12), 150 (3), 0 (2)
+
+## Question
+What is the reputation and view count of the user, who is known by his or her display name 'Jarrod Dixon'?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

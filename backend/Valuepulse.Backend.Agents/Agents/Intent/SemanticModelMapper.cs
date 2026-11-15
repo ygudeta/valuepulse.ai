@@ -44,8 +44,9 @@ public static class SemanticModelMapper
     /// </summary>
     public enum ContextLayout { Classic, ProfileFirst, Lean }
 
-    /// <summary>Order of each table's sections in the SQL context (ContextLift test decides the default).</summary>
-    public static ContextLayout Layout { get; set; } = ContextLayout.Classic;
+    /// <summary>Order of each table's sections in the SQL context. Lean (profile, joins, measures; no derived dimensions)
+    /// won the ContextLift re-test 2 on fresh questions: +2.9 points over profile-first, +1.3 over classic, lowest cost.</summary>
+    public static ContextLayout Layout { get; set; } = ContextLayout.Lean;
 
     /// <summary>Experiments only (ContextLift control arm): false = physical columns as name and type, as before value
     /// dictionaries and descriptions were added.</summary>

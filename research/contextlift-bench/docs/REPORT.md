@@ -34,7 +34,11 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
   meanings to ValuePulse's context changed accuracy by 0.0 / −4.0 / +4.0 points; a plain 4K-token generic profile beat
   it for every model by 7–14 points. The value facts help (Composer +14 on value-dependent questions), but inside a
   14K-token semantic model they are drowned out.
-- **Total measured spend: about $37** (including the $9.69 re-test) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
+- **Re-test 2 (fresh questions): building on observed data helps; lean beats profile-first.** Generating measures from
+  each column's observed profile added +4.5 points across models; a lean layout (profile, joins, measures) is the best
+  ValuePulse context and the new default; putting the profile first did not help (−1.6). The gap to a plain generic
+  profile shrank from 10.7 to 4.8 points.
+- **Total measured spend: about $47** (including the $9.69 and $9.98 re-tests) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
   grading $0.85, pilot $1.80).
 
 ## What was compared
@@ -120,6 +124,40 @@ What the data says about why:
 Next step this points to (not yet tested): a **lean ValuePulse context** for SQL generation (physical columns with
 descriptions, units and value lists, plus joins) and the generated measures only when a question needs one. That is
 what the generic profile already approximates, with ValuePulse adding certified meanings and verified joins on top.
+
+## Re-test 2: profile-informed generation and layout (Nov 14, pre-registered)
+
+ValuePulse now profiles every column (rows, empty %, distinct, range, detected format) and refreshes value dictionaries
+in the table pipeline, right after classification; measure, dimension and KPI generators must build on the observed
+values and formats. The 11 products were rebuilt this way and tested on 125 more **fresh** questions (`final3`),
+2,625 calls, $9.98. Design: `docs/retest2-plan.md`.
+
+| No hints, fresh questions | Haiku 5.5 | GPT-6 Luna | Composer 2.5 |
+|---|---|---|---|
+| Schema only | 60.8% | 45.6% | 51.2% |
+| + BIRD descriptions (C1) | **66.4%** | 52.8% | 55.2% |
+| + generic profile (C2) | 61.6% | **54.4%** | **61.6%** |
+| ValuePulse + values, re-test 1 version (C4v) | 55.2% | 43.2% | 47.2% |
+| Rebuilt from profile, classic order (C4c) | 58.4% | 49.6% | 51.2% |
+| Rebuilt, profile first (C4p) | 52.8% | 48.8% | 52.8% |
+| Rebuilt, lean (C4l) | 60.8% | 52.0% | 50.4% |
+
+Pooled over the three models (375 paired questions, 95% CI):
+
+| Comparison | Change (points) | Expectation |
+|---|---|---|
+| Profile-informed rebuild vs re-test-1 version (C4c − C4v) | +4.5 (−1.0 to +11.7) | met in direction for all models, not significant |
+| Profile first vs classic (C4p − C4c) | −1.6 (−3.7 to +0.3) | **not met** (Haiku −5.6, significant) |
+| Lean vs classic (C4l − C4c) | +1.3 (−1.3 to +3.8) | met in direction |
+| Lean vs profile first (C4l − C4p) | **+2.9 (+0.5 to +5.4)** | met |
+| Lean vs BIRD descriptions (C4l − C1) | −3.7 (−8.5 to +2.5) | close; not distinguishable |
+| Gap to generic profile: re-test-1 version → lean | −10.7 → **−4.8** | **met** (more than half closed) |
+
+Takeaways: building measures and dimensions on observed data helps (+4.5 across models); putting a long profile block
+first does not (it pushes the measures the model uses further away); a lean context (profile, joins, measures; no
+derived dimensions) is the best ValuePulse layout and the cheapest per correct answer, and is now ValuePulse's default.
+The generic profile is still 4.8 points ahead at a third of the size: trimming measures to those a question needs is the
+next lever.
 
 ## Deep research and dashboards
 

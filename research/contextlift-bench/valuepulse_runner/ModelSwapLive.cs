@@ -49,6 +49,10 @@ public class ModelSwapLive
         var repeats = int.Parse(Environment.GetEnvironmentVariable("SWAP_REPEATS") ?? "1");
         var tasks = JsonDocument.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("SWAP_TASKS")!)).RootElement.EnumerateArray().ToList();
 
+        // SWAP_VARIANT: legacy = research planner as before (no certified KPIs); certified = new catalog + certified KPIs
+        var variant = Environment.GetEnvironmentVariable("SWAP_VARIANT") ?? "current";
+        ValuePulse.Backend.API.Hubs.ChatResearchService.LegacyCatalog = variant == "legacy";
+        Valuepulse.Backend.Agents.Pipeline.SessionManager.AttachCertifiedKpis = variant != "legacy";
         using var f = new DashboardLive.Factory();
         async Task In(Func<IServiceProvider, Task> run) { using var s = f.Services.CreateScope(); await run(s.ServiceProvider); }
 

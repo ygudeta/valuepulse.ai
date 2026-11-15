@@ -1,0 +1,315 @@
+# Database: thrombosis_prediction
+
+## Schema
+CREATE TABLE Examination
+(
+    ID                 INTEGER          null,
+    `Examination Date` DATE         null,
+    `aCL IgG`          REAL        null,
+    `aCL IgM`          REAL        null,
+    ANA                INTEGER          null,
+    `ANA Pattern`      TEXT null,
+    `aCL IgA`          INTEGER          null,
+    Diagnosis          TEXT null,
+    KCT                TEXT null,
+    RVVT              TEXT null,
+    LAC                TEXT null,
+    Symptoms           TEXT null,
+    Thrombosis         INTEGER          null,
+    foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Laboratory
+(
+    ID        INTEGER  default 0            not null,
+    Date      DATE default '0000-00-00' not null,
+    GOT       INTEGER                       null,
+    GPT       INTEGER                        null,
+    LDH       INTEGER                        null,
+    ALP       INTEGER                        null,
+    TP        REAL             null,
+    ALB       REAL             null,
+    UA        REAL             null,
+    UN        INTEGER                       null,
+    CRE       REAL             null,
+    `T-BIL`   REAL             null,
+    `T-CHO`   INTEGER                       null,
+    TG        INTEGER                       null,
+    CPK       INTEGER                       null,
+    GLU       INTEGER                       null,
+    WBC       REAL             null,
+    RBC       REAL             null,
+    HGB       REAL             null,
+    HCT       REAL             null,
+    PLT       INTEGER                       null,
+    PT        REAL             null,
+    APTT      INTEGER                       null,
+    FG        REAL             null,
+    PIC       INTEGER                       null,
+    TAT       INTEGER                       null,
+    TAT2      INTEGER                       null,
+    `U-PRO`   TEXT              null,
+    IGG       INTEGER                       null,
+    IGA       INTEGER                       null,
+    IGM       INTEGER                       null,
+    CRP       TEXT              null,
+    RA        TEXT              null,
+    RF        TEXT              null,
+    C3        INTEGER                       null,
+    C4        INTEGER                       null,
+    RNP       TEXT              null,
+    SM        TEXT              null,
+    SC170     TEXT              null,
+    SSA       TEXT              null,
+    SSB       TEXT              null,
+    CENTROMEA TEXT              null,
+    DNA       TEXT              null,
+    `DNA-II`  INTEGER                       null,
+    primary key (ID, Date),
+        foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Patient
+(
+    ID           INTEGER default 0 not null
+        primary key,
+    SEX          TEXT  null,
+    Birthday     DATE          null,
+    Description  DATE          null,
+    `First Date` DATE          null,
+    Admission    TEXT  null,
+    Diagnosis    TEXT  null
+);
+
+## Business context
+semantic_models:
+  - table_name: Examination
+    name: "Patient Clinical Examination Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - aCL IgA (bigint): The measured level of immunoglobulin A anticardiolipin antibodies in the patient's blood sample.
+        observed: 806 rows, 0% empty, 52 distinct
+      - aCL IgG (double precision): The measured level of immunoglobulin G anticardiolipin antibodies in the patient's blood sample.
+        observed: 806 rows, 0% empty, 115 distinct
+      - aCL IgM (double precision): The measured level of immunoglobulin M anticardiolipin antibodies in the patient's blood sample.
+        observed: 806 rows, 0% empty, 140 distinct
+      - ana (bigint): The measured level or titer of antinuclear antibodies in the patient's blood sample.
+        observed: 806 rows, 4.7% empty, 8 distinct
+      - ANA Pattern (text): The staining pattern observed in the antinuclear antibody (ANA) immunofluorescence test.
+        observed: 806 rows, 32.4% empty, 15 distinct
+      - diagnosis (text): The clinical diagnosis assigned to the patient, identifying the primary condition or disease category.
+        observed: 806 rows, 41.1% empty, 181 distinct
+      - Examination Date (text): The date on which the patient's clinical examination or laboratory test was performed.
+        observed: 806 rows, 1.2% empty, 475 distinct
+      - id (bigint): The unique system identifier for each patient record in the dataset.
+        observed: 806 rows, 4.5% empty, 763 distinct, range 14872 .. 9334040
+      - kct (text): The result of the kaolin clotting time (KCT) coagulation test, used to evaluate intrinsic pathway clotting.
+        observed: 806 rows, 81.9% empty, 2 distinct
+      - lac (text): The result of the lupus anticoagulant (LAC) laboratory test used to assess clotting risk.
+        observed: 806 rows, 72.5% empty, 2 distinct
+      - rvvt (text): The result of the Russell's viper venom time (RVVT) coagulation test, used to detect lupus anticoagulant activity.
+        observed: 806 rows, 81.9% empty, 2 distinct
+      - symptoms (text): Free-text description of the clinical symptoms reported or observed for the patient.
+        observed: 806 rows, 90.1% empty, 39 distinct
+      - thrombosis (bigint): The severity grade of thrombosis observed in the patient, recorded as an ordinal category.
+        observed: 806 rows, 0% empty, 4 distinct
+    joins:
+      - target_table: Patient
+        condition: "LEFT JOIN patient ON examination.id = patient.id"
+        cardinality: many_to_one
+    measures:
+      - id: avg_acl_iga_level
+        expr: "AVG(\"aCL IgA\")"
+        synonyms: [mean aCL IgA, average IgA anticardiolipin, avg aCL IgA]
+        desc: "Average measured level of immunoglobulin A anticardiolipin antibodies."
+      - id: avg_acl_igm_level
+        expr: "AVG(\"aCL IgM\")"
+        synonyms: [mean aCL IgM, average IgM anticardiolipin, avg aCL IgM]
+        desc: "Average measured level of immunoglobulin M anticardiolipin antibodies."
+      - id: avg_acl_igg_level
+        expr: "AVG(\"aCL IgG\")"
+        synonyms: [mean aCL IgG, average IgG anticardiolipin, avg aCL IgG]
+        desc: "Average measured level of immunoglobulin G anticardiolipin antibodies."
+      - id: avg_ana_level
+        expr: "AVG(ana)"
+        synonyms: [mean ANA, average antinuclear antibody level, avg ANA titer]
+        desc: "Average measured level or titer of antinuclear antibodies, excluding empty results."
+      - id: aCL IgA
+        expr: "AVG(\"aCL IgA\")"
+        synonyms: [anticardiolipin IgA, anti-cardiolipin IgA level, aCL IgA antibody titer]
+        desc: "The measured level of immunoglobulin A anticardiolipin antibodies in the patient's blood sample."
+      - id: ana
+        expr: "AVG(ana)"
+        synonyms: [ANA titer, antinuclear antibody level, ANA value]
+        desc: "The measured level or titer of antinuclear antibodies in the patient's blood sample."
+  - table_name: Laboratory
+    name: "Patient Laboratory Test Results"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - alb (double precision): Serum albumin concentration, reflecting nutritional status, liver synthetic function, and inflammation.
+        observed: 13,908 rows, 20.4% empty, 39 distinct
+      - alp (bigint): Alkaline phosphatase enzyme level, used to evaluate liver and bone disorders.
+        observed: 13,908 rows, 19.8% empty, 532 distinct
+      - aptt (bigint): Activated partial thromboplastin time, the time in seconds for blood to clot in an intrinsic pathway assay.
+        observed: 13,908 rows, 99.6% empty, 27 distinct
+      - c3 (bigint): Serum level of complement component C3, used to assess complement system activation and immune-mediated disease activity.
+        observed: 13,908 rows, 60.7% empty, 151 distinct
+      - c4 (bigint): Serum level of complement component C4, used to assess complement system activation and immune-mediated disease activity.
+        observed: 13,908 rows, 60.7% empty, 62 distinct
+      - centromea (text): Result of the anti-centromere antibody test, used to help identify limited systemic sclerosis.
+        observed: 13,908 rows, 99.9% empty, 2 distinct
+      - cpk (bigint): Creatine phosphokinase level, an enzyme marker of muscle damage and myocardial injury.
+        observed: 13,908 rows, 63.9% empty, 463 distinct
+      - cre (double precision): Serum creatinine concentration, the primary marker used to estimate kidney filtration function.
+        observed: 13,908 rows, 19.1% empty, 65 distinct
+      - crp (text): Serum C-reactive protein level, a nonspecific marker of systemic inflammation and infection.
+        observed: 13,908 rows, 17.6% empty, 211 distinct
+      - date (text): Date on which the laboratory test was performed or the record was collected.
+        observed: 13,908 rows, 0% empty, 3,723 distinct
+      - dna (text): Result of the anti-DNA antibody test, typically reported as a qualitative or titer value for autoimmune disease screening.
+        observed: 13,908 rows, 99.5% empty, 66 distinct
+      - DNA-II (bigint): Numeric result of the second anti-double-stranded DNA (anti-dsDNA) antibody test, used in evaluating systemic lupus erythematosus.
+        observed: 13,908 rows, 100% empty, 0 distinct
+      - fg (double precision): Plasma fibrinogen concentration, a clotting factor used to assess bleeding and thrombotic risk and inflammation.
+        observed: 13,908 rows, 96.7% empty, 279 distinct
+      - glu (bigint): Blood glucose concentration, used to screen for and monitor diabetes and glycemic control.
+        observed: 13,908 rows, 87.7% empty, 208 distinct
+      - got (bigint) [unit: U/L]: Aspartate aminotransferase level, a liver and muscle enzyme used to detect tissue injury.
+        observed: 13,908 rows, 18.9% empty, 218 distinct, unit U/L
+      - gpt (bigint) [unit: U/L]: Alanine aminotransferase level, a liver enzyme used to detect hepatocellular injury.
+        observed: 13,908 rows, 18.9% empty, 302 distinct, unit U/L
+      - hct (double precision) [unit: %]: Percentage of blood volume occupied by red blood cells, used to assess anemia and hydration status.
+        observed: 13,908 rows, 13.1% empty, 363 distinct, unit %
+      - hgb (double precision): Concentration of hemoglobin in the blood, used to detect and monitor anemia.
+        observed: 13,908 rows, 13.1% empty, 138 distinct
+      - id (bigint): Unique identifier for the laboratory record, linking test results to an individual patient.
+        observed: 13,908 rows, 0% empty, 302 distinct
+      - iga (bigint): Serum immunoglobulin A concentration, reflecting mucosal immune function.
+        observed: 13,908 rows, 80.7% empty, 682 distinct
+      - igg (bigint): Serum immunoglobulin G concentration, reflecting long-term humoral immunity.
+        observed: 13,908 rows, 80.7% empty, 1,516 distinct
+      - igm (bigint): Serum immunoglobulin M concentration, reflecting early-phase humoral immune response.
+        observed: 13,908 rows, 80.7% empty, 487 distinct
+      - ldh (bigint): Lactate dehydrogenase enzyme level, a nonspecific marker of tissue damage and hemolysis.
+        observed: 13,908 rows, 18.7% empty, 917 distinct
+      - pic (bigint): Level of plasmin-alpha2-plasmin inhibitor complex, a marker of fibrinolytic system activation.
+        observed: 13,908 rows, 99.5% empty, 63 distinct
+      - plt (bigint): Number of platelets in the blood, used to assess clotting capacity and bleeding risk.
+        observed: 13,908 rows, 18.8% empty, 657 distinct
+      - pt (double precision): Prothrombin time, the time in seconds for blood to clot in an extrinsic pathway assay, used to monitor anticoagulation.
+        observed: 13,908 rows, 95.5% empty, 104 distinct
+      - ra (text): Result of a rheumatoid arthritis-associated autoantibody test, used to support rheumatoid arthritis evaluation.
+        observed: 13,908 rows, 79.5% empty, 5 distinct
+      - rbc (double precision): Number of red blood cells per unit volume of blood, used to evaluate oxygen-carrying capacity.
+        observed: 13,908 rows, 13.1% empty, 56 distinct
+      - rf (text): Result of the rheumatoid factor test, an autoantibody used to support the diagnosis of rheumatoid arthritis and related conditions.
+        observed: 13,908 rows, 76% empty, 903 distinct
+      - rnp (text): Result of the anti-RNP (anti-U1 ribonucleoprotein) antibody test, used in evaluating mixed connective tissue disease and lupus.
+        observed: 13,908 rows, 99% empty, 8 distinct
+      - sc170 (text): Result of the anti-Scl-70 (anti-topoisomerase I) antibody test, used in evaluating diffuse systemic sclerosis.
+        observed: 13,908 rows, 99.8% empty, 5 distinct
+      - sm (text): Result of the anti-Smith (anti-Sm) antibody test, a highly specific marker for systemic lupus erythematosus.
+        observed: 13,908 rows, 99.1% empty, 5 distinct
+      - ssa (text): Result of the anti-SSA (anti-Ro) antibody test, used in evaluating Sjögren's syndrome and lupus.
+        observed: 13,908 rows, 99.3% empty, 7 distinct
+      - ssb (text): Result of the anti-SSB (anti-La) antibody test, used in evaluating Sjögren's syndrome and lupus.
+        observed: 13,908 rows, 99.3% empty, 6 distinct
+      - T-BIL (double precision): Total serum bilirubin concentration, used to evaluate liver function and hemolysis.
+        observed: 13,908 rows, 30.8% empty, 40 distinct
+      - T-CHO (bigint): Total serum cholesterol concentration, used to assess cardiovascular risk.
+        observed: 13,908 rows, 23.3% empty, 325 distinct
+      - tat (bigint): Level of thrombin-antithrombin complex, a marker of in vivo thrombin generation and coagulation activation.
+        observed: 13,908 rows, 99% empty, 82 distinct
+      - tat2 (bigint): Level of thrombin-antithrombin complex from a secondary coagulation assessment, indicating thrombin generation activity.
+        observed: 13,908 rows, 99.1% empty, 60 distinct
+      - tg (bigint): Blood triglyceride concentration, a lipid measure used to assess cardiovascular risk.
+        observed: 13,908 rows, 53.7% empty, 392 distinct
+      - tp (double precision): Total serum protein concentration, reflecting nutritional status and liver and kidney function.
+        observed: 13,908 rows, 20.1% empty, 62 distinct
+      - U-PRO (text): Qualitative result of the urine protein test, used to screen for proteinuria and kidney dysfunction.
+        observed: 13,908 rows, 30.5% empty, 16 distinct
+      - ua (double precision): Serum uric acid concentration, used to evaluate gout risk and kidney function.
+        observed: 13,908 rows, 20.2% empty, 132 distinct
+      - un (bigint): Blood urea nitrogen concentration, used to assess kidney function and protein metabolism.
+        observed: 13,908 rows, 19.2% empty, 108 distinct
+      - wbc (double precision): Number of white blood cells per unit volume of blood, used to assess immune status and infection or inflammation.
+        observed: 13,908 rows, 13.1% empty, 217 distinct
+    joins:
+      - target_table: Patient
+        condition: "LEFT JOIN patient ON laboratory.id = patient.id"
+        cardinality: many_to_one
+    measures:
+      - id: hgb
+        expr: "AVG(hgb)"
+        synonyms: [HGB, Hb level, blood hemoglobin]
+        desc: "Concentration of hemoglobin in the blood, used to detect and monitor anemia."
+      - id: un
+        expr: "AVG(un)"
+        synonyms: [BUN, blood urea nitrogen, urea level]
+        desc: "Blood urea nitrogen concentration, used to assess kidney function and protein metabolism."
+      - id: alb
+        expr: "AVG(alb)"
+        synonyms: [serum albumin, ALB, albumin level]
+        desc: "Serum albumin concentration, reflecting nutritional status, liver synthetic function, and inflammation."
+      - id: avg_plt
+        expr: "AVG(plt)"
+        synonyms: [mean platelets, average platelet count]
+        desc: "Average number of platelets in the blood."
+      - id: avg_glu
+        expr: "AVG(glu)"
+        synonyms: [mean glucose, average blood sugar]
+        desc: "Average blood glucose concentration."
+      - id: avg_albumin
+        expr: "AVG(alb)"
+        synonyms: [mean albumin, average ALB]
+        desc: "Average serum albumin concentration."
+  - table_name: Patient
+    name: "Patient Thrombosis Risk Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - admission (text): Information about the patient's admission event, such as admission type or status, recorded for the encounter.
+        observed: 1,238 rows, 0% empty, 4 distinct
+      - birthday (text): The date of birth of the individual, used to derive age and demographic information.
+        observed: 1,238 rows, 0.1% empty, 1,193 distinct
+      - description (text): Free-text narrative providing additional detail about the record.
+        observed: 1,238 rows, 17.4% empty, 97 distinct
+      - diagnosis (text): The clinical diagnosis or condition assigned to the patient during an encounter.
+        observed: 1,238 rows, 0% empty, 220 distinct
+      - First Date (text): The date of the first recorded event or occurrence for the associated record.
+        observed: 1,238 rows, 20.3% empty, 797 distinct
+      - id (bigint): The unique identifier for each record in the dataset.
+        observed: 1,238 rows, 0% empty, 1,238 distinct, range 2110 .. 5845877
+      - sex (text): The biological sex of the individual as recorded in the source system.
+        observed: 1,238 rows, 0% empty, 3 distinct
+        values: 'F' (1,023) = Female patient; 'M' (202) = Male patient; '' (13)
+    joins:
+      - target_table: Examination
+        condition: "LEFT JOIN examination ON patient.id = examination.id"
+        cardinality: many_to_one
+      - target_table: Laboratory
+        condition: "LEFT JOIN laboratory ON patient.id = laboratory.id"
+        cardinality: many_to_one
+    measures:
+      - id: female_patient_count
+        expr: "COUNT(DISTINCT CASE WHEN sex = 'F' THEN id END)"
+        synonyms: [female patients, number of women, female cohort count]
+        desc: "Number of distinct patients recorded with sex 'F' (Female patient)."
+      - id: patient_count
+        expr: "COUNT(DISTINCT id)"
+        synonyms: [cohort size, total patients, number of patients, patient total]
+        desc: "Number of distinct patients in the registry."
+      - id: male_patient_count
+        expr: "COUNT(DISTINCT CASE WHEN sex = 'M' THEN id END)"
+        synonyms: [male patients, number of men, male cohort count]
+        desc: "Number of distinct patients recorded with sex 'M' (Male patient)."
+      - id: female_share_pct
+        expr: "100.0 * COUNT(DISTINCT CASE WHEN sex = 'F' THEN id END) / NULLIF(COUNT(DISTINCT id), 0)"
+        synonyms: [female percentage, percent female, female proportion]
+        desc: "Percentage of distinct patients recorded as female (sex 'F')."
+
+## Question
+What is the average blood albumin level for female patients with a PLT greater than 400 who have been diagnosed with SLE?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

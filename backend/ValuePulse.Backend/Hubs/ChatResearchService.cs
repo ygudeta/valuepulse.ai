@@ -224,7 +224,7 @@ public sealed class ChatResearchService
 
     private async Task<Plan> PlanAsync(OrchestrationContext context, string question)
     {
-        var catalog = Catalog(context);
+        var catalog = LegacyCatalog ? LegacyCatalogText(context) : Catalog(context, question);
         var prompt = $@"You are a senior data analyst planning a short, rigorous analysis for a business user.
 
 QUESTION
@@ -252,6 +252,9 @@ Plan 3 to {MaxSteps} steps. Each step is ONE query a SQL engineer will write aga
   flights); put the minimum in the step's question.
 - If the user asks for a MAP, keep ""on a map"" in step 1's question so it returns coordinates (both ends for routes).
 - Use the business vocabulary of the question; do not invent tables or columns that are not listed.
+- CERTIFIED METRICS (marked [certified]) are the business's approved definitions: when one fits a step, name it in that
+  step's question and use it as defined. Only invent a metric when none fits, and then say in the step what it measures.
+- Codes and categories: use the listed values and their meanings (e.g. a status code that means ""in default"").
 
 Return JSON only:
 {{
@@ -272,9 +275,36 @@ Return JSON only:
         }
     }
 
-    /// <summary>Tables, columns and measures in scope, compact enough for a planning prompt.</summary>
-    private static string Catalog(OrchestrationContext context)
+    /// <summary>Experiments only (ContextLift): true = the planner catalog as before (stored column list, first 8
+    /// measures, no certified-metric rule).</summary>
+    public static bool LegacyCatalog { get; set; }
+
+    private static string LegacyCatalogText(OrchestrationContext context)
     {
+        var sb = new StringBuilder();
+        var viewByTable = (context.SemanticViews ?? new())
+            .GroupBy(v => (v.TableId ?? "").Split('/').Last(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        foreach (var t in (context.ScopedMetadata ?? new()).Where(t => t.TableVertex != null).Take(40))
+        {
+            var columns = (t.ColumnVertices ?? new()).Select(c => c.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Take(30);
+            viewByTable.TryGetValue(t.TableVertex.Key ?? "", out var view);
+            sb.Append($"- {t.TableVertex.Name}: {string.Join(", ", columns)}");
+            if (view?.Measures?.Count > 0)
+                sb.Append($" | measures: {string.Join("; ", view.Measures.Where(m => m.BusinessSource == null).Take(8).Select(m => $"{m.Label ?? m.Name} = {m.Expression}"))}");
+            var joins = (view?.Relationships ?? new()).Where(r => !string.IsNullOrWhiteSpace(r.JoinExpression)).Take(6).Select(r => r.JoinExpression).ToList();
+            if (joins.Count > 0) sb.Append($" | joins: {string.Join("; ", joins)}");
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    private static string Short(string s) { var t = s.Trim(); return t.Length <= 40 ? t : t[..40] + "..."; }
+
+    /// <summary>Tables, columns and measures in scope, compact enough for a planning prompt.</summary>
+    private static string Catalog(OrchestrationContext context, string? question = null)
+    {
+        var terms = question == null ? null : MeasureMatcher.Terms(question);
         var sb = new StringBuilder();
         var viewByTable = (context.SemanticViews ?? new())
             .GroupBy(v => (v.TableId ?? "").Split('/').Last(), StringComparer.OrdinalIgnoreCase)
@@ -285,13 +315,24 @@ Return JSON only:
         {
             var name = t.TableVertex.Name;
             var dataset = context.Datasets?.FirstOrDefault(d => (d.Id ?? "").Split('/').Last() == t.TableVertex.Key)?.Name;
-            var columns = (t.ColumnVertices ?? new()).Select(c => c.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Take(30);
+            // columns live in ColumnVertices or ColumnsWithProfiles depending on how the product was built
+            var colVertices = (t.ColumnVertices?.Count > 0 ? t.ColumnVertices : t.ColumnsWithProfiles?.Select(c => c.Column).Where(c => c != null).ToList())
+                              ?? new List<ValuePulse.Backend.Models.Graph.ColumnVertex>();
+            var columns = colVertices.Where(c => !string.IsNullOrWhiteSpace(c.Name)).Take(40).Select(c =>
+                c.Values is { Count: > 0 and <= 12 } v
+                    ? $"{c.Name} ({string.Join(", ", v.Select(x => string.IsNullOrWhiteSpace(x.Meaning) ? $"'{x.Value}'" : $"'{x.Value}'={Short(x.Meaning!)}"))})"
+                    : c.Name);
             viewByTable.TryGetValue(t.TableVertex.Key ?? "", out var view);
             sb.Append($"- {name}{(dataset != null ? $" ({dataset})" : "")}");
             if (!string.IsNullOrWhiteSpace(view?.RowGranularity)) sb.Append($" [one row = {view!.RowGranularity}]");
             sb.Append($": {string.Join(", ", columns)}");
             if (view?.Measures?.Count > 0)
-                sb.Append($" | measures: {string.Join("; ", view.Measures.Take(8).Select(m => $"{m.Label ?? m.Name} = {m.Expression}"))}");
+            {
+                // certified KPIs first, then the measures this question mentions (not the first few in storage order)
+                var picked = MeasureMatcher.Select(view.Measures.Where(m => m.IsValid), terms).Take(10).ToList();
+                if (picked.Count > 0)
+                    sb.Append($" | measures: {string.Join("; ", picked.Select(m => $"{(m.BusinessSource == "certified KPI" ? "[certified] " : "")}{m.Label ?? m.Name} = {m.Expression}"))}");
+            }
             var joins = (view?.Relationships ?? new()).Where(r => !string.IsNullOrWhiteSpace(r.JoinExpression)).Take(6)
                 .Select(r => $"{(nameByKey.TryGetValue((r.TargetTableId ?? "").Split('/').Last(), out var tn) ? tn : (r.TargetTableId ?? "").Split('/').Last())} ON {r.JoinExpression}")
                 .ToList();

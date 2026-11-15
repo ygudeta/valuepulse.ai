@@ -44,7 +44,11 @@ Study run Nov 13–14, 2026. Every number below comes from `docs/RESULTS.md`, wh
 - **Re-test 4: certified meanings help; bulk hurts.** With BIRD's human text as certified descriptions, ValuePulse
   gains 2.4–5.3 points over its AI-only versions and roughly matches BIRD descriptions, but still trails the compact
   generic profile by 2.4 points: the extra ~11,000 tokens of generated dimensions and measures cost accuracy.
-- **Total measured spend: about $74** (including re-tests of $9.69, $9.98 and $25.11) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
+- **Re-test 5: certification is the largest lever.** On fresh questions, certified ValuePulse (lean, question-matched
+  measures) matches the generic profile and BIRD descriptions and beats AI-only ValuePulse by 4.8 points, at ~43% lower
+  cost than sending every measure. In deep research, a certified-KPI catalog fixed the default-rate and thrombosis
+  questions but the overall gain (+0.3 / 10) is within noise.
+- **Total measured spend: about $83** (including re-tests of $9.69, $9.98 and $25.11) (SQL $14.77, re-test $9.69, research baseline $0.86, ValuePulse runs $8.20,
   grading $0.85, pilot $1.80).
 
 ## What was compared
@@ -216,6 +220,42 @@ text plus a compact profile (~4,100 tokens); certified ValuePulse adds ~11,000 t
 and scores 2.4 points lower. On these questions, generated dimensions and measures cost accuracy. The configuration
 this points to: certified meanings + observed profile + verified joins, with measures only when a question asks for a
 metric.
+
+## Re-test 5 and research check: per-task context (Nov 14, pre-registered)
+
+**SQL** (fresh `final4`, small models, 1,875 calls, $6.23; design `docs/retest5-plan.md`). PulseIQ SQL now gets the
+lean layout with only the measures its question needs (business and certified metrics always).
+
+| Fresh `final4`, no hints | Haiku 5.5 | GPT-6 Luna | Composer 2.5 | Pooled | $ / correct (Haiku) |
+|---|---|---|---|---|---|
+| BIRD descriptions | 58.4% | 47.2% | 54.4% | 53.3% | 0.0009 |
+| Generic profile | 61.6% | 52.8% | 51.2% | 55.2% | 0.0014 |
+| Certified ValuePulse, everything | 59.2% | 52.0% | 54.4% | 55.2% | 0.0047 |
+| **Certified ValuePulse, lean + matched measures** | 57.6% | 52.0% | 53.6% | **54.4%** | **0.0027** |
+| AI-only ValuePulse, lean + matched measures | 55.2% | 45.6% | 48.0% | 49.6% | 0.0027 |
+
+- **Certification is the largest single lever:** certified vs AI-only, same layout, **+4.8 points pooled (+1.9 to +7.8)**.
+- **Certified ValuePulse now matches the best alternatives:** −0.8 vs generic profile, +1.1 vs BIRD descriptions
+  (both within noise).
+- **Question-matched measures keep accuracy (−0.8 vs everything) at ~43% lower cost per correct answer.**
+- Expectations: certification > AI-only met; ≥ generic profile met; matched > everything not met (equal, cheaper).
+
+**Deep research** (R1–R6 × 2 repeats × Haiku, Luna; 48 runs inside ValuePulse; design
+`docs/research-variants-plan.md`). The planner now sees every column (it saw none for these products), short value
+meanings, certified KPIs first (simulated, question-blind steward: top 3 validated KPIs per table) and a rule to prefer
+them.
+
+| Graded blind (0–10) | Legacy planner | Certified-KPI planner |
+|---|---|---|
+| Haiku 5.5 | 4.62 | 4.54 |
+| GPT-6 Luna | 2.67 | 3.33 |
+| Both | 3.65 | **3.94** (paired +0.29, −0.35 to +0.94) |
+
+Per question: R1 default rate 2.9 → 3.9 (both models now use the certified B/D "problem loan" rate; legacy Luna
+measured exposure instead), R3 1.5 → 3.6, R6 4.4 → 5.6; R2 3.1 → 2.2, R4 6.8 → 6.2, R5 3.2 → 2.0. Expectation (+1
+point) **not met** overall: the certified catalog fixes the questions it should (R1, R6) but the net gain is small and
+within noise. Both variants score above the Nov 14 research runs (Haiku 3.4, Luna 2.9) because the research steps'
+SQL now uses the lean, profile-informed context.
 
 ## Deep research and dashboards
 

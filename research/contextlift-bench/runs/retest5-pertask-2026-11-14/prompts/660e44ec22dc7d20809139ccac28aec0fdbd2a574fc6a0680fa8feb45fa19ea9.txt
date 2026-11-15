@@ -1,0 +1,520 @@
+# Database: codebase_community
+
+## Schema
+CREATE TABLE badges
+(
+    Id     INTEGER          not null
+        primary key,
+    UserId INTEGER          null,
+    Name   TEXT null,
+    Date   DATETIME     null,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE comments
+(
+    Id              INTEGER          not null
+        primary key,
+    PostId          INTEGER          null,
+    Score           INTEGER          null,
+    Text            TEXT     null,
+    CreationDate    DATETIME     null,
+    UserId          INTEGER          null,
+    UserDisplayName TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postHistory
+(
+    Id                INTEGER          not null UNIQUE
+        primary key,
+    PostHistoryTypeId INTEGER          null,
+    PostId            INTEGER          null,
+    RevisionGUID      TEXT null,
+    CreationDate      DATETIME     null,
+    UserId            INTEGER          null,
+    Text              TEXT     null,
+    Comment           TEXT         null,
+    UserDisplayName   TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postLinks
+(
+    Id            INTEGER      not null
+        primary key,
+    CreationDate  DATETIME null,
+    PostId        INTEGER      null,
+    RelatedPostId INTEGER      null,
+    LinkTypeId    INTEGER      null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (RelatedPostId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE posts
+(
+    Id                    INTEGER          not null UNIQUE
+        primary key,
+    PostTypeId            INTEGER          null,
+    AcceptedAnswerId      INTEGER          null,
+    CreaionDate           DATETIME     null,
+    Score                 INTEGER          null,
+    ViewCount             INTEGER          null,
+    Body                  TEXT     null,
+    OwnerUserId           INTEGER          null,
+    LasActivityDate       DATETIME     null,
+    Title                 TEXT null,
+    Tags                  TEXT null,
+    AnswerCount           INTEGER          null,
+    CommentCount          INTEGER          null,
+    FavoriteCount         INTEGER          null,
+    LastEditorUserId      INTEGER          null,
+    LastEditDate          DATETIME     null,
+    CommunityOwnedDate    DATETIME    null,
+    ParentId              INTEGER          null,
+    ClosedDate            DATETIME     null,
+    OwnerDisplayName      TEXT null,
+    LastEditorDisplayName TEXT null,
+        foreign key (LastEditorUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (OwnerUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (ParentId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE tags
+(
+    Id            INTEGER          not null
+        primary key,
+    TagName       TEXT null,
+    Count         INTEGER          null,
+    ExcerptPostId INTEGER          null,
+    WikiPostId    INTEGER          null,
+    foreign key (ExcerptPostId) references posts (Id)
+        on update cascade on delete cascade
+);
+
+CREATE TABLE users
+(
+    Id              INTEGER          not null UNIQUE
+        primary key,
+    Reputation      INTEGER          null,
+    CreationDate    DATETIME     null,
+    DisplayName     TEXT null,
+    LastAccessDate  DATETIME     null,
+    WebsiteUrl      TEXT null,
+    Location        TEXT null,
+    AboutMe         TEXT     null,
+    Views           INTEGER          null,
+    UpVotes         INTEGER          null,
+    DownVotes       INTEGER          null,
+    AccountId       INTEGER          null,
+    Age             INTEGER          null,
+    ProfileImageUrl TEXT null
+);
+
+CREATE TABLE votes
+(
+    Id           INTEGER  not null
+        primary key,
+    PostId       INTEGER  null,
+    VoteTypeId   INTEGER  null,
+    CreationDate DATE null,
+    UserId       INTEGER  null,
+    BountyAmount INTEGER  null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+## Business context
+semantic_models:
+  - table_name: badges
+    name: "Community Member Badge Awards"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - Date (nvarchar): The calendar date associated with the record, stored as text rather than a native date type.
+        observed: 79,851 rows, 0% empty, 65,586 distinct, range 2010-07-19 19:39:07.0 .. 2014-09-14 02:31:28.0, format YYYY-MM-DD hh:mm:ss
+      - Id (bigint): The unique system-generated identifier for the record.
+        observed: 79,851 rows, 0% empty, 79,851 distinct, range 1 .. 92240
+      - Name (nvarchar): The textual name of the person or entity associated with the record.
+        observed: 79,851 rows, 0% empty, 153 distinct
+      - UserId (bigint): The unique identifier of the user associated with the record.
+        observed: 79,851 rows, 0% empty, 25,078 distinct
+    joins:
+      - target_table: users
+        condition: "LEFT JOIN users ON badges.UserId = users.Id"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_badge_recipients
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [unique recipients, users awarded badges, distinct earners, badge earners]
+        desc: "Number of unique users who received at least one badge."
+      - id: badges_per_recipient
+        expr: "CAST(COUNT(Id) AS REAL(18, 2)) / NULLIF(COUNT(DISTINCT UserId), 0)"
+        synonyms: [average badges per user, badge depth, badges per member, awards per earner]
+        desc: "Average number of badge awards per distinct recipient, calculated as badge count divided by distinct recipients."
+  - table_name: comments
+    name: "Community Post Comments Engagement Data"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - CreationDate (nvarchar): The date and time when the record was originally created, stored as text.
+        observed: 174,285 rows, 0% empty, 174,100 distinct, range 2009-02-02 14:45:19.0 .. 2014-09-14 02:04:27.0, format YYYY-MM-DD hh:mm:ss
+      - Id (bigint): The unique system-generated primary key for the record.
+        observed: 174,285 rows, 0% empty, 174,285 distinct, range 1 .. 221292
+      - PostId (bigint): The unique identifier of the post to which the record belongs or relates.
+        observed: 174,285 rows, 0% empty, 53,416 distinct, range 1 .. 115376
+      - Score (bigint): The net numeric rating of the record based on community votes.
+        observed: 174,285 rows, 0% empty, 36 distinct, range 0 .. 90
+      - Text (nvarchar): The free-form body content submitted by the user, such as a post or comment.
+        observed: 174,285 rows, 0% empty, 173,566 distinct, range -----  Data ----- .. ΓÖª: Thank you!
+      - UserDisplayName (nvarchar): The public name a user has chosen to show alongside their activity.
+        observed: 174,285 rows, 98.4% empty, 924 distinct
+      - UserId (bigint): The unique system identifier of the user who created the record.
+        observed: 174,285 rows, 1.6% empty, 13,647 distinct
+    joins:
+      - target_table: users
+        condition: "LEFT JOIN users ON comments.UserId = users.Id"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON comments.PostId = posts.Id"
+        cardinality: many_to_one
+    measures:
+      - id: posts_with_comments
+        expr: "COUNT(DISTINCT PostId)"
+        synonyms: [discussed posts, commented posts, distinct posts engaged]
+        desc: "Number of distinct posts that received at least one comment."
+      - id: comments_per_commenter
+        expr: "COUNT(Id) * 1.0 / NULLIF(COUNT(DISTINCT UserId), 0)"
+        synonyms: [average comments per user, commenter activity rate, comments per active user]
+        desc: "Average number of comments per distinct attributed commenter."
+      - id: unattributed_comment_count
+        expr: "SUM(CASE WHEN UserId IS NULL THEN 1 ELSE 0 END)"
+        synonyms: [comments without user, anonymous comments, missing user comments]
+        desc: "Number of comments where the UserId is missing."
+      - id: comment_count
+        expr: "COUNT(Id)"
+        synonyms: [number of comments, comment volume, total comments]
+        desc: "Total number of comment records in the table."
+      - id: distinct_commenters
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [unique commenters, active commenters, unique users commenting, participant count]
+        desc: "Number of unique users who posted at least one comment, excluding records with no UserId."
+      - id: comments_per_post
+        expr: "COUNT(Id) * 1.0 / NULLIF(COUNT(DISTINCT PostId), 0)"
+        synonyms: [average comments per post, post engagement depth, comment density]
+        desc: "Average number of comments per post that has at least one comment."
+  - table_name: postHistory
+    name: "Community Post Change History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - Comment (nvarchar): Free-text note the user entered to explain the reason for the post history change.
+        observed: 303,155 rows, 59.8% empty, 42,792 distinct, range   .. Zoomed in on images
+      - CreationDate (nvarchar): The date and time when the post history event occurred, stored as text rather than a native date type.
+        observed: 303,155 rows, 0% empty, 189,959 distinct, range 2009-02-02 14:21:12.0 .. 2014-09-14 02:54:13.0, format YYYY-MM-DD hh:mm:ss
+      - Id (bigint): The unique primary key identifying each post history record.
+        observed: 303,155 rows, 0% empty, 303,155 distinct, range 1 .. 386848
+      - PostHistoryTypeId (bigint): A code indicating the type of change recorded, such as title edit, body edit, or tag change.
+        observed: 303,155 rows, 0% empty, 25 distinct, range 1 .. 38
+        values: '2' (91,974) = Initial body text of a question; '5' (69,413) = Body edited; '3' (42,921) = Initial tags of a question; '1' (42,909) = Initial title of a question; '4' (16,008) = Title edited; '6' (12,731) = Tags edited; '25' (10,320); '24' (7,017) = Suggested edit applied; '16' (2,193) = Post marked community owned; '10' (1,798) = Post closed; '36' (1,476); '33' (1,215) = Post notice added; '34' (1,043) = Post notice removed; '13' (470) = Post undeleted; '12' (467) = Post deleted; '38' (274); '14' (219) = Post locked; '11' (189) = Post reopened; '8' (174) = Body rolled back to earlier version; '37' (84); '35' (79); '7' (49) = Title rolled back to earlier version; '15' (49) = Post unlocked; '19' (45) = Question merged with another post; '9' (38) = Tags rolled back to earlier version
+      - PostId (bigint): The unique identifier of the post to which the history event applies.
+        observed: 303,155 rows, 0% empty, 91,976 distinct, range 1 .. 115378
+      - RevisionGUID (nvarchar): A globally unique identifier that groups the history records belonging to a single revision.
+        observed: 303,155 rows, 0% empty, 193,951 distinct, range 00000000-0000-0000-0000-000000000000 .. ffffd732-af8d-4bbf-b781-27eac5afeedd
+      - Text (nvarchar): The content of the post at the time of this history event, such as a post body, title, or tags.
+        observed: 303,155 rows, 8.1% empty, 250,115 distinct, range                                                             ... .. ΓÇó	Since this is time series data you would be well advised...
+      - UserDisplayName (nvarchar): The public name shown for the user who made the post history change.
+        observed: 303,155 rows, 98.4% empty, 1,153 distinct
+      - UserId (bigint): The unique identifier of the user who performed the post history action.
+        observed: 303,155 rows, 7% empty, 22,107 distinct, range -1 .. 55746
+    joins:
+      - target_table: users
+        condition: "LEFT JOIN users ON postHistory.UserId = users.Id"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON postHistory.PostId = posts.Id"
+        cardinality: many_to_one
+    measures:
+      - id: active_editors
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [distinct editors, unique users, contributors, active users]
+        desc: "Count of distinct user IDs that performed at least one post history action, excluding null user IDs."
+      - id: anonymous_event_count
+        expr: "SUM(CASE WHEN UserId IS NULL THEN 1 ELSE 0 END)"
+        synonyms: [unattributed events, events with no user, null user events]
+        desc: "Count of history events with no UserId recorded."
+      - id: commented_event_count
+        expr: "SUM(CASE WHEN NOT NULLIF(LTRIM(RTRIM(Comment)), '') IS NULL THEN 1 ELSE 0 END)"
+        synonyms: [explained edits, commented revisions, edits with reason]
+        desc: "Count of history events where the editor entered a non-blank comment explaining the change."
+      - id: comment_rate
+        expr: "CAST(SUM(CASE WHEN NOT NULLIF(LTRIM(RTRIM(Comment)), '') IS NULL THEN 1 ELSE 0 END) AS REAL) / NULLIF(COUNT(Id), 0)"
+        synonyms: [comment percentage, explanation rate, documented edit share]
+        desc: "Share of history events that include a non-blank comment."
+  - table_name: postLinks
+    name: "Community Post Relationship Links"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - CreationDate (nvarchar): The date and time when the post link was created, stored as text rather than a native date type.
+        observed: 11,102 rows, 0% empty, 9,450 distinct, range 2010-07-21 14:47:33.0 .. 2014-09-13 20:54:31.0, format YYYY-MM-DD hh:mm:ss
+      - Id (bigint): The unique system-generated identifier for each post link record.
+        observed: 11,102 rows, 0% empty, 11,102 distinct, range 108 .. 3356789
+      - LinkTypeId (bigint): Code indicating the kind of relationship between two linked posts, such as a related link or a duplicate link.
+        observed: 11,102 rows, 0% empty, 2 distinct, range 1 .. 3
+        values: '1' (10,186) = Related link between two posts, not a duplicate; '3' (916) = Duplicate link marking one question as a duplicate
+      - PostId (bigint): The unique identifier of the source post that contains the link.
+        observed: 11,102 rows, 0% empty, 7,604 distinct, range 4 .. 115360
+      - RelatedPostId (bigint): The unique identifier of the post that the source post is linked to.
+        observed: 11,102 rows, 0% empty, 5,177 distinct, range 1 .. 115163
+    joins:
+      - target_table: posts
+        condition: "LEFT JOIN posts ON postLinks.PostId = posts.Id"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON postLinks.RelatedPostId = posts.Id"
+        cardinality: many_to_one
+  - table_name: posts
+    name: "Community Forum Posts Activity"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - AcceptedAnswerId (bigint): The identifier of the answer that the question owner has marked as accepted.
+        observed: 91,966 rows, 84% empty, 14,697 distinct, range 5 .. 115345
+      - AnswerCount (bigint): The number of answers submitted in response to the post.
+        observed: 91,966 rows, 53.3% empty, 31 distinct, range 0 .. 136
+      - Body (nvarchar): The full text content of the post, including the question, answer, or other message.
+        observed: 91,966 rows, 0.2% empty, 91,732 distinct, range 
+
+<p>If I have understood correctly, then the problem is to ... .. Xorshift is a class of simple, extremely fast random number ...
+      - ClosedDate (nvarchar): The date and time when the post was closed to new answers or edits.
+        observed: 91,966 rows, 98.2% empty, 1,610 distinct, range 2010-07-19 20:19:46.0 .. 2014-09-13 19:29:33.0, format YYYY-MM-DD hh:mm:ss
+      - CommentCount (bigint): The number of comments attached to the post.
+        observed: 91,966 rows, 0% empty, 39 distinct, range 0 .. 45
+      - CommunityOwnedDate (nvarchar): The date and time when the post was converted to community-owned, meaning no single user owns it.
+        observed: 91,966 rows, 97.3% empty, 1,938 distinct, range 2010-07-19 19:13:28.0 .. 2014-09-11 14:06:19.0, format YYYY-MM-DD hh:mm:ss
+      - CreaionDate (nvarchar): The date and time when the post was originally created.
+        observed: 91,966 rows, 0% empty, 91,255 distinct, range 2009-02-02 14:21:12.0 .. 2014-09-14 02:09:23.0, format YYYY-MM-DD hh:mm:ss
+      - FavoriteCount (bigint): The number of times users have marked the post as a favorite.
+        observed: 91,966 rows, 85.6% empty, 77 distinct, range 0 .. 233
+      - Id (bigint): The unique system identifier for each post record.
+        observed: 91,966 rows, 0% empty, 91,966 distinct, range 1 .. 115378
+      - LasActivityDate (nvarchar): The date and time of the most recent activity on the post, including edits, answers, comments, or votes.
+        observed: 91,966 rows, 0% empty, 72,647 distinct, range 2009-02-02 14:24:31.0 .. 2014-09-14 02:54:13.0, format YYYY-MM-DD hh:mm:ss
+      - LastEditDate (nvarchar): The date and time when the post was most recently edited.
+        observed: 91,966 rows, 51% empty, 44,925 distinct, range 2010-07-19 19:21:15.0 .. 2014-09-14 02:54:13.0, format YYYY-MM-DD hh:mm:ss
+      - LastEditorDisplayName (nvarchar): The display name of the user who most recently edited the post.
+        observed: 91,966 rows, 99.5% empty, 59 distinct
+      - LastEditorUserId (bigint): The unique identifier of the user who most recently edited the post.
+        observed: 91,966 rows, 51.5% empty, 6,578 distinct, range -1 .. 55733
+      - OwnerDisplayName (nvarchar): The display name of the user who created or owns the post.
+        observed: 91,966 rows, 97.3% empty, 1,603 distinct
+      - OwnerUserId (bigint): The unique identifier of the user who created or owns the post.
+        observed: 91,966 rows, 1.5% empty, 21,979 distinct, range -1 .. 55746
+      - ParentId (bigint): The identifier of the parent post that this post is linked to, such as the question for an answer.
+        observed: 91,966 rows, 48.1% empty, 29,006 distinct, range 1 .. 115375
+      - PostTypeId (bigint): The code indicating the type of post, such as question, answer, or wiki.
+        observed: 91,966 rows, 0% empty, 7 distinct, range 1 .. 7
+        values: '2' (47,755) = Answer contributed to a question; '1' (42,912) = Question posted by a community member; '5' (640) = Tag wiki, the full description for a tag; '4' (639) = Tag wiki excerpt, a short tag description; '6' (9) = Moderator nomination post; '3' (6) = Orphaned tag wiki no longer attached to a tag; '7' (5) = Wiki placeholder for a not-yet-written wiki
+      - Score (bigint): The net community vote score for the post, calculated as upvotes minus downvotes.
+        observed: 91,966 rows, 0% empty, 130 distinct, range -19 .. 192
+      - Tags (nvarchar): The set of topic labels associated with the post, typically stored as a delimited string.
+        observed: 91,966 rows, 53.3% empty, 28,528 distinct, range <absolute-risk> .. <z-test>
+      - Title (nvarchar): The headline or subject text summarizing the post's content.
+        observed: 91,966 rows, 53.3% empty, 42,869 distinct, range   How to perform pooled cross-sectional time series analysis... .. ΓÇ£The statistician should set the probability of Type I err...
+      - ViewCount (bigint): The total number of times the post has been viewed.
+        observed: 91,966 rows, 53.3% empty, 3,714 distinct, range 1 .. 175495
+    joins:
+      - target_table: votes
+        condition: "LEFT JOIN votes ON posts.Id = votes.PostId"
+        cardinality: many_to_one
+      - target_table: comments
+        condition: "LEFT JOIN comments ON posts.Id = comments.PostId"
+        cardinality: many_to_one
+      - target_table: postHistory
+        condition: "LEFT JOIN postHistory ON posts.Id = postHistory.PostId"
+        cardinality: many_to_one
+      - target_table: users
+        condition: "LEFT JOIN users ON posts.OwnerUserId = users.Id"
+        cardinality: many_to_one
+      - target_table: users
+        condition: "LEFT JOIN users ON posts.LastEditorUserId = users.Id"
+        cardinality: many_to_one
+      - target_table: postLinks
+        condition: "LEFT JOIN postLinks ON posts.Id = postLinks.PostId"
+        cardinality: many_to_one
+      - target_table: postLinks
+        condition: "LEFT JOIN postLinks ON posts.Id = postLinks.RelatedPostId"
+        cardinality: many_to_one
+      - target_table: tags
+        condition: "LEFT JOIN tags ON posts.Id = tags.WikiPostId"
+        cardinality: many_to_one
+      - target_table: tags
+        condition: "LEFT JOIN tags ON posts.Id = tags.ExcerptPostId"
+        cardinality: many_to_one
+    measures:
+      - id: CommentCount
+        expr: "SUM(CommentCount)"
+        synonyms: [number of comments, comments, discussion count]
+        desc: "The number of comments attached to the post."
+      - id: total_comments
+        expr: "SUM(CommentCount)"
+        synonyms: [comment volume, number of comments, comments total]
+        desc: "Sum of CommentCount across all posts."
+      - id: avg_comments_per_post
+        expr: "AVG(CommentCount)"
+        synonyms: [mean comments, comments per post, comment density]
+        desc: "Average number of comments attached to each post."
+      - id: posts_per_contributor
+        expr: "COUNT(Id) * 1.0 / NULLIF(COUNT(DISTINCT OwnerUserId), 0)"
+        synonyms: [posts per user, contribution intensity, average posts per author]
+        desc: "Average number of posts per distinct owner user."
+  - table_name: tags
+    name: "Community Discussion Topic Tags"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - Count (bigint): The number of times a tag has been used across posts.
+        observed: 1,032 rows, 0% empty, 272 distinct, range 1 .. 7244
+      - ExcerptPostId (bigint): The unique identifier of the post that serves as the excerpt or summary for a wiki entry.
+        observed: 1,032 rows, 42.2% empty, 596 distinct, range 2331 .. 114058
+      - Id (bigint): The unique system-generated identifier for the tag record.
+        observed: 1,032 rows, 0% empty, 1,032 distinct, range 1 .. 1869
+      - TagName (nvarchar): The text label of the tag used to categorize or classify content.
+        observed: 1,032 rows, 0% empty, 1,032 distinct, range 2sls .. z-test
+      - WikiPostId (bigint): The unique identifier of the wiki post that a tag is associated with.
+        observed: 1,032 rows, 42.2% empty, 596 distinct, range 2254 .. 114057
+    joins:
+      - target_table: posts
+        condition: "LEFT JOIN posts ON tags.WikiPostId = posts.Id"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON tags.ExcerptPostId = posts.Id"
+        cardinality: many_to_one
+  - table_name: users
+    name: "Developer Community Member Accounts"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - AboutMe (nvarchar): The free-text biography or self-description provided by the user in their profile.
+        observed: 40,325 rows, 76.7% empty, 9,094 distinct
+      - AccountId (bigint): The unique identifier linking the user to their underlying network account across sites.
+        observed: 40,325 rows, 0% empty, 40,325 distinct, range -1 .. 5027354
+      - Age (bigint) [unit: years]: The age of the user in years, as self-reported in their profile.
+        observed: 40,325 rows, 79.4% empty, 70 distinct, unit years
+      - CreationDate (nvarchar): The date and time the user account was created, stored as text.
+        observed: 40,325 rows, 0% empty, 40,315 distinct, range 2010-07-19 06:55:26.0 .. 2014-09-14 01:01:44.0, format YYYY-MM-DD hh:mm:ss
+      - DisplayName (nvarchar): The name the user has chosen to show publicly on the platform.
+        observed: 40,325 rows, 0% empty, 34,875 distinct
+      - DownVotes (bigint): The total number of downvotes the user has cast on posts.
+        observed: 40,325 rows, 0% empty, 76 distinct, range 0 .. 1920
+      - Id (bigint): The unique system-generated identifier for each user record.
+        observed: 40,325 rows, 0% empty, 40,325 distinct, range -1 .. 55747
+      - LastAccessDate (nvarchar): The date and time the user last accessed the platform, stored as text.
+        observed: 40,325 rows, 0% empty, 40,287 distinct, range 2010-07-19 06:55:26.0 .. 2014-09-14 03:05:57.0, format YYYY-MM-DD hh:mm:ss
+      - Location (nvarchar): The geographic location the user has entered in their profile, such as a city or country.
+        observed: 40,325 rows, 71% empty, 2,421 distinct
+      - ProfileImageUrl (nvarchar): The web address of the user's profile picture.
+        observed: 40,325 rows, 59.1% empty, 13,115 distinct
+      - Reputation (bigint): The numeric reputation score the user has earned through platform contributions.
+        observed: 40,325 rows, 0% empty, 965 distinct, range 1 .. 87393
+      - UpVotes (bigint): The total number of upvotes the user has cast on posts.
+        observed: 40,325 rows, 0% empty, 332 distinct, range 0 .. 11442
+      - Views (bigint): The number of times the user's profile has been viewed.
+        observed: 40,325 rows, 0% empty, 362 distinct, range 0 .. 20932
+      - WebsiteUrl (nvarchar): The web address of the user's personal or professional website, as listed in their profile.
+        observed: 40,325 rows, 79.9% empty, 7,780 distinct
+    joins:
+      - target_table: votes
+        condition: "LEFT JOIN votes ON users.Id = votes.UserId"
+        cardinality: many_to_one
+      - target_table: comments
+        condition: "LEFT JOIN comments ON users.Id = comments.UserId"
+        cardinality: many_to_one
+      - target_table: badges
+        condition: "LEFT JOIN badges ON users.Id = badges.UserId"
+        cardinality: many_to_one
+      - target_table: postHistory
+        condition: "LEFT JOIN postHistory ON users.Id = postHistory.UserId"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON users.Id = posts.OwnerUserId"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON users.Id = posts.LastEditorUserId"
+        cardinality: many_to_one
+    measures:
+      - id: Reputation
+        expr: "SUM(Reputation)"
+        synonyms: [reputation score, user points, karma]
+        desc: "The numeric reputation score the user has earned through platform contributions."
+      - id: total_members
+        expr: "COUNT(Id)"
+        synonyms: [member count, total users, community size, registered users]
+        desc: "Count of registered user accounts in the community."
+      - id: avg_upvotes_per_member
+        expr: "AVG(UpVotes)"
+        synonyms: [upvote activity per user, mean upvotes]
+        desc: "Average number of upvotes cast per registered user."
+      - id: avg_downvotes_per_member
+        expr: "AVG(DownVotes)"
+        synonyms: [downvote activity per user, mean downvotes]
+        desc: "Average number of downvotes cast per registered user."
+      - id: users_with_location
+        expr: "COUNT(NULLIF(TRIM(Location), ''))"
+        synonyms: [located members, profiles with location]
+        desc: "Count of users who entered a non-blank location in their profile."
+      - id: users_with_about_me
+        expr: "COUNT(NULLIF(TRIM(AboutMe), ''))"
+        synonyms: [profiles with bio, users with biography]
+        desc: "Count of users who provided a non-blank biography."
+  - table_name: votes
+    name: "Community Content Voting Activity"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - BountyAmount (bigint): The reputation points offered as a bounty on a post, awarded to the answer that earns the bounty.
+        observed: 38,930 rows, 99.7% empty, 6 distinct, range 0 .. 200
+        values: '50' (53) = Bounty of 50 reputation points offered; '100' (30) = Bounty of 100 reputation points offered; '25' (12) = Bounty of 25 reputation points offered; '150' (3) = Bounty of 150 reputation points offered; '0' (2) = No reputation bounty offered; '200' (1) = Bounty of 200 reputation points offered
+      - CreationDate (nvarchar): The date and time when the record was created, stored as a text string.
+        observed: 38,930 rows, 0% empty, 287 distinct, range 2010-07-19 .. 2011-05-01, format YYYY-MM-DD
+      - Id (bigint): The unique primary key identifying each individual record in the table.
+        observed: 38,930 rows, 0% empty, 38,930 distinct, range 1 .. 43538
+      - PostId (bigint): The unique identifier of the post (question or answer) associated with the record.
+        observed: 38,930 rows, 0% empty, 8,584 distinct, range 1 .. 16921
+      - UserId (bigint): The unique identifier of the user associated with the record.
+        observed: 38,930 rows, 91.2% empty, 509 distinct, range 5 .. 11954
+      - VoteTypeId (bigint): The code identifying the category of vote cast, such as upvote, downvote, or accepted answer.
+        observed: 38,930 rows, 0% empty, 10 distinct, range 1 .. 16
+        values: '2' (33,323) = Upvote on a post, approving its content; '5' (3,365) = Favorite, saving a post for later reference; '1' (1,451) = Accepted answer, marked by the original asker; '3' (444) = Downvote on a post, signalling disapproval; '16' (111); '15' (72); '8' (60) = Bounty started, reward points offered on a post; '9' (59) = Bounty closed, reward points awarded to an answer; '11' (44) = Undeletion, restoring a previously deleted post; '10' (1) = Deletion, removing a post from public view
+    joins:
+      - target_table: users
+        condition: "LEFT JOIN users ON votes.UserId = users.Id"
+        cardinality: many_to_one
+      - target_table: posts
+        condition: "LEFT JOIN posts ON votes.PostId = posts.Id"
+        cardinality: many_to_one
+    measures:
+      - id: votes_with_user
+        expr: "COUNT(UserId)"
+        synonyms: [attributed votes, user-linked votes]
+        desc: "Count of vote records that have a recorded UserId."
+      - id: distinct_voters
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [unique voters, active voters, distinct users]
+        desc: "Number of unique users who cast at least one attributed vote."
+      - id: votes_per_voter
+        expr: "COUNT(UserId) * 1.0 / NULLIF(COUNT(DISTINCT UserId), 0)"
+        synonyms: [votes per user, voter intensity, average user vote activity]
+        desc: "Attributed votes divided by distinct voters, indicating how many votes an average attributed user cast."
+
+## Question
+List the comments commented by the user with a username of Harvey Motulsky.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

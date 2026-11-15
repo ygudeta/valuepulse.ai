@@ -33,6 +33,44 @@ namespace Valuepulse.Backend.Agents.Pipeline
             _arangoGraphService = arangoGraphService;
         }
 
+        /// <summary>
+        /// Certified KPIs of each view's table become business metrics on the view ("certified KPI"): PulseIQ's SQL context
+        /// always keeps them and research plans prefer them. In-memory only; views are not saved.
+        /// </summary>
+        /// <summary>Experiments only (ContextLift): false = do not attach certified KPIs.</summary>
+        public static bool AttachCertifiedKpis { get; set; } = true;
+
+        private async Task AttachCertifiedKpisAsync(List<SemanticViewVertex> views)
+        {
+            if (!AttachCertifiedKpis) return;
+            foreach (var view in views ?? new())
+            {
+                var key = (view.TableId ?? "").Split('/').Last();
+                if (string.IsNullOrWhiteSpace(key)) continue;
+                List<ValuePulse.Backend.Models.Graph.KPIVertex> kpis;
+                try
+                {
+                    kpis = await _arangoGraphService.QueryAsync<ValuePulse.Backend.Models.Graph.KPIVertex>(
+                        "FOR t IN Table FILTER t._key == @k FOR kpi IN OUTBOUND t HasKpi FILTER kpi.certified == true RETURN kpi",
+                        new Dictionary<string, object> { ["k"] = key });
+                }
+                catch { continue; }
+                view.Measures ??= new();
+                foreach (var kpi in kpis.Where(k => !string.IsNullOrWhiteSpace(k.Expression)))
+                {
+                    var name = System.Text.RegularExpressions.Regex.Replace((kpi.Title ?? "kpi").ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
+                    var same = view.Measures.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals((m.Expression ?? "").Replace(" ", ""), kpi.Expression.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+                    if (same != null) { same.BusinessSource = "certified KPI"; same.Label ??= kpi.Title; continue; }
+                    view.Measures.Add(new Measure
+                    {
+                        Name = name, Label = kpi.Title, Description = kpi.Description, Expression = kpi.Expression,
+                        BusinessSource = "certified KPI", IsValid = true, Synonyms = new List<string>(),
+                    });
+                }
+            }
+        }
+
         public async Task<OrchestrationContext> GetActiveContextForRequestAsync(UserMessageRequest request, string connectionId)
         {
             var sessionState = await _memoryService.GetStateAsync(request.SessionId);
@@ -236,6 +274,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         ? await _arangoGraphService.GetOntologyConceptsByProductIdAsync(primaryProduct.Id.ToString())
                         : new List<OntologyConceptVertex>();
 
+                    await AttachCertifiedKpisAsync(semanticViews);
                     contextToProcess = new OrchestrationContext
                     {
                         SessionId = request.SessionId,
@@ -367,6 +406,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         ? await _arangoGraphService.GetOntologyConceptsByProductIdAsync(product.Id.ToString())
                         : new List<OntologyConceptVertex>();
 
+                    await AttachCertifiedKpisAsync(semanticViews);
                     contextToProcess = new OrchestrationContext
                     {
 
@@ -567,6 +607,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
             // ==========================================================
             // 4. Finalize Context
             // ==========================================================
+            await AttachCertifiedKpisAsync(semanticViews);
             var context = new OrchestrationContext
             {
                 SessionId = sessionId,

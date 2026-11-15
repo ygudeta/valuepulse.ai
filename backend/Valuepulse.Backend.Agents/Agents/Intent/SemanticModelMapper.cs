@@ -44,9 +44,10 @@ public static class SemanticModelMapper
     /// </summary>
     public enum ContextLayout { Classic, ProfileFirst, Lean, ProfileDimensionsMeasures }
 
-    /// <summary>Order of each table's sections in the SQL context. Lean (profile, joins, measures; no derived dimensions)
-    /// won the ContextLift re-test 2 on fresh questions: +2.9 points over profile-first, +1.3 over classic, lowest cost.</summary>
-    public static ContextLayout Layout { get; set; } = ContextLayout.Lean;
+    /// <summary>Default order of each table's sections for callers that do not choose one (dashboards, analysis tools).
+    /// PulseIQ SQL generation passes Lean explicitly: Lean (profile, joins, measures; no derived dimensions) won the
+    /// ContextLift re-test 2 for single-question SQL (+2.9 over profile-first, +1.3 over classic, lowest cost).</summary>
+    public static ContextLayout Layout { get; set; } = ContextLayout.Classic;
 
     /// <summary>Experiments only (ContextLift control arm): false = physical columns as name and type, as before value
     /// dictionaries and descriptions were added.</summary>
@@ -304,8 +305,14 @@ public static class SemanticModelMapper
          List<DatasetReference> datasets = null,
          string dialect = null,
          List<TableEmbeddingDto> scopedMetadata = null,
-         List<string> primaryConceptTableIds = null)
+         List<string> primaryConceptTableIds = null,
+         ContextLayout? layout = null,
+         string? question = null)
     {
+        // per task: PulseIQ SQL asks for Lean with the question (only the measures it needs); everything else gets the
+        // full Classic layout unless the experiment default says otherwise
+        var Layout = layout ?? SemanticModelMapper.Layout;
+        var questionTerms = question == null ? null : MeasureMatcher.Terms(question);
         if (viewsWithProfiles == null || !viewsWithProfiles.Any()) return "# No semantic models available.";
 
         var quotedNameLookup = (dialect != null && scopedMetadata != null)
@@ -360,7 +367,7 @@ public static class SemanticModelMapper
             if (view.Measures?.Any() == true)
             {
                 msb.AppendLine("    measures:");
-                foreach (var m in view.Measures.Where(x => x.IsValid))
+                foreach (var m in MeasureMatcher.Select(view.Measures.Where(x => x.IsValid), questionTerms))
                 {
                     msb.AppendLine($"      - id: {m.Name}");
                     msb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
@@ -933,4 +940,57 @@ public static class SemanticModelMapper
 
 }
 
+/// <summary>
+/// Picks the measures a question needs: business metrics (saved KPIs, glossary, certified) always; generated measures
+/// only when their name, label or synonyms share a meaningful word with the question (best matches first, capped).
+/// Without a question every measure is kept.
+/// </summary>
+public static class MeasureMatcher
+{
+    public const int MaxGenerated = 6;
 
+    private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the","and","for","with","from","that","this","what","which","who","whom","whose","how","many","much","are","was","were",
+        "is","of","in","on","at","by","to","as","or","be","been","per","all","any","each","list","show","give","find","number",
+        "count","total","their","there","than","then","them","they","its","his","her","has","have","had","does","did","not",
+        "among","between","into","over","under","about","most","least","more","less","only","also","please","year","years",
+        "value","values","name","names","data","record","records","table","step","deeper","analysis","answer","part",
+    };
+
+    public static HashSet<string> Terms(string text)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in System.Text.RegularExpressions.Regex.Split(text ?? "", @"[^A-Za-z0-9]+"))
+        {
+            var w = raw.ToLowerInvariant();
+            if (w.Length < 3 || Stop.Contains(w)) continue;
+            set.Add(Stem(w));
+        }
+        return set;
+    }
+
+    private static string Stem(string w) =>
+        w.EndsWith("ies") && w.Length > 4 ? w[..^3] + "y" : w.EndsWith("es") && w.Length > 4 ? w[..^2] : w.EndsWith("s") && w.Length > 3 ? w[..^1] : w;
+
+    private static HashSet<string> MeasureTerms(ValuePulse.Backend.Models.Graph.Semantic.Measure m)
+    {
+        var words = new List<string> { System.Text.RegularExpressions.Regex.Replace(m.Name ?? "", "([a-z])([A-Z])", "$1 $2").Replace('_', ' '), m.Label ?? "" };
+        words.AddRange(m.Synonyms ?? new List<string>());
+        return Terms(string.Join(" ", words));
+    }
+
+    public static IEnumerable<ValuePulse.Backend.Models.Graph.Semantic.Measure> Select(IEnumerable<ValuePulse.Backend.Models.Graph.Semantic.Measure> measures, HashSet<string>? questionTerms)
+    {
+        var list = measures.ToList();
+        if (questionTerms == null || questionTerms.Count == 0) return list;
+        var business = list.Where(m => !string.IsNullOrWhiteSpace(m.BusinessSource)).ToList();
+        var matched = list.Where(m => string.IsNullOrWhiteSpace(m.BusinessSource))
+            .Select(m => (m, score: MeasureTerms(m).Count(questionTerms.Contains)))
+            .Where(x => x.score > 0)
+            .OrderByDescending(x => x.score)
+            .Take(MaxGenerated)
+            .Select(x => x.m);
+        return business.Concat(matched);
+    }
+}

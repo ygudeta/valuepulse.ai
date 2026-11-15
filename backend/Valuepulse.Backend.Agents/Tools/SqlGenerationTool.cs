@@ -59,7 +59,9 @@ namespace Valuepulse.Backend.Agents.Tools
                     }
                 }
 
-                metadataContext = SemanticModelMapper.ToSemanticModelYaml(viewsWithProfiles, context.Datasets, dialect, context.ScopedMetadata, context.PrimaryConceptTableIds);
+                // PulseIQ SQL: lean layout and only the measures this request needs (ContextLift re-tests 2-4)
+                metadataContext = SemanticModelMapper.ToSemanticModelYaml(viewsWithProfiles, context.Datasets, dialect, context.ScopedMetadata,
+                    context.PrimaryConceptTableIds, SemanticModelMapper.ContextLayout.Lean, userRequest);
             }
 
             // 3. GET RULES — product path uses per-table `joins` in full semantic YAML; scoped path uses `allowed_joins`

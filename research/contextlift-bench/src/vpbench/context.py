@@ -116,7 +116,9 @@ VP_FOLDERS = {"": "valuepulse", "n": "valuepulse-control", "v": "valuepulse-valu
               # BIRD descriptions as person-certified ValuePulse descriptions; profile, dimensions, measures, joins
               "x": "valuepulse-certified",
               # question-matched measures (same rule as ValuePulse's MeasureMatcher): lean layout
-              "y": "valuepulse-certified-lean", "z": "valuepulse-lean"}
+              "y": "valuepulse-certified-lean", "z": "valuepulse-lean",
+              # structured columns test (Nov 16): same views, lean + matched measures, without / with structured facts
+              "w": "valuepulse-lean-control", "s": "valuepulse-structured"}
 
 
 def valuepulse(db_id, variant=""):
@@ -198,7 +200,7 @@ def build(arm, db_id, question=None):
     matched = arm.endswith("m")
     base = arm[:-1] if matched else arm
     variant = ""
-    if base[-1:] in ("n", "v", "c", "p", "l", "x", "y", "z") and base[:-1] in ("C3", "C4"):
+    if base[-1:] in ("n", "v", "c", "p", "l", "x", "y", "z", "w", "s") and base[:-1] in ("C3", "C4"):
         base, variant = base[:-1], base[-1]
     s = [_section("Schema", schema(db_id))]
     if base in ("C1", "C2", "C3"):
@@ -207,7 +209,7 @@ def build(arm, db_id, question=None):
         s.append(_section("Data profile", profile(db_id)))
     if base in ("C3", "C4"):
         vp = valuepulse(db_id, variant)
-        if variant in ("y", "z"):
+        if variant in ("y", "z", "w", "s"):
             if question is None:
                 raise ValueError(f"arm {arm} needs the question (measures are matched to it)")
             vp = filter_measures(vp, question)

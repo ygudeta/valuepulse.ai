@@ -61,6 +61,22 @@ namespace ValuePulse.Backend.Models.Graph
         /// <summary>Observed facts about the stored data (refreshed with the value dictionary): what generators of
         /// measures, dimensions, KPIs and SQL must build on instead of assuming formats or codes.</summary>
         public ColumnDataProfile? DataProfile { get; set; }
+
+        /// <summary>Structured description (BIRD-style): a short label and, when one applies, the rule of use (scale,
+        /// what empty means, how to compare, how it derives). AI drafts until a person confirms them.</summary>
+        public ColumnFacts? Facts { get; set; }
+    }
+
+    public class ColumnFacts
+    {
+        /// <summary>What it is, in a few words (e.g. "operational state", "total passenger seats").</summary>
+        public string? Label { get; set; }
+        /// <summary>Rule of use, empty when none applies (e.g. "0 means no business cabin, not missing").</summary>
+        public string? Rule { get; set; }
+        /// <summary>"ai" or "person".</summary>
+        public string? By { get; set; }
+        public string? ByName { get; set; }
+        public DateTime? At { get; set; }
     }
 
     /// <summary>What a column really holds, measured on the source.</summary>

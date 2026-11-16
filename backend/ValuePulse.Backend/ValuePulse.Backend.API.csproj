@@ -23,7 +23,9 @@
 
   <ItemGroup>
     <PackageReference Include="AutoMapper" Version="14.0.0" />
+    <PackageReference Include="AWSSDK.S3" Version="4.1.0.1" />
     <PackageReference Include="Azure.Security.KeyVault.Secrets" Version="4.7.0" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.24.0" />
     <PackageReference Include="Cronos" Version="0.10.0" />
     <PackageReference Include="dotNetRDF" Version="3.3.0" />
     <PackageReference Include="dotNetRDF.Shacl" Version="3.3.0" />
@@ -159,4 +161,8 @@
     </Content>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\WorkIq\blank.*" />
+    <EmbeddedResource Include="Resources\WorkIq\templates\*" />
+  </ItemGroup>
 </Project>

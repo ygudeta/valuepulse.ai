@@ -3387,3 +3387,14 @@
 [data-definition-update] [data-value-meanings] > ul > li[data-certified="true"] > input {
     @apply vp:border-success/50;
 }
+
+/* Rule of use under a column's description (table Details tab) */
+[data-column-rule] {
+    @apply vp:mt-1 vp:text-xs vp:text-base-content/75;
+}
+[data-column-rule] em {
+    @apply vp:not-italic vp:text-base-content/50;
+}
+[data-definition-update] [data-column-facts] > span {
+    @apply vp:flex vp:items-center vp:gap-1;
+}

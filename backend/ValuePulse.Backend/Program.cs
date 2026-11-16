@@ -255,6 +255,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IAiUsageLogger, AiUsageLogger>();
             builder.Services.AddScoped<AiProviderDirectory>();
             builder.Services.AddScoped<AiModelCatalogService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
             builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
             builder.Services.AddScoped<ValuePulse.Backend.Connectors.AI.IAiCallerContext, ValuePulse.Backend.API.Services.AiModels.AiCallerContext>();
             builder.Services.AddScoped<OpenAIService>();

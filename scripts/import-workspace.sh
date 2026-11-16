@@ -15,12 +15,12 @@ COMMON=(--exclude .DS_Store --exclude '*.log' --exclude .idea/ --exclude .vs/ --
 rsync -a --delete "${COMMON[@]}" \
   --exclude bin/ --exclude obj/ --exclude .venv/ --exclude __pycache__/ --exclude TestResults/ \
   --exclude '*.pem' --exclude '*.p8' --exclude '*.pfx' --exclude Snowflake.Key/ \
-  --exclude ValuePulse.Backend.GroundTests/ \
+  --exclude ValuePulse.Backend.GroundTests/ --exclude App_Data/ \
   "$WS/ValuePulse.Backend-master/" "$REPO/backend/"
 
 rsync -a --delete "${COMMON[@]}" \
   --exclude node_modules/ --exclude dist/ --exclude coverage/ --exclude test-results/ --exclude playwright-report/ \
-  --exclude .env.local --exclude tests/harness/ \
+  --exclude .env.local --exclude tests/harness/ --exclude public/workiq/ \
   "$WS/web-spa-client-prod/" "$REPO/frontend/"
 
 mkdir -p "$REPO/local-dev"

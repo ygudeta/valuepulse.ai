@@ -260,6 +260,20 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     ),
                                     content: $L.l468,
                                 })}
+                                {/** Work IQ (documents, spreadsheets, presentations, PDFs) */}
+                                {m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: m(
+                                        m.route.Link,
+                                        {
+                                            href: $V.routes.list.workiq,
+                                            "data-link-active": isLinkActive(["workiq", "workiqfile"]),
+                                        },
+                                        <i class="vp:i-[solar--folder-with-files-bold-duotone]" />,
+                                        $L.l1947,
+                                    ),
+                                    content: $L.l1948,
+                                })}
                                 {/** Agentic BI */}
                                 {$U.auth.can($A.permissions.biBoardsList, $A.scopes.bi) &&
                                     m(FloatingPopper, {

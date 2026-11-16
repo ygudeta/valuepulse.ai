@@ -43,6 +43,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessEventDb> AccessEvents { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
+        public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
+        public DbSet<WorkIqFileDb> WorkIqFiles { get; set; }
+        public DbSet<WorkIqShareDb> WorkIqShares { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
 
@@ -106,6 +109,29 @@ namespace ValuePulse.Backend.Repository
                     v => JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions))
                 .HasColumnType("jsonb");
 
+            modelBuilder.Entity<WorkIqStorageSettingsDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.CompanyId).IsUnique();
+                entity.Property(e => e.Settings)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<Dictionary<string, string?>>(v, jsonOptions) ?? new Dictionary<string, string?>())
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<WorkIqFileDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.OwnerUserId, e.ParentId });
+                entity.HasIndex(e => e.PublicToken).IsUnique();
+            });
+            modelBuilder.Entity<WorkIqShareDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
             modelBuilder.Entity<AiProviderConfigurationDb>(entity =>
             {
                 entity.HasKey(e => e.Id);

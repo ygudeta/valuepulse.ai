@@ -70,9 +70,17 @@ namespace ValuePulse.Backend.API.Service
                 {
                     notes.Add($"{col.Name} profile: {ex.Message[..Math.Min(100, ex.Message.Length)]}");
                 }
-                // 2. value dictionary for categorical, safe columns with few distinct values
+                // 2. value dictionary for categorical, safe columns with few distinct values (quantities get a range, not a list)
                 if (!IsCandidate(col)) continue;
                 var distinct = col.DataProfile?.Distinct;
+                if (IsNumericQuantity(col) && distinct is > 6)
+                {
+                    col.Values = null;
+                    col.DistinctValues = (int?)distinct;
+                    col.ValuesAt = DateTime.UtcNow;
+                    if (!changed.Contains(col)) changed.Add(col);
+                    continue;
+                }
                 if (distinct is 0 or > ColumnValueEntry.MaxValues)
                 {
                     col.DistinctValues = (int?)distinct;
@@ -126,6 +134,15 @@ namespace ValuePulse.Backend.API.Service
                 }
             }
 
+            var facts = 0;
+            if (draftMeanings)
+            {
+                try { facts = await DraftFactsAsync(twc.Table, twc.Columns ?? new(), companyId, ct); }
+                catch (Exception ex) { notes.Add("facts: " + ex.Message[..Math.Min(160, ex.Message.Length)]); }
+                foreach (var col in (twc.Columns ?? new()).Where(c => c.Facts != null && !changed.Contains(c))) changed.Add(col);
+            }
+            if (facts > 0) notes.Add($"{facts} column facts drafted");
+
             foreach (var col in changed)
             {
                 var patch = new Dictionary<string, object>
@@ -135,9 +152,70 @@ namespace ValuePulse.Backend.API.Service
                     ["valuesAt"] = col.ValuesAt ?? DateTime.UtcNow,
                 };
                 if (col.DataProfile != null) patch["dataProfile"] = col.DataProfile;
+                if (col.Facts != null) patch["facts"] = col.Facts;
                 await _arango.UpdateVertexAsync(col.Id, patch);
             }
             return new TableResult(twc.Table.Name, twc.Columns?.Count ?? 0, dicts, meanings, notes);
+        }
+
+        internal static bool IsNumericQuantity(ColumnVertex col)
+        {
+            var t = (col.DataType ?? "").ToLowerInvariant();
+            var numeric = new[] { "int", "long", "double", "float", "decimal", "numeric", "real", "number", "money" }.Any(t.Contains);
+            if (!numeric) return false;
+            var kind = ClassificationTaxonomy.KindFor(col.Classification, col.SemanticProfile?.PrimaryRole)?.ToLowerInvariant() ?? "";
+            return kind == "measure" || !string.IsNullOrWhiteSpace(col.Classification?.Unit);
+        }
+
+        /// <summary>
+        /// Drafts each column's structured facts in one call per table: a short label and, only when it changes how to
+        /// query, a rule of use. Built from observed profile, values and keys; facts a person confirmed are kept.
+        /// </summary>
+        private async Task<int> DraftFactsAsync(TableVertex table, List<ColumnVertex> cols, long companyId, CancellationToken ct)
+        {
+            var todo = cols.Where(c => !string.IsNullOrWhiteSpace(c.Name) && c.Facts?.By != "person").ToList();
+            if (todo.Count == 0) return 0;
+            var sb = new StringBuilder();
+            sb.AppendLine($"Table `{table.FullName ?? table.Name}`{(string.IsNullOrWhiteSpace(table.Summary) ? "" : $": {table.Summary}")}");
+            sb.AppendLine();
+            sb.AppendLine("For each column write:");
+            sb.AppendLine("- label: what it is in at most 6 words (no 'The ...' sentence), e.g. 'operational state', 'total passenger seats'.");
+            sb.AppendLine("- rule: ONLY if it changes how a query should use the column, at most 20 words; otherwise an empty string. Examples:");
+            sb.AppendLine("  scale or range meaning ('0-100 rating, higher = better'), what zero or empty means ('0 = no business cabin, not missing'),");
+            sb.AppendLine("  comparison direction ('earlier date = older'), how it derives from other columns when the names and values show it");
+            sb.AppendLine("  (mark it 'appears to'), or that every row shares one value ('all rows synthetic'). Never restate the label.");
+            sb.AppendLine("Use only the evidence shown (observed facts, values, keys); never invent business meaning.");
+            sb.AppendLine();
+            foreach (var c in todo)
+            {
+                sb.AppendLine($"Column `{c.Name}` ({c.DataType}){(c.IsPrimaryKey ? " primary key" : "")}{(c.IsForeignKey ? $" references {c.ReferencedTable}" : "")}: {c.Description ?? ""}");
+                var obs = ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedLine(c);
+                if (obs != null) sb.AppendLine("  observed: " + obs);
+                if (c.Values is { Count: > 0 } v)
+                    sb.AppendLine("  values: " + string.Join("; ", v.Take(10).Select(x => $"'{x.Value}' ({x.Count}){(string.IsNullOrWhiteSpace(x.Meaning) ? "" : " = " + x.Meaning)}")));
+            }
+            sb.AppendLine();
+            sb.AppendLine("Return JSON only: {\"columns\": [{\"column\": \"<name>\", \"label\": \"...\", \"rule\": \"...\"}]}");
+            var raw = await _ai.GetChatCompletionAsync(sb.ToString(), new AiModelRequestContext
+            {
+                CompanyId = companyId > 0 ? companyId : null, ComponentId = "column-facts-agent", ComponentName = "Column Facts Agent", TierKey = "tier2"
+            }, ct);
+            var json = raw.Trim(); var s0 = json.IndexOf('{'); var e0 = json.LastIndexOf('}');
+            if (s0 < 0 || e0 <= s0) return 0;
+            using var doc = JsonDocument.Parse(json[s0..(e0 + 1)]);
+            var n = 0;
+            foreach (var item in doc.RootElement.GetProperty("columns").EnumerateArray())
+            {
+                var name = item.TryGetProperty("column", out var cn) ? cn.GetString() : null;
+                var col = todo.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (col == null) continue;
+                string? Get(string k) => item.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString()?.Trim() : null;
+                var label = Get("label"); var rule = Get("rule");
+                if (string.IsNullOrWhiteSpace(label)) continue;
+                col.Facts = new ColumnFacts { Label = label, Rule = string.IsNullOrWhiteSpace(rule) ? null : rule, By = "ai", At = DateTime.UtcNow };
+                n++;
+            }
+            return n;
         }
 
         internal static bool IsSensitive(ColumnVertex col)

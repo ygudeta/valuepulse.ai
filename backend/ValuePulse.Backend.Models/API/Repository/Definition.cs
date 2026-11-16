@@ -35,6 +35,10 @@ namespace ValuePulse.Backend.Models.API.Repository
         [JsonPropertyName("values")]
         public List<ValuePulse.Backend.Models.Graph.ColumnValueEntry>? Values { get; set; }
 
+        /// <summary>Structured description: short label and rule of use (AI draft or confirmed by a person).</summary>
+        [JsonPropertyName("facts")]
+        public ValuePulse.Backend.Models.Graph.ColumnFacts? Facts { get; set; }
+
         [JsonPropertyName("rules")]
         public List<QualityRule> Rules { get; set; } = new List<QualityRule>();
 

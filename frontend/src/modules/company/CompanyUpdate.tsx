@@ -1,4 +1,5 @@
 import m from "mithril";
+import { WorkIqStorageSettings } from "@modules/workiq/WorkIqStorageSettings";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -204,6 +205,8 @@ export const CompanyUpdate: m.ClosureComponent = () => {
                             </div>
                         </fieldset>
                     )}
+                    {/** Work IQ storage destination (its own test & save) */}
+                    <div class="vp:mt-8">{m(WorkIqStorageSettings, { canEdit: canUpdateCompany })}</div>
                 </section>,
             );
         },

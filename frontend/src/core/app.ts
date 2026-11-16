@@ -24,6 +24,9 @@ import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
 import { GovernancePage } from "@modules/governance/GovernancePage";
 import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
+import { WorkIqPage } from "@modules/workiq/WorkIqPage";
+import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
+import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -41,6 +44,7 @@ const routes = $V.routes.list,
 m.route(document.body, routes.home, {
     /** Public Facing */
     [routes.auth]: resolve(AuthPage, $L.l685),
+    [routes.workiqpublic]: resolve(WorkIqPublic, $L.l1947),
     /** Back Office (Management) */
     [routes.boCompanies]: resolve(CompaniesList, $L.l742),
     [routes.boAdmins]: resolve(AdminsList, $L.l743),
@@ -62,6 +66,8 @@ m.route(document.body, routes.home, {
     [routes.governance]: resolve(GovernancePage, $L.l020),
     [routes.connections]: resolve(ConnectionsList, $L.l033),
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
+    [routes.workiq]: resolve(WorkIqPage, $L.l1947),
+    [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
 });
 
 //For debug

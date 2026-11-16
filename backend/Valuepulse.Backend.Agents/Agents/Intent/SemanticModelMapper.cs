@@ -53,8 +53,17 @@ public static class SemanticModelMapper
     /// dictionaries and descriptions were added.</summary>
     public static bool IncludeColumnDetail { get; set; } = true;
 
-    internal static void AppendPhysicalColumn(StringBuilder sb, ColumnVertex col)
+    /// <summary>Structured columns (label, unit, observed, values, rule, points to) instead of a free-text sentence.
+    /// Experiment switch until the ContextLift re-test decides.</summary>
+    public static bool StructuredColumns { get; set; } = false;
+
+    internal static void AppendPhysicalColumn(StringBuilder sb, ColumnVertex col, IReadOnlyList<string>? pointsTo = null)
     {
+        if (StructuredColumns && IncludeColumnDetail)
+        {
+            AppendStructuredColumn(sb, col, pointsTo);
+            return;
+        }
         if (!IncludeColumnDetail)
         {
             sb.AppendLine($"      - {col.Name} ({col.DataType})");
@@ -83,6 +92,91 @@ public static class SemanticModelMapper
             sb.AppendLine($"        values: {string.Join("; ", parts)}");
         }
     }
+
+    /// <summary>
+    /// BIRD-style column: short label (or the person-confirmed description), unit, observed facts, values with meanings,
+    /// the rule of use, and what the column points to through joins.
+    /// </summary>
+    private static void AppendStructuredColumn(StringBuilder sb, ColumnVertex col, IReadOnlyList<string>? pointsTo)
+    {
+        var line = new StringBuilder($"      - {col.Name} ({col.DataType})");
+        var personDesc = col.Stewardship?.DescriptionBy == "person" ? col.Description : null;
+        if (!string.IsNullOrWhiteSpace(personDesc)) line.Append($" · {Clip(personDesc, 500)} (confirmed by a person)");
+        else
+        {
+            var label = col.Facts?.Label ?? col.SemanticProfile?.DisplayName ?? col.Description;
+            if (!string.IsNullOrWhiteSpace(label)) line.Append($" · {Clip(label, 80)}");
+        }
+        if (!string.IsNullOrWhiteSpace(col.Classification?.Unit)) line.Append($" [unit: {col.Classification!.Unit}]");
+        sb.AppendLine(line.ToString());
+        var observed = ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedLine(col);
+        if (observed != null) sb.AppendLine($"        observed: {observed}");
+        if (col.Values is { Count: > 0 } values)
+            sb.AppendLine("        values: " + string.Join("; ", values.Select(v =>
+                $"'{(v.Value ?? "").Replace("'", "''")}' ({v.Count:N0})" +
+                (string.IsNullOrWhiteSpace(v.Meaning) ? "" : $" = {Clip(v.Meaning, 80)}{(v.MeaningBy == "person" ? " (confirmed by a person)" : "")}"))));
+        if (!string.IsNullOrWhiteSpace(col.Facts?.Rule))
+            sb.AppendLine($"        rule: {Clip(col.Facts!.Rule!, 200)}{(col.Facts.By == "person" ? " (confirmed by a person)" : "")}");
+        if (pointsTo is { Count: > 0 })
+            sb.AppendLine($"        points to: {string.Join("; ", pointsTo)}");
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex JoinPair = new(
+        @"([\w\.\[\]""`]+)\.([\[""`]?\w+[\]""`]?)\s*=\s*([\w\.\[\]""`]+)\.([\[""`]?\w+[\]""`]?)",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static string Bare(string s) => s.Trim('[', ']', '"', '`').Split('.').Last().Trim('[', ']', '"', '`');
+
+    /// <summary>
+    /// Join facts for one table: for each join, which column of this table it uses, the other table and column, and the
+    /// cardinality derived from observed keys (a side is "one" when its join column has as many distinct values as
+    /// non-empty rows). Unknown when either side is unprofiled.
+    /// </summary>
+    internal static List<(string Column, string OtherTable, string OtherColumn, string? Cardinality)> JoinFacts(
+        SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata)
+    {
+        var result = new List<(string, string, string, string?)>();
+        var me = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        var myName = me?.TableVertex?.Name;
+        foreach (var rel in view.Relationships ?? new())
+        {
+            var m = JoinPair.Matches(rel.JoinExpression ?? "").LastOrDefault();
+            if (m == null) continue;
+            string lt = Bare(m.Groups[1].Value), lc = Bare(m.Groups[2].Value), rt = Bare(m.Groups[3].Value), rc = Bare(m.Groups[4].Value);
+            var leftIsMe = myName != null && string.Equals(lt, myName, StringComparison.OrdinalIgnoreCase);
+            var (myCol, otherTable, otherCol) = leftIsMe ? (lc, rt, rc) : (rc, lt, lc);
+            var other = scopedMetadata?.FirstOrDefault(x => string.Equals(x.TableVertex?.Name, otherTable, StringComparison.OrdinalIgnoreCase))
+                        ?? scopedMetadata?.FirstOrDefault(x => IsTable(x, rel.TargetTableId));
+            bool? Unique(TableEmbeddingDto? t, string column)
+            {
+                var c = (t?.ColumnsWithProfiles?.Select(x => x.Column) ?? Enumerable.Empty<ColumnVertex>())
+                        .Concat(t?.ColumnVertices ?? new List<ColumnVertex>())
+                        .FirstOrDefault(x => string.Equals(x?.Name, column, StringComparison.OrdinalIgnoreCase));
+                var p = c?.DataProfile;
+                if (p?.Distinct == null || p.NonNull is null or 0) return c?.IsPrimaryKey == true ? true : null;
+                return p.Distinct >= p.NonNull;
+            }
+            var mine = Unique(me, myCol); var theirs = Unique(other, otherCol);
+            string? card = rel.Cardinality;
+            if (card == null && mine != null && theirs != null)
+                card = (mine.Value, theirs.Value) switch
+                {
+                    (true, true) => "one_to_one", (true, false) => "one_to_many",
+                    (false, true) => "many_to_one", _ => "many_to_many",
+                };
+            result.Add((myCol, otherTable, otherCol, card));
+        }
+        return result;
+    }
+
+    internal static string PointsToText(string otherTable, string otherColumn, string? card) => card switch
+    {
+        "one_to_many" => $"one row here → many {otherTable} rows (join {otherTable}.{otherColumn}; aggregate before joining to avoid double counting)",
+        "many_to_one" => $"many rows here → one {otherTable} row (join {otherTable}.{otherColumn})",
+        "one_to_one" => $"one {otherTable} row (join {otherTable}.{otherColumn})",
+        "many_to_many" => $"many-to-many with {otherTable} (join {otherTable}.{otherColumn}; rows multiply)",
+        _ => $"{otherTable}.{otherColumn}",
+    };
 
     private static string Clip(string s, int max)
     {
@@ -447,8 +541,11 @@ public static class SemanticModelMapper
             {
                 psb.AppendLine(Layout == ContextLayout.Classic ? "    physical_columns: # STRICT ALLOW-LIST (meaning, unit and stored values per column)" : "    profile: # what each column holds (STRICT ALLOW-LIST of columns)");
                 var live = LiveColumns(view, scopedMetadata);
+                var joinFacts = StructuredColumns ? JoinFacts(view, scopedMetadata) : new();
                 foreach (var col in view.Columns.OrderBy(c => c.Name))
-                    AppendPhysicalColumn(psb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col);
+                    AppendPhysicalColumn(psb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col,
+                        joinFacts.Where(j => string.Equals(j.Column, col.Name, StringComparison.OrdinalIgnoreCase))
+                                 .Select(j => PointsToText(j.OtherTable, j.OtherColumn, j.Cardinality)).ToList());
             }
 
             // --- 6. JOINS ---
@@ -476,7 +573,11 @@ public static class SemanticModelMapper
                     // 3. Cardinality (CRITICAL for Fan-Out checks)
                     // If your 'Relationship' object has this, USE IT. 
                     // If not, try to infer or default to "many_to_one" for standard dim lookups.
-                    string card = rel.Cardinality ?? "many_to_one";
+                    // stored cardinality, else derived from observed keys, else unknown (never assume many_to_one)
+                    string card = rel.Cardinality
+                                  ?? JoinFacts(new SemanticViewVertex { TableId = view.TableId, Relationships = new() { rel } }, scopedMetadata)
+                                      .FirstOrDefault().Cardinality
+                                  ?? "unknown";
                     jsb.AppendLine($"        cardinality: {card}");
                 }
             }

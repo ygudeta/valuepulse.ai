@@ -190,6 +190,18 @@ public class DataQualityService
                         changed = true;
                     }
                 }
+                if (defPayload.Facts != null)
+                {
+                    // a person confirming or editing the label and rule certifies them
+                    var label = string.IsNullOrWhiteSpace(defPayload.Facts.Label) ? null : defPayload.Facts.Label.Trim();
+                    var rule = string.IsNullOrWhiteSpace(defPayload.Facts.Rule) ? null : defPayload.Facts.Rule.Trim();
+                    var f0 = column.Facts;
+                    if (f0 == null || f0.By != "person" || f0.Label != label || f0.Rule != rule)
+                    {
+                        column.Facts = new ColumnFacts { Label = label, Rule = rule, By = "person", ByName = userName.Value, At = now };
+                        changed = true;
+                    }
+                }
                 if (defPayload.Tags != null && !(column.Tags ?? new()).SequenceEqual(defPayload.Tags))
                 {
                     column.Tags = defPayload.Tags;
@@ -946,7 +958,8 @@ public class DataQualityService
         Classification = col.Classification.ToClassification(),
         Tags = col.Tags,
         Stewardship = col.Stewardship,
-        Values = col.Values
+        Values = col.Values,
+        Facts = col.Facts
     };
 
     private static ColumnType MapDataTypeToColumnType(string dataType) => ColumnTypes.FromDataType(dataType);

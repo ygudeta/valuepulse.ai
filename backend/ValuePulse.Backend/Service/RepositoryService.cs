@@ -1041,7 +1041,8 @@ namespace ValuePulse.Backend.Services
             Classification = col.Classification.ToClassification(),
             Tags = col.Tags,
             Stewardship = col.Stewardship,
-            Values = col.Values
+            Values = col.Values,
+            Facts = col.Facts
         };
 
         private static ColumnType MapDataTypeToColumnType(string dataType) => ColumnTypes.FromDataType(dataType);

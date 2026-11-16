@@ -1,0 +1,79 @@
+{
+ "run_id": "retest6-structured-2026-11-16",
+ "split": "final5",
+ "arms": [
+  "C1",
+  "C2",
+  "C4w",
+  "C4s"
+ ],
+ "models": [
+  "claude-haiku-5-5",
+  "gpt-6-luna",
+  "composer-2.5"
+ ],
+ "evidence": [
+  "off"
+ ],
+ "repeats": 1,
+ "cap_usd": 10.0,
+ "concurrency": 2,
+ "prompt_version": "sql-v1",
+ "system_prompt": "You are a text-to-SQL system. Given a SQLite database description and a question, write one SQLite query that answers the question. Return only a JSON object with two string fields: \"sql\" (the query) and \"answer_basis\" (one sentence on which tables, columns and filters the query relies on). No markdown.",
+ "prices": {
+  "claude-haiku-5-5": [
+   0.1,
+   0.5,
+   0.01
+  ],
+  "gpt-6-luna": [
+   0.1,
+   0.5,
+   0.01
+  ],
+  "composer-2.5": [
+   0.5,
+   2.5,
+   0.05
+  ]
+ },
+ "prices_read": "2026-11-13",
+ "settings": {
+  "claude-haiku-5-5": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "temperature: provider default (Haiku 5.5 rejects sampling settings)"
+   ]
+  },
+  "gpt-6-luna": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "temperature: fixed by OpenAI for reasoning models"
+   ]
+  },
+  "composer-2.5": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "max output tokens: not settable",
+    "reasoning effort: not settable",
+    "temperature: not settable",
+    "JSON output: prompt-enforced, validated after",
+    "~3.4K tokens of Cursor's own instructions per call"
+   ]
+  }
+ },
+ "python": "3.12.13",
+ "started": "2026-11-16T19:59:46.338596+00:00",
+ "mock": false,
+ "finished": "2026-11-16T20:50:59.500504+00:00",
+ "spent_usd": 4.255226,
+ "stopped_by_budget": false,
+ "records_written": 1500,
+ "records_total": 1500
+}

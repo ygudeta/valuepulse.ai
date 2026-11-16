@@ -1,0 +1,615 @@
+# Database: card_games
+
+## Schema
+CREATE TABLE "cards"
+(
+    id                      INTEGER           not null
+        primary key autoincrement,
+    artist                  TEXT,
+    asciiName               TEXT,
+    availability            TEXT,
+    borderColor             TEXT,
+    cardKingdomFoilId       TEXT,
+    cardKingdomId           TEXT,
+    colorIdentity           TEXT,
+    colorIndicator          TEXT,
+    colors                  TEXT,
+    convertedManaCost       REAL,
+    duelDeck                TEXT,
+    edhrecRank              INTEGER,
+    faceConvertedManaCost   REAL,
+    faceName                TEXT,
+    flavorName              TEXT,
+    flavorText              TEXT,
+    frameEffects            TEXT,
+    frameVersion            TEXT,
+    hand                    TEXT,
+    hasAlternativeDeckLimit INTEGER default 0 not null,
+    hasContentWarning       INTEGER default 0 not null,
+    hasFoil                 INTEGER default 0 not null,
+    hasNonFoil              INTEGER default 0 not null,
+    isAlternative           INTEGER default 0 not null,
+    isFullArt               INTEGER default 0 not null,
+    isOnlineOnly            INTEGER default 0 not null,
+    isOversized             INTEGER default 0 not null,
+    isPromo                 INTEGER default 0 not null,
+    isReprint               INTEGER default 0 not null,
+    isReserved              INTEGER default 0 not null,
+    isStarter               INTEGER default 0 not null,
+    isStorySpotlight        INTEGER default 0 not null,
+    isTextless              INTEGER default 0 not null,
+    isTimeshifted           INTEGER default 0 not null,
+    keywords                TEXT,
+    layout                  TEXT,
+    leadershipSkills        TEXT,
+    life                    TEXT,
+    loyalty                 TEXT,
+    manaCost                TEXT,
+    mcmId                   TEXT,
+    mcmMetaId               TEXT,
+    mtgArenaId              TEXT,
+    mtgjsonV4Id             TEXT,
+    mtgoFoilId              TEXT,
+    mtgoId                  TEXT,
+    multiverseId            TEXT,
+    name                    TEXT,
+    number                  TEXT,
+    originalReleaseDate     TEXT,
+    originalText            TEXT,
+    originalType            TEXT,
+    otherFaceIds            TEXT,
+    power                   TEXT,
+    printings               TEXT,
+    promoTypes              TEXT,
+    purchaseUrls            TEXT,
+    rarity                  TEXT,
+    scryfallId              TEXT,
+    scryfallIllustrationId  TEXT,
+    scryfallOracleId        TEXT,
+    setCode                 TEXT,
+    side                    TEXT,
+    subtypes                TEXT,
+    supertypes              TEXT,
+    tcgplayerProductId      TEXT,
+    text                    TEXT,
+    toughness               TEXT,
+    type                    TEXT,
+    types                   TEXT,
+    uuid                    TEXT              not null
+        unique,
+    variations              TEXT,
+    watermark               TEXT
+);
+
+CREATE TABLE "foreign_data"
+(
+    id           INTEGER not null
+        primary key autoincrement,
+    flavorText   TEXT,
+    language     TEXT,
+    multiverseid INTEGER,
+    name         TEXT,
+    text         TEXT,
+    type         TEXT,
+    uuid         TEXT
+        references cards (uuid)
+);
+
+CREATE TABLE "legalities"
+(
+    id     INTEGER not null
+        primary key autoincrement,
+    format TEXT,
+    status TEXT,
+    uuid   TEXT
+        references cards (uuid)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE "rulings"
+(
+    id   INTEGER not null
+        primary key autoincrement,
+    date DATE,
+    text TEXT,
+    uuid TEXT
+        references cards (uuid)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE "set_translations"
+(
+    id          INTEGER not null
+        primary key autoincrement,
+    language    TEXT,
+    setCode     TEXT
+        references sets (code)
+            on update cascade on delete cascade,
+    translation TEXT
+);
+
+CREATE TABLE "sets"
+(
+    id               INTEGER           not null
+        primary key autoincrement,
+    baseSetSize      INTEGER,
+    block            TEXT,
+    booster          TEXT,
+    code             TEXT              not null
+        unique,
+    isFoilOnly       INTEGER default 0 not null,
+    isForeignOnly    INTEGER default 0 not null,
+    isNonFoilOnly    INTEGER default 0 not null,
+    isOnlineOnly     INTEGER default 0 not null,
+    isPartialPreview INTEGER default 0 not null,
+    keyruneCode      TEXT,
+    mcmId            INTEGER,
+    mcmIdExtras      INTEGER,
+    mcmName          TEXT,
+    mtgoCode         TEXT,
+    name             TEXT,
+    parentCode       TEXT,
+    releaseDate      DATE,
+    tcgplayerGroupId INTEGER,
+    totalSetSize     INTEGER,
+    type             TEXT
+);
+
+## Business context
+semantic_models:
+  - table_name: cards
+    name: "Card Game Card Catalog"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - artist (nvarchar): The name of the illustrator credited with the card's artwork.
+        observed: 56,822 rows, 0% empty, 991 distinct
+      - asciiName (nvarchar): The card name converted to plain ASCII characters for compatibility with systems that do not support special characters.
+        observed: 56,822 rows, 99.9% empty, 26 distinct, range Bosium Strip .. The Ultimate Nightmare of Wizards of the Coast Customer Serv...
+      - availability (nvarchar): The platforms or channels (such as paper, Arena, or MTGO) where the card is available.
+        observed: 56,822 rows, 0% empty, 9 distinct, range arena .. shandalar
+        values: 'mtgo,paper' (25,459) = Available on Magic Online and paper; 'paper' (21,531) = Paper printing only; 'arena,mtgo,paper' (4,609) = Available on Arena, Magic Online and paper; 'mtgo' (3,697) = Magic Online digital only; 'arena' (999) = MTG Arena digital only; 'arena,paper' (490) = Available on Arena and paper; 'arena,mtgo' (14) = Available on Arena and Magic Online, no paper; 'shandalar' (12) = Shandalar video game platform; 'dreamcast' (10) = Sega Dreamcast video game platform
+      - borderColor (nvarchar): The color of the card's border, such as black, white, silver, or gold.
+        observed: 56,822 rows, 0% empty, 5 distinct, range black .. white
+        values: 'black' (49,729) = Standard black border; 'white' (5,017) = White border printing; 'gold' (1,244) = Gold border; typically special or championship printing; 'silver' (591) = Silver border; typically joke or unsanctioned printing; 'borderless' (241) = No border; full-bleed artwork frame
+      - cardKingdomFoilId (nvarchar): The product identifier used by Card Kingdom for the foil version of this card.
+        observed: 56,822 rows, 49.1% empty, 28,912 distinct, range 110299 .. 73290
+      - cardKingdomId (nvarchar): The product identifier used by Card Kingdom to match this card to its marketplace listings.
+        observed: 56,822 rows, 24% empty, 43,200 distinct, range 10000 .. 72285
+      - colorIdentity (nvarchar): The set of colors in the card's mana cost and rules text, used to determine legal Commander deck inclusion.
+        observed: 56,822 rows, 11% empty, 31 distinct, range B .. W
+      - colorIndicator (nvarchar): The colors shown by the color indicator dot on the card, used when the mana cost does not show the color.
+        observed: 56,822 rows, 99.7% empty, 9 distinct, range B .. W
+        values: 'R' (41) = Red color indicator (R = red); 'G' (36) = Green color indicator (G = green); 'U' (34) = Blue color indicator (U = blue); 'B' (29) = Black color indicator (B = black); 'W' (14) = White color indicator (W = white); 'G,R' (7) = Green and red color indicator; 'B,R,U' (3) = Black, red and blue color indicator; 'B,G' (2) = Black and green color indicator; 'G,R,W' (1) = Green, red and white color indicator
+      - colors (nvarchar): The colors of the card based on its mana cost and color indicator.
+        observed: 56,822 rows, 22.1% empty, 39 distinct, range B .. W,U
+      - convertedManaCost (float): The total mana value of the card's mana cost, with X treated as zero.
+        observed: 56,822 rows, 0% empty, 19 distinct, range 0 .. 1000000
+      - duelDeck (nvarchar): The identifier of the Duel Deck product in which the card was included, if any.
+        observed: 56,822 rows, 97.2% empty, 2 distinct, range a .. b
+        values: 'a' (804) = Included in Duel Deck variant a; 'b' (790) = Included in Duel Deck variant b
+      - edhrecRank (bigint): The popularity rank of the card on EDHREC, where lower numbers indicate more popular cards in Commander decks.
+        observed: 56,822 rows, 8.4% empty, 20,660 distinct, range 1 .. 20900
+      - faceConvertedManaCost (float): The total mana value of this specific face of a multi-faced card.
+        observed: 56,822 rows, 98.3% empty, 8 distinct, range 0 .. 7
+      - faceName (nvarchar): The name printed on this specific face of a multi-faced card.
+        observed: 56,822 rows, 97.6% empty, 607 distinct, range Aberrant Researcher .. Zof Consumption
+      - flavorName (nvarchar): An alternate display name used on the card for thematic or promotional purposes.
+        observed: 56,822 rows, 100% empty, 21 distinct, range Anguirus, Armored Killer .. Spacegodzilla, Void Invader
+      - flavorText (nvarchar): The italicized narrative text on the card that adds story or atmosphere without affecting gameplay.
+        observed: 56,822 rows, 45.8% empty, 17,065 distinct, range " . . . And the third little boar built his house out of roo... .. σÿÿπü¿Θ£ºπüïπéëτöƒπü┐σç║πüòπéîπüƒπééπü«πü½πééΘûóπéÅπéëπüÜπÇü...
+      - frameEffects (nvarchar): The list of special visual effects applied to the card frame, such as extended art or showcase treatments.
+        observed: 56,822 rows, 94.8% empty, 36 distinct, range colorshifted .. tombstone
+      - frameVersion (nvarchar): The version identifier of the card frame design used for the printing.
+        observed: 56,822 rows, 0% empty, 5 distinct, range 1993 .. future
+        values: '2015' (25,500) = Modern 2015 card frame design; '2003' (16,462) = Card frame design introduced in 2003; '1997' (9,257) = Card frame design introduced in 1997; '1993' (5,510) = Original 1993 card frame design; 'future' (93) = Future frame design, not yet released
+      - hand (nvarchar): The hand modifier value for Vanguard cards, stored as text to allow for signed or variable values.
+        observed: 56,822 rows, 99.8% empty, 8 distinct, range 0 .. -4
+        values: '0' (45) = No hand size modifier; '1' (29) = Increases hand size by one; '-1' (23) = Decreases hand size by one; '-2' (8) = Decreases hand size by two; '2' (7) = Increases hand size by two; '3' (4) = Increases hand size by three; '-4' (1) = Decreases hand size by four; '-3' (1) = Decreases hand size by three
+      - hasAlternativeDeckLimit (bigint): Flag indicating whether the card is exempt from the standard deck copy limit under certain formats.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,810) = Standard four-copy deck limit applies; '1' (12) = Has a different deck-building copy limit
+      - hasContentWarning (bigint): Flag indicating whether the card carries a content advisory for sensitive imagery or themes.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,793) = No content warning; '1' (29) = Content warning for sensitive imagery or text
+      - hasFoil (bigint): Flag indicating whether a foil version of the card exists in its printing.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '1' (34,618) = Foil version was printed; '0' (22,204) = No foil version printed
+      - hasNonFoil (bigint): Flag indicating whether a non-foil version of the card exists in its printing.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '1' (51,413) = Non-foil version was printed; '0' (5,409) = No non-foil version printed
+      - id (bigint): The internal numeric primary key assigned to this card record in the source database.
+        observed: 56,822 rows, 0% empty, 56,822 distinct, range 1 .. 56832
+      - isAlternative (bigint): Flag indicating whether the card is an alternative treatment or variant of a standard printing.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,534) = Not an alternative art version; '1' (288) = Alternative version, such as alternate art
+      - isFullArt (bigint): Flag indicating whether the card's artwork extends across the entire card face.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,336) = Artwork does not cover full frame; '1' (486) = Artwork covers entire card frame
+      - isOnlineOnly (bigint): Flag indicating whether the card exists only in digital or online game formats.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (52,089) = Has paper printings; '1' (4,733) = Digital-only; no paper printing
+      - isOversized (bigint): Flag indicating whether the card is an oversized promotional or special item.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,420) = Standard-size card; '1' (402) = Oversized; not intended for standard play
+      - isPromo (bigint): Flag indicating whether the card was released as a promotional item.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (51,234) = Not a promotional printing; '1' (5,588) = Promotional printing
+      - isReprint (bigint): Flag indicating whether this printing reproduces a card that was previously printed.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '1' (33,657) = Reprint of a previously released card; '0' (23,165) = First printing of this card
+      - isReserved (bigint): Flag indicating whether the card is on the Reserved List, meaning it will never be reprinted.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (55,489) = Not on Reserved List; may be reprinted; '1' (1,333) = On Reserved List; never reprinted
+      - isStarter (bigint): Flag indicating whether the card is included in a starter or introductory product.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (40,865) = Not in a starter or introductory product; '1' (15,957) = Included in a starter or introductory product
+      - isStorySpotlight (bigint): Flag indicating whether the card is a story spotlight card featuring a narrative character.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,718) = Not a story spotlight card; '1' (104) = Story spotlight card featured in set lore
+      - isTextless (bigint): Flag indicating whether the card's printed version has no rules text box.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,707) = Has a rules text box; '1' (115) = No rules text box printed
+      - isTimeshifted (bigint): Flag indicating whether the card is a timeshifted printing from a special retro-frame set.
+        observed: 56,822 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (56,607) = Not a timeshifted special-release printing; '1' (215) = Printed in timeshifted frame special release
+      - keywords (nvarchar): The list of keyword abilities (for example, Flying, Trample) that the card has.
+        observed: 56,822 rows, 63.7% empty, 1,157 distinct, range Adamant .. Wither
+      - layout (nvarchar): The physical or structural layout of the card, such as normal, split, transform, or saga.
+        observed: 56,822 rows, 0% empty, 15 distinct, range adventure .. vanguard
+        values: 'normal' (54,906) = Standard single-face card layout; 'transform' (360) = Double-faced card that transforms between faces; 'modal_dfc' (322) = Modal double-faced card; player chooses face; 'adventure' (228) = Creature with separate adventure spell half; 'split' (221) = Two spell halves on one card; 'planar' (178) = Planechase plane card; 'aftermath' (146) = Two halves; second half cast from graveyard; 'vanguard' (118) = Vanguard avatar card with hand and life modifiers; 'saga' (92) = Saga enchantment with sequential chapter abilities; 'flip' (72) = Card flips to a second face when triggered; 'scheme' (70) = Archenemy scheme card; 'leveler' (47) = Level-up creature with level-based stats; 'host' (28) = Host creature that augment cards attach to; 'meld' (18) = Two cards combine into a third card; 'augment' (16) = Augment card attaches to a host creature
+      - leadershipSkills (nvarchar): Indicates whether the card can be used as a commander in the Commander format, and in which ways.
+        observed: 56,822 rows, 93.4% empty, 5 distinct, range {'brawl': False, 'commander': False, 'oathbreaker': True} .. {'brawl': True, 'commander': True, 'oathbreaker': False}
+        values: '{''brawl'': False, ''commander'': True, ''oathbreaker'': False}' (2,660) = Can be commander in Commander format only; '{''brawl'': False, ''commander'': False, ''oathbreaker'': True}' (724) = Can be commander in Oathbreaker format only; '{''brawl'': True, ''commander'': True, ''oathbreaker'': False}' (255) = Can be commander in Commander and Brawl; '{''brawl'': True, ''commander'': False, ''oathbreaker'': True}' (66) = Can be commander in Brawl and Oathbreaker; '{''brawl'': False, ''commander'': True, ''oathbreaker'': True}' (45) = Can be commander in Commander and Oathbreaker
+      - life (nvarchar): The life total value associated with the card, stored as text, typically for effects that set or modify life.
+        observed: 56,822 rows, 99.8% empty, 23 distinct, range 0 .. 9
+        values: '-2' (14) = Life loss of two points; '-3' (14) = Life loss of three points; '-5' (9) = Life loss of five points; '3' (8) = Life gain of three points; '-4' (8) = Life loss of four points; '4' (8) = Life gain of four points; '5' (7) = Life gain of five points; '2' (7) = Life gain of two points; '1' (6) = Life gain of one point; '0' (6) = No life change; '6' (5) = Life gain of six points; '-1' (5) = Life loss of one point; '7' (4) = Life gain of seven points; '12' (3) = Life gain of twelve points; '9' (3) = Life gain of nine points; '-6' (2) = Life loss of six points; '-8' (2) = Life loss of eight points; '8' (2) = Life gain of eight points; '-7' (1) = Life loss of seven points; '30' (1) = Life gain of thirty points; '18' (1) = Life gain of eighteen points; '15' (1) = Life gain of fifteen points; '10' (1) = Life gain of ten points
+      - loyalty (nvarchar): The starting loyalty value of a planeswalker, stored as text because it can be variable.
+        observed: 56,822 rows, 98.5% empty, 11 distinct, range * .. X
+        values: '5' (265) = Starting loyalty of five; '4' (253) = Starting loyalty of four; '3' (205) = Starting loyalty of three; '7' (42) = Starting loyalty of seven; '6' (42) = Starting loyalty of six; '2' (12) = Starting loyalty of two; 'X' (5) = Loyalty set by variable X cost; '0' (2) = Starting loyalty of zero; '*' (2) = Loyalty depends on a game condition; '20' (1) = Starting loyalty of twenty; '1d4+1' (1) = Loyalty set by rolling one four-sided die plus one
+      - manaCost (nvarchar): The mana symbols required to cast the card, written in standard notation.
+        observed: 56,822 rows, 12.9% empty, 696 distinct, range {0} .. {X}{Y}{Z}{R}{R}
+      - mcmId (nvarchar): The product identifier used by Cardmarket to match this card to its European marketplace listings.
+        observed: 56,822 rows, 14.1% empty, 47,971 distinct, range 1 .. 9999
+      - mcmMetaId (nvarchar): The metadata identifier used by Cardmarket to group related product listings for this card.
+        observed: 56,822 rows, 31.5% empty, 20,902 distinct, range 1 .. 9999
+      - mtgArenaId (nvarchar): The identifier of the card in the MTG Arena digital game client.
+        observed: 56,822 rows, 89.7% empty, 5,654 distinct, range 13491 .. 9135
+      - mtgjsonV4Id (nvarchar): The legacy identifier for this card used in version 4 of the MTGJSON dataset.
+        observed: 56,822 rows, 0% empty, 56,822 distinct, range 000031ff-f095-52c5-98a1-35bdb5e18a5b .. fffcc2f5-28c7-5ba2-bb78-a4c4d3adc9f9
+      - mtgoFoilId (nvarchar): The identifier of the foil version of the card in Magic: The Gathering Online.
+        observed: 56,822 rows, 57.1% empty, 24,242 distinct, range 10000 .. 9998
+      - mtgoId (nvarchar): The identifier of the card in Magic: The Gathering Online.
+        observed: 56,822 rows, 43.4% empty, 31,811 distinct, range 10 .. 9999
+      - multiverseId (nvarchar): The legacy Gatherer identifier for this card printing.
+        observed: 56,822 rows, 26% empty, 41,871 distinct, range 1 .. 999
+      - name (nvarchar): The official English name of the card.
+        observed: 56,822 rows, 0% empty, 21,738 distinct, range "Ach! Hans, Run!" .. Zzzyxas's Abyss
+      - number (nvarchar): The collector number printed on the card, which identifies it within its set.
+        observed: 56,822 rows, 0% empty, 6,620 distinct, range *112 .. WS8
+      - originalReleaseDate (nvarchar): The date on which the card was first released, typically stored as a text date value.
+        observed: 56,822 rows, 96.4% empty, 383 distinct, range 1993/11/1 .. 2021/3/5
+      - originalText (nvarchar): The rules text of the card as it was originally printed, before any errata.
+        observed: 56,822 rows, 27.5% empty, 27,578 distinct, range "Until end of turn" and "this turn" effects don't end. .. ΓêÆ1: Up to two target creatures you control each get +2/+1 ...
+      - originalType (nvarchar): The type line of the card as it was originally printed, before any later errata or rule changes.
+        observed: 56,822 rows, 26% empty, 2,991 distinct, range (none) .. σƒ║µ£¼ σ£ƒσ£░ ΓÇö σ▒▒
+      - otherFaceIds (nvarchar): The identifiers of the other faces of a multi-faced card, linking the related card sides together.
+        observed: 56,822 rows, 97.6% empty, 1,361 distinct, range 000a85b2-d96c-5a74-81de-5d0a3a0357b3 .. ff9c45c0-c955-50f0-bfbe-ab4164676c37
+      - power (nvarchar): The offensive stat of a creature, stored as text because it can contain values such as '*' or 'X'.
+        observed: 56,822 rows, 53.9% empty, 28 distinct, range * .. Γê₧
+        values: '2' (7,815) = Creature power of two; '1' (5,579) = Creature power of one; '3' (4,414) = Creature power of three; '4' (2,855) = Creature power of four; '5' (1,744) = Creature power of five; '0' (1,442) = Creature power of zero; '6' (1,083) = Creature power of six; '*' (429) = Power depends on a game condition; '7' (384) = Creature power of seven; '8' (190) = Creature power of eight; '10' (77) = Creature power of ten; '9' (73) = Creature power of nine; '12' (26) = Creature power of twelve; '11' (20) = Creature power of eleven; '1+*' (16) = Base power one plus variable amount; '13' (12) = Creature power of thirteen; '15' (10) = Creature power of fifteen; '2+*' (8) = Base power two plus variable amount; '3.5' (4) = Fractional creature power of three and a half; '-1' (4) = Negative power value; '2.5' (3) = Fractional creature power of two and a half; '1.5' (2) = Fractional creature power of one and a half; '?' (2) = Power unknown or undefined; 'Γê₧' (2) = Infinite power; mojibake of the infinity symbol; '99' (1) = Creature power of ninety-nine; '16' (1) = Creature power of sixteen; '0.5' (1) = Fractional creature power of one half; '*┬▓' (1) = Power equals variable squared; mojibake of asterisk-superscript-two
+      - printings (nvarchar): The list of set codes in which this card has been printed.
+        observed: 56,822 rows, 0% empty, 6,231 distinct, range 10E,2ED,2XM,3ED,4BB,4ED,5ED,6ED,7ED,8ED,9ED,AKH,AKR,ALA,ANA,... .. ZNR
+      - promoTypes (nvarchar): The promotional categories (for example, prerelease or buy-a-box) under which the card was distributed.
+        observed: 56,822 rows, 89.2% empty, 64 distinct, range arenaleague .. wizardsplaynetwork
+      - purchaseUrls (nvarchar): The set of vendor links where the card can be purchased.
+        observed: 56,822 rows, 11.2% empty, 50,451 distinct, range {'cardKingdom': 'https://mtgjson.com/links/000088042e46f4b8'... .. {'tcgplayer': 'https://mtgjson.com/links/fff8c4b4a52dab67'}
+      - rarity (nvarchar): The print rarity classification of the card, such as common, uncommon, rare, or mythic.
+        observed: 56,822 rows, 0% empty, 4 distinct, range common .. uncommon
+        values: 'common' (20,745) = Most widely printed rarity tier; 'rare' (17,626) = Scarcer tier above uncommon; 'uncommon' (15,251) = Less common than common, more than rare; 'mythic' (3,200) = Highest rarity tier, scarcest printings
+      - scryfallId (nvarchar): The unique Scryfall identifier for this specific printing of the card.
+        observed: 56,822 rows, 0% empty, 56,144 distinct, range 0000579f-7b35-4ed3-b44c-db2a538066fe .. fffe7b2b-22c3-4e6a-9b1b-c6d7b29b9f86
+      - scryfallIllustrationId (nvarchar): The Scryfall identifier for the specific artwork used on the card.
+        observed: 56,822 rows, 0% empty, 27,250 distinct, range 000098db-2a02-4926-b0af-d76d12167e2a .. ffff24c5-05b4-48e7-88d9-534efede500f
+      - scryfallOracleId (nvarchar): The Scryfall identifier shared by all printings of a card that have identical rules text.
+        observed: 56,822 rows, 0% empty, 21,769 distinct, range 0004ebd0-dfd6-4276-b4a6-de0003e94237 .. ffff90c3-63c4-4dee-a21d-6b2b113f4f80
+      - setCode (nvarchar): The short code that identifies the set or expansion in which the card was printed.
+        observed: 56,822 rows, 0% empty, 536 distinct, range 10E .. ZNR
+      - side (nvarchar): The side of a multi-faced card (such as 'a' or 'b') that this record represents.
+        observed: 56,822 rows, 97.6% empty, 5 distinct, range a .. e
+        values: 'a' (683) = First face of a multi-faced card; 'b' (677) = Second face of a multi-faced card; 'c' (3) = Third face of a multi-faced card; 'e' (2) = Fifth face of a multi-faced card; 'd' (2) = Fourth face of a multi-faced card
+      - subtypes (nvarchar): The subtype labels (for example, Human, Goblin, Aura) that further classify the card.
+        observed: 56,822 rows, 39.1% empty, 1,505 distinct, range Abian .. Zubera,Spirit
+      - supertypes (nvarchar): The supertype labels (for example, Legendary, Basic, Snow) applied to the card.
+        observed: 56,822 rows, 86.2% empty, 8 distinct, range Basic .. World
+        values: 'Legendary' (4,286) = Legendary supertype; legend rule applies; 'Basic' (3,269) = Basic supertype; basic land, unlimited copies allowed; 'Snow' (142) = Snow supertype; relates to snow mana; 'World' (47) = World supertype; only one world enchantment in play; 'Basic,Snow' (35) = Basic and Snow supertypes combined; 'Host' (28) = Host supertype for Planechase host planes; 'Legendary,Snow' (21) = Legendary and Snow supertypes combined; 'Ongoing' (12) = Ongoing supertype for Archenemy ongoing schemes
+      - tcgplayerProductId (nvarchar): The product identifier used by TCGplayer to match this card to its marketplace listings.
+        observed: 56,822 rows, 11.6% empty, 49,470 distinct, range 100 .. 99958
+      - text (nvarchar): The current rules text of the card, describing its abilities and effects.
+        observed: 56,822 rows, 1.7% empty, 20,592 distinct, range "Until end of turn" and "this turn" effects don't end. .. Zurgo Bellstriker can't block creatures with power 2 or grea...
+      - toughness (nvarchar): The defensive stat of a creature, stored as text because it can contain values such as '*' or 'X'.
+        observed: 56,822 rows, 53.9% empty, 32 distinct, range * .. 99
+      - type (nvarchar): The full type line of the card, including supertypes, types, and subtypes as printed.
+        observed: 56,822 rows, 0% empty, 2,021 distinct, range Artifact .. World Enchantment
+      - types (nvarchar): The broad card type categories (for example, Creature, Instant, Land) that the card belongs to.
+        observed: 56,822 rows, 0% empty, 36 distinct, range Artifact .. Vanguard
+      - uuid (nvarchar): The universally unique identifier assigned to this card entry in the MTGJSON dataset.
+        observed: 56,822 rows, 0% empty, 56,822 distinct, range 00010d56-fe38-5e35-8aed-518019aa36a5 .. fffdd333-3789-5104-a8be-37be199a2cb1
+      - variations (nvarchar): A list of identifiers for other printings of the same card that differ in art or frame treatment.
+        observed: 56,822 rows, 84.8% empty, 8,256 distinct, range 000e097b-ff5f-5a34-b4fc-a1c76e899e4f .. fffa9242-6444-567c-a45b-da2b45249232
+      - watermark (nvarchar): The watermark symbol printed on the card, if any, such as a set or faction emblem.
+        observed: 56,822 rows, 92.2% empty, 161 distinct, range abzan .. wpn
+    joins:
+      - target_table: set_translations
+        condition: "LEFT JOIN set_translations ON cards.setCode = set_translations.setCode"
+        cardinality: many_to_one
+      - target_table: foreign_data
+        condition: "LEFT JOIN foreign_data ON cards.uuid = foreign_data.uuid"
+        cardinality: many_to_one
+      - target_table: rulings
+        condition: "LEFT JOIN rulings ON cards.uuid = rulings.uuid"
+        cardinality: many_to_one
+      - target_table: legalities
+        condition: "LEFT JOIN legalities ON cards.uuid = legalities.uuid"
+        cardinality: many_to_one
+      - target_table: sets
+        condition: "LEFT JOIN sets ON cards.setCode = sets.code"
+        cardinality: many_to_one
+      - target_table: foreign_data
+        condition: "LEFT JOIN foreign_data ON cards.multiverseId = foreign_data.multiverseid"
+        cardinality: many_to_one
+    measures:
+      - id: faceConvertedManaCost
+        expr: "AVG(faceConvertedManaCost)"
+        synonyms: [face mana value, face CMC, face mana cost total]
+        desc: "The total mana value of this specific face of a multi-faced card."
+      - id: convertedManaCost
+        expr: "AVG(convertedManaCost)"
+        synonyms: [mana value, CMC, total mana cost]
+        desc: "The total mana value of the card's mana cost, with X treated as zero."
+      - id: average_converted_mana_cost
+        expr: "AVG(convertedManaCost)"
+        synonyms: [average cmc, mean mana value, average converted mana cost]
+        desc: "Average total mana value of the card mana cost with X treated as zero. Extreme outliers exist (up to 1,000,000), so median-based views may be preferred."
+      - id: card_entry_count
+        expr: "COUNT(*)"
+        synonyms: [total cards, card records, catalog size, number of card entries]
+        desc: "Total number of card records (one per printing and face) in the catalog."
+      - id: distinct_card_names
+        expr: "COUNT(DISTINCT name)"
+        synonyms: [unique card names, unique cards by name, distinct titles]
+        desc: "Number of unique official English card names."
+      - id: distinct_oracle_cards
+        expr: "COUNT(DISTINCT scryfallOracleId)"
+        synonyms: [unique rules cards, distinct oracle ids, unique card concepts]
+        desc: "Number of unique cards by Scryfall Oracle ID, counting printings with identical rules text once."
+  - table_name: foreign_data
+    name: "Localized Card Game Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - flavorText (nvarchar): The descriptive quote or narrative text printed on the card for thematic purposes, with no gameplay effect.
+        observed: 229,186 rows, 44% empty, 111,125 distinct, range " . . . e voc├¬ tamb├⌐m precisa solicitar uma licen├ºa, pree... .. Ω░üΩ░ü∞¥ÿ ∞ïáδ╣ä∞ä¥∞¥Ç ∞░¿∞¢É∞¥ÿ δºêδéÿδÑ╝ δÆñφïÇ∞û┤ Ω╕░Ω┤┤φ...
+      - id (bigint): The internal numeric primary key that uniquely identifies each card record.
+        observed: 229,186 rows, 0% empty, 229,186 distinct, range 1 .. 229205
+      - language (nvarchar): The language in which the card's text and name are printed.
+        observed: 229,186 rows, 0% empty, 16 distinct, range Ancient Greek .. Spanish
+        values: 'Japanese' (31,226) = Card text and name printed in Japanese.; 'French' (29,301) = Card text and name printed in French.; 'German' (28,891) = Card text and name printed in German.; 'Italian' (28,698) = Card text and name printed in Italian.; 'Spanish' (28,639) = Card text and name printed in Spanish.; 'Portuguese (Brazil)' (25,641) = Card text and name printed in Brazilian Portuguese.; 'Chinese Simplified' (20,106) = Card text and name printed in Simplified Chinese characters.; 'Russian' (15,878) = Card text and name printed in Russian.; 'Chinese Traditional' (11,106) = Card text and name printed in Traditional Chinese characters.; 'Korean' (9,692) = Card text and name printed in Korean.; 'Phyrexian' (3) = Card text in the fictional Phyrexian constructed language.; 'Sanskrit' (1) = Card text and name printed in Sanskrit.; 'Latin' (1) = Card text and name printed in Latin.; 'Hebrew' (1) = Card text and name printed in Hebrew.; 'Arabic' (1) = Card text and name printed in Arabic.; 'Ancient Greek' (1) = Card text and name printed in Ancient Greek.
+      - multiverseid (bigint): The identifier assigned to a specific card printing in the Gatherer card database.
+        observed: 229,186 rows, 16.8% empty, 188,464 distinct, range 73246 .. 507640
+      - name (nvarchar): The name of the card as printed in the given language.
+        observed: 229,186 rows, 0% empty, 159,731 distinct, range |Ceghm. .. Ω░üΩ┤æ∞¥ä δ╣ä∞╢öδèö δºêΩ╖Ç
+      - text (nvarchar): The rules text or oracle text describing the card's abilities and effects.
+        observed: 229,186 rows, 16% empty, 161,099 distinct, range - .. Ω░üΩ┤æ∞¥ä δ╣ä∞╢öδèö δºêΩ╖ÇΩ░Ç ∞ú╜∞¥ä δòî, ∞¢Éφòÿδèö δ¬⌐φæ£δÑ...
+      - type (nvarchar): The full type line of the card, such as its supertypes, card types, and subtypes.
+        observed: 229,186 rows, 14.1% empty, 16,508 distinct, range (none) .. Ω╕░δ│╕ δîÇ∞ºÇ ΓÇö δôñ
+      - uuid (nvarchar): A universally unique identifier assigned to each card record for cross-system referencing.
+        observed: 229,186 rows, 0% empty, 34,056 distinct, range 0001e0d0-2dcd-5640-aadc-a84765cf5fc9 .. fffb659e-b3fa-5cd8-9423-fe5ac74248b5
+    joins:
+      - target_table: rulings
+        condition: "LEFT JOIN rulings ON foreign_data.uuid = rulings.uuid"
+        cardinality: many_to_one
+      - target_table: legalities
+        condition: "LEFT JOIN legalities ON foreign_data.uuid = legalities.uuid"
+        cardinality: many_to_one
+      - target_table: cards
+        condition: "LEFT JOIN cards ON foreign_data.uuid = cards.uuid"
+        cardinality: many_to_one
+      - target_table: cards
+        condition: "LEFT JOIN cards ON foreign_data.multiverseid = cards.multiverseId"
+        cardinality: many_to_one
+    measures:
+      - id: total_record_count
+        expr: "COUNT(*)"
+        synonyms: [record count, row count, localized card records, total localized entries]
+        desc: "Total number of rows (localized card records) in the foreign_data table."
+      - id: distinct_card_uuid_count
+        expr: "COUNT(DISTINCT uuid)"
+        synonyms: [unique cards, distinct cards, card coverage, localized card count]
+        desc: "Number of distinct card UUIDs, representing unique cards that have at least one localized record."
+      - id: distinct_localized_printings
+        expr: "COUNT(DISTINCT CONCAT(uuid, '|', language))"
+        synonyms: [card language pairs, unique card-language combinations, localized printings]
+        desc: "Number of distinct card and language combinations, counting each card once per language it appears in."
+      - id: avg_localized_records_per_card
+        expr: "CAST(COUNT(*) AS REAL(18, 2)) / NULLIF(COUNT(DISTINCT uuid), 0)"
+        synonyms: [translation depth, average languages per card, avg translations per card]
+        desc: "Average number of language records per distinct card UUID, indicating translation depth."
+  - table_name: legalities
+    name: "Card Format Legality Status"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - format (nvarchar): The data or file format that describes how the record's content is structured or encoded.
+        observed: 427,907 rows, 0% empty, 15 distinct, range brawl .. vintage
+        values: 'vintage' (55,576) = Vintage: cube-like format allowing most cards, with restricted list.; 'legacy' (55,576) = Legacy: broad constructed format with nearly all cards legal.; 'commander' (55,576) = Commander: 100-card singleton multiplayer format led by a legendary creature.; 'duel' (55,544) = Duel Commander: two-player singleton format using Commander rules.; 'modern' (40,774) = Modern: constructed format using cards from 2003 onward.; 'penny' (38,159) = Penny Dreadful: constructed format limited to cards costing under one dollar.; 'pauper' (22,784) = Pauper: constructed format limited to cards printed at common rarity.; 'pioneer' (22,346) = Pioneer: constructed format using cards from 2012 onward.; 'premodern' (20,721) = Premodern: constructed format using cards from roughly 1995 to 2003.; 'historic' (16,568) = Historic: MTG Arena constructed format using Arena-available cards.; 'gladiator' (16,568) = Gladiator: MTG Arena singleton 100-card format with Arena cards.; 'brawl' (7,698) = Brawl: MTG Arena singleton 60-card format led by a legendary.; 'future' (7,698) = Future: MTG Arena format previewing upcoming sets' cards.; 'standard' (7,698) = Standard: constructed format using only the most recent sets.; 'oldschool' (4,621) = Old School: constructed format emulating 1993–1994 card pool and rules.
+      - id (bigint): The unique numeric primary key used to identify each record in the table.
+        observed: 427,907 rows, 0% empty, 427,907 distinct, range 1 .. 427907
+      - status (nvarchar): The current lifecycle or processing state of the record.
+        observed: 427,907 rows, 0% empty, 3 distinct, range Banned .. Restricted
+        values: 'Legal' (424,958) = Card may be played in this format without restriction.; 'Banned' (2,313) = Card may not be played in this format.; 'Restricted' (636) = Card may be played only as a single copy per deck.
+      - uuid (nvarchar): A universally unique identifier (GUID) assigned to each record to distinguish it across systems.
+        observed: 427,907 rows, 0% empty, 55,608 distinct, range 00010d56-fe38-5e35-8aed-518019aa36a5 .. fffdd333-3789-5104-a8be-37be199a2cb1
+    joins:
+      - target_table: foreign_data
+        condition: "LEFT JOIN foreign_data ON legalities.uuid = foreign_data.uuid"
+        cardinality: many_to_one
+      - target_table: rulings
+        condition: "LEFT JOIN rulings ON legalities.uuid = rulings.uuid"
+        cardinality: many_to_one
+      - target_table: cards
+        condition: "LEFT JOIN cards ON legalities.uuid = cards.uuid"
+        cardinality: many_to_one
+    measures:
+      - id: total_legality_records
+        expr: "COUNT(*)"
+        synonyms: [total card format records, legality row count, card legality entries]
+        desc: "Count of all card-format legality records in the table."
+      - id: distinct_cards
+        expr: "COUNT(DISTINCT uuid)"
+        synonyms: [unique cards, card catalog size, distinct card count]
+        desc: "Count of unique cards (uuid) with at least one legality record."
+      - id: legal_records
+        expr: "COUNT(CASE WHEN status = 'Legal' THEN 1 END)"
+        synonyms: [legal card count, unrestricted legal cards, legal listings]
+        desc: "Count of card-format records with status Legal, meaning the card may be played in that format without restriction."
+      - id: banned_records
+        expr: "COUNT(CASE WHEN status = 'Banned' THEN 1 END)"
+        synonyms: [banned card count, banned cards, banned listings]
+        desc: "Count of card-format records with status Banned, meaning the card may not be played in that format."
+      - id: restricted_records
+        expr: "COUNT(CASE WHEN status = 'Restricted' THEN 1 END)"
+        synonyms: [restricted card count, single-copy cards, restricted listings]
+        desc: "Count of card-format records with status Restricted, meaning the card may be played only as a single copy per deck."
+      - id: banned_or_restricted_records
+        expr: "COUNT(CASE WHEN status IN ('Banned', 'Restricted') THEN 1 END)"
+        synonyms: [non-legal cards, limited cards, not fully legal count]
+        desc: "Count of card-format records that are either Banned or Restricted, i.e. not fully legal."
+  - table_name: rulings
+    name: "Card Game Rulings Reference"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - date (nvarchar): The calendar date associated with the record, stored as a text string rather than a native date type, so it may require parsing before time-based analysis.
+        observed: 87,769 rows, 0% empty, 109 distinct, range 2004-10-04 .. 2021-02-05, format YYYY-MM-DD
+      - id (bigint): A numeric surrogate key that uniquely identifies each record in the table.
+        observed: 87,769 rows, 0% empty, 87,769 distinct, range 1 .. 87769
+      - text (nvarchar): Free-form text content stored with the record, whose specific business meaning depends on the source table.
+        observed: 87,769 rows, 0% empty, 19,590 distinct, range ---------- The following rulings focus on the phasing keywor... .. ΓÇ£YouΓÇ¥ refers to the controller of Curiosity, which may b...
+      - uuid (nvarchar): A universally unique identifier assigned to a record to distinguish it from all others across systems.
+        observed: 87,769 rows, 0% empty, 26,141 distinct, range 00010d56-fe38-5e35-8aed-518019aa36a5 .. fffbc95a-c4d1-56aa-8653-8a7c71fe19ce
+    joins:
+      - target_table: foreign_data
+        condition: "LEFT JOIN foreign_data ON rulings.uuid = foreign_data.uuid"
+        cardinality: many_to_one
+      - target_table: legalities
+        condition: "LEFT JOIN legalities ON rulings.uuid = legalities.uuid"
+        cardinality: many_to_one
+      - target_table: cards
+        condition: "LEFT JOIN cards ON rulings.uuid = cards.uuid"
+        cardinality: many_to_one
+  - table_name: set_translations
+    name: "Card Set Translations by Language"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - id (bigint): The unique system-generated identifier for each record.
+        observed: 1,210 rows, 0% empty, 1,210 distinct, range 1 .. 1210
+      - language (nvarchar): The language in which the translated content is written.
+        observed: 1,210 rows, 0% empty, 10 distinct, range Chinese Simplified .. Spanish
+        values: 'Spanish' (121) = Spanish-language translation of the card set record; 'Russian' (121) = Russian-language translation of the card set record; 'Portuguese (Brazil)' (121) = Brazilian Portuguese translation of the card set record; 'Korean' (121) = Korean-language translation of the card set record; 'Japanese' (121) = Japanese-language translation of the card set record; 'Italian' (121) = Italian-language translation of the card set record; 'German' (121) = German-language translation of the card set record; 'French' (121) = French-language translation of the card set record; 'Chinese Traditional' (121) = Chinese translation using traditional characters; 'Chinese Simplified' (121) = Chinese translation using simplified characters
+      - setCode (nvarchar): The short code that identifies the set or edition a record belongs to.
+        observed: 1,210 rows, 0% empty, 121 distinct, range 10E .. WTH
+      - translation (nvarchar): The localized text of a record's name or label in the target language.
+        observed: 1,210 rows, 19.1% empty, 504 distinct, range ├äther-Rebellion .. Ω░êδô▒
+    joins:
+      - target_table: cards
+        condition: "LEFT JOIN cards ON set_translations.setCode = cards.setCode"
+        cardinality: many_to_one
+      - target_table: sets
+        condition: "LEFT JOIN sets ON set_translations.setCode = sets.code"
+        cardinality: many_to_one
+  - table_name: sets
+    name: "Card Game Set Catalog"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - baseSetSize (bigint): The number of cards in the set's main base collection, excluding supplemental extras.
+        observed: 551 rows, 0% empty, 166 distinct, range 0 .. 1694
+      - block (nvarchar): The name of the larger block or series grouping to which the set belongs.
+        observed: 551 rows, 50.6% empty, 33 distinct, range Alara .. Zendikar
+      - booster (nvarchar): The structural configuration of booster packs for the set, describing their card composition and slot layout.
+        observed: 551 rows, 75% empty, 85 distinct, range {'arena': {'boosters': [{'contents': {'basicOrCommonLand': 1... .. {'default': {'boosters': [{'contents': {'pcCommon': 8, 'pcCs...
+      - code (nvarchar): The official three- to six-character abbreviation that uniquely identifies the set.
+        observed: 551 rows, 0% empty, 551 distinct, range 10E .. ZNR
+      - id (bigint): The internal unique surrogate key assigned to each set record in the database.
+        observed: 551 rows, 0% empty, 551 distinct, range 1 .. 551
+      - isFoilOnly (bigint): A flag indicating whether the set is printed exclusively in foil versions (1 = yes, 0 = no).
+        observed: 551 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (384) = Set does not contain only foil card variants; '1' (167) = Set contains only foil card variants
+      - isForeignOnly (bigint): A flag indicating whether the set is released only in foreign-language editions (1 = yes, 0 = no).
+        observed: 551 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (535) = Set is not released exclusively in foreign-language editions; '1' (16) = Set is released exclusively in foreign-language editions
+      - isNonFoilOnly (bigint): A flag indicating whether the set is printed exclusively in non-foil versions (1 = yes, 0 = no).
+        observed: 551 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (445) = Set includes foil card variants, not only non-foil; '1' (106) = Set contains only non-foil card variants
+      - isOnlineOnly (bigint): A flag indicating whether the set is available exclusively in digital or online formats (1 = yes, 0 = no).
+        observed: 551 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (525) = Set is available in physical formats, not exclusively online; '1' (26) = Set is available exclusively in digital or online formats
+      - isPartialPreview (bigint): A flag indicating whether the set is only partially previewed and not yet fully revealed (1 = yes, 0 = no).
+        observed: 551 rows, 0% empty, 2 distinct, range 0 .. 1
+        values: '0' (550) = Set is fully revealed, not partially previewed; '1' (1) = Set is only partially previewed and not fully revealed
+      - keyruneCode (nvarchar): The code used to reference the set's icon in the Keyrune symbol font library.
+        observed: 551 rows, 0% empty, 249 distinct, range 10E .. ZNR
+      - mcmId (bigint): The unique identifier of the set on the Cardmarket marketplace.
+        observed: 551 rows, 63.5% empty, 201 distinct, range 4 .. 3660
+      - mcmIdExtras (bigint): The Cardmarket identifier for the supplemental extras product associated with the set.
+        observed: 551 rows, 98.2% empty, 10 distinct, range 2371 .. 3680
+      - mcmName (nvarchar): The name of the set as listed on the Cardmarket European marketplace.
+        observed: 551 rows, 63.5% empty, 201 distinct, range Aether Revolt .. Zendikar Rising Expeditions
+      - mtgoCode (nvarchar): The set code used to identify the set on the Magic: The Gathering Online digital platform.
+        observed: 551 rows, 71% empty, 160 distinct, range 10E .. ZNR
+      - name (nvarchar): The official full name of the set as published by the game publisher.
+        observed: 551 rows, 0% empty, 551 distinct, range 15th Anniversary Cards .. Zendikar Rising Substitute Cards
+      - parentCode (nvarchar): The code of the parent set to which this set is related, such as the main set for a promo or token set.
+        observed: 551 rows, 72.1% empty, 117 distinct, range 10E .. ZNR
+      - releaseDate (nvarchar): The date on which the set was officially released, stored as text in the source system.
+        observed: 551 rows, 0% empty, 342 distinct, range 1993-08-05 .. 2021-03-19, format YYYY-MM-DD
+      - tcgplayerGroupId (bigint): The unique identifier of the corresponding product group on the TCGplayer marketplace.
+        observed: 551 rows, 52.8% empty, 238 distinct, range 1 .. 2778
+      - totalSetSize (bigint): The total number of cards in the set, including base cards and supplemental extras.
+        observed: 551 rows, 0% empty, 181 distinct, range 0 .. 1694
+      - type (nvarchar): The classification of the set, such as core, expansion, masters, or commander product.
+        observed: 551 rows, 0% empty, 20 distinct, range archenemy .. vanguard
+        values: 'promo' (234) = Promotional set given away or sold as marketing material; 'expansion' (87) = Main expansion set adding new cards to the game; 'memorabilia' (34) = Collectible sets of special, non-standard display or novelty cards; 'duel_deck' (27) = Two-player preconstructed deck with two ready-to-play decks; 'box' (27) = Boxed set bundling multiple products or cards together; 'core' (24) = Core set, a foundational release for new and returning players; 'masters' (23) = Reprint set collecting popular cards from past releases; 'starter' (16) = Beginner product with simplified rules and ready-to-play decks; 'commander' (14) = Preconstructed deck for the multiplayer Commander format; 'funny' (11) = Joke or humorous set with unconventional, unbalanced card designs; 'from_the_vault' (11) = Special set of premium reprints in luxury or collector formats; 'token' (10) = Set containing token cards that represent game pieces; 'masterpiece' (6) = Premium set of high-value, collector-grade special printings; 'planechase' (6) = Supplement set for the Planechase multiplayer plane-exploration variant; 'draft_innovation' (6) = Set testing new draft formats or drafting mechanics; 'archenemy' (5) = Supplement set for the Archenemy multiplayer variant; 'spellbook' (3) = Set of cards designed for use with the Spellbook mechanic; 'premium_deck' (3) = Higher-priced preconstructed deck with enhanced components; 'vanguard' (2) = Set for the Vanguard variant with avatar cards; 'treasure_chest' (2) = Bundled product sold as a collectible chest of cards
+    joins:
+      - target_table: cards
+        condition: "LEFT JOIN cards ON sets.code = cards.setCode"
+        cardinality: many_to_one
+      - target_table: set_translations
+        condition: "LEFT JOIN set_translations ON sets.code = set_translations.setCode"
+        cardinality: many_to_one
+    measures:
+      - id: totalSetSize
+        expr: "SUM(totalSetSize)"
+        synonyms: [total card count, set card total, full set size]
+        desc: "The total number of cards in the set, including base cards and supplemental extras."
+      - id: baseSetSize
+        expr: "SUM(baseSetSize)"
+        synonyms: [base card count, core card count, main set size]
+        desc: "The number of cards in the set's main base collection, excluding supplemental extras."
+      - id: total_cards_all_sets
+        expr: "SUM(totalSetSize)"
+        synonyms: [total card count, total cards in catalog, sum of set sizes]
+        desc: "Sum of totalSetSize across all sets, including base cards and supplemental extras."
+      - id: avg_total_set_size
+        expr: "AVG(CAST(totalSetSize AS REAL(18, 2)))"
+        synonyms: [average set size, mean cards per set, avg cards per set]
+        desc: "Average number of cards per set including extras."
+      - id: total_base_cards
+        expr: "SUM(baseSetSize)"
+        synonyms: [base card count, core card count, main collection cards]
+        desc: "Sum of baseSetSize, the main base collection excluding supplemental extras."
+      - id: avg_base_set_size
+        expr: "AVG(CAST(baseSetSize AS REAL(18, 2)))"
+        synonyms: [average base cards, mean base set size]
+        desc: "Average number of base cards per set, excluding supplemental extras."
+
+## Question
+What's the unconverted mana cost of the card "Ancestor's Chosen"?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

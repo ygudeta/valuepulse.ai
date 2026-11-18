@@ -1,5 +1,6 @@
 import m from "mithril";
 import { $L } from "@core/locales";
+
 import { CATEGORIES, FUNCTIONS, functionInfo, type FnCategory } from "@elements/DataGrid/formula";
 
 /**
@@ -13,8 +14,13 @@ export interface FormulaBar {
     columns: Array<string>;
     /** first values of the formula, or why it can't run */
     preview: (name: string, text: string) => Promise<{ type: string; values: Array<string> } | { error: string }>;
-    /** keeps the column; returns an error message to show instead */
-    save: (name: string, text: string) => Promise<string | void>;
+    /** keeps the column (with the format PulseIQ suggested); returns an error message to show instead */
+    save: (name: string, text: string, format?: string) => Promise<string | void>;
+    /** PulseIQ writes the formula from a description (a second call repairs one that didn't run) */
+    ai?: (
+        prompt: string,
+        previous?: { formula: string; error: string },
+    ) => Promise<{ name: string; formula: string; format?: string; explanation?: string; definition?: string }>;
     cancel: () => void;
     editing?: boolean;
 }
@@ -65,6 +71,7 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
         result: { type: string; values: Array<string> } | { error: string } | null = null,
         saving = false,
         browse: FnCategory | null = null,
+        describe = { open: !!attrs.ai && !attrs.text && !attrs.editing, prompt: "", busy: false, note: null as null | { explanation?: string; definition?: string }, format: undefined as string | undefined },
         timer = 0,
         input: HTMLInputElement;
 
@@ -117,10 +124,40 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
         input.setSelectionRange(caret, caret);
         run();
     };
+    /** PulseIQ writes the formula; the preview checks it, and one repair round fixes a formula that doesn't run */
+    const write = async () => {
+        if (!attrs.ai || !describe.prompt.trim() || describe.busy) return;
+        describe.busy = true;
+        result = null;
+        m.redraw();
+        try {
+            let r = await attrs.ai(describe.prompt.trim());
+            const apply = (x: typeof r) => {
+                if (x.name) name = x.name;
+                text = x.formula;
+                caret = text.length;
+                if (input) input.value = text;
+                describe.note = { explanation: x.explanation, definition: x.definition };
+                describe.format = x.format;
+            };
+            apply(r);
+            let check = await attrs.preview(name, text);
+            if ("error" in check) {
+                r = await attrs.ai(describe.prompt.trim(), { formula: text, error: check.error });
+                apply(r);
+                check = await attrs.preview(name, text);
+            }
+            result = check;
+        } catch (e) {
+            result = { error: String((e as Error).message ?? e) };
+        }
+        describe.busy = false;
+        m.redraw();
+    };
     const save = async () => {
         if (saving) return;
         saving = true;
-        const err = await attrs.save(name.trim(), text);
+        const err = await attrs.save(name.trim(), text, describe.format);
         saving = false;
         if (err) result = { error: err };
         m.redraw();
@@ -135,6 +172,24 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                 ok = result && "values" in result ? result : null;
             return (
                 <div data-formula-bar onmousedown={(e: Event) => e.stopPropagation()}>
+                    {describe.open && (
+                        <div data-formula-row data-formula-describe>
+                            <i class="vp:i-[solar--magic-stick-3-bold-duotone]" />
+                            <input
+                                value={describe.prompt}
+                                placeholder={$L.l2778}
+                                oncreate={({ dom }) => (dom as HTMLInputElement).focus()}
+                                oninput={(e: Event) => (describe.prompt = (e.target as HTMLInputElement).value)}
+                                onkeydown={(e: KeyboardEvent) => {
+                                    if (e.key == "Enter") (e.preventDefault(), write());
+                                    if (e.key == "Escape") describe.open = false;
+                                }}
+                            />
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={describe.busy || !describe.prompt.trim()} onclick={write}>
+                                {describe.busy ? $L.l2779 : $L.l2780}
+                            </button>
+                        </div>
+                    )}
                     <div data-formula-row>
                         <input
                             data-formula-name
@@ -192,6 +247,17 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                                 </ul>
                             )}
                         </div>
+                        {attrs.ai && (
+                            <button
+                                type="button"
+                                data-formula-fx
+                                data-active={describe.open}
+                                title={$L.l2781}
+                                onclick={() => (describe.open = !describe.open)}
+                            >
+                                ✨
+                            </button>
+                        )}
                         <button type="button" data-formula-fx title={$L.l2730} data-active={!!browse} onclick={() => (browse = browse ? null : "Aggregate")}>
                             ƒx
                         </button>
@@ -226,6 +292,16 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                             ) : null}
                         </span>
                     </div>
+                    {describe.note && (describe.note.explanation || describe.note.definition) && (
+                        <div data-formula-note>
+                            {describe.note.explanation && <span>{describe.note.explanation}</span>}
+                            {describe.note.definition && (
+                                <span data-formula-definition>
+                                    <i class="vp:i-[solar--verified-check-linear]" /> {describe.note.definition}
+                                </span>
+                            )}
+                        </div>
+                    )}
                     {browse && (
                         <div data-formula-library>
                             <nav>

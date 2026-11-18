@@ -284,6 +284,68 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             }
             return undefined;
         },
+        /** POST to the API as JSON; a readable error when it fails */
+        postJson = async (path: string, body: unknown) => {
+            const res = await fetch(`${$V.api.endpoints.root}${path}`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+            });
+            const raw = await res.text();
+            let out: any = null;
+            try {
+                out = JSON.parse(raw);
+            } catch {
+                /* not JSON: an error page */
+            }
+            if (!res.ok) throw new Error(out?.message || raw.split("\n")[0]?.slice(0, 200) || `HTTP ${res.status}`);
+            return out;
+        },
+        /** lookups: a table of the source loaded into DuckDB once (its first 500,000 rows) */
+        lookupLoads = new Map<string, Promise<any>>(),
+        /** what the grid can ask Explorer for: lookups in the source's tables, and PulseIQ for formulas and AI columns */
+        gridHooks = {
+            /** the tables in the tree and the other tables of the same database */
+            lookupSources: async () => {
+                const sib = currentRepositoryID
+                    ? await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID)}/siblings`, { credentials: "include" })
+                          .then((r) => (r.ok ? r.json() : []))
+                          .catch(() => [])
+                    : [];
+                for (const t of sib as Array<{ id: string; name: string; path?: string }>)
+                    if (!tables.some((x) => x.id == t.id)) tables.push({ id: t.id, name: t.name, path: t.path });
+                // the query's own schema first, then the rest of the database
+                const schema = (query.repository?.path ?? tables.find((t) => t.id == currentRepositoryID)?.path ?? "").split(".").slice(0, -1).join(".").toLowerCase();
+                const near = (t: { path?: string }) => !!schema && (t.path ?? "").toLowerCase().startsWith(schema + ".");
+                return [...tables]
+                    .sort((x, y) => Number(near(y)) - Number(near(x)))
+                    .map((t) => ({ id: t.id, name: t.name || t.path?.split(".").at(-1) || t.id, path: t.path }));
+            },
+            loadLookup: (id: string) => {
+                if (!lookupLoads.has(id)) {
+                    const t = tables.find((x) => x.id == id);
+                    const path = t?.path ?? "";
+                    const p = runArrowQuery(id, `SELECT * FROM ${path}`, 500_000, `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`).then(
+                        ({ grid: g }) => ({ table: g.table, columns: g.columns, path, rows: g.loaded, capped: !!g.capped }),
+                    );
+                    p.catch(() => lookupLoads.delete(id));
+                    lookupLoads.set(id, p);
+                }
+                return lookupLoads.get(id)!;
+            },
+            aiFormula: (prompt: string, columns: Array<any>, functions: string, previous?: { formula: string; error: string }) =>
+                postJson("/explorer/ai/formula", {
+                    prompt,
+                    columns,
+                    functions,
+                    source: getQuerySource(),
+                    previous: previous?.formula,
+                    error: previous?.error,
+                }),
+            aiColumn: (input: { prompt: string; kind: string; categories?: Array<string>; values: Array<string> }) =>
+                postJson("/explorer/ai/column", input),
+        },
         /** the question PulseIQ last answered (what the chart should show) */
         lastQuestion = () =>
             String(
@@ -508,14 +570,14 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 `explorer_result_${String(query.id ?? "new").replace(/\W/g, "_")}`,
                 (grid) => {
                     // the first rows are in: show the grid while the rest arrive
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks };
                     m.redraw();
                 },
             )
                 .then(({ grid, plain }) => {
                     status.query.error = null;
                     queryState.touched = true;
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks };
                     // the Run button passes its click event here: only a real callback is called
                     typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;

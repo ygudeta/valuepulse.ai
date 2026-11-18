@@ -2,7 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { conn, ident, rows as sqlRows, type Row } from "@elements/DataGrid/duck";
-import { compile, parseFormula, type FormulaContext, type Node } from "@elements/DataGrid/formula";
+import { compile, FUNCTIONS, parseFormula, type FormulaContext, type Node } from "@elements/DataGrid/formula";
 import { FormulaBar } from "@elements/DataGrid/FormulaBar";
 
 /**
@@ -32,6 +32,23 @@ export interface DataGrid {
     showChart?: number;
     /** the chart on the Visualization tab, each time it changes (Explorer adds it to a dashboard) */
     onChart?: (spec: import("@elements/DataGrid/AutoChart").ChartSpec) => void;
+    /** tables a column can be looked up in (Explorer: the tables of the source in the tree) */
+    lookupSources?: () => Promise<Array<{ id: string; name: string; path?: string }>>;
+    /** loads a table into DuckDB for a lookup (its rows, at most a cap) */
+    loadLookup?: (id: string) => Promise<{ table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean }>;
+    /** a formula from plain English (PulseIQ, with the company's KPI and glossary definitions) */
+    aiFormula?: (
+        prompt: string,
+        columns: Array<{ name: string; type: string; samples: Array<string> }>,
+        functions: string,
+        previous?: { formula: string; error: string },
+    ) => Promise<{ name: string; formula: string; format?: string; explanation?: string; definition?: string }>;
+    /** answers a prompt for a batch of distinct values (an AI column) */
+    aiColumn?: (input: { prompt: string; kind: string; categories?: Array<string>; values: Array<string> }) => Promise<{
+        answers: Array<unknown>;
+        costUsd?: number | null;
+        model?: string;
+    }>;
     /** what the catalog knows about a result column: its meaning, classification and data-quality rules */
     columnMeta?: (name: string) => Promise<ColumnMeta | undefined>;
     /**
@@ -61,6 +78,34 @@ type Fmt = { kind: "auto" | "number" | "currency" | "percent" | "date"; decimals
 type Highlight = { kind: "scale" | "bars" | "rule"; op?: string; value?: string; color?: string };
 type Agg = "sum" | "avg" | "min" | "max" | "count" | "countDistinct" | "median";
 type Computed = { name: string; text: string; ast: Node; type: string };
+type LookupAgg = "value" | "sum" | "avg" | "min" | "max" | "count" | "countDistinct";
+/** a column brought in from another table, matched on a key (Sigma's Lookup / Rollup) */
+type Lookup = {
+    label: string;
+    table: string;
+    path: string;
+    ourKey: string;
+    theirKey: string;
+    /** the keys are compared as text (their types differ) */
+    cast: boolean;
+    cols: Array<{ name: string; as: string; agg: LookupAgg; type: string }>;
+};
+/** a column the AI filled: one answer per distinct value of another column */
+type AiCol = { name: string; from: string; table: string; kind: string; answers: Map<string, unknown>; prompt: string };
+const LOOKUP_SQL: Record<LookupAgg, (c: string) => string> = {
+    value: (c) => `max(${c})`,
+    sum: (c) => `sum(${c})`,
+    avg: (c) => `avg(${c})`,
+    min: (c) => `min(${c})`,
+    max: (c) => `max(${c})`,
+    count: (c) => `count(${c})`,
+    countDistinct: (c) => `count(DISTINCT ${c})`,
+};
+/** distinct values an AI column answers at most, and values per call */
+const AI_MAX = 2000,
+    AI_BATCH = 50;
+/** an AI cost as people read it: tiny amounts aren't shown as $0.0000 */
+const money = (x: number) => (x <= 0 ? "$0" : x < 0.001 ? "< $0.001" : x < 1 ? `$${x.toFixed(3)}` : `$${x.toFixed(2)}`);
 
 const ROW = 26,
     HEAD = 30,
@@ -211,6 +256,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         search: "",
         hidden: new Set<string>(),
         computed: [] as Array<Computed>,
+        lookups: [] as Array<Lookup>,
+        aiCols: [] as Array<AiCol>,
+        lookupPanel: null as null | LookupPanel,
+        aiPanel: null as null | AiPanel,
         widths: {} as Record<string, number>,
         labels: {} as Record<string, string>,
         formats: {} as Record<string, Fmt>,
@@ -257,10 +306,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     // ------------------------------------------------------------ columns and SQL
 
     /** the result's columns (with their cast type) plus calculated ones */
-    const detailCols = () => [
+    const baseCols = () => [
         ...a.columns.map((c) => ({ name: c.name, type: state.casts[c.name] ?? (isWide(c.type) ? "DOUBLE" : c.type) })),
-        ...state.computed.map((c) => ({ name: c.name, type: isWide(c.type) ? "DOUBLE" : c.type })),
+        ...state.lookups.flatMap((l) => l.cols.map((c) => ({ name: c.as, type: c.agg == "count" || c.agg == "countDistinct" ? "BIGINT" : isWide(c.type) ? "DOUBLE" : c.type }))),
+        ...state.aiCols.map((c) => ({ name: c.name, type: c.kind == "number" ? "DOUBLE" : c.kind == "yesno" ? "BOOLEAN" : "VARCHAR" })),
     ];
+    const detailCols = () => [...baseCols(), ...state.computed.map((c) => ({ name: c.name, type: isWide(c.type) ? "DOUBLE" : c.type }))];
     const typeOf = (col: string) => viewCols().find((c) => c.name == col)?.type ?? detailCols().find((c) => c.name == col)?.type ?? "";
     const grouped = () => state.group.by.filter((g) => detailCols().some((c) => c.name == g));
     const aggOf = (col: string): Agg => state.group.aggs[col] ?? (AVERAGED.test(col) ? "avg" : "sum");
@@ -292,10 +343,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         return [...(sorted.length ? sorted : date ? [`${ident(date.name)} ASC NULLS LAST`] : []), ident(ROWNUM)].join(", ");
     };
     const contextFor = (i: number): FormulaContext => {
-        const available = [
-            ...a.columns.map((c) => ({ name: c.name, type: state.casts[c.name] ?? c.type })),
-            ...state.computed.slice(0, i).map((c) => ({ name: c.name, type: c.type })),
-        ];
+        const available = [...baseCols(), ...state.computed.slice(0, i).map((c) => ({ name: c.name, type: c.type }))];
         return {
             partition: grouped()
                 .filter((g) => available.some((c) => c.name == g))
@@ -303,7 +351,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             order: windowOrder(available),
         };
     };
-    const namesBefore = (i: number) => [...a.columns.map((c) => c.name), ...state.computed.slice(0, i).map((c) => c.name)];
+    const namesBefore = (i: number) => [...baseCols().map((c) => c.name), ...state.computed.slice(0, i).map((c) => c.name)];
     /** base rows with casts and a row number (DuckDB's rowid here; a constant in the saved query) */
     const base = (portable = false) => {
         const list = a.columns
@@ -323,7 +371,33 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
               `SELECT ${list}, 0 AS ${ident(ROWNUM)} FROM __vp_source__ AS s`
             : `SELECT ${list}, rowid AS ${ident(ROWNUM)} FROM ${ident(a.table)}`;
     };
-    /** the detail rows: each calculated column a step over the one before (so formulas can use earlier ones) */
+    /** a lookup: the other table rolled up per key (one row each), LEFT JOINed on the key */
+    const lookupStep = (prev: string, lk: Lookup, i: number, portable: boolean) => {
+        const key = (e: string) => (lk.cast ? `CAST(${e} AS VARCHAR${portable ? "(4000)" : ""})` : e);
+        const src = portable ? lk.path : ident(lk.table);
+        const values = lk.cols.map((c, j) => {
+            const v = LOOKUP_SQL[c.agg](ident(c.name));
+            return `${!portable && isWide(c.type) && c.agg != "count" && c.agg != "countDistinct" ? `CAST(${v} AS DOUBLE)` : v} AS ${ident(`__v${j}`)}`;
+        });
+        return `(SELECT b${i}.*, ${lk.cols.map((c, j) => `l${i}.${ident(`__v${j}`)} AS ${ident(c.as)}`).join(", ")} FROM ${prev} AS b${i} LEFT JOIN (SELECT ${key(`s${i}.${ident(lk.theirKey)}`)} AS ${ident("__k")}, ${values.join(", ")} FROM ${src} AS s${i} GROUP BY ${key(`s${i}.${ident(lk.theirKey)}`)}) AS l${i} ON ${key(`b${i}.${ident(lk.ourKey)}`)} = l${i}.${ident("__k")})`;
+    };
+    /** an AI column: its answers (a DuckDB table here; a CASE over the values in the saved query, valid in every dialect) */
+    const aiStep = (prev: string, ac: AiCol, i: number, portable: boolean) => {
+        const typed = (v: string) => (ac.kind == "number" ? `TRY_CAST(${v} AS DOUBLE)` : ac.kind == "yesno" ? `TRY_CAST(${v} AS BOOLEAN)` : v);
+        if (!portable)
+            return `(SELECT q${i}.*, ${typed(`a${i}.v`)} AS ${ident(ac.name)} FROM ${prev} AS q${i} LEFT JOIN ${ident(ac.table)} AS a${i} ON CAST(q${i}.${ident(ac.from)} AS VARCHAR) = a${i}.k)`;
+        const lit = (v: unknown) =>
+            v === null || v === undefined
+                ? "NULL"
+                : ac.kind == "number" && Number.isFinite(Number(v))
+                  ? String(Number(v))
+                  : ac.kind == "yesno"
+                    ? (v === true || /^true$/i.test(String(v)) ? "TRUE" : "FALSE")
+                    : sqlStr(String(v));
+        const whens = [...ac.answers].filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `WHEN ${sqlStr(k)} THEN ${lit(v)}`);
+        return `(SELECT q${i}.*, ${whens.length ? `CASE CAST(q${i}.${ident(ac.from)} AS VARCHAR(4000)) ${whens.join(" ")} END` : "NULL"} AS ${ident(ac.name)} FROM ${prev} AS q${i})`;
+    };
+    /** the detail rows: lookups and AI columns join the base, then each calculated column is a step over the one before */
     const detail = (portable = false, upTo = state.computed.length) =>
         state.computed
             .slice(0, upTo)
@@ -333,7 +407,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     // alias.* (Oracle rejects a bare * next to other columns)
                     return `(SELECT c${i}.*, ${!portable && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
                 },
-                `(${base(portable)})`,
+                state.aiCols.reduce(
+                    (q, ac, i) => aiStep(q, ac, i, portable),
+                    state.lookups.reduce((q, lk, i) => lookupStep(q, lk, i, portable), `(${base(portable)})`),
+                ),
             );
 
     const where = (portable = false, except?: string) => {
@@ -769,7 +846,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     // ------------------------------------------------------------ calculated columns
 
     /** a calculated column checked by DuckDB (its type), kept or replaced; returns an error to show */
-    const keepFormula = async (name: string, text: string, index?: number): Promise<string | void> => {
+    const keepFormula = async (name: string, text: string, index?: number, format?: string): Promise<string | void> => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
@@ -801,6 +878,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 throw e;
             }
             state.bar = null;
+            if (format && ["number", "currency", "percent"].includes(format)) state.formats[next.name] = { kind: format as Fmt["kind"] };
             layout();
             refresh();
         } catch (e) {
@@ -911,6 +989,227 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         m.redraw();
     };
 
+    // ------------------------------------------------------------ lookups (another table, matched on a key)
+
+    const sameFamily = (x: string, y: string) => (isNum(x) && isNum(y)) || (isText(x) && isText(y)) || (isDate(x) && isDate(y));
+    const openLookup = (col: string) => {
+        closeMenu();
+        state.aiPanel = null;
+        const lp: LookupPanel = { col, search: "", chosen: new Set(), aggs: {} };
+        state.lookupPanel = lp;
+        a.lookupSources?.()
+            .then((t) => ((lp.tables = t), m.redraw()))
+            .catch(() => ((lp.tables = []), m.redraw()));
+    };
+    /** tables to look in, the likely ones first (a table named in the column: departure_airport → airport) */
+    const lookupTables = () => {
+        const lp = state.lookupPanel!,
+            words = lp.col.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+        const all = lp.tables ?? [];
+        const score = (t: { name: string }) => {
+            const n = t.name.toLowerCase();
+            return words.some((w) => n == w || n == w + "s" || n.replace(/s$/, "") == w) ? 3 : words.some((w) => n.includes(w) || w.includes(n)) ? 1 : 0;
+        };
+        return all
+            .filter((t) => !lp.search || `${t.name} ${t.path ?? ""}`.toLowerCase().includes(lp.search.toLowerCase()))
+            // likely ones first; otherwise the order Explorer gives (the query's own schema first)
+            .map((t, i) => ({ t, i, s: score(t) }))
+            .sort((x, y) => y.s - x.s || x.i - y.i)
+            .map((x) => x.t)
+            .slice(0, 60)
+            .map((t) => ({ ...t, likely: score(t) >= 3 }));
+    };
+    const pickLookupTable = async (t: { id: string; name: string; path?: string }) => {
+        const lp = state.lookupPanel!;
+        lp.pick = t;
+        lp.loading = true;
+        lp.error = undefined;
+        m.redraw();
+        try {
+            const loaded = await a.loadLookup!(t.id);
+            if (state.lookupPanel != lp) return;
+            lp.loaded = loaded;
+            // the key: the column of theirs that holds most of our values
+            const our = ident(lp.col),
+                from = detail(false, 0);
+            const ourType = baseCols().find((c) => c.name == lp.col)?.type ?? "";
+            const cands = loaded.columns.slice(0, 40);
+            const rates = await Promise.all(
+                cands.map(async (c) => {
+                    try {
+                        const [r] = await sqlRows(
+                            `SELECT count(*)::BIGINT AS n, count(l.v)::BIGINT AS m FROM (SELECT DISTINCT CAST(${our} AS VARCHAR) AS v FROM ${from} AS d WHERE ${our} IS NOT NULL LIMIT 5000) AS o LEFT JOIN (SELECT DISTINCT CAST(${ident(c.name)} AS VARCHAR) AS v FROM ${ident(loaded.table)}) AS l ON o.v = l.v`,
+                        );
+                        return { name: c.name, type: c.type, rate: Number(r?.n) ? Number(r?.m) / Number(r?.n) : 0 };
+                    } catch {
+                        return { name: c.name, type: c.type, rate: 0 };
+                    }
+                }),
+            );
+            lp.matches = rates.sort((x, y) => y.rate - x.rate || Number(sameFamily(y.type, ourType)) - Number(sameFamily(x.type, ourType)));
+            lp.loading = false;
+            await chooseLookupKey(lp.matches[0]?.rate ? lp.matches[0].name : (lp.matches.find((x) => /(^|_)(id|code|key)$/i.test(x.name))?.name ?? lp.matches[0]?.name));
+        } catch (e) {
+            lp.loading = false;
+            lp.error = String((e as Error).message ?? e);
+        }
+        m.redraw();
+    };
+    const chooseLookupKey = async (key?: string) => {
+        const lp = state.lookupPanel;
+        if (!lp?.loaded || !key) return;
+        lp.theirKey = key;
+        const t = ident(lp.loaded.table),
+            k = ident(key);
+        const [u] = await sqlRows(`SELECT (count(${k}) = count(DISTINCT ${k}))::BOOLEAN AS u FROM ${t}`);
+        lp.unique = !!u?.u;
+        // columns to bring: the useful ones (not the key), ticked when few
+        if (!lp.chosen.size)
+            lp.loaded.columns
+                .filter((c) => c.name != key && !baseCols().some((b) => b.name.toLowerCase() == c.name.toLowerCase()))
+                .slice(0, 3)
+                .forEach((c) => lp.chosen.add(c.name));
+        for (const c of lp.loaded.columns) lp.aggs[c.name] = lp.unique ? "value" : isNum(c.type) ? "sum" : "count";
+        const [p] = await sqlRows(
+            `SELECT count(*)::BIGINT AS total, count(CASE WHEN CAST(${ident(lp.col)} AS VARCHAR) IN (SELECT CAST(${k} AS VARCHAR) FROM ${t}) THEN 1 END)::BIGINT AS matched FROM ${detail(false, 0)} AS d`,
+        );
+        lp.preview = { matched: Number(p?.matched ?? 0), total: Number(p?.total ?? 0) };
+        m.redraw();
+    };
+    const addLookup = () => {
+        const lp = state.lookupPanel!;
+        if (!lp.loaded || !lp.theirKey || !lp.chosen.size) return;
+        const ourType = baseCols().find((c) => c.name == lp.col)?.type ?? "",
+            theirType = lp.loaded.columns.find((c) => c.name == lp.theirKey)?.type ?? "";
+        const taken = new Set(detailCols().map((c) => c.name.toLowerCase()));
+        const cols = lp.loaded.columns
+            .filter((c) => lp.chosen.has(c.name))
+            .map((c) => {
+                const agg = lp.aggs[c.name] ?? "value";
+                let as = agg == "value" ? c.name : `${c.name} ${AGG_LABEL[agg as Agg]?.toLowerCase() ?? agg}`;
+                if (taken.has(as.toLowerCase())) as = `${lp.pick!.name} ${as}`;
+                for (let n = 2; taken.has(as.toLowerCase()); n++) as = `${as} ${n}`;
+                taken.add(as.toLowerCase());
+                return { name: c.name, as, agg, type: c.type };
+            });
+        state.lookups.push({
+            label: lp.pick!.name,
+            table: lp.loaded.table,
+            path: lp.loaded.path,
+            ourKey: lp.col,
+            theirKey: lp.theirKey,
+            cast: !sameFamily(ourType, theirType),
+            cols,
+        });
+        state.lookupPanel = null;
+        layout();
+        refresh();
+    };
+    const removeLookup = async (i: number) => {
+        const old = state.lookups.slice();
+        state.lookups.splice(i, 1);
+        try {
+            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+        } catch {
+            state.lookups = old;
+            return $U.toast.open({ type: "error", message: $L.l2738 });
+        }
+        layout();
+        refresh();
+    };
+
+    // ------------------------------------------------------------ AI columns (a prompt answered per distinct value)
+
+    const openAi = (col: string) => {
+        closeMenu();
+        state.lookupPanel = null;
+        state.aiPanel = { col, name: `${col} (AI)`, prompt: "", kind: "category", categories: "" };
+    };
+    const aiCategories = (ap: AiPanel) =>
+        ap.kind == "category" ? ap.categories.split(",").map((c) => c.trim()).filter(Boolean) : undefined;
+    /** the column's distinct values, most frequent first (at most AI_MAX) */
+    const aiValues = async (ap: AiPanel) => {
+        const c = ident(ap.col);
+        const [n] = await sqlRows(`SELECT count(DISTINCT CAST(${c} AS VARCHAR))::BIGINT AS n FROM ${detail(false, 0)} AS d WHERE ${c} IS NOT NULL`);
+        const r = await sqlRows(
+            `SELECT CAST(${c} AS VARCHAR) AS v, count(*) AS n FROM ${detail(false, 0)} AS d WHERE ${c} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT ${AI_MAX}`,
+        );
+        ap.distinct = Number(n?.n ?? 0);
+        ap.values = r.map((x) => String(x.v));
+    };
+    const aiSample = async () => {
+        const ap = state.aiPanel!;
+        if (!ap.prompt.trim() || ap.busy) return;
+        ap.busy = true;
+        ap.error = undefined;
+        ap.sample = undefined;
+        m.redraw();
+        try {
+            await aiValues(ap);
+            const values = ap.values!.slice(0, 20);
+            const r = await a.aiColumn!({ prompt: ap.prompt, kind: ap.kind, categories: aiCategories(ap), values });
+            ap.sample = values.map((v, i) => ({ v, a: r.answers[i] ?? null }));
+            ap.sampleCost = r.costUsd ?? null;
+            ap.model = r.model;
+        } catch (e) {
+            ap.error = String((e as Error).message ?? e);
+        }
+        ap.busy = false;
+        m.redraw();
+    };
+    const aiRun = async () => {
+        const ap = state.aiPanel!;
+        if (!ap.values || !ap.sample || ap.running) return;
+        const answers = new Map<string, unknown>(ap.sample.map((x) => [x.v, x.a]));
+        const rest = ap.values.filter((v) => !answers.has(v));
+        ap.running = { done: answers.size, total: ap.values.length, cost: ap.sampleCost ?? 0 };
+        ap.cancel = false;
+        ap.error = undefined;
+        m.redraw();
+        try {
+            for (let i = 0; i < rest.length && !ap.cancel; i += AI_BATCH) {
+                const batch = rest.slice(i, i + AI_BATCH);
+                const r = await a.aiColumn!({ prompt: ap.prompt, kind: ap.kind, categories: aiCategories(ap), values: batch });
+                batch.forEach((v, j) => answers.set(v, r.answers[j] ?? null));
+                ap.running.done = answers.size;
+                ap.running.cost += r.costUsd ?? 0;
+                m.redraw();
+            }
+            // the answers become a small DuckDB table the grid joins on the value
+            const table = `ai_${String(a.table).replace(/\W/g, "_")}_${state.aiCols.length + 1}_${Date.now() % 100000}`;
+            const c = await conn();
+            await c.query(`CREATE OR REPLACE TABLE ${ident(table)} (k VARCHAR, v VARCHAR)`);
+            const rows = [...answers].map(([k, v]) => `(${sqlStr(k)}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`);
+            for (let i = 0; i < rows.length; i += 500) await c.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
+            let name = ap.name.trim() || `${ap.col} (AI)`;
+            for (let n = 2; detailCols().some((x) => x.name.toLowerCase() == name.toLowerCase()); n++) name = `${ap.name.trim()} ${n}`;
+            state.aiCols.push({ name, from: ap.col, table, kind: ap.kind, answers, prompt: ap.prompt });
+            $U.toast.open({
+                type: "success",
+                message: `${name}: ${answers.size.toLocaleString()} ${$L.l2739}${ap.running.cost ? ` · ${money(ap.running.cost)}` : ""}${ap.cancel ? ` · ${$L.l2740}` : ""}`,
+            });
+            state.aiPanel = null;
+            layout();
+            refresh();
+        } catch (e) {
+            ap.error = String((e as Error).message ?? e);
+            ap.running = undefined;
+        }
+        m.redraw();
+    };
+    const removeAi = async (i: number) => {
+        const old = state.aiCols.slice();
+        state.aiCols.splice(i, 1);
+        try {
+            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+        } catch {
+            state.aiCols = old;
+            return $U.toast.open({ type: "error", message: $L.l2741 });
+        }
+        layout();
+        refresh();
+    };
+
     // ------------------------------------------------------------ copy, export, save
 
     const copySelection = async () => {
@@ -948,6 +1247,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const nf = Object.values(state.filters).filter(hasFilter).length;
         return [
             state.computed.length ? `${state.computed.length} ${$L.l2507}` : "",
+            state.lookups.length ? `${state.lookups.length} ${$L.l2742}` : "",
+            state.aiCols.length ? `${state.aiCols.length} ${$L.l2743}` : "",
             nf ? `${nf} ${$L.l2508}` : "",
             state.search.trim() ? `${$L.l2490.toLowerCase()} "${state.search.trim()}"` : "",
             state.hidden.size ? `${state.hidden.size} ${$L.l2491}` : "",
@@ -1009,6 +1310,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
 
     const reset = () => {
         state.computed = [];
+        state.lookups = [];
+        state.aiCols = [];
+        state.lookupPanel = null;
+        state.aiPanel = null;
         state.hidden.clear();
         state.sorts = [];
         state.filters = {};
@@ -1338,6 +1643,16 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             {$L.l2702}
                         </button>
                     )}
+                    {baseCols().some((c) => c.name == col) && a.loadLookup && (
+                        <button type="button" onclick={() => openLookup(col)}>
+                            <i class="vp:i-[solar--link-round-angle-linear]" /> {$L.l2744}
+                        </button>
+                    )}
+                    {baseCols().some((c) => c.name == col) && a.aiColumn && !isNum(type) && (
+                        <button type="button" onclick={() => openAi(col)}>
+                            <i class="vp:i-[solar--magic-stick-3-linear]" /> {$L.l2745}
+                        </button>
+                    )}
                     {detailCol && (
                         <button type="button" onclick={() => openDetails(col)}>
                             <i class="vp:i-[solar--chart-square-linear]" /> {$L.l2703}
@@ -1489,6 +1804,208 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         );
     };
 
+    const lookupPanelView = () => {
+        const lp = state.lookupPanel!;
+        const pct = (x: number) => `${Math.round(x * 100)}%`;
+        return (
+            <div data-grid-side-panel onmousedown={(e: Event) => e.stopPropagation()}>
+                <header>
+                    <b>
+                        <i class="vp:i-[solar--link-round-angle-linear]" /> {$L.l2744} · {lp.col}
+                    </b>
+                    <button type="button" onclick={() => (state.lookupPanel = null)}>
+                        ×
+                    </button>
+                </header>
+                {!lp.pick ? (
+                    <section>
+                        <h6>{$L.l2746}</h6>
+                        <input placeholder={$L.l2519} value={lp.search} oninput={(e: Event) => (lp.search = (e.target as HTMLInputElement).value)} />
+                        {!lp.tables && <p data-details-loading>…</p>}
+                        <ul data-lookup-tables>
+                            {lookupTables().map((t) => (
+                                <li onclick={() => pickLookupTable(t)}>
+                                    <i class="vp:i-[solar--database-linear]" />
+                                    <span>
+                                        <b>{t.name}</b>
+                                        <small>{t.path}</small>
+                                    </span>
+                                    {t.likely && <em>{$L.l2747}</em>}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                ) : (
+                    <>
+                        <section>
+                            <h6>{$L.l2746}</h6>
+                            <div data-menu-row>
+                                <b>{lp.pick.name}</b>
+                                {lp.loaded && (
+                                    <small>
+                                        {lp.loaded.rows.toLocaleString()} {$L.l2492}
+                                        {lp.loaded.capped ? ` · ${$L.l2748}` : ""}
+                                    </small>
+                                )}
+                                <button type="button" onclick={() => Object.assign(lp, { pick: undefined, loaded: undefined, matches: undefined, theirKey: undefined, preview: undefined, chosen: new Set() })}>
+                                    {$L.l2749}
+                                </button>
+                            </div>
+                        </section>
+                        {lp.loading && <p data-details-loading>{$L.l2750}</p>}
+                        {lp.matches && (
+                            <>
+                                <section>
+                                    <h6>{$L.l2751}</h6>
+                                    <div data-menu-row>
+                                        <code>{lp.col}</code> =
+                                        <select onchange={(e: Event) => chooseLookupKey((e.target as HTMLSelectElement).value)}>
+                                            {lp.matches.map((x) => (
+                                                <option value={x.name} selected={lp.theirKey == x.name}>
+                                                    {x.name} · {pct(x.rate)} {$L.l2752}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    {lp.preview && (
+                                        <p data-lookup-preview data-ok={lp.preview.matched == lp.preview.total}>
+                                            {lp.preview.matched.toLocaleString()} {$L.l2662} {lp.preview.total.toLocaleString()} {$L.l2492} {$L.l2753} (
+                                            {lp.preview.total ? pct(lp.preview.matched / lp.preview.total) : "0%"})
+                                            {lp.unique === false && <em> · {$L.l2754}</em>}
+                                        </p>
+                                    )}
+                                </section>
+                                <section>
+                                    <h6>{$L.l2755}</h6>
+                                    <ul data-lookup-cols>
+                                        {lp.loaded!.columns
+                                            .filter((c) => c.name != lp.theirKey)
+                                            .map((c) => (
+                                                <li>
+                                                    <label>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={lp.chosen.has(c.name)}
+                                                            onchange={() => (lp.chosen.has(c.name) ? lp.chosen.delete(c.name) : lp.chosen.add(c.name))}
+                                                        />
+                                                        <span>{c.name}</span>
+                                                        <small>{c.type.toLowerCase()}</small>
+                                                    </label>
+                                                    {lp.chosen.has(c.name) && !lp.unique && (
+                                                        <select onchange={(e: Event) => (lp.aggs[c.name] = (e.target as HTMLSelectElement).value as LookupAgg)}>
+                                                            {(isNum(c.type) ? ["sum", "avg", "min", "max", "count", "countDistinct", "value"] : ["count", "countDistinct", "min", "max", "value"]).map((k) => (
+                                                                <option value={k} selected={lp.aggs[c.name] == k}>
+                                                                    {k == "value" ? $L.l2756 : AGG_LABEL[k as Agg]}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    )}
+                                                </li>
+                                            ))}
+                                    </ul>
+                                </section>
+                                <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" disabled={!lp.chosen.size || !lp.theirKey} onclick={addLookup}>
+                                    {$L.l2256} {lp.chosen.size} {lp.chosen.size == 1 ? $L.l2757 : $L.l2758}
+                                </button>
+                            </>
+                        )}
+                        {lp.error && <p data-formula-error>{lp.error}</p>}
+                    </>
+                )}
+            </div>
+        );
+    };
+
+    const aiPanelView = () => {
+        const ap = state.aiPanel!,
+            perValue = ap.sample?.length && ap.sampleCost != null ? ap.sampleCost / ap.sample.length : null,
+            estimate = perValue != null && ap.values ? perValue * ap.values.length : null;
+        const show = (v: unknown) => (v === null || v === undefined ? "—" : typeof v == "boolean" ? (v ? $L.l2759 : $L.l2760) : String(v));
+        return (
+            <div data-grid-side-panel onmousedown={(e: Event) => e.stopPropagation()}>
+                <header>
+                    <b>
+                        <i class="vp:i-[solar--magic-stick-3-linear]" /> {$L.l2745} · {ap.col}
+                    </b>
+                    <button type="button" onclick={() => ((ap.cancel = true), (state.aiPanel = null))}>
+                        ×
+                    </button>
+                </header>
+                <section>
+                    <h6>{$L.l2761}</h6>
+                    <textarea
+                        rows={3}
+                        placeholder={$L.l2762}
+                        value={ap.prompt}
+                        oninput={(e: Event) => (ap.prompt = (e.target as HTMLTextAreaElement).value)}
+                    />
+                    <div data-menu-row>
+                        <select onchange={(e: Event) => (ap.kind = (e.target as HTMLSelectElement).value as AiPanel["kind"])}>
+                            {[
+                                ["category", $L.l2763],
+                                ["text", $L.l2764],
+                                ["number", $L.l2765],
+                                ["yesno", $L.l2766],
+                            ].map(([k, l]) => (
+                                <option value={k} selected={ap.kind == k}>
+                                    {l}
+                                </option>
+                            ))}
+                        </select>
+                        <input placeholder={$L.l2729} value={ap.name} oninput={(e: Event) => (ap.name = (e.target as HTMLInputElement).value)} />
+                    </div>
+                    {ap.kind == "category" && (
+                        <input
+                            placeholder={$L.l2767}
+                            value={ap.categories}
+                            oninput={(e: Event) => (ap.categories = (e.target as HTMLInputElement).value)}
+                        />
+                    )}
+                    <button type="button" class="vp:btn vp:btn-sm" disabled={ap.busy || !ap.prompt.trim() || !!ap.running} onclick={aiSample}>
+                        {ap.busy ? $L.l2768 : ap.sample ? $L.l2769 : $L.l2770}
+                    </button>
+                </section>
+                {ap.sample && (
+                    <section>
+                        <h6>
+                            {$L.l2771} {ap.model ? `· ${ap.model}` : ""}
+                        </h6>
+                        <table data-ai-sample>
+                            {ap.sample.map((x) => (
+                                <tr>
+                                    <td title={x.v}>{x.v}</td>
+                                    <td>{show(x.a)}</td>
+                                </tr>
+                            ))}
+                        </table>
+                        <p data-ai-cost>
+                            {ap.values!.length.toLocaleString()} {$L.l2772}
+                            {(ap.distinct ?? 0) > ap.values!.length ? ` (${$L.l2662} ${ap.distinct!.toLocaleString()}; ${$L.l2773})` : ""}
+                            {estimate != null ? ` · ${$L.l2774} ${money(estimate)} ${$L.l2775}` : ""}
+                        </p>
+                        {ap.running ? (
+                            <div data-ai-progress>
+                                <progress max={ap.running.total} value={ap.running.done} />
+                                <small>
+                                    {ap.running.done.toLocaleString()} / {ap.running.total.toLocaleString()} · {money(ap.running.cost)}
+                                </small>
+                                <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ap.cancel = true)}>
+                                    {$L.l2776}
+                                </button>
+                            </div>
+                        ) : (
+                            <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" onclick={aiRun}>
+                                {$L.l2777} ({ap.values!.length.toLocaleString()} {$L.l2660}
+                                {estimate != null ? ` · ≈ ${money(estimate)}` : ""})
+                            </button>
+                        )}
+                    </section>
+                )}
+                {ap.error && <p data-formula-error>{ap.error}</p>}
+            </div>
+        );
+    };
+
     const groupPanelView = () => (
         <div data-grid-group-panel onmousedown={(e: Event) => e.stopPropagation()}>
             <b>{$L.l2721}</b>
@@ -1621,6 +2138,22 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 </button>
                             </span>
                         ))}
+                        {state.lookups.map((l, i) => (
+                            <span data-grid-chip title={`${l.ourKey} = ${l.label}.${l.theirKey} → ${l.cols.map((c) => c.as).join(", ")}`}>
+                                <i class="vp:i-[solar--link-round-angle-linear]" /> {l.label} ({l.cols.length})
+                                <button type="button" onclick={() => removeLookup(i)}>
+                                    ×
+                                </button>
+                            </span>
+                        ))}
+                        {state.aiCols.map((c, i) => (
+                            <span data-grid-chip title={`${c.from} → ${c.prompt}`}>
+                                <i class="vp:i-[solar--magic-stick-3-linear]" /> {c.name}
+                                <button type="button" onclick={() => removeAi(i)}>
+                                    ×
+                                </button>
+                            </span>
+                        ))}
                         {state.computed.map((c, i) => (
                             <span data-grid-chip title={`${c.name} = ${c.text}`}>
                                 <button type="button" data-chip-edit onclick={() => (state.bar = { index: i, name: c.name, text: c.text })}>
@@ -1715,7 +2248,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             editing: state.bar.index !== undefined,
                             columns: namesBefore(state.bar.index ?? state.computed.length).filter((n) => n != state.bar?.name || state.bar.index === undefined),
                             preview: (name, text) => previewFormula(name, text, state.bar?.index),
-                            save: (name, text) => keepFormula(name, text, state.bar?.index),
+                            save: (name, text, format) => keepFormula(name, text, state.bar?.index, format),
+                            ai: a.aiFormula
+                                ? async (prompt, previous) => {
+                                      const at = state.bar?.index ?? state.computed.length;
+                                      const rows = await sqlRows(`SELECT * FROM ${detail(false, at)} AS d LIMIT 3`);
+                                      const columns = namesBefore(at).map((n) => {
+                                          const t = detailCols().find((c) => c.name == n)?.type ?? "";
+                                          return { name: n, type: t.toLowerCase(), samples: rows.map((r) => fmt(r[n], t)).filter((v) => v != "null") };
+                                      });
+                                      return a.aiFormula!(prompt, columns, FUNCTIONS.map((f) => `${f.sig} — ${f.desc}`).join("\n"), previous);
+                                  }
+                                : undefined,
                             cancel: () => (state.bar = null),
                         }),
                     ]}
@@ -1791,6 +2335,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         </div>
                         {state.menu && menuView()}
                         {state.details && detailsView()}
+                        {state.lookupPanel && lookupPanelView()}
+                        {state.aiPanel && aiPanelView()}
                     </div>
                 </div>
             );
@@ -1804,4 +2350,37 @@ interface DetailData {
     dist: Array<{ label: string; n: number }>;
     meta?: ColumnMeta;
     checks: Array<{ label: string; bad: number; expr: string; detail?: string }>;
+}
+
+interface LookupPanel {
+    col: string;
+    tables?: Array<{ id: string; name: string; path?: string }>;
+    search: string;
+    pick?: { id: string; name: string; path?: string };
+    loading?: boolean;
+    loaded?: { table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean };
+    matches?: Array<{ name: string; type: string; rate: number }>;
+    theirKey?: string;
+    unique?: boolean;
+    chosen: Set<string>;
+    aggs: Record<string, LookupAgg>;
+    preview?: { matched: number; total: number };
+    error?: string;
+}
+
+interface AiPanel {
+    col: string;
+    name: string;
+    prompt: string;
+    kind: "text" | "category" | "number" | "yesno";
+    categories: string;
+    values?: Array<string>;
+    distinct?: number;
+    sample?: Array<{ v: string; a: unknown }>;
+    sampleCost?: number | null;
+    model?: string;
+    busy?: boolean;
+    running?: { done: number; total: number; cost: number };
+    cancel?: boolean;
+    error?: string;
 }

@@ -266,6 +266,19 @@ namespace ValuePulse.Backend.API.Controllers
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
         }
 
+        /// <summary>The other tables of the table's database (all schemas), for Explorer lookups.</summary>
+        [HttpGet("{id}/siblings")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> Siblings(string id)
+        {
+            var graph = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+            var list = await graph.GetSiblingTablesAsync(id.Split('/').Last());
+            // newest first: a connection that was re-created leaves older copies of its tables in the graph
+            return Ok(list.Where(t => !string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(t.FullName))
+                .GroupBy(t => t.FullName, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(t => new { id = t.Id, name = t.Name, path = t.FullName, schema = t.Schema }));
+        }
+
         [HttpPost("{id}/query/arrow")]
         [TableAccess("repositoryQuery")]
         public async Task ExecuteRepositoryQueryArrow(string id, [FromBody] QueryRequest payload, CancellationToken ct)

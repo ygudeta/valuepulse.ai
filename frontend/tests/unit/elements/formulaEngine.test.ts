@@ -63,6 +63,12 @@ describe("formula engine: functions", () => {
         expect(sql('DateAdd("quarter", -1, [Order Date])')).toBe('("Order Date" + to_months(CAST((-1) AS INTEGER) * 3))');
         expect(sql('DateFormat([Order Date], "yyyy-MM")')).toBe(`strftime("Order Date", '%Y-%m')`);
     });
+    it("accepts Excel-style And / Or / Not as functions", () => {
+        expect(sql("AND([Revenue] > 1, [Cost] < 2)")).toBe('(("Revenue" > 1) AND ("Cost" < 2))');
+        expect(sql("Or([Delay] > 30, IsNull([Delay]))")).toBe('(("Delay" > 30) OR (("Delay" IS NULL)))');
+        expect(sql("NOT([Delay] > 30)")).toBe('(NOT "Delay" > 30)');
+        expect(sql("[Revenue] > 1 AND [Cost] < 2")).toBe('("Revenue" > 1 AND "Cost" < 2)');
+    });
     it("lists the columns a formula reads", () => {
         expect(columnsIn(parseFormula("[Revenue] - Zn([Cost])", cols, "X").ast)).toEqual(["Revenue", "Cost"]);
     });

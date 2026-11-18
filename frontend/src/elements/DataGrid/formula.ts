@@ -392,6 +392,10 @@ def("Logical", "Switch", "Switch([column], match 1, value 1, ..., [else])", "The
     return `${s}${a.length % 2 == 0 ? ` ELSE ${a.at(-1)}` : ""} END`;
 });
 def("Logical", "Choose", "Choose(index, value 1, value 2, ...)", "The value at the index (1-based)", 2, 41, (a) => `CASE ${a[0]} ${a.slice(1).map((v, i) => `WHEN ${i + 1} THEN ${v}`).join(" ")} END`);
+// Excel-style logic as functions (the operators AND / OR / NOT do the same)
+def("Logical", "And", "And(condition 1, condition 2, ...)", "True when every condition is true", 1, 40, (a) => `(${a.map((x) => `(${x})`).join(" AND ")})`);
+def("Logical", "Or", "Or(condition 1, condition 2, ...)", "True when any condition is true", 1, 40, (a) => `(${a.map((x) => `(${x})`).join(" OR ")})`);
+def("Logical", "Not", "Not(condition)", "True when the condition is false", 1, 1, (a) => `(NOT (${a[0]}))`);
 def("Logical", "Coalesce", "Coalesce(value 1, value 2, ...)", "The first value that is not empty", 1, 40, (a) => `coalesce(${a.join(", ")})`);
 def("Logical", "Zn", "Zn([column])", "0 when empty (so sums with empty cells aren't empty)", 1, 1, (a) => `coalesce(${a[0]}, 0)`);
 def("Logical", "IsNull", "IsNull([column])", "True when empty", 1, 1, (a) => `(${a[0]} IS NULL)`);

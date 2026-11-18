@@ -1065,6 +1065,45 @@
     & [data-details-checks] span small { @apply vp:truncate vp:text-base-content/55; }
     & [data-details-checks] button { @apply vp:btn vp:btn-xs vp:btn-warning vp:btn-outline; }
     & [data-details-loading] { @apply vp:text-base-content/60; }
+    /* side panels: look up from another table, AI column */
+    & [data-grid-side-panel] { @apply vp:absolute vp:inset-y-0 vp:right-0 vp:z-20 vp:flex vp:w-96 vp:flex-col vp:gap-3 vp:overflow-auto vp:border-l vp:border-base-300 vp:bg-base-100 vp:p-3 vp:text-xs vp:shadow-xl; }
+    & [data-grid-side-panel] > header { @apply vp:flex vp:items-center vp:justify-between vp:text-sm; }
+    & [data-grid-side-panel] > header b { @apply vp:flex vp:items-center vp:gap-1.5; }
+    & [data-grid-side-panel] > header button { @apply vp:btn vp:btn-xs vp:btn-ghost; }
+    & [data-grid-side-panel] section { @apply vp:flex vp:flex-col vp:gap-1.5; }
+    & [data-grid-side-panel] h6 { @apply vp:text-[10px] vp:font-semibold vp:uppercase vp:tracking-wide vp:text-base-content/50; }
+    & [data-grid-side-panel] input:not([type="checkbox"]) { @apply vp:input vp:input-sm vp:w-full; }
+    & [data-grid-side-panel] textarea { @apply vp:textarea vp:textarea-sm vp:w-full; }
+    & [data-grid-side-panel] select { @apply vp:select vp:select-sm vp:min-w-0 vp:flex-1; }
+    & [data-grid-side-panel] [data-menu-row] { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1.5; }
+    & [data-grid-side-panel] [data-menu-row] button { @apply vp:btn vp:btn-xs vp:btn-ghost vp:ml-auto; }
+    & [data-lookup-tables] { @apply vp:flex vp:max-h-[50vh] vp:flex-col vp:overflow-auto; }
+    & [data-lookup-tables] li { @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2 vp:rounded-lg vp:px-2 vp:py-1.5 vp:hover:bg-base-200; }
+    & [data-lookup-tables] li span { @apply vp:flex vp:min-w-0 vp:flex-1 vp:flex-col; }
+    & [data-lookup-tables] li small { @apply vp:truncate vp:text-base-content/50; }
+    & [data-lookup-tables] li em { @apply vp:rounded-full vp:bg-primary/10 vp:px-2 vp:not-italic vp:text-primary; }
+    & [data-lookup-preview] { @apply vp:rounded-lg vp:bg-warning/10 vp:px-2 vp:py-1.5; }
+    & [data-lookup-preview][data-ok="true"] { @apply vp:bg-success/10; }
+    & [data-lookup-preview] em { @apply vp:not-italic vp:text-base-content/70; }
+    & [data-lookup-cols] { @apply vp:flex vp:max-h-64 vp:flex-col vp:gap-0.5 vp:overflow-auto; }
+    & [data-lookup-cols] li { @apply vp:flex vp:items-center vp:gap-2; }
+    & [data-lookup-cols] label { @apply vp:flex vp:min-w-0 vp:flex-1 vp:items-center vp:gap-2 vp:py-0.5; }
+    & [data-lookup-cols] label input { @apply vp:checkbox vp:checkbox-xs; }
+    & [data-lookup-cols] label span { @apply vp:truncate; }
+    & [data-lookup-cols] label small { @apply vp:font-mono vp:text-[10px] vp:text-base-content/45; }
+    & [data-lookup-cols] select { @apply vp:select-xs vp:max-w-28; }
+    & [data-ai-sample] { @apply vp:w-full vp:table-fixed; }
+    & [data-ai-sample] td { @apply vp:truncate vp:border-b vp:border-base-200 vp:py-1 vp:pr-2; }
+    & [data-ai-sample] td + td { @apply vp:font-medium vp:text-primary; }
+    & [data-ai-cost] { @apply vp:text-base-content/70; }
+    & [data-ai-progress] { @apply vp:flex vp:items-center vp:gap-2; }
+    & [data-ai-progress] progress { @apply vp:progress vp:progress-primary vp:flex-1; }
+    /* English → formula */
+    & [data-formula-describe] { @apply vp:rounded-lg vp:bg-primary/5 vp:px-2 vp:py-1.5; }
+    & [data-formula-describe] > i { @apply vp:text-lg vp:text-primary; }
+    & [data-formula-describe] > input { @apply vp:input vp:input-sm vp:flex-1; }
+    & [data-formula-note] { @apply vp:flex vp:flex-col vp:gap-0.5 vp:pl-[12.5rem] vp:text-base-content/75; }
+    & [data-formula-definition] { @apply vp:flex vp:items-center vp:gap-1 vp:text-success; }
 }
 [data-preview-tabular][data-preview-grid] {
     @apply vp:h-[calc(100vh-14rem)] vp:min-h-80 vp:overflow-hidden;

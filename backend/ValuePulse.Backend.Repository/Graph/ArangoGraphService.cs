@@ -970,6 +970,22 @@ FOR db IN Database
             return response.Result;
         }
 
+        /// <summary>The tables of the same database as a table (every schema), for Explorer lookups: id, name, full name.</summary>
+        public async Task<List<SiblingTableDto>> GetSiblingTablesAsync(string tableKey, int limit = 1000)
+        {
+            const string query = @"LET t = DOCUMENT(CONCAT('Table/', @key))
+                FOR s IN 1..1 INBOUND t._id HasTable
+                FOR d IN 1..1 INBOUND s._id HasSchema
+                FOR s2 IN 1..1 OUTBOUND d._id HasSchema
+                FOR x IN 1..1 OUTBOUND s2._id HasTable
+                LIMIT @limit
+                SORT x.lastSeenAt DESC
+                RETURN { Id: x._key, Name: x.name, FullName: x.fullName, Schema: x.schemaName }";
+            var response = await _client.Cursor.PostCursorAsync<SiblingTableDto>(
+                new PostCursorBody { Query = query, BindVars = new Dictionary<string, object> { { "key", tableKey }, { "limit", limit } } });
+            return response.Result.ToList();
+        }
+
         public async Task<IEnumerable<KPIVertex>> GetKpisByConnectionIdAsync(string connectionId)
         {
             var query = @"LET db = FIRST(FOR d IN Database FILTER d.ConnectionId == @connectionId RETURN d) FOR s IN 1..1 OUTBOUND db._id HasSchema FOR t IN 1..1 OUTBOUND s._id HasTable FOR kpi IN 1..1 OUTBOUND t._id HasKpi RETURN kpi";
@@ -2929,6 +2945,14 @@ FOR db IN Database
                 TableStatsVertex = null
             }).ToList();
         }
+    }
+
+    public class SiblingTableDto
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string FullName { get; set; }
+        public string Schema { get; set; }
     }
 
     public class TableColumnsRawDto

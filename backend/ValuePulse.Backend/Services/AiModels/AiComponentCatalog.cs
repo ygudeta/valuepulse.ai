@@ -183,6 +183,8 @@ public static class AiComponentCatalog
             new("dashboard-sql-repair", "Dashboard Sql Repair", "Tool", "dashboard-builder", "Dashboard Builder", "tier1", "Fixes widget SQL that failed against the warehouse."),
             new("sql-generation-tool", "Sql Generation Tool", "Tool", "product-chat", "Product Chat", "tier1", "Generates read-only SQL queries using semantic model and dialect rules."),
             new("sql-assistant-tool", "Sql Assistant Tool", "Tool", "product-chat", "Product Chat", "tier1", "Refactors or generates SQL with conversation history."),
+            new("explorer-formula", "Explorer Formula Writer", "Tool", "product-chat", "Product Chat", "tier3", "Writes a grid formula from plain English with the company's KPI and glossary definitions."),
+            new("explorer-ai-column", "Explorer AI Column", "Tool", "product-chat", "Product Chat", "tier3", "Answers a prompt for each distinct value of a column (classify, extract, summarize)."),
             new("root-cause-analysis-tool", "Root Cause Analysis Tool", "Tool", "product-chat", "Product Chat", "tier1", "Generates SQL to investigate anomaly root causes."),
             new("goal-decomposition-tool", "Goal Decomposition Tool", "Tool", "product-chat", "Product Chat", "tier1", "Breaks high-level analytical goals into step-by-step plans."),
             new("intent-agent", "Intent Agent", "Agent", "product-chat", "Product Chat", "tier2", "Classifies user intent with reasoning."),

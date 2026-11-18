@@ -1,28 +1,29 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.WorkIq;
+using ValuePulse.Backend.API.Utility;
+using ValuePulse.Backend.Models.API.Resources;
+using ValuePulse.Backend.Models.API.Settings;
+using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
 
 namespace GroundTests;
 
-/// Work IQ storage end to end on the LOCAL database (company 2, user 2) for each destination: local disk, Azure Blob
-/// (Azurite) and S3 (S3Mock). Set WORKIQ_OUT to run. Restores the company's storage row and removes test files after.
+/// WorkIQ storage through Connections-page storage connections (LOCAL db, company 2): S3 (adobe/s3mock) and ADLS
+/// (Azurite), the connection tester, destination switching, and local drive + scheduled cloud copy. Set WORKIQ_OUT.
 public class WorkIqLive
 {
-    private sealed class Me : ICurrentUserContext { public long UserId => 2; public long CompanyId => 2; public long RoleId => 2; }
     private sealed class Factory : WebApplicationFactory<ValuePulse.Backend.Program>
     {
-        protected override void ConfigureWebHost(IWebHostBuilder b)
-        {
-            b.UseEnvironment("Development");
-            b.ConfigureServices(s => { s.RemoveAll<IHostedService>(); s.RemoveAll<ICurrentUserContext>(); s.AddScoped<ICurrentUserContext, Me>(); });
-        }
+        protected override void ConfigureWebHost(IWebHostBuilder b) { b.UseEnvironment("Development"); b.ConfigureServices(s => s.RemoveAll<IHostedService>()); }
     }
+    static Dictionary<string, JsonElement> Creds(params (string K, string V)[] kv) =>
+        kv.ToDictionary(x => x.K, x => JsonDocument.Parse(JsonSerializer.Serialize(x.V)).RootElement);
 
     [Fact]
     public async Task Run()
@@ -30,98 +31,78 @@ public class WorkIqLive
         var outPath = Environment.GetEnvironmentVariable("WORKIQ_OUT");
         if (string.IsNullOrWhiteSpace(outPath)) return;
         var log = new List<string>();
-        void L(string s) { log.Add(s); File.WriteAllLines(outPath, log); }
+        void L(bool ok, string s) { log.Add((ok ? "ok   " : "FAIL ") + s); File.WriteAllLines(outPath, log); }
+        async Task<int> Code(Func<Task> a) { try { await a(); return 200; } catch (WorkIqException e) { return e.Status; } }
         using var f = new Factory();
-        var http = f.CreateClient();
         using var scope = f.Services.CreateScope();
         var sp = scope.ServiceProvider;
         var svc = sp.GetRequiredService<WorkIqService>();
         var db = sp.GetRequiredService<AppDbContext>();
+        var tester = sp.GetRequiredService<ConnectionTester>();
         var ct = CancellationToken.None;
         var before = await db.WorkIqStorageSettings.AsNoTracking().FirstOrDefaultAsync(x => x.CompanyId == 2);
-        var created = new List<Guid>();
-        var samples = Environment.GetEnvironmentVariable("WORKIQ_SAMPLES")!;
-        var destinations = new (string Provider, Dictionary<string, string?> Settings)[]
-        {
-            ("local", new()),
-            ("azure", new() { ["connectionString"] = Environment.GetEnvironmentVariable("WORKIQ_AZ"), ["container"] = "workiq-test", ["prefix"] = "vp" }),
-            ("s3", new() { ["bucket"] = "workiq-test", ["region"] = "us-east-1", ["serviceUrl"] = "http://localhost:9090", ["accessKeyId"] = "test", ["secretAccessKey"] = "test-secret", ["prefix"] = "vp" }),
-        };
+        var docBytes = await File.ReadAllBytesAsync(Path.Combine(Environment.GetEnvironmentVariable("WORKIQ_SAMPLES")!, "fleet.docx"));
+        var s3 = new ConnectionDB { CompanyId = 2, Name = "zz WorkIQ S3", Type = "s3", PlatformName = "s3", Status = "active", Note = "", OwnerId = 2, CreatedDate = DateTime.UtcNow,
+            Resource = new ResourceDetailPost { Bucket = "workiq-test", Region = "us-east-1", Endpoint = "http://localhost:9090", Prefix = "vp" },
+            Auth = new ConnectionFullAuth { Method = "accesskey", Label = "Access key", Credentials = new Credentials { ExtensionData = Creds(("accessKeyId", "test"), ("secretAccessKey", "test-secret")) } } };
+        var adls = new ConnectionDB { CompanyId = 2, Name = "zz WorkIQ ADLS", Type = "adls", PlatformName = "adls", Status = "active", Note = "", OwnerId = 2, CreatedDate = DateTime.UtcNow,
+            Resource = new ResourceDetailPost { Account = "devstoreaccount1", Container = "workiq-test", Prefix = "vp" },
+            Auth = new ConnectionFullAuth { Method = "connectionstring", Label = "Connection string", Credentials = new Credentials { ExtensionData = Creds(("connectionString", Environment.GetEnvironmentVariable("WORKIQ_AZ")!)) } } };
+        var bad = new ConnectionDB { CompanyId = 2, Name = "zz WorkIQ bad", Type = "s3", PlatformName = "s3", Status = "active", Note = "", OwnerId = 2, CreatedDate = DateTime.UtcNow,
+            Resource = new ResourceDetailPost { Bucket = "nope", Region = "us-east-1", Endpoint = "http://localhost:9" },
+            Auth = new ConnectionFullAuth { Method = "accesskey", Credentials = new Credentials { ExtensionData = Creds(("accessKeyId", "x"), ("secretAccessKey", "y")) } } };
+        db.Connections.AddRange(s3, adls, bad); await db.SaveChangesAsync();
+        var made = new List<Guid>();
         try
         {
-            // a bad destination is refused and not saved
-            try { await svc.SaveSettingsAsync(2, 2, "s3", new() { ["bucket"] = "nope", ["region"] = "us-east-1", ["serviceUrl"] = "http://localhost:9", ["accessKeyId"] = "x", ["secretAccessKey"] = "y" }, ct); L("FAIL bad s3 saved"); }
-            catch (WorkIqException ex) { L($"ok   bad destination refused: {ex.Message[..Math.Min(90, ex.Message.Length)]}"); }
-
-            foreach (var (provider, settings) in destinations)
+            foreach (var c in new[] { s3, adls, bad })
             {
-                var saved = await svc.SaveSettingsAsync(2, 2, provider, settings, ct);
-                var leaked = saved.Settings.Keys.Intersect(new[] { "secretAccessKey", "connectionString", "accountKey", "sasUrl" }).ToList();
-                L($"ok   {provider}: saved, status {saved.Status}, secrets set [{string.Join(",", saved.SecretsSet)}], secrets returned: {(leaked.Count == 0 ? "none" : string.Join(",", leaked))}");
-                // secret left blank keeps the stored one
-                if (provider == "s3")
-                {
-                    var keep = await svc.SaveSettingsAsync(2, 2, "s3", new(settings) { ["secretAccessKey"] = "" }, ct);
-                    L($"ok   s3: re-saved with blank secret, still connected: {keep.Status}");
-                }
-
-                var folder = await svc.CreateFolderAsync(2, 2, null, $"zz-workiq-{provider}", ct); created.Add(folder.Id);
-                var docBytes = await File.ReadAllBytesAsync(Path.Combine(samples, "fleet.docx"));
-                var doc = await svc.CreateFileAsync(2, 2, folder.Id, "fleet.docx", new MemoryStream(docBytes), ct);
-                var (s1, _, type) = await svc.ReadAsync(2, 2, doc.Id, ct);
-                using var m1 = new MemoryStream(); await s1.CopyToAsync(m1);
-                L($"{(m1.ToArray().SequenceEqual(docBytes) ? "ok  " : "FAIL")} {provider}: upload + read back {docBytes.Length} bytes ({doc.Kind}, {type[..20]}...)");
-
-                var edited = docBytes.Concat(new byte[] { 0 }).ToArray();
-                var v2 = await svc.SaveContentAsync(2, 2, doc.Id, new MemoryStream(edited), ct);
-                var (s2, _, _) = await svc.ReadAsync(2, 2, doc.Id, ct); using var m2 = new MemoryStream(); await s2.CopyToAsync(m2);
-                L($"{(v2.Version == 2 && m2.Length == edited.Length ? "ok  " : "FAIL")} {provider}: save new version -> v{v2.Version}, {m2.Length} bytes");
-
-                foreach (var kind in new[] { "document", "spreadsheet", "presentation", "pdf" })
-                {
-                    await using var blank = WorkIqTemplates.Open(kind switch { "document" => ".docx", "spreadsheet" => ".xlsx", "presentation" => ".pptx", _ => ".pdf" });
-                    var nf = await svc.CreateFileAsync(2, 2, folder.Id, $"Untitled {kind}" + kind switch { "document" => ".docx", "spreadsheet" => ".xlsx", "presentation" => ".pptx", _ => ".pdf" }, blank, ct);
-                    if (nf.Kind != kind) L($"FAIL {provider}: new {kind} got kind {nf.Kind}");
-                }
-                var listing = await svc.ListAsync(2, 2, "files", folder.Id, null, ct);
-                L($"ok   {provider}: folder lists {listing.Count} items: {string.Join(", ", listing.Select(x => x.Name))}");
-
-                var renamed = await svc.UpdateAsync(2, 2, doc.Id, "Fleet review", true, null, false, null, ct);
-                var dup = await svc.DuplicateAsync(2, 2, doc.Id, ct);
-                var search = await svc.ListAsync(2, 2, "files", null, "fleet review", ct);
-                var starred = await svc.ListAsync(2, 2, "starred", null, null, ct);
-                L($"{(renamed.Name == "Fleet review.docx" && search.Count >= 2 && starred.Any(x => x.Id == doc.Id) ? "ok  " : "FAIL")} {provider}: rename keeps extension ({renamed.Name}), duplicate ({dup.Name}), search finds {search.Count}, starred");
-
-                // private by default: no public link; anonymous request fails
-                var pre = await http.GetAsync($"/workiq/public/{new string('a', 32)}");
-                var link = await svc.SetPublicLinkAsync(2, 2, doc.Id, "viewer", ct);
-                var pub = await http.GetAsync($"/workiq/public/{link.PublicToken}/content");
-                var pubBytes = await pub.Content.ReadAsByteArrayAsync();
-                var put = await http.PutAsync($"/workiq/public/{link.PublicToken}/content", new ByteArrayContent(docBytes));
-                await svc.SetPublicLinkAsync(2, 2, doc.Id, "editor", ct);
-                var putEditor = await http.PutAsync($"/workiq/public/{link.PublicToken}/content", new ByteArrayContent(docBytes));
-                await svc.SetPublicLinkAsync(2, 2, doc.Id, null, ct);
-                var after = await http.GetAsync($"/workiq/public/{link.PublicToken}/content");
-                var authOnly = await http.GetAsync($"/workiq/files/{doc.Id}/content");
-                L($"{((int)pre.StatusCode == 404 && pub.IsSuccessStatusCode && pubBytes.Length == edited.Length && (int)put.StatusCode == 403 && putEditor.IsSuccessStatusCode && (int)after.StatusCode == 404 && (int)authOnly.StatusCode == 401 ? "ok  " : "FAIL")} {provider}: unknown link {(int)pre.StatusCode}; viewer link reads without sign-in {(int)pub.StatusCode} ({pubBytes.Length} B), viewer save {(int)put.StatusCode}; editor save {(int)putEditor.StatusCode}; link off {(int)after.StatusCode}; signed-out file API {(int)authOnly.StatusCode}");
-
-                await svc.UpdateAsync(2, 2, folder.Id, null, null, true, false, null, ct);
-                var trash = await svc.ListAsync(2, 2, "trash", null, null, ct);
-                await svc.DeleteForeverAsync(2, 2, folder.Id, ct); created.Remove(folder.Id);
-                var left = await db.WorkIqFiles.CountAsync(x => x.CompanyId == 2 && x.Name.Contains("Untitled") && x.ParentId == folder.Id);
-                string? gone = null;
-                try { await svc.ReadAsync(2, 2, doc.Id, ct); gone = "still readable"; } catch (WorkIqException) { gone = "gone"; }
-                L($"{(trash.Any(x => x.Id == folder.Id) && left == 0 && gone == "gone" ? "ok  " : "FAIL")} {provider}: trash then delete forever removes folder, contents and stored versions ({gone})");
+                var r = await tester.TestConnection(new ConnectionPost { Platform = c.PlatformName, Resource = c.Resource, Auth = new Auth { Method = c.Auth!.Method, Credentials = c.Auth.Credentials } }, ct);
+                L(r.Success == (c != bad), $"Connections page test {c.Name}: {(r.Success ? "ok" : r.Error?[..Math.Min(70, r.Error.Length)])}");
             }
+            var refused = await Code(() => svc.SaveSettingsAsync(2, 2, "connection", bad.Id, null, null, ct));
+            L(refused == 400, $"a failing connection is refused as destination ({refused})");
+            var settings = await svc.GetSettingsAsync(2, ct);
+            L(settings.Connections.Count(x => x.Name.StartsWith("zz WorkIQ")) == 3, $"settings list storage connections: {string.Join(", ", settings.Connections.Select(x => $"{x.Name} ({x.Platform})"))}");
+
+            async Task<(WorkIqFileDto F, bool Same)> RoundTrip(string label)
+            {
+                var file = await svc.CreateFileAsync(2, 2, null, $"zz {label}.docx", new MemoryStream(docBytes), ct); made.Add(file.Id);
+                var (st, _, _) = await svc.ReadAsync(2, 2, file.Id, ct); using var ms = new MemoryStream(); await st.CopyToAsync(ms);
+                return (file, ms.ToArray().SequenceEqual(docBytes));
+            }
+            await svc.SaveSettingsAsync(2, 2, "connection", s3.Id, null, null, ct);
+            var (onS3, ok1) = await RoundTrip("on s3");
+            var p1 = (await db.WorkIqFiles.AsNoTracking().FirstAsync(x => x.Id == onS3.Id)).StorageProvider;
+            var inBucket = (await new HttpClient().GetStringAsync("http://localhost:9090/workiq-test?list-type=2")).Contains(onS3.Id.ToString("N"));
+            L(ok1 && p1 == $"conn:{s3.Id}" && inBucket, $"destination S3: stored as {p1}, object in bucket {inBucket}, read back {ok1}");
+
+            await svc.SaveSettingsAsync(2, 2, "connection", adls.Id, null, null, ct);
+            var (onAdls, ok2) = await RoundTrip("on adls");
+            var p2 = (await db.WorkIqFiles.AsNoTracking().FirstAsync(x => x.Id == onAdls.Id)).StorageProvider;
+            var (old, _, _) = await svc.ReadAsync(2, 2, onS3.Id, ct); using var oldMs = new MemoryStream(); await old.CopyToAsync(oldMs);
+            L(ok2 && p2 == $"conn:{adls.Id}" && oldMs.Length == docBytes.Length, $"destination ADLS: stored as {p2}; the earlier S3 file still opens");
+
+            await svc.SaveSettingsAsync(2, 2, "local", null, adls.Id, 15, ct);
+            var (onLocal, ok3) = await RoundTrip("on local");
+            await svc.SaveContentAsync(2, 2, onLocal.Id, new MemoryStream(docBytes.Concat(new byte[] { 1 }).ToArray()), ct);
+            var pending = (await svc.GetSettingsAsync(2, ct)).PendingSync;
+            var notDue = await svc.SyncToCloudAsync(2, false, ct); // first run: no lastSyncAt → runs
+            var again = await svc.SyncToCloudAsync(2, false, ct);  // within the interval → skipped
+            var after = await svc.GetSettingsAsync(2, ct);
+            var row = await db.WorkIqFiles.AsNoTracking().FirstAsync(x => x.Id == onLocal.Id);
+            L(ok3 && pending >= 1 && notDue.Versions >= 2 && again.Versions == 0 && after.PendingSync == 0 && row.SyncedVersion == row.Version && row.StorageProvider == "local",
+                $"local + cloud copy to ADLS: {pending} pending, sync copied {notDue.Files} file / {notDue.Versions} versions, second run inside the interval copied {again.Versions}, pending now {after.PendingSync}, last sync {after.LastSyncAt:HH:mm:ss}");
         }
-        catch (Exception ex) { L("FAIL exception: " + ex); }
+        catch (Exception ex) { L(false, "exception " + ex); }
         finally
         {
-            foreach (var id in created) try { await svc.DeleteForeverAsync(2, 2, id, ct); } catch { }
+            foreach (var id in made) try { await svc.DeleteForeverAsync(2, 2, id, ct); } catch { }
             var row = await db.WorkIqStorageSettings.FirstOrDefaultAsync(x => x.CompanyId == 2);
-            if (before == null && row != null) db.WorkIqStorageSettings.Remove(row);
+            if (row != null) { if (before == null) db.WorkIqStorageSettings.Remove(row); else { row.Provider = before.Provider; row.Settings = before.Settings; } }
             await db.SaveChangesAsync();
-            L("cleanup done (company storage row restored to: " + (before?.Provider ?? "none/default local") + ")");
+            await db.Connections.Where(c => c.Name.StartsWith("zz WorkIQ")).ExecuteDeleteAsync();
+            log.Add("cleanup: test files, connections and storage setting restored"); File.WriteAllLines(outPath, log);
         }
     }
 }

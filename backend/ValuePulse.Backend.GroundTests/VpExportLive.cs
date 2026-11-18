@@ -17,6 +17,8 @@ public class VpExportLive
         Directory.CreateDirectory(outDir);
         // VPEXPORT_DETAIL=0 exports the control version (columns as name and type only)
         global::SemanticModelMapper.IncludeColumnDetail = Environment.GetEnvironmentVariable("VPEXPORT_DETAIL") != "0";
+        // VPEXPORT_STRUCTURED=1: structured columns (label, unit, observed, values, rule, points to)
+        global::SemanticModelMapper.StructuredColumns = Environment.GetEnvironmentVariable("VPEXPORT_STRUCTURED") == "1";
         // VPEXPORT_LAYOUT = classic | profile-first | lean
         global::SemanticModelMapper.Layout = (Environment.GetEnvironmentVariable("VPEXPORT_LAYOUT") ?? "lean") switch
         {

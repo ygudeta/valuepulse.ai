@@ -80,7 +80,7 @@ namespace ValuePulse.Backend.API.Hubs.Orchestrator
                 await context.ReportProgressAsync("Reasoning", "working", "Identifying relevant data...");
                 var decision = await _aiRouter.RouteQueryAsync(request.Query);
                 decision.Intent = SearchIntent.ContextualSearch;
-                var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, context.TenantId);
+                var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, context.TenantId, context.UserId);
                 var builder = new AgentResponseBuilder();
 
                 if (rawDocs == null || !rawDocs.Any()) builder.WithHtml($"I couldn't find any internal results matching <b>'{decision.SearchQuery}'</b>.");

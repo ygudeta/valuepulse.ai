@@ -155,6 +155,7 @@ public static class AiComponentCatalog
             new("column-classifier", "Column Classifier", "Agent", "metadata", "Metadata", "tier2", "Labels each column (identifier, measure, date, sensitive data...) from its name and sample values."),
             new("dq-rule-suggester", "Data Quality Rule Suggester", "Agent", "metadata", "Metadata", "tier2", "Suggests the starting data quality checks for each table."),
             new("kpi-generator", "KPI Generator", "Agent", "metadata", "Metadata", "tier2", "Proposes KPIs and the SQL behind them for each table."),
+            new("workiq-router", "WorkIQ Router", "Agent", "workiq", "WorkIQ", "tier3", "Decides what PulseIQ does with a request in WorkIQ: write, polish, research, find data, search files or the catalog."),
             new("workiq-assistant", "WorkIQ Assistant", "Agent", "workiq", "WorkIQ", "tier2", "Summarizes, outlines, rewrites and drafts inside WorkIQ documents, spreadsheets and presentations."),
             new("column-facts-agent", "Column Facts Agent", "Agent", "metadata", "Metadata", "tier2", "Drafts each column's short label and rule of use from its observed profile (people can confirm)."),
             new("value-meaning-agent", "Value Meaning Agent", "Agent", "metadata", "Metadata", "tier2", "Drafts what each stored value of a categorical column means (people can certify it)."),

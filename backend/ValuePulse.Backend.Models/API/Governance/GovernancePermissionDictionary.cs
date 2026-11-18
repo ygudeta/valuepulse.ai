@@ -104,6 +104,18 @@ public static class GovernancePermissionDictionary
             Perm("productPermissionUpdate", "Product Permission Update"),
             Perm("productPermissionDelete", "Product Permission Delete"));
 
+        yield return Scope("workiq", "WorkIQ",
+            Perm("workiqAccess", "WorkIQ Access"),
+            Perm("workiqFileCreate", "WorkIQ File Create"),
+            Perm("workiqFileUpload", "WorkIQ File Upload"),
+            Perm("workiqFileShare", "WorkIQ File Share"),
+            Perm("workiqPublicLink", "WorkIQ Public Link"),
+            Perm("workiqAIAssist", "WorkIQ AI Assist"),
+            Perm("workiqWikiSpaceCreate", "WorkIQ Wiki Space Create"),
+            Perm("workiqComputerSync", "WorkIQ Computer Sync"),
+            Perm("workiqTemplateManage", "WorkIQ Template Manage"),
+            Perm("workiqStorageManage", "WorkIQ Storage Manage"));
+
         yield return Scope("workflows", "Workflows",
             PermList("workflowsList", "Workflows List"),
             Perm("workflowDetailsRead", "Workflow Details Read"),
@@ -156,6 +168,7 @@ public static class GovernancePermissionDictionary
             Perm("repositoryQualityFormGenerate", "Repository Quality Form Generate"),
             Perm("repositoryAuditRead", "Repository Audit Read"),
             Perm("repositoryQuery", "Repository Query"),
+            Perm("repositoryWriteBack", "Repository Write Back (save results to the source as a view or table)"),
             Perm("repositoryAIChat", "Repository AI Chat"),
             Perm("repositoryLineageRead", "Repository Lineage Read"),
             Perm("repositoryDetailsUpdate", "Repository Details Update"),

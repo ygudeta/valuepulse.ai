@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Connectors.VectorDB;
 using ValuePulse.Backend.Models.AI;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.API.Services.ResourceGrants;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -18,6 +20,8 @@ namespace ValuePulse.Backend.API.Service
         private readonly AzureOpenAIEmbeddingService _embeddingService;
         private readonly ILogger<InternalSearchService> _logger;
         private readonly ArangoGraphService _graph;
+        private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _scopes;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor _http;
         private const string CollectionName = "metadata_collection";
 
         public InternalSearchService(
@@ -25,8 +29,12 @@ namespace ValuePulse.Backend.API.Service
             QdrantHybridService hybridService,
             AzureOpenAIEmbeddingService embeddingService,
             ILogger<InternalSearchService> logger,
-            ArangoGraphService graph)
+            ArangoGraphService graph,
+            Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes,
+            Microsoft.AspNetCore.Http.IHttpContextAccessor http)
         {
+            _scopes = scopes;
+            _http = http;
             _graph = graph;
             _qdrantService = qdrantService;
             _hybridService = hybridService;
@@ -34,7 +42,8 @@ namespace ValuePulse.Backend.API.Service
             _logger = logger;
         }
 
-        public async Task<List<UniversalSearchDocument>> ExecuteInternalSearchAsync(RouterDecision decision, long companyId)
+        /// <summary>WorkIQ files appear only for people who can open them (userId null: none appear).</summary>
+        public async Task<List<UniversalSearchDocument>> ExecuteInternalSearchAsync(RouterDecision decision, long companyId, long? userId = null, int passagesPerFile = 1)
         {
             try
             {
@@ -104,10 +113,12 @@ namespace ValuePulse.Backend.API.Service
                     CollectionName,
                     embedding.ToArray(),
                     effectiveFilter,
-                    limit: 20 // over-fetch: removed tables are dropped below
+                    limit: (ulong)(passagesPerFile > 1 ? 30 : 20) // over-fetch: removed tables are dropped below
                 );
 
                 var documents = await WithoutRemovedTablesAsync(points.Select(MapPointToDocument).ToList());
+                documents = await OnlyOpenableWorkIqFilesAsync(documents, companyId, userId, passagesPerFile);
+                documents = await OnlyPermittedAssetsAsync(documents);
 
                 // 5. IN-MEMORY RERANKING
                 documents = RerankResults(documents, decision);
@@ -119,6 +130,115 @@ namespace ValuePulse.Backend.API.Service
                 _logger.LogError(ex, "Search Failed");
                 return new List<UniversalSearchDocument>();
             }
+        }
+
+        /// <summary>
+        /// WorkIQ documents, spreadsheets, presentations and PDFs: keep the best chunk per file, and only files the asker can
+        /// open (owner, shared with them directly or through a folder; not in trash).
+        /// </summary>
+        private async Task<List<UniversalSearchDocument>> OnlyOpenableWorkIqFilesAsync(List<UniversalSearchDocument> docs, long companyId, long? userId, int passagesPerFile = 1)
+        {
+            static string? FileId(UniversalSearchDocument d) =>
+                d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("workiq_file_id", out var v) ? v?.ToString() : null;
+            // a role without WorkIQ access sees no WorkIQ files or wiki pages, even through PulseIQ
+            var principal = _http.HttpContext?.User;
+            if (principal != null && !JwtScopeClaims.HasScope(principal, "workiq", "workiqAccess"))
+                userId = null;
+            static long? PageId(UniversalSearchDocument d) =>
+                d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("wiki_page_id", out var v) && long.TryParse(v?.ToString(), out var id) ? id : null;
+            // wiki pages: only pages the asker can read; verified pages first; one passage per page unless asked for more
+            var pageIds = docs.Select(PageId).Where(x => x != null).Select(x => x!.Value).Distinct().ToList();
+            if (pageIds.Count > 0)
+            {
+                HashSet<long> readable = new();
+                if (userId != null)
+                {
+                    using var ws = _scopes.CreateScope();
+                    readable = await ws.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.Wiki.WikiService>()
+                        .VisiblePagesAsync(companyId, userId.Value, pageIds, CancellationToken.None);
+                }
+                var perPage = new Dictionary<long, int>();
+                docs = docs.Where(d =>
+                {
+                    var pid = PageId(d);
+                    if (pid == null) return true;
+                    if (!readable.Contains(pid.Value)) return false;
+                    perPage[pid.Value] = perPage.GetValueOrDefault(pid.Value) + 1;
+                    return perPage[pid.Value] <= passagesPerFile;
+                }).OrderByDescending(d => PageId(d) != null && d.CertificationLevel == "Verified").ToList();
+            }
+            var ids = docs.Select(FileId).Where(x => x != null).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+            if (ids.Count == 0) return docs;
+            HashSet<Guid> visible = new();
+            if (userId != null)
+            {
+                using var scope = _scopes.CreateScope();
+                visible = await scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>()
+                    .VisibleAsync(companyId, userId.Value, ids, CancellationToken.None);
+            }
+            var seen = new Dictionary<string, int>();
+            return docs.Where(d =>
+            {
+                var id = FileId(d);
+                if (id == null) return true;
+                if (!Guid.TryParse(id, out var g) || !visible.Contains(g)) return false;
+                seen[id] = seen.GetValueOrDefault(id) + 1;
+                return seen[id] <= passagesPerFile;
+            }).ToList();
+        }
+
+        /// <summary>
+        /// Governance for the rest of the index: a product, glossary, saved query, dashboard / widget, table or column is
+        /// returned only if the asker could open it — the same rule as everywhere else (role permission, then the resource's
+        /// grants; owners always). Without a signed-in user, none of these are returned.
+        /// </summary>
+        private async Task<List<UniversalSearchDocument>> OnlyPermittedAssetsAsync(List<UniversalSearchDocument> docs)
+        {
+            static string? Part(string? id, string prefix) =>
+                id != null && id.StartsWith(prefix, StringComparison.Ordinal) ? id[prefix.Length..].Split('/')[0] : null;
+            static (string Kind, string Id, string Key)? Governed(UniversalSearchDocument d)
+            {
+                string? x;
+                switch (d.Type)
+                {
+                    case "Product": x = Part(d.Id, "Product/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Product, x, "productDetailsRead");
+                    case "Glossary": x = Part(d.Id, "Glossary/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Product, x, "productGlossaryRead");
+                    case "Query": x = Part(d.Id, "Query/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Explorer, x, "queriesList");
+                    case "Dashboard": x = Part(d.Id, "Dashboard/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.BiBoard, x, "biBoardDetailsRead");
+                    case "Widget": x = Part(d.Id, "Widget/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.BiBoard, x, "biBoardDetailsRead");
+                    case "Table":
+                    case "Column":
+                        x = d.Route != null && d.Route.StartsWith("/repository/") ? d.Route["/repository/".Length..].Split('?')[0] : null;
+                        return x == null ? ("?", "", "") : ("table", Uri.UnescapeDataString(x), "repositoryDetailsRead");
+                    default: return null; // WorkIQ files and wiki pages are filtered above; metrics follow their table
+                }
+            }
+            var governed = docs.Select(d => (Doc: d, G: Governed(d))).ToList();
+            if (!governed.Any(x => x.G != null)) return docs;
+            var user = _http.HttpContext?.User;
+            if (user?.Identity?.IsAuthenticated != true)
+                return governed.Where(x => x.G == null).Select(x => x.Doc).ToList();
+
+            var allowed = new HashSet<(string, string)>();
+            using var scope = _scopes.CreateScope();
+            var evaluator = scope.ServiceProvider.GetRequiredService<IResourceAccessEvaluator>();
+            foreach (var group in governed.Where(x => x.G != null && x.G.Value.Kind is not ("?" or "table")).GroupBy(x => (x.G!.Value.Kind, x.G.Value.Key)))
+            {
+                var ids = group.Select(x => x.G!.Value.Id).Distinct().ToList();
+                var r = await evaluator.EvaluatePermissionsForManyAsync(group.Key.Kind, ids, new[] { group.Key.Key }, user, CancellationToken.None);
+                foreach (var id in ids)
+                    if (r.TryGetValue(id, out var flags) && flags.TryGetValue(group.Key.Key, out var ok) && ok) allowed.Add((group.Key.Kind, id));
+            }
+            var tables = governed.Where(x => x.G?.Kind == "table").Select(x => x.G!.Value.Id).Distinct().ToList();
+            if (tables.Count > 0)
+            {
+                var guard = scope.ServiceProvider.GetRequiredService<ITableAccessGuard>();
+                foreach (var t in tables)
+                    if (await guard.DenyReasonAsync(t, "repositoryDetailsRead", user, CancellationToken.None) == null) allowed.Add(("table", t));
+            }
+            var dropped = governed.Count(x => x.G != null && !allowed.Contains((x.G.Value.Kind, x.G.Value.Id)));
+            if (dropped > 0) _logger.LogInformation("Search governance: {Dropped} result(s) the user cannot open were removed", dropped);
+            return governed.Where(x => x.G == null || allowed.Contains((x.G.Value.Kind, x.G.Value.Id))).Select(x => x.Doc).ToList();
         }
 
         private async Task<string> ResolveEntityNameAsync(string fuzzyName, long companyId)

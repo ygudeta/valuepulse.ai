@@ -48,6 +48,10 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         public Task<ValidateResponse> ValidateAsync(ValidateRequest request, CancellationToken cancellationToken = default) =>
             PostAsync<ValidateResponse>("/validate", request, cancellationToken);
 
+        /// <summary>Column-level lineage of a CREATE … AS SELECT / INSERT … SELECT / SELECT: each output column's source table columns.</summary>
+        public Task<ColumnLineageResponse> ColumnLineageAsync(string sql, string dialect, CancellationToken cancellationToken = default) =>
+            PostAsync<ColumnLineageResponse>("/column-lineage", new ColumnLineageRequest { Sql = sql, Dialect = dialect }, cancellationToken);
+
         public Task<LineageResponse> ExtractLineageAsync(LineageRequest request, CancellationToken cancellationToken = default) =>
             PostAsync<LineageResponse>("/lineage", request, cancellationToken);
 
@@ -361,6 +365,32 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         [JsonPropertyName("sql")] public string Sql { get; set; }
         [JsonPropertyName("dialect")] public string Dialect { get; set; } = "mysql";
         [JsonPropertyName("schema")] public Dictionary<string, List<string>> Schema { get; set; }
+    }
+
+    public class ColumnLineageRequest
+    {
+        [JsonPropertyName("sql")] public string Sql { get; set; }
+        [JsonPropertyName("dialect")] public string Dialect { get; set; }
+    }
+
+    public class ColumnLineageSource
+    {
+        [JsonPropertyName("table")] public string Table { get; set; }
+        [JsonPropertyName("column")] public string Column { get; set; }
+    }
+
+    public class ColumnLineageColumn
+    {
+        [JsonPropertyName("column")] public string Column { get; set; }
+        [JsonPropertyName("sources")] public List<ColumnLineageSource> Sources { get; set; } = new();
+        [JsonPropertyName("expression")] public string Expression { get; set; }
+    }
+
+    public class ColumnLineageResponse
+    {
+        [JsonPropertyName("columns")] public List<ColumnLineageColumn> Columns { get; set; } = new();
+        [JsonPropertyName("target")] public string Target { get; set; }
+        [JsonPropertyName("error")] public string Error { get; set; }
     }
 
     public class LineageRequest

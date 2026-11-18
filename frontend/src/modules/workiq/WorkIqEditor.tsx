@@ -3,46 +3,110 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
+import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
+import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
+import { WorkIqMove } from "@modules/workiq/WorkIqMove";
+import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { WorkIqAssistant } from "@modules/workiq/WorkIqAssistant";
+import { WorkIqVersions } from "@modules/workiq/WorkIqVersions";
+import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import { editorMenus } from "@modules/workiq/WorkIqEditorMenus";
+import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
+import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
+import { WorkIqChartGallery } from "@modules/workiq/WorkIqCharts";
 
-/** Opens a Work IQ file in its editor (Word, Excel, PowerPoint or PDF), saving back to the company's storage. */
+type Panel = "" | "ai" | "versions";
+
+/**
+ * A WorkIQ file in its editor, with a Google Docs-style header: name (click to rename), star, move and save state;
+ * File / Edit / View / Insert / Format / Tools / PulseIQ / Help menus mapped onto the editor's commands; version
+ * history, comments, PulseIQ and Share on the right.
+ */
 export const WorkIqEditor: m.ClosureComponent = () => {
+    const stored = (() => {
+        try {
+            return localStorage.getItem("workiq.ai") == "1";
+        } catch {
+            return false;
+        }
+    })();
     const state = {
         file: null as WorkIq.File | null,
         error: "",
         save: "loading" as WorkIq.SaveState,
         saveError: "",
-        // PulseIQ panel: open from "Ask PulseIQ" (?ai=1), else as last left
-        ai:
-            m.route.param("ai") == "1" ||
-            (() => {
-                try {
-                    return localStorage.getItem("workiq.ai") == "1";
-                } catch {
-                    return false;
-                }
-            })(),
+        renaming: false,
+        renameValue: "",
+        panel: (m.route.param("ai") == "1" || stored ? "ai" : "") as Panel,
+        seed: { text: "", n: 0 },
+        frameKey: 0,
+        downloadNext: "" as "" | "pdf",
+        /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
+        presenting: "" as "" | "full" | "presenter",
+        canTemplate: false,
     };
+    WorkIq.api
+        .templates()
+        .then((t) => ((state.canTemplate = t.canManage), m.redraw()))
+        .catch(() => undefined);
     let link: ReturnType<typeof WorkIq.connect> | undefined, frame: HTMLIFrameElement | undefined;
-    const toggleAi = (v = !state.ai) => {
-        state.ai = v;
+    const setPanel = (p: Panel) => {
+        state.panel = state.panel == p ? "" : p;
         try {
-            localStorage.setItem("workiq.ai", v ? "1" : "0");
+            localStorage.setItem("workiq.ai", state.panel == "ai" ? "1" : "0");
         } catch {}
     };
-    const outline = () =>
-        ((frame?.contentWindow as any)?.wordcraft?.execute("view.navigationPane", {}) as Promise<unknown>)?.catch(
-            () => undefined,
-        );
     const id = () => m.route.param("id");
-    WorkIq.api
-        .get(id())
-        .then((f) => (state.file = f))
-        .catch((e) => (state.error = e?.response?.message ?? $L.l104))
-        .finally(() => m.redraw());
+    const reload = () =>
+        WorkIq.api
+            .get(id())
+            .then((f) => ((state.file = f), (document.title = `${f.name} - ${$L.l1947}`)))
+            .catch((e) => (state.error = e?.code == 404 ? $L.l2422 : (e?.response?.message ?? $L.l104)))
+            .finally(() => m.redraw());
+    reload();
 
+    const editor = () =>
+        (frame?.contentWindow as any)?.[WorkIq.editorFor(state.file?.name ?? "") ?? ""] as
+            undefined | { execute: (c: string, p?: unknown) => Promise<any> };
+    const exec = async (command: string, params?: unknown) => {
+        try {
+            const r = await editor()?.execute(command, params ?? {});
+            if (command == "review.wordCount" && r)
+                $U.toast.open({
+                    type: "info",
+                    message: `${$L.l2213}: ${r.words ?? r.wordCount ?? JSON.stringify(r).slice(0, 80)}`,
+                });
+        } catch (e: any) {
+            $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+        }
+    };
+    const startRename = () => {
+        const f = state.file;
+        if (!f || WorkIq.rank(f.role) < 3) return;
+        state.renameValue = f.name.replace(/\.[^.]+$/, "");
+        state.renaming = true;
+    };
+    const saveBlob = (bytes: ArrayBuffer, name: string) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([bytes]));
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    const download = async (format: "original" | "pdf") => {
+        const f = state.file!;
+        if (format == "original") return saveBlob(await WorkIq.api.content(f.id), f.name);
+        // the editor exports a PDF; the next copy it hands over goes to the browser instead of WorkIQ
+        state.downloadNext = "pdf";
+        const base = f.name.replace(/\.[^.]+$/, "");
+        const app = WorkIq.editorFor(f.name);
+        await exec(
+            app == "deckcraft" ? "file.export" : "file.exportPdf",
+            app == "deckcraft" ? { path: `${base}.pdf`, format: "pdf" } : { path: `${base}.pdf` },
+        );
+    };
     const label = () =>
         ({
             loading: $L.l1993,
@@ -51,84 +115,372 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             saving: $L.l1990,
             error: `${$L.l1992}${state.saveError ? ": " + state.saveError : ""}`,
         })[state.save];
+    const pulse = (text = "") => {
+        state.panel = "ai";
+        state.seed = { text, n: state.seed.n + 1 };
+    };
+
+    // ---- Slideshow (DeckCraft): WorkIQ owns full screen, DeckCraft runs the show and its presenter window ----
+    let showPoll = 0;
+    const deck = () => (frame?.contentWindow as any)?.deckcraft;
+    const stopPresenting = () => {
+        clearInterval(showPoll);
+        if (!state.presenting) return;
+        state.presenting = "";
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+        m.redraw();
+    };
+    const present = async (mode: "current" | "start" | "presenter") => {
+        const api = deck(),
+            wrap = frame?.closest("[data-frame-wrap]") as HTMLElement | null;
+        if (!api || !wrap) return;
+        // Full screen must be asked for inside the click; presenter view keeps the tab windowed so the presenter
+        // window can sit beside it (the show only runs while its tab is visible).
+        if (mode != "presenter") wrap.requestFullscreen?.().catch(() => undefined); // refused: the deck still covers the page
+        state.presenting = mode == "presenter" ? "presenter" : "full";
+        let from = 0;
+        if (mode != "start")
+            try {
+                from = (await api.docInspect())?.selection?.slide ?? 0;
+            } catch {}
+        await api.execute("show.presenter", { on: mode == "presenter" });
+        await api.execute("show.start", { from });
+        // keys (arrows, space, Esc) go to the show
+        frame?.focus();
+        frame?.contentWindow?.focus();
+        (frame?.contentDocument?.querySelector("canvas") as HTMLElement | null)?.focus();
+        if (mode == "presenter") $U.toast.open({ type: "info", message: $L.l2390 });
+        clearInterval(showPoll);
+        showPoll = window.setInterval(async () => {
+            try {
+                if (!(await deck()?.uiInspect())?.showing) stopPresenting();
+            } catch {
+                stopPresenting();
+            }
+        }, 800);
+    };
+    const onFullscreen = () => {
+        // Leaving full screen (Esc) ends the show too.
+        if (!document.fullscreenElement && state.presenting == "full") {
+            deck()
+                ?.execute("show.end", {})
+                .catch(() => undefined);
+            stopPresenting();
+        }
+    };
+    document.addEventListener("fullscreenchange", onFullscreen);
+    // Esc on the WorkIQ page itself (focus outside the deck) ends a show WorkIQ started.
+    const onKey = (e: KeyboardEvent) => {
+        if (e.key == "Escape" && state.presenting) {
+            deck()
+                ?.execute("show.end", {})
+                .catch(() => undefined);
+            stopPresenting();
+        }
+    };
+    document.addEventListener("keydown", onKey);
 
     return {
-        onremove: () => link?.disconnect(),
+        onremove: () => {
+            link?.disconnect();
+            clearInterval(showPoll);
+            document.removeEventListener("fullscreenchange", onFullscreen);
+            document.removeEventListener("keydown", onKey);
+        },
         view: () => {
             const f = state.file,
-                app = f ? WorkIq.editorFor(f.name) : null;
+                app = f ? WorkIq.editorFor(f.name) : null,
+                rank = WorkIq.rank(f?.role);
+            const menus =
+                f && app
+                    ? editorMenus(app, {
+                          run: exec,
+                          ask: (q, d, multiline) => WorkIqDialog.ask({ title: q, value: d ?? "", multiline, ok: "OK" }),
+                          newFile: async (kind, template) => {
+                              if (template)
+                                  return $U.dialog.open(WorkIqTemplatePicker, {
+                                      kind,
+                                      pick: async (t: string | null) =>
+                                          m.route.set($V.routes.list.workiqfile, {
+                                              id: (await WorkIq.api.newFile(kind, null, t)).id,
+                                          }),
+                                  });
+                              const x = await WorkIq.api.newFile(kind, null);
+                              window.open(`/workiq/file/${x.id}`, "_blank");
+                          },
+                          openDrive: () => m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {}),
+                          copy: async () => {
+                              const x = await WorkIq.api.duplicate(f.id);
+                              $U.toast.open({ type: "success", message: `${$L.l2037}: ${x.name}` });
+                          },
+                          share: () => $U.dialog.open(WorkIqShare, { entity: f, callback: reload }),
+                          copyLink: async () => {
+                              await navigator.clipboard
+                                  .writeText(
+                                      f.publicToken ? WorkIq.publicUrl(f.publicToken) : location.href.split("?")[0]!,
+                                  )
+                                  .catch(() => undefined);
+                              $U.toast.open({ type: "success", message: $L.l2001 });
+                          },
+                          download,
+                          rename: startRename,
+                          move: () => $U.dialog.open(WorkIqMove, { files: [f], callback: reload }),
+                          trash: async () => {
+                              await WorkIq.api.patch(f.id, { trashed: true });
+                              m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {});
+                          },
+                          saveToDatabase: () =>
+                              saveSheetToDatabase(
+                                  f.id,
+                                  () => editor() as any,
+                                  async () => {
+                                      // the server reads the stored file: the latest edits first
+                                      if (link?.isDirty()) {
+                                          await link.saveNow();
+                                          for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                              await new Promise((r) => setTimeout(r, 250));
+                                      }
+                                  },
+                              ),
+                          canTemplate: state.canTemplate && app != "pdfcraft",
+                          saveAsTemplate: async () => {
+                              const name = await WorkIqDialog.ask({
+                                  title: $L.l2409,
+                                  message: $L.l2434,
+                                  value: f.name.replace(/\.[^.]+$/, ""),
+                                  placeholder: $L.l2410,
+                                  ok: $L.l047,
+                              });
+                              if (!name) return;
+                              // the latest edits first, so the template matches what's on screen
+                              if (link?.isDirty()) {
+                                  await link.saveNow();
+                                  for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                      await new Promise((r) => setTimeout(r, 250));
+                              }
+                              await WorkIq.api
+                                  .templateFromFile(f.id, name)
+                                  .then(() => $U.toast.open({ type: "success", message: $L.l2411 }))
+                                  .catch((e: any) =>
+                                      $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 }),
+                                  );
+                          },
+                          charts: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+                          loadData: () => loadFromDataSource(() => editor() as any, f.id),
+                          versions: () => setPanel("versions"),
+                          details: () =>
+                              m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
+                          pulse,
+                          pulseBar: () => setPanel("ai"),
+                          shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
+                          canEdit: rank >= 3,
+                          canManage: rank >= 4,
+                      })
+                    : [];
             return m(
                 PageWrapper,
                 { className: "WorkIqEditor", scroll: false },
                 <section data-workiq-editor>
-                    <header>
+                    <header data-docs-header>
                         <a
-                            class="vp:btn vp:btn-square vp:btn-ghost vp:btn-sm"
+                            data-doc-icon
                             title={$L.l2031}
                             href={$V.routes.list.workiq}
                             onclick={(e: Event) => (
                                 e.preventDefault(),
-                                history.length > 1 ? history.back() : m.route.set($V.routes.list.workiq)
+                                m.route.set($V.routes.list.workiq, f?.parentId ? { folder: f.parentId } : {})
                             )}
                         >
-                            <i class="vp:i-[solar--arrow-left-linear] vp:text-lg" />
+                            {f ? <i class={WorkIq.kindIcon[f.kind]} /> : <i class="vp:i-[solar--arrow-left-linear]" />}
                         </a>
-                        {f && <i class={`${WorkIq.kindIcon[f.kind]} vp:text-2xl`} />}
-                        <b class="vp:truncate">{f?.name ?? ""}</b>
-                        {f && WorkIq.rank(f.role) < 2 && <span class="vp:badge vp:badge-sm">{$L.l2029}</span>}
-                        {f && !f.isOwner && (
-                            <span class="vp:text-xs vp:opacity-60">
-                                {$L.l2040}: {f.owner}
-                            </span>
-                        )}
-                        {f && WorkIq.rank(f.role) >= 2 && (
-                            <span data-save-state={state.save} class="vp:text-xs vp:opacity-70">
-                                {state.save == "saved" && <i class="vp:i-[solar--cloud-check-linear]" />}
-                                {state.save == "saving" && <i class="vp:i-[svg-spinners--ring-resize]" />}
-                                {label()}
-                            </span>
-                        )}
-                        <span class="vp:grow" />
-                        {f && app == "wordcraft" && (
-                            <button
-                                class="vp:btn vp:btn-square vp:btn-ghost vp:btn-sm"
-                                title={$L.l2119}
-                                onclick={outline}
-                            >
-                                <i class="vp:i-[solar--list-arrow-down-linear] vp:text-lg" />
-                            </button>
-                        )}
-                        {f && app && (
-                            <button
-                                class={`vp:btn vp:rounded-full vp:btn-sm ${state.ai ? "vp:btn-active" : "vp:btn-ghost"}`}
-                                title={$L.l2118}
-                                onclick={() => toggleAi()}
-                            >
-                                <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
-                                PulseIQ
-                            </button>
-                        )}
-                        {f && (
-                            <button
-                                class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
-                                onclick={() =>
-                                    $U.dialog.open(WorkIqShare, {
-                                        entity: f,
-                                        callback: () =>
-                                            WorkIq.api.get(f.id).then((x) => ((state.file = x), m.redraw())),
-                                    })
-                                }
-                            >
-                                <i
-                                    class={
-                                        f.publicToken
-                                            ? "vp:i-[solar--global-linear]"
-                                            : "vp:i-[solar--lock-keyhole-linear]"
-                                    }
-                                />
-                                {$L.l1976}
-                            </button>
-                        )}
+                        <div data-doc-titles>
+                            <div data-doc-title>
+                                {/** Name: click to rename (editors and owners) */}
+                                {f && state.renaming ? (
+                                    <input
+                                        class="vp:input vp:w-72 vp:input-sm"
+                                        value={state.renameValue}
+                                        oncreate={({ dom }) => (
+                                            (dom as HTMLInputElement).focus(),
+                                            (dom as HTMLInputElement).select()
+                                        )}
+                                        oninput={(e: Event) =>
+                                            (state.renameValue = (e.target as HTMLInputElement).value)
+                                        }
+                                        onkeydown={(e: KeyboardEvent) => {
+                                            if (e.key == "Enter") (e.target as HTMLInputElement).blur();
+                                            if (e.key == "Escape") state.renaming = false;
+                                        }}
+                                        onblur={async () => {
+                                            if (!state.renaming) return;
+                                            state.renaming = false;
+                                            const v = state.renameValue.trim();
+                                            if (!v || v == f.name.replace(/\.[^.]+$/, "")) return;
+                                            await WorkIq.api.patch(f.id, { name: v });
+                                            reload();
+                                        }}
+                                    />
+                                ) : (
+                                    <b
+                                        data-can-rename={rank >= 3}
+                                        title={rank >= 3 ? $L.l1969 : undefined}
+                                        onclick={startRename}
+                                    >
+                                        {f?.name.replace(/\.[^.]+$/, "") ?? ""}
+                                    </b>
+                                )}
+                                {f && (
+                                    <button
+                                        type="button"
+                                        title={f.starred ? $L.l1975 : $L.l1974}
+                                        onclick={async () => (
+                                            await WorkIq.api.patch(f.id, { starred: !f.starred }),
+                                            reload()
+                                        )}
+                                    >
+                                        <i
+                                            class={
+                                                f.starred
+                                                    ? "vp:i-[solar--star-bold] vp:text-warning"
+                                                    : "vp:i-[solar--star-linear]"
+                                            }
+                                        />
+                                    </button>
+                                )}
+                                {f && rank >= 4 && (
+                                    <button
+                                        type="button"
+                                        title={$L.l2076}
+                                        onclick={() => $U.dialog.open(WorkIqMove, { files: [f], callback: reload })}
+                                    >
+                                        <i class="vp:i-[solar--move-to-folder-linear]" />
+                                    </button>
+                                )}
+                                {f && rank >= 2 && (
+                                    <span data-save-state={state.save} title={label()}>
+                                        <i
+                                            class={
+                                                state.save == "saving"
+                                                    ? "vp:i-[svg-spinners--ring-resize]"
+                                                    : state.save == "error"
+                                                      ? "vp:i-[solar--cloud-cross-linear]"
+                                                      : state.save == "dirty"
+                                                        ? "vp:i-[solar--cloud-upload-linear]"
+                                                        : "vp:i-[solar--cloud-check-linear]"
+                                            }
+                                        />
+                                        <small>{label()}</small>
+                                    </span>
+                                )}
+                                {f && rank < 2 && <span class="vp:badge vp:badge-sm">{$L.l2029}</span>}
+                                {f && rank == 2 && (
+                                    <span class="vp:badge vp:badge-soft vp:badge-sm vp:badge-info" title={$L.l2421}>
+                                        {$L.l2420}
+                                    </span>
+                                )}
+                                {f && !f.isOwner && (
+                                    <small class="vp:opacity-60">
+                                        · {$L.l2040}: {f.owner}
+                                    </small>
+                                )}
+                            </div>
+                            {/** Menu bar */}
+                            <nav data-doc-menubar>
+                                {menus.map(([title, items]) =>
+                                    m(FloatingPopper, {
+                                        options: { placement: "bottom-start" },
+                                        anchor: <button type="button">{title}</button>,
+                                        content: (close: () => void) =>
+                                            m(WorkIqMenu, { items, close, className: "vp:min-w-72" }),
+                                    }),
+                                )}
+                            </nav>
+                        </div>
+                        <div data-doc-actions>
+                            {f && app == "deckcraft" && (
+                                <div data-slideshow>
+                                    <button type="button" title={$L.l2391} onclick={() => present("current")}>
+                                        <i class="vp:i-[solar--play-circle-linear]" />
+                                        <span>{$L.l2392}</span>
+                                    </button>
+                                    {m(FloatingPopper, {
+                                        options: { placement: "bottom-end" },
+                                        anchor: (
+                                            <button type="button" data-caret title={$L.l2393}>
+                                                <i class="vp:i-[solar--alt-arrow-down-linear]" />
+                                            </button>
+                                        ),
+                                        content: (close: () => void) =>
+                                            m(WorkIqMenu, {
+                                                close,
+                                                className: "vp:min-w-72",
+                                                items: [
+                                                    {
+                                                        label: $L.l2391,
+                                                        icon: "vp:i-[solar--play-linear]",
+                                                        run: () => present("current"),
+                                                    },
+                                                    {
+                                                        label: $L.l2394,
+                                                        icon: "vp:i-[solar--rewind-back-linear]",
+                                                        run: () => present("start"),
+                                                    },
+                                                    "divider",
+                                                    {
+                                                        label: $L.l2395,
+                                                        icon: "vp:i-[solar--monitor-smartphone-linear]",
+                                                        badge: $L.l2396,
+                                                        run: () => present("presenter"),
+                                                    },
+                                                ],
+                                            }),
+                                    })}
+                                </div>
+                            )}
+                            {f && (
+                                <button
+                                    type="button"
+                                    data-active={state.panel == "versions"}
+                                    title={$L.l2140}
+                                    onclick={() => setPanel("versions")}
+                                >
+                                    <i class="vp:i-[solar--history-linear]" />
+                                </button>
+                            )}
+                            {f && app == "wordcraft" && (
+                                <button type="button" title={$L.l2153} onclick={() => exec("view.commentsPane")}>
+                                    <i class="vp:i-[solar--chat-line-linear]" />
+                                </button>
+                            )}
+                            {f && app && WorkIq.can("workiqAIAssist") && (
+                                <button
+                                    type="button"
+                                    data-active={state.panel == "ai"}
+                                    title={$L.l2118}
+                                    onclick={() => setPanel("ai")}
+                                >
+                                    <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
+                                </button>
+                            )}
+                            {f && (
+                                <button
+                                    type="button"
+                                    data-share
+                                    onclick={() => $U.dialog.open(WorkIqShare, { entity: f, callback: reload })}
+                                >
+                                    <i
+                                        class={
+                                            f.publicToken
+                                                ? "vp:i-[solar--global-linear]"
+                                                : f.shared
+                                                  ? "vp:i-[solar--users-group-rounded-linear]"
+                                                  : "vp:i-[solar--lock-keyhole-linear]"
+                                        }
+                                    />
+                                    {$L.l1976}
+                                </button>
+                            )}
+                        </div>
                     </header>
                     {state.error ? (
                         <div data-workiq-empty>
@@ -142,45 +494,77 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
-                            <iframe
-                                title={f.name}
-                                src={WorkIq.editorSrc(app, $V.user.me?.name)}
-                                allow="fullscreen; clipboard-read; clipboard-write"
-                                oncreate={({ dom }) => {
-                                    frame = dom as HTMLIFrameElement;
-                                    link = WorkIq.connect({
-                                        frame: dom as HTMLIFrameElement,
-                                        app,
-                                        name: f.name,
-                                        load: () => WorkIq.api.content(f.id),
-                                        // viewers open a read-only session: nothing is saved back
-                                        save:
-                                            WorkIq.rank(f.role) >= 2
-                                                ? (bytes) =>
-                                                      WorkIq.api.saveContent(f.id, bytes).then(
-                                                          (x) =>
-                                                              (state.file = {
-                                                                  ...state.file!,
-                                                                  ...x,
-                                                                  role: state.file!.role,
-                                                              }),
-                                                      )
-                                                : null,
-                                        saveCopy: async (name, bytes) => {
-                                            await WorkIq.api.upload([new File([bytes], name)], f.parentId);
-                                            $U.toast.open({ type: "success", message: `${$L.l2037}: ${name}` });
-                                        },
-                                        onState: (s, err) => {
-                                            state.save = s;
-                                            state.saveError = err ?? "";
-                                            m.redraw();
-                                        },
-                                        autosaveMs: 4000,
-                                    });
-                                }}
-                            />
-                            {state.ai &&
-                                m(WorkIqAssistant, { file: f, app, frame: () => frame, close: () => toggleAi(false) })}
+                            <div data-frame-wrap data-presenting={state.presenting || undefined}>
+                                {[
+                                    <iframe
+                                        key={state.frameKey}
+                                        title={f.name}
+                                        src={WorkIq.editorSrc(app, $V.user.me?.name)}
+                                        allow="fullscreen; clipboard-read; clipboard-write"
+                                        oncreate={({ dom }) => {
+                                            frame = dom as HTMLIFrameElement;
+                                            link?.disconnect();
+                                            link = WorkIq.connect({
+                                                frame: dom as HTMLIFrameElement,
+                                                app,
+                                                name: f.name,
+                                                load: () => WorkIq.api.content(f.id),
+                                                // viewers open a read-only session: nothing is saved back
+                                                save:
+                                                    rank >= 2
+                                                        ? (bytes) =>
+                                                              WorkIq.api.saveContent(f.id, bytes).then(
+                                                                  (x) =>
+                                                                      (state.file = {
+                                                                          ...state.file!,
+                                                                          ...x,
+                                                                          role: state.file!.role,
+                                                                      }),
+                                                              )
+                                                        : null,
+                                                saveCopy: async (name, bytes) => {
+                                                    if (state.downloadNext) {
+                                                        state.downloadNext = "";
+                                                        return saveBlob(bytes, name);
+                                                    }
+                                                    await WorkIq.api.upload([new File([bytes], name)], f.parentId);
+                                                    $U.toast.open({ type: "success", message: `${$L.l2037}: ${name}` });
+                                                },
+                                                onState: (s, err) => {
+                                                    state.save = s;
+                                                    state.saveError = err ?? "";
+                                                    m.redraw();
+                                                },
+                                                autosaveMs: 4000,
+                                            });
+                                        }}
+                                    />,
+                                ]}
+                            </div>
+                            {state.panel == "ai" &&
+                                m(WorkIqAssistant, {
+                                    file: f,
+                                    app,
+                                    frame: () => frame,
+                                    close: () => setPanel("ai"),
+                                    reopen: async () => {
+                                        await reload();
+                                        state.frameKey++;
+                                        m.redraw();
+                                    },
+                                    seed: state.seed,
+                                })}
+                            {state.panel == "versions" &&
+                                m(WorkIqVersions, {
+                                    file: f,
+                                    close: () => setPanel("versions"),
+                                    restored: async () => {
+                                        // the editor reopens on the restored version
+                                        await reload();
+                                        state.frameKey++;
+                                        m.redraw();
+                                    },
+                                })}
                         </div>
                     ) : (
                         <div class="vp:m-4 vp:grow vp:skeleton vp:rounded-xl" />

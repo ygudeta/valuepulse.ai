@@ -189,6 +189,10 @@ namespace ValuePulse.Backend.API.Controllers
             _context.Connections.Add(connectionDb);
             await _context.SaveChangesAsync();
 
+            // storage connections (S3, ADLS) hold WorkIQ files: nothing to extract
+            if (ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.IsStoragePlatform(connectionDb.PlatformName))
+                return CreatedAtAction(nameof(Get), new { id = connectionDb.Id }, new DocumentApiResponse<ConnectionFull> { Data = MapConnectionDbToFull(connectionDb) });
+
             // 2. Trigger Immediate "Run Now" Job (User Feedback)
             _logger.LogInformation("Connection {ConnectionId} created. Triggering initial Metadata Extraction job.", connectionDb.Id);
 

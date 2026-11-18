@@ -68,6 +68,11 @@ public static class RoleTemplates
     {
         "biBoardsList", "biBoardDetailsRead", "biBoardAIChat", "biWidgetAIChat", "biBoardShare", "biBoardCreate", "biBoardUpdate",
     };
+    /// <summary>WorkIQ for everyone: create, upload, share, PulseIQ, wiki spaces, desktop sync (no public links, no admin).</summary>
+    internal static readonly string[] BusinessWorkIq =
+    {
+        "workiqAccess", "workiqFileCreate", "workiqFileUpload", "workiqFileShare", "workiqAIAssist", "workiqWikiSpaceCreate", "workiqComputerSync",
+    };
     private static readonly string[] BusinessThreads =
     {
         "threadsList", "threadDetailsRead", "threadShare", "threadUpdate", "threadContinue", "threadDelete",
@@ -81,6 +86,7 @@ public static class RoleTemplates
             ["bi"] = BusinessBi,
             ["threads"] = BusinessThreads,
             ["workflows"] = new[] { "workflowsList", "workflowDetailsRead" },
+            ["workiq"] = BusinessWorkIq,
         };
 
         var steward = new Dictionary<string, IReadOnlyList<string>>(business)
@@ -93,6 +99,7 @@ public static class RoleTemplates
             ["bi"] = BusinessBi.Concat(new[] { "biBoardAuditRead", "biBoardPermissionsList" }).ToArray(),
             ["workflows"] = new[] { "workflowsList", "workflowDetailsRead", "workflowAuditRead", "workflowApprove", "workflowReject" },
             ["governance"] = new[] { "governancePage" },
+            ["workiq"] = BusinessWorkIq.Concat(new[] { "workiqPublicLink" }).ToArray(),
         };
 
         var engineer = new Dictionary<string, IReadOnlyList<string>>(steward)
@@ -103,7 +110,7 @@ public static class RoleTemplates
                 "repositoriesList", "repositoryDetailsRead", "repositoryPreviewRead", "repositorySemanticsRead",
                 "repositoryQualityRead", "repositoryQualityProfilesList", "repositoryQualityProfileCreate",
                 "repositoryQualityFormGenerate", "repositoryAuditRead", "repositoryQuery", "repositoryAIChat",
-                "repositoryLineageRead", "repositoryDetailsUpdate", "repositoryDetailsGenerate", "repositoryPermissionsList",
+                "repositoryLineageRead", "repositoryDetailsUpdate", "repositoryDetailsGenerate", "repositoryPermissionsList", "repositoryWriteBack",
             },
             ["connections"] = new[]
             {

@@ -937,3 +937,84 @@
 .MapBoard .leaflet-interactive {
     cursor: pointer;
 }
+
+/** Canvas data grid (DuckDB-WASM): toolbar, canvas + native scroll layer, column menu */
+[data-data-grid] {
+    @apply vp:relative vp:flex vp:flex-col vp:h-full vp:min-h-64 vp:border-t;
+    & [data-grid-probe] {
+        @apply vp:hidden vp:border-t;
+    }
+    & [data-grid-toolbar] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:px-3 vp:py-1.5 vp:border-b vp:border-base-300 vp:text-xs;
+        & label {
+            @apply vp:flex vp:items-center vp:gap-1.5 vp:px-2 vp:h-7 vp:rounded-md vp:bg-base-200 vp:w-56;
+            & input {
+                @apply vp:grow vp:bg-transparent vp:outline-none;
+            }
+        }
+        & [data-grid-chip] {
+            @apply vp:inline-flex vp:items-center vp:gap-1 vp:px-2 vp:h-6 vp:rounded-full vp:bg-primary/10 vp:text-primary vp:cursor-pointer;
+            & button {
+                @apply vp:cursor-pointer vp:opacity-70;
+            }
+        }
+        & [data-grid-status] {
+            @apply vp:opacity-70 vp:tabular-nums;
+        }
+    }
+    & [data-grid-body] {
+        @apply vp:relative vp:grow vp:min-h-0;
+        & canvas {
+            @apply vp:absolute vp:inset-0 vp:pointer-events-none;
+        }
+        & [data-grid-scroll] {
+            @apply vp:absolute vp:inset-0 vp:overflow-auto vp:outline-none;
+        }
+        & [data-grid-spacer] {
+            @apply vp:pointer-events-none;
+        }
+    }
+    & [data-grid-menu] {
+        @apply vp:absolute vp:z-20 vp:grid vp:gap-2 vp:w-72 vp:p-3 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:shadow-xl vp:text-xs;
+        & input {
+            @apply vp:input vp:input-sm vp:w-full;
+        }
+        & button {
+            @apply vp:btn vp:btn-xs vp:btn-ghost;
+        }
+        & dl {
+            @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-3 vp:gap-y-0.5;
+            & dt {
+                @apply vp:opacity-60;
+            }
+            & dd {
+                @apply vp:truncate vp:tabular-nums;
+            }
+        }
+    }
+}
+[data-preview-tabular][data-preview-grid] {
+    @apply vp:h-[calc(100vh-14rem)] vp:min-h-80 vp:overflow-hidden;
+}
+[data-data-source] [data-data-source-bar] {
+    @apply vp:mb-3 vp:flex vp:gap-2;
+    input { @apply vp:input vp:input-sm vp:grow; }
+    select { @apply vp:select vp:select-sm vp:w-auto; }
+}
+[data-data-source] [data-data-source-list] {
+    @apply vp:flex vp:max-h-96 vp:flex-col vp:overflow-auto;
+    button { @apply vp:flex vp:items-center vp:gap-3 vp:rounded-box vp:px-3 vp:py-2 vp:text-sm vp:hover:bg-base-200; }
+    button span { @apply vp:flex vp:flex-col vp:leading-tight; }
+    button small { @apply vp:text-base-content/60; }
+    &[data-busy] { @apply vp:opacity-60; }
+}
+[data-save-to-db] > div {
+    @apply vp:flex vp:flex-col vp:gap-3 vp:px-6 vp:pt-2;
+    label { @apply vp:flex vp:flex-col vp:gap-1 vp:text-sm; }
+    label > span { @apply vp:text-base-content/70; }
+    select { @apply vp:select vp:select-sm vp:w-full; }
+    input { @apply vp:input vp:input-sm vp:w-full; }
+    small { @apply vp:text-base-content/60; }
+}
+[data-save-to-db] > footer { @apply vp:flex vp:justify-end vp:gap-2 vp:mt-4 vp:px-6 vp:pb-4; }
+[data-data-source] > div { @apply vp:px-6 vp:pb-4; }

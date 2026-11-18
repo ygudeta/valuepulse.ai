@@ -1,61 +1,48 @@
 import m from "mithril";
 import { $L } from "@core/locales";
-import { PanelToggle } from "@elements/PanelToggle";
 import { WorkIq } from "@modules/workiq/workiq";
 
-type Provider = "local" | "azure" | "s3";
-type Field = { key: string; title: string; secret?: boolean; placeholder?: string };
+const INTERVALS: Array<[number, string]> = [
+    [15, "15 min"],
+    [60, "1 h"],
+    [360, "6 h"],
+    [1440, "24 h"],
+];
 
-const FIELDS: Record<Provider, Array<Field>> = {
-    local: [],
-    azure: [
-        { key: "container", title: $L.l2010, placeholder: "workiq" },
-        { key: "prefix", title: $L.l2011, placeholder: "valuepulse" },
-        { key: "accountName", title: $L.l2013 },
-        { key: "accountKey", title: $L.l2014, secret: true },
-        { key: "connectionString", title: $L.l2012, secret: true },
-        { key: "sasUrl", title: $L.l2015, secret: true },
-    ],
-    s3: [
-        { key: "bucket", title: $L.l2016 },
-        { key: "region", title: $L.l2017, placeholder: "us-east-1" },
-        { key: "prefix", title: $L.l2011, placeholder: "valuepulse" },
-        { key: "accessKeyId", title: $L.l2019 },
-        { key: "secretAccessKey", title: $L.l2020, secret: true },
-        { key: "serviceUrl", title: $L.l2018, placeholder: "https://…" },
-    ],
-};
-
-/** Company admin: where Work IQ files are stored (Azure Blob Storage or Amazon S3; local disk in development). */
-export const WorkIqStorageSettings: m.ClosureComponent<{ canEdit: boolean }> = () => {
+/**
+ * Connections page (company admins): where WorkIQ files are stored. Either an S3 / ADLS storage connection, or the
+ * local drive with an optional scheduled copy to one of those connections.
+ */
+export const WorkIqStorageSettings: m.ClosureComponent<{ addConnection: () => void }> = () => {
     const state = {
-        loaded: null as WorkIq.Storage | null,
-        provider: "local" as Provider,
-        values: {} as Record<string, string>,
+        s: null as WorkIq.Storage | null,
+        provider: "local" as "local" | "connection",
+        connectionId: null as number | null,
+        syncConnectionId: null as number | null,
+        syncMinutes: 15,
         busy: false,
+        open: false,
         result: null as null | { ok: boolean; message: string },
     };
     const reset = (s: WorkIq.Storage) => {
-        state.loaded = s;
+        state.s = s;
         state.provider = s.provider;
-        state.values = Object.fromEntries(Object.entries(s.settings ?? {}).map(([k, v]) => [k, v ?? ""]));
+        state.connectionId = s.connectionId ?? null;
+        state.syncConnectionId = s.syncConnectionId ?? null;
+        state.syncMinutes = s.syncMinutes || 15;
     };
-    WorkIq.api
-        .storage()
-        .then((s) => (reset(s), m.redraw()))
-        .catch(() => undefined);
-    const payload = () => Object.fromEntries(FIELDS[state.provider].map((f) => [f.key, state.values[f.key] ?? ""]));
-    const run = async (save: boolean) => {
+    const load = () =>
+        WorkIq.api
+            .storage()
+            .then(reset)
+            .catch(() => undefined)
+            .finally(() => m.redraw());
+    load();
+    const run = async (fn: () => Promise<void>) => {
         state.busy = true;
         state.result = null;
         try {
-            if (save) {
-                reset(await WorkIq.api.saveStorage(state.provider, payload()));
-                state.result = { ok: true, message: `${$L.l2024} · ${$L.l1989}` };
-            } else {
-                const r = await WorkIq.api.testStorage(state.provider, payload());
-                state.result = { ok: r.ok, message: r.ok ? $L.l2025 : (r.error ?? $L.l104) };
-            }
+            await fn();
         } catch (e: any) {
             state.result = { ok: false, message: e?.response?.message ?? $L.l104 };
         } finally {
@@ -63,99 +50,192 @@ export const WorkIqStorageSettings: m.ClosureComponent<{ canEdit: boolean }> = (
             m.redraw();
         }
     };
+    const save = () =>
+        run(async () => {
+            reset(
+                await WorkIq.api.saveStorage({
+                    provider: state.provider,
+                    connectionId: state.provider == "connection" ? state.connectionId : null,
+                    syncConnectionId: state.provider == "local" ? state.syncConnectionId : null,
+                    syncMinutes: state.syncMinutes,
+                }),
+            );
+            state.result = { ok: true, message: $L.l2120 };
+        });
+    const syncNow = () =>
+        run(async () => {
+            const r = await WorkIq.api.syncNow();
+            state.result = r.error
+                ? { ok: false, message: r.error }
+                : { ok: true, message: `${$L.l2121}: ${r.files} (${r.versions})` };
+            await load();
+        });
+    const icon = (platform: string) =>
+        platform == "s3" ? "/images/platforms/amazon_s3.png" : "/images/platforms/azure_storage.png";
+    const summary = (s: WorkIq.Storage) => {
+        const name = (id?: number | null) => s.connections.find((c) => c.id == id)?.name ?? "—";
+        return s.provider == "connection"
+            ? `${$L.l2122}: ${name(s.connectionId)}`
+            : s.syncConnectionId
+              ? `${$L.l2123} → ${name(s.syncConnectionId)} · ${s.pendingSync} ${$L.l2124}`
+              : $L.l2125;
+    };
+
     return {
-        view: ({ attrs: { canEdit } }) => {
-            const s = state.loaded,
-                stored = new Set(s?.provider == state.provider ? s.secretsSet : []);
+        view: ({ attrs }) => {
+            const s = state.s,
+                conns = s?.connections ?? [];
             return (
-                <div class="vp:grid vp:gap-5" data-workiq-storage>
-                    {m(PanelToggle, { title: $L.l2004, description: $L.l2005 })}
-                    {!canEdit && <p class="vp:text-sm vp:opacity-70">{$L.l2038}</p>}
-                    <fieldset disabled={!canEdit || state.busy || !s} class="vp:grid vp:gap-4">
-                        <div class="vp:flex vp:flex-wrap vp:gap-2">
-                            {(
-                                [
-                                    ["azure", "vp:i-[logos--microsoft-azure]", $L.l2008],
-                                    ["s3", "vp:i-[logos--aws-s3]", $L.l2009],
-                                    ["local", "vp:i-[solar--server-linear]", $L.l2007],
-                                ] as Array<[Provider, string, string]>
-                            ).map(([p, icon, label]) => (
-                                <label
-                                    class={`vp:btn vp:btn-sm ${state.provider == p ? "vp:btn-primary" : "vp:btn-outline"}`}
+                <div data-workiq-storage>
+                    <header onclick={() => (state.open = !state.open)}>
+                        <i class="vp:i-[solar--folder-cloud-bold-duotone] vp:text-2xl vp:text-primary" />
+                        <span class="vp:grid">
+                            <b>{$L.l2004}</b>
+                            <small class="vp:opacity-70">{s ? summary(s) : "…"}</small>
+                        </span>
+                        <span class="vp:grow" />
+                        {s?.lastSyncError && <span class="vp:badge vp:badge-sm vp:badge-error">{$L.l2126}</span>}
+                        <i
+                            class={
+                                state.open ? "vp:i-[solar--alt-arrow-up-linear]" : "vp:i-[solar--alt-arrow-down-linear]"
+                            }
+                        />
+                    </header>
+                    {state.open && s && (
+                        <fieldset disabled={state.busy} class="vp:grid vp:gap-4 vp:pt-3">
+                            <p class="vp:text-sm vp:opacity-70">{$L.l2005}</p>
+                            {/** Destination */}
+                            <label data-option data-checked={state.provider == "connection"}>
+                                <input
+                                    type="radio"
+                                    name="workiq-dest"
+                                    checked={state.provider == "connection"}
+                                    onchange={() => (state.provider = "connection")}
+                                />
+                                <span class="vp:grid vp:grow vp:gap-2">
+                                    <b>{$L.l2127}</b>
+                                    <small class="vp:opacity-70">{$L.l2128}</small>
+                                    {state.provider == "connection" &&
+                                        (conns.length ? (
+                                            <select
+                                                class="vp:select vp:w-full vp:select-sm"
+                                                onchange={(e: Event) =>
+                                                    (state.connectionId = Number((e.target as HTMLSelectElement).value))
+                                                }
+                                            >
+                                                <option value="" disabled selected={!state.connectionId}>
+                                                    {$L.l2129}
+                                                </option>
+                                                {conns.map((c) => (
+                                                    <option value={c.id} selected={state.connectionId == c.id}>
+                                                        {c.name} ·{" "}
+                                                        {c.platform == "s3" ? "Amazon S3" : "Azure Data Lake Storage"}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:w-fit vp:btn-outline vp:btn-sm"
+                                                onclick={attrs.addConnection}
+                                            >
+                                                <img src={icon("s3")} class="vp:size-4" />
+                                                <img src={icon("adls")} class="vp:size-4" />
+                                                {$L.l2130}
+                                            </button>
+                                        ))}
+                                </span>
+                            </label>
+                            <label data-option data-checked={state.provider == "local"}>
+                                <input
+                                    type="radio"
+                                    name="workiq-dest"
+                                    checked={state.provider == "local"}
+                                    onchange={() => (state.provider = "local")}
+                                />
+                                <span class="vp:grid vp:grow vp:gap-2">
+                                    <b>{$L.l2131}</b>
+                                    <small class="vp:opacity-70">{$L.l2132}</small>
+                                    {state.provider == "local" && (
+                                        <div class="vp:flex vp:flex-wrap vp:items-center vp:gap-2">
+                                            <select
+                                                class="vp:select vp:w-auto vp:select-sm"
+                                                onchange={(e: Event) => {
+                                                    const v = (e.target as HTMLSelectElement).value;
+                                                    state.syncConnectionId = v ? Number(v) : null;
+                                                }}
+                                            >
+                                                <option value="" selected={!state.syncConnectionId}>
+                                                    {$L.l2133}
+                                                </option>
+                                                {conns.map((c) => (
+                                                    <option value={c.id} selected={state.syncConnectionId == c.id}>
+                                                        {$L.l2134} {c.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {state.syncConnectionId && (
+                                                <select
+                                                    class="vp:select vp:w-auto vp:select-sm"
+                                                    onchange={(e: Event) =>
+                                                        (state.syncMinutes = Number(
+                                                            (e.target as HTMLSelectElement).value,
+                                                        ))
+                                                    }
+                                                >
+                                                    {INTERVALS.map(([v, t]) => (
+                                                        <option value={v} selected={state.syncMinutes == v}>
+                                                            {$L.l2135} {t}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            )}
+                                            {s.provider == "local" && s.syncConnectionId && (
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-sm"
+                                                    onclick={syncNow}
+                                                >
+                                                    <i class="vp:i-[solar--refresh-linear]" />
+                                                    {$L.l2136}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                    {state.provider == "local" && s.syncConnectionId && (
+                                        <small class="vp:opacity-60">
+                                            {s.lastSyncAt
+                                                ? `${$L.l2137} ${new Date(s.lastSyncAt).toLocaleString()}`
+                                                : $L.l2138}
+                                            {s.lastSyncError ? ` · ${s.lastSyncError}` : ""}
+                                        </small>
+                                    )}
+                                </span>
+                            </label>
+                            <div class="vp:flex vp:items-center vp:gap-3">
+                                {state.result && (
+                                    <span class={`vp:text-sm ${state.result.ok ? "vp:text-success" : "vp:text-error"}`}>
+                                        {state.result.message}
+                                    </span>
+                                )}
+                                <span class="vp:grow" />
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                    onclick={save}
                                 >
-                                    <input
-                                        type="radio"
-                                        class="vp:hidden"
-                                        name="workiq-provider"
-                                        checked={state.provider == p}
-                                        onchange={() => ((state.provider = p), (state.result = null))}
-                                    />
-                                    <i class={icon} />
-                                    {label}
-                                </label>
-                            ))}
-                        </div>
-                        {state.provider == "local" && <p class="vp:text-sm vp:opacity-70">{$L.l2034}</p>}
-                        {state.provider == "azure" && <p class="vp:text-xs vp:opacity-60">{$L.l2026}</p>}
-                        {state.provider == "s3" && <p class="vp:text-xs vp:opacity-60">{$L.l2027}</p>}
-                        <div class="vp:grid vp:gap-3 vp:sm:grid-cols-2">
-                            {FIELDS[state.provider].map((f) => (
-                                <label class="vp:grid vp:gap-1">
-                                    <span class="vp:text-sm">{f.title}</span>
-                                    <input
-                                        class="vp:input vp:w-full vp:input-sm"
-                                        type={f.secret ? "password" : "text"}
-                                        autocomplete="off"
-                                        placeholder={
-                                            f.secret && stored.has(f.key) ? `•••••• ${$L.l2021}` : (f.placeholder ?? "")
-                                        }
-                                        value={f.secret ? (state.values[f.key] ?? "") : (state.values[f.key] ?? "")}
-                                        oninput={(e: Event) =>
-                                            (state.values[f.key] = (e.target as HTMLInputElement).value)
-                                        }
-                                    />
-                                </label>
-                            ))}
-                        </div>
-                        <div class="vp:flex vp:flex-wrap vp:items-center vp:gap-3">
-                            <span
-                                class={`vp:badge ${s?.status == "connected" ? "vp:badge-success" : "vp:badge-ghost"}`}
-                            >
-                                {s?.status == "connected"
-                                    ? `${$L.l2024}: ${s.provider}`
-                                    : s?.status == "default"
-                                      ? $L.l2007
-                                      : $L.l2039}
-                            </span>
-                            {state.result && (
-                                <span class={`vp:text-sm ${state.result.ok ? "vp:text-success" : "vp:text-error"}`}>
                                     <i
                                         class={
-                                            state.result.ok
-                                                ? "vp:i-[solar--check-circle-linear]"
-                                                : "vp:i-[solar--danger-circle-linear]"
+                                            state.busy
+                                                ? "vp:i-[svg-spinners--ring-resize]"
+                                                : "vp:i-[solar--diskette-linear]"
                                         }
-                                    />{" "}
-                                    {state.result.message}
-                                </span>
-                            )}
-                            <span class="vp:grow" />
-                            <button type="button" class="vp:btn vp:btn-sm" onclick={() => run(false)}>
-                                <i
-                                    class={
-                                        state.busy
-                                            ? "vp:i-[svg-spinners--ring-resize]"
-                                            : "vp:i-[solar--plug-circle-linear]"
-                                    }
-                                />
-                                {$L.l2022}
-                            </button>
-                            <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" onclick={() => run(true)}>
-                                <i class="vp:i-[solar--diskette-linear]" />
-                                {$L.l2023}
-                            </button>
-                        </div>
-                    </fieldset>
+                                    />
+                                    {$L.l2023}
+                                </button>
+                            </div>
+                        </fieldset>
+                    )}
                 </div>
             );
         },

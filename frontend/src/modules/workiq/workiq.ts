@@ -1,5 +1,7 @@
+import m from "mithril";
 import { $V } from "@core/values";
 import { $U } from "@core/utilities";
+import { $L } from "@core/locales";
 
 /** Work IQ: API calls and the bridge to the embedded editors (WordCraft, GridCraft, DeckCraft, PdfCraft). */
 export namespace WorkIq {
@@ -37,20 +39,84 @@ export namespace WorkIq {
         ownerId: number;
         /** Shared with people or by link */
         shared: boolean;
+        /** Shared with you and not opened yet */
+        isNew?: boolean;
+        location?: string | null;
+        labels?: Array<Label>;
+        myOpenedAt?: string | null;
+        myEditedAt?: string | null;
         /** Your role on it: owner | editor | commenter | viewer */
         role: "owner" | Role;
         publicToken?: string | null;
         publicRole?: Role | null;
         version: number;
     }
+    export interface Label {
+        id: number;
+        name: string;
+        color: string;
+        count?: number;
+    }
+    export interface Counts {
+        sharedNew: number;
+        newByKind: Record<string, number>;
+        starred: number;
+        trash: number;
+        storageUsed: number;
+        companyStorageUsed: number;
+        labels: Array<Label>;
+    }
+    export interface Home {
+        folders: Array<File>;
+        files: Array<{ file: File; reason: "shared" | "edited" | "opened" | "changed"; at?: string | null }>;
+    }
+    export interface Answer {
+        html: string;
+        sources: Array<{
+            n: number;
+            name: string;
+            type: string;
+            route: string;
+            snippet: string;
+            owner?: string | null;
+        }>;
+    }
     export interface Storage {
-        provider: "local" | "azure" | "s3";
-        settings: Record<string, string | null>;
-        secretsSet: Array<string>;
+        provider: "local" | "connection";
+        connectionId?: number | null;
+        syncConnectionId?: number | null;
+        syncMinutes: number;
+        lastSyncAt?: string | null;
+        lastSyncError?: string | null;
+        pendingSync: number;
         status: string;
         lastError?: string | null;
-        lastTestedAt?: string | null;
+        connections: Array<{ id: number; name: string; platform: "s3" | "adls"; status?: string | null }>;
     }
+    export type Template = {
+        id: string;
+        kind: Kind;
+        name: string;
+        description: string;
+        /** "organization" (the company's own) or "builtin" */
+        source: "organization" | "builtin";
+        by?: string | null;
+        updated?: string | null;
+        size?: number | null;
+    };
+    /** Lineage: something built on a product / table (a WorkIQ file, wiki page or PulseBI dashboard). */
+    export type UsageItem = {
+        kind: string;
+        id: string;
+        name: string;
+        route: string;
+        how: string;
+        via?: string | null;
+        owner?: string | null;
+        updated?: string | null;
+    };
+    /** Lineage: a data product / asset a file or page was built from. */
+    export type SourceItem = { kind: "360" | "asset"; id: string; name: string; route: string; how: string };
     export type SaveState = "loading" | "saved" | "dirty" | "saving" | "error";
 }
 
@@ -66,7 +132,9 @@ export const WorkIq = {
                 params: Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== "")),
                 background: true,
             }),
-        get: (id: string) => $U.http.query<WorkIq.File>({ method: "GET", url: "/workiq/files/:id", params: { id } }),
+        /** No toast: the editor shows its own "not found or not shared with you" page. */
+        get: (id: string) =>
+            $U.http.query<WorkIq.File>({ method: "GET", url: "/workiq/files/:id", params: { id }, background: true }),
         newFolder: (name: string, parentId?: string | null) =>
             $U.http.query<WorkIq.File>({
                 method: "POST",
@@ -80,10 +148,81 @@ export const WorkIq = {
                 body: { kind, parentId: parentId || null, template: template || null },
             }),
         templates: () =>
-            $U.http.query<Array<{ id: string; kind: WorkIq.Kind; name: string; description: string }>>({
+            $U.http.query<{ canManage: boolean; items: Array<WorkIq.Template> }>({
                 method: "GET",
                 url: "/workiq/templates",
+                background: true,
             }),
+        /** What a file was built from (data products / assets). */
+        sources: (id: string) =>
+            $U.http.query<Array<WorkIq.SourceItem>>({
+                method: "GET",
+                url: "/workiq/files/:id/sources",
+                params: { id },
+                background: true,
+            }),
+        /** Record that PulseIQ built this file from these data products. */
+        addSources: (id: string, products: Array<number>, how: "research" | "dataset" | "written") =>
+            $U.http.query<Array<WorkIq.SourceItem>>({
+                method: "POST",
+                url: "/workiq/files/:id/sources",
+                params: { id },
+                body: { products, how },
+                background: true,
+            }),
+        /** A PulseBI dashboard's source data products. */
+        dashboardSources: (key: string) =>
+            $U.http.query<Array<WorkIq.SourceItem>>({
+                method: "GET",
+                url: "/lineage/usage/dashboard/:key/sources",
+                params: { key },
+                background: true,
+            }),
+        /** What a wiki page was built from (its links to data products). */
+        pageSources: (id: number | string) =>
+            $U.http.query<Array<WorkIq.SourceItem>>({
+                method: "GET",
+                url: "/wiki/pages/:id/sources",
+                params: { id },
+                background: true,
+            }),
+        /** What was built on a data product or table (only what the viewer can open). */
+        usage: (kind: "product" | "table", id: string) =>
+            $U.http.query<Array<WorkIq.UsageItem>>({
+                method: "GET",
+                url: "/lineage/usage",
+                params: { kind, id },
+                background: true,
+            }),
+        /** Company admins: upload an organization template (.pptx/.potx/.docx/.dotx/.xlsx/.xltx/.pdf). */
+        uploadTemplate: async (file: globalThis.File, name?: string, description?: string) => {
+            const form = new FormData();
+            form.append("file", file, file.name);
+            name && form.append("name", name);
+            description && form.append("description", description);
+            const res = await fetch(root() + "/workiq/templates", {
+                method: "POST",
+                body: form,
+                credentials: "include",
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+            return (await res.json()) as WorkIq.Template;
+        },
+        templateFromFile: (fileId: string, name?: string, description?: string) =>
+            $U.http.query<WorkIq.Template>({
+                method: "POST",
+                url: "/workiq/templates/from-file",
+                body: { fileId, name, description },
+            }),
+        updateTemplate: (id: string, body: { name?: string; description?: string }) =>
+            $U.http.query<WorkIq.Template>({
+                method: "PUT",
+                url: "/workiq/templates/:id",
+                params: { id: id.replace(/^org:/, "") },
+                body,
+            }),
+        deleteTemplate: (id: string) =>
+            $U.http.query({ method: "DELETE", url: "/workiq/templates/:id", params: { id: id.replace(/^org:/, "") } }),
         assist: (id: string, body: { prompt: string; document?: string; selection?: string }) =>
             $U.http.query<{ html: string }>({
                 method: "POST",
@@ -126,14 +265,38 @@ export const WorkIq = {
                 params: { id },
                 body: { userId, role },
             }),
+        home: () => $U.http.query<WorkIq.Home>({ method: "GET", url: "/workiq/home", background: true }),
+        counts: () => $U.http.query<WorkIq.Counts>({ method: "GET", url: "/workiq/counts", background: true }),
+        newLabel: (name: string, color?: string) =>
+            $U.http.query<WorkIq.Label>({ method: "POST", url: "/workiq/labels", body: { name, color } }),
+        editLabel: (id: number, name: string, color?: string) =>
+            $U.http.query<WorkIq.Label>({
+                method: "PUT",
+                url: "/workiq/labels/:id",
+                params: { id },
+                body: { name, color },
+            }),
+        deleteLabel: (id: number) => $U.http.query({ method: "DELETE", url: "/workiq/labels/:id", params: { id } }),
+        setLabel: (id: string, labelId: number, on: boolean) =>
+            $U.http.query<WorkIq.File>({
+                method: "PUT",
+                url: "/workiq/files/:id/labels",
+                params: { id },
+                body: { labelId, on },
+            }),
+        ask: (question: string) =>
+            $U.http.query<WorkIq.Answer>({ method: "POST", url: "/workiq/ask", body: { question }, background: true }),
         storage: () => $U.http.query<WorkIq.Storage>({ method: "GET", url: "/workiq/storage" }),
-        saveStorage: (provider: string, settings: Record<string, string | null>) =>
-            $U.http.query<WorkIq.Storage>({ method: "PUT", url: "/workiq/storage", body: { provider, settings } }),
-        testStorage: (provider: string, settings: Record<string, string | null>) =>
-            $U.http.query<{ ok: boolean; error?: string }>({
+        saveStorage: (body: {
+            provider: string;
+            connectionId?: number | null;
+            syncConnectionId?: number | null;
+            syncMinutes?: number;
+        }) => $U.http.query<WorkIq.Storage>({ method: "PUT", url: "/workiq/storage", body }),
+        syncNow: () =>
+            $U.http.query<{ files: number; versions: number; error?: string }>({
                 method: "POST",
-                url: "/workiq/storage/test",
-                body: { provider, settings },
+                url: "/workiq/storage/sync",
             }),
 
         /** Multipart upload (one request, many files). */
@@ -175,6 +338,47 @@ export const WorkIq = {
     },
 
     /** Role order: viewer 1, commenter 2, editor 3, owner 4. */
+    /**
+     * Opens a search / lineage route: data products and tables open in their dialog (they have no page), boards and
+     * WorkIQ items navigate. Index routes are /products/{id}, /repository/{key} and /bi/board/{key}.
+     */
+    openRoute: async (route: string) => {
+        const product = route.match(/^\/products\/(\d+)/),
+            table = route.match(/^\/repository\/([^?#]+)/),
+            board = route.match(/^\/bi\/(?:board\/)?([^/?#]+)/);
+        if (product) {
+            const [{ ProductRecords }, r] = await Promise.all([
+                import("@modules/products/ProductRecords"),
+                $U.http.query<any>({ method: "GET", url: "/products/:id", params: { id: product[1] } }),
+            ]);
+            return $U.dialog.open(ProductRecords, { entity: r?.data ?? r, tab: "details" } as any);
+        }
+        if (table) {
+            const [{ RepositoryRecords }, r] = await Promise.all([
+                import("@modules/repositories/RepositoryRecords"),
+                $U.http.query<any>({
+                    method: "GET",
+                    url: "/repository/:id",
+                    params: { id: decodeURIComponent(table[1]) },
+                }),
+            ]);
+            return $U.dialog.open(RepositoryRecords, { entity: r?.data ?? r, tab: "details" } as any);
+        }
+        if (board) return m.route.set("/bi/:id", { id: board[1] });
+        m.route.set(route);
+    },
+    /**
+     * Lineage of a file, page or dashboard: opens the lineage view of the data product / asset it was built from (the
+     * item is drawn there with everything else built on it). Several sources: the person picks which one to trace.
+     */
+    openLineage: async (sources: Array<WorkIq.SourceItem>) => {
+        const { LineageSourcePicker, openProductLineage } = await import("@modules/workiq/LineageUsage");
+        if (!sources.length) return $U.toast.open({ type: "info", message: $L.l2470 });
+        if (sources.length == 1) return openProductLineage(sources[0]!.id);
+        $U.dialog.open(LineageSourcePicker, { sources } as any);
+    },
+    /** A WorkIQ permission from the person's role (Roles page › WorkIQ). */
+    can: (permission: string) => $U.auth.can(permission, "workiq"),
     rank: (role?: string | null) => ({ viewer: 1, commenter: 2, editor: 3, owner: 4 })[role ?? ""] ?? 0,
 
     /** Which embedded editor opens a file. */

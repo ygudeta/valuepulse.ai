@@ -9,6 +9,7 @@ import { EntityExport } from "@elements/EntityExport";
 import { ResizePanels } from "@elements/ResizePanels";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { DataGrid } from "@elements/DataGrid/DataGrid";
 
 export interface SQLWorkspace {
     editor: {
@@ -22,6 +23,8 @@ export interface SQLWorkspace {
     result?: {
         key?: string; //For performance
         table?: VPTypeExplorer.ResultTable;
+        /** Large results: the canvas grid over DuckDB-WASM (replaces the HTML table) */
+        grid?: import("@elements/DataGrid/DataGrid").DataGrid;
     };
     actions?: {
         executeQuery?: () => void;
@@ -235,51 +238,53 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                     data-quering-empty={status?.querying && !result?.table?.rows.length}
                     data-quering-follow={status?.querying && !!result?.table?.rows.length}
                 >
-                    {m(
-                        ExpanderPanel,
-                        { key: result?.key },
-                        <div onbeforeupdate={() => false}>
-                            <table
-                                data-scroll-content
-                                class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
-                                onbeforeupdate={() => false}
-                            >
-                                <thead>
-                                    <tr>
-                                        <th class="vp:z-1">
-                                            <i class={$A.icons.ui.number} />
-                                        </th>
-                                        {result?.table?.columns.map(({ name, type }) => (
-                                            <td>
-                                                {m(FloatingPopper, {
-                                                    options: { mode: "tooltip" },
-                                                    anchor: (
-                                                        <span>
-                                                            <i class={$A.safe.icon("columns", type)} />
-                                                            <small>{name}</small>
-                                                        </span>
-                                                    ),
-                                                    content: type,
-                                                })}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {result?.table?.rows.map((row, index) => (
-                                        <tr>
-                                            <th>{index + 1}</th>
-                                            {row.map((cell) => (
-                                                <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
-                                            ))}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                            {m(ScrollThumb, { top: 40, bottom: 7 })}
-                            {m(ScrollThumb, { orientation: "horizontal", left: 4, right: 7 })}
-                        </div>,
-                    )}
+                    {result?.grid
+                        ? m(DataGrid, { key: result.key, ...result.grid })
+                        : m(
+                              ExpanderPanel,
+                              { key: result?.key },
+                              <div onbeforeupdate={() => false}>
+                                  <table
+                                      data-scroll-content
+                                      class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
+                                      onbeforeupdate={() => false}
+                                  >
+                                      <thead>
+                                          <tr>
+                                              <th class="vp:z-1">
+                                                  <i class={$A.icons.ui.number} />
+                                              </th>
+                                              {result?.table?.columns.map(({ name, type }) => (
+                                                  <td>
+                                                      {m(FloatingPopper, {
+                                                          options: { mode: "tooltip" },
+                                                          anchor: (
+                                                              <span>
+                                                                  <i class={$A.safe.icon("columns", type)} />
+                                                                  <small>{name}</small>
+                                                              </span>
+                                                          ),
+                                                          content: type,
+                                                      })}
+                                                  </td>
+                                              ))}
+                                          </tr>
+                                      </thead>
+                                      <tbody>
+                                          {result?.table?.rows.map((row, index) => (
+                                              <tr>
+                                                  <th>{index + 1}</th>
+                                                  {row.map((cell) => (
+                                                      <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
+                                                  ))}
+                                              </tr>
+                                          ))}
+                                      </tbody>
+                                  </table>
+                                  {m(ScrollThumb, { top: 40, bottom: 7 })}
+                                  {m(ScrollThumb, { orientation: "horizontal", left: 4, right: 7 })}
+                              </div>,
+                          )}
                 </div>
             </div>
         ),

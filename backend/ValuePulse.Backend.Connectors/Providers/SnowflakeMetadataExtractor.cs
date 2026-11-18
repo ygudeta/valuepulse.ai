@@ -126,7 +126,11 @@ namespace ValuePulse.Backend.Connectors.Providers
                 using var cmd = new SnowflakeDbCommand(conn, query);
                 using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
-                    list.Add(reader.GetString(1)); // Schema name in second column
+                {
+                    var schema = reader.GetString(1); // Schema name in second column
+                    // every database has INFORMATION_SCHEMA (Snowflake's own metadata views): not data to catalog
+                    if (!string.Equals(schema, "INFORMATION_SCHEMA", StringComparison.OrdinalIgnoreCase)) list.Add(schema);
+                }
             }
             catch (Exception ex)
             {

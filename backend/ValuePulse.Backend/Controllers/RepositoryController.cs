@@ -244,6 +244,46 @@ namespace ValuePulse.Backend.API.Controllers
         }
 
         /// <summary>
+        /// Runs a query and returns the rows as an Apache Arrow stream for the canvas grid (DuckDB-WASM in the browser).
+        /// Up to Query:MaxStreamRows rows (default 1,000,000) on PostgreSQL; other platforms send their usual capped result.
+        /// </summary>
+        /// <summary>
+        /// Sigma-style write-back: saves the grid's shaped result (Explorer) to the table's source system as a new view or
+        /// table. With preview=true only returns the statement it would run. Requires Repository Write Back on the table.
+        /// </summary>
+        [HttpPost("{id}/writeback")]
+        [TableAccess("repositoryWriteBack")]
+        public async Task<IActionResult> WriteBack(string id, [FromBody] ValuePulse.Backend.API.Services.Data.WriteBackRequest payload, [FromQuery] bool preview, CancellationToken ct)
+        {
+            var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+            var user = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+            try
+            {
+                if (preview) { var p = await svc.PrepareAsync(id, payload, ct); return Ok(new { statement = p.Statement, target = p.Target }); }
+                return Ok(await svc.SaveAsync(id, payload, user.CompanyId, user.UserId, ct));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        [HttpPost("{id}/query/arrow")]
+        [TableAccess("repositoryQuery")]
+        public async Task ExecuteRepositoryQueryArrow(string id, [FromBody] QueryRequest payload, CancellationToken ct)
+        {
+            var cap = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue<int?>("Query:MaxStreamRows") ?? 2_000_000;
+            var maxRows = Math.Clamp(payload.Limit is > 0 ? payload.Limit.Value : cap, 1, cap);
+            try
+            {
+                await _repositoryService.StreamQueryAsync(id, payload.Input, maxRows, Response, ct);
+            }
+            catch (Exception ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
+                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+            }
+        }
+
+        /// <summary>
         /// Generates a preview of AI-suggested classifications, summaries, and rules for a table.
         /// </summary>
         /// <param name="id">The full ID of the table, e.g., "Table/12345".</param>

@@ -140,7 +140,7 @@ namespace ValuePulse.Backend.API.Hubs
             var decision = await _aiRouter.RouteQueryAsync(request.Query);
             decision.Intent = SearchIntent.ContextualSearch;
 
-            var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, _currentUser.CompanyId);
+            var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, _currentUser.CompanyId, _currentUser.UserId);
 
             var responseBuilder = new AgentResponseBuilder();
 

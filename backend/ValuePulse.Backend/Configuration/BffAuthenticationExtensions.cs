@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
@@ -67,6 +68,29 @@ namespace ValuePulse.Backend.API.Configuration;
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return Task.CompletedTask;
+            };
+            // Role and status changes reach signed-in people within a minute: the session's scopes are rebuilt from the
+            // user and role (they used to be fixed at sign-in, so new or removed permissions waited for the next login).
+            cookie.Events.OnValidatePrincipal = async context =>
+            {
+                const string Key = ".vp.claims_at";
+                var now = DateTimeOffset.UtcNow;
+                if (context.Properties.Items.TryGetValue(Key, out var at) && DateTimeOffset.TryParse(at, out var last) && now - last < TimeSpan.FromSeconds(60))
+                    return;
+                var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!long.TryParse(idText, out var userId)) return;
+                var db = context.HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+                if (user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+                var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
+                context.ReplacePrincipal(ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role));
+                context.Properties.Items[Key] = now.ToString("O");
+                context.ShouldRenew = true;
             };
         });
 

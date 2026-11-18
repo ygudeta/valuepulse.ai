@@ -120,6 +120,7 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 ConnectionId = connectionId,
                 CompanyId = connection.CompanyId,
+                JobName = $"Metadata Extraction for Connection {connection.Name}",
                 Status = JobStatus.Queued,
                 HangfireJobId = "pending",
                 JobType = JobType.MetadataExtraction, // Parent Type

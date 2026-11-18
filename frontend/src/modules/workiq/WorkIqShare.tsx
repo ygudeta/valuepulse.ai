@@ -117,7 +117,7 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
                     </header>
                     <fieldset disabled={state.busy} class="vp:sh-record-grid">
                         {/** Add people */}
-                        {manage && (
+                        {manage && WorkIq.can("workiqFileShare") && (
                             <div data-share-add>
                                 <div data-share-picker>
                                     {state.picked.map((p) => (
@@ -237,7 +237,11 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
                                             <option value="off" selected={!isPublic}>
                                                 {$L.l1995}
                                             </option>
-                                            <option value="on" selected={isPublic}>
+                                            <option
+                                                value="on"
+                                                selected={isPublic}
+                                                disabled={!isPublic && !WorkIq.can("workiqPublicLink")}
+                                            >
                                                 {$L.l1996}
                                             </option>
                                         </select>

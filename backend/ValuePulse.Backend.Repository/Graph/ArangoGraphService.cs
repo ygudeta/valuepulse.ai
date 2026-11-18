@@ -891,23 +891,18 @@ FOR db IN Database
             // 1. Sanitize the input to match how we now save data (No backticks, trimmed)
             var cleanName = fullName.Replace("`", "").Trim();
 
-            var traversal = new GraphTraversal<TableVertex>
-            {
-                GraphName = "MetadataGraph",
-                ReturnExpression = "t", 
-                VertexFilter = "t.fullName == @fullName OR t.FullName == @fullName",
-
-                Limit = 1,
-                BindVars = new Dictionary<string, object> { { "fullName", cleanName } },
-                CollectionName = "Table"
-            };
-
-            return (await TraverseGraphAsync(traversal)).FirstOrDefault();
+            // the same full name can exist more than once (a connection deleted and added again leaves its old graph):
+            // the copy seen most recently by a catalog scan is the live one
+            var result = await _client.Cursor.PostCursorAsync<TableVertex>(
+                @"FOR t IN Table FILTER t.fullName == @fullName OR t.FullName == @fullName
+                  SORT t.LastSeenAt DESC LIMIT 1 RETURN t",
+                new Dictionary<string, object> { { "fullName", cleanName } });
+            return result.Result.FirstOrDefault();
         }
 
         public async Task<TableWithColumnsDto> GetTableWithColumnsByFullNameAsync(string fullName)
         {
-            var query = @"FOR t IN Table FILTER t.FullName == @fullName LIMIT 1 LET columns = (FOR col IN 1..1 OUTBOUND t._id HasColumn RETURN col) RETURN { table: t, columns: columns }";
+            var query = @"FOR t IN Table FILTER t.FullName == @fullName SORT t.LastSeenAt DESC LIMIT 1 LET columns = (FOR col IN 1..1 OUTBOUND t._id HasColumn RETURN col) RETURN { table: t, columns: columns }";
             var result = await _client.Cursor.PostCursorAsync<TableWithColumnsDto>(
                 new PostCursorBody { Query = query, BindVars = new Dictionary<string, object> { { "fullName", fullName } } });
             return result.Result.FirstOrDefault();

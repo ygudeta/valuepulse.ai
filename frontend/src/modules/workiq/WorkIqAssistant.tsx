@@ -7,8 +7,17 @@ import { $V } from "@core/values";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import { PALETTES, polishSheet, datasetToSheet, readDeck, buildDeck } from "@modules/workiq/WorkIqPolish";
 
 type Source = { id: number; name: string; kit: "asset" | "360" };
+type Hit = {
+    type: string;
+    name: string;
+    description: string;
+    route: string;
+    id?: string | null;
+    owner?: string | null;
+};
 type Message = {
     role: "user" | "assistant";
     text?: string;
@@ -17,6 +26,12 @@ type Message = {
     error?: string;
     inserted?: boolean;
     research?: boolean;
+    /** What the PulseIQ router chose for this request */
+    route?: string;
+    hits?: Array<Hit>;
+    hitKind?: "files" | "catalog";
+    /** after a polish: other palettes to try */
+    palettes?: boolean;
 };
 
 /** Allow-list HTML for the panel and for pasting into the editors (no scripts, styles, handlers or images). */
@@ -183,6 +198,10 @@ export const WorkIqAssistant: m.ClosureComponent<{
     app: string;
     frame: () => HTMLIFrameElement | undefined;
     close: () => void;
+    /** Starter text from a menu item (PulseIQ › Refine…, Tools › Translate…); n changes on each request. */
+    seed?: { text: string; n: number };
+    /** reopen the editor on the newest saved version (after a server-side polish or a rebuilt deck) */
+    reopen?: () => void;
 }> = ({ attrs }) => {
     const state = {
         messages: [] as Array<Message>,
@@ -193,6 +212,8 @@ export const WorkIqAssistant: m.ClosureComponent<{
         picker: null as null | "360" | "asset",
         pickQuery: "",
         pickList: [] as Array<Source>,
+        /** a request waiting for a source to be picked */
+        pending: "",
     };
     let hub: HubConnection | undefined, scroller: HTMLElement | undefined, pickTimer: number | undefined;
     const session = $U.random.id();
@@ -235,6 +256,33 @@ export const WorkIqAssistant: m.ClosureComponent<{
     };
 
     /** Writes an answer into the file the way that file type takes it. */
+    /**
+     * Lineage: the file now holds content built from the added data products. For a 360, the assets whose tables the
+     * executed SQL read (after FROM / JOIN) are recorded too, so each asset's lineage shows the file.
+     */
+    const recordSources = async (how: "research" | "dataset" | "written", sql: Array<string> = []) => {
+        if (!state.sources.length || !canEdit()) return;
+        const ids = new Set<number>(state.sources.map((s) => s.id));
+        const text = sql.join("\n").toLowerCase();
+        const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (text)
+            for (const s of state.sources.filter((x) => x.kit == "360")) {
+                const p = await $U.http
+                    .query<any>({ method: "GET", url: "/products/:id", params: { id: s.id }, background: true })
+                    .then((r) => r?.data ?? r)
+                    .catch(() => null);
+                for (const a of p?.assets ?? []) {
+                    const names = [a.repository?.path, a.repository?.name]
+                        .filter(Boolean)
+                        .map((n: string) => escape(n.toLowerCase()));
+                    const used = names.some((n: string) =>
+                        new RegExp(`\\b(from|join)\\s+[\\w."\`\\[\\]]*?\\b${n}\\b`).test(text),
+                    );
+                    if (used) ids.add(Number(a.id));
+                }
+            }
+        await WorkIq.api.addSources(attrs.file.id, [...ids], how).catch(() => undefined);
+    };
     const insert = async (
         msg: Message,
         tables: Array<{ title: string; columns: Array<string>; rows: Array<Array<string>> }> = [],
@@ -306,6 +354,65 @@ export const WorkIqAssistant: m.ClosureComponent<{
             return { title: "", columns: rows[0] ?? [], rows: rows.slice(1) };
         });
 
+    /** Runs one PulseIQ research or query on each added source; returns the report and its tables. */
+    const queryProducts = async (prompt: string, research: boolean) => {
+        const connection = await connect();
+        const parts: Array<string> = [],
+            tables: Array<any> = [],
+            sql: Array<string> = [];
+        for (const s of state.sources) {
+            const conv = await connection.invoke($V.api.hub.methods.search, {
+                sessionId: `${session}-${s.id}`,
+                query: prompt,
+                mode: 0,
+                source: { from: "product", entity: s.id },
+                parentContextId: null,
+                research,
+            });
+            const r = chunksToHtml(conv);
+            parts.push(state.sources.length > 1 ? `<h2>${esc(s.name)}</h2>${r.html}` : r.html);
+            tables.push(...r.tables.map((t) => ({ ...t, product: s.name })));
+            JSON.stringify(conv ?? {}).replace(
+                /"executedSql":"((?:[^"\\]|\\.)*)"/gi,
+                (_, q) => (sql.push(JSON.parse(`"${q}"`)), ""),
+            );
+        }
+        return { html: parts.join("\n"), tables, sql };
+    };
+
+    /** Polish the open file the way its type takes it (Word on the server; sheets in place; decks rebuilt). */
+    const polish = async (answer: Message, palette?: string) => {
+        const ed = editor();
+        if (attrs.app == "wordcraft") {
+            await ed?.execute("file.save", {}).catch(() => undefined); // keep unsaved edits
+            await new Promise((r) => setTimeout(r, 1500));
+            await $U.http.query({
+                method: "POST",
+                url: "/workiq/files/:id/polish",
+                params: { id: attrs.file.id },
+                body: { palette: palette ?? PALETTES[0]!.name },
+            });
+            answer.html = `<p>${esc($L.l2238)} <strong>${esc(palette ?? PALETTES[0]!.name)}</strong>.</p>`;
+            attrs.reopen?.();
+        } else if (attrs.app == "gridcraft") {
+            const r = await polishSheet(ed!);
+            answer.html = `<p>${esc($L.l2239)} (${r.columns} × ${r.rows}).</p>`;
+        } else if (attrs.app == "deckcraft") {
+            const deck = await readDeck(ed!);
+            const bytes = await buildDeck({ title: deck.title, slides: deck.slides }, palette ?? PALETTES[1]!.name);
+            await WorkIq.api.saveContent(attrs.file.id, bytes);
+            answer.html = `<p>${esc($L.l2240)} <strong>${esc(palette ?? PALETTES[1]!.name)}</strong> (${deck.slides.length}).</p>`;
+            attrs.reopen?.();
+        } else answer.html = `<p>${esc($L.l2241)}</p>`;
+        answer.palettes = attrs.app != "gridcraft";
+        answer.inserted = true;
+    };
+
+    /**
+     * The PulseIQ router decides what a request needs, then the panel does it: write (from the file), polish (the open
+     * file), research (deep research on the added sources, written into the file), find_data (a dataset from a data
+     * product into the sheet), search_files (WorkIQ files the person can open) or search_catalog (360 products, assets).
+     */
     const ask = async (text: string) => {
         const prompt = text.trim();
         if (!prompt || state.busy) return;
@@ -316,30 +423,87 @@ export const WorkIqAssistant: m.ClosureComponent<{
         state.messages.push(answer);
         scroll();
         try {
-            if (state.sources.length) {
-                // PulseIQ deep research on the added product(s): one run per source, reports one after another
-                const connection = await connect();
-                const parts: Array<string> = [],
-                    tables: Array<any> = [];
-                for (const s of state.sources) {
-                    const conv = await connection.invoke($V.api.hub.methods.search, {
-                        sessionId: `${session}-${s.id}`,
-                        query: prompt,
-                        mode: 0,
-                        source: { from: "product", entity: s.id },
-                        parentContextId: null,
-                        research: state.research,
+            const route = await $U.http.query<{ name: string; query: string; why: string }>({
+                method: "POST",
+                url: "/workiq/route",
+                body: { prompt, kind: attrs.file.kind, hasSources: state.sources.length > 0 },
+                background: true,
+            });
+            answer.route = route.name;
+            answer.research = route.name == "research";
+            m.redraw();
+            switch (route.name) {
+                case "polish":
+                    if (!canEdit()) throw new Error($L.l2242);
+                    await polish(answer);
+                    break;
+                case "search_files":
+                case "search_catalog": {
+                    const kind = route.name == "search_files" ? "files" : "catalog";
+                    answer.hits = await $U.http.query<Array<Hit>>({
+                        method: "POST",
+                        url: "/workiq/search",
+                        body: { query: route.query || prompt, scope: kind },
+                        background: true,
                     });
-                    const r = chunksToHtml(conv);
-                    parts.push(state.sources.length > 1 ? `<h2>${esc(s.name)}</h2>${r.html}` : r.html);
-                    tables.push(...r.tables);
+                    answer.hitKind = kind;
+                    answer.html = `<p>${esc(answer.hits.length ? (kind == "files" ? $L.l2243 : $L.l2244) : $L.l2245)}</p>`;
+                    break;
                 }
-                answer.html = parts.join("\n") || `<p>${esc($L.l2097)}</p>`;
-                // the report goes straight into the file (step 5 of the WorkIQ flow); undo in the editor reverts it
-                if (canEdit()) await insert(answer, tables);
-            } else {
-                const r = await WorkIq.api.assist(attrs.file.id, { prompt, document: await fileText() });
-                answer.html = clean(r.html);
+                case "find_data": {
+                    if (!state.sources.length) {
+                        // no source yet: suggest data products and assets to pull from
+                        answer.hits = await $U.http.query<Array<Hit>>({
+                            method: "POST",
+                            url: "/workiq/search",
+                            body: { query: route.query || prompt, scope: "catalog" },
+                            background: true,
+                        });
+                        answer.hitKind = "catalog";
+                        answer.html = `<p>${esc($L.l2246)}</p>`;
+                        state.pending = prompt;
+                        break;
+                    }
+                    const r = await queryProducts(prompt, false);
+                    const data = r.tables[0];
+                    if (attrs.app == "gridcraft" && data && canEdit()) {
+                        const placed = await datasetToSheet(editor()!, data, {
+                            product: data.product,
+                            question: prompt,
+                            sql: r.sql[0],
+                        });
+                        answer.html = `<p>${esc($L.l2247)} <strong>${esc(placed.sheet)}</strong> (${placed.rows} × ${placed.columns}).</p>${r.html}`;
+                        answer.inserted = true;
+                        recordSources("dataset", r.sql);
+                    } else {
+                        answer.html = r.html || `<p>${esc($L.l2097)}</p>`;
+                        if (canEdit() && data) (await insert(answer, r.tables), recordSources("dataset", r.sql));
+                    }
+                    break;
+                }
+                case "research": {
+                    if (!state.sources.length) {
+                        answer.hits = await $U.http.query<Array<Hit>>({
+                            method: "POST",
+                            url: "/workiq/search",
+                            body: { query: route.query || prompt, scope: "catalog" },
+                            background: true,
+                        });
+                        answer.hitKind = "catalog";
+                        answer.html = `<p>${esc($L.l2248)}</p>`;
+                        state.pending = prompt;
+                        break;
+                    }
+                    const r = await queryProducts(prompt, state.research);
+                    answer.html = r.html || `<p>${esc($L.l2097)}</p>`;
+                    // the report goes straight into the file; undo or version history reverts it
+                    if (canEdit()) (await insert(answer, r.tables), recordSources("research", r.sql));
+                    break;
+                }
+                default: {
+                    const r = await WorkIq.api.assist(attrs.file.id, { prompt, document: await fileText() });
+                    answer.html = clean(r.html);
+                }
             }
         } catch (e: any) {
             answer.error = e?.response?.message ?? e?.message ?? $L.l104;
@@ -348,6 +512,33 @@ export const WorkIqAssistant: m.ClosureComponent<{
             m.redraw();
             scroll();
         }
+    };
+
+    /** A catalog hit becomes a source: products directly; tables through their asset product. */
+    const addHit = async (h: Hit) => {
+        let src: Source | null = null;
+        if (/product/i.test(h.type) && h.id && !isNaN(Number(h.id)))
+            src = { id: Number(h.id), name: h.name, kit: "360" };
+        else {
+            const r: any = await $U.http
+                .query({
+                    method: "GET",
+                    url: $V.api.endpoints.products.collection,
+                    params: { search: h.name, limit: 5 },
+                    background: true,
+                })
+                .catch(() => null);
+            const p = (r?.data ?? []).find((x: any) => x.kit == "asset") ?? (r?.data ?? [])[0];
+            if (p) src = { id: p.id, name: p.name, kit: p.kit };
+        }
+        if (!src) return $U.toast.open({ type: "warning", message: $L.l2249 });
+        if (!state.sources.some((s) => s.id == src!.id)) state.sources.push(src);
+        if (state.pending) {
+            const again = state.pending;
+            state.pending = "";
+            ask(again);
+        }
+        m.redraw();
     };
 
     const searchSources = (kit: "360" | "asset", q: string) => {
@@ -372,8 +563,16 @@ export const WorkIqAssistant: m.ClosureComponent<{
         searchSources(kit, "");
     };
 
+    let seen = attrs.seed?.n ?? 0;
+    if (attrs.seed?.text) state.input = attrs.seed.text;
     return {
         onremove: () => hub?.stop(),
+        onbeforeupdate: ({ attrs: a }) => {
+            if (a.seed && a.seed.n != seen) {
+                seen = a.seed.n;
+                state.input = a.seed.text;
+            }
+        },
         view: () => {
             const kind = attrs.file.kind;
             return (
@@ -439,7 +638,73 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                             </div>
                                         ) : (
                                             <>
+                                                {msg.route && (
+                                                    <small data-route>
+                                                        {(
+                                                            {
+                                                                write: $L.l2250,
+                                                                polish: $L.l2251,
+                                                                research: $L.l2252,
+                                                                find_data: $L.l2253,
+                                                                search_files: $L.l2254,
+                                                                search_catalog: $L.l2255,
+                                                            } as Record<string, string>
+                                                        )[msg.route] ?? msg.route}
+                                                    </small>
+                                                )}
                                                 <article data-answer>{m.trust(msg.html)}</article>
+                                                {msg.hits?.length ? (
+                                                    <ul data-hits>
+                                                        {msg.hits.map((h) => (
+                                                            <li>
+                                                                <span class="vp:grid vp:min-w-0 vp:grow">
+                                                                    {msg.hitKind == "files" ? (
+                                                                        <a href={h.route} target="_blank">
+                                                                            <b class="vp:truncate">{h.name}</b>
+                                                                        </a>
+                                                                    ) : (
+                                                                        <b class="vp:truncate">{h.name}</b>
+                                                                    )}
+                                                                    <small class="vp:truncate vp:opacity-60">
+                                                                        {h.type}
+                                                                        {h.owner ? ` · ${h.owner}` : ""}
+                                                                        {h.description ? ` · ${h.description}` : ""}
+                                                                    </small>
+                                                                </span>
+                                                                {msg.hitKind == "catalog" && (
+                                                                    <button
+                                                                        type="button"
+                                                                        class="vp:btn vp:rounded-full vp:btn-outline vp:btn-xs"
+                                                                        onclick={() => addHit(h)}
+                                                                    >
+                                                                        <i class="vp:i-[solar--add-circle-linear]" />
+                                                                        {$L.l2256}
+                                                                    </button>
+                                                                )}
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                ) : null}
+                                                {msg.palettes && canEdit() && (
+                                                    <div data-palettes>
+                                                        {PALETTES.map((p) => (
+                                                            <button
+                                                                type="button"
+                                                                title={p.name}
+                                                                style={{ background: `#${p.primary}` }}
+                                                                onclick={async () => {
+                                                                    state.busy = true;
+                                                                    try {
+                                                                        await polish(msg, p.name);
+                                                                    } finally {
+                                                                        state.busy = false;
+                                                                        m.redraw();
+                                                                    }
+                                                                }}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                )}
                                                 <footer>
                                                     {msg.inserted ? (
                                                         <span class="vp:text-xs vp:text-success">

@@ -1578,6 +1578,8 @@ export const $U = {
             type == "tree" ||
             type == "treemap",
         queryType: ({ entity, from }: VPTypeExplorer.Query["source"]) => {
+            // a saved query whose product, table or connection was deleted has no entity: no type (never a crash)
+            if (!entity) return undefined;
             switch (from) {
                 case "connection":
                     return entity.platform.type;

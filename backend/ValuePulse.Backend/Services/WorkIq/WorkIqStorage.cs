@@ -128,6 +128,44 @@ public sealed class S3WorkIqBlobStore : IWorkIqBlobStore, IDisposable
 
 public static class WorkIqStorageKeys
 {
+    public static bool IsStoragePlatform(string? platform) => platform?.ToLowerInvariant() is "s3" or "adls";
+
+    /// <summary>
+    /// A store from a Connections-page storage connection: Amazon S3 (access key or the server's IAM role; custom endpoint for
+    /// S3-compatible services) or Azure Data Lake Storage Gen2 (account key, SAS token or connection string; Gen2 takes
+    /// the Blob API).
+    /// </summary>
+    public static IWorkIqBlobStore FromConnection(string? platform, ValuePulse.Backend.Models.API.Resources.ResourceDetailPost? r,
+        string? authMethod, ValuePulse.Backend.Models.API.Resources.Credentials? c)
+    {
+        string? Cred(string key) =>
+            c?.ExtensionData != null && c.ExtensionData.TryGetValue(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+                ? v.GetString() : null;
+        switch (platform?.ToLowerInvariant())
+        {
+            case "s3":
+                return new S3WorkIqBlobStore(new Dictionary<string, string?>
+                {
+                    ["bucket"] = r?.Bucket, ["region"] = r?.Region, ["prefix"] = r?.Prefix, ["serviceUrl"] = r?.Endpoint,
+                    ["accessKeyId"] = authMethod == "iamrole" ? null : Cred("accessKeyId") ?? c?.Username,
+                    ["secretAccessKey"] = authMethod == "iamrole" ? null : Cred("secretAccessKey") ?? c?.Password,
+                });
+            case "adls":
+                var account = r?.Account; var container = r?.Container;
+                var sas = Cred("sasToken")?.TrimStart('?');
+                return new AzureWorkIqBlobStore(new Dictionary<string, string?>
+                {
+                    ["container"] = container, ["prefix"] = r?.Prefix,
+                    ["connectionString"] = authMethod == "connectionstring" ? Cred("connectionString") : null,
+                    ["accountName"] = authMethod == "accountkey" ? account : null,
+                    ["accountKey"] = authMethod == "accountkey" ? Cred("accountKey") : null,
+                    ["sasUrl"] = authMethod == "sastoken" && sas != null ? $"https://{account}.blob.core.windows.net/{container}?{sas}" : null,
+                });
+            default:
+                throw new ArgumentException($"{platform} is not a storage connection.");
+        }
+    }
+
     public static string NormalizePrefix(string? p) => string.IsNullOrWhiteSpace(p) ? "" : p.Trim().Trim('/') + "/";
     /// <summary>companies/{company}/files/{file id}/v{version}: versions never overwrite each other.</summary>
     public static string For(long companyId, Guid fileId, int version) => $"companies/{companyId}/files/{fileId:N}/v{version}";

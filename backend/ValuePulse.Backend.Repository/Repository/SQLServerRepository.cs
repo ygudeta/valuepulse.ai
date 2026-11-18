@@ -346,6 +346,84 @@ namespace ValuePulse.Backend.Repository.Repository
             return queryModel;
         }
 
+        /// <summary>
+        /// A query whose rows are read as they arrive (large results, Arrow streaming): same normalisation, safety check
+        /// and paging as the regular query, with a higher row cap. The caller reads the reader, then completes.
+        /// </summary>
+        /// <summary>An unopened connection to the source (bulk loading a WorkIQ sheet as a table).</summary>
+        public System.Data.Common.DbConnection CreateConnection(ConnectionDB authConnection)
+        {
+            var builder = new SqlConnectionStringBuilder
+            {
+                DataSource = authConnection.Resource.Host,
+                InitialCatalog = authConnection.Resource.Database,
+                UserID = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                Encrypt = false,
+                PacketSize = 32_767
+            };
+            return new SqlConnection(builder.ConnectionString);
+        }
+
+        /// <summary>Runs one statement that returns no rows (write-back: CREATE VIEW / CREATE TABLE AS). The caller validates it.</summary>
+        public async Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken)
+        {
+            var builder = new SqlConnectionStringBuilder
+            {
+                DataSource = authConnection.Resource.Host,
+                InitialCatalog = authConnection.Resource.Database,
+                UserID = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                Encrypt = false,
+                PacketSize = 32_767
+            };
+            await using var connection = new SqlConnection(builder.ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = 600;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
+        {
+            var builder = new SqlConnectionStringBuilder
+            {
+                DataSource = authConnection.Resource.Host,
+                InitialCatalog = authConnection.Resource.Database,
+                UserID = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                Encrypt = false,
+                PacketSize = 32_767
+            };
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.TSQL);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
+            var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "tsql", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected.");
+            var stopwatch = Stopwatch.StartNew();
+            var connection = new SqlConnection(builder.ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.CommandText = paged.PaginatedSql;
+            command.CommandTimeout = 300;
+            System.Data.Common.DbDataReader reader;
+            try { reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, cancellationToken); }
+            catch (Exception ex)
+            {
+                await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, transpiled.TranspiledSql);
+                throw;
+            }
+            return new StreamingQuery(reader, paged.PaginatedSql, async (rows, ok, error) =>
+            {
+                stopwatch.Stop();
+                await reader.DisposeAsync(); await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, rows, ok, error, transpiled.TranspiledSql);
+            });
+        }
+
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
             try

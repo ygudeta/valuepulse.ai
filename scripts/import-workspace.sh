@@ -23,6 +23,11 @@ rsync -a --delete "${COMMON[@]}" \
   --exclude .env.local --exclude tests/harness/ --exclude public/workiq/ \
   "$WS/web-spa-client-prod/" "$REPO/frontend/"
 
+# WorkIQ desktop sync client (Computers): source only
+if [ -d "$WS/workiq-desktop" ]; then
+  rsync -a --delete "${COMMON[@]}" --exclude bin/ --exclude obj/ --exclude publish/ "$WS/workiq-desktop/" "$REPO/workiq-desktop/"
+fi
+
 mkdir -p "$REPO/local-dev"
 for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
   [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"

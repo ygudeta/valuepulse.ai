@@ -9,6 +9,8 @@ import { EntityAvatar } from "@elements/EntityAvatar";
 import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { DialogControls } from "@elements/DialogControls";
+import { LineageUsage } from "@modules/workiq/LineageUsage";
+import { WorkIq } from "@modules/workiq/workiq";
 import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { RepositoriesTree } from "@modules/repositories/RepositoriesTree";
@@ -207,7 +209,8 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
         },
         /** Column flows of every table loaded on the graph (base + expanded neighbours), so paths can run end to end */
         flows = new Map<string, VPTypeRepositories.ColumnFlow>(),
-        columnID = (table?: string, column?: string) => `c~${(table || "").toLowerCase()}~${(column || "").toLowerCase()}`,
+        columnID = (table?: string, column?: string) =>
+            `c~${(table || "").toLowerCase()}~${(column || "").toLowerCase()}`,
         flowLinkID = (flow: VPTypeRepositories.ColumnFlow) =>
             `${columnID(flow.sourceTable, flow.sourceColumn)}${$V.separator}${columnID(flow.targetTable, flow.targetColumn)}`,
         mergeFlows = (columns?: VPTypeRepositories.ColumnFlow[]) =>
@@ -257,7 +260,8 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                 ends.add(columnID(flow.targetTable, flow.targetColumn));
             });
             nodes.forEach((node) => {
-                if ((node as any).definitions?.some((d: any) => ends.has(columnID(node.path, d?.name)))) node._expanded = true;
+                if ((node as any).definitions?.some((d: any) => ends.has(columnID(node.path, d?.name))))
+                    node._expanded = true;
             });
             m.redraw.sync();
             tools?.draw(); // re-layout with the wider gaps and fit the graph
@@ -265,7 +269,9 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
         traceColumn = (table: string | undefined, column: string | undefined) => {
             if (!table || !column) return;
             traced =
-                traced && columnID(traced.table, traced.column) == columnID(table, column) ? undefined : { table, column };
+                traced && columnID(traced.table, traced.column) == columnID(table, column)
+                    ? undefined
+                    : { table, column };
             rewire();
         },
         toggleWires = () => {
@@ -282,10 +288,50 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
         dialog._screen.controls = true;
         dialog._screen.className = "RepositoryLineage";
     }
+    /** Downstream beyond tables: what was built on this product / table (only what the viewer can open). */
+    let usage: Array<WorkIq.UsageItem> = [],
+        usageKey = "";
+    const loadUsage = (baseId?: string) => {
+        const productId = from == "product" && entity?.id != null ? String(entity.id) : "";
+        const key = `${productId}|${baseId ?? ""}`;
+        if (key == usageKey) return;
+        usageKey = key;
+        Promise.all([
+            productId ? WorkIq.api.usage("product", productId).catch(() => []) : [],
+            baseId ? WorkIq.api.usage("table", baseId).catch(() => []) : [],
+        ]).then(([a, b]) => {
+            const seen = new Set<string>();
+            usage = [...a, ...b].filter((i) => !seen.has(`${i.kind}:${i.id}`) && !!seen.add(`${i.kind}:${i.id}`));
+            m.redraw();
+        });
+    };
+    const usageID = (i: WorkIq.UsageItem) => `usage:${i.kind}:${i.id}`;
+    const usageLabel = (i: WorkIq.UsageItem) =>
+        ({
+            dashboard: $L.l2460,
+            wiki: $L.l2461,
+            document: $L.l1952,
+            spreadsheet: $L.l1953,
+            presentation: $L.l1954,
+            pdf: $L.l1955,
+            saved_view: "View",
+            saved_table: "Table",
+        })[i.kind] ?? i.kind;
+    const usageIcon = (k: string) =>
+        k == "dashboard"
+            ? "vp:i-[solar--chart-square-bold-duotone]"
+            : k == "wiki"
+              ? "vp:i-[solar--book-bookmark-bold-duotone]"
+              : k == "saved_view" || k == "saved_table"
+                ? "vp:i-[solar--database-bold-duotone]"
+                : (WorkIq.kindIcon[k as WorkIq.Kind] ?? "vp:i-[solar--document-bold-duotone]");
     getFreshLineage();
     return {
         view: ({ attrs: { free, mini, resize, navigation } }) => {
+            loadUsage(lineageState.data?.base?.id); // once per product / table
             const base = lineageState.data?.base,
+                usageEdges =
+                    base && lineageState.data ? usage.map((i) => `${base.id}${$V.separator}${usageID(i)}`) : [],
                 hits = tracedColumns(),
                 wires = activeFlows().map((flow) => ({
                     id: flowLinkID(flow),
@@ -385,6 +431,10 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                                     {$L.l1834}
                                 </label>
                             )}
+                            {/** Downstream beyond tables: WorkIQ documents, wiki pages and PulseBI dashboards built on this */}
+                            {from == "product" && entity?.id != null
+                                ? m(LineageUsage, { kind: "product", id: String(entity.id) })
+                                : base?.id && m(LineageUsage, { kind: "table", id: String(base.id) })}
                             {/* Options & Export */}
                             {m(GraphOptions, { board, tools, firstNodeID, title: `lineage_${base?.name || ""}` })}
                             {/** Dialog controls */}
@@ -411,122 +461,190 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                             m(GraphBoard, {
                                 resize,
                                 navigation,
-                                edges: graphEdges,
-                                links: [...graphLinks, ...wires],
+                                edges: [...graphEdges, ...usageEdges],
+                                links: [
+                                    ...graphLinks,
+                                    ...usageEdges.map((id) => ({ id, className: "usage-wire" })),
+                                    ...wires,
+                                ],
                                 // column wires need room between the tables to fan out readably
                                 fitScale: wires.length > 0, // expanded tables are tall: zoom out so every wire end shows
-                                gaps: wires.length ? { x: mini ? 8 : 14, y: board.gaps.y } : mini ? { x: 2, y: 2 } : board.gaps,
+                                gaps: wires.length
+                                    ? { x: mini ? 8 : 14, y: board.gaps.y }
+                                    : mini
+                                      ? { x: 2, y: 2 }
+                                      : board.gaps,
                                 direction: board.direction,
                                 curvature: board.curvature,
                                 onMount: (_tools) => (tools = _tools),
-                                nodes: graphNodes.map((repository) => {
-                                    const isBase = repository.id == base?.id,
-                                        { id, type, note, platform, definitions } = repository,
-                                        { icons, items } = $A.computed.repository(type),
-                                        isTypeJob = type == "job";
-                                    return {
-                                        id,
-                                        isBase,
-                                        element: (
-                                            <div data-node-base={isBase} oncreate={drawAfterTraverse}>
-                                                {isBase && <b>{$L.l236}</b>}
-                                                {/** Sources (tail) */}
-                                                {m(traverse.Anchor, { id, objects: "sources" })}
-                                                {/** Targets (head) */}
-                                                {m(traverse.Anchor, { id, objects: "targets" })}
-                                                {/** Repository avatar and type */}
-                                                {mini || (
-                                                    <div data-repository-header>
-                                                        {m(EntityAvatar, {
-                                                            src: platform?.image,
-                                                            color: `var(${$A.safe.color("repository", type)});`,
-                                                            symbol: $A.safe.icon(
-                                                                "repository",
-                                                                type,
-                                                                $A.icons.ui.archive,
-                                                            ),
-                                                            className: "vp:size-7!",
-                                                            border: !platform?.image,
-                                                        })}
-                                                        <small>{$A.safe.label("repository", type)}</small>
-                                                        {isTypeJob ||
-                                                            m(RepositoryOptions, {
-                                                                entity: repository,
-                                                                omit: ["lineage"],
+                                nodes: graphNodes
+                                    .map((repository) => {
+                                        const isBase = repository.id == base?.id,
+                                            { id, type, note, platform, definitions } = repository,
+                                            { icons, items } = $A.computed.repository(type),
+                                            isTypeJob = type == "job";
+                                        return {
+                                            id,
+                                            isBase,
+                                            element: (
+                                                <div data-node-base={isBase} oncreate={drawAfterTraverse}>
+                                                    {isBase && <b>{$L.l236}</b>}
+                                                    {/** Sources (tail) */}
+                                                    {m(traverse.Anchor, { id, objects: "sources" })}
+                                                    {/** Targets (head) */}
+                                                    {m(traverse.Anchor, { id, objects: "targets" })}
+                                                    {/** Repository avatar and type */}
+                                                    {mini || (
+                                                        <div data-repository-header>
+                                                            {m(EntityAvatar, {
+                                                                src: platform?.image,
+                                                                color: `var(${$A.safe.color("repository", type)});`,
+                                                                symbol: $A.safe.icon(
+                                                                    "repository",
+                                                                    type,
+                                                                    $A.icons.ui.archive,
+                                                                ),
+                                                                className: "vp:size-7!",
+                                                                border: !platform?.image,
                                                             })}
-                                                    </div>
-                                                )}
-                                                {/** Repository profile */}
-                                                {m(RepositoryProfile, {
-                                                    entity: repository,
-                                                    profile: {
-                                                        tooltip: "top",
-                                                        bold: true,
-                                                        avatar: !!mini,
-                                                        alternate: !!mini,
-                                                    },
-                                                })}
-                                                {/** Note */}
-                                                {mini || (
-                                                    <small class="vp:opacity-70">{$U.text.ellipsis(note, 110)}</small>
-                                                )}
-                                                {/** Repository definitions */}
-                                                {mini || isTypeJob || (
-                                                    <div data-repository-definitions>
-                                                        <button
-                                                            onclick={() => {
-                                                                repository._expanded = !repository._expanded;
-                                                                tools.draw(id);
-                                                            }}
-                                                        >
-                                                            <span>
-                                                                {items} :<b>{definitions?.length}</b>
-                                                            </span>
-                                                            <i
-                                                                class={
-                                                                    repository._expanded
-                                                                        ? $A.icons.ui.chevronDown
-                                                                        : $A.icons.ui.chevronRight
-                                                                }
-                                                            />
-                                                        </button>
-                                                        {repository._expanded && (
-                                                            <ul>
-                                                                {definitions?.map((definition) => (
-                                                                    <li
-                                                                        data-col-hit={
-                                                                            hits.has(columnID(repository.path, definition?.name))
-                                                                                ? "on"
-                                                                                : undefined
-                                                                        }
-                                                                        onclick={() => traceColumn(repository.path, definition?.name)}
-                                                                    >
-                                                                        {/** wire anchors: fed on the left, feeds on the right */}
-                                                                        <span
-                                                                            data-col-anchor="in"
-                                                                            data-anchor-tail={columnID(repository.path, definition?.name)}
-                                                                        />
-                                                                        <span
-                                                                            data-col-anchor="out"
-                                                                            data-anchor-head={columnID(repository.path, definition?.name)}
-                                                                        />
-                                                                        <i
-                                                                            class={
-                                                                                (icons as any)[definition.type] ||
-                                                                                $A.icons.ui.pulseDT
+                                                            <small>{$A.safe.label("repository", type)}</small>
+                                                            {isTypeJob ||
+                                                                m(RepositoryOptions, {
+                                                                    entity: repository,
+                                                                    omit: ["lineage"],
+                                                                })}
+                                                        </div>
+                                                    )}
+                                                    {/** Repository profile */}
+                                                    {m(RepositoryProfile, {
+                                                        entity: repository,
+                                                        profile: {
+                                                            tooltip: "top",
+                                                            bold: true,
+                                                            avatar: !!mini,
+                                                            alternate: !!mini,
+                                                        },
+                                                    })}
+                                                    {/** Note */}
+                                                    {mini || (
+                                                        <small class="vp:opacity-70">
+                                                            {$U.text.ellipsis(note, 110)}
+                                                        </small>
+                                                    )}
+                                                    {/** Repository definitions */}
+                                                    {mini || isTypeJob || (
+                                                        <div data-repository-definitions>
+                                                            <button
+                                                                onclick={() => {
+                                                                    repository._expanded = !repository._expanded;
+                                                                    tools.draw(id);
+                                                                }}
+                                                            >
+                                                                <span>
+                                                                    {items} :<b>{definitions?.length}</b>
+                                                                </span>
+                                                                <i
+                                                                    class={
+                                                                        repository._expanded
+                                                                            ? $A.icons.ui.chevronDown
+                                                                            : $A.icons.ui.chevronRight
+                                                                    }
+                                                                />
+                                                            </button>
+                                                            {repository._expanded && (
+                                                                <ul>
+                                                                    {definitions?.map((definition) => (
+                                                                        <li
+                                                                            data-col-hit={
+                                                                                hits.has(
+                                                                                    columnID(
+                                                                                        repository.path,
+                                                                                        definition?.name,
+                                                                                    ),
+                                                                                )
+                                                                                    ? "on"
+                                                                                    : undefined
                                                                             }
-                                                                        />
-                                                                        {definition?.name}
-                                                                    </li>
-                                                                ))}
-                                                            </ul>
-                                                        )}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ),
-                                    };
-                                }),
+                                                                            onclick={() =>
+                                                                                traceColumn(
+                                                                                    repository.path,
+                                                                                    definition?.name,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            {/** wire anchors: fed on the left, feeds on the right */}
+                                                                            <span
+                                                                                data-col-anchor="in"
+                                                                                data-anchor-tail={columnID(
+                                                                                    repository.path,
+                                                                                    definition?.name,
+                                                                                )}
+                                                                            />
+                                                                            <span
+                                                                                data-col-anchor="out"
+                                                                                data-anchor-head={columnID(
+                                                                                    repository.path,
+                                                                                    definition?.name,
+                                                                                )}
+                                                                            />
+                                                                            <i
+                                                                                class={
+                                                                                    (icons as any)[definition.type] ||
+                                                                                    $A.icons.ui.pulseDT
+                                                                                }
+                                                                            />
+                                                                            {definition?.name}
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ),
+                                        };
+                                    })
+                                    .concat(
+                                        /** Built on this: WorkIQ documents, wiki pages and PulseBI dashboards made from it */
+                                        base
+                                            ? usage.map((i) => ({
+                                                  id: usageID(i),
+                                                  isBase: false,
+                                                  element: (
+                                                      <div
+                                                          data-usage-node={i.kind}
+                                                          onclick={() => WorkIq.openRoute(i.route)}
+                                                      >
+                                                          <button disabled data-anchor-tail={usageID(i)}>
+                                                              <i class={$A.icons.ui.dot} />
+                                                          </button>
+                                                          <div data-usage-header>
+                                                              <span data-usage-icon>
+                                                                  <i class={usageIcon(i.kind)} />
+                                                              </span>
+                                                              <small>{usageLabel(i)}</small>
+                                                          </div>
+                                                          <b>{i.name}</b>
+                                                          <small>
+                                                              {i.kind == "dashboard"
+                                                                  ? $L.l2463
+                                                                  : i.kind.startsWith("saved_")
+                                                                    ? `${$L.l2516} ${i.kind == "saved_view" ? "view" : "table"}`
+                                                                    : i.how == "research"
+                                                                      ? $L.l2451
+                                                                      : i.how == "dataset"
+                                                                        ? $L.l2452
+                                                                        : i.how == "linked"
+                                                                          ? $L.l2462
+                                                                          : $L.l2453}
+                                                              {i.via ? ` · ${$L.l2457} ${i.via}` : ""}
+                                                          </small>
+                                                          {i.owner && <small class="vp:opacity-60">{i.owner}</small>}
+                                                      </div>
+                                                  ),
+                                              }))
+                                            : [],
+                                    ),
                             })
                         )}
                     </section>

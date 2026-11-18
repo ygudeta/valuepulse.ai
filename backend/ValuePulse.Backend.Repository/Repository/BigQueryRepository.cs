@@ -314,6 +314,10 @@ namespace ValuePulse.Backend.Repository.Repository
                             {
                                 string lineageKey = GenerateDeterministicKey($"{tableCanonical}|lineage");
                                 await EnrichLineageWithColumnsAsync(lineage, metadataExtractor);
+                                // column lineage: SQLGlot over the statements that built this table (job history has no columns)
+                                if (lineage.ColumnLineage == null || lineage.ColumnLineage.Count == 0)
+                                    lineage.ColumnLineage = await SqlColumnLineage.ForTableAsync(_sqlGlotClient, (lineage.Queries ?? new()).Select(q => q.QueryText),
+                                        "bigquery", projectId, dataset.Name, table.Name, lineage.Upstreams, ct);
 
                                 var lineageVertex = new TableLineageVertex
                                 {
@@ -353,6 +357,38 @@ namespace ValuePulse.Backend.Repository.Repository
             catch (Exception ex)
             {
                 _logger.LogError(ex, "BigQuery connection test failed.");
+                throw;
+            }
+        }
+
+        /// <summary>Runs one statement that returns no rows (write-back DDL). The caller validates it.</summary>
+        public Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken) =>
+            new BigQuerySqlExecutor(authConnection.Resource.Project, BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource)).ExecuteStatementAsync(sql, cancellationToken);
+
+        /// <summary>Appends CSV rows to dataset.table (bulk loading a WorkIQ sheet as a table).</summary>
+        public Task UploadCsvAsync(ConnectionDB authConnection, string dataset, string table, System.IO.Stream csv, CancellationToken cancellationToken) =>
+            new BigQuerySqlExecutor(authConnection.Resource.Project, BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource)).UploadCsvAsync(dataset, table, csv, cancellationToken);
+
+        /// <summary>Large results as an Arrow IPC stream (Storage Read API), after the same quoting, safety check and row cap as a query.</summary>
+        public async Task<long> StreamArrowAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, System.IO.Stream output, CancellationToken cancellationToken)
+        {
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.BigQuery);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
+            var transpiled = (await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect })).TranspiledSql;
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, "bigquery", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected.");
+            var runner = new BigQuerySqlExecutor(authConnection.Resource.Project, BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource));
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var rows = await runner.StreamArrowAsync(paged.PaginatedSql, output, cancellationToken);
+                await LogQueryAsync(request, sw.Elapsed, (int)rows, true, null, new List<List<object>>(), new List<ColumnInfo>(), transpiled);
+                return rows;
+            }
+            catch (Exception ex)
+            {
+                await LogQueryAsync(request, sw.Elapsed, 0, false, ex.Message, new List<List<object>>(), new List<ColumnInfo>(), transpiled);
                 throw;
             }
         }

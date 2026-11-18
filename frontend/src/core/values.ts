@@ -126,6 +126,8 @@ export const $V = {
             workiq: "/workiq",
             workiqfile: "/workiq/file/:id",
             workiqpublic: "/w/:token",
+            wiki: "/workiq/wiki",
+            wikipage: "/workiq/wiki/page/:id",
             test: "/test",
         },
     },

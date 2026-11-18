@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ValuePulse.Backend.API.Services.Auth;
@@ -8,8 +9,11 @@ namespace ValuePulse.Backend.API.Controllers;
 
 public sealed class WorkIqStoragePayload
 {
+    /// <summary>"local" or "connection".</summary>
     public string Provider { get; set; } = "local";
-    public Dictionary<string, string?> Settings { get; set; } = new();
+    public long? ConnectionId { get; set; }
+    public long? SyncConnectionId { get; set; }
+    public int? SyncMinutes { get; set; }
 }
 public sealed class WorkIqFolderPayload { public Guid? ParentId { get; set; } public string Name { get; set; } = ""; }
 public sealed class WorkIqNewFilePayload { public Guid? ParentId { get; set; } public string Kind { get; set; } = ""; public string? Name { get; set; } public string? Template { get; set; } }
@@ -24,17 +28,44 @@ public sealed class WorkIqUpdatePayload
 }
 public sealed class WorkIqPublicLinkPayload { public string? Role { get; set; } }
 public sealed class WorkIqAssistPayload { public string Prompt { get; set; } = ""; public string? Document { get; set; } public string? Selection { get; set; } }
+public sealed class WorkIqRoutePayload { public string Prompt { get; set; } = ""; public string Kind { get; set; } = "document"; public bool HasSources { get; set; } }
+public sealed class WorkIqSearchPayload { public string Query { get; set; } = ""; public string Scope { get; set; } = "files"; }
+public sealed class WorkIqPolishPayload { public string? Palette { get; set; } }
+public sealed class WorkIqAskPayload { public string Question { get; set; } = ""; }
+public sealed class WorkIqLabelPayload { public string Name { get; set; } = ""; public string? Color { get; set; } }
+public sealed class WorkIqFileLabelPayload { public long LabelId { get; set; } public bool On { get; set; } = true; }
+public sealed class WorkIqSourcesPayload { public List<long>? Products { get; set; } public List<string>? Tables { get; set; } public string? How { get; set; } }
+public sealed class WorkIqTemplatePayload { public Guid? FileId { get; set; } public string? Name { get; set; } public string? Description { get; set; } }
+public sealed class WorkIqClaimPayload { public string Code { get; set; } = ""; public string? Name { get; set; } public string? Platform { get; set; } public string? LocalPath { get; set; } }
+public sealed class WorkIqHeartbeatPayload { public int Files { get; set; } public long Bytes { get; set; } }
 public sealed class WorkIqSharePayload { public long UserId { get; set; } public string? Role { get; set; } }
 
 [Route("workiq")]
 [ApiController]
+[WorkIqScope("workiqAccess")]
 public class WorkIqController : ControllerBase
 {
     private readonly WorkIqService _svc;
+    private readonly WorkIqSyncService _sync;
+    private readonly WorkIqOrgTemplates _templates;
+    private readonly AssetLinksService _links;
+    private readonly WorkIqIndexer _indexer;
     private readonly WorkIqAssistant _assistant;
     private readonly ICurrentUserContext _user;
 
-    public WorkIqController(WorkIqService svc, WorkIqAssistant assistant, ICurrentUserContext user) { _svc = svc; _assistant = assistant; _user = user; }
+    public WorkIqController(WorkIqService svc, WorkIqSyncService sync, WorkIqOrgTemplates templates, AssetLinksService links, WorkIqIndexer indexer, WorkIqAssistant assistant, ICurrentUserContext user)
+    { _svc = svc; _sync = sync; _templates = templates; _links = links; _indexer = indexer; _assistant = assistant; _user = user; }
+
+    /// <summary>Company admin: put every file of the company (back) into PulseIQ enterprise search.</summary>
+    [HttpPost("reindex")]
+    public async Task<ActionResult> Reindex(CancellationToken ct)
+    {
+        if (!IsCompanyAdmin) return Forbid();
+        var ids = await _svc.FileIdsAsync(_user.CompanyId, ct);
+        var n = 0;
+        foreach (var id in ids) n += await _indexer.IndexAsync(id, ct);
+        return Ok(new { files = ids.Count, chunks = n });
+    }
 
     private bool IsCompanyAdmin => JwtScopeClaims.HasScope(User, "company", "companyUpdate");
 
@@ -50,19 +81,20 @@ public class WorkIqController : ControllerBase
     public Task<ActionResult> GetStorage(CancellationToken ct) =>
         Run(() => _svc.GetSettingsAsync(_user.CompanyId, ct));
 
+    [WorkIqScope("workiqStorageManage")]
     [HttpPut("storage")]
     public async Task<ActionResult> SaveStorage([FromBody] WorkIqStoragePayload p, CancellationToken ct)
     {
-        if (!IsCompanyAdmin) return Forbid();
-        return await Run(() => _svc.SaveSettingsAsync(_user.CompanyId, _user.UserId, p.Provider, p.Settings ?? new(), ct));
+        return await Run(() => _svc.SaveSettingsAsync(_user.CompanyId, _user.UserId, p.Provider, p.ConnectionId, p.SyncConnectionId, p.SyncMinutes, ct));
     }
 
-    [HttpPost("storage/test")]
-    public async Task<ActionResult> TestStorage([FromBody] WorkIqStoragePayload? p, CancellationToken ct)
+    /// <summary>Copy new local versions to the cloud connection now.</summary>
+    [WorkIqScope("workiqStorageManage")]
+    [HttpPost("storage/sync")]
+    public async Task<ActionResult> SyncNow(CancellationToken ct)
     {
-        if (!IsCompanyAdmin) return Forbid();
-        var (ok, error) = await _svc.TestAsync(_user.CompanyId, p?.Provider, p?.Settings, ct);
-        return Ok(new { ok, error });
+        var (files, versions, error) = await _svc.SyncToCloudAsync(_user.CompanyId, true, ct);
+        return Ok(new { files, versions, error });
     }
 
     // ---- files ----
@@ -78,11 +110,41 @@ public class WorkIqController : ControllerBase
     [HttpGet("files/{id:guid}")]
     public Task<ActionResult> Get(Guid id, CancellationToken ct) => Run(() => _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct));
 
+    /// <summary>What a file was built from: data products / assets the viewer may see (lineage, upstream).</summary>
+    [HttpGet("files/{id:guid}/sources")]
+    public Task<ActionResult> Sources(Guid id, CancellationToken ct) => Run(async () =>
+    {
+        await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct); // must be able to open the file
+        return await _links.SourcesAsync(_user.CompanyId, User, "workiq_file", id.ToString(), ct);
+    });
+
+    /// <summary>PulseIQ put research or a dataset from these data products into the file: record them as its sources.</summary>
+    [HttpPost("files/{id:guid}/sources")]
+    public Task<ActionResult> AddSources(Guid id, [FromBody] WorkIqSourcesPayload p, CancellationToken ct) => Run(async () =>
+    {
+        var f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct);
+        if (WorkIqService.Rank(f.Role) < WorkIqService.Editor) throw new WorkIqException(403, "You need edit access to this file.");
+        var ids = (p.Products ?? new()).Distinct().ToList();
+        var known = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>().Products
+            .Where(x => ids.Contains(x.Id) && x.CompanyId == _user.CompanyId).Select(x => x.Id).ToListAsync(ct);
+        var how = p.How is "research" or "dataset" or "written" ? p.How : "written";
+        // catalog tables read straight into the file (spreadsheet "Load from data source"): only ones the person may query
+        var guard = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+        var tables = new List<string>();
+        foreach (var t in (p.Tables ?? new()).Distinct().Take(50))
+            if (await guard.DenyReasonAsync(t, "repositoryQuery", User, ct) == null) tables.Add(t);
+        await _links.RecordAsync(_user.CompanyId, _user.UserId, "workiq_file", id.ToString(),
+            known.Select(k => ("product", k.ToString())).Concat(tables.Select(t => ("table", t))), how, ct);
+        return await _links.SourcesAsync(_user.CompanyId, User, "workiq_file", id.ToString(), ct);
+    });
+
+    [WorkIqScope("workiqFileCreate")]
     [HttpPost("folders")]
     public Task<ActionResult> NewFolder([FromBody] WorkIqFolderPayload p, CancellationToken ct) =>
         Run(() => _svc.CreateFolderAsync(_user.CompanyId, _user.UserId, p.ParentId, p.Name, ct));
 
     /// <summary>New blank document, spreadsheet, presentation or PDF from a built-in template.</summary>
+    [WorkIqScope("workiqFileCreate")]
     [HttpPost("files/new")]
     public Task<ActionResult> NewFile([FromBody] WorkIqNewFilePayload p, CancellationToken ct) =>
         Run(async () =>
@@ -95,17 +157,70 @@ public class WorkIqController : ControllerBase
                 "pdf" => (".pdf", "Untitled PDF"),
                 _ => throw new WorkIqException(400, "Kind must be document, spreadsheet, presentation or pdf."),
             };
-            var template = string.IsNullOrWhiteSpace(p.Template) ? null
-                : WorkIqTemplates.All.FirstOrDefault(t => t.Id == p.Template && t.Kind == p.Kind) ?? throw new WorkIqException(400, "Unknown template.");
-            await using var blank = template == null ? WorkIqTemplates.Open(ext) : WorkIqTemplates.OpenTemplate(template);
-            if (template != null) title = template.Name;
+            Stream blank;
+            if (p.Template?.StartsWith("org:") == true)
+            {
+                var org = await _templates.OpenAsync(_user.CompanyId, p.Template, ct);
+                if (org.Kind != p.Kind) throw new WorkIqException(400, "That template is for a different kind of file.");
+                (blank, title) = (org.Content, org.Name);
+            }
+            else
+            {
+                var template = string.IsNullOrWhiteSpace(p.Template) ? null
+                    : WorkIqTemplates.All.FirstOrDefault(t => t.Id == p.Template && t.Kind == p.Kind) ?? throw new WorkIqException(400, "Unknown template.");
+                blank = template == null ? WorkIqTemplates.Open(ext) : WorkIqTemplates.OpenTemplate(template);
+                if (template != null) title = template.Name;
+            }
+            await using var _ = blank;
             var name = string.IsNullOrWhiteSpace(p.Name) ? title + ext : (Path.GetExtension(p.Name) == ext ? p.Name : p.Name + ext);
             return await _svc.CreateFileAsync(_user.CompanyId, _user.UserId, p.ParentId, name, blank, ct);
         });
 
+    /// <summary>Organization templates first, then the built-in ones; canManage = company admin.</summary>
     [HttpGet("templates")]
-    public ActionResult Templates() => Ok(WorkIqTemplates.All.Select(t => new { t.Id, t.Kind, t.Name, t.Description }));
+    public Task<ActionResult> Templates(CancellationToken ct) =>
+        Run(async () => new { canManage = JwtScopeClaims.HasScope(User, "workiq", "workiqTemplateManage"), items = await _templates.ListAsync(_user.CompanyId, ct) });
 
+    /// <summary>Company admins: upload an organization template (multipart: file, name?, description?).</summary>
+    [WorkIqScope("workiqTemplateManage")]
+    [HttpPost("templates")]
+    [RequestSizeLimit(WorkIqOrgTemplates.MaxBytes + 1024 * 1024)]
+    public Task<ActionResult> UploadTemplate([FromForm] IFormFile file, [FromForm] string? name, [FromForm] string? description, CancellationToken ct) =>
+        Run(async () =>
+        {
+            if (file == null) throw new WorkIqException(400, "Choose a file.");
+            await using var s = file.OpenReadStream();
+            return await _templates.CreateAsync(_user.CompanyId, _user.UserId, file.FileName, s, name, description, ct);
+        });
+
+    /// <summary>Company admins: save a WorkIQ file as an organization template.</summary>
+    [WorkIqScope("workiqTemplateManage")]
+    [HttpPost("templates/from-file")]
+    public Task<ActionResult> TemplateFromFile([FromBody] WorkIqTemplatePayload p, CancellationToken ct) =>
+        Run(async () =>
+        {
+            if (p.FileId == null) throw new WorkIqException(400, "fileId is required.");
+            return await _templates.FromFileAsync(_user.CompanyId, _user.UserId, p.FileId.Value, p.Name, p.Description, ct);
+        });
+
+    [WorkIqScope("workiqTemplateManage")]
+    [HttpPut("templates/{id:guid}")]
+    public Task<ActionResult> UpdateTemplate(Guid id, [FromBody] WorkIqTemplatePayload p, CancellationToken ct) =>
+        Run(async () =>
+        {
+            return await _templates.UpdateAsync(_user.CompanyId, id, p.Name, p.Description, ct);
+        });
+
+    [WorkIqScope("workiqTemplateManage")]
+    [HttpDelete("templates/{id:guid}")]
+    public Task<ActionResult> DeleteTemplate(Guid id, CancellationToken ct) =>
+        Run(async () =>
+        {
+            await _templates.DeleteAsync(_user.CompanyId, id, ct);
+            return new { deleted = true };
+        });
+
+    [WorkIqScope("workiqFileUpload")]
     [HttpPost("files/upload")]
     [RequestSizeLimit(WorkIqService.MaxUploadBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = WorkIqService.MaxUploadBytes + 1024 * 1024)]
@@ -121,6 +236,58 @@ public class WorkIqController : ControllerBase
             return created;
         });
 
+    /// <summary>
+    /// Explorer › Save to WorkIQ: the grid's rows (an Arrow IPC stream in the body) become an Excel workbook — one sheet
+    /// with an Excel table — in My Drive or the given folder. With table=, the catalog table it came from is recorded
+    /// as the file's source (lineage), when the person may query it.
+    /// </summary>
+    [WorkIqScope("workiqFileCreate")]
+    [HttpPost("files/from-data")]
+    [DisableFormValueModelBinding]
+    [RequestSizeLimit(1L << 30)]
+    public Task<ActionResult> FromData([FromQuery] string name, [FromQuery] Guid? parentId, [FromQuery] string? table, [FromQuery] long? product, [FromQuery] string? sheet, CancellationToken ct) =>
+        Run(async () =>
+        {
+            var fileName = (string.IsNullOrWhiteSpace(name) ? "Query result" : name.Trim());
+            if (!fileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) fileName += ".xlsx";
+            var tmp = Path.Combine(Path.GetTempPath(), "vp-xlsx-" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                long rows;
+                await using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 16))
+                    rows = await XlsxFromArrow.WriteAsync(Request.Body, fs, sheet ?? Path.GetFileNameWithoutExtension(fileName), ct);
+                WorkIqFileDto file;
+                await using (var fs = System.IO.File.OpenRead(tmp))
+                    file = await _svc.CreateFileAsync(_user.CompanyId, _user.UserId, parentId, fileName, fs, ct);
+                // lineage: the data product the query ran in (when it is this company's) and the table, when the person may query it
+                var sources = new List<(string, string)>();
+                if (product is > 0 && await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>().Products
+                        .AnyAsync(x => x.Id == product && x.CompanyId == _user.CompanyId, ct))
+                    sources.Add(("product", product.Value.ToString()));
+                if (!string.IsNullOrWhiteSpace(table))
+                {
+                    var guard = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+                    if (await guard.DenyReasonAsync(table, "repositoryQuery", User, ct) == null) sources.Add(("table", table));
+                }
+                if (sources.Count > 0) await _links.RecordAsync(_user.CompanyId, _user.UserId, "workiq_file", file.Id.ToString(), sources, "dataset", ct);
+                return new { file, rows };
+            }
+            finally { try { System.IO.File.Delete(tmp); } catch { } }
+        });
+
+    /// <summary>Save sheet to database: the connections it can go to and the suggested connection and name.</summary>
+    [HttpGet("files/{id:guid}/to-database")]
+    public Task<ActionResult> ToDatabaseSuggest(Guid id, CancellationToken ct) =>
+        Run(() => HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.SheetToTableService>().SuggestAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    /// <summary>
+    /// Save sheet to database (Sigma-style input table): one sheet of this spreadsheet — with the columns and formulas
+    /// added in it — becomes a table in the chosen connection. Saving again replaces the table this file created.
+    /// </summary>
+    [HttpPost("files/{id:guid}/to-database")]
+    public Task<ActionResult> ToDatabase(Guid id, [FromBody] ValuePulse.Backend.API.Services.Data.SheetToTableRequest p, CancellationToken ct) =>
+        Run(() => HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.SheetToTableService>().SaveAsync(_user.CompanyId, _user.UserId, User, id, p, ct));
+
     [HttpGet("files/{id:guid}/content")]
     public async Task<ActionResult> Content(Guid id, CancellationToken ct)
     {
@@ -134,27 +301,52 @@ public class WorkIqController : ControllerBase
     }
 
     [HttpPut("files/{id:guid}/content")]
+    [DisableFormValueModelBinding]
     [RequestSizeLimit(WorkIqService.MaxUploadBytes + 1024 * 1024)]
     public Task<ActionResult> SaveContent(Guid id, CancellationToken ct) =>
         Run(() => _svc.SaveContentAsync(_user.CompanyId, _user.UserId, id, Request.Body, ct));
+
+    [HttpGet("files/{id:guid}/versions")]
+    public Task<ActionResult> Versions(Guid id, CancellationToken ct) => Run(() => _svc.VersionsAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    [HttpGet("files/{id:guid}/versions/{version:int}/content")]
+    public async Task<ActionResult> VersionContent(Guid id, int version, CancellationToken ct)
+    {
+        try
+        {
+            var (s, name, type) = await _svc.ReadVersionAsync(_user.CompanyId, _user.UserId, id, version, ct);
+            Response.Headers.CacheControl = "no-store";
+            return File(s, type, name);
+        }
+        catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+    }
+
+    [HttpPost("files/{id:guid}/versions/{version:int}/restore")]
+    public Task<ActionResult> RestoreVersion(Guid id, int version, CancellationToken ct) =>
+        Run(() => _svc.RestoreVersionAsync(_user.CompanyId, _user.UserId, id, version, ct));
 
     [HttpPatch("files/{id:guid}")]
     public Task<ActionResult> Update(Guid id, [FromBody] WorkIqUpdatePayload p, CancellationToken ct) =>
         Run(() => _svc.UpdateAsync(_user.CompanyId, _user.UserId, id, p.Name, p.Starred, p.Trashed, p.Move, p.ParentId, ct));
 
+    [WorkIqScope("workiqFileCreate")]
     [HttpPost("files/{id:guid}/duplicate")]
     public Task<ActionResult> Duplicate(Guid id, CancellationToken ct) => Run(() => _svc.DuplicateAsync(_user.CompanyId, _user.UserId, id, ct));
 
     [HttpDelete("files/{id:guid}")]
     public Task<ActionResult> DeleteForever(Guid id, CancellationToken ct) =>
-        Run(async () => { await _svc.DeleteForeverAsync(_user.CompanyId, _user.UserId, id, ct); return new { deleted = true }; });
+        Run(async () => { await _svc.DeleteForeverAsync(_user.CompanyId, _user.UserId, id, ct); await _links.ForgetTargetAsync(_user.CompanyId, "workiq_file", id.ToString(), ct); return new { deleted = true }; });
 
     [HttpPut("files/{id:guid}/public-link")]
     public Task<ActionResult> PublicLink(Guid id, [FromBody] WorkIqPublicLinkPayload p, CancellationToken ct) =>
-        Run(() => _svc.SetPublicLinkAsync(_user.CompanyId, _user.UserId, id, p.Role, ct));
+        // turning a link off is always allowed; turning one on needs the role permission
+        !string.IsNullOrWhiteSpace(p.Role) && !JwtScopeClaims.HasScope(User, "workiq", "workiqPublicLink")
+            ? Task.FromResult<ActionResult>(StatusCode(403, new { message = "Your role doesn't allow public links in WorkIQ. Ask an admin to update your role." }))
+            : Run(() => _svc.SetPublicLinkAsync(_user.CompanyId, _user.UserId, id, p.Role, ct));
 
     // ---- assistant (writing tasks on the open file; data research goes through PulseIQ) ----
 
+    [WorkIqScope("workiqAIAssist")]
     [HttpPost("files/{id:guid}/assist")]
     public Task<ActionResult> Assist(Guid id, [FromBody] WorkIqAssistPayload p, CancellationToken ct) =>
         Run(async () =>
@@ -162,6 +354,51 @@ public class WorkIqController : ControllerBase
             var f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct); // needs access to the file
             return new { html = await _assistant.AskAsync(_user.CompanyId, f.Kind, f.Name, p.Prompt, p.Document, p.Selection, ct) };
         });
+
+    /// <summary>The PulseIQ router: which action a request in WorkIQ needs.</summary>
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("route")]
+    public Task<ActionResult> Route([FromBody] WorkIqRoutePayload p, CancellationToken ct) =>
+        Run(() => _assistant.RouteAsync(_user.CompanyId, p.Kind, p.Prompt, p.HasSources, ct));
+
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("search")]
+    public Task<ActionResult> Search([FromBody] WorkIqSearchPayload p, CancellationToken ct) =>
+        Run(() => _assistant.SearchAsync(_user.CompanyId, _user.UserId, p.Scope == "catalog" ? "catalog" : "files", p.Query, ct));
+
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("files/{id:guid}/polish")]
+    public Task<ActionResult> Polish(Guid id, [FromBody] WorkIqPolishPayload? p, CancellationToken ct) =>
+        Run(() => _svc.PolishAsync(_user.CompanyId, _user.UserId, id, p?.Palette, ct));
+
+    [HttpGet("palettes")]
+    public ActionResult Palettes() => Ok(WorkIqPolisher.Palettes);
+
+    // ---- home, counts, labels, Ask WorkIQ ----
+
+    [HttpGet("home")]
+    public Task<ActionResult> Home(CancellationToken ct) => Run(() => _svc.HomeAsync(_user.CompanyId, _user.UserId, ct));
+
+    [HttpGet("counts")]
+    public Task<ActionResult> Counts(CancellationToken ct) => Run(() => _svc.CountsAsync(_user.CompanyId, _user.UserId, ct));
+
+    [HttpPost("labels")]
+    public Task<ActionResult> NewLabel([FromBody] WorkIqLabelPayload p, CancellationToken ct) => Run(() => _svc.SaveLabelAsync(_user.CompanyId, _user.UserId, null, p.Name, p.Color, ct));
+
+    [HttpPut("labels/{id:long}")]
+    public Task<ActionResult> EditLabel(long id, [FromBody] WorkIqLabelPayload p, CancellationToken ct) => Run(() => _svc.SaveLabelAsync(_user.CompanyId, _user.UserId, id, p.Name, p.Color, ct));
+
+    [HttpDelete("labels/{id:long}")]
+    public Task<ActionResult> DeleteLabel(long id, CancellationToken ct) => Run(async () => { await _svc.DeleteLabelAsync(_user.UserId, id, ct); return new { deleted = true }; });
+
+    [HttpPut("files/{id:guid}/labels")]
+    public Task<ActionResult> FileLabel(Guid id, [FromBody] WorkIqFileLabelPayload p, CancellationToken ct) =>
+        Run(() => _svc.SetLabelAsync(_user.CompanyId, _user.UserId, id, p.LabelId, p.On, ct));
+
+    /// <summary>Ask WorkIQ: an answer from the files you can open, with citations.</summary>
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("ask")]
+    public Task<ActionResult> Ask([FromBody] WorkIqAskPayload p, CancellationToken ct) => Run(() => _assistant.AskFilesAsync(_user.CompanyId, _user.UserId, p.Question, ct));
 
     // ---- sharing with people ----
 
@@ -173,7 +410,66 @@ public class WorkIqController : ControllerBase
 
     [HttpPut("files/{id:guid}/access")]
     public Task<ActionResult> Share(Guid id, [FromBody] WorkIqSharePayload p, CancellationToken ct) =>
-        Run(() => _svc.SetShareAsync(_user.CompanyId, _user.UserId, id, p.UserId, p.Role, ct));
+        // removing someone is always allowed; giving access needs the role permission
+        !string.IsNullOrWhiteSpace(p.Role) && !JwtScopeClaims.HasScope(User, "workiq", "workiqFileShare")
+            ? Task.FromResult<ActionResult>(StatusCode(403, new { message = "Your role doesn't allow sharing in WorkIQ. Ask an admin to update your role." }))
+            : Run(() => _svc.SetShareAsync(_user.CompanyId, _user.UserId, id, p.UserId, p.Role, ct));
+
+    // ---- Computers (WorkIQ for desktop) ----
+
+    [HttpGet("devices")]
+    public Task<ActionResult> Devices(CancellationToken ct) => Run(() => _sync.DevicesAsync(_user.CompanyId, _user.UserId, ct));
+
+    [WorkIqScope("workiqComputerSync")]
+    [HttpPost("devices/pair")]
+    public Task<ActionResult> Pair(CancellationToken ct) => Run(async () => { var (code, expires) = await _sync.PairAsync(_user.CompanyId, _user.UserId, ct); return new { code, expires }; });
+
+    [HttpDelete("devices/{id:guid}")]
+    public Task<ActionResult> Revoke(Guid id, CancellationToken ct) => Run(async () => { await _sync.RevokeAsync(_user.CompanyId, _user.UserId, id, ct); return new { revoked = true }; });
+
+    /// <summary>The desktop client claims a pairing code (no sign-in: the code is the proof).</summary>
+    [AllowAnonymous]
+    [HttpPost("sync/claim")]
+    public Task<ActionResult> Claim([FromBody] WorkIqClaimPayload p, CancellationToken ct) =>
+        Run(async () => { var (token, device) = await _sync.ClaimAsync(p.Code, p.Name, p.Platform, p.LocalPath, ct); return new { token, device }; });
+
+    private Task<Models.DB.WorkIqDeviceDb> DeviceAsync(CancellationToken ct) => _sync.AuthAsync(Request.Headers["X-WorkIQ-Device"].FirstOrDefault(), ct);
+
+    [AllowAnonymous]
+    [HttpGet("sync/manifest")]
+    public Task<ActionResult> Manifest(CancellationToken ct) => Run(async () => { var d = await DeviceAsync(ct); return new { device = d.Name, entries = await _sync.ManifestAsync(d, ct) }; });
+
+    [AllowAnonymous]
+    [HttpPut("sync/file")]
+    [DisableFormValueModelBinding]
+    [RequestSizeLimit(WorkIqService.MaxUploadBytes + 1024 * 1024)]
+    public Task<ActionResult> SyncUpload([FromQuery] string path, [FromQuery] int? baseVersion, CancellationToken ct) =>
+        Run(async () => await _sync.UploadAsync(await DeviceAsync(ct), path, baseVersion, Request.Body, ct));
+
+    [AllowAnonymous]
+    [HttpPut("sync/folder")]
+    public Task<ActionResult> SyncFolder([FromQuery] string path, CancellationToken ct) => Run(async () => await _sync.MakeFolderAsync(await DeviceAsync(ct), path, ct));
+
+    [AllowAnonymous]
+    [HttpGet("sync/file/{id:guid}")]
+    public async Task<ActionResult> SyncDownload(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var (s, name, type) = await _sync.DownloadAsync(await DeviceAsync(ct), id, ct);
+            return File(s, type, name);
+        }
+        catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+    }
+
+    [AllowAnonymous]
+    [HttpDelete("sync/file/{id:guid}")]
+    public Task<ActionResult> SyncDelete(Guid id, CancellationToken ct) => Run(async () => { await _sync.DeleteAsync(await DeviceAsync(ct), id, ct); return new { trashed = true }; });
+
+    [AllowAnonymous]
+    [HttpPost("sync/heartbeat")]
+    public Task<ActionResult> Heartbeat([FromBody] WorkIqHeartbeatPayload p, CancellationToken ct) =>
+        Run(async () => { await _sync.HeartbeatAsync(await DeviceAsync(ct), p.Files, p.Bytes, ct); return new { ok = true }; });
 
     // ---- public links: anyone with the link, no sign-in ----
 
@@ -197,6 +493,23 @@ public class WorkIqController : ControllerBase
 
     [AllowAnonymous]
     [HttpPut("public/{token}/content")]
+    [DisableFormValueModelBinding]
     [RequestSizeLimit(WorkIqService.MaxUploadBytes + 1024 * 1024)]
     public Task<ActionResult> PublicSave(string token, CancellationToken ct) => Run(() => _svc.SavePublicAsync(token, Request.Body, ct));
+}
+
+/// <summary>File bodies are raw bytes: stop ASP.NET reading a form-encoded body into form values first.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class DisableFormValueModelBindingAttribute : Attribute, Microsoft.AspNetCore.Mvc.Filters.IResourceFilter
+{
+    public void OnResourceExecuting(Microsoft.AspNetCore.Mvc.Filters.ResourceExecutingContext context)
+    {
+        var factories = context.ValueProviderFactories;
+        for (var i = factories.Count - 1; i >= 0; i--)
+            if (factories[i] is Microsoft.AspNetCore.Mvc.ModelBinding.FormValueProviderFactory
+                or Microsoft.AspNetCore.Mvc.ModelBinding.FormFileValueProviderFactory
+                or Microsoft.AspNetCore.Mvc.ModelBinding.JQueryFormValueProviderFactory)
+                factories.RemoveAt(i);
+    }
+    public void OnResourceExecuted(Microsoft.AspNetCore.Mvc.Filters.ResourceExecutedContext context) { }
 }

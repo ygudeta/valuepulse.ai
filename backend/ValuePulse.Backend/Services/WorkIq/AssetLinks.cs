@@ -1,0 +1,181 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.API.Services.Wiki;
+using ValuePulse.Backend.Models.API.BI;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+
+namespace ValuePulse.Backend.API.Services.WorkIq;
+
+public sealed record UsageItem(string Kind, string Id, string Name, string Route, string How, string? Via, string? Owner, DateTime? Updated);
+public sealed record SourceItem(string Kind, string Id, string Name, string Route, string How);
+
+/// <summary>
+/// "Built on this": what was made from a data product, asset or table — WorkIQ files, wiki pages and PulseBI boards —
+/// and, for a file, what it was built from. Every list only holds items the viewer can open (nothing else, not even a count).
+/// </summary>
+public sealed class AssetLinksService
+{
+    private readonly AppDbContext _db;
+    private readonly WorkIqService _files;
+    private readonly WikiService _wiki;
+    private readonly IResourceAccessEvaluator _access;
+    private readonly ArangoGraphService _graph;
+    public AssetLinksService(AppDbContext db, WorkIqService files, WikiService wiki, IResourceAccessEvaluator access, ArangoGraphService graph)
+    { _db = db; _files = files; _wiki = wiki; _access = access; _graph = graph; }
+
+    /// <summary>Records that a file (or page) was built from these products (upsert; the latest "how" wins).</summary>
+    public async Task RecordAsync(long companyId, long userId, string targetKind, string targetId, IEnumerable<(string Kind, string Id)> sources, string how, CancellationToken ct)
+    {
+        foreach (var (kind, id) in sources.Distinct())
+        {
+            var row = await _db.AssetLinks.FirstOrDefaultAsync(x => x.CompanyId == companyId && x.SourceKind == kind && x.SourceId == id && x.TargetKind == targetKind && x.TargetId == targetId, ct);
+            if (row == null) _db.AssetLinks.Add(new AssetLinkDb { CompanyId = companyId, SourceKind = kind, SourceId = id, TargetKind = targetKind, TargetId = targetId, How = how, CreatedBy = userId });
+            else { row.How = how; row.UpdatedDate = DateTime.UtcNow; }
+        }
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private static readonly Regex ProductLink = new(@"/products/(\d+)", RegexOptions.Compiled);
+    private static readonly Regex TableLink = new(@"/repository/([A-Za-z0-9_\-%.]+)", RegexOptions.Compiled);
+
+    /// <summary>A wiki page's links to products and tables become its "linked" sources (replaced on every save).</summary>
+    public async Task SyncWikiLinksAsync(long companyId, long userId, long pageId, string? html, CancellationToken ct)
+    {
+        var id = pageId.ToString();
+        var found = ProductLink.Matches(html ?? "").Select(m => ("product", m.Groups[1].Value))
+            .Concat(TableLink.Matches(html ?? "").Select(m => ("table", Uri.UnescapeDataString(m.Groups[1].Value)))).Distinct().ToList();
+        var existing = await _db.AssetLinks.Where(x => x.CompanyId == companyId && x.TargetKind == "wiki_page" && x.TargetId == id && x.How == "linked").ToListAsync(ct);
+        _db.AssetLinks.RemoveRange(existing.Where(e => !found.Contains((e.SourceKind, e.SourceId))));
+        await _db.SaveChangesAsync(ct);
+        var add = found.Where(f => !existing.Any(e => e.SourceKind == f.Item1 && e.SourceId == f.Item2)).ToList();
+        if (add.Count > 0) await RecordAsync(companyId, userId, "wiki_page", id, add, "linked", ct);
+    }
+
+    public async Task ForgetTargetAsync(long companyId, string targetKind, string targetId, CancellationToken ct)
+    {
+        await _db.AssetLinks.Where(x => x.CompanyId == companyId && x.TargetKind == targetKind && x.TargetId == targetId).ExecuteDeleteAsync(ct);
+    }
+
+    private static long SourceProductId(SourceRecord s)
+    {
+        var from = s.From ?? (s.TryGetValue("from", out var f) ? f?.ToString() : null);
+        if (!string.Equals(from, "product", StringComparison.OrdinalIgnoreCase) || !s.TryGetValue("entity", out var e) || e == null) return 0;
+        var text = e is System.Text.Json.JsonElement je
+            ? (je.ValueKind == System.Text.Json.JsonValueKind.Object && je.TryGetProperty("id", out var idEl) ? idEl.ToString() : je.ToString())
+            : e is IDictionary<string, object> d && d.TryGetValue("id", out var idObj) ? idObj?.ToString() : e.ToString();
+        return long.TryParse(text, out var id) ? id : 0;
+    }
+
+    /// <summary>
+    /// What was built on a product (or, for a table, on the table and on products built on it), limited to what the viewer
+    /// can open: WorkIQ files and wiki pages (with WorkIQ access) and PulseBI boards.
+    /// </summary>
+    public async Task<List<UsageItem>> UsageAsync(long companyId, long userId, ClaimsPrincipal user, string kind, string id, CancellationToken ct)
+    {
+        // the sources to look for: the product itself (and a 360's assets / an asset's 360s), or a table and its products
+        var products = new Dictionary<long, string>();
+        var direct = new List<(string Kind, string Id, string? Via)>();
+        if (kind == "product" && long.TryParse(id, out var pid))
+        {
+            var p = await _db.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid && x.CompanyId == companyId, ct);
+            if (p == null) return new();
+            products[p.Id] = p.Name;
+            direct.Add(("product", id, null));
+        }
+        else if (kind == "table")
+        {
+            direct.Add(("table", id, null));
+            foreach (var p in await _db.Products.AsNoTracking().Where(x => x.CompanyId == companyId && x.RepositoryId == id).Select(x => new { x.Id, x.Name }).ToListAsync(ct))
+            {
+                products[p.Id] = p.Name;
+                direct.Add(("product", p.Id.ToString(), p.Name));
+            }
+        }
+        else return new();
+
+        var keys = direct.Select(d => d.Kind + ":" + d.Id).ToList();
+        // views and tables saved back to the source from Explorer's grid (Sigma-style write-back)
+        var tableIds = direct.Where(d => d.Kind == "table").Select(d => d.Id).ToList();
+        var saved = await _db.WriteBacks.AsNoTracking().Where(w => w.CompanyId == companyId && tableIds.Contains(w.SourceRepositoryId)).OrderByDescending(w => w.CreatedDate).ToListAsync(ct);
+        var links = await _db.AssetLinks.AsNoTracking().Where(x => x.CompanyId == companyId && keys.Contains(x.SourceKind + ":" + x.SourceId)).ToListAsync(ct);
+        var via = direct.ToDictionary(d => d.Kind + ":" + d.Id, d => d.Via);
+        var savedItems = saved.Select(w => new UsageItem("saved_" + w.Kind, w.Id.ToString(), w.Target, "", "saved as " + w.Kind, via.GetValueOrDefault("table:" + w.SourceRepositoryId), null, w.CreatedDate)).ToList();
+        // tables saved from workbooks built on this (sheet → database): source → workbook → table
+        var fileKeys = links.Where(l => l.TargetKind == "workiq_file").Select(l => "workiq_file:" + l.TargetId).Distinct().ToList();
+        if (fileKeys.Count > 0)
+            savedItems.AddRange((await _db.WriteBacks.AsNoTracking().Where(w => w.CompanyId == companyId && fileKeys.Contains(w.SourceRepositoryId)).ToListAsync(ct))
+                .Select(w => new UsageItem("saved_table", w.Id.ToString(), w.Target, "", "saved from a workbook", null, null, w.CreatedDate)));
+        var items = new List<UsageItem>(savedItems);
+
+        // WorkIQ files and wiki pages: only with WorkIQ access, and only those the viewer can open
+        if (JwtScopeClaims.HasScope(user, "workiq", "workiqAccess"))
+        {
+            var fileIds = links.Where(l => l.TargetKind == "workiq_file").Select(l => Guid.TryParse(l.TargetId, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().ToList();
+            var openable = fileIds.Count > 0 ? await _files.VisibleAsync(companyId, userId, fileIds, ct) : new HashSet<Guid>();
+            var files = await _db.WorkIqFiles.AsNoTracking().Where(f => openable.Contains(f.Id)).ToListAsync(ct);
+            var pageIds = links.Where(l => l.TargetKind == "wiki_page").Select(l => long.TryParse(l.TargetId, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+            var readable = pageIds.Count > 0 ? await _wiki.VisiblePagesAsync(companyId, userId, pageIds, ct) : new HashSet<long>();
+            var pages = await _db.WikiPages.AsNoTracking().Where(p => readable.Contains(p.Id)).ToListAsync(ct);
+            var owners = await _db.Users.AsNoTracking().Where(u => files.Select(f => f.OwnerUserId).Concat(pages.Select(p => p.OwnerUserId)).Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+            foreach (var l in links)
+            {
+                if (l.TargetKind == "workiq_file" && files.FirstOrDefault(f => f.Id.ToString() == l.TargetId) is { } f)
+                    items.Add(new UsageItem(f.Kind, l.TargetId, f.Name, $"/workiq/file/{f.Id}", l.How, via[l.SourceKind + ":" + l.SourceId], owners.GetValueOrDefault(f.OwnerUserId), f.UpdatedDate));
+                else if (l.TargetKind == "wiki_page" && pages.FirstOrDefault(p => p.Id.ToString() == l.TargetId) is { } pg)
+                    items.Add(new UsageItem("wiki", l.TargetId, pg.Title, $"/workiq/wiki/page/{pg.Id}", l.How, via[l.SourceKind + ":" + l.SourceId], owners.GetValueOrDefault(pg.OwnerUserId), pg.UpdatedDate));
+            }
+        }
+
+        // PulseBI boards whose sources include these products, that the viewer can open
+        if (products.Count > 0)
+        {
+            var boards = (await _graph.GetBoardsAsync(companyId)).Where(b => b.Key != null)
+                .Select(b => (Board: b, Products: (b.Sources ?? new()).Select(SourceProductId).Where(products.ContainsKey).Distinct().ToList()))
+                .Where(x => x.Products.Count > 0).ToList();
+            if (boards.Count > 0)
+            {
+                var allowed = await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.BiBoard, boards.Select(b => b.Board.Key!).ToList(), new[] { "biBoardDetailsRead" }, user, ct);
+                foreach (var (b, ps) in boards)
+                    if (allowed.TryGetValue(b.Key!, out var f) && f.GetValueOrDefault("biBoardDetailsRead"))
+                        items.Add(new UsageItem("dashboard", b.Key!, b.Name, $"/bi/{b.Key}", "dashboard",
+                            kind == "table" ? string.Join(", ", ps.Select(p => products[p])) : null, b.Owner?.Name, null));
+            }
+        }
+        return items.GroupBy(i => (i.Kind, i.Id)).Select(g => g.First()).OrderBy(i => i.Kind).ThenByDescending(i => i.Updated).ToList();
+    }
+
+    /// <summary>A PulseBI board's source data products (the viewer must be able to open the board; products filtered too).</summary>
+    public async Task<List<SourceItem>?> BoardSourcesAsync(long companyId, ClaimsPrincipal user, string boardKey, CancellationToken ct)
+    {
+        var board = (await _graph.GetBoardsAsync(companyId)).FirstOrDefault(b => b.Key == boardKey);
+        if (board == null) return null;
+        var can = await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.BiBoard, new[] { boardKey }, new[] { "biBoardDetailsRead" }, user, ct);
+        if (!(can.TryGetValue(boardKey, out var f) && f.GetValueOrDefault("biBoardDetailsRead"))) return null;
+        var ids = (board.Sources ?? new()).Select(SourceProductId).Where(x => x > 0).Distinct().Select(x => x.ToString()).ToList();
+        var allowed = ids.Count > 0
+            ? await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product, ids, new[] { "productDetailsRead" }, user, ct)
+            : new Dictionary<string, IReadOnlyDictionary<string, bool>>();
+        var ok = ids.Where(p => allowed.TryGetValue(p, out var x) && x.GetValueOrDefault("productDetailsRead")).Select(long.Parse).ToList();
+        var names = await _db.Products.AsNoTracking().Where(p => ok.Contains(p.Id) && p.CompanyId == companyId).ToDictionaryAsync(p => p.Id, p => (p.Name, p.Kit), ct);
+        return ok.Where(names.ContainsKey).Select(i => new SourceItem(names[i].Kit == "360" ? "360" : "asset", i.ToString(), names[i].Name, $"/products/{i}", "dashboard")).ToList();
+    }
+
+    /// <summary>What a WorkIQ file or wiki page was built from — products the viewer may see.</summary>
+    public async Task<List<SourceItem>> SourcesAsync(long companyId, ClaimsPrincipal user, string targetKind, string targetId, CancellationToken ct)
+    {
+        var links = await _db.AssetLinks.AsNoTracking().Where(x => x.CompanyId == companyId && x.TargetKind == targetKind && x.TargetId == targetId).ToListAsync(ct);
+        var productIds = links.Where(l => l.SourceKind == "product").Select(l => l.SourceId).Distinct().ToList();
+        var allowed = productIds.Count > 0
+            ? await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product, productIds, new[] { "productDetailsRead" }, user, ct)
+            : new Dictionary<string, IReadOnlyDictionary<string, bool>>();
+        var ids = productIds.Where(p => allowed.TryGetValue(p, out var f) && f.GetValueOrDefault("productDetailsRead")).Select(long.Parse).ToList();
+        var names = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == companyId).ToDictionaryAsync(p => p.Id, p => (p.Name, p.Kit), ct);
+        return links.Where(l => l.SourceKind == "product" && long.TryParse(l.SourceId, out var n) && names.ContainsKey(n))
+            .Select(l => { var n = names[long.Parse(l.SourceId)]; return new SourceItem(n.Kit == "360" ? "360" : "asset", l.SourceId, n.Name, $"/products/{l.SourceId}", l.How); })
+            .ToList();
+    }
+}

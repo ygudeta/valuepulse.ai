@@ -9,6 +9,45 @@ import { EntityPick } from "@elements/EntityPick";
 import { ScrollThumb } from "@elements/ScrollThumb";
 import { ResizePanels } from "@elements/ResizePanels";
 import { SQLWorkspace } from "@elements/SQLWorkspace";
+import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
+import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+
+/**
+ * Save to source (Sigma-style write-back): the query plus the grid's steps become a new view or table in the table's
+ * own database. The name defaults next to the source table; the backend translates, checks and creates it.
+ */
+const saveToSource =
+    (repositoryId: string, sourceSql: string, path: string) => async (transform: string, summary: string) => {
+        const parts = path.split(".");
+        const base = (parts.at(-1) || "result").replace(/\W/g, "_").toLowerCase();
+        const prefix = parts.slice(0, -1).join(".");
+        const target = await WorkIqDialog.ask({
+            title: $L.l2510,
+            message: `${$L.l2511}${summary ? ` (${summary})` : ""}. ${$L.l2512}:`,
+            value: `${prefix ? prefix + "." : ""}${base}_saved`,
+            ok: $L.l2510,
+        });
+        if (!target) return;
+        // no text field: OK = view, the left button = table
+        const choice = await WorkIqDialog.ask({
+            title: target,
+            message: $L.l2515,
+            value: undefined!,
+            ok: $L.l2513,
+            alt: $L.l2514,
+        });
+        if (choice === null) return;
+        const kind = choice === WorkIqDialog.ALT ? "table" : "view";
+        const res = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(repositoryId)}/writeback`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sourceSql, transform, target, kind }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) return $U.toast.open({ type: "error", message: body?.message ?? res.statusText });
+        $U.toast.open({ type: "success", message: `${$L.l2516} ${body.kind} ${body.target}` });
+    };
 import { ChatInput } from "@modules/aichats/ChatInput";
 import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
@@ -31,6 +70,43 @@ interface ExplorerSQL {
         delete?: () => void;
     };
 }
+
+/**
+ * Save to WorkIQ: the grid's rows as shown become an Excel workbook (one sheet, an Excel table) in My Drive, recorded
+ * as built from the table, then open in the spreadsheet editor for formulas.
+ */
+const saveToWorkIq =
+    (repositoryId: string, defaultName: string, productId?: string | number) =>
+    async (rows: () => Promise<Uint8Array>, summary: string) => {
+        const name = await WorkIqDialog.ask({
+            title: $L.l2523,
+            message: `${$L.l2524}${summary ? ` (${summary})` : ""}.`,
+            value: defaultName,
+            ok: $L.l2525,
+        });
+        if (!name) return;
+        $U.toast.open({ type: "info", message: `${$L.l2526}…` });
+        try {
+            const body = await rows();
+            const qs = new URLSearchParams({ name, table: repositoryId });
+            if (productId) qs.set("product", String(productId));
+            const res = await fetch(`${$V.api.endpoints.root}/workiq/files/from-data?${qs}`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/vnd.apache.arrow.stream" },
+                body: body as unknown as BodyInit,
+            });
+            const out = await res.json().catch(() => null);
+            if (!res.ok) throw new Error(out?.message ?? res.statusText);
+            $U.toast.open({
+                type: "success",
+                message: `${out.file.name} · ${Number(out.rows).toLocaleString()} ${$L.l2492}`,
+            });
+            m.route.set(`/workiq/file/${out.file.id}`);
+        } catch (e) {
+            $U.toast.open({ type: "error", message: String((e as Error)?.message ?? e) });
+        }
+    };
 
 export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
     attrs: {
@@ -70,13 +146,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             model: createSQLModel(query.input || "", query.repository?.platform?.key),
             placeholder: document.createElement("div"),
         },
+        // the canvas grid holds a million rows: the limit is how much to bring into the browser
         limits = {
-            list: $V.sizes.query.limits,
-            current: $V.sizes.query.fallback,
+            list: [1_000, 10_000, 100_000, 1_000_000, 2_000_000],
+            current: 100_000,
         },
         result = {
             key: $U.random.id(), //Added for performance,
             table: queryState.data,
+            grid: undefined as import("@elements/DataGrid/DataGrid").DataGrid | undefined,
         },
         respositoriesState = $U.http.collection<VPTypeRepositories.RepositoryCompound>({
             path: $V.api.endpoints.repository.collection,
@@ -142,29 +220,46 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             const historyItem = { limit: limits.current, start: new Date() } as (typeof history)[0];
             queryState.params.id = currentRepositoryID;
             historyItem.repository = query.repository;
-            queryState
-                .get({
-                    options: {
-                        method: "POST",
-                        body: {
-                            limit: limits.current,
-                            input: (query.input = historyItem.input = getQueryInput()),
-                            source: getQuerySource(),
-                        },
-                    },
-                })
-                .then((response) => {
+            // Arrow → DuckDB-WASM → canvas grid: up to a million rows, sorted and filtered in the browser
+            status.query.busy = true;
+            // one key per run, set before the first rows arrive: the grid keeps calculated columns, filters and sort
+            // made while the rest is still loading (a new key at the end would rebuild it and drop them)
+            result.key = $U.random.id();
+            m.redraw();
+            const save = saveToSource(currentRepositoryID!, getQueryInput(), query.repository?.path ?? "");
+            const workbook = saveToWorkIq(
+                currentRepositoryID!,
+                query.name || query.repository?.name || query.repository?.path?.split(".").at(-1) || "Query result",
+                query.source?.from == "product" ? (query.source.entity as any)?.id : undefined,
+            );
+            runArrowQuery(
+                currentRepositoryID!,
+                (query.input = historyItem.input = getQueryInput()),
+                limits.current || 100_000,
+                "explorer_result",
+                (grid) => {
+                    // the first rows are in: show the grid while the rest arrive
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook };
+                    m.redraw();
+                },
+            )
+                .then(({ grid, plain }) => {
                     status.query.error = null;
-                    result.table = historyItem.output = response;
+                    queryState.touched = true;
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook };
+                    result.table = historyItem.output = plain;
                 })
                 .catch((error) => {
                     queryState.data = undefined;
+                    result.grid = undefined;
                     status.query.error = historyItem.error = error;
+                    $U.toast.open({ type: "error", message: error?.message ?? $L.l104 });
                 })
                 .finally(() => {
+                    status.query.busy = false;
                     historyItem.end = new Date();
                     history.unshift(historyItem);
-                    result.key = $U.random.id();
+                    m.redraw();
                 });
         },
         actions = {
@@ -341,7 +436,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                     options: { mode: "tooltip" },
                                     anchor: (
                                         <button
-                                            class="vp:btn vp:join-item vp:text-sm vp:text-white vp:btn-sm vp:btn-error"
+                                            class="vp:join-item vp:btn vp:text-sm vp:text-white vp:btn-error vp:btn-sm"
                                             onclick={() => {
                                                 transient.html = `Fix this query:<br>${query.input}`;
                                                 ask(

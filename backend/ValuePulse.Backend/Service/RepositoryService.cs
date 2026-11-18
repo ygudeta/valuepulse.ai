@@ -524,6 +524,35 @@ namespace ValuePulse.Backend.Services
                 })
                 .ToList();
 
+            // Column links into each downstream table are stored on that table (its "upstream" entries), not on this one:
+            // read them so base → target columns draw too (warehouses that only report each table's own inputs,
+            // e.g. Snowflake/BigQuery lineage built from the statements that created each table)
+            if (includeTargets && targets.Count > 0)
+            {
+                static string Tail(string full) => string.Join(".", full.Split('.').TakeLast(2)).ToLowerInvariant();
+                // the mapped path is the table's full name as every other lineage node shows it
+                var baseTail = Tail((MapTableDtoToRepo(baseTableDto) as RepositoryTable)?.Path ?? baseTableDto.Table.FullName ?? baseTableDto.Table.Name);
+                var have = columns.Select(c => (c.SourceTable.ToLowerInvariant(), c.SourceColumn.ToLowerInvariant(), c.TargetTable.ToLowerInvariant(), c.TargetColumn.ToLowerInvariant())).ToHashSet();
+                foreach (var t in targets.Where(t => !string.IsNullOrEmpty(t.Id)).Take(40))
+                {
+                    var tv = await _arangoService.GetTableLineagesByTableIdAsync("Table/" + t.Id);
+                    foreach (var e in tv?.TableLineageResponse?.ColumnLineage ?? new())
+                    {
+                        if (e.SourceColumn == null || e.TargetColumn == null || e.Direction != "upstream") continue;
+                        if (Tail(Full(e.SourceColumn)) != baseTail) continue;
+                        var flow = new ColumnFlow
+                        {
+                            Direction = "downstream",
+                            SourceTable = Full(e.SourceColumn), SourceColumn = e.SourceColumn.Name ?? "",
+                            TargetTable = Full(e.TargetColumn), TargetColumn = e.TargetColumn.Name ?? "",
+                            EntityType = e.EntityType, LastSeen = e.LastSeen,
+                        };
+                        if (have.Add((flow.SourceTable.ToLowerInvariant(), flow.SourceColumn.ToLowerInvariant(), flow.TargetTable.ToLowerInvariant(), flow.TargetColumn.ToLowerInvariant())))
+                            columns.Add(flow);
+                    }
+                }
+            }
+
             return new Lineage
             {
                 Base = MapTableDtoToRepo(baseTableDto) as RepositoryTable,
@@ -601,6 +630,100 @@ namespace ValuePulse.Backend.Services
             };
 
             return lineage;
+        }
+
+        /// <summary>
+        /// Runs a query and writes the result to <paramref name="response"/> as an Arrow stream (Explorer's canvas grid,
+        /// DuckDB-WASM). PostgreSQL streams up to <paramref name="maxRows"/> rows as they are read; other platforms return
+        /// their usual (capped) result as Arrow, marked with the X-VP-Capped header.
+        /// </summary>
+        public async Task StreamQueryAsync(string entityId, string input, int maxRows, Microsoft.AspNetCore.Http.HttpResponse response, CancellationToken ct)
+        {
+            var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync("Table/" + entityId);
+            if (dataBaseVertex?.ConnectionId == null) throw new KeyNotFoundException($"Could not find a valid database or connection associated with entity '{entityId}'.");
+            var connectionDb = await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId))
+                ?? throw new KeyNotFoundException($"Connection with ID '{dataBaseVertex.ConnectionId}' not found.");
+            var request = new QueryRequestModel { Input = input, Limit = maxRows };
+            var platform = connectionDb.PlatformName?.ToLowerInvariant();
+            if (platform is "postgresql" or "mysql" or "mssql" or "oracledb" or "snowflake")
+            {
+                // relational sources: rows stream straight from the driver's reader
+                var q = platform switch
+                {
+                    "postgresql" => await _postgresRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                    "mysql" => await _mysqlRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                    "mssql" => await _sqlServerRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                    "snowflake" => await _snowflakeRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                    _ => await _oracleRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                };
+                var rows = 0;
+                try
+                {
+                    response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
+                    response.Headers["X-VP-Max-Rows"] = maxRows.ToString();
+                    response.Headers["Cache-Control"] = "no-store";
+                    rows = await ValuePulse.Backend.API.Services.Data.ArrowResults.WriteAsync(q.Reader, response.Body, maxRows, ct);
+                    await q.CompleteAsync(rows, true);
+                }
+                catch (Exception ex) { await q.CompleteAsync(rows, false, ex.Message); throw; }
+                return;
+            }
+            if (platform == "bigquery")
+            {
+                // Arrow from BigQuery's Storage Read API, passed through as it arrives
+                response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
+                response.Headers["X-VP-Max-Rows"] = maxRows.ToString();
+                response.Headers["Cache-Control"] = "no-store";
+                await _bigQueryRepository.StreamArrowAsync(connectionDb, request, maxRows, response.Body, ct);
+                return;
+            }
+            if (string.Equals(connectionDb.PlatformName, "databricks", StringComparison.OrdinalIgnoreCase))
+            {
+                // Arrow from the warehouse (cloud fetch), re-framed as one stream: batches pass through untouched
+                Apache.Arrow.Ipc.ArrowStreamWriter? writer = null;
+                try
+                {
+                    await _databricksRepository.StreamArrowAsync(connectionDb, request, maxRows, async (chunk, token) =>
+                    {
+                        using var reader = new Apache.Arrow.Ipc.ArrowStreamReader(chunk);
+                        Apache.Arrow.RecordBatch? batch;
+                        while ((batch = await reader.ReadNextRecordBatchAsync(token)) != null)
+                        {
+                            using (batch)
+                            {
+                                if (writer == null)
+                                {
+                                    response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
+                                    response.Headers["X-VP-Max-Rows"] = maxRows.ToString();
+                                    response.Headers["Cache-Control"] = "no-store";
+                                    writer = new Apache.Arrow.Ipc.ArrowStreamWriter(response.Body, batch.Schema, leaveOpen: true);
+                                }
+                                await writer.WriteRecordBatchAsync(batch, token);
+                            }
+                        }
+                        await response.Body.FlushAsync(token);
+                    }, ct);
+                    if (writer == null)
+                    {
+                        // no rows: the column names still matter to the grid → fall back for an empty, typed result
+                        var empty = await ExecuteQueryAsync(entityId, new QueryRequestModel { Input = input, Limit = 1 });
+                        response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
+                        await ValuePulse.Backend.API.Services.Data.ArrowResults.WriteAsync(
+                            empty.Output?.Columns?.Select(c => (c.Name ?? "", c.Type ?? "")).ToList() ?? new(), new List<IList<object?>>(), response.Body, ct);
+                    }
+                    else await writer.WriteEndAsync(ct);
+                }
+                finally { writer?.Dispose(); }
+                return;
+            }
+            // not streamed yet on this platform: the connector's own (capped) result, converted
+            var result = await ExecuteQueryAsync(entityId, request);
+            var cols = result.Output?.Columns?.Select(c => (c.Name ?? "", c.Type ?? "")).ToList() ?? new();
+            var data = result.Output?.Rows?.Select(r => (IList<object?>)r.Cast<object?>().ToList()).ToList() ?? new();
+            response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
+            response.Headers["X-VP-Capped"] = "1";
+            response.Headers["Cache-Control"] = "no-store";
+            await ValuePulse.Backend.API.Services.Data.ArrowResults.WriteAsync(cols, data, response.Body, ct);
         }
 
         public async Task<RepositoryQueryResponse> ExecuteQueryAsync(string entityId, QueryRequestModel payload)

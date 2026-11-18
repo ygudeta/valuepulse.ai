@@ -46,6 +46,18 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
         public DbSet<WorkIqFileDb> WorkIqFiles { get; set; }
         public DbSet<WorkIqShareDb> WorkIqShares { get; set; }
+        public DbSet<WorkIqFileVersionDb> WorkIqFileVersions { get; set; }
+        public DbSet<WorkIqUserFileDb> WorkIqUserFiles { get; set; }
+        public DbSet<WorkIqLabelDb> WorkIqLabels { get; set; }
+        public DbSet<WorkIqFileLabelDb> WorkIqFileLabels { get; set; }
+        public DbSet<WorkIqDeviceDb> WorkIqDevices { get; set; }
+        public DbSet<WorkIqTemplateDb> WorkIqTemplates { get; set; }
+        public DbSet<AssetLinkDb> AssetLinks { get; set; }
+        public DbSet<WriteBackDb> WriteBacks { get; set; }
+        public DbSet<WikiSpaceDb> WikiSpaces { get; set; }
+        public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
+        public DbSet<WikiPageDb> WikiPages { get; set; }
+        public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
 
@@ -124,6 +136,69 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.OwnerUserId, e.ParentId });
                 entity.HasIndex(e => e.PublicToken).IsUnique();
+            });
+            modelBuilder.Entity<AssetLinkDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.SourceKind, e.SourceId });
+                entity.HasIndex(e => new { e.CompanyId, e.TargetKind, e.TargetId });
+                entity.HasIndex(e => new { e.CompanyId, e.SourceKind, e.SourceId, e.TargetKind, e.TargetId }).IsUnique();
+            });
+            modelBuilder.Entity<WorkIqTemplateDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind });
+            });
+            modelBuilder.Entity<WorkIqDeviceDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+                entity.HasIndex(e => e.PairCode);
+                entity.HasIndex(e => e.TokenHash);
+            });
+            modelBuilder.Entity<WikiSpaceDb>(entity => { entity.HasKey(e => e.Id); entity.HasIndex(e => e.CompanyId); });
+            modelBuilder.Entity<WikiSpaceMemberDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.UserId }).IsUnique();
+                entity.HasOne(e => e.Space).WithMany().HasForeignKey(e => e.SpaceId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.ParentId, e.Order });
+                entity.HasOne(e => e.Space).WithMany().HasForeignKey(e => e.SpaceId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageVersionDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
+                entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqUserFileDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique();
+                entity.HasIndex(e => e.UserId);
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqLabelDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+            });
+            modelBuilder.Entity<WorkIqFileLabelDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.LabelId, e.FileId }).IsUnique();
+                entity.HasOne(e => e.Label).WithMany().HasForeignKey(e => e.LabelId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqFileVersionDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.Version }).IsUnique();
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
             });
             modelBuilder.Entity<WorkIqShareDb>(entity =>
             {

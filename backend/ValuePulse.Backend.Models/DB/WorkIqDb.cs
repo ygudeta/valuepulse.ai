@@ -48,6 +48,8 @@ public class WorkIqFileDb
     [MaxLength(512)] public string? StorageKey { get; set; }
     [MaxLength(16)] public string? StorageProvider { get; set; }
     public int Version { get; set; }
+    /// <summary>Local storage with a cloud copy: the highest version already copied to the cloud connection.</summary>
+    public int SyncedVersion { get; set; }
 
     public bool Starred { get; set; }
     public DateTime? TrashedAt { get; set; }
@@ -77,4 +79,121 @@ public class WorkIqShareDb
     public bool Starred { get; set; }
     public long CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>One saved version of a WorkIQ file (the bytes stay in the store under the versioned key).</summary>
+public class WorkIqFileVersionDb
+{
+    public long Id { get; set; }
+    public Guid FileId { get; set; }
+    [ForeignKey(nameof(FileId))] public WorkIqFileDb? File { get; set; }
+    public int Version { get; set; }
+    public long Size { get; set; }
+    [MaxLength(512)] public string StorageKey { get; set; } = "";
+    [MaxLength(32)] public string StorageProvider { get; set; } = "local";
+    /// <summary>Null for a save through a public editor link.</summary>
+    public long? CreatedBy { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    /// <summary>"created", "saved", "restored" (from version N), "copied".</summary>
+    [MaxLength(64)] public string? Note { get; set; }
+}
+
+/// <summary>One person's history with a file: when they last opened and edited it (reasons on Home; "new" when shared and never opened).</summary>
+public class WorkIqUserFileDb
+{
+    public long Id { get; set; }
+    public Guid FileId { get; set; }
+    [ForeignKey(nameof(FileId))] public WorkIqFileDb? File { get; set; }
+    public long UserId { get; set; }
+    public DateTime? OpenedAt { get; set; }
+    public DateTime? EditedAt { get; set; }
+}
+
+/// <summary>A person's own label (as in Gmail), with a colour.</summary>
+public class WorkIqLabelDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long UserId { get; set; }
+    [Required, MaxLength(80)] public string Name { get; set; } = "";
+    [MaxLength(16)] public string Color { get; set; } = "#5B8DEF";
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+}
+
+public class WorkIqFileLabelDb
+{
+    public long Id { get; set; }
+    public long LabelId { get; set; }
+    [ForeignKey(nameof(LabelId))] public WorkIqLabelDb? Label { get; set; }
+    public Guid FileId { get; set; }
+    [ForeignKey(nameof(FileId))] public WorkIqFileDb? File { get; set; }
+}
+
+/// <summary>
+/// A computer syncing a local folder with WorkIQ (WorkIQ for desktop). Paired with a one-time code; afterwards it
+/// authenticates with a device token (only its hash is stored). Its files live in RootFolderId, shown under Computers.
+/// </summary>
+public class WorkIqDeviceDb
+{
+    public Guid Id { get; set; }
+    public long CompanyId { get; set; }
+    public long UserId { get; set; }
+    [MaxLength(120)] public string Name { get; set; } = "";
+    [MaxLength(40)] public string? Platform { get; set; }
+    [MaxLength(400)] public string? LocalPath { get; set; }
+    public Guid? RootFolderId { get; set; }
+    /// <summary>Pairing: a short code shown in WorkIQ, valid for 10 minutes, used once.</summary>
+    [MaxLength(16)] public string? PairCode { get; set; }
+    public DateTime? PairExpiresAt { get; set; }
+    [MaxLength(128)] public string? TokenHash { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime? PairedAt { get; set; }
+    public DateTime? LastSeenAt { get; set; }
+    public DateTime? LastSyncAt { get; set; }
+    public int FilesSynced { get; set; }
+    public long BytesSynced { get; set; }
+    public DateTime? RevokedAt { get; set; }
+}
+
+/// <summary>
+/// A company's own template (uploaded by an admin, or saved from a WorkIQ file). Its bytes live in the company's WorkIQ
+/// storage (StorageProvider / StorageKey); New › From a template copies them into a new file.
+/// </summary>
+public class WorkIqTemplateDb
+{
+    public Guid Id { get; set; }
+    public long CompanyId { get; set; }
+    /// <summary>document | spreadsheet | presentation | pdf</summary>
+    [MaxLength(20)] public string Kind { get; set; } = "";
+    [MaxLength(120)] public string Name { get; set; } = "";
+    [MaxLength(400)] public string? Description { get; set; }
+    [MaxLength(10)] public string Extension { get; set; } = "";
+    [MaxLength(400)] public string StorageKey { get; set; } = "";
+    [MaxLength(40)] public string StorageProvider { get; set; } = "local";
+    public long Size { get; set; }
+    public long CreatedBy { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedDate { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Downstream lineage: a WorkIQ file or wiki page built from a data product / asset (or a table). Written when PulseIQ
+/// puts research or a dataset from added sources into a file, and when a wiki page links to a product or table.
+/// PulseBI boards are read from their own sources instead.
+/// </summary>
+public class AssetLinkDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    /// <summary>product | table</summary>
+    [MaxLength(20)] public string SourceKind { get; set; } = "";
+    [MaxLength(200)] public string SourceId { get; set; } = "";
+    /// <summary>workiq_file | wiki_page</summary>
+    [MaxLength(20)] public string TargetKind { get; set; } = "";
+    [MaxLength(64)] public string TargetId { get; set; } = "";
+    /// <summary>research | dataset | written | linked</summary>
+    [MaxLength(20)] public string How { get; set; } = "";
+    public long CreatedBy { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedDate { get; set; } = DateTime.UtcNow;
 }

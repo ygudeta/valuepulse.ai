@@ -27,6 +27,7 @@ import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
+import { WikiPage } from "@modules/workiq/WikiPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -68,6 +69,8 @@ m.route(document.body, routes.home, {
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
+    [routes.wiki]: resolve(WikiPage, $L.l2322),
+    [routes.wikipage]: resolve(WikiPage, $L.l2322),
 });
 
 //For debug

@@ -4,6 +4,11 @@ import { NoData } from "@elements/NoData";
 import { EntityExport } from "@elements/EntityExport";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { DataGrid } from "@elements/DataGrid/DataGrid";
+import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
+
+/** A preview is a small sample: the full result belongs in Explorer. */
+const PREVIEW_ROWS = 100;
 
 interface RepositoryPreview {
     entity: VPTypeRepositories.RepositoryCompound;
@@ -14,7 +19,30 @@ interface RepositoryPreview {
 export const RepositoryPreview: m.ClosureComponent<RepositoryPreview> = ({ attrs }) => {
     let previewTableDOM = null as null | Element;
     const { state, entity } = attrs;
-    state.touched || state.get();
+    // the canvas grid over a small Arrow sample (sort, filter and profile it in the browser); the old table if that fails
+    let grid: DataGrid | null = null,
+        gridFailed = false;
+    const tabular = ["table", "view"].includes(entity.type.toLocaleLowerCase()) && !!entity.path;
+    if (tabular)
+        runArrowQuery(
+            String(entity.id),
+            `select * from ${entity.path}`,
+            PREVIEW_ROWS,
+            `preview_${String(entity.id).replace(/\W/g, "_")}`,
+        )
+            .then(
+                ({ grid: g, plain }) => (
+                    (grid = { ...g, capped: false }),
+                    (state.data = plain as any),
+                    (state.touched = true)
+                ),
+            )
+            .catch(() => {
+                gridFailed = true;
+                if (!state.touched) state.get();
+            })
+            .finally(() => m.redraw());
+    else state.touched || state.get();
     return {
         view: () => {
             const repositoryPreview = state.data;
@@ -30,43 +58,47 @@ export const RepositoryPreview: m.ClosureComponent<RepositoryPreview> = ({ attrs
                     return (
                         <>
                             {/** Table */}
-                            <div class="RepositoryPreview" data-preview-tabular>
-                                <table
-                                    class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
-                                    oncreate={({ dom }) => (previewTableDOM = dom)}
-                                >
-                                    <thead>
-                                        <tr>
-                                            <th class="vp:z-1">
-                                                <i class={$A.icons.ui.number} />
-                                            </th>
-                                            {table?.columns.map(({ name, type }) => (
-                                                <td>
-                                                    {m(FloatingPopper, {
-                                                        options: { mode: "tooltip" },
-                                                        anchor: (
-                                                            <span>
-                                                                <i class={$A.safe.icon("columns", type)} />
-                                                                <small>{name}</small>
-                                                            </span>
-                                                        ),
-                                                        content: type,
-                                                    })}
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {table?.rows.map((row, index) => (
+                            <div class="RepositoryPreview" data-preview-tabular data-preview-grid={!!grid}>
+                                {grid && !gridFailed ? (
+                                    m(DataGrid, grid)
+                                ) : (
+                                    <table
+                                        class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
+                                        oncreate={({ dom }) => (previewTableDOM = dom)}
+                                    >
+                                        <thead>
                                             <tr>
-                                                <th>{index + 1}</th>
-                                                {row.map((cell) => (
-                                                    <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
+                                                <th class="vp:z-1">
+                                                    <i class={$A.icons.ui.number} />
+                                                </th>
+                                                {table?.columns.map(({ name, type }) => (
+                                                    <td>
+                                                        {m(FloatingPopper, {
+                                                            options: { mode: "tooltip" },
+                                                            anchor: (
+                                                                <span>
+                                                                    <i class={$A.safe.icon("columns", type)} />
+                                                                    <small>{name}</small>
+                                                                </span>
+                                                            ),
+                                                            content: type,
+                                                        })}
+                                                    </td>
                                                 ))}
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
+                                        </thead>
+                                        <tbody>
+                                            {table?.rows.map((row, index) => (
+                                                <tr>
+                                                    <th>{index + 1}</th>
+                                                    {row.map((cell) => (
+                                                        <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
                             </div>
                             {/* FAB */}
                             <fieldset class="vp:fab">

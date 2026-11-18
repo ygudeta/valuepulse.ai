@@ -28,6 +28,7 @@
     },
     "dependencies": {
         "@dagrejs/dagre": "^3.0.0",
+        "@duckdb/duckdb-wasm": "1.32.0",
         "@floating-ui/dom": "^1.8.0",
         "@microsoft/signalr": "^10.0.0",
         "@tiptap/core": "^3.28.0",
@@ -40,6 +41,7 @@
         "@tiptap/extension-text-style": "^3.28.0",
         "@tiptap/pm": "^3.28.0",
         "@tiptap/starter-kit": "^3.28.0",
+        "apache-arrow": "17.0.0",
         "cronstrue": "^3.24.0",
         "echarts": "^6.1.0",
         "gridstack": "^12.6.0",
@@ -48,7 +50,8 @@
         "marked": "^18.0.6",
         "mithril": "^2.3.8",
         "monaco-editor": "^0.55.1",
-        "monaco-sql-languages": "^1.2.0"
+        "monaco-sql-languages": "^1.2.0",
+        "pptxgenjs": "^3.12.0"
     },
     "scripts": {
         "dev": "vite",

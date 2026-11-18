@@ -1752,8 +1752,20 @@ const Associative = {
         efficiency: "efficiency",
         governance: "governance",
         repositories: "repositories",
+        workiq: "workiq",
     },
     permissions: {
+        /** WorkIQ */
+        workiqAccess: "workiqAccess",
+        workiqFileCreate: "workiqFileCreate",
+        workiqFileUpload: "workiqFileUpload",
+        workiqFileShare: "workiqFileShare",
+        workiqPublicLink: "workiqPublicLink",
+        workiqAIAssist: "workiqAIAssist",
+        workiqWikiSpaceCreate: "workiqWikiSpaceCreate",
+        workiqComputerSync: "workiqComputerSync",
+        workiqTemplateManage: "workiqTemplateManage",
+        workiqStorageManage: "workiqStorageManage",
         /** Products */
         productDetailsRead: "productDetailsRead",
         productGlossaryRead: "productGlossaryRead",

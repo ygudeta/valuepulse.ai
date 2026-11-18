@@ -72,6 +72,12 @@ Infer from searchQuery and map to these exact Types:
 - ""kpis"", ""metrics"" → [""Metric""]
 - ""queries"", ""sql"" → [""Query""]
 - ""products"", ""assets"" → [""Product""]
+- ""documents"", ""docs"", ""reports"", ""word files"", ""memos"" → [""Document""]
+- ""spreadsheets"", ""excel"", ""workbooks"", ""sheets"" → [""Spreadsheet""]
+- ""presentations"", ""slides"", ""decks"", ""powerpoint"" → [""Presentation""]
+- ""pdfs"" → [""PDF""]
+- ""wiki"", ""wiki pages"", ""knowledge base"", ""runbooks"", ""how-to"", ""policies"" → [""Wiki""]
+- ""files"" → [""Document"", ""Spreadsheet"", ""Presentation"", ""PDF"", ""Wiki""]
 
 If unclear or mixed, return an empty array.
 

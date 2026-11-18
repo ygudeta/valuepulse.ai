@@ -131,6 +131,16 @@ def lineage_sql(request: LineageRequest):
         raise HTTPException(status_code=400, detail=result["error"])
     return result
 
+class ColumnLineageRequest(BaseModel):
+    sql: str
+    dialect: Optional[str] = "mysql"
+    schema: Optional[Dict[str, Any]] = None
+
+@app.post("/column-lineage")
+def column_lineage_sql(request: ColumnLineageRequest):
+    """For every output column of a CREATE … AS SELECT / INSERT … SELECT / SELECT: its source table columns."""
+    return service.column_lineage(request.sql, request.dialect, request.schema)
+
 @app.post("/validate")
 def validate(request: ValidateRequest):
     valid, errors = validate_sql(request.sql, request.schema, request.dialect)

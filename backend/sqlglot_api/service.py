@@ -36,7 +36,8 @@ class SqlGlotService:
 
     def extract_lineage(self, sql: str, target_column: str, dialect: str = "mysql"):
         try:
-            lineage_graph = lineage(target_column, sql, dialect=dialect)
+            # sqlglot ≥ 30 takes schema positionally (None = resolve without a catalog)
+            lineage_graph = lineage(target_column, sql, None, dialect=dialect)
             upstream_columns = []
             for node in lineage_graph.walk():
                 node_info = f"{node.name}"
@@ -54,6 +55,46 @@ class SqlGlotService:
             }
         except Exception as e:
             return {"error": f"Error extracting lineage for column '{target_column}': {e}"}
+
+    def column_lineage(self, sql: str, dialect: str = "mysql", schema=None):
+        """
+        Column-level lineage of one statement that builds a table or view (CREATE … AS SELECT, INSERT … SELECT, or a
+        plain SELECT): for each output column, the source table columns it is computed from, and the expression.
+        Sources are leaf nodes of sqlglot's lineage graph that sit on a physical table.
+        """
+        from sqlglot import exp
+        try:
+            parsed = parse_one(sql, read=dialect)
+        except Exception as e:
+            return {"columns": [], "error": f"could not parse: {e}"}
+        query = parsed.expression if isinstance(parsed, (exp.Create, exp.Insert)) and isinstance(parsed.expression, exp.Query) else parsed
+        target = None
+        if isinstance(parsed, (exp.Create, exp.Insert)):
+            t = parsed.this.find(exp.Table) if parsed.this is not None else None
+            if t is not None:
+                target = ".".join(x for x in (t.catalog, t.db, t.name) if x)
+        if not isinstance(query, exp.Query):
+            return {"columns": [], "error": "not a query"}
+        try:
+            graphs = lineage(None, query, schema, dialect=dialect)
+        except Exception as e:
+            return {"columns": [], "error": str(e)}
+        projections = {p.alias_or_name: p for p in query.selects}
+        columns = []
+        for name, node in graphs.items():
+            sources, seen = [], set()
+            for n in node.walk():
+                if n.downstream or not isinstance(n.source, exp.Table):
+                    continue
+                t = n.source
+                table = ".".join(x for x in (t.catalog, t.db, t.name) if x)
+                column = n.name.split(".")[-1]
+                if (table, column) not in seen:
+                    seen.add((table, column))
+                    sources.append({"table": table, "column": column})
+            p = projections.get(name)
+            columns.append({"column": name, "sources": sources, "expression": p.sql(dialect=dialect) if p is not None else None})
+        return {"columns": columns, "target": target, "error": None}
 
     def parse_tree(self, sql: str, dialect: str = "mysql"):
         return parse_one(sql, read=dialect)

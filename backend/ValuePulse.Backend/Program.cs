@@ -257,6 +257,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<AiModelCatalogService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
             builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
             builder.Services.AddScoped<ValuePulse.Backend.Connectors.AI.IAiCallerContext, ValuePulse.Backend.API.Services.AiModels.AiCallerContext>();
             builder.Services.AddScoped<OpenAIService>();
@@ -524,6 +529,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<DataQualityService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Service.ValueDictionaryService>();
             builder.Services.AddScoped<RepositoryService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.SheetToTableService>();
             builder.Services.AddScoped<RepositoryQualityLoader>();
             builder.Services.AddScoped<BoardFilteringService>();
 
@@ -623,6 +630,14 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IGithubSignInService, GithubSignInService>();
             builder.Services.AddScoped<IMicrosoftSignInService, MicrosoftSignInService>();
 
+            // Arrow query results (canvas grid): gzip at the fastest level; text columns shrink several times
+            builder.Services.AddResponseCompression(o =>
+            {
+                o.EnableForHttps = true;
+                o.MimeTypes = new[] { ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType };
+                o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+            });
+            builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
             // Use security headers
@@ -680,6 +695,7 @@ namespace ValuePulse.Backend
                 });
 
             // Routing must precede CORS so preflight + credentials policies apply to endpoints correctly.
+            app.UseResponseCompression();
             app.UseRouting();
             app.UseCors();
             // Origin gate temporarily disabled — cross-origin allowlist is enforced by CORS alone.
@@ -694,6 +710,9 @@ namespace ValuePulse.Backend
                 Authorization = new[] { new HangfireBasicAuthAuthorizationFilter() },
             });
 
+            // WorkIQ: local drive copied to the cloud connection (each company at its own interval)
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>(
+                "workiq-cloud-sync", s => s.SyncAllAsync(), "*/5 * * * *");
             RecurringJob.AddOrUpdate<QualityJobService>(
                     "dq-scheduler",
                     s => s.PollAndEnqueueScheduledProfilesAsync(),

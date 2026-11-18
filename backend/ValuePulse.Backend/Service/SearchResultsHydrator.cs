@@ -220,6 +220,19 @@ namespace ValuePulse.Backend.API.Service
             }
 
             // --- 5. Add any unhydratable documents at the end as a fallback ---
+            // WorkIQ files (already filtered to what the asker can open): type, name linking into WorkIQ, owner, matching passage
+            var files = unhydratableDocs.Where(d => d.SubType == "WorkIQ").ToList(); // files and wiki pages
+            unhydratableDocs = unhydratableDocs.Where(d => d.SubType != "WorkIQ").ToList();
+            if (files.Any())
+            {
+                var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+                var sb = new System.Text.StringBuilder("<b>Files</b><ul data-workiq-results>");
+                foreach (var d in files)
+                    sb.Append($"<li data-kind=\"{e(d.Type.ToLowerInvariant())}\"><a href=\"{e(d.Route)}\"><b>{e(d.Name)}</b></a> " +
+                              $"<small>{e(d.Type)} · {e(d.Owner)}</small><br/><small>{e(d.Description)}</small></li>");
+                responseChunks.Add(new FormatHtmlDto { Data = sb.Append("</ul>").ToString() });
+            }
+
             if (unhydratableDocs.Any())
             {
                 responseChunks.Add(new FormatHtmlDto { Data = "<b>Other Results</b>" });

@@ -2621,6 +2621,8 @@ export const $L = {
     l2779: "Writing…",
     l2780: "Write formula",
     l2781: "Describe it in plain words: PulseIQ writes the formula",
+    l2782: "Full screen",
+    l2783: "Exit full screen (Esc)",
     l1844: "Draw every column-to-column mapping. With it off, click a column to wire just that field end to end.",
     l1301: "Built from your data products, with the visuals this role expects",
     l1270: 'Add a data source first (e.g. Airline 360) with "+ Add source", then generate.',

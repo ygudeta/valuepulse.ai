@@ -1163,6 +1163,17 @@
     [data-result-tabs] button { @apply vp:-mb-px vp:inline-flex vp:items-center vp:gap-1.5 vp:border-b-2 vp:border-transparent vp:px-3 vp:py-1.5 vp:text-xs vp:font-medium vp:text-base-content/60 vp:hover:text-base-content; }
     [data-result-tabs] button[data-active] { @apply vp:border-primary vp:text-primary; }
     [data-result-tabs] button:disabled { @apply vp:opacity-40; }
+    [data-result-tabs] [data-result-full] { @apply vp:ml-auto vp:border-b-0 vp:text-base-content/60 vp:hover:text-primary; }
+    [data-result-tabs] [data-result-full] i { @apply vp:text-base; }
+    /* full screen: the result over the whole window (dialogs at z 200+ stay above it) */
+    &[data-full] {
+        @apply vp:fixed vp:inset-0 vp:z-[150] vp:bg-base-100 vp:shadow-2xl;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    &[data-full] [data-result-tabs] { @apply vp:px-4 vp:pt-2; }
+    /* a map uses the extra height (charts keep their own heights) */
+    &[data-full] [data-auto-chart] [data-chart-map] { @apply vp:h-auto vp:min-h-[460px] vp:flex-1; }
     [data-result-body] { @apply vp:relative vp:min-h-0 vp:flex-1; }
     [data-result-pane] { @apply vp:absolute vp:inset-0; }
     [data-result-pane][hidden] { display: none; }

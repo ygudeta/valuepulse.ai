@@ -10,8 +10,21 @@ import { AutoChart } from "@elements/DataGrid/AutoChart";
 export const ResultView: m.ClosureComponent<DataGrid> = () => {
     let tab: "results" | "chart" = "results",
         seen: number | undefined,
-        shown: number | undefined;
+        shown: number | undefined,
+        /** the result fills the browser window (wide grids, big charts); Esc returns */
+        full = false;
+    const onKey = (e: KeyboardEvent) => {
+        // Esc in a field (formula bar, filter, a menu) closes that first; elsewhere it leaves full screen
+        const t = e.target as HTMLElement | null;
+        if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+        if (e.key == "Escape" && full) {
+            full = false;
+            m.redraw();
+        }
+    };
     return {
+        oncreate: () => document.addEventListener("keydown", onKey),
+        onremove: () => document.removeEventListener("keydown", onKey),
         view: ({ attrs }) => {
             if (attrs.run != seen) {
                 seen = attrs.run;
@@ -22,7 +35,7 @@ export const ResultView: m.ClosureComponent<DataGrid> = () => {
                 if (shown) tab = "chart";
             }
             return (
-                <div data-result-view>
+                <div data-result-view data-full={full}>
                     <nav data-result-tabs role="tablist">
                         <button type="button" role="tab" data-active={tab == "results"} onclick={() => (tab = "results")}>
                             <i class="vp:i-[solar--widget-linear]" /> {$L.l2552}
@@ -35,6 +48,17 @@ export const ResultView: m.ClosureComponent<DataGrid> = () => {
                             onclick={() => (tab = "chart")}
                         >
                             <i class="vp:i-[solar--chart-2-linear]" /> {$L.l2553}
+                        </button>
+                        <button
+                            type="button"
+                            data-result-full
+                            title={full ? $L.l2783 : $L.l2782}
+                            aria-label={full ? $L.l2783 : $L.l2782}
+                            aria-pressed={full ? "true" : "false"}
+                            onclick={() => (full = !full)}
+                        >
+                            <i class={full ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--maximize-square-linear]"} />
+                            {full ? $L.l2783 : ""}
                         </button>
                     </nav>
                     <div data-result-body>

@@ -72,8 +72,87 @@ const TYPES: Array<VizType> = [
 const TWO_DIMS = ["heatmap", "sankey", "chord", "graph", "treemap", "sunburst", "tree"];
 
 const label = (name: string) => name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-const unitOf = (name: string) => (RATE.test(name) ? "rate" : MONEY.test(name) ? "money" : "count");
+/** Durations (minutes of delay, hours) are their own unit: on a flight-count axis they flatten to zero. */
+const DURATION = /(minute|(^|_)mins?($|_)|hour|duration|delay|(^|_)days?($|_)|seconds?)/i;
+const unitOf = (name: string) =>
+    RATE.test(name) ? "rate" : MONEY.test(name) ? "money" : DURATION.test(name) ? "duration" : "count";
 const agg = (c: string) => `${AVERAGED.test(c) ? "avg" : "sum"}(${ident(c)})::DOUBLE`;
+/** How the chart rolls a measure up: rates and averages are averaged, amounts summed (as on the Visualization tab). */
+export const aggOf = (c: string) => (AVERAGED.test(c) ? "AVG" : "SUM");
+/**
+ * The chart's data as SQL in the source's dialect: the query as a subquery, grouped and rolled up the way the chart
+ * shows it, so a dashboard widget made from it draws the same picture (not, say, one line per airport of the raw rows).
+ * Charts of single rows (scatter, box plot, candles, a table) keep the query as it is.
+ */
+/** Where the first SELECT outside any parentheses, string or comment starts (-1: none). */
+const topLevelSelect = (sql: string) => {
+    let depth = 0;
+    for (let i = 0; i < sql.length; i++) {
+        const c = sql[i]!;
+        if (c == "'" || c == '"' || c == "[") {
+            const close = c == "[" ? "]" : c;
+            i = sql.indexOf(close, i + 1);
+            if (i < 0) return -1;
+        } else if (c == "-" && sql[i + 1] == "-") i = sql.indexOf("\n", i) < 0 ? sql.length : sql.indexOf("\n", i);
+        else if (c == "/" && sql[i + 1] == "*") i = sql.indexOf("*/", i) < 0 ? sql.length : sql.indexOf("*/", i) + 1;
+        else if (c == "(") depth++;
+        else if (c == ")") depth--;
+        else if (depth == 0 && /^select\b/i.test(sql.slice(i, i + 7)) && !/\w/.test(sql[i - 1] ?? " ")) return i;
+    }
+    return -1;
+};
+const RESERVED = new Set(
+    "all and as asc between by case cast check column constraint create cross current_date current_time current_timestamp current_user date default delete desc distinct drop else end except exists false fetch for foreign from full grant group having in inner insert intersect interval into is join key left like limit natural not null of offset on or order outer primary references right row rows select set some table then time timestamp to true union unique update user using values when where window with year month day hour minute second level size comment rank".split(
+        " ",
+    ),
+);
+export const chartSql = (sql: string, s: ChartSpec, platform?: string) => {
+    const inner = sql.trim().replace(/;+\s*$/, "");
+    // a plain name stays unquoted (case-insensitive everywhere: Snowflake's ORDER_MONTH is order_month); others are
+    // quoted the source's way, upper-cased where unquoted names are stored in capitals
+    const plain = (n: string) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(n) && !RESERVED.has(n.toLowerCase());
+    const q = (n: string) =>
+        plain(n)
+            ? n
+            : /mysql|bigquery|databricks|spark|hive/i.test(platform ?? "")
+              ? `\`${n.replace(/`/g, "``")}\``
+              : /mssql|sqlserver/i.test(platform ?? "")
+                ? `[${n.replace(/]/g, "]]")}]`
+                : `"${(/snowflake|oracle/i.test(platform ?? "") && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n) ? n.toUpperCase() : n).replace(/"/g, '""')}"`;
+    const groups =
+        s.type == "kpi" || s.type == "gauge"
+            ? []
+            : s.type == "map"
+              ? s.y
+                  ? [s.x, s.y, s.label]
+                  : [s.x]
+              : ["bar", "line", "area", "combo"].includes(s.type)
+                ? [s.x, s.series]
+                : ["pie", "donut", "funnel", "radar"].includes(s.type)
+                  ? [s.x]
+                  : ["heatmap", "sankey", "chord", "graph", "treemap", "sunburst", "tree"].includes(s.type)
+                    ? [s.x, s.y]
+                    : null;
+    if (!groups || !s.measures.length) return inner;
+    const g = groups.filter((x): x is string => !!x).map(q);
+    // SQL Server refuses ORDER BY in a subquery without TOP / OFFSET: the outer query orders anyway
+    const body =
+        /mssql|sqlserver/i.test(platform ?? "") && !/\btop\s*\(?\d|\boffset\s+\d+\s+rows/i.test(inner)
+            ? inner.replace(/\border\s+by\s+[^()]*$/i, "")
+            : inner;
+    const ms = s.measures.map((m) => `${aggOf(m)}(${q(m)}) AS ${q(m)}`),
+        outer = `SELECT ${[...g, ...ms].join(", ")}\nFROM chart_source` + (g.length ? `\nGROUP BY ${g.join(", ")}\nORDER BY ${g[0]}` : "");
+    // SQL Server can't nest a WITH query in a derived table: the query's final SELECT becomes one more step of its
+    // WITH list (CTE bodies sit in parentheses, so the first SELECT at depth 0 is the final one)
+    if (/mssql|sqlserver/i.test(platform ?? "") && /^\s*with\b/i.test(body)) {
+        const at = topLevelSelect(body);
+        if (at < 0) return inner;
+        const head = body.slice(0, at).replace(/\s+$/, ""),
+            last = body.slice(at).replace(/\border\s+by\s+[^()]*$/i, "");
+        return `${head},\nchart_source AS (\n${last}\n)\n${outer}`;
+    }
+    return outer.replace("FROM chart_source", `FROM (\n${body}\n) chart_source`);
+};
 const val = (v: unknown) => (typeof v == "bigint" ? Number(v) : v instanceof Date ? v.toISOString().slice(0, 10) : v);
 const txt = (v: unknown) => String(val(v) ?? "");
 /** A time value as an ISO date (DuckDB hands dates back as epoch milliseconds); other values unchanged. */
@@ -537,8 +616,44 @@ const specFor = (
     }
 };
 
+/**
+ * The chart the question asks for ("… in a geo map", "trend of …", "share of …"): named chart types first, then the
+ * intent words. Used only when that chart can draw the result; otherwise the data's own pick stands.
+ */
+const ASKED: Array<[RegExp, VizType]> = [
+    [/\b(geo ?map|map|choropleth|on a globe|geograph\w*)\b/i, "map"],
+    [/\bheat ?map\b/i, "heatmap"],
+    [/\bsankey|\bflows?\b/i, "sankey"],
+    [/\btree ?map\b/i, "treemap"],
+    [/\bsunburst\b/i, "sunburst"],
+    [/\bfunnel\b/i, "funnel"],
+    [/\bradar|spider\b/i, "radar"],
+    [/\bbox ?plot|distribution\b/i, "boxplot"],
+    [/\bscatter|correlat\w*|relationship between\b/i, "scatter"],
+    [/\bpie\b/i, "pie"],
+    [/\b(donut|doughnut|share|proportion|composition|breakdown|mix)\b/i, "donut"],
+    [/\bcombo\b/i, "combo"],
+    [/\barea chart\b/i, "area"],
+    [/\b(line chart|trend\w*|over time|time series|monthly|weekly|daily|by (month|week|day|year|quarter))\b/i, "line"],
+    [/\b(bar chart|bars|top \d+|rank\w*|highest|lowest|compare|comparison)\b/i, "bar"],
+    [/\b(kpi|headline number)\b/i, "kpi"],
+];
+export const askedSpec = (ask: string | undefined, p: Profile, auto: ChartSpec | null): ChartSpec | null => {
+    if (!ask || !auto) return null;
+    for (const [re, t] of ASKED) {
+        if (!re.test(ask)) continue;
+        if (t == auto.type || (t == "donut" && auto.type == "pie")) return null;
+        if (cannot(t, p)) continue;
+        // a trend needs a date; "monthly" on a result without one is just words
+        if (t == "line" && !p.cols.some((c) => c.role == "time")) continue;
+        const s = specFor(t, p, auto, {});
+        return { ...s, reason: $L.l2649.replace("%t%", String($A.safe.label("dashboards", t)).toLowerCase()) };
+    }
+    return null;
+};
+
 type Panel = { title?: string; view: VPTypeData.ChartView; height: number };
-type Rendered =
+export type Rendered =
     | { kind: "chart"; panels: Array<Panel> }
     | { kind: "map"; view: VPTypeData.MapView; display: VPTypeBI.MapDisplay }
     | { kind: "kpi"; tiles: Array<{ label: string; value: string }> }
@@ -548,7 +663,9 @@ type Rendered =
 const formatOf = (name: string, p?: Profile) => {
     const max = p?.cols.find((c) => c.name == name)?.max;
     if (RATE.test(name)) return max != null && Number.isFinite(max) && Math.abs(max) > 1.5 ? "percent100" : "percent";
-    return MONEY.test(name) ? "currency" : undefined;
+    if (MONEY.test(name)) return "currency";
+    // minutes / hours: one decimal, and a format of their own so a chart gives them their own axis
+    return DURATION.test(name) ? "number|1" : undefined;
 };
 const fmtNumber = (v: unknown, name: string, p?: Profile) => {
     const n = Number(val(v));
@@ -593,8 +710,25 @@ const scaled = (data: Array<Record<string, unknown>>, measures: Array<string>, p
     return { at, meta };
 };
 
+/**
+ * The chart's panels, as measure sets: one unit per axis (counts, money and rates each get a panel, never a dual axis);
+ * radar / pie / funnel take one set. A combo is the one place for two units (amounts as bars on the left, a rate as a
+ * line on the right); a third unit (minutes of delay next to flights and an on-time rate) gets a panel of its own.
+ */
+export const measureGroups = (s: ChartSpec): Array<Array<string>> => {
+    if (s.series && ["bar", "line", "area", "combo"].includes(s.type)) return [s.measures.slice(0, 1)];
+    const byUnit = Object.values(
+        s.measures.reduce((g: Record<string, Array<string>>, c) => ((g[unitOf(c)] ??= []).push(c), g), {}),
+    );
+    return ["bar", "line", "area"].includes(s.type) && s.measures.length > 1
+        ? byUnit
+        : s.type == "combo" && byUnit.length > 2
+          ? [[...byUnit[0]!, ...byUnit[1]!], ...byUnit.slice(2)]
+          : [s.measures];
+};
+
 /** The data for the spec, shaped as PulseBI views, from the result's DuckDB table. */
-const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered> => {
+export const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered> => {
     const t = ident(table);
     const isTime = !!s.x && p.cols.find((c) => c.name == s.x)?.role == "time";
     if (s.type == "table") return { kind: "table" };
@@ -866,19 +1000,14 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
         `SELECT ${x} AS x, ${s.measures.map((c) => `${agg(c)} AS ${ident(c)}`).join(", ")} FROM ${t} WHERE ${x} IS NOT NULL GROUP BY 1
          ORDER BY ${isTime ? "1" : "2 DESC NULLS LAST"} LIMIT ${limit}`,
     );
-    // one unit per axis: counts, money and rates get their own panel (never a dual axis); radar/pie/funnel take one set
-    const groups =
-        ["bar", "line", "area"].includes(s.type) && s.measures.length > 1
-            ? Object.values(
-                  s.measures.reduce((g: Record<string, Array<string>>, c) => ((g[unitOf(c)] ??= []).push(c), g), {}),
-              )
-            : [s.measures];
+    const groups = measureGroups(s);
     return {
         kind: "chart",
-        panels: groups.map((ms) => ({
+        panels: groups.map((ms, i) => ({
             title: groups.length > 1 ? ms.map(label).join(", ") : undefined,
             view: view(
-                s.type,
+                // a combo's extra unit reads as a line under it
+                s.type == "combo" && i > 0 ? "line" : s.type,
                 [xDim, ...ms.map((n) => mdim(n, p))],
                 data.map((r) => [when(r.x, isTime), ...ms.map((c) => num(r[c]))]),
             ),
@@ -1063,6 +1192,10 @@ interface AutoChart {
     columns: Array<Col>;
     /** a new value per query run: the automatic pick runs again */
     run?: number;
+    /** the question this result answers (PulseIQ): a chart it names ("in a geo map") is drawn when the data allows */
+    ask?: string;
+    /** told the chart on screen each time it is drawn */
+    onChart?: (spec: ChartSpec) => void;
 }
 
 export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
@@ -1088,10 +1221,12 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
             if (!prof) {
                 prof = await profile(attrs.table, attrs.columns);
                 auto = pickType(prof, await sqlRows(`SELECT * FROM ${ident(attrs.table)} LIMIT 12`));
+                auto = askedSpec(attrs.ask, prof, auto) ?? auto;
                 spec = auto;
             }
             out = spec ? await render(attrs.table, spec, prof) : null;
             renders++;
+            spec && attrs.onChart?.(spec);
         } catch (e) {
             error = String((e as Error)?.message ?? e);
             out = null;
@@ -1145,14 +1280,15 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                         ) : out.kind == "map" ? (
                             <section data-chart-map>
                                 {m(MapBoard, {
-                                    key: renders,
+                                    key: `${renders}-${$U.color.isDark()}`,
                                     option: out.view,
                                     display: out.display,
                                 })}
                             </section>
                         ) : (
                             out.panels.map((p, i) => (
-                                <section key={`${renders}-${i}`}>
+                                // keyed on the theme too: a chart's inks are set when it is built
+                                <section key={`${renders}-${i}-${$U.color.isDark()}`}>
                                     {p.title && <h5>{p.title}</h5>}
                                     <div data-chart-panel style={`height: ${p.height}px`}>
                                         {m(ChartBoard, { option: $U.chart.buildOption({ colorStore, view: p.view }) })}

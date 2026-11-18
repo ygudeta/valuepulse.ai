@@ -234,6 +234,33 @@ namespace Valuepulse.Backend.Agents.Pipeline
                                         .FirstOrDefaultAsync(p => p.Id == productId);
                                 }
 
+                                // a table outside any data product (an Explorer chart added to a dashboard): its own
+                                // connection and columns, as the Explorer session loads them
+                                if (product == null && source.From?.ToLower() == "repository" && !string.IsNullOrEmpty(entityStr))
+                                {
+                                    var cleanRepoId = entityStr.Contains("/") ? entityStr.Split('/')[1] : entityStr;
+                                    var hierarchy = await _arangoGraphService.GetTableHierarchyByIdAsync("Table/" + cleanRepoId);
+                                    if (hierarchy?.Database?.ConnectionId != null && long.TryParse(hierarchy.Database.ConnectionId, out var tableConnectionId))
+                                    {
+                                        activeConnection ??= await _dbContext.Connections.FindAsync(tableConnectionId);
+                                        if (hierarchy.Schema?.Id != null)
+                                        {
+                                            var schemaTables = await _arangoGraphService.GetTablesWithFullContextByAnyIdAsync(hierarchy.Schema.Id.Split('/')[1], "Schema");
+                                            var own = schemaTables.Where(t => t.TableVertex?.Key == cleanRepoId).ToList();
+                                            metaDatas.AddRange(own);
+                                            var views = await _arangoGraphService.GetSemanticViewsForTablesAsync(own.Select(t => t.TableVertex.Id).ToList());
+                                            semanticViews.AddRange(views.SelectMany(kv => kv.Value));
+                                        }
+                                        datasets.Add(new DatasetReference
+                                        {
+                                            Id = cleanRepoId,
+                                            Name = hierarchy.Table?.FullName ?? cleanRepoId,
+                                            Type = "physical",
+                                            Source = new SourceRecord { ["from"] = "repository", ["entity"] = cleanRepoId }
+                                        });
+                                    }
+                                }
+
                                 if (product != null)
                                 {
                                     if (activeConnection == null) activeConnection = product.Connection;

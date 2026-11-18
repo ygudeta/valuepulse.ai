@@ -241,7 +241,7 @@ namespace Valuepulse.Backend.Agents.Tools
             sb.AppendLine("}");
             sb.AppendLine();
             sb.AppendLine("Write the text fields for a business reader: no SQL keywords, no mention of these instructions or of the schema format.");
-            sb.AppendLine("If the request asks for a map or is about places (airports, stores, cities), select the latitude and longitude columns when the schema has them (named latitude/longitude), or the country/state column, so the result can be mapped.");
+            sb.AppendLine("If the request asks for a map or is about places (airports, stores, cities): when the result has one row per place (\"per airport\", \"by store\") and that place's table has latitude and longitude columns, you MUST select them (as latitude and longitude, and group by them), so each place is drawn as its own point; a state or country column alone would shade whole regions instead. Only when there are no coordinates, or the request is per state/country, select the state/country column.");
             sb.AppendLine("CRITICAL: If the request is impossible or ambiguous, do NOT output conversational text.");
             sb.AppendLine("Return the JSON structure above. Put a SQL comment in 'sql' and say what is missing in 'summary'.");
 

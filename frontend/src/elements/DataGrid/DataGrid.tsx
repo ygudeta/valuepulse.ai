@@ -2,13 +2,14 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { conn, ident, rows as sqlRows, type Row } from "@elements/DataGrid/duck";
-import { parseFormula, type Formula } from "@elements/DataGrid/formula";
-import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { compile, parseFormula, type FormulaContext, type Node } from "@elements/DataGrid/formula";
+import { FormulaBar } from "@elements/DataGrid/FormulaBar";
 
 /**
  * Canvas data grid over a DuckDB-WASM table (Sigma-style): only the visible cells are painted, rows are read from
- * DuckDB in blocks as you scroll, and sort / filter / search / profile run as DuckDB SQL in the browser, so a million
- * rows scroll and sort like a hundred. Header and row numbers are frozen; columns resize; cells select and copy.
+ * DuckDB in blocks as you scroll, and everything you do to a column (formulas, windows, filters, sort, grouping with
+ * subtotals, formats, highlights, details) runs as DuckDB SQL in the browser, so a million rows respond like a hundred.
+ * The same steps compile to the source's own SQL when the result is saved back as a view or table.
  */
 export interface DataGrid {
     /** DuckDB table holding the result */
@@ -21,11 +22,21 @@ export interface DataGrid {
     elapsedMs?: number;
     /** rows are still arriving (appended while you work) */
     loading?: boolean;
-    /** a new value per query run: sort, filters and calculated columns reset */
+    /** a new value per query run: a run with other columns starts the grid over (the same columns keep its steps) */
     run?: number;
+    /** the PulseIQ question this run answers: the result opens on its chart, drawn the way the question asks */
+    ask?: string;
+    /** the source's SQL dialect (postgresql, mysql, mssql, oracledb, snowflake, bigquery, databricks) */
+    platform?: string;
+    /** changed to open the Visualization tab (the chart in a PulseIQ answer was clicked) */
+    showChart?: number;
+    /** the chart on the Visualization tab, each time it changes (Explorer adds it to a dashboard) */
+    onChart?: (spec: import("@elements/DataGrid/AutoChart").ChartSpec) => void;
+    /** what the catalog knows about a result column: its meaning, classification and data-quality rules */
+    columnMeta?: (name: string) => Promise<ColumnMeta | undefined>;
     /**
      * Save to source (Sigma-style write-back): receives the grid's steps — calculated columns, filters, search, visible
-     * columns — as one DuckDB SELECT over the table __vp_source__ (the query that produced the rows).
+     * columns, grouping — as one DuckDB SELECT over the table __vp_source__ (the query that produced the rows).
      */
     onSave?: (transform: string, summary: string) => void;
     /**
@@ -35,20 +46,96 @@ export interface DataGrid {
     onSaveWorkbook?: (rows: () => Promise<Uint8Array>, summary: string) => void;
 }
 
+/** A source column as the catalog describes it (Explorer reads it from the table's definitions). */
+export interface ColumnMeta {
+    table?: string;
+    column?: string;
+    description?: string;
+    classification?: string;
+    sensitivity?: string;
+    rules?: Array<{ label: string; pattern?: string; allowed?: Array<string>; maxMissingPct?: number; notNull?: boolean }>;
+}
+
+type Filter = string | { in: Array<string | null> } | { from?: string; to?: string } | { expr: string; label: string };
+type Fmt = { kind: "auto" | "number" | "currency" | "percent" | "date"; decimals?: number; date?: string };
+type Highlight = { kind: "scale" | "bars" | "rule"; op?: string; value?: string; color?: string };
+type Agg = "sum" | "avg" | "min" | "max" | "count" | "countDistinct" | "median";
+type Computed = { name: string; text: string; ast: Node; type: string };
+
 const ROW = 26,
     HEAD = 30,
     BLOCK = 500,
     PAD = 8,
-    MAX_SCROLL = 30_000_000; // browsers cap element height (~33.5M px): taller results scroll proportionally
+    MAX_SCROLL = 30_000_000, // browsers cap element height (~33.5M px): taller results scroll proportionally
+    ROWNUM = "__vp_row",
+    COUNT = "__vp_rows",
+    DEPTH = "__depth";
 
 const isNum = (t: string) =>
     /^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|FLOAT|DOUBLE|REAL|DECIMAL)/i.test(t);
 const isDate = (t: string) => /^(DATE|TIMESTAMP)/i.test(t);
+/** DECIMAL and 128-bit integers arrive from DuckDB-WASM as Arrow big numbers (and decimals lose their scale): the
+ * grid reads them as DOUBLE. Saved queries keep the source's types. */
+const isWide = (t: string) => /^(DECIMAL|NUMERIC|HUGEINT|UHUGEINT)/i.test(t);
+const isText = (t: string) => /VARCHAR|TEXT|STRING|CHAR/i.test(t);
 const sqlStr = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const AVERAGED = /(rate|ratio|pct|percent|share|avg|average|mean|score|margin_pct)/i;
+const AGG_LABEL: Record<Agg, string> = {
+    sum: $L.l2653,
+    avg: $L.l2654,
+    min: $L.l2655,
+    max: $L.l2656,
+    count: $L.l2657,
+    countDistinct: $L.l2658,
+    median: $L.l2659,
+};
+const AGG_SQL: Record<Agg, (c: string) => string> = {
+    sum: (c) => `sum(${c})`,
+    avg: (c) => `avg(${c})`,
+    min: (c) => `min(${c})`,
+    max: (c) => `max(${c})`,
+    count: (c) => `count(${c})`,
+    countDistinct: (c) => `count(DISTINCT ${c})`,
+    median: (c) => `median(${c})`,
+};
+const COLORS: Record<string, string> = { green: "34,160,90", red: "220,60,60", amber: "230,150,20", blue: "59,110,240" };
+const CASTS = ["DOUBLE", "BIGINT", "VARCHAR", "DATE", "TIMESTAMP", "BOOLEAN"];
 
-const fmt = (v: unknown, type: string): string => {
+const asDate = (v: unknown) =>
+    v instanceof Date ? v : typeof v == "number" ? new Date(v) : typeof v == "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? new Date(v) : null;
+const fmt = (v: unknown, type: string, f?: Fmt): string => {
     if (v === null || v === undefined) return "null";
+    if (f && f.kind != "auto") {
+        const n = typeof v == "bigint" ? Number(v) : typeof v == "number" ? v : Number(v);
+        const d = f.decimals ?? (f.kind == "percent" ? 1 : f.kind == "currency" ? 2 : 0);
+        if (f.kind == "number" && Number.isFinite(n))
+            return n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+        if (f.kind == "currency" && Number.isFinite(n))
+            return n.toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
+        if (f.kind == "percent" && Number.isFinite(n))
+            return (n * 100).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
+        if (f.kind == "date") {
+            const dt = asDate(v);
+            if (dt && !isNaN(+dt)) {
+                const o = (opts: Intl.DateTimeFormatOptions) => dt.toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
+                switch (f.date) {
+                    case "MMM D, YYYY":
+                        return o({ month: "short", day: "numeric", year: "numeric" });
+                    case "MMM YYYY":
+                        return o({ month: "short", year: "numeric" });
+                    case "YYYY":
+                        return String(dt.getUTCFullYear());
+                    case "Q YYYY":
+                        return `Q${Math.floor(dt.getUTCMonth() / 3) + 1} ${dt.getUTCFullYear()}`;
+                    case "YYYY-MM-DD HH:mm":
+                        return dt.toISOString().slice(0, 16).replace("T", " ");
+                    default:
+                        return dt.toISOString().slice(0, 10);
+                }
+            }
+        }
+    }
     if (typeof v == "bigint") return v.toLocaleString();
     if (typeof v == "number") {
         if (isDate(type))
@@ -64,14 +151,13 @@ const fmt = (v: unknown, type: string): string => {
             .slice(0, /^DATE$/i.test(type) ? 10 : 19)
             .replace("T", " ");
     if (typeof v == "boolean") return v ? "true" : "false";
-    if (typeof v == "object") return JSON.stringify(v);
+    if (typeof v == "object") return JSON.stringify(v, (_k, x) => (typeof x == "bigint" ? Number(x) : x));
     return String(v);
 };
 
 /** A filter typed in a column menu: numbers accept >, <, >=, <=, =, a..b; anything else is "contains". */
-const filterSql = (col: string, type: string, text: string, portable = false) => {
-    const c = ident(col),
-        t = text.trim();
+const textFilterSql = (c: string, type: string, text: string, portable = false) => {
+    const t = text.trim();
     if (!t) return "";
     if (isNum(type)) {
         const range = t.match(/^(-?[\d.]+)\s*\.\.\s*(-?[\d.]+)$/);
@@ -82,25 +168,75 @@ const filterSql = (col: string, type: string, text: string, portable = false) =>
     }
     if (t.toLowerCase() == "null") return `${c} IS NULL`;
     // portable (saved to a source): LOWER … LIKE works in every dialect (T-SQL has no ILIKE)
-    if (portable)
-        return `LOWER(${/VARCHAR|TEXT|STRING|CHAR/i.test(type) ? c : `CAST(${c} AS VARCHAR(4000))`}) LIKE ${sqlStr(`%${t.toLowerCase()}%`)}`;
+    if (portable) return `LOWER(${isText(type) ? c : `CAST(${c} AS VARCHAR(4000))`}) LIKE ${sqlStr(`%${t.toLowerCase()}%`)}`;
     return `CAST(${c} AS VARCHAR) ILIKE ${sqlStr(`%${t}%`)}`;
 };
+const filterSql = (col: string, type: string, f: Filter, portable = false): string => {
+    const c = ident(col);
+    if (typeof f == "string") return textFilterSql(c, type, f, portable);
+    if ("in" in f) {
+        if (!f.in.length) return "FALSE";
+        const vals = f.in.filter((v): v is string => v !== null);
+        const parts = [
+            vals.length ? `CAST(${c} AS VARCHAR${portable ? "(4000)" : ""}) IN (${vals.map(sqlStr).join(", ")})` : "",
+            f.in.includes(null) ? `${c} IS NULL` : "",
+        ].filter(Boolean);
+        return `(${parts.join(" OR ")})`;
+    }
+    if ("expr" in f) return f.expr;
+    const parts = [
+        f.from ? `${c} >= CAST(${sqlStr(f.from)} AS ${isDate(type) && /TIMESTAMP/i.test(type) ? "TIMESTAMP" : "DATE"})` : "",
+        f.to ? `${c} < CAST(${sqlStr(f.to)} AS DATE) + INTERVAL 1 DAY` : "",
+    ].filter(Boolean);
+    return parts.join(" AND ");
+};
+const filterLabel = (f: Filter) =>
+    typeof f == "string"
+        ? f
+        : "in" in f
+          ? f.in.length <= 2
+              ? f.in.map((v) => v ?? "null").join(", ")
+              : `${f.in.length} ${$L.l2660}`
+          : "expr" in f
+            ? f.label
+            : `${f.from ?? "…"} → ${f.to ?? "…"}`;
+const hasFilter = (f: Filter | undefined) =>
+    f !== undefined && (typeof f == "string" ? !!f.trim() : "in" in f || "expr" in f || !!(f.from || f.to));
 
 export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     let a = attrs;
     const state = {
-        sort: null as null | { col: string; dir: "ASC" | "DESC" },
-        filters: {} as Record<string, string>,
+        sorts: [] as Array<{ col: string; dir: "ASC" | "DESC" }>,
+        filters: {} as Record<string, Filter>,
         search: "",
         hidden: new Set<string>(),
-        computed: [] as Array<Formula & { type: string }>,
+        computed: [] as Array<Computed>,
         widths: {} as Record<string, number>,
+        labels: {} as Record<string, string>,
+        formats: {} as Record<string, Fmt>,
+        casts: {} as Record<string, string>,
+        highlights: {} as Record<string, Highlight>,
+        stats: {} as Record<string, { min: number; max: number }>,
+        group: { by: [] as Array<string>, aggs: {} as Record<string, Agg>, collapsed: new Set<string>() },
         count: a.loaded,
         countMs: 0,
         version: 0,
         sel: null as null | { r1: number; c1: number; r2: number; c2: number },
-        menu: null as null | { col: string; x: number; y: number; filter: string; profile?: Array<[string, string]> },
+        menu: null as null | {
+            col: string;
+            x: number;
+            y: number;
+            filter: string;
+            values?: Array<{ v: string | null; n: number }>;
+            picked?: Set<string | null>;
+            valueSearch?: string;
+            from?: string;
+            to?: string;
+            label: string;
+        },
+        bar: null as null | { index?: number; name: string; text: string },
+        details: null as null | { col: string; data?: DetailData },
+        groupPanel: false,
     };
     const blocks = new Map<number, Array<Row> | "loading">();
     let root: HTMLElement, canvas: HTMLCanvasElement, scroller: HTMLElement, spacer: HTMLElement;
@@ -118,50 +254,195 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         sel: "rgba(59,130,246,.12)",
     };
 
-    /** the result's columns plus calculated ones */
-    const cols = () => [...a.columns, ...state.computed.map((c) => ({ name: c.name, type: c.type }))];
-    /** what the grid reads: the DuckDB table, with calculated columns when there are some */
-    const src = () =>
-        state.computed.length
-            ? `(SELECT *, ${state.computed.map((c) => `${c.sql} AS ${ident(c.name)}`).join(", ")} FROM ${ident(a.table)})`
-            : ident(a.table);
-    const visibleCols = () => cols().filter((c) => !state.hidden.has(c.name));
-    const numWidth = () => Math.max(48, 14 + String(state.count).length * 8);
-    const widthOf = (c: { name: string; type: string }) =>
-        state.widths[c.name] ?? (isNum(c.type) ? 120 : isDate(c.type) ? 150 : 170);
-    const totalWidth = () => numWidth() + visibleCols().reduce((s, c) => s + widthOf(c), 0);
-    const contentHeight = () => HEAD + state.count * ROW;
-    const scale = () => Math.max(1, contentHeight() / MAX_SCROLL);
+    // ------------------------------------------------------------ columns and SQL
 
-    const where = (portable = false) => {
+    /** the result's columns (with their cast type) plus calculated ones */
+    const detailCols = () => [
+        ...a.columns.map((c) => ({ name: c.name, type: state.casts[c.name] ?? (isWide(c.type) ? "DOUBLE" : c.type) })),
+        ...state.computed.map((c) => ({ name: c.name, type: isWide(c.type) ? "DOUBLE" : c.type })),
+    ];
+    const typeOf = (col: string) => viewCols().find((c) => c.name == col)?.type ?? detailCols().find((c) => c.name == col)?.type ?? "";
+    const grouped = () => state.group.by.filter((g) => detailCols().some((c) => c.name == g));
+    const aggOf = (col: string): Agg => state.group.aggs[col] ?? (AVERAGED.test(col) ? "avg" : "sum");
+    /** measures of a grouped view: the visible numeric columns that aren't groups */
+    const measures = () =>
+        detailCols().filter((c) => isNum(c.type) && !grouped().includes(c.name) && !state.hidden.has(c.name));
+    /** what the grid shows: detail columns, or groups + rolled-up measures + row count */
+    const viewCols = (): Array<{ name: string; type: string }> => {
+        const g = grouped();
+        if (!g.length) return detailCols();
+        return [
+            ...g.map((n) => detailCols().find((c) => c.name == n)!),
+            ...measures().map((c) => ({ name: c.name, type: ["count", "countDistinct"].includes(aggOf(c.name)) ? "BIGINT" : "DOUBLE" })),
+            { name: COUNT, type: "BIGINT" },
+        ];
+    };
+    const visibleCols = () => viewCols().filter((c) => !state.hidden.has(c.name) || grouped().includes(c.name));
+    const labelOf = (col: string) => {
+        if (col == COUNT) return $L.l2661;
+        const base = state.labels[col] ?? col;
+        return grouped().length && !grouped().includes(col) ? `${AGG_LABEL[aggOf(col)]} ${$L.l2662} ${base}` : base;
+    };
+
+    /** the order windows follow: the grid's sort, else the first date column, else the order rows arrived in */
+    const windowOrder = (available: Array<{ name: string; type: string }>) => {
+        const names = new Set(available.map((c) => c.name));
+        const sorted = state.sorts.filter((s) => names.has(s.col)).map((s) => `${ident(s.col)} ${s.dir} NULLS LAST`);
+        const date = available.find((c) => isDate(c.type));
+        return [...(sorted.length ? sorted : date ? [`${ident(date.name)} ASC NULLS LAST`] : []), ident(ROWNUM)].join(", ");
+    };
+    const contextFor = (i: number): FormulaContext => {
+        const available = [
+            ...a.columns.map((c) => ({ name: c.name, type: state.casts[c.name] ?? c.type })),
+            ...state.computed.slice(0, i).map((c) => ({ name: c.name, type: c.type })),
+        ];
+        return {
+            partition: grouped()
+                .filter((g) => available.some((c) => c.name == g))
+                .map(ident),
+            order: windowOrder(available),
+        };
+    };
+    const namesBefore = (i: number) => [...a.columns.map((c) => c.name), ...state.computed.slice(0, i).map((c) => c.name)];
+    /** base rows with casts and a row number (DuckDB's rowid here; a constant in the saved query) */
+    const base = (portable = false) => {
+        const list = a.columns
+            .map((c) =>
+                state.casts[c.name]
+                    ? `TRY_CAST(${ident(c.name)} AS ${state.casts[c.name]}) AS ${ident(c.name)}`
+                    : portable
+                      ? `s.${ident(c.name)}`
+                      : isWide(c.type)
+                        ? `CAST(${ident(c.name)} AS DOUBLE) AS ${ident(c.name)}`
+                        : ident(c.name),
+            )
+            .join(", ");
+        return portable
+            ? // saved views have no row order: windows order by the sort / date column, ties as the warehouse reads them
+              // (ROW_NUMBER() OVER () is not valid T-SQL)
+              `SELECT ${list}, 0 AS ${ident(ROWNUM)} FROM __vp_source__ AS s`
+            : `SELECT ${list}, rowid AS ${ident(ROWNUM)} FROM ${ident(a.table)}`;
+    };
+    /** the detail rows: each calculated column a step over the one before (so formulas can use earlier ones) */
+    const detail = (portable = false, upTo = state.computed.length) =>
+        state.computed
+            .slice(0, upTo)
+            .reduce(
+                (q, c, i) => {
+                    const e = compile(c.ast, namesBefore(i), contextFor(i));
+                    // alias.* (Oracle rejects a bare * next to other columns)
+                    return `(SELECT c${i}.*, ${!portable && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
+                },
+                `(${base(portable)})`,
+            );
+
+    const where = (portable = false, except?: string) => {
         const parts = Object.entries(state.filters)
-            .map(([col, t]) => filterSql(col, cols().find((c) => c.name == col)?.type ?? "", t, portable))
+            .filter(([col, f]) => col != except && hasFilter(f))
+            .map(([col, f]) => filterSql(col, detailCols().find((c) => c.name == col)?.type ?? "", f, portable))
             .filter(Boolean);
         const q = state.search.trim();
         if (q) {
             // text columns only: casting every number and date of a million rows to text is what makes search slow
-            const text = cols()
-                .filter((c) => /VARCHAR|TEXT|STRING|CHAR/i.test(c.type))
+            const text = detailCols()
+                .filter((c) => isText(c.type))
                 .map((c) =>
-                    portable
-                        ? `LOWER(${ident(c.name)}) LIKE ${sqlStr(`%${q.toLowerCase()}%`)}`
-                        : `${ident(c.name)} ILIKE ${sqlStr(`%${q}%`)}`,
+                    portable ? `LOWER(${ident(c.name)}) LIKE ${sqlStr(`%${q.toLowerCase()}%`)}` : `${ident(c.name)} ILIKE ${sqlStr(`%${q}%`)}`,
                 );
             if (text.length) parts.push(`(${text.join(" OR ")})`);
         }
         return parts.length ? ` WHERE ${parts.join(" AND ")}` : "";
     };
-    const order = () => (state.sort ? ` ORDER BY ${ident(state.sort.col)} ${state.sort.dir} NULLS LAST` : "");
 
-    /** Re-reads the count and drops cached blocks after a sort / filter / search change. */
+    /** grouped view: ROLLUP over the group columns (subtotal rows above their children, grand total last) */
+    const groupedSql = () => {
+        const g = grouped();
+        const flags = g.map((x, i) => `GROUPING(${ident(x)}) AS ${ident(`__g${i}`)}`);
+        const inner = `SELECT ${[
+            ...g.map(ident),
+            ...measures().map(
+                (c) =>
+                    `CAST(${AGG_SQL[aggOf(c.name)](ident(c.name))} AS ${["count", "countDistinct"].includes(aggOf(c.name)) ? "BIGINT" : "DOUBLE"}) AS ${ident(c.name)}`,
+            ),
+            `count(*)::BIGINT AS ${ident(COUNT)}`,
+            ...flags,
+            // each group key as text: what collapsing a group matches on
+            ...g.map((x, i) => `CAST(${ident(x)} AS VARCHAR) AS ${ident(`__k${i}`)}`),
+            `${g.length} - (${g.map((x) => `GROUPING(${ident(x)})`).join(" + ")}) AS ${ident(DEPTH)}`,
+        ].join(", ")} FROM ${detail()} AS d${where()} GROUP BY ROLLUP (${g.map(ident).join(", ")})`;
+        // collapsed groups hide what is under them
+        const hide = [...state.group.collapsed].map((key) => {
+            const vals = JSON.parse(key) as Array<string | null>;
+            return `NOT (${vals
+                .map((v, i) => (v === null ? `${ident(g[i]!)} IS NULL` : `CAST(${ident(g[i]!)} AS VARCHAR) = ${sqlStr(v)}`))
+                .concat(`${ident(DEPTH)} > ${vals.length}`)
+                .join(" AND ")})`;
+        });
+        return `(SELECT * FROM (${inner}) AS r${hide.length ? ` WHERE ${hide.join(" AND ")}` : ""})`;
+    };
+    /** groups sorted by key, or by a measure at their own level (largest region first, then its largest airports) */
+    const groupedOrder = () => {
+        const g = grouped(),
+            s = state.sorts[0],
+            byMeasure = s && !g.includes(s.col) ? s : null,
+            byKey = s && g.includes(s.col) ? s : null;
+        const parts: Array<string> = [];
+        g.forEach((x, i) => {
+            parts.push(`${ident(`__g${i}`)} ASC`);
+            if (byMeasure) {
+                // the measure of this group's own subtotal row, shared by everything under it
+                const at = `${ident(DEPTH)} = ${i + 1}`;
+                parts.push(
+                    `max(CASE WHEN ${at} THEN ${ident(byMeasure.col)} END) OVER (PARTITION BY ${g
+                        .slice(0, i + 1)
+                        .map(ident)
+                        .join(", ")}) ${byMeasure.dir} NULLS LAST`,
+                );
+            }
+            parts.push(`${ident(x)} ${byKey?.col == x ? byKey.dir : "ASC"} NULLS LAST`);
+            if (i + 1 < g.length) parts.push(`${ident(`__g${i + 1}`)} DESC`);
+        });
+        return ` ORDER BY ${parts.join(", ")}`;
+    };
+    const order = () =>
+        ` ORDER BY ${[...state.sorts.filter((s) => detailCols().some((c) => c.name == s.col)).map((s) => `${ident(s.col)} ${s.dir} NULLS LAST`), ident(ROWNUM)].join(", ")}`;
+    /** the rows on screen, in order */
+    const viewSql = () => (grouped().length ? `SELECT * FROM ${groupedSql()} AS v${groupedOrder()}` : `SELECT * FROM ${detail()} AS d${where()}${order()}`);
+    const viewFrom = () => (grouped().length ? `${groupedSql()} AS v` : `(SELECT * FROM ${detail()} AS d${where()}) AS v`);
+
+    /** a group row's key (its group values as the database writes them), for collapsing */
+    const keyOf = (row: Row, depth: number) =>
+        JSON.stringify(Array.from({ length: depth }, (_, i) => (row[`__k${i}`] as string | null) ?? null));
+    const numWidth = () => Math.max(48, 14 + String(state.count).length * 8);
+    const widthOf = (c: { name: string; type: string }) =>
+        state.widths[c.name] ?? (grouped().includes(c.name) ? 200 : isNum(c.type) ? 130 : isDate(c.type) ? 150 : 170);
+    const totalWidth = () => numWidth() + visibleCols().reduce((s, c) => s + widthOf(c), 0);
+    const contentHeight = () => HEAD + state.count * ROW;
+    const scale = () => Math.max(1, contentHeight() / MAX_SCROLL);
+
+    /** Re-reads the count and drops cached blocks after any change; refreshes the highlight ranges. */
     const refresh = async () => {
         const v = ++state.version;
         blocks.clear();
         const t0 = performance.now();
-        const r = await sqlRows(`SELECT count(*)::BIGINT AS n FROM ${src()}${where()}`);
-        if (v != state.version) return;
-        state.count = Number(r[0]?.n ?? 0);
-        state.countMs = Math.round(performance.now() - t0);
+        try {
+            const r = await sqlRows(`SELECT count(*)::BIGINT AS n FROM ${viewFrom()}`);
+            if (v != state.version) return;
+            state.count = Number(r[0]?.n ?? 0);
+            state.countMs = Math.round(performance.now() - t0);
+            const hl = Object.keys(state.highlights).filter((c) => state.highlights[c]!.kind != "rule" && viewCols().some((x) => x.name == c));
+            if (hl.length) {
+                const leaf = grouped().length ? ` WHERE ${ident(DEPTH)} = ${grouped().length}` : "";
+                const [s] = await sqlRows(
+                    `SELECT ${hl.map((c, i) => `min(${ident(c)})::DOUBLE AS mn${i}, max(${ident(c)})::DOUBLE AS mx${i}`).join(", ")} FROM ${viewFrom()}${leaf}`,
+                );
+                hl.forEach((c, i) => (state.stats[c] = { min: Number(s?.[`mn${i}`] ?? 0), max: Number(s?.[`mx${i}`] ?? 0) }));
+            }
+        } catch (e) {
+            const msg = String((e as Error).message ?? e);
+            // the result is being loaded again (a new run replaces the table): nothing to report, the next rows refresh
+            if (!/does not exist/i.test(msg)) $U.toast.open({ type: "error", message: msg.replace(/^.*?Error: /, "") });
+        }
         layout();
         m.redraw();
     };
@@ -171,7 +452,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         if (got) return got == "loading" ? null : got;
         blocks.set(b, "loading");
         const v = state.version;
-        sqlRows(`SELECT * FROM ${src()}${where()}${order()} LIMIT ${BLOCK} OFFSET ${b * BLOCK}`)
+        sqlRows(`${viewSql()} LIMIT ${BLOCK} OFFSET ${b * BLOCK}`)
             .then((r) => {
                 if (v != state.version) return;
                 blocks.set(b, r);
@@ -218,6 +499,33 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         raf = requestAnimationFrame(paint);
     };
 
+    /** a rule highlight: does the value meet it */
+    const meets = (h: Highlight, v: unknown) => {
+        const n = typeof v == "bigint" ? Number(v) : v;
+        const x = h.value ?? "";
+        const num = Number(x);
+        switch (h.op) {
+            case ">":
+                return Number(n) > num;
+            case "<":
+                return Number(n) < num;
+            case ">=":
+                return Number(n) >= num;
+            case "<=":
+                return Number(n) <= num;
+            case "=":
+                return String(n) == x;
+            case "!=":
+                return String(n) != x;
+            case "contains":
+                return String(n ?? "").toLowerCase().includes(x.toLowerCase());
+            case "empty":
+                return n === null || n === undefined || n === "";
+            default:
+                return false;
+        }
+    };
+
     const paint = () => {
         if (!canvas) return;
         const ctx = canvas.getContext("2d")!;
@@ -227,9 +535,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.fillStyle = theme.bg;
         ctx.fillRect(0, 0, W, H);
-        ctx.font = "12px ui-sans-serif, system-ui, -apple-system, sans-serif";
+        const font = "12px ui-sans-serif, system-ui, -apple-system, sans-serif",
+            bold = "600 12px ui-sans-serif, system-ui, -apple-system, sans-serif";
+        ctx.font = font;
         ctx.textBaseline = "middle";
         const cols = visibleCols(),
+            g = grouped(),
             nw = numWidth(),
             sx = scroller.scrollLeft,
             sy = scrollY();
@@ -261,37 +572,68 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         for (let r = first; r < last; r++) {
             const y = HEAD + r * ROW - sy;
             const row = rowAt(r);
-            if (r % 2 == 1) {
+            const depth = row && g.length ? Number(row[DEPTH]) : g.length;
+            const subtotal = g.length > 0 && depth < g.length;
+            if (subtotal) {
+                ctx.fillStyle = theme.head;
+                ctx.globalAlpha = depth == 0 ? 1 : 0.55 + 0.15 * (g.length - depth);
+                ctx.fillRect(nw, y, W, ROW);
+                ctx.globalAlpha = 1;
+            } else if (r % 2 == 1) {
                 ctx.fillStyle = theme.head;
                 ctx.globalAlpha = 0.45;
                 ctx.fillRect(nw, y, W, ROW);
                 ctx.globalAlpha = 1;
             }
+            ctx.font = subtotal ? bold : font;
             for (const { c, x, w, i } of xs) {
                 const s = state.sel;
-                if (
-                    s &&
-                    r >= Math.min(s.r1, s.r2) &&
-                    r <= Math.max(s.r1, s.r2) &&
-                    i >= Math.min(s.c1, s.c2) &&
-                    i <= Math.max(s.c1, s.c2)
-                ) {
+                if (s && r >= Math.min(s.r1, s.r2) && r <= Math.max(s.r1, s.r2) && i >= Math.min(s.c1, s.c2) && i <= Math.max(s.c1, s.c2)) {
                     ctx.fillStyle = theme.sel;
                     ctx.fillRect(x, y, w, ROW);
                 }
                 if (!row) continue;
                 const v = row[c.name];
-                const text = fmt(v, c.type);
-                ctx.fillStyle = v === null || v === undefined ? theme.muted : theme.text;
-                const t = clipText(text, w - PAD * 2);
-                if (isNum(c.type) && v !== null) {
+                // grouped: a group's key sits in its own column on its own row; parents' keys are on their rows
+                const gi = g.indexOf(c.name);
+                let text: string;
+                if (gi >= 0) {
+                    if (depth == 0) text = gi == 0 ? $L.l2663 : "";
+                    else if (gi == depth - 1) {
+                        const key = keyOf(row, depth);
+                        const mark = depth < g.length ? (state.group.collapsed.has(key) ? "▸ " : "▾ ") : "";
+                        text = mark + fmt(v, c.type, state.formats[c.name]);
+                    } else text = "";
+                } else text = fmt(v, c.type, state.formats[c.name]);
+                // highlights
+                const hl = state.highlights[c.name];
+                if (hl && v !== undefined && !(subtotal && hl.kind != "rule")) {
+                    const n = Number(typeof v == "bigint" ? Number(v) : v),
+                        st = state.stats[c.name],
+                        t = st && st.max > st.min ? Math.max(0, Math.min(1, (n - st.min) / (st.max - st.min))) : 0;
+                    const rgb = COLORS[hl.color ?? (hl.kind == "rule" ? "amber" : "blue")]!;
+                    if (hl.kind == "scale" && Number.isFinite(n)) {
+                        ctx.fillStyle = `rgba(${rgb},${0.08 + t * 0.5})`;
+                        ctx.fillRect(x, y, w, ROW);
+                    } else if (hl.kind == "bars" && Number.isFinite(n)) {
+                        ctx.fillStyle = `rgba(${rgb},0.28)`;
+                        ctx.fillRect(x + 2, y + 4, Math.max(1, (w - 4) * t), ROW - 8);
+                    } else if (hl.kind == "rule" && meets(hl, v)) {
+                        ctx.fillStyle = `rgba(${rgb},0.22)`;
+                        ctx.fillRect(x, y, w, ROW);
+                    }
+                }
+                ctx.fillStyle = v === null || v === undefined ? (gi >= 0 && text ? theme.text : theme.muted) : theme.text;
+                const tt = clipText(text, w - PAD * 2);
+                if (isNum(c.type) && v !== null && gi < 0) {
                     ctx.textAlign = "right";
-                    ctx.fillText(t, x + w - PAD, y + ROW / 2);
+                    ctx.fillText(tt, x + w - PAD, y + ROW / 2);
                 } else {
                     ctx.textAlign = "left";
-                    ctx.fillText(t, x + PAD, y + ROW / 2);
+                    ctx.fillText(tt, x + PAD, y + ROW / 2);
                 }
             }
+            ctx.font = font;
             if (!row) {
                 ctx.fillStyle = theme.head;
                 ctx.fillRect(nw + 8, y + 8, Math.min(W - nw - 16, 220), ROW - 16);
@@ -324,13 +666,16 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         // frozen header
         ctx.fillStyle = theme.head;
         ctx.fillRect(0, 0, W, HEAD);
-        ctx.font = "600 12px ui-sans-serif, system-ui, -apple-system, sans-serif";
+        ctx.font = bold;
         for (const { c, x, w } of xs) {
-            const filtered = !!state.filters[c.name];
-            const sorted = state.sort?.col == c.name ? (state.sort.dir == "ASC" ? " ▲" : " ▼") : "";
+            const filtered = hasFilter(state.filters[c.name]);
+            const si = state.sorts.findIndex((s) => s.col == c.name);
+            const sorted =
+                si >= 0 ? `${state.sorts[si]!.dir == "ASC" ? " ▲" : " ▼"}${state.sorts.length > 1 ? si + 1 : ""}` : "";
+            const calc = state.computed.some((k) => k.name == c.name) ? "ƒ " : "";
             ctx.fillStyle = filtered || sorted ? theme.accent : theme.text;
             ctx.textAlign = "left";
-            ctx.fillText(clipText(c.name + sorted + (filtered ? " ⏷" : ""), w - PAD * 2 - 14), x + PAD, HEAD / 2);
+            ctx.fillText(clipText(calc + labelOf(c.name) + sorted + (filtered ? " ⏷" : ""), w - PAD * 2 - 14), x + PAD, HEAD / 2);
             ctx.fillStyle = theme.muted;
             ctx.textAlign = "right";
             ctx.fillText("▾", x + w - 6, HEAD / 2);
@@ -373,47 +718,200 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const autofit = async (col: string) => {
         const ctx = canvas.getContext("2d")!;
         ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
-        const c = cols().find((x) => x.name == col)!;
-        const sample = await sqlRows(`SELECT ${ident(col)} AS v FROM ${src()}${where()}${order()} LIMIT 300`);
+        const c = visibleCols().find((x) => x.name == col)!;
+        const sample = await sqlRows(`SELECT ${ident(col)} AS v FROM (${viewSql()} LIMIT 300) AS s`);
         const w = Math.max(
-            ctx.measureText(col).width + 40,
-            ...sample.map((r) => ctx.measureText(fmt(r.v, c.type)).width + PAD * 2 + 4),
+            ctx.measureText(labelOf(col)).width + 44,
+            ...sample.map((r) => ctx.measureText(fmt(r.v, c.type, state.formats[col])).width + PAD * 2 + 16),
         );
         state.widths[col] = Math.min(480, Math.ceil(w));
         layout();
     };
 
+    // ------------------------------------------------------------ column menu
+
     const openMenu = (col: string, ev: MouseEvent) => {
         const rect = root.getBoundingClientRect();
+        const f = state.filters[col];
         state.menu = {
             col,
-            x: Math.min(ev.clientX - rect.left, rect.width - 280),
+            x: Math.max(4, Math.min(ev.clientX - rect.left - 20, rect.width - 330)),
             y: HEAD + 4,
-            filter: state.filters[col] ?? "",
+            filter: typeof f == "string" ? f : "",
+            from: f && typeof f != "string" && "from" in f ? f.from : undefined,
+            to: f && typeof f != "string" && "to" in f ? f.to : undefined,
+            label: state.labels[col] ?? "",
         };
         m.redraw();
     };
+    const closeMenu = () => (state.menu = null);
+    const loadValues = async (col: string) => {
+        const r = await sqlRows(
+            `SELECT CAST(${ident(col)} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${detail()} AS d${where(false, col)} GROUP BY 1 ORDER BY 2 DESC LIMIT 300`,
+        );
+        if (state.menu?.col != col) return;
+        const f = state.filters[col];
+        state.menu.values = r.map((x) => ({ v: (x.v as string | null) ?? null, n: Number(x.n) }));
+        state.menu.picked = new Set(f && typeof f != "string" && "in" in f ? f.in : state.menu.values.map((x) => x.v));
+        m.redraw();
+    };
+    const setFilter = (col: string, f: Filter | undefined) => {
+        if (f === undefined || !hasFilter(f)) delete state.filters[col];
+        else state.filters[col] = f;
+        refresh();
+    };
+    const sortBy = (col: string, dir: "ASC" | "DESC", add = false) => {
+        const rest = state.sorts.filter((s) => s.col != col);
+        state.sorts = add ? [...rest, { col, dir }] : [{ col, dir }];
+        refresh();
+    };
 
-    const profile = async (col: string) => {
-        const c = ident(col),
-            t = src();
-        const type = cols().find((x) => x.name == col)?.type ?? "";
+    // ------------------------------------------------------------ calculated columns
+
+    /** a calculated column checked by DuckDB (its type), kept or replaced; returns an error to show */
+    const keepFormula = async (name: string, text: string, index?: number): Promise<string | void> => {
+        try {
+            const editing = index !== undefined ? state.computed[index]!.name : undefined;
+            const at = index ?? state.computed.length;
+            const all = [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)];
+            const f = parseFormula(`${name || `Column ${state.computed.length + 1}`} = ${text}`, all, name, editing);
+            const before = namesBefore(at).filter((n) => n != editing);
+            const expr = compile(f.ast, before, contextFor(at));
+            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail(false, at)} AS d LIMIT 1`);
+            const next: Computed = { name: f.name, text: f.text, ast: f.ast, type: String(d?.column_type ?? "VARCHAR") };
+            const old = state.computed.slice();
+            if (index === undefined) state.computed.push(next);
+            else {
+                state.computed[index] = next;
+                // a renamed column: references in later formulas and grid state follow it
+                if (editing && editing != next.name) {
+                    for (const key of ["labels", "formats", "highlights", "widths"] as const)
+                        if ((state as any)[key][editing] !== undefined) {
+                            (state as any)[key][next.name] = (state as any)[key][editing];
+                            delete (state as any)[key][editing];
+                        }
+                    state.sorts = state.sorts.map((s) => (s.col == editing ? { ...s, col: next.name } : s));
+                }
+            }
+            // every later formula must still compile
+            try {
+                await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+            } catch (e) {
+                state.computed = old;
+                throw e;
+            }
+            state.bar = null;
+            layout();
+            refresh();
+        } catch (e) {
+            return String((e as Error).message ?? e)
+                .replace(/^.*?Error: /, "")
+                .replace(/\n[\s\S]*/, "");
+        }
+    };
+    const previewFormula = async (name: string, text: string, index?: number) => {
+        try {
+            const editing = index !== undefined ? state.computed[index]!.name : undefined;
+            const at = index ?? state.computed.length;
+            const f = parseFormula(`${name || "X"} = ${text}`, [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)], name, editing);
+            const before = namesBefore(at).filter((n) => n != editing);
+            const expr = compile(f.ast, before, contextFor(at));
+            const r = await sqlRows(`SELECT ${expr} AS v FROM ${detail(false, at)} AS d ORDER BY ${ident(ROWNUM)} LIMIT 6`);
+            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail(false, at)} AS d LIMIT 1`);
+            const type = String(d?.column_type ?? "");
+            return { type, values: r.map((x) => fmt(x.v, type)) };
+        } catch (e) {
+            return { error: String((e as Error).message ?? e).replace(/^.*?Error: /, "").replace(/\n[\s\S]*/, "") };
+        }
+    };
+    /** one-click calculations from a column's menu */
+    const quick = (col: string, kind: string) => {
+        const c = `[${col}]`,
+            base = state.labels[col] ?? col;
+        const spec: Record<string, [string, string]> = {
+            pct: [`${base} % of total`, `PercentOfTotal(${c})`],
+            running: [`${base} running total`, `CumulativeSum(${c})`],
+            rank: [`${base} rank`, `Rank(${c}, "desc")`],
+            diff: [`${base} change`, `${c} - Lag(${c})`],
+            pctdiff: [`${base} % change`, `(${c} - Lag(${c})) / Lag(${c})`],
+            moving: [`${base} 3-row avg`, `MovingAvg(${c}, 2)`],
+        };
+        const [name, text] = spec[kind]!;
+        let n = name.replace(/[^\w %-]/g, " ").replace(/\s+/g, " ").trim(),
+            k = 2;
+        while (detailCols().some((x) => x.name.toLowerCase() == n.toLowerCase())) n = `${name} ${k++}`;
+        closeMenu();
+        keepFormula(n, text).then((err) => {
+            if (err) $U.toast.open({ type: "error", message: err });
+            else if (kind == "pct" || kind == "pctdiff") state.formats[n] = { kind: "percent", decimals: 1 };
+        });
+    };
+
+    // ------------------------------------------------------------ column details
+
+    const openDetails = async (col: string) => {
+        closeMenu();
+        state.details = { col };
+        m.redraw();
+        const type = typeOf(col),
+            c = ident(col),
+            from = `(SELECT * FROM ${detail()} AS d${where()}) AS v`;
         const [s] = await sqlRows(
             `SELECT count(*)::BIGINT AS rows, count(${c})::BIGINT AS filled, approx_count_distinct(${c})::BIGINT AS distinct_values` +
                 (isNum(type) || isDate(type) ? `, min(${c})::VARCHAR AS min, max(${c})::VARCHAR AS max` : "") +
-                (isNum(type) ? `, round(avg(${c}), 4)::VARCHAR AS mean` : "") +
-                ` FROM ${t}${where()}`,
+                (isNum(type)
+                    ? `, avg(${c})::DOUBLE AS mean, stddev_samp(${c})::DOUBLE AS stddev, quantile_cont(${c}, [0.05, 0.25, 0.5, 0.75, 0.95])::DOUBLE[] AS q, sum(${c})::DOUBLE AS total`
+                    : "") +
+                (isText(type) ? `, min(length(${c}))::BIGINT AS min_len, max(length(${c}))::BIGINT AS max_len` : "") +
+                ` FROM ${from}`,
         );
-        const top = await sqlRows(
-            `SELECT ${c}::VARCHAR AS v, count(*)::BIGINT AS n FROM ${t}${where()} GROUP BY 1 ORDER BY 2 DESC LIMIT 5`,
-        );
-        if (!state.menu || state.menu.col != col) return;
-        state.menu.profile = [
-            ...Object.entries(s ?? {}).map(([k, v]) => [k.replace("_", " "), fmt(v, "VARCHAR")] as [string, string]),
-            ...top.map((r) => [`top · ${r.v ?? "null"}`, Number(r.n).toLocaleString()] as [string, string]),
-        ];
+        let dist: Array<{ label: string; n: number }> = [];
+        if (isNum(type) || isDate(type)) {
+            const e = isDate(type) ? `epoch(${c})` : `${c}::DOUBLE`;
+            const h = await sqlRows(
+                `WITH b AS (SELECT min(${e}) AS lo, max(${e}) AS hi FROM ${from}) SELECT least(14, floor((${e} - lo) / NULLIF((hi - lo) / 15, 0)))::INT AS k, min(${c})::VARCHAR AS lo, count(*)::BIGINT AS n FROM ${from}, b WHERE ${c} IS NOT NULL GROUP BY 1 ORDER BY 1`,
+            );
+            dist = h.map((r) => ({ label: String(r.lo ?? ""), n: Number(r.n) }));
+        } else {
+            const t = await sqlRows(`SELECT CAST(${c} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${from} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`);
+            dist = t.map((r) => ({ label: (r.v as string | null) ?? "null", n: Number(r.n) }));
+        }
+        const meta = state.computed.some((k) => k.name == col) ? undefined : await a.columnMeta?.(col).catch(() => undefined);
+        // the catalog's data-quality rules, checked on these rows
+        const checks: DetailData["checks"] = [];
+        for (const r of meta?.rules ?? []) {
+            try {
+                if (r.pattern) {
+                    const [x] = await sqlRows(
+                        `SELECT count(*)::BIGINT AS bad FROM ${from} WHERE ${c} IS NOT NULL AND NOT regexp_full_match(CAST(${c} AS VARCHAR), ${sqlStr(r.pattern)})`,
+                    );
+                    checks.push({ label: `${r.label}: ${$L.l2664}`, bad: Number(x?.bad ?? 0), expr: `(${c} IS NULL OR regexp_full_match(CAST(${c} AS VARCHAR), ${sqlStr(r.pattern)}))`, detail: r.pattern });
+                }
+                if (r.allowed?.length) {
+                    const list = r.allowed.map(sqlStr).join(", ");
+                    const [x] = await sqlRows(`SELECT count(*)::BIGINT AS bad FROM ${from} WHERE ${c} IS NOT NULL AND CAST(${c} AS VARCHAR) NOT IN (${list})`);
+                    checks.push({ label: `${r.label}: ${$L.l2665}`, bad: Number(x?.bad ?? 0), expr: `(${c} IS NULL OR CAST(${c} AS VARCHAR) IN (${list}))`, detail: r.allowed.slice(0, 8).join(", ") });
+                }
+                if (r.notNull || r.maxMissingPct !== undefined) {
+                    const missing = Number(s?.rows ?? 0) - Number(s?.filled ?? 0),
+                        pct = Number(s?.rows) ? (missing / Number(s?.rows)) * 100 : 0;
+                    checks.push({
+                        label: `${r.label}: ${$L.l2666}`,
+                        bad: pct > (r.maxMissingPct ?? 0) ? missing : 0,
+                        expr: `(${c} IS NOT NULL)`,
+                        detail: `${pct.toFixed(1)}% ${$L.l2667} · ${$L.l2668} ${r.maxMissingPct ?? 0}%`,
+                    });
+                }
+            } catch {
+                /* a rule this result can't check */
+            }
+        }
+        if (state.details?.col != col) return;
+        state.details.data = { type, stats: s ?? {}, dist, meta, checks };
         m.redraw();
     };
+
+    // ------------------------------------------------------------ copy, export, save
 
     const copySelection = async () => {
         const s = state.sel;
@@ -421,70 +919,53 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const cols = visibleCols().slice(Math.min(s.c1, s.c2), Math.max(s.c1, s.c2) + 1);
         const r1 = Math.min(s.r1, s.r2),
             n = Math.min(Math.abs(s.r2 - s.r1) + 1, 100_000);
-        const data = await sqlRows(
-            `SELECT ${cols.map((c) => ident(c.name)).join(", ")} FROM ${src()}${where()}${order()} LIMIT ${n} OFFSET ${r1}`,
-        );
+        const data = await sqlRows(`${viewSql()} LIMIT ${n} OFFSET ${r1}`);
         const tsv = [
-            cols.map((c) => c.name).join("\t"),
-            ...data.map((r) => cols.map((c) => fmt(r[c.name], c.type).replace(/[\t\n]/g, " ")).join("\t")),
+            cols.map((c) => labelOf(c.name)).join("\t"),
+            ...data.map((r) => cols.map((c) => fmt(r[c.name], c.type, state.formats[c.name]).replace(/[\t\n]/g, " ")).join("\t")),
         ].join("\n");
         await navigator.clipboard.writeText(tsv).catch(() => undefined);
         $U.toast.open({ type: "success", message: `${$L.l2495} ${data.length.toLocaleString()} × ${cols.length}` });
     };
 
-    /** Adds a calculated column from a spreadsheet-style formula, checked by DuckDB before it is kept. */
-    const addColumn = async (initial = "") => {
-        const text = await WorkIqDialog.ask({
-            title: $L.l2504,
-            message: $L.l2505,
-            value: initial,
-            placeholder: "Margin = [Revenue] - [Cost]",
-            ok: $L.l2506,
-        });
-        if (!text) return;
-        try {
-            const f = parseFormula(
-                text,
-                cols().map((c) => c.name),
-                `Column ${state.computed.length + 1}`,
-            );
-            const [d] = await sqlRows(`DESCRIBE SELECT ${f.sql} AS ${ident(f.name)} FROM ${src()} LIMIT 1`);
-            state.computed.push({ ...f, type: String(d?.column_type ?? "VARCHAR") });
-            layout();
-            refresh();
-        } catch (e) {
-            $U.toast.open({ type: "error", message: String((e as Error).message ?? e).replace(/^.*?Error: /, "") });
-            addColumn(text);
-        }
-    };
-
-    /** The grid's steps as one SELECT over __vp_source__ (sort is left out: views and tables have no order). */
+    /**
+     * The grid's steps as one SELECT over __vp_source__ (sort is left out: views and tables have no order). A grouped
+     * grid saves its groups (one row per group, no subtotal rows).
+     */
     const transformSql = () => {
-        const calc = state.computed.map((c) => `, ${c.sql} AS ${ident(c.name)}`).join("");
+        const g = grouped();
+        if (g.length)
+            return `SELECT ${[
+                ...g.map((x) => `${ident(x)} AS ${ident(state.labels[x] ?? x)}`),
+                ...measures().map((c) => `${AGG_SQL[aggOf(c.name)](ident(c.name))} AS ${ident(labelOf(c.name))}`),
+                `COUNT(*) AS ${ident("row_count")}`,
+            ].join(", ")} FROM ${detail(true)} AS t${where(true)} GROUP BY ${g.map(ident).join(", ")}`;
         return `SELECT ${visibleCols()
-            .map((c) => ident(c.name))
-            .join(", ")} FROM (SELECT s.*${calc} FROM __vp_source__ AS s) AS t${where(true)}`;
+            .map((c) => `${ident(c.name)}${state.labels[c.name] ? ` AS ${ident(state.labels[c.name]!)}` : ""}`)
+            .join(", ")} FROM ${detail(true)} AS t${where(true)}`;
     };
-    const stepsSummary = () =>
-        [
+    const stepsSummary = () => {
+        const nf = Object.values(state.filters).filter(hasFilter).length;
+        return [
             state.computed.length ? `${state.computed.length} ${$L.l2507}` : "",
-            Object.values(state.filters).filter(Boolean).length
-                ? `${Object.values(state.filters).filter(Boolean).length} ${$L.l2508}`
-                : "",
+            nf ? `${nf} ${$L.l2508}` : "",
             state.search.trim() ? `${$L.l2490.toLowerCase()} "${state.search.trim()}"` : "",
             state.hidden.size ? `${state.hidden.size} ${$L.l2491}` : "",
+            grouped().length ? `${$L.l2669} ${grouped().join(", ")}` : "",
         ]
             .filter(Boolean)
             .join(" · ");
+    };
+    /** the rows as shown: visible columns under their labels */
+    const shownSql = (limit = "") =>
+        `SELECT ${visibleCols()
+            .map((x) => `${ident(x.name)} AS ${ident(labelOf(x.name))}`)
+            .join(", ")} FROM (${viewSql()}) AS s${limit}`;
 
     /** The rows as shown, as an Arrow IPC stream (for a WorkIQ workbook). */
     const exportArrow = async () => {
         const c = await conn();
-        const t = await c.query(
-            `SELECT ${visibleCols()
-                .map((x) => ident(x.name))
-                .join(", ")} FROM ${src()}${where()}${order()} LIMIT 1048575`,
-        );
+        const t = await c.query(shownSql(" LIMIT 1048575"));
         const { tableToIPC } = await import("apache-arrow");
         return tableToIPC(t as any, "stream");
     };
@@ -493,7 +974,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const c = await conn();
         const db = await (await import("@elements/DataGrid/duck")).duck();
         const file = `${a.table}.csv`;
-        await c.query(`COPY (SELECT * FROM ${src()}${where()}${order()}) TO '${file}' (HEADER, DELIMITER ',')`);
+        await c.query(`COPY (${shownSql()}) TO '${file}' (HEADER, DELIMITER ',')`);
         const buf = await db.copyFileToBuffer(file);
         await db.dropFile(file);
         const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "text/csv" }));
@@ -526,6 +1007,540 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         draw();
     };
 
+    const reset = () => {
+        state.computed = [];
+        state.hidden.clear();
+        state.sorts = [];
+        state.filters = {};
+        state.search = "";
+        state.sel = null;
+        state.labels = {};
+        state.formats = {};
+        state.casts = {};
+        state.highlights = {};
+        state.group = { by: [], aggs: {}, collapsed: new Set() };
+        state.details = null;
+        state.bar = null;
+        state.menu = null;
+    };
+
+    // ------------------------------------------------------------ views
+
+    const menuView = () => {
+        const mn = state.menu!,
+            col = mn.col,
+            type = typeOf(col),
+            isMeasure = grouped().length > 0 && !grouped().includes(col) && col != COUNT,
+            detailCol = detailCols().some((c) => c.name == col),
+            calc = state.computed.findIndex((k) => k.name == col),
+            fmtNow = state.formats[col] ?? { kind: "auto" },
+            hl = state.highlights[col];
+        const pickAll = (on: boolean) => (mn.picked = new Set(on ? (mn.values ?? []).map((x) => x.v) : []));
+        return (
+            <div data-grid-menu style={{ left: `${mn.x}px`, top: `${mn.y + 40}px` }} onmousedown={(e: Event) => e.stopPropagation()}>
+                <header>
+                    <b>{labelOf(col)}</b>
+                    <small>{type.toLowerCase()}</small>
+                    <button type="button" onclick={closeMenu}>
+                        ×
+                    </button>
+                </header>
+                <section data-menu-row>
+                    <button type="button" onclick={() => (sortBy(col, "ASC"), closeMenu())}>
+                        ▲ {$L.l2496}
+                    </button>
+                    <button type="button" onclick={() => (sortBy(col, "DESC"), closeMenu())}>
+                        ▼ {$L.l2497}
+                    </button>
+                    {state.sorts.length > 0 && !state.sorts.some((s) => s.col == col) && (
+                        <button type="button" title={$L.l2670} onclick={() => (sortBy(col, "ASC", true), closeMenu())}>
+                            {$L.l2671} ▲
+                        </button>
+                    )}
+                </section>
+                {/* filter */}
+                {detailCol && (
+                    <section>
+                        <h6>{$L.l2672}</h6>
+                        {isDate(type) ? (
+                            <div data-menu-row>
+                                <input type="date" value={mn.from ?? ""} oninput={(e: Event) => (mn.from = (e.target as HTMLInputElement).value || undefined)} />
+                                <span>→</span>
+                                <input type="date" value={mn.to ?? ""} oninput={(e: Event) => (mn.to = (e.target as HTMLInputElement).value || undefined)} />
+                                <button type="button" onclick={() => (setFilter(col, { from: mn.from, to: mn.to }), closeMenu())}>
+                                    {$L.l2500}
+                                </button>
+                            </div>
+                        ) : (
+                            <input
+                                placeholder={isNum(type) ? $L.l2498 : $L.l2499}
+                                value={mn.filter}
+                                oncreate={({ dom }) => (dom as HTMLInputElement).focus()}
+                                oninput={(e: Event) => (mn.filter = (e.target as HTMLInputElement).value)}
+                                onkeydown={(e: KeyboardEvent) => {
+                                    if (e.key == "Enter") (setFilter(col, mn.filter), closeMenu());
+                                    if (e.key == "Escape") closeMenu();
+                                }}
+                            />
+                        )}
+                        {!isNum(type) && !isDate(type) && (
+                            <details data-menu-values ontoggle={(e: Event) => (e.target as HTMLDetailsElement).open && !mn.values && loadValues(col)}>
+                                <summary>{$L.l2673}</summary>
+                                {!mn.values ? (
+                                    <small>…</small>
+                                ) : (
+                                    <>
+                                        <div data-menu-row>
+                                            <input
+                                                placeholder={$L.l2674}
+                                                value={mn.valueSearch ?? ""}
+                                                oninput={(e: Event) => (mn.valueSearch = (e.target as HTMLInputElement).value)}
+                                            />
+                                            <button type="button" onclick={() => pickAll(true)}>
+                                                {$L.l2675}
+                                            </button>
+                                            <button type="button" onclick={() => pickAll(false)}>
+                                                {$L.l2676}
+                                            </button>
+                                        </div>
+                                        <ul>
+                                            {mn.values
+                                                .filter((x) => !mn.valueSearch || String(x.v ?? "null").toLowerCase().includes(mn.valueSearch.toLowerCase()))
+                                                .slice(0, 150)
+                                                .map((x) => (
+                                                    <li>
+                                                        <label>
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={mn.picked?.has(x.v)}
+                                                                onchange={() => (mn.picked!.has(x.v) ? mn.picked!.delete(x.v) : mn.picked!.add(x.v))}
+                                                            />
+                                                            <span>{x.v ?? "null"}</span>
+                                                            <small>{x.n.toLocaleString()}</small>
+                                                        </label>
+                                                    </li>
+                                                ))}
+                                        </ul>
+                                    </>
+                                )}
+                            </details>
+                        )}
+                        <div data-menu-row>
+                            <button
+                                type="button"
+                                class="vp:text-primary"
+                                onclick={() => {
+                                    if (mn.values && mn.picked && mn.picked.size != mn.values.length) setFilter(col, { in: [...mn.picked] });
+                                    else if (isDate(type)) setFilter(col, { from: mn.from, to: mn.to });
+                                    else setFilter(col, mn.filter);
+                                    closeMenu();
+                                }}
+                            >
+                                {$L.l2500}
+                            </button>
+                            {hasFilter(state.filters[col]) && (
+                                <button type="button" onclick={() => (setFilter(col, undefined), closeMenu())}>
+                                    {$L.l2677}
+                                </button>
+                            )}
+                        </div>
+                    </section>
+                )}
+                {/* one-click calculations */}
+                {isNum(type) && detailCol && !grouped().length && (
+                    <section>
+                        <h6>{$L.l2678}</h6>
+                        <div data-menu-chips>
+                            <button type="button" onclick={() => quick(col, "pct")}>
+                                {$L.l2679}
+                            </button>
+                            <button type="button" onclick={() => quick(col, "running")}>
+                                {$L.l2680}
+                            </button>
+                            <button type="button" onclick={() => quick(col, "rank")}>
+                                {$L.l2681}
+                            </button>
+                            <button type="button" onclick={() => quick(col, "diff")}>
+                                {$L.l2682}
+                            </button>
+                            <button type="button" onclick={() => quick(col, "pctdiff")}>
+                                {$L.l2683}
+                            </button>
+                            <button type="button" onclick={() => quick(col, "moving")}>
+                                {$L.l2684}
+                            </button>
+                        </div>
+                    </section>
+                )}
+                {isMeasure && (
+                    <section>
+                        <h6>{$L.l2685}</h6>
+                        <div data-menu-chips>
+                            {(Object.keys(AGG_LABEL) as Array<Agg>).map((k) => (
+                                <button type="button" data-active={aggOf(col) == k} onclick={() => ((state.group.aggs[col] = k), refresh())}>
+                                    {AGG_LABEL[k]}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                )}
+                {/* format and highlight */}
+                <section>
+                    <h6>{$L.l2686}</h6>
+                    <div data-menu-row>
+                        <select
+                            onchange={(e: Event) => {
+                                const kind = (e.target as HTMLSelectElement).value as Fmt["kind"];
+                                state.formats[col] = { ...fmtNow, kind };
+                                draw();
+                            }}
+                        >
+                            {(isDate(type) ? ["auto", "date"] : isNum(type) ? ["auto", "number", "currency", "percent"] : ["auto"]).map((k) => (
+                                <option value={k} selected={fmtNow.kind == k}>
+                                    {{ auto: $L.l2687, number: $L.l2688, currency: $L.l2689, percent: $L.l2690, date: $L.l2691 }[k]}
+                                </option>
+                            ))}
+                        </select>
+                        {["number", "currency", "percent"].includes(fmtNow.kind) && (
+                            <select onchange={(e: Event) => ((state.formats[col] = { ...fmtNow, decimals: Number((e.target as HTMLSelectElement).value) }), draw())}>
+                                {[0, 1, 2, 3, 4].map((d) => (
+                                    <option value={d} selected={(fmtNow.decimals ?? (fmtNow.kind == "number" ? 0 : fmtNow.kind == "percent" ? 1 : 2)) == d}>
+                                        {d} {$L.l2692}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                        {fmtNow.kind == "date" && (
+                            <select onchange={(e: Event) => ((state.formats[col] = { ...fmtNow, date: (e.target as HTMLSelectElement).value }), draw())}>
+                                {["YYYY-MM-DD", "MMM D, YYYY", "MMM YYYY", "Q YYYY", "YYYY", "YYYY-MM-DD HH:mm"].map((d) => (
+                                    <option value={d} selected={(fmtNow.date ?? "YYYY-MM-DD") == d}>
+                                        {d}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+                    <div data-menu-row>
+                        <select
+                            onchange={(e: Event) => {
+                                const kind = (e.target as HTMLSelectElement).value;
+                                if (kind == "none") delete state.highlights[col];
+                                else state.highlights[col] = { ...(hl ?? {}), kind: kind as Highlight["kind"], op: hl?.op ?? ">", color: hl?.color };
+                                refresh();
+                            }}
+                        >
+                            <option value="none" selected={!hl}>
+                                {$L.l2693}
+                            </option>
+                            {isNum(type) && (
+                                <option value="scale" selected={hl?.kind == "scale"}>
+                                    {$L.l2694}
+                                </option>
+                            )}
+                            {isNum(type) && (
+                                <option value="bars" selected={hl?.kind == "bars"}>
+                                    {$L.l2695}
+                                </option>
+                            )}
+                            <option value="rule" selected={hl?.kind == "rule"}>
+                                {$L.l2696}
+                            </option>
+                        </select>
+                        {hl && (
+                            <select onchange={(e: Event) => ((hl.color = (e.target as HTMLSelectElement).value), draw())}>
+                                {Object.keys(COLORS).map((c) => (
+                                    <option value={c} selected={(hl.color ?? (hl.kind == "rule" ? "amber" : "blue")) == c}>
+                                        {c}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+                    {hl?.kind == "rule" && (
+                        <div data-menu-row>
+                            <select onchange={(e: Event) => ((hl.op = (e.target as HTMLSelectElement).value), draw())}>
+                                {(isNum(type) ? [">", ">=", "<", "<=", "=", "!=", "empty"] : ["contains", "=", "!=", "empty"]).map((o) => (
+                                    <option value={o} selected={hl.op == o}>
+                                        {o}
+                                    </option>
+                                ))}
+                            </select>
+                            <input value={hl.value ?? ""} oninput={(e: Event) => ((hl.value = (e.target as HTMLInputElement).value), draw())} />
+                        </div>
+                    )}
+                </section>
+                {/* rename, type */}
+                <section>
+                    <h6>{$L.l2697}</h6>
+                    <div data-menu-row>
+                        <input
+                            placeholder={$L.l2698}
+                            value={mn.label}
+                            oninput={(e: Event) => (mn.label = (e.target as HTMLInputElement).value)}
+                            onkeydown={(e: KeyboardEvent) => {
+                                if (e.key == "Enter") {
+                                    mn.label.trim() ? (state.labels[col] = mn.label.trim()) : delete state.labels[col];
+                                    draw();
+                                }
+                            }}
+                            onblur={() => {
+                                mn.label.trim() ? (state.labels[col] = mn.label.trim()) : delete state.labels[col];
+                                draw();
+                            }}
+                        />
+                        {a.columns.some((c) => c.name == col) && (
+                            <select
+                                title={$L.l2699}
+                                onchange={(e: Event) => {
+                                    const v = (e.target as HTMLSelectElement).value;
+                                    v ? (state.casts[col] = v) : delete state.casts[col];
+                                    refresh();
+                                }}
+                            >
+                                <option value="" selected={!state.casts[col]}>
+                                    {$L.l2700}: {(a.columns.find((c) => c.name == col)?.type ?? "").toLowerCase()}
+                                </option>
+                                {CASTS.map((t) => (
+                                    <option value={t} selected={state.casts[col] == t}>
+                                        → {t.toLowerCase()}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
+                </section>
+                <section data-menu-row>
+                    {detailCol && !grouped().includes(col) && grouped().length < 3 && (
+                        <button
+                            type="button"
+                            onclick={() => {
+                                state.group.by.push(col);
+                                state.sorts = [];
+                                closeMenu();
+                                layout();
+                                refresh();
+                            }}
+                        >
+                            <i class="vp:i-[solar--layers-minimalistic-linear]" /> {$L.l2701}
+                        </button>
+                    )}
+                    {grouped().includes(col) && (
+                        <button
+                            type="button"
+                            onclick={() => {
+                                state.group.by = state.group.by.filter((g) => g != col);
+                                state.group.collapsed.clear();
+                                closeMenu();
+                                layout();
+                                refresh();
+                            }}
+                        >
+                            {$L.l2702}
+                        </button>
+                    )}
+                    {detailCol && (
+                        <button type="button" onclick={() => openDetails(col)}>
+                            <i class="vp:i-[solar--chart-square-linear]" /> {$L.l2703}
+                        </button>
+                    )}
+                    {calc >= 0 && (
+                        <button type="button" onclick={() => ((state.bar = { index: calc, name: col, text: state.computed[calc]!.text }), closeMenu())}>
+                            ƒ {$L.l2704}
+                        </button>
+                    )}
+                    {!grouped().includes(col) && (
+                        <button type="button" onclick={() => (state.hidden.add(col), closeMenu(), layout(), refresh())}>
+                            {$L.l2502}
+                        </button>
+                    )}
+                </section>
+            </div>
+        );
+    };
+
+    const detailsView = () => {
+        const d = state.details!,
+            data = d.data,
+            st = data?.stats ?? {},
+            rows = Number(st.rows ?? 0),
+            filled = Number(st.filled ?? 0),
+            maxN = Math.max(1, ...(data?.dist ?? []).map((x) => x.n)),
+            f = (v: unknown) => fmt(typeof v == "string" && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v) ? Number(v) : v, data?.type ?? "", state.formats[d.col]);
+        // DuckDB hands a list back as an Arrow vector
+        const q = st.q ? (Array.from(st.q as Iterable<number>) as Array<number>) : [];
+        return (
+            <aside data-grid-details onmousedown={(e: Event) => e.stopPropagation()}>
+                <header>
+                    <div>
+                        <b>{labelOf(d.col)}</b>
+                        <small>{(data?.type ?? typeOf(d.col)).toLowerCase()}</small>
+                    </div>
+                    <button type="button" onclick={() => (state.details = null)}>
+                        ×
+                    </button>
+                </header>
+                {!data ? (
+                    <p data-details-loading>{$L.l2705}</p>
+                ) : (
+                    <>
+                        {data.meta && (data.meta.description || data.meta.classification) && (
+                            <section data-details-meaning>
+                                <h6>{$L.l2706}</h6>
+                                {data.meta.description && <p>{data.meta.description}</p>}
+                                <div>
+                                    {data.meta.classification && <span>{data.meta.classification}</span>}
+                                    {data.meta.sensitivity && <span data-sensitivity={data.meta.sensitivity}>{data.meta.sensitivity}</span>}
+                                    {data.meta.table && (
+                                        <span title={$L.l2707}>
+                                            <i class="vp:i-[solar--database-linear]" /> {data.meta.table}.{data.meta.column}
+                                        </span>
+                                    )}
+                                </div>
+                            </section>
+                        )}
+                        <section>
+                            <h6>{$L.l2708}</h6>
+                            <dl>
+                                <dt>{$L.l2661}</dt>
+                                <dd>{rows.toLocaleString()}</dd>
+                                <dt>{$L.l2709}</dt>
+                                <dd>
+                                    {(rows - filled).toLocaleString()} <small>({rows ? (((rows - filled) / rows) * 100).toFixed(1) : 0}%)</small>
+                                </dd>
+                                <dt>{$L.l2658}</dt>
+                                <dd>{Number(st.distinct_values ?? 0).toLocaleString()}</dd>
+                                {st.min !== undefined && (
+                                    <>
+                                        <dt>{$L.l2655}</dt>
+                                        <dd>{f(st.min)}</dd>
+                                        <dt>{$L.l2656}</dt>
+                                        <dd>{f(st.max)}</dd>
+                                    </>
+                                )}
+                                {st.mean !== undefined && (
+                                    <>
+                                        <dt>{$L.l2653}</dt>
+                                        <dd>{f(st.total)}</dd>
+                                        <dt>{$L.l2710}</dt>
+                                        <dd>{f(st.mean)}</dd>
+                                        <dt>{$L.l2711}</dt>
+                                        <dd>{f(st.stddev)}</dd>
+                                        <dt>{$L.l2712}</dt>
+                                        <dd data-details-pct>
+                                            {["5", "25", "50", "75", "95"].map((p, i) => (
+                                                <span>
+                                                    <small>p{p}</small> {f(q[i])}
+                                                </span>
+                                            ))}
+                                        </dd>
+                                    </>
+                                )}
+                                {st.min_len !== undefined && (
+                                    <>
+                                        <dt>{$L.l2713}</dt>
+                                        <dd>
+                                            {String(st.min_len)}–{String(st.max_len)} {$L.l2714}
+                                        </dd>
+                                    </>
+                                )}
+                            </dl>
+                        </section>
+                        <section>
+                            <h6>{isNum(data.type) || isDate(data.type) ? $L.l2715 : $L.l2716}</h6>
+                            <ul data-details-dist data-histogram={isNum(data.type) || isDate(data.type)}>
+                                {data.dist.map((x) => (
+                                    <li
+                                        title={`${x.label}: ${x.n.toLocaleString()}`}
+                                        onclick={() =>
+                                            !isNum(data.type) && !isDate(data.type) && (setFilter(d.col, { in: [x.label == "null" ? null : x.label] }), undefined)
+                                        }
+                                    >
+                                        <span>{isNum(data.type) || isDate(data.type) ? f(x.label) : x.label}</span>
+                                        <i style={{ width: `${Math.max(2, (x.n / maxN) * 100)}%` }} />
+                                        <small>{x.n.toLocaleString()}</small>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                        {data.checks.length > 0 && (
+                            <section data-details-checks>
+                                <h6>{$L.l2717}</h6>
+                                {data.checks.map((c) => (
+                                    <div data-check-ok={c.bad == 0}>
+                                        <i class={c.bad == 0 ? "vp:i-[solar--check-circle-linear]" : "vp:i-[solar--danger-triangle-linear]"} />
+                                        <span>
+                                            <b>{c.label}</b>
+                                            <small>{c.detail}</small>
+                                        </span>
+                                        {c.bad > 0 ? (
+                                            <button type="button" title={$L.l2718} onclick={() => setFilter(d.col, { expr: `NOT ${c.expr}`, label: c.label })}>
+                                                {c.bad.toLocaleString()} {$L.l2719}
+                                            </button>
+                                        ) : (
+                                            <small>{$L.l2720}</small>
+                                        )}
+                                    </div>
+                                ))}
+                            </section>
+                        )}
+                    </>
+                )}
+            </aside>
+        );
+    };
+
+    const groupPanelView = () => (
+        <div data-grid-group-panel onmousedown={(e: Event) => e.stopPropagation()}>
+            <b>{$L.l2721}</b>
+            {[0, 1, 2].map((i) => (
+                <select
+                    disabled={i > state.group.by.length}
+                    onchange={(e: Event) => {
+                        const v = (e.target as HTMLSelectElement).value;
+                        const by = state.group.by.slice(0, i);
+                        if (v) by.push(v, ...state.group.by.slice(i + 1).filter((x) => x != v));
+                        state.group.by = by;
+                        state.group.collapsed.clear();
+                        state.sorts = [];
+                        layout();
+                        refresh();
+                    }}
+                >
+                    <option value="" selected={!state.group.by[i]}>
+                        {i == 0 ? $L.l2722 : $L.l2723}
+                    </option>
+                    {detailCols()
+                        .filter((c) => !isNum(c.type) || /(_id|_code|year|month)$/i.test(c.name))
+                        .map((c) => (
+                            <option value={c.name} selected={state.group.by[i] == c.name}>
+                                {state.labels[c.name] ?? c.name}
+                            </option>
+                        ))}
+                </select>
+            ))}
+            {grouped().length > 0 && (
+                <>
+                    <button type="button" onclick={() => (state.group.collapsed.clear(), refresh())}>
+                        {$L.l2724}
+                    </button>
+                    <button
+                        type="button"
+                        onclick={async () => {
+                            const r = await sqlRows(`SELECT ${ident("__k0")} AS k FROM ${groupedSql()} AS g WHERE ${ident(DEPTH)} = 1`);
+                            r.forEach((x) => state.group.collapsed.add(JSON.stringify([(x.k as string | null) ?? null])));
+                            refresh();
+                        }}
+                    >
+                        {$L.l2725}
+                    </button>
+                </>
+            )}
+            <button type="button" onclick={() => (state.groupPanel = false)}>
+                ×
+            </button>
+        </div>
+    );
+
     return {
         oncreate: ({ dom }) => {
             root = dom as HTMLElement;
@@ -541,13 +1556,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         },
         onbeforeupdate: ({ attrs: next }) => {
             if (next.table != a.table || next.run != a.run) {
+                // the same query run again (same columns): formulas, filters, grouping and formats stay; other columns: start over
+                const same =
+                    next.table == a.table &&
+                    next.columns.length == a.columns.length &&
+                    next.columns.every((c, i) => c.name == a.columns[i]?.name && c.type == a.columns[i]?.type);
                 a = next;
-                state.computed = [];
-                state.hidden.clear();
-                state.sort = null;
-                state.filters = {};
-                state.search = "";
-                state.sel = null;
+                if (!same) reset();
                 state.count = next.loaded;
                 refresh();
             } else if (next.loaded != a.loaded || next.loading != a.loading) {
@@ -563,7 +1578,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             cancelAnimationFrame(raf);
         },
         view: () => {
-            const filters = Object.entries(state.filters).filter(([, v]) => v);
+            const filters = Object.entries(state.filters).filter(([, v]) => hasFilter(v));
             return (
                 <div data-data-grid class="vp:border-base-300 vp:bg-base-100 vp:text-base-content">
                     <span data-grid-probe class="vp:border-base-content/40 vp:bg-base-200 vp:text-primary" />
@@ -582,53 +1597,85 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 }}
                             />
                         </label>
+                        {grouped().length > 0 && (
+                            <span data-grid-chip data-chip-group>
+                                <i class="vp:i-[solar--layers-minimalistic-linear]" /> {grouped().map((g) => state.labels[g] ?? g).join(" › ")}
+                                <button type="button" onclick={() => ((state.group.by = []), state.group.collapsed.clear(), layout(), refresh())}>
+                                    ×
+                                </button>
+                            </span>
+                        )}
+                        {state.sorts.length > 1 && (
+                            <span data-grid-chip>
+                                ⇅ {state.sorts.map((s) => `${state.labels[s.col] ?? s.col} ${s.dir == "ASC" ? "▲" : "▼"}`).join(", ")}
+                                <button type="button" onclick={() => ((state.sorts = []), refresh())}>
+                                    ×
+                                </button>
+                            </span>
+                        )}
                         {filters.map(([col, v]) => (
                             <span data-grid-chip>
-                                {col}: {v}
-                                <button type="button" onclick={() => (delete state.filters[col], refresh())}>
+                                {state.labels[col] ?? col}: {filterLabel(v)}
+                                <button type="button" onclick={() => setFilter(col, undefined)}>
                                     ×
                                 </button>
                             </span>
                         ))}
                         {state.computed.map((c, i) => (
-                            <span data-grid-chip title={c.sql}>
-                                <i class="vp:i-[solar--calculator-minimalistic-linear]" /> {c.name}
+                            <span data-grid-chip title={`${c.name} = ${c.text}`}>
+                                <button type="button" data-chip-edit onclick={() => (state.bar = { index: i, name: c.name, text: c.text })}>
+                                    ƒ {c.name}
+                                </button>
                                 <button
                                     type="button"
-                                    onclick={() => (
-                                        state.computed.splice(i, 1),
-                                        delete state.filters[c.name],
-                                        layout(),
-                                        refresh()
-                                    )}
+                                    onclick={async () => {
+                                        const old = state.computed.slice();
+                                        state.computed.splice(i, 1);
+                                        try {
+                                            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+                                        } catch {
+                                            state.computed = old;
+                                            return $U.toast.open({ type: "error", message: `${$L.l2726} ${c.name}` });
+                                        }
+                                        delete state.filters[c.name];
+                                        state.sorts = state.sorts.filter((s) => s.col != c.name);
+                                        layout();
+                                        refresh();
+                                    }}
                                 >
                                     ×
                                 </button>
                             </span>
                         ))}
                         {state.hidden.size > 0 && (
-                            <button type="button" data-grid-chip onclick={() => (state.hidden.clear(), layout())}>
+                            <button type="button" data-grid-chip onclick={() => (state.hidden.clear(), layout(), refresh())}>
                                 {state.hidden.size} {$L.l2491}
                             </button>
                         )}
                         <span class="vp:grow" />
                         <small data-grid-status>
                             {state.count.toLocaleString()}
-                            {state.count != a.loaded ? ` / ${a.loaded.toLocaleString()}` : ""} {$L.l2492}
+                            {!grouped().length && state.count != a.loaded ? ` / ${a.loaded.toLocaleString()}` : ""}{" "}
+                            {grouped().length ? $L.l2727 : $L.l2492}
                             {a.elapsedMs ? ` · ${(a.elapsedMs / 1000).toFixed(1)}s` : ""}
                             {state.countMs ? ` · ${$L.l2493} ${state.countMs} ms` : ""}
-                            {a.loading
-                                ? ` · ${$L.l2503}`
-                                : a.capped
-                                  ? ` · ${$L.l2494} ${(a.maxRows ?? a.loaded).toLocaleString()}`
-                                  : ""}
+                            {a.loading ? ` · ${$L.l2503}` : a.capped ? ` · ${$L.l2494} ${(a.maxRows ?? a.loaded).toLocaleString()}` : ""}
                         </small>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-ghost vp:btn-xs"
+                            data-grid-group
+                            data-active={grouped().length > 0}
+                            onclick={() => (state.groupPanel = !state.groupPanel)}
+                        >
+                            <i class="vp:i-[solar--layers-minimalistic-linear]" /> {$L.l2728}
+                        </button>
                         <button
                             type="button"
                             class="vp:btn vp:btn-ghost vp:btn-xs"
                             title={$L.l2504}
                             data-grid-add-column
-                            onclick={() => addColumn()}
+                            onclick={() => (state.bar = { name: `Column ${state.computed.length + 1}`, text: "" })}
                         >
                             <i class="vp:i-[solar--calculator-minimalistic-linear]" /> {$L.l2506}
                         </button>
@@ -658,6 +1705,20 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             <i class="vp:i-[solar--download-minimalistic-linear]" /> CSV
                         </button>
                     </div>
+                    {state.groupPanel && groupPanelView()}
+                    {/* keyed (a new bar per column edited) in a fragment of its own: Mithril doesn't mix keyed and unkeyed siblings */}
+                    {state.bar && [
+                        m(FormulaBar, {
+                            key: `${state.bar.index ?? "new"}-${state.bar.name}`,
+                            name: state.bar.name,
+                            text: state.bar.text,
+                            editing: state.bar.index !== undefined,
+                            columns: namesBefore(state.bar.index ?? state.computed.length).filter((n) => n != state.bar?.name || state.bar.index === undefined),
+                            preview: (name, text) => previewFormula(name, text, state.bar?.index),
+                            save: (name, text) => keepFormula(name, text, state.bar?.index),
+                            cancel: () => (state.bar = null),
+                        }),
+                    ]}
                     <div data-grid-body>
                         <canvas />
                         <div
@@ -668,21 +1729,37 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 const h = hit(ev);
                                 if (h.row == -1 && h.col >= 0) {
                                     const c = visibleCols()[h.col]!;
-                                    if (h.edge)
-                                        dragging = { kind: "resize", col: c.name, x0: ev.clientX, w0: widthOf(c) };
+                                    if (h.edge) dragging = { kind: "resize", col: c.name, x0: ev.clientX, w0: widthOf(c) };
                                     else if (h.px > h.colX + widthOf(c) - 22) openMenu(c.name, ev);
                                     else {
-                                        state.sort =
-                                            state.sort?.col != c.name
-                                                ? { col: c.name, dir: "ASC" }
-                                                : state.sort.dir == "ASC"
-                                                  ? { col: c.name, dir: "DESC" }
-                                                  : null;
+                                        // click: sort by this column (asc → desc → off); shift+click: add it as a further sort
+                                        const cur = state.sorts.find((s) => s.col == c.name);
+                                        const nextDir = !cur ? "ASC" : cur.dir == "ASC" ? "DESC" : null;
+                                        if (ev.shiftKey)
+                                            state.sorts = nextDir
+                                                ? cur
+                                                    ? state.sorts.map((s) => (s.col == c.name ? { ...s, dir: nextDir } : s))
+                                                    : [...state.sorts, { col: c.name, dir: nextDir }]
+                                                : state.sorts.filter((s) => s.col != c.name);
+                                        else state.sorts = nextDir ? [{ col: c.name, dir: nextDir }] : [];
                                         refresh();
                                     }
                                     return;
                                 }
                                 if (h.row >= 0 && h.row < state.count && h.col >= 0) {
+                                    // a group's row: its key cell opens / closes the group
+                                    const g = grouped(),
+                                        row = rowAt(h.row),
+                                        c = visibleCols()[h.col]!;
+                                    if (g.length && row && g.includes(c.name)) {
+                                        const depth = Number(row[DEPTH]);
+                                        if (depth > 0 && depth < g.length && g.indexOf(c.name) == depth - 1) {
+                                            const key = keyOf(row, depth);
+                                            state.group.collapsed.has(key) ? state.group.collapsed.delete(key) : state.group.collapsed.add(key);
+                                            refresh();
+                                            return;
+                                        }
+                                    }
                                     state.sel =
                                         ev.shiftKey && state.sel
                                             ? { ...state.sel, r2: h.row, c2: h.col }
@@ -695,8 +1772,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             onmousemove={(ev: MouseEvent & { redraw?: boolean }) => {
                                 ev.redraw = false;
                                 const h = hit(ev);
-                                scroller.style.cursor =
-                                    h.row == -1 && h.edge ? "col-resize" : h.row == -1 ? "pointer" : "cell";
+                                scroller.style.cursor = h.row == -1 && h.edge ? "col-resize" : h.row == -1 ? "pointer" : "cell";
                                 if (dragging?.kind == "resize") {
                                     state.widths[dragging.col] = Math.max(48, dragging.w0 + ev.clientX - dragging.x0);
                                     layout();
@@ -705,10 +1781,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     draw();
                                 }
                             }}
-                            onmouseup={(ev: MouseEvent & { redraw?: boolean }) => (
-                                (ev.redraw = false),
-                                (dragging = null)
-                            )}
+                            onmouseup={(ev: MouseEvent & { redraw?: boolean }) => ((ev.redraw = false), (dragging = null))}
                             ondblclick={(ev: MouseEvent) => {
                                 const h = hit(ev);
                                 if (h.row == -1 && h.edge && h.col >= 0) autofit(visibleCols()[h.col]!.name);
@@ -716,96 +1789,19 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         >
                             <div data-grid-spacer />
                         </div>
-                        {state.menu && (
-                            <div
-                                data-grid-menu
-                                style={{ left: `${state.menu.x}px`, top: `${state.menu.y + 40}px` }}
-                                onmousedown={(e: Event) => e.stopPropagation()}
-                            >
-                                <b>{state.menu.col}</b>
-                                <div class="vp:flex vp:gap-1">
-                                    <button
-                                        type="button"
-                                        onclick={() => (
-                                            (state.sort = { col: state.menu!.col, dir: "ASC" }),
-                                            (state.menu = null),
-                                            refresh()
-                                        )}
-                                    >
-                                        ▲ {$L.l2496}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onclick={() => (
-                                            (state.sort = { col: state.menu!.col, dir: "DESC" }),
-                                            (state.menu = null),
-                                            refresh()
-                                        )}
-                                    >
-                                        ▼ {$L.l2497}
-                                    </button>
-                                </div>
-                                <input
-                                    placeholder={
-                                        isNum(cols().find((c) => c.name == state.menu!.col)?.type ?? "")
-                                            ? $L.l2498
-                                            : $L.l2499
-                                    }
-                                    value={state.menu.filter}
-                                    oncreate={({ dom }) => (dom as HTMLInputElement).focus()}
-                                    oninput={(e: Event) => (state.menu!.filter = (e.target as HTMLInputElement).value)}
-                                    onkeydown={(e: KeyboardEvent) => {
-                                        if (e.key == "Enter") {
-                                            state.filters[state.menu!.col] = state.menu!.filter;
-                                            state.menu = null;
-                                            refresh();
-                                        }
-                                        if (e.key == "Escape") state.menu = null;
-                                    }}
-                                />
-                                <div class="vp:flex vp:gap-1">
-                                    <button
-                                        type="button"
-                                        onclick={() => (
-                                            (state.filters[state.menu!.col] = state.menu!.filter),
-                                            (state.menu = null),
-                                            refresh()
-                                        )}
-                                    >
-                                        {$L.l2500}
-                                    </button>
-                                    <button type="button" onclick={() => profile(state.menu!.col)}>
-                                        {$L.l2501}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onclick={() => (
-                                            state.hidden.add(state.menu!.col),
-                                            (state.menu = null),
-                                            layout()
-                                        )}
-                                    >
-                                        {$L.l2502}
-                                    </button>
-                                    <button type="button" onclick={() => (state.menu = null)}>
-                                        ×
-                                    </button>
-                                </div>
-                                {state.menu.profile && (
-                                    <dl>
-                                        {state.menu.profile.map(([k, v]) => (
-                                            <>
-                                                <dt>{k}</dt>
-                                                <dd>{v}</dd>
-                                            </>
-                                        ))}
-                                    </dl>
-                                )}
-                            </div>
-                        )}
+                        {state.menu && menuView()}
+                        {state.details && detailsView()}
                     </div>
                 </div>
             );
         },
     };
 };
+
+interface DetailData {
+    type: string;
+    stats: Record<string, unknown>;
+    dist: Array<{ label: string; n: number }>;
+    meta?: ColumnMeta;
+    checks: Array<{ label: string; bad: number; expr: string; detail?: string }>;
+}

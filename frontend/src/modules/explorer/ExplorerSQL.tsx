@@ -11,6 +11,8 @@ import { ResizePanels } from "@elements/ResizePanels";
 import { SQLWorkspace } from "@elements/SQLWorkspace";
 import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { AddToDashboard } from "@modules/aichats/AddToDashboard";
+import type { ChartSpec } from "@elements/DataGrid/AutoChart";
 
 /**
  * Save to source (Sigma-style write-back): the query plus the grid's steps become a new view or table in the table's
@@ -163,13 +165,187 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 entity: query.source.entity.id,
             },
         }),
+        /**
+         * "Ask next" belongs at the end of the answer, after the chart and the reading of the numbers: it is taken out
+         * of the SQL answer and put back once the run is read (or as soon as nothing more is coming).
+         */
+        later = { followups: undefined as any },
+        placeFollowups = () => {
+            const chunk = later.followups;
+            if (!chunk) return;
+            later.followups = undefined;
+            conversations.push({ type: "response", chunks: [chunk] } as any);
+            m.redraw();
+            requestAnimationFrame(() => wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight }));
+        },
+        /** the chart on the Visualization tab for the current result, and the SQL that produced it */
+        shown = { spec: undefined as ChartSpec | undefined, sql: "" },
+        /**
+         * The chart you made → PulseBI: the chart as it is on the Visualization tab (type, axes, measures, colour-by)
+         * becomes a live widget on a new dashboard or a new page of an existing one; no AI, nothing re-asked.
+         */
+        chartToDashboard = async () => {
+            document.body.click();
+            const grid = result.grid;
+            if (!grid || !shown.sql) return $U.toast.open({ type: "info", message: $L.l2651 });
+            let spec = shown.spec;
+            if (!spec) {
+                // the chart tab was never opened: the automatic pick
+                const viz = await import("@elements/DataGrid/AutoChart"),
+                    duck = await import("@elements/DataGrid/duck"),
+                    prof = await viz.profile(grid.table, grid.columns);
+                spec = viz.pickType(prof, await duck.rows(`SELECT * FROM ${duck.ident(grid.table)} LIMIT 12`)) ?? undefined;
+            }
+            if (!spec) return $U.toast.open({ type: "info", message: $L.l2651 });
+            const viz = await import("@elements/DataGrid/AutoChart"),
+                title = query.name || query.repository?.name || "Explorer chart",
+                platform = grid.platform || query.repository?.platform?.key,
+                cartesianish = !["map", "kpi", "gauge", "table", "scatter", "bubble"].includes(spec.type),
+                // one widget per panel, as the Visualization tab draws it (counts, money and rates apart)
+                groups = cartesianish ? viz.measureGroups(spec) : [spec.measures],
+                visuals = groups.map((measures, i) => {
+                    const part: ChartSpec = { ...spec!, measures, type: spec!.type == "combo" && i > 0 ? "line" : spec!.type },
+                        name = groups.length > 1 ? `${title} · ${measures.map((m) => m.replace(/_/g, " ")).join(", ")}` : title,
+                        dims = [part.x, part.y, part.series, part.label].filter((d): d is string => !!d),
+                        widget: VPTypeAIChats.AnswerWidget = {
+                            title: name,
+                            // the chart's data, grouped and rolled up as shown (the dashboard draws the same picture)
+                            sql: viz.chartSql(shown.sql, part, platform),
+                            chartType: part.type,
+                            measures: part.measures,
+                            dimensions: part.type == "scatter" || part.type == "bubble" ? dims.slice(1) : dims,
+                            ...(cartesianish
+                                ? { x: part.x, y: part.measures, series: part.series ?? part.y }
+                                : part.type == "scatter" || part.type == "bubble"
+                                  ? { x: part.x, y: part.measures.slice(0, 1), size: part.measures[1] }
+                                  : {}),
+                        };
+                    return { key: `chart-${i}`, title: name, widget, featured: true };
+                }),
+                fromProduct = query.source?.from == "product";
+            $U.dialog.open(AddToDashboard, {
+                title,
+                productId: fromProduct ? (query.source.entity as any)?.id : undefined,
+                repositoryId: fromProduct ? undefined : currentRepositoryID,
+                visuals,
+            });
+        },
+        /** tables in the tree (id, name, path), to find what the catalog says about a result column */
+        tables = [] as Array<{ id: string; name?: string; path?: string }>,
+        definitions = new Map<string, Promise<Array<any>>>(),
+        /**
+         * A result column as the catalog describes it: from the definitions of the tables the query reads (the one
+         * selected in the tree first), matched by column name.
+         */
+        columnMeta = async (name: string): Promise<import("@elements/DataGrid/DataGrid").ColumnMeta | undefined> => {
+            const sql = (shown.sql || query.input || "").toLowerCase();
+            const ids = [
+                currentRepositoryID,
+                ...tables
+                    .filter((t) => {
+                        const n = (t.name || t.path?.split(".").at(-1) || "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+                        return !!n && new RegExp(`(^|[^a-z0-9_])${n}($|[^a-z0-9_])`).test(sql);
+                    })
+                    .map((t) => t.id),
+            ].filter((x, i, all): x is string => !!x && all.indexOf(x) == i);
+            for (const id of ids.slice(0, 8)) {
+                if (!definitions.has(id))
+                    definitions.set(
+                        id,
+                        fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(id)}`, { credentials: "include" })
+                            .then((r) => (r.ok ? r.json() : null))
+                            .then((d) => ((d?.data ?? d)?.definitions ?? []).map((x: any) => ({ ...x, __table: (d?.data ?? d)?.path ?? (d?.data ?? d)?.name })))
+                            .catch(() => []),
+                    );
+                const def = (await definitions.get(id)!).find((x) => String(x.name).toLowerCase() == name.toLowerCase());
+                if (!def) continue;
+                const cls = def.classification ?? {};
+                return {
+                    table: def.__table,
+                    column: def.name,
+                    description: def.note,
+                    classification: [cls.semantic?.label, cls.attribute?.label].filter(Boolean).join(" · ") || undefined,
+                    sensitivity: cls.sensitivity,
+                    rules: (def.rules ?? []).map((r: any) => {
+                        const c = (id: string) => (r.conditions ?? []).find((x: any) => x.id == id);
+                        const pattern = c("format")?.value,
+                            allowed = c("allowedValues")?.value,
+                            nullCheck = c("nullCheck")?.value,
+                            maxMissing = c("maxMissing")?.value;
+                        return {
+                            label: r.label,
+                            pattern: typeof pattern == "string" && pattern ? pattern : undefined,
+                            allowed: Array.isArray(allowed) && allowed.length ? allowed.map(String) : undefined,
+                            notNull: nullCheck == "enabled",
+                            maxMissingPct: nullCheck == "enabled" && typeof maxMissing == "number" ? maxMissing : undefined,
+                        };
+                    }),
+                };
+            }
+            return undefined;
+        },
+        /** the question PulseIQ last answered (what the chart should show) */
+        lastQuestion = () =>
+            String(
+                ([...conversations].reverse().find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html ?? "",
+            )
+                .replace(/<[^>]+>/g, " ")
+                .trim(),
+        /**
+         * PulseIQ's query in the editor and run: the result opens on its chart (the one the question asks for), the
+         * chart is kept in the answer, then PulseIQ reads the numbers and says what stands out.
+         */
+        runAnswer = (sql: string) => {
+            const question = lastQuestion();
+            setQueryValue(sql);
+            executeQuery(async (grid) => {
+                await snapshotChart(grid, sql, question);
+                explainResult(grid, sql);
+                // if the read-out never comes back, the next questions still show
+                setTimeout(placeFollowups, 90_000);
+            }, question);
+        },
+        snapshotChart = async (grid: import("@elements/DataGrid/DataGrid").DataGrid, sql: string, question: string) => {
+            try {
+                const viz = await import("@elements/DataGrid/AutoChart");
+                const prof = await viz.profile(grid.table, grid.columns);
+                const duck = await import("@elements/DataGrid/duck");
+                const first = await duck.rows(`SELECT * FROM ${duck.ident(grid.table)} LIMIT 12`);
+                const auto = viz.pickType(prof, first);
+                const spec = viz.askedSpec(question, prof, auto) ?? auto;
+                if (!spec || spec.type == "table") return;
+                const out = await viz.render(grid.table, spec, prof);
+                if (out.kind == "table") return;
+                const run = grid.run;
+                conversations.push({
+                    type: "response",
+                    chunks: [
+                        {
+                            type: "viz",
+                            data: {
+                                out,
+                                caption: spec.reason,
+                                rows: grid.loaded,
+                                onOpen: () => {
+                                    if (result.grid && result.grid.run == run) {
+                                        result.grid = { ...result.grid, showChart: Date.now() };
+                                        m.redraw();
+                                    } else runAnswer(sql);
+                                },
+                            },
+                        } as any,
+                    ],
+                } as any);
+                m.redraw();
+                await $U.dom.nextFrame();
+                wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
+            } catch {
+                /* the chart is on the Visualization tab either way */
+            }
+        },
         ask = (chunkAction?: VPTypeAIChats.ChunkAction, hiddenPrompt = "") => {
             if (chunkAction?.type == "set") return setQueryValue(chunkAction.value);
-            if (chunkAction?.type == "run") {
-                setQueryValue(chunkAction.value);
-                // PulseIQ's query ran: read the result and say what stands out
-                return executeQuery((grid) => explainResult(grid, chunkAction.value));
-            }
+            if (chunkAction?.type == "run") return runAnswer(chunkAction.value);
             const message = transient.html?.trim() || chunkAction?.prompt;
             if (!message) return;
             $U.socket.chat({
@@ -179,6 +355,23 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 conversations,
                 wrapper,
                 method: $V.api.hub.methods.sqlAssist,
+                // the answer's query goes straight to the editor and runs (when it checked out valid and read-only),
+                // so the result and its chart are there as the answer is read
+                onResponse: (response: any) => {
+                    const chunks = (response?.chunks ?? []) as Array<any>,
+                        run = chunks
+                            .find((c) => c.type == "buttons")
+                            ?.data?.find((b: any) => b.action?.type == "run")?.action,
+                        insight = chunks.find((c) => c.type == "sql_insight"),
+                        safe = !(insight?.checks ?? []).some((c: any) => c.status == "warn");
+                    if (run?.value && safe) {
+                        const at = chunks.findIndex(
+                            (c) => c.type == "list" && (c.data ?? []).some((i: any) => i.action?.type == "follow"),
+                        );
+                        if (at >= 0) later.followups = chunks.splice(at, 1)[0];
+                        runAnswer(String(run.value));
+                    }
+                },
                 payload: () => [
                     {
                         //sessionId: session,
@@ -265,6 +458,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     conversations,
                     wrapper,
                     method: "ExplainSqlResult",
+                    onResponse: () => placeFollowups(),
                     payload: () => [
                         {
                             sessionId: $U.random.id(),
@@ -281,18 +475,23 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 });
             } catch {
                 /* the result is still on screen; the read-out is optional */
+                placeFollowups();
             }
         },
-        executeQuery = (onDone?: (grid: import("@elements/DataGrid/DataGrid").DataGrid) => void) => {
+        executeQuery = (onDone?: (grid: import("@elements/DataGrid/DataGrid").DataGrid) => void, question?: string) => {
+            // the Run button passes its click event: only a PulseIQ run carries a question
+            const asked = typeof question == "string" && question ? question : undefined;
+            shown.spec = undefined;
+            shown.sql = "";
+            const onChart = (spec: ChartSpec) => (shown.spec = spec);
             if (status.query.busy) return;
             const historyItem = { limit: limits.current, start: new Date() } as (typeof history)[0];
             queryState.params.id = currentRepositoryID;
             historyItem.repository = query.repository;
             // Arrow → DuckDB-WASM → canvas grid: up to a million rows, sorted and filtered in the browser
             status.query.busy = true;
-            // one key per run, set before the first rows arrive: the grid keeps calculated columns, filters and sort
-            // made while the rest is still loading (a new key at the end would rebuild it and drop them)
-            result.key = $U.random.id();
+            // the grid keeps its key across runs: a run with the same columns keeps calculated columns, filters, grouping
+            // and formats (the grid starts over itself when the columns change)
             m.redraw();
             const save = saveToSource(currentRepositoryID!, getQueryInput(), query.repository?.path ?? "");
             const workbook = saveToWorkIq(
@@ -304,22 +503,27 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 currentRepositoryID!,
                 (query.input = historyItem.input = getQueryInput()),
                 limits.current || 100_000,
-                "explorer_result",
+                // one DuckDB table per tab: tabs run their queries independently (on open, too), and a shared table let
+                // one tab's run replace the rows under another tab's grid
+                `explorer_result_${String(query.id ?? "new").replace(/\W/g, "_")}`,
                 (grid) => {
                     // the first rows are in: show the grid while the rest arrive
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta };
                     m.redraw();
                 },
             )
                 .then(({ grid, plain }) => {
                     status.query.error = null;
                     queryState.touched = true;
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta };
                     // the Run button passes its click event here: only a real callback is called
                     typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;
+                    shown.sql = historyItem.input;
                 })
                 .catch((error) => {
+                    // the run failed: PulseIQ's next questions still close its answer
+                    placeFollowups();
                     queryState.data = undefined;
                     result.grid = undefined;
                     status.query.error = historyItem.error = error;
@@ -374,6 +578,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             },
                             onRawData: (data) => updateSQLModelRepos(editor.model, data),
                             onListItems: (list) => {
+                                for (const { item, isTabular } of list)
+                                    if (isTabular && item?.id && !tables.some((t) => t.id == item.id))
+                                        tables.push({ id: String(item.id), name: (item as any).name, path: item.path });
                                 /** Try setting query environment from incoming data */
                                 for (const { item, isTabular } of list) {
                                     if (isTabular) {
@@ -444,6 +651,14 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                       ),
                                       content: (
                                           <ul class="vp:sh-menu">
+                                              {/** The chart on the Visualization tab, as a widget (new dashboard or a page of one) */}
+                                              <li>
+                                                  <button class="vp:text-primary" onclick={chartToDashboard}>
+                                                      <i class="vp:i-[hugeicons--dashboard-square-add]" />
+                                                      {$L.l2650}
+                                                  </button>
+                                              </li>
+                                              <li data-menu-title>{$L.l2652}</li>
                                               {query._saved !== false ? (
                                                   <>
                                                       {/** Add to existing */}

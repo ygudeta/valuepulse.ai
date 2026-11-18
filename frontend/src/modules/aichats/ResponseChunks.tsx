@@ -1,4 +1,5 @@
 import m from "mithril";
+import { VizSnapshot } from "@elements/DataGrid/VizSnapshot";
 import * as Marked from "marked";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -799,6 +800,8 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
     view: ({ attrs: { chunks, action, colorStore } }) => (
         <ul class="ResponseChunks">
             {chunks?.map((chunk) => {
+                // Explorer: the chart drawn from PulseIQ's query result, kept in the answer
+                if ((chunk as any).type == "viz") return m(VizSnapshot, (chunk as any).data);
                 switch (chunk.type) {
                     case "introduction":
                         return m(ChunkIntroduction, { action, chunk });

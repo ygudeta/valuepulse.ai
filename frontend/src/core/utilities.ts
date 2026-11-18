@@ -41,6 +41,8 @@ import type {
     YAXisComponentOption,
 } from "echarts";
 
+/** Points on a category axis past which a zoom slider is added. */
+const ZOOM_AFTER = 150;
 const dataZoom = {
     bottom: 33,
     right: 5,
@@ -573,6 +575,52 @@ export const $U = {
             };
         },
         /**
+         * The hover card of a cartesian chart: the category (or date) as a heading, then one row per series - colour
+         * dot, name, value in the series' own unit ($, %) - right-aligned in tabular figures, largest first when they
+         * share a unit. Text wears text inks; only the dot carries the series colour.
+         */
+        axisTooltip: (params: any, dataset?: any) => {
+            const list = (Array.isArray(params) ? params : [params]).filter(Boolean);
+            if (!list.length) return "";
+            const dark = $U.color.isDark(),
+                muted = dark ? "#aab2c0" : "#5b6475",
+                strong = dark ? "#f1f3f6" : "#1d2230",
+                dims = (dataset?.dimensions ?? []) as Array<any>,
+                esc = (v: any) =>
+                    String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!),
+                rows = list.map((p: any) => {
+                    const col =
+                            [...(p.encode?.x ?? []), ...(p.encode?.y ?? [])].find((i: number) => i != 0) ??
+                            p.seriesIndex + 1,
+                        raw = Array.isArray(p.value) ? p.value[col] : p.value,
+                        format = dims[col]?.format,
+                        color =
+                            typeof p.color == "string"
+                                ? p.color
+                                : (p.color?.colorStops?.at(-1)?.color ?? p.borderColor ?? "#888");
+                    return { name: p.seriesName, value: Number(raw), raw, format, color };
+                }),
+                sameUnit = new Set(rows.map((r) => r.format ?? "")).size == 1;
+            sameUnit && rows.length > 3 && rows.sort((a, b) => (b.value || 0) - (a.value || 0));
+            const head = $U.chart.axisCategoryLabel(list[0].axisValue ?? list[0].name, dataset);
+            return (
+                `<div style="min-width:170px;font-variant-numeric:tabular-nums">` +
+                `<div style="font-weight:600;color:${strong};margin-bottom:6px">${esc($U.chart.readable(head))}</div>` +
+                rows
+                    .map(
+                        (r) =>
+                            `<div style="display:flex;align-items:center;gap:8px;line-height:20px">` +
+                            `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${r.color}"></span>` +
+                            `<span style="flex:1;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${esc($U.chart.readable(r.name))}</span>` +
+                            `<b style="color:${strong};margin-left:16px">${
+                                r.raw == null || r.raw === "" ? "–" : esc($U.number.formatted(r.value, r.format))
+                            }</b></div>`,
+                    )
+                    .join("") +
+                `</div>`
+            );
+        },
+        /**
          * A stored value as a reader sees it: snake_case words become words ("call_center" -> "Call center",
          * "Main_Cabin" -> "Main Cabin"); codes ("ATL-JFK"), dates and numbers are left alone. Display only: the data
          * (and click-to-filter) keep the raw value.
@@ -832,7 +880,18 @@ export const $U = {
                     case "scatter":
                     case "boxplot":
                     case "candle":
-                        isBoxPlotCandle || (commonOptions.tooltip.trigger = "axis");
+                        if (!isBoxPlotCandle) {
+                            commonOptions.tooltip.trigger = "axis";
+                            // one row per series: dot, name, value in its own unit (%, $), largest first
+                            (commonOptions.tooltip as any).formatter = (params: any) =>
+                                $U.chart.axisTooltip(params, dataset);
+                            (commonOptions.tooltip as any).confine = true;
+                            (commonOptions.tooltip as any).axisPointer = {
+                                type: type == "bar" || type == "combo" ? "shadow" : "line",
+                                shadowStyle: { color: "rgba(140,150,170,0.10)" },
+                                lineStyle: { color: "rgba(140,150,170,0.6)", type: "dashed" },
+                            };
+                        }
                         /**
                          * Value axes by format: one axis when every series shares a format (labels as %, $ or
                          * numbers); a second axis on the right when a chart mixes, say, a rate with minutes, so
@@ -988,15 +1047,16 @@ export const $U = {
                                 left: 4,
                                 right: Array.isArray(valueAxes.axes) ? 4 : 12,
                                 top: isBoxPlotCandle ? 12 : 34 + (legendRows - 1) * 20,
-                                bottom: dataset.source.length > 60 ? 62 : isBoxPlotCandle ? 8 : 30,
+                                bottom: dataset.source.length > ZOOM_AFTER ? 62 : isBoxPlotCandle ? 8 : 30,
                                 outerBoundsMode: "same",
                                 outerBoundsContain: "axisLabel",
                             } as any,
                             xAxis: isHorizontal ? valueAxes.axes : categoryAxis,
                             // percentage / currency axis labels when every value series shares that format
                             yAxis: isHorizontal ? categoryAxis : valueAxes.axes,
-                            // a zoom slider only when there's too much to read at once (monthly trends fit)
-                            dataZoom: dataset.source.length > 60 ? dataZoom : undefined,
+                            // a zoom slider only when there's too much to read at once (years of months fit;
+                            // Tableau, Power BI and Databricks show none by default)
+                            dataZoom: dataset.source.length > ZOOM_AFTER ? dataZoom : undefined,
                             series: dataset.dimensions
                                 ?.slice(isBoxPlotCandle ? 0 : 1)
                                 .map((dimension: any, index: number) => {
@@ -1006,13 +1066,17 @@ export const $U = {
                                             $U.color.getRGB(colorStore, true, name),
                                             widget,
                                         ),
-                                        isEven = index % 2 == 0,
+                                        // combo: amounts as bars on the left axis, the other unit (a rate) as a line on the
+                                        // right; one unit: the first measure as bars, the rest as lines over them
+                                        comboLine = Array.isArray(valueAxes.axes)
+                                            ? valueAxes.index(dimension) == 1
+                                            : index > 0,
                                         kind = isArea
                                             ? "line"
                                             : isCombo
-                                              ? isEven
-                                                  ? "bar"
-                                                  : "line"
+                                              ? comboLine
+                                                  ? "line"
+                                                  : "bar"
                                               : isCandle
                                                 ? "candlestick"
                                                 : type,
@@ -1105,7 +1169,9 @@ export const $U = {
                                         showSymbol: isScatter || pointCount <= 24,
                                         symbolSize: isScatter ? 14 : isCombo ? 5 : 5,
                                         lineStyle: { width: 2 },
-                                        emphasis: { focus: "series" },
+                                        // hover: a line steps forward and the others recede a little; bars never fade
+                                        emphasis: { focus: kind == "line" && seriesCount > 1 ? "series" : "none" },
+                                        blur: { lineStyle: { opacity: 0.35 }, itemStyle: { opacity: 0.45 } },
                                         areaStyle:
                                             isArea && seriesCount == 1
                                                 ? {
@@ -2278,6 +2344,7 @@ export const $U = {
             payload,
             method = $V.api.hub.methods.chat,
             retryDelay = $V.sizes.chat.retry,
+            onResponse,
         }: {
             hub: VPTypeApp.HubInstance;
             transient: VPTypeAIChats.Transient;
@@ -2288,6 +2355,8 @@ export const $U = {
             session?: string;
             method?: string;
             retryDelay?: number;
+            /** called with the answer once it is in the conversation (e.g. Explorer runs PulseIQ's query) */
+            onResponse?: (response: any) => void;
         }) => {
             if (hub.closed) return (transient.error = new Error("connection"));
             if (!hub.connected || transient.asking) {
@@ -2305,6 +2374,7 @@ export const $U = {
                             method,
                             session,
                             retryDelay: delay * 2,
+                            onResponse,
                         }),
                     delay,
                 );
@@ -2368,6 +2438,7 @@ export const $U = {
                         transient.hidden = false;
                         transient.html = transient.shadow = undefined;
                         scroll(true);
+                        onResponse?.(response);
                     })
                     .catch((error) => {
                         console.log("invoke_error", error);

@@ -522,7 +522,8 @@ namespace ValuePulse.Backend.API.Hubs
                 }
                 catch (Exception ex) { _logger.LogWarning(ex, "Business context for the SQL assistant could not be loaded"); }
 
-                await Step($"Writing {platformLabel} SQL", Enc(request.UserPrompt));
+                await Step($"Writing {platformLabel} SQL",
+                    tableNames.Count == 0 ? "Turning the question into a query" : $"Choosing the tables, joins and filters the question needs, with the definitions and rules above");
                 var toolParams = new Dictionary<string, object>
                 {
                     { "user_request", request.UserPrompt },
@@ -596,9 +597,20 @@ namespace ValuePulse.Backend.API.Hubs
                             var names = sqlTables.Select(t => t.Split('.').Last().Trim('`', '"', '[', ']').ToLowerInvariant()).ToHashSet();
                             var keys = (context.ScopedMetadata ?? new()).Where(t => t.TableVertex?.Name != null && names.Contains(t.TableVertex.Name.ToLowerInvariant()))
                                 .Select(t => ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessKnowledge.Key(t.TableVertex.Key)).Append("*").ToList();
-                            var used = keys.Where(rulesByTable.ContainsKey).SelectMany(k => rulesByTable[k].Split('\n')).Select(r => r.TrimStart('-', ' ')).Where(r => r.Length > 0).Distinct().Take(5).ToList();
+                            // the rules that touch what this query does: ranked by the columns and words they share with the SQL
+                            // and the question (a grain rule always counts); the others stay out of the card
+                            var sqlWords = System.Text.RegularExpressions.Regex.Matches((result.Sql + " " + request.UserPrompt).ToLowerInvariant(), "[a-z][a-z0-9_]{2,}")
+                                .Select(x => x.Value).ToHashSet();
+                            int Score(string r)
+                            {
+                                var ws = System.Text.RegularExpressions.Regex.Matches(r.ToLowerInvariant(), "[a-z][a-z0-9_]{2,}").Select(x => x.Value).ToHashSet();
+                                return ws.Count(w => w.Contains('_') && sqlWords.Contains(w)) * 3 + ws.Count(w => w.Length > 4 && sqlWords.Contains(w))
+                                    + (r.StartsWith("Grain", StringComparison.OrdinalIgnoreCase) ? 2 : 0);
+                            }
+                            var used = keys.Where(rulesByTable.ContainsKey).SelectMany(k => rulesByTable[k].Split('\n')).Select(r => r.TrimStart('-', ' ')).Where(r => r.Length > 0).Distinct()
+                                .Select(r => (r, s: Score(r))).Where(x => x.s >= 2).OrderByDescending(x => x.s).Take(3).Select(x => x.r).ToList();
                             insightContext.RemoveAll(c => c.Kind == "rule");
-                            insightContext.AddRange(used.Select(r => new SqlInsightContext { Kind = "rule", Name = r.Length > 110 ? r[..110] + "…" : r, Detail = r }));
+                            insightContext.AddRange(used.Select(r => new SqlInsightContext { Kind = "rule", Name = r.Length > 260 ? r[..260] + "…" : r, Detail = r }));
                         }
                     }
                 }
@@ -633,8 +645,10 @@ namespace ValuePulse.Backend.API.Hubs
                     Justify = "right",
                     Data = new List<FormatButtonsDto.ButtonItem>
                     {
-                        new FormatButtonsDto.ButtonItem { Html = "Copy Query", Color = "base", Action = new ResponseActionDto { Type = "set", Value = formattedSql } },
-                        new FormatButtonsDto.ButtonItem { Html = "Run Query", Color = "primary", Action = new ResponseActionDto { Type = "run", Value = formattedSql } },
+                        // the query is put in the editor and run as soon as the answer arrives (the result opens on its chart);
+                        // these put it back after an edit, or run it again
+                        new FormatButtonsDto.ButtonItem { Html = "Open in editor", Color = "base", Action = new ResponseActionDto { Type = "set", Value = formattedSql } },
+                        new FormatButtonsDto.ButtonItem { Html = "Run again", Color = "base", Action = new ResponseActionDto { Type = "run", Value = formattedSql } },
                     }
                 });
                 // next questions, one click each (sent as a new request with this SQL as the starting point)
@@ -655,13 +669,20 @@ namespace ValuePulse.Backend.API.Hubs
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in AssistWithSql");
+                // the AI provider refused the call (no credit, bad key, rate limit): say so plainly, not as a raw API dump
+                var m = ex.Message ?? "";
+                var friendly =
+                    m.Contains("credit balance", StringComparison.OrdinalIgnoreCase) || m.Contains("billing", StringComparison.OrdinalIgnoreCase)
+                        ? "PulseIQ can't reach its AI model right now: the AI provider account is out of credit. An administrator can add credit, or pick another model under <b>Settings → AI Models</b>. Your query and results are unchanged."
+                    : m.Contains("rate limit", StringComparison.OrdinalIgnoreCase) || m.Contains("429")
+                        ? "PulseIQ's AI model is busy right now (rate limit). Please try again in a minute."
+                    : m.Contains("401") || m.Contains("authentication", StringComparison.OrdinalIgnoreCase) || m.Contains("api key", StringComparison.OrdinalIgnoreCase)
+                        ? "PulseIQ can't sign in to its AI provider (the API key was refused). An administrator can check it under <b>Settings → AI Models</b>."
+                        : $"I couldn't write that query: {System.Net.WebUtility.HtmlEncode(m.Length > 300 ? m[..300] + "…" : m)}";
                 return new Conversation
                 {
                     Type = "error",
-                    Chunks = new List<FormatCompoundBaseDto>
-            {
-                new FormatHtmlDto { Data = $"I encountered an error processing your SQL request: {ex.Message}" }
-            }
+                    Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = friendly } }
                 };
             }
         }

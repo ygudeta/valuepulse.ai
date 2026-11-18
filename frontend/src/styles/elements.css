@@ -975,23 +975,96 @@
         }
     }
     & [data-grid-menu] {
-        @apply vp:absolute vp:z-20 vp:grid vp:gap-2 vp:w-72 vp:p-3 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:shadow-xl vp:text-xs;
-        & input {
-            @apply vp:input vp:input-sm vp:w-full;
-        }
-        & button {
-            @apply vp:btn vp:btn-xs vp:btn-ghost;
-        }
-        & dl {
-            @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-3 vp:gap-y-0.5;
-            & dt {
-                @apply vp:opacity-60;
-            }
-            & dd {
-                @apply vp:truncate vp:tabular-nums;
-            }
-        }
+        @apply vp:absolute vp:z-20 vp:flex vp:max-h-[min(70vh,560px)] vp:w-80 vp:flex-col vp:gap-2.5 vp:overflow-auto vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-3 vp:text-xs vp:shadow-xl;
+        & > header { @apply vp:flex vp:items-center vp:gap-2; }
+        & > header b { @apply vp:truncate vp:text-sm; }
+        & > header small { @apply vp:rounded vp:bg-base-200 vp:px-1.5 vp:font-mono vp:text-[10px] vp:text-base-content/60; }
+        & > header button { @apply vp:ml-auto; }
+        & section { @apply vp:flex vp:flex-col vp:gap-1.5 vp:border-t vp:border-base-200 vp:pt-2; }
+        & section:first-of-type { @apply vp:border-t-0 vp:pt-0; }
+        & h6 { @apply vp:text-[10px] vp:font-semibold vp:uppercase vp:tracking-wide vp:text-base-content/50; }
+        & [data-menu-row] { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1; }
+        & [data-menu-row] > input { @apply vp:min-w-0 vp:flex-1; }
+        & input:not([type="checkbox"]) { @apply vp:input vp:input-xs vp:w-full; }
+        & select { @apply vp:select vp:select-xs vp:min-w-0 vp:flex-1; }
+        & button { @apply vp:btn vp:btn-xs vp:btn-ghost vp:font-normal; }
+        & [data-menu-chips] { @apply vp:flex vp:flex-wrap vp:gap-1; }
+        & [data-menu-chips] button { @apply vp:btn-outline vp:border-base-300; }
+        & [data-menu-chips] button[data-active] { @apply vp:border-primary vp:bg-primary/10 vp:text-primary; }
+        & [data-menu-values] summary { @apply vp:cursor-pointer vp:text-primary; }
+        & [data-menu-values] ul { @apply vp:mt-1 vp:max-h-44 vp:overflow-auto; }
+        & [data-menu-values] label { @apply vp:flex vp:items-center vp:gap-2 vp:py-0.5; }
+        & [data-menu-values] label input { @apply vp:checkbox vp:checkbox-xs; }
+        & [data-menu-values] label span { @apply vp:flex-1 vp:truncate; }
+        & [data-menu-values] label small { @apply vp:tabular-nums vp:text-base-content/50; }
     }
+    /* formula bar (Sigma-style): name = formula, suggestions, signature help, live preview, function library */
+    & [data-formula-bar] { @apply vp:relative vp:z-10 vp:flex vp:flex-col vp:gap-1 vp:border-b vp:border-base-300 vp:bg-base-200/50 vp:px-3 vp:py-2 vp:text-xs; }
+    & [data-formula-row] { @apply vp:flex vp:items-center vp:gap-2; }
+    & [data-formula-name] { @apply vp:input vp:input-sm vp:w-44 vp:font-semibold; }
+    & [data-formula-eq] { @apply vp:font-mono vp:text-base-content/50; }
+    & [data-formula-input] { @apply vp:relative vp:flex-1; }
+    & [data-formula-input] > input { @apply vp:input vp:input-sm vp:w-full vp:font-mono; }
+    & [data-formula-suggest] { @apply vp:absolute vp:left-0 vp:top-full vp:z-30 vp:mt-1 vp:w-[min(560px,100%)] vp:overflow-hidden vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:shadow-xl; }
+    & [data-formula-suggest] li { @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2 vp:px-3 vp:py-1.5; }
+    & [data-formula-suggest] li[data-active] { @apply vp:bg-primary/10; }
+    & [data-formula-suggest] li i { @apply vp:text-primary; }
+    & [data-formula-suggest] li small { @apply vp:ml-auto vp:truncate vp:text-base-content/55; }
+    & [data-formula-fx] { @apply vp:btn vp:btn-sm vp:btn-ghost vp:font-serif vp:italic; }
+    & [data-formula-fx][data-active] { @apply vp:bg-primary/10 vp:text-primary; }
+    & [data-formula-help] { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-4 vp:gap-y-1 vp:pl-[12.5rem] vp:text-base-content/70; }
+    & [data-formula-help] code { @apply vp:rounded vp:bg-base-100 vp:px-1 vp:font-mono vp:text-base-content; }
+    & [data-formula-help] em { @apply vp:not-italic vp:text-primary; }
+    & [data-formula-result] { @apply vp:ml-auto vp:flex vp:items-center vp:gap-1.5 vp:font-mono; }
+    & [data-formula-result] small { @apply vp:rounded vp:bg-base-300/60 vp:px-1 vp:text-[10px] vp:lowercase; }
+    & [data-formula-result] span { @apply vp:max-w-32 vp:truncate vp:rounded vp:bg-base-100 vp:px-1.5; }
+    & [data-formula-error] { @apply vp:font-sans vp:not-italic vp:text-error; }
+    & [data-formula-library] { @apply vp:mt-1 vp:flex vp:max-h-56 vp:gap-3 vp:overflow-hidden vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100; }
+    & [data-formula-library] nav { @apply vp:flex vp:w-28 vp:shrink-0 vp:flex-col vp:border-r vp:border-base-200 vp:py-1; }
+    & [data-formula-library] nav button { @apply vp:px-3 vp:py-1 vp:text-left vp:hover:bg-base-200; }
+    & [data-formula-library] nav button[data-active] { @apply vp:bg-primary/10 vp:text-primary; }
+    & [data-formula-library] ul { @apply vp:grid vp:flex-1 vp:grid-cols-2 vp:content-start vp:gap-x-4 vp:overflow-auto vp:py-1 vp:pr-2; }
+    & [data-formula-library] li { @apply vp:flex vp:cursor-pointer vp:flex-col vp:rounded vp:px-2 vp:py-1 vp:hover:bg-base-200; }
+    & [data-formula-library] li small { @apply vp:text-base-content/55; }
+    /* grouping */
+    & [data-grid-group-panel] { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:border-b vp:border-base-300 vp:bg-base-200/50 vp:px-3 vp:py-2 vp:text-xs; }
+    & [data-grid-group-panel] select { @apply vp:select vp:select-xs vp:w-44; }
+    & [data-grid-group-panel] button { @apply vp:btn vp:btn-xs vp:btn-ghost vp:font-normal; }
+    & [data-grid-toolbar] [data-grid-group][data-active] { @apply vp:text-primary; }
+    & [data-grid-toolbar] [data-chip-edit] { @apply vp:opacity-100!; }
+    /* column details */
+    & [data-grid-details] { @apply vp:absolute vp:inset-y-0 vp:right-0 vp:z-20 vp:flex vp:w-80 vp:flex-col vp:gap-3 vp:overflow-auto vp:border-l vp:border-base-300 vp:bg-base-100 vp:p-3 vp:text-xs vp:shadow-xl; }
+    & [data-grid-details] header { @apply vp:flex vp:items-start vp:justify-between; }
+    & [data-grid-details] header div { @apply vp:flex vp:flex-col; }
+    & [data-grid-details] header b { @apply vp:text-sm; }
+    & [data-grid-details] header small { @apply vp:font-mono vp:text-base-content/55; }
+    & [data-grid-details] header button { @apply vp:btn vp:btn-xs vp:btn-ghost; }
+    & [data-grid-details] section { @apply vp:flex vp:flex-col vp:gap-1.5; }
+    & [data-grid-details] h6 { @apply vp:text-[10px] vp:font-semibold vp:uppercase vp:tracking-wide vp:text-base-content/50; }
+    & [data-grid-details] dl { @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-3 vp:gap-y-1; }
+    & [data-grid-details] dt { @apply vp:text-base-content/60; }
+    & [data-grid-details] dd { @apply vp:text-right vp:tabular-nums; }
+    & [data-grid-details] dd small { @apply vp:text-base-content/50; }
+    & [data-details-pct] { @apply vp:col-span-2 vp:flex vp:justify-between vp:gap-1 vp:text-left!; }
+    & [data-details-pct] span { @apply vp:flex vp:flex-col; }
+    & [data-details-dist] { @apply vp:flex vp:flex-col vp:gap-0.5; }
+    & [data-details-dist] li { @apply vp:grid vp:cursor-default vp:grid-cols-[6.5rem_1fr_auto] vp:items-center vp:gap-2; }
+    & [data-details-dist]:not([data-histogram="true"]) li { @apply vp:cursor-pointer vp:rounded vp:hover:bg-base-200; }
+    & [data-details-dist] li span { @apply vp:truncate; }
+    & [data-details-dist] li i { @apply vp:block vp:h-2.5 vp:rounded-sm vp:bg-primary/60; }
+    & [data-details-dist] li small { @apply vp:tabular-nums vp:text-base-content/55; }
+    & [data-details-meaning] p { @apply vp:leading-snug; }
+    & [data-details-meaning] div { @apply vp:flex vp:flex-wrap vp:gap-1; }
+    & [data-details-meaning] span { @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5; }
+    & [data-details-meaning] [data-sensitivity="confidential"], & [data-details-meaning] [data-sensitivity="restricted"] { @apply vp:bg-warning/15 vp:text-warning-content; }
+    & [data-details-checks] > div { @apply vp:flex vp:items-center vp:gap-2 vp:rounded-lg vp:border vp:border-base-200 vp:p-2; }
+    & [data-details-checks] > div > i { @apply vp:shrink-0 vp:text-base; }
+    & [data-details-checks] > div[data-check-ok="true"] > i { @apply vp:text-success; }
+    & [data-details-checks] > div[data-check-ok="false"] > i { @apply vp:text-warning; }
+    & [data-details-checks] span { @apply vp:flex vp:min-w-0 vp:flex-1 vp:flex-col; }
+    & [data-details-checks] span small { @apply vp:truncate vp:text-base-content/55; }
+    & [data-details-checks] button { @apply vp:btn vp:btn-xs vp:btn-warning vp:btn-outline; }
+    & [data-details-loading] { @apply vp:text-base-content/60; }
 }
 [data-preview-tabular][data-preview-grid] {
     @apply vp:h-[calc(100vh-14rem)] vp:min-h-80 vp:overflow-hidden;
@@ -1107,3 +1180,34 @@
 [data-auto-chart] [data-chart-wells] > label { @apply vp:flex vp:flex-col vp:gap-1; }
 [data-auto-chart] [data-chart-wells] label > span small,
 [data-auto-chart] [data-chart-wells] fieldset > span small { @apply vp:block vp:text-[10px]; }
+
+/* PulseIQ thinking: a finished step reads as one line while the next one works; new steps ease in */
+.ThoughtBox [data-step-folded] { @apply vp:line-clamp-1 vp:text-base-content/60; }
+.ThoughtBox[data-thinking-active] [data-thought-steps] > li { animation: vp-step-in 0.32s ease-out both; }
+@keyframes vp-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* the chart drawn from PulseIQ's query, kept in the answer */
+[data-viz-snapshot] { @apply vp:flex vp:flex-col vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-3; }
+[data-viz-snapshot] > header { @apply vp:flex vp:items-center vp:gap-2 vp:text-xs; }
+[data-viz-snapshot] > header button { @apply vp:ml-auto vp:flex vp:items-center vp:gap-1 vp:rounded-field vp:px-2 vp:py-1 vp:text-xs vp:text-primary vp:hover:bg-primary/10; }
+[data-viz-snapshot] [data-viz-panel] { @apply vp:w-full; }
+[data-viz-snapshot] [data-viz-panel] > * { @apply vp:h-full vp:w-full; }
+[data-viz-snapshot] [data-viz-map] { @apply vp:h-64 vp:overflow-hidden vp:rounded-field; }
+[data-viz-snapshot] [data-viz-map] > * { @apply vp:h-full; }
+[data-viz-snapshot] [data-viz-kpis] { @apply vp:flex vp:flex-wrap vp:gap-2; }
+[data-viz-snapshot] [data-viz-kpis] > div { @apply vp:flex vp:min-w-28 vp:flex-col vp:rounded-field vp:bg-base-200 vp:px-3 vp:py-2; }
+[data-viz-snapshot] [data-viz-kpis] small { @apply vp:text-[11px] vp:text-base-content/60; }
+[data-viz-snapshot] [data-viz-kpis] b { @apply vp:text-lg vp:font-semibold vp:tabular-nums; }
+[data-viz-snapshot] > small { @apply vp:text-[11px] vp:text-base-content/60; }
+
+/* Explorer answer actions: quiet text links under the query (it is already in the editor and ran) */
+[data-sql-assistant] [data-chunk-buttons] > div { @apply vp:gap-1; }
+[data-sql-assistant] [data-chunk-buttons] .vp\:btn { @apply vp:h-7 vp:min-h-0 vp:border-transparent vp:bg-transparent vp:px-2 vp:text-xs vp:font-medium vp:text-primary vp:shadow-none vp:hover:bg-primary/10; }
+
+/* Explorer: PulseIQ's next questions close the answer, as suggestion chips */
+[data-sql-assistant] [data-chunk-list]:has([data-chunk-list-link]) { @apply vp:mt-1; }
+[data-sql-assistant] [data-chunk-list]:has([data-chunk-list-link]) [data-chunk-title] { @apply vp:text-[11px] vp:font-semibold vp:uppercase vp:tracking-wide vp:text-base-content/50; }
+[data-sql-assistant] [data-chunk-list]:has([data-chunk-list-link]) > ul { @apply vp:flex vp:flex-col vp:items-start vp:gap-1.5; }
+[data-sql-assistant] [data-chunk-list-link] { @apply vp:cursor-pointer vp:rounded-field vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-xs vp:font-normal vp:transition-colors vp:hover:border-primary vp:hover:bg-primary/5 vp:hover:text-primary; }
+[data-sql-assistant] [data-chunk-list-link] * { @apply vp:font-normal!; }
+[data-sql-assistant] [data-chunk-list-link] [data-chunk-list-item]::before { content: "↳ "; @apply vp:text-primary; }

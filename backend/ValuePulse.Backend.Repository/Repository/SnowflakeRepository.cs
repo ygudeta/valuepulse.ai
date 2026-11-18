@@ -534,6 +534,37 @@ namespace ValuePulse.Backend.Repository.Repository
                 }
 
                 request.Input = finalQuery.PaginatedSql;
+                if (!string.IsNullOrWhiteSpace(snowflakeParameters.PrivateKey))
+                {
+                    // key-pair service users: the SQL REST API wants a bearer token; the driver signs its own JWT
+                    // (as streaming and write-back do), so dashboards and the JSON query path work too
+                    await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
+                    await connection.OpenAsync(cancellationToken);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = finalQuery.PaginatedSql;
+                    command.CommandTimeout = 600;
+                    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                    for (var i = 0; i < reader.FieldCount; i++)
+                        columns.Add(new ColumnInfo { Name = reader.GetName(i), Type = reader.GetDataTypeName(i) });
+                    while (await reader.ReadAsync(cancellationToken))
+                    {
+                        var row = new List<object>(reader.FieldCount);
+                        for (var i = 0; i < reader.FieldCount; i++)
+                            row.Add(await reader.IsDBNullAsync(i, cancellationToken) ? null : reader.GetValue(i));
+                        rows.Add(row);
+                    }
+                    queryModel.ExecutedSql = finalQuery.PaginatedSql;
+                    queryModel.Output = new OutputModel
+                    {
+                        Columns = new ColumnDataModel { Total = columns.Count, Data = columns },
+                        Rows = new RowDataModel { Total = rows.Count.ToString(), Data = rows }
+                    };
+                    queryModel.ExecutionTimeMs = stopwatch.Elapsed.TotalMilliseconds;
+                    queryModel.EndTimeUtc = DateTime.UtcNow;
+                    success = true;
+                }
+                else
+                {
                 var result = await sqlRunner.ExecuteQueryAsync(request, snowflakeParameters.Warehouse, snowflakeParameters.Database, snowflakeParameters.Schema);
 
                 queryModel.ExecutedSql = finalQuery.PaginatedSql;
@@ -544,6 +575,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 rows = result.Output?.Rows?.Data ?? new List<List<object>>();
                 columns = result.Output?.Columns?.Data ?? new List<ColumnInfo>();
                 success = true;
+                }
             }
             catch (Exception ex)
             {

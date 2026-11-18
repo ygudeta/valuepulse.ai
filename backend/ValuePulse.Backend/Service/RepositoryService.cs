@@ -645,6 +645,8 @@ namespace ValuePulse.Backend.Services
                 ?? throw new KeyNotFoundException($"Connection with ID '{dataBaseVertex.ConnectionId}' not found.");
             var request = new QueryRequestModel { Input = input, Limit = maxRows };
             var platform = connectionDb.PlatformName?.ToLowerInvariant();
+            // the client writes SQL over this result (a dashboard widget of the chart): it needs the dialect
+            response.Headers["X-VP-Platform"] = platform ?? "";
             if (platform is "postgresql" or "mysql" or "mssql" or "oracledb" or "snowflake")
             {
                 // relational sources: rows stream straight from the driver's reader

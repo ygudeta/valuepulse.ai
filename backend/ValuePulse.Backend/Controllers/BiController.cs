@@ -709,6 +709,8 @@ namespace ValuePulse.Backend.API.Controllers
             public string? Name { get; set; }
             /// <summary>The data product the answer queried (becomes a source of the dashboard).</summary>
             public long ProductId { get; set; }
+            /// <summary>Explorer: the table a saved query was written on, when it has no product; its data product is used.</summary>
+            public string? RepositoryId { get; set; }
             /// <summary>Page (tab) the widgets go on; on an existing dashboard a new page is added with this name.</summary>
             public string? Page { get; set; }
             public List<AnswerWidgetDto> Widgets { get; set; } = new();
@@ -723,7 +725,15 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var specs = input?.Widgets?.Where(w => !string.IsNullOrWhiteSpace(w?.Sql)).ToList() ?? new();
             if (specs.Count == 0) return BadRequest("Nothing to add: the answer has no query.");
-            if (input!.ProductId <= 0) return BadRequest("The answer's data product is unknown.");
+            // a query written on a table (Explorer): the data product that publishes the table runs it on the dashboard
+            if (input!.ProductId <= 0 && !string.IsNullOrWhiteSpace(input.RepositoryId))
+            {
+                var repo = input.RepositoryId.Split('/').Last();
+                input.ProductId = await _context.Products.AsNoTracking().Where(p => p.RepositoryId == repo).Select(p => p.Id).FirstOrDefaultAsync();
+            }
+            // a table outside any data product: the dashboard runs on the table itself (a repository source)
+            var repoOnly = input.ProductId <= 0 && !string.IsNullOrWhiteSpace(input.RepositoryId) ? input.RepositoryId!.Split('/').Last() : null;
+            if (input.ProductId <= 0 && repoOnly == null) return BadRequest("The answer's data product is unknown.");
             if (string.IsNullOrWhiteSpace(input.BoardId) && string.IsNullOrWhiteSpace(input.Name)) return BadRequest("Name the new dashboard.");
 
             BoardVertex board;
@@ -750,13 +760,14 @@ namespace ValuePulse.Backend.API.Controllers
                 board.Sources ??= new List<SourceRecord>();
             }
 
-            // the answer's product must be a source, or the dashboard can't run its queries
-            var productKey = input.ProductId.ToString();
-            if (!board.Sources.Any(src => string.Equals(src.TryGetValue("from", out var f) ? f?.ToString() : src.From, "product", StringComparison.OrdinalIgnoreCase)
+            // the answer's product (or table) must be a source, or the dashboard can't run its queries
+            var sourceFrom = repoOnly != null ? "repository" : "product";
+            var productKey = repoOnly ?? input.ProductId.ToString();
+            if (!board.Sources.Any(src => string.Equals(src.TryGetValue("from", out var f) ? f?.ToString() : src.From, sourceFrom, StringComparison.OrdinalIgnoreCase)
                                           && (src.TryGetValue("entity", out var e) ? e?.ToString() : null) == productKey))
             {
-                var rec = new SourceRecord { From = "product" };
-                rec["from"] = "product";
+                var rec = new SourceRecord { From = sourceFrom };
+                rec["from"] = sourceFrom;
                 rec["entity"] = productKey;
                 board.Sources.Add(rec);
             }

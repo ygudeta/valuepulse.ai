@@ -51,7 +51,9 @@ const typeIcon = (t: string) =>
                 : "vp:i-[hugeicons--chart-column]";
 
 interface AddToDashboard extends VPTypeApp.DialogAttributes {
-    productId: number | string;
+    productId?: number | string;
+    /** Explorer: the table the query was written on (its data product runs the widgets) */
+    repositoryId?: string;
     title: string;
     visuals: Array<AnswerVisual>;
 }
@@ -86,7 +88,8 @@ export const AddToDashboard: m.ClosureComponent<AddToDashboard> = ({ attrs }) =>
                         boardId: form.mode == "existing" ? form.boardId : undefined,
                         name: form.mode == "new" ? form.name.trim() : undefined,
                         page: form.page.trim() || attrs.title,
-                        productId: Number(attrs.productId),
+                        productId: Number(attrs.productId) || 0,
+                        repositoryId: attrs.repositoryId,
                         widgets: attrs.visuals.filter((v) => picked.has(v.key)).map((v) => v.widget),
                     },
                 } as any)

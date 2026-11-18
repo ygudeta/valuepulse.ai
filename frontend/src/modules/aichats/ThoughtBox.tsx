@@ -38,7 +38,15 @@ const ThoughtSteps: m.Component<ThoughtSteps> = {
                             )}
                             <div>
                                 {title && <b>{title}</b>}
-                                {html && <div class="vp:sh-prose">{m.trust(html)}</div>}
+                                {/* while thinking, a finished step folds to one line: the current step carries the detail */}
+                                {html && (
+                                    <div
+                                        class="vp:sh-prose"
+                                        data-step-folded={thinking && !isSelfLastInLast && isNested === undefined}
+                                    >
+                                        {m.trust(html)}
+                                    </div>
+                                )}
                                 {/** Recursive steps */}
                                 {m(ThoughtSteps, {
                                     steps: items,
@@ -60,11 +68,31 @@ interface ThoughtBox {
     thought?: VPTypeAIChats.Thought;
 }
 
+/** Steps that arrive together (schema, definitions, ontology and rules are read in a few milliseconds) are shown one
+ * after another, so each can be read as it happens instead of a block appearing at once. */
+const STEP_PACE = 420;
+
 export const ThoughtBox: m.ClosureComponent<ThoughtBox> = () => {
     // open while thinking (people see what PulseIQ is doing), folded to one line when done; a click decides after that
-    let toggled: boolean | null = null;
+    let toggled: boolean | null = null,
+        shown = 0,
+        timer: ReturnType<typeof setTimeout> | undefined;
+    const pace = (total: number) => {
+        if (timer || shown >= total) return;
+        timer = setTimeout(() => {
+            timer = undefined;
+            shown++;
+            m.redraw();
+        }, shown == 0 ? 0 : STEP_PACE);
+    };
     return {
-        view: ({ attrs: { thinking, thought } }) => {
+        onremove: () => timer && clearTimeout(timer),
+        view: ({ attrs: { thinking, thought: full } }) => {
+            const all = full?.steps ?? [];
+            // a finished answer shows every step; while thinking they are revealed at a reading pace
+            if (!thinking) shown = all.length;
+            else pace(all.length);
+            const thought = full && { ...full, steps: thinking ? all.slice(0, Math.max(1, shown)) : all };
             const thinkingTitle = thinking && thought?.steps?.at(-1)?.title;
             const expanded = toggled ?? !!thinking;
             const count = thought?.steps?.length ?? 0;

@@ -390,8 +390,13 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
             if (option?.layer == "regions") {
                 const level = style.regionLevel != "auto" ? style.regionLevel : (option.regionLevel ?? "country"),
                     byKey = new Map<string, NonNullable<VPTypeData.MapView["regions"]>[number]>(),
+                    // countries also match by ISO-3 code (CZE, USA) and common names ("Czech Republic", "UK")
                     lookup = (p: any) =>
-                        byKey.get(regionKey(p.code)) ?? byKey.get(regionKey(p.name)) ?? byKey.get(regionKey(p.short));
+                        byKey.get(regionKey(p.code)) ??
+                        byKey.get(regionKey(p.name)) ??
+                        byKey.get(regionKey(p.short)) ??
+                        (p.iso3 && byKey.get(regionKey(p.iso3))) ??
+                        (p.alt as Array<string> | undefined)?.map((a) => byKey.get(regionKey(a))).find(Boolean);
                 // world provinces: a short code means different places in different countries (WA = Washington and
                 // Western Australia), so only countries where many of the values land count
                 let chosen: Map<string, string> | undefined;

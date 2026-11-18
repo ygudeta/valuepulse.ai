@@ -41,7 +41,8 @@ export const runArrowQuery = async (
         const body = await res.json().catch(() => null);
         throw Object.assign(new Error(body?.message ?? res.statusText), { code: res.status, response: body });
     }
-    const capped = res.headers.get("X-VP-Capped") == "1";
+    const capped = res.headers.get("X-VP-Capped") == "1",
+        platform = res.headers.get("X-VP-Platform") || undefined;
     const [{ RecordBatchReader, Table, tableToIPC }, duck] = await Promise.all([
         import("apache-arrow"),
         import("@elements/DataGrid/duck"),
@@ -64,6 +65,7 @@ export const runArrowQuery = async (
         elapsedMs: Math.round(performance.now() - t0),
         loading,
         run: t0,
+        platform,
     });
     const flush = async () => {
         if (!pending.length) return;

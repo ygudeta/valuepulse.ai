@@ -23,6 +23,43 @@ public sealed record WriteBackResult(long Id, string Kind, string Target, string
 public sealed class WriteBackService
 {
     public const string Placeholder = "__vp_source__";
+    /// <summary>Oracle words that stay quoted (unquoted they are keywords).</summary>
+    private static readonly HashSet<string> OracleReserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "access", "add", "all", "alter", "and", "any", "as", "asc", "audit", "between", "by", "char", "check", "cluster", "column", "comment",
+        "compress", "connect", "create", "current", "date", "decimal", "default", "delete", "desc", "distinct", "drop", "else", "exclusive",
+        "exists", "file", "float", "for", "from", "grant", "group", "having", "identified", "immediate", "in", "increment", "index", "initial",
+        "insert", "integer", "intersect", "into", "is", "level", "like", "lock", "long", "maxextents", "minus", "mlslabel", "mode", "modify",
+        "noaudit", "nocompress", "not", "nowait", "null", "number", "of", "offline", "on", "online", "option", "or", "order", "pctfree",
+        "prior", "public", "raw", "rename", "resource", "revoke", "row", "rowid", "rownum", "rows", "select", "session", "set", "share", "size",
+        "smallint", "start", "successful", "synonym", "sysdate", "table", "then", "to", "trigger", "uid", "union", "unique", "update", "user",
+        "validate", "values", "varchar", "varchar2", "view", "whenever", "where", "with",
+    };
+
+    /// <summary>Where the first SELECT outside any parentheses, string or comment starts (-1: none).</summary>
+    internal static int TopLevelSelect(string sql)
+    {
+        var depth = 0;
+        for (var i = 0; i < sql.Length; i++)
+        {
+            var c = sql[i];
+            if (c is '\'' or '"' or '[')
+            {
+                var close = c == '[' ? ']' : c;
+                i = sql.IndexOf(close, i + 1);
+                if (i < 0) return -1;
+            }
+            else if (c == '-' && i + 1 < sql.Length && sql[i + 1] == '-') { i = sql.IndexOf('\n', i); if (i < 0) return -1; }
+            else if (c == '/' && i + 1 < sql.Length && sql[i + 1] == '*') { i = sql.IndexOf("*/", i, StringComparison.Ordinal); if (i < 0) return -1; i++; }
+            else if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (depth == 0 && i + 6 <= sql.Length && string.Compare(sql, i, "SELECT", 0, 6, StringComparison.OrdinalIgnoreCase) == 0
+                     && (i == 0 || !char.IsLetterOrDigit(sql[i - 1]) && sql[i - 1] != '_')
+                     && (i + 6 == sql.Length || !char.IsLetterOrDigit(sql[i + 6]) && sql[i + 6] != '_'))
+                return i;
+        }
+        return -1;
+    }
     private static readonly Regex Part = new("^[A-Za-z_][A-Za-z0-9_]{0,127}$", RegexOptions.Compiled);
 
     private readonly AppDbContext _db;
@@ -83,7 +120,22 @@ public sealed class WriteBackService
         string body;
         try { body = (await _glot.TranspileAsync(new TranspileRequest { Sql = transform, SourceDialect = "duckdb", TargetDialect = dialect }, ct)).TranspiledSql; }
         catch (Exception ex) { throw new InvalidOperationException("The grid steps could not be translated to " + connection.PlatformName + ": " + ex.Message); }
-        body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
+        // Oracle stores unquoted names in capitals: the grid's quoted lowercase names ("player_api_id") would miss the
+        // query's columns (PLAYER_API_ID), so simple lowercase names go unquoted; names that need quotes keep them
+        if (dialect == "oracle")
+            body = Regex.Replace(body, "\"([a-z][a-z0-9_$#]{0,127})\"", m => OracleReserved.Contains(m.Groups[1].Value) ? m.Value : m.Groups[1].Value);
+        // SQL Server can't nest a WITH query in a derived table: its WITH steps go first and its final SELECT becomes the
+        // __vp_source__ step (CTE bodies sit in parentheses, so the first SELECT outside them is the final one)
+        var at = dialect is "tsql" && Regex.IsMatch(source, @"^\s*WITH\b", RegexOptions.IgnoreCase) ? TopLevelSelect(source) : -1;
+        if (at > 0)
+        {
+            var final = source[at..].TrimEnd().TrimEnd(';');
+            if (!Regex.IsMatch(final, @"\bTOP\s*\(?\d|\bOFFSET\s+\d+\s+ROWS", RegexOptions.IgnoreCase))
+                final = Regex.Replace(final, @"\bORDER\s+BY\s+[^()]*$", "", RegexOptions.IgnoreCase);
+            body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", Placeholder);
+            body = source[..at].TrimEnd() + ",\n" + Placeholder + " AS (\n" + final + "\n)\n" + body;
+        }
+        else body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
 
         bool safe;
         try { safe = await _glot.QuerySafeAsync(body, dialect, ct); }

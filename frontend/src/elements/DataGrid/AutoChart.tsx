@@ -20,11 +20,16 @@ export type ChartSpec = {
     y?: string;
     measures: Array<string>;
     series?: string;
+    /** the name on a point (scatter, bubble, map points) */
+    label?: string;
+    /** the map's region level (filled maps) */
+    level?: Region;
     reason?: string;
 };
+type Region = "country" | "us-state" | "province";
 type Col = { name: string; type: string };
 type Role = "time" | "metric" | "dimension" | "lat" | "lon";
-type PCol = Col & { role: Role; distinct: number; percent: boolean; region?: "country" | "us-state" | "province" };
+type PCol = Col & { role: Role; distinct: number; percent: boolean; max: number; region?: Region };
 type Profile = { cols: Array<PCol>; rows: number };
 
 const NUM = /^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|FLOAT|DOUBLE|REAL|DECIMAL)/i;
@@ -63,20 +68,6 @@ const TYPES: Array<VizType> = [
     "graph",
     "candle",
     "table",
-];
-const ONE_MEASURE = [
-    "pie",
-    "donut",
-    "gauge",
-    "funnel",
-    "heatmap",
-    "sankey",
-    "chord",
-    "graph",
-    "treemap",
-    "sunburst",
-    "tree",
-    "boxplot",
 ];
 const TWO_DIMS = ["heatmap", "sankey", "chord", "graph", "treemap", "sunburst", "tree"];
 
@@ -135,7 +126,7 @@ export const profile = async (table: string, columns: Array<Col>): Promise<Profi
                     : undefined;
             const percent =
                 role == "metric" && (RATE.test(c.name) || (mn >= 0 && mx <= 1 && /avg|share|rate/i.test(c.name)));
-            return { ...c, role, distinct, percent, region };
+            return { ...c, role, distinct, percent, max: mx, region };
         }),
     };
 };
@@ -162,10 +153,24 @@ export const pickType = (p: Profile, firstRows: Array<Record<string, unknown>>):
     }
     // 2. geography: coordinates → points; a country / state column → filled regions
     if (lat && lon && metrics.length)
-        return { type: "map", x: lat.name, y: lon.name, measures: m.slice(0, 3), reason: $L.l2563 };
+        return {
+            type: "map",
+            x: lat.name,
+            y: lon.name,
+            measures: m.slice(0, 2),
+            // the point's name: a name column (airport_name, city) reads better than a code
+            label: (dims.find((d) => /name|city|title/i.test(d.name)) ?? dims[0])?.name,
+            reason: $L.l2563,
+        };
     const place = dims.find((c) => c.region);
     if (place && metrics.length && place.distinct >= 2)
-        return { type: "map", x: place.name, measures: m.slice(0, 3), reason: $L.l2564.replace("%c%", place.name) };
+        return {
+            type: "map",
+            x: place.name,
+            level: place.region,
+            measures: m.slice(0, 1),
+            reason: $L.l2564.replace("%c%", place.name),
+        };
     // 3. candlestick
     const lower = new Set(m.map((x) => x.toLowerCase()));
     if (times.length == 1 && ["open", "high", "low", "close"].every((k) => lower.has(k)))
@@ -281,26 +286,255 @@ const cannot = (t: VizType, p: Profile): string | null => {
     return null;
 };
 
-/** The default fields for a type the person picks. */
-const specFor = (t: VizType, p: Profile, prev: ChartSpec | null): ChartSpec => {
+/**
+ * The coordinate system of each type. Types of one family read the same inputs, so switching between them (bar → line →
+ * area → combo, pie → donut, treemap → sunburst, sankey → chord) keeps every field as it is.
+ */
+type Family =
+    | "cartesian"
+    | "xy"
+    | "matrix"
+    | "polar"
+    | "steps"
+    | "radar"
+    | "single"
+    | "geo"
+    | "flow"
+    | "hierarchy"
+    | "spread"
+    | "candle"
+    | "table";
+const FAMILY: Record<VizType, Family> = {
+    bar: "cartesian",
+    line: "cartesian",
+    area: "cartesian",
+    combo: "cartesian",
+    scatter: "xy",
+    bubble: "xy",
+    heatmap: "matrix",
+    pie: "polar",
+    donut: "polar",
+    funnel: "steps",
+    radar: "radar",
+    kpi: "single",
+    gauge: "single",
+    map: "geo",
+    sankey: "flow",
+    chord: "flow",
+    graph: "flow",
+    treemap: "hierarchy",
+    sunburst: "hierarchy",
+    tree: "hierarchy",
+    boxplot: "spread",
+    candle: "candle",
+    table: "table",
+} as Record<VizType, Family>;
+
+/** How many measures a type draws. */
+const maxMeasures = (s: ChartSpec) =>
+    FAMILY[s.type] == "cartesian"
+        ? s.series
+            ? 1
+            : 5
+        : s.type == "radar" || s.type == "kpi"
+          ? 6
+          : s.type == "bubble" || (s.type == "map" && s.y)
+            ? 2
+            : s.type == "candle"
+              ? 4
+              : 1;
+
+/** The inputs of a type: which column goes where in its coordinate system. */
+type Well = {
+    key: "x" | "y" | "series" | "label" | "m0" | "m1" | "measures" | "level" | "style";
+    title: string;
+    hint?: string;
+    from: "dims" | "metrics" | "lat" | "lon" | "places" | "series";
+    optional?: boolean;
+};
+export const wellsOf = (s: ChartSpec): { caption: string; wells: Array<Well> } => {
+    switch (FAMILY[s.type]) {
+        case "cartesian":
+            return {
+                caption: $L.l2632,
+                wells: [
+                    { key: "x", title: $L.l2590, hint: $L.l2591, from: "dims" },
+                    { key: "measures", title: $L.l2592, hint: $L.l2593, from: "metrics" },
+                    { key: "series", title: $L.l2594, from: "series", optional: true },
+                ],
+            };
+        case "xy":
+            return {
+                caption: $L.l2633,
+                wells: [
+                    { key: "x", title: $L.l2648, from: "metrics" },
+                    { key: "m0", title: $L.l2647, from: "metrics" },
+                    ...(s.type == "bubble" ? [{ key: "m1", title: $L.l2645, from: "metrics" } as Well] : []),
+                    { key: "label", title: $L.l2597, from: "dims", optional: true },
+                ],
+            };
+        case "matrix":
+            return {
+                caption: $L.l2634,
+                wells: [
+                    { key: "x", title: $L.l2598, from: "dims" },
+                    { key: "y", title: $L.l2599, from: "dims" },
+                    { key: "m0", title: $L.l2600, from: "metrics" },
+                ],
+            };
+        case "polar":
+            return {
+                caption: $L.l2635,
+                wells: [
+                    { key: "x", title: $L.l2601, hint: $L.l2602, from: "dims" },
+                    { key: "m0", title: $L.l2603, from: "metrics" },
+                ],
+            };
+        case "steps":
+            return {
+                caption: $L.l2646,
+                wells: [
+                    { key: "x", title: $L.l2604, from: "dims" },
+                    { key: "m0", title: $L.l2605, from: "metrics" },
+                ],
+            };
+        case "radar":
+            return {
+                caption: $L.l2636,
+                wells: [
+                    { key: "x", title: $L.l2606, hint: $L.l2607, from: "dims" },
+                    { key: "measures", title: $L.l2608, hint: $L.l2609, from: "metrics" },
+                ],
+            };
+        case "single":
+            return {
+                caption: $L.l2637,
+                wells: [
+                    s.type == "gauge"
+                        ? { key: "m0", title: $L.l2611, from: "metrics" }
+                        : { key: "measures", title: $L.l2610, from: "metrics" },
+                ],
+            };
+        case "geo":
+            return s.y
+                ? {
+                      caption: $L.l2638,
+                      wells: [
+                          { key: "style", title: $L.l2612, from: "dims" },
+                          { key: "x", title: $L.l2615, from: "lat" },
+                          { key: "y", title: $L.l2616, from: "lon" },
+                          { key: "m0", title: $L.l2645, from: "metrics" },
+                          { key: "m1", title: $L.l2644, from: "metrics", optional: true },
+                          { key: "label", title: $L.l2597, from: "dims", optional: true },
+                      ],
+                  }
+                : {
+                      caption: $L.l2639,
+                      wells: [
+                          { key: "style", title: $L.l2612, from: "dims" },
+                          { key: "x", title: $L.l2617, from: "places" },
+                          { key: "level", title: $L.l2618, from: "dims" },
+                          { key: "m0", title: $L.l2622, from: "metrics" },
+                      ],
+                  };
+        case "flow":
+            return {
+                caption: $L.l2640,
+                wells: [
+                    { key: "x", title: $L.l2623, from: "dims" },
+                    { key: "y", title: $L.l2624, from: "dims" },
+                    { key: "m0", title: $L.l2625, from: "metrics" },
+                ],
+            };
+        case "hierarchy":
+            return {
+                caption: $L.l2641,
+                wells: [
+                    { key: "x", title: $L.l2626, from: "dims" },
+                    { key: "y", title: $L.l2627, from: "dims" },
+                    { key: "m0", title: $L.l2596, from: "metrics" },
+                ],
+            };
+        case "spread":
+            return {
+                caption: $L.l2642,
+                wells: [
+                    { key: "x", title: $L.l2628, from: "dims" },
+                    { key: "m0", title: $L.l2629, from: "metrics" },
+                ],
+            };
+        case "candle":
+            return { caption: $L.l2643, wells: [{ key: "x", title: $L.l2630, hint: $L.l2631, from: "dims" }] };
+        default:
+            return { caption: "", wells: [] };
+    }
+};
+
+/**
+ * The fields for a type the person picks. In the same family nothing changes but the type; across families the category,
+ * the second category and the measures move to the matching inputs of the new coordinate system.
+ */
+const specFor = (
+    t: VizType,
+    p: Profile,
+    prev: ChartSpec | null,
+    memo: Partial<Record<Family, ChartSpec>> = {},
+): ChartSpec => {
     const metrics = p.cols.filter((c) => c.role == "metric").map((c) => c.name),
-        dims = p.cols.filter((c) => c.role == "dimension" || c.role == "time"),
+        dims = p.cols.filter((c) => c.role == "dimension" || c.role == "time").map((c) => c.name),
         lat = p.cols.find((c) => c.role == "lat"),
         lon = p.cols.find((c) => c.role == "lon"),
         place = p.cols.find((c) => c.region);
-    const keep = prev?.measures?.filter((x) => metrics.includes(x)) ?? [];
-    const ms = keep.length ? keep : metrics.slice(0, 1);
-    const x = prev?.x && dims.some((d) => d.name == prev.x) ? prev.x : dims[0]?.name;
-    if (t == "map")
-        return lat && lon
-            ? { type: t, x: lat.name, y: lon.name, measures: ms }
-            : { type: t, x: place?.name, measures: ms };
-    if (t == "scatter" || t == "bubble")
-        return { type: t, x: metrics[0], measures: metrics.slice(1, t == "bubble" ? 3 : 2) };
-    if (TWO_DIMS.includes(t)) return { type: t, x, y: dims.find((d) => d.name != x)?.name, measures: ms.slice(0, 1) };
-    if (t == "kpi") return { type: t, measures: metrics.slice(0, 6) };
-    if (ONE_MEASURE.includes(t)) return { type: t, x, measures: ms.slice(0, 1) };
-    return { type: t, x, measures: ms, series: prev?.series };
+    // same family, or back to a family used before: its inputs as they were
+    const same = prev && FAMILY[prev.type] == FAMILY[t] ? prev : memo[FAMILY[t]];
+    if (same) {
+        const next = { ...same, type: t, reason: undefined };
+        return { ...next, measures: next.measures.slice(0, maxMeasures(next)) };
+    }
+    const fam = FAMILY[t];
+    // what the previous chart was about: its category, its second category, its measures
+    const wasXy = prev && FAMILY[prev.type] == "xy";
+    const kept = [...(wasXy && prev?.x ? [prev.x] : []), ...(prev?.measures ?? [])].filter((x) => metrics.includes(x));
+    const ms = kept.length ? kept : metrics.slice(0, 1);
+    const isTime = (d?: string) => p.cols.find((c) => c.name == d)?.role == "time";
+    let cat = prev?.x && dims.includes(prev.x) ? prev.x : dims[0];
+    // parts of a whole, outlines, nested levels: by a category, not by date, when the result has one
+    const plain = [prev?.series, prev?.y, prev?.label, ...dims].find((d) => d && dims.includes(d) && !isTime(d));
+    if (["polar", "radar", "hierarchy", "flow"].includes(FAMILY[t]) && isTime(cat) && plain) cat = plain;
+    const second =
+        [prev?.y, prev?.series, prev?.label].find((d) => d && dims.includes(d) && d != cat) ??
+        dims.find((d) => d != cat);
+    const base = { type: t, series: prev?.series, label: prev?.label } as ChartSpec;
+    switch (fam) {
+        case "geo":
+            return lat && lon
+                ? { ...base, x: lat.name, y: lon.name, measures: ms.slice(0, 2), label: prev?.label ?? dims[0] }
+                : { ...base, x: place?.name, level: place?.region, measures: ms.slice(0, 1) };
+        case "xy": {
+            const nums = [...ms, ...metrics.filter((x) => !ms.includes(x))];
+            return { ...base, x: nums[0], measures: nums.slice(1, t == "bubble" ? 3 : 2), label: prev?.label ?? cat };
+        }
+        case "matrix":
+        case "flow":
+        case "hierarchy":
+            return { ...base, x: cat, y: second, measures: ms.slice(0, 1) };
+        case "single":
+            return { ...base, measures: ms.slice(0, t == "kpi" ? 6 : 1) };
+        case "radar":
+            return { ...base, x: cat, measures: [...ms, ...metrics.filter((x) => !ms.includes(x))].slice(0, 6) };
+        case "candle":
+            return {
+                ...base,
+                x: p.cols.find((c) => c.role == "time")?.name,
+                measures: ["open", "close", "low", "high"]
+                    .map((k) => metrics.find((x) => x.toLowerCase() == k)!)
+                    .filter(Boolean),
+            };
+        case "cartesian":
+            return { ...base, x: cat, measures: ms.slice(0, prev?.series ? 1 : 5) };
+        default:
+            return { ...base, x: cat, measures: ms.slice(0, 1) };
+    }
 };
 
 type Panel = { title?: string; view: VPTypeData.ChartView; height: number };
@@ -310,12 +544,19 @@ type Rendered =
     | { kind: "kpi"; tiles: Array<{ label: string; value: string }> }
     | { kind: "table" };
 
-const fmtNumber = (v: unknown, name: string) => {
+/** PulseBI's number format for a measure: rates as percentages (0–1 or 0–100), money as currency. */
+const formatOf = (name: string, p?: Profile) => {
+    const max = p?.cols.find((c) => c.name == name)?.max;
+    if (RATE.test(name)) return max != null && Number.isFinite(max) && Math.abs(max) > 1.5 ? "percent100" : "percent";
+    return MONEY.test(name) ? "currency" : undefined;
+};
+const fmtNumber = (v: unknown, name: string, p?: Profile) => {
     const n = Number(val(v));
     if (!Number.isFinite(n)) return txt(v);
-    if (RATE.test(name) && Math.abs(n) <= 1.5) return `${(n * 100).toFixed(1)}%`;
-    return String($U.number.humanized(n) ?? n);
+    return String($U.number.formatted(n, formatOf(name, p)) ?? n);
 };
+/** A measure as a PulseBI dataset dimension (its label and number format, which PulseBI's axes and labels use). */
+const mdim = (name: string, p: Profile, title = label(name)) => ({ name: title, format: formatOf(name, p) });
 
 const heightFor = (s: ChartSpec, cats: number, measures: number) =>
     s.type == "bar" && cats > 8
@@ -326,12 +567,12 @@ const heightFor = (s: ChartSpec, cats: number, measures: number) =>
 
 const view = (
     type: string,
-    dims: Array<{ name: string; type?: "number" | "ordinal" | "time" }>,
+    dims: Array<{ name: string; type?: "number" | "ordinal" | "time"; format?: string }>,
     source: Array<Array<string | number>>,
 ) => ({ type, dataset: { dimensions: dims, source } }) as unknown as VPTypeData.ChartView;
 
 /** Normalised measures (0..1) and their ranges, for map markers and regions. */
-const scaled = (data: Array<Record<string, unknown>>, measures: Array<string>) => {
+const scaled = (data: Array<Record<string, unknown>>, measures: Array<string>, p: Profile) => {
     const ranges = measures.map((_, i) => {
         const vs = data.map((r) => Number(val(r[`m${i}`]))).filter(Number.isFinite);
         return { min: Math.min(...vs), max: Math.max(...vs) };
@@ -346,8 +587,8 @@ const scaled = (data: Array<Record<string, unknown>>, measures: Array<string>) =
         name: label(x),
         min: ranges[i]!.min,
         max: ranges[i]!.max,
-        minLabel: fmtNumber(ranges[i]!.min, x),
-        maxLabel: fmtNumber(ranges[i]!.max, x),
+        minLabel: fmtNumber(ranges[i]!.min, x, p),
+        maxLabel: fmtNumber(ranges[i]!.max, x, p),
     }));
     return { at, meta };
 };
@@ -360,7 +601,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
     if (s.type == "kpi" || s.type == "gauge") {
         const [r] = await sqlRows(`SELECT ${s.measures.map((x) => `${agg(x)} AS ${ident(x)}`).join(", ")} FROM ${t}`);
         if (s.type == "kpi")
-            return { kind: "kpi", tiles: s.measures.map((x) => ({ label: label(x), value: fmtNumber(r?.[x], x) })) };
+            return { kind: "kpi", tiles: s.measures.map((x) => ({ label: label(x), value: fmtNumber(r?.[x], x, p) })) };
         const v = num(r?.[s.measures[0]!]);
         return {
             kind: "chart",
@@ -380,12 +621,12 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
         const ms = s.measures.map((x, i) => `, ${agg(x)} AS m${i}`).join("");
         if (s.y) {
             // points at latitude/longitude, sized (and coloured) by the measures
-            const labelCol = p.cols.find((c) => c.role == "dimension");
+            const labelCol = p.cols.find((c) => c.name == s.label && c.role != "metric");
             const data = await sqlRows(
                 `SELECT ${ident(s.x!)}::DOUBLE AS lat, ${ident(s.y)}::DOUBLE AS lon, ${labelCol ? `${ident(labelCol.name)}::VARCHAR` : "NULL"} AS label${ms}
                  FROM ${t} WHERE ${ident(s.x!)} IS NOT NULL AND ${ident(s.y)} IS NOT NULL GROUP BY 1, 2, 3 LIMIT 5000`,
             );
-            const { at, meta } = scaled(data, s.measures);
+            const { at, meta } = scaled(data, s.measures, p);
             return {
                 kind: "map",
                 display: { layer: "points", sizeBy: 0, colorBy: s.measures.length > 1 ? 1 : 0 } as VPTypeBI.MapDisplay,
@@ -397,7 +638,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
                         name: txt(r.label) || `${txt(r.lat)}, ${txt(r.lon)}`,
                         latlon: [txt(r.lat), txt(r.lon)] as [string, string],
                         m: at(r),
-                        extra: s.measures.map((x, i) => `${label(x)}: <b>${fmtNumber(r[`m${i}`], x)}</b>`),
+                        extra: s.measures.map((x, i) => `${label(x)}: <b>${fmtNumber(r[`m${i}`], x, p)}</b>`),
                     })),
                 } as VPTypeData.MapView,
             };
@@ -407,8 +648,8 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
         const data = await sqlRows(
             `SELECT ${ident(s.x!)}::VARCHAR AS r${ms} FROM ${t} WHERE ${ident(s.x!)} IS NOT NULL GROUP BY 1`,
         );
-        const { at, meta } = scaled(data, s.measures);
-        const level = col?.region ?? "country";
+        const { at, meta } = scaled(data, s.measures, p);
+        const level = s.level ?? col?.region ?? "country";
         return {
             kind: "map",
             display: { layer: "regions", regionLevel: level, colorBy: 0 } as VPTypeBI.MapDisplay,
@@ -423,7 +664,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
                         id: name,
                         name,
                         code: name.length <= 3 ? name : undefined,
-                        note: s.measures.map((x, i) => `${label(x)}: ${fmtNumber(r[`m${i}`], x)}`).join(" · "),
+                        note: s.measures.map((x, i) => `${label(x)}: ${fmtNumber(r[`m${i}`], x, p)}`).join(" · "),
                         m: at(r),
                     };
                 }),
@@ -431,7 +672,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
         };
     }
     if (s.type == "scatter" || s.type == "bubble") {
-        const lab = p.cols.find((c) => c.role == "dimension");
+        const lab = p.cols.find((c) => c.name == s.label && c.role != "metric");
         const cols = [s.x!, ...s.measures];
         const data = await sqlRows(
             `SELECT ${cols.map((c) => `${ident(c)}::DOUBLE AS ${ident(c)}`).join(", ")}${lab ? `, ${ident(lab.name)}::VARCHAR AS ${ident(lab.name)}` : ""} FROM ${t} LIMIT 3000`,
@@ -443,7 +684,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
                     view: view(
                         s.type,
                         [
-                            ...cols.map((c) => ({ name: label(c), type: "number" as const })),
+                            ...cols.map((c) => ({ ...mdim(c, p), type: "number" as const })),
                             ...(lab ? [{ name: lab.name, type: "ordinal" as const }] : []),
                         ],
                         data.map((r) => [...cols.map((c) => num(r[c])), ...(lab ? [txt(r[lab.name])] : [])]),
@@ -463,11 +704,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
                 {
                     view: view(
                         "heatmap",
-                        [
-                            { name: s.x!, type: "ordinal" },
-                            { name: s.y!, type: "ordinal" },
-                            { name: label(s.measures[0]!) },
-                        ],
+                        [{ name: s.x!, type: "ordinal" }, { name: s.y!, type: "ordinal" }, mdim(s.measures[0]!, p)],
                         data.map((r) => [txt(r.a), txt(r.b), num(r.v)]),
                     ),
                     height: 420,
@@ -619,7 +856,7 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
             kind: "chart",
             panels: [
                 {
-                    view: view(s.type, [xDim, ...keys.map((n) => ({ name: n }))], source),
+                    view: view(s.type, [xDim, ...keys.map((n) => mdim(m0, p, n))], source),
                     height: heightFor(s, xs.length, 1),
                 },
             ],
@@ -642,12 +879,183 @@ const render = async (table: string, s: ChartSpec, p: Profile): Promise<Rendered
             title: groups.length > 1 ? ms.map(label).join(", ") : undefined,
             view: view(
                 s.type,
-                [xDim, ...ms.map((n) => ({ name: label(n) }))],
+                [xDim, ...ms.map((n) => mdim(n, p))],
                 data.map((r) => [when(r.x, isTime), ...ms.map((c) => num(r[c]))]),
             ),
             height: heightFor(s, data.length, ms.length),
         })),
     };
+};
+
+/** The inputs of the chosen type, in its coordinate system: one select per position, checkboxes for a set of measures. */
+const wellsView = ({
+    spec,
+    prof,
+    choose,
+}: {
+    spec: ChartSpec;
+    prof: Profile;
+    choose: (patch: Partial<ChartSpec>) => void;
+}) => {
+    const cols = prof.cols;
+    const { caption, wells } = wellsOf(spec);
+    const lat = cols.find((c) => c.role == "lat"),
+        lon = cols.find((c) => c.role == "lon"),
+        place = cols.find((c) => c.region);
+    const optionsFor = (w: Well) => {
+        switch (w.from) {
+            case "metrics":
+                return cols.filter((c) => c.role == "metric");
+            case "lat":
+                return cols.filter((c) => c.role == "lat");
+            case "lon":
+                return cols.filter((c) => c.role == "lon");
+            case "places":
+                return cols
+                    .filter((c) => c.role == "dimension")
+                    .sort((a, b) => Number(!!b.region) - Number(!!a.region));
+            case "series":
+                return cols.filter(
+                    (c) => c.role == "dimension" && c.distinct >= 2 && c.distinct <= 12 && c.name != spec.x,
+                );
+            default:
+                return cols.filter((c) => c.role == "dimension" || c.role == "time");
+        }
+    };
+    const valueOf = (w: Well) =>
+        w.key == "m0"
+            ? spec.measures[0]
+            : w.key == "m1"
+              ? spec.measures[1]
+              : w.key == "style"
+                ? spec.y
+                    ? "points"
+                    : "regions"
+                : (spec as any)[w.key];
+    const set = (w: Well, v: string | undefined) => {
+        if (w.key == "m0") return choose({ measures: [v!, ...spec.measures.slice(1).filter((x) => x != v)] });
+        if (w.key == "m1") return choose({ measures: v ? [spec.measures[0]!, v] : spec.measures.slice(0, 1) });
+        if (w.key == "series") return choose({ series: v, measures: v ? spec.measures.slice(0, 1) : spec.measures });
+        if (w.key == "level") return choose({ level: v as Region });
+        if (w.key == "style")
+            return choose(
+                v == "points"
+                    ? { x: lat?.name, y: lon?.name, label: spec.label ?? cols.find((c) => c.role == "dimension")?.name }
+                    : {
+                          x: place?.name ?? cols.find((c) => c.role == "dimension")?.name,
+                          y: undefined,
+                          level: place?.region ?? "country",
+                          measures: spec.measures.slice(0, 1),
+                      },
+            );
+        return choose({ [w.key]: v } as Partial<ChartSpec>);
+    };
+    // a column already placed elsewhere is not offered again (x against y, X measure against Y measure)
+    const taken = (w: Well) =>
+        new Set(
+            w.key == "y" || w.key == "series"
+                ? [spec.x]
+                : w.key == "x" && spec.y && FAMILY[spec.type] != "geo"
+                  ? [spec.y]
+                  : w.key == "m0" || w.key == "m1"
+                    ? [
+                          FAMILY[spec.type] == "xy" ? spec.x : undefined,
+                          w.key == "m1" ? spec.measures[0] : spec.measures[1],
+                      ]
+                    : [],
+        );
+    const max = maxMeasures(spec);
+    return (
+        <div data-chart-wells>
+            {caption && (
+                <p data-chart-coords>
+                    <i class="vp:i-[solar--ruler-angular-linear]" /> {caption}
+                </p>
+            )}
+            {wells.map((w) =>
+                w.key == "measures" ? (
+                    <fieldset>
+                        <span>
+                            {w.title} {w.hint && <small>· {w.hint}</small>}
+                        </span>
+                        {optionsFor(w).map((c) => {
+                            const on = spec.measures.includes(c.name);
+                            return (
+                                <label data-chart-measure>
+                                    <input
+                                        type="checkbox"
+                                        checked={on}
+                                        disabled={!on && spec.measures.length >= max && max > 1}
+                                        onchange={() =>
+                                            choose({
+                                                measures: on
+                                                    ? spec.measures.filter((x) => x != c.name)
+                                                    : max == 1
+                                                      ? [c.name]
+                                                      : [...spec.measures, c.name].slice(0, max),
+                                            })
+                                        }
+                                    />
+                                    {c.name}
+                                    {AVERAGED.test(c.name) && <small>avg</small>}
+                                </label>
+                            );
+                        })}
+                    </fieldset>
+                ) : (
+                    <label>
+                        <span>
+                            {w.title} {w.hint && <small>· {w.hint}</small>}
+                        </span>
+                        {w.key == "style" ? (
+                            <select onchange={(e: Event) => set(w, (e.target as HTMLSelectElement).value)}>
+                                <option value="points" disabled={!(lat && lon)} selected={valueOf(w) == "points"}>
+                                    {$L.l2613}
+                                </option>
+                                <option value="regions" selected={valueOf(w) == "regions"}>
+                                    {$L.l2614}
+                                </option>
+                            </select>
+                        ) : w.key == "level" ? (
+                            <select onchange={(e: Event) => set(w, (e.target as HTMLSelectElement).value)}>
+                                {(
+                                    [
+                                        ["country", $L.l2619],
+                                        ["us-state", $L.l2620],
+                                        ["province", $L.l2621],
+                                    ] as const
+                                ).map(([v, t]) => (
+                                    <option
+                                        value={v}
+                                        selected={
+                                            (spec.level ?? cols.find((c) => c.name == spec.x)?.region ?? "country") == v
+                                        }
+                                    >
+                                        {t}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : spec.type == "candle" ? null : (
+                            <select onchange={(e: Event) => set(w, (e.target as HTMLSelectElement).value || undefined)}>
+                                {w.optional && (
+                                    <option value="" selected={!valueOf(w)}>
+                                        {$L.l2550}
+                                    </option>
+                                )}
+                                {optionsFor(w)
+                                    .filter((c) => !taken(w).has(c.name))
+                                    .map((c) => (
+                                        <option value={c.name} selected={valueOf(w) == c.name}>
+                                            {c.name}
+                                        </option>
+                                    ))}
+                            </select>
+                        )}
+                    </label>
+                ),
+            )}
+        </div>
+    );
 };
 
 interface AutoChart {
@@ -666,6 +1074,8 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
         busy = false,
         run = attrs.run,
         showTypes = false,
+        /** the inputs last used per coordinate family, restored when the person comes back to it */
+        memo: Partial<Record<Family, ChartSpec>> = {},
         /** one per finished render: PulseBI's ChartBoard/MapBoard read their option only when created */
         renders = 0;
     const colorStore = { stop: 0 } as VPTypeApp.ColorStore;
@@ -701,15 +1111,12 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                 run = next.run;
                 attrs = next;
                 prof = auto = spec = null;
+                memo = {};
                 load();
             }
             return true;
         },
         view: () => {
-            const cols = prof?.cols ?? [];
-            const metrics = cols.filter((c) => c.role == "metric");
-            const dims = cols.filter((c) => c.role == "dimension" || c.role == "time");
-            const maxMeasures = ONE_MEASURE.includes(spec?.type ?? "") || spec?.series ? 1 : 5;
             return (
                 <div data-auto-chart data-busy={busy}>
                     <div data-chart-canvas>
@@ -779,7 +1186,8 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                                                 data-best={auto?.type == t}
                                                 onclick={() => (
                                                     (showTypes = false),
-                                                    (spec = specFor(t, prof!, spec)),
+                                                    spec && (memo[FAMILY[spec.type]] = spec),
+                                                    (spec = specFor(t, prof!, spec, memo)),
                                                     load()
                                                 )}
                                             >
@@ -791,115 +1199,7 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                                     })}
                                 </div>
                             )}
-                            {spec && !["kpi", "table"].includes(spec.type) && (
-                                <label>
-                                    <span>
-                                        {spec.type == "map" && spec.y
-                                            ? "Latitude"
-                                            : spec.type == "scatter" || spec.type == "bubble"
-                                              ? "X (measure)"
-                                              : $L.l2547}
-                                    </span>
-                                    <select
-                                        onchange={(e: Event) => choose({ x: (e.target as HTMLSelectElement).value })}
-                                    >
-                                        {(spec.type == "scatter" || spec.type == "bubble"
-                                            ? metrics
-                                            : spec.type == "map" && spec.y
-                                              ? cols.filter((c) => c.role == "lat")
-                                              : dims
-                                        ).map((c) => (
-                                            <option value={c.name} selected={spec?.x == c.name}>
-                                                {c.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                            )}
-                            {spec && TWO_DIMS.includes(spec.type) && (
-                                <label>
-                                    <span>{$L.l2589}</span>
-                                    <select
-                                        onchange={(e: Event) => choose({ y: (e.target as HTMLSelectElement).value })}
-                                    >
-                                        {dims
-                                            .filter((c) => c.name != spec?.x)
-                                            .map((c) => (
-                                                <option value={c.name} selected={spec?.y == c.name}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </label>
-                            )}
-                            {spec?.type != "table" && (
-                                <fieldset>
-                                    <span>{$L.l2548}</span>
-                                    {metrics
-                                        .filter((c) => c.name != spec?.x)
-                                        .map((c) => {
-                                            const on = !!spec?.measures.includes(c.name);
-                                            return (
-                                                <label data-chart-measure>
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={on}
-                                                        disabled={
-                                                            !on &&
-                                                            (spec?.measures.length ?? 0) >= maxMeasures &&
-                                                            maxMeasures > 1
-                                                        }
-                                                        onchange={() =>
-                                                            choose({
-                                                                measures: on
-                                                                    ? spec!.measures.filter((x) => x != c.name)
-                                                                    : maxMeasures == 1
-                                                                      ? [c.name]
-                                                                      : [...(spec?.measures ?? []), c.name].slice(
-                                                                            0,
-                                                                            maxMeasures,
-                                                                        ),
-                                                            })
-                                                        }
-                                                    />
-                                                    {c.name}
-                                                    {AVERAGED.test(c.name) && <small>avg</small>}
-                                                </label>
-                                            );
-                                        })}
-                                </fieldset>
-                            )}
-                            {spec && ["bar", "line", "area", "combo"].includes(spec.type) && (
-                                <label>
-                                    <span>{$L.l2549}</span>
-                                    <select
-                                        onchange={(e: Event) => {
-                                            const v = (e.target as HTMLSelectElement).value || undefined;
-                                            choose({
-                                                series: v,
-                                                measures: v ? spec!.measures.slice(0, 1) : spec!.measures,
-                                            });
-                                        }}
-                                    >
-                                        <option value="" selected={!spec.series}>
-                                            {$L.l2550}
-                                        </option>
-                                        {cols
-                                            .filter(
-                                                (c) =>
-                                                    c.role == "dimension" &&
-                                                    c.distinct >= 2 &&
-                                                    c.distinct <= 12 &&
-                                                    c.name != spec?.x,
-                                            )
-                                            .map((c) => (
-                                                <option value={c.name} selected={spec?.series == c.name}>
-                                                    {c.name}
-                                                </option>
-                                            ))}
-                                    </select>
-                                </label>
-                            )}
+                            {spec && wellsView({ spec, prof: prof!, choose })}
                             {auto && spec != auto && (
                                 <button
                                     type="button"

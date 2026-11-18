@@ -217,7 +217,7 @@
 
 /** The open chat's bar: its name and Share (or who shared it) */
 .HomePage [data-thread-bar] {
-    @apply vp:sticky vp:top-0 vp:z-2 vp:-mx-2 vp:-mb-6 vp:flex vp:items-center vp:gap-3 vp:bg-base-200/80 vp:px-2 vp:py-2 vp:backdrop-blur-sm;
+    @apply vp:sticky vp:top-0 vp:z-2 vp:-mx-2 vp:-mb-6 vp:flex vp:items-center vp:gap-3 vp:border-b vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-2;
     b {
         @apply vp:min-w-0 vp:flex-1 vp:truncate vp:text-[15px] vp:font-semibold vp:text-base-content/85;
     }

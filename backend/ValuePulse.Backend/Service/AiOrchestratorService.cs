@@ -50,6 +50,7 @@ RULES:
 - ""DirectSearch"": General internal search.
 
 2. Context detection:
+Only for a NAMED catalog entity (a specific table, dashboard or data product), never for a topic.
 Detect contextEntityName if the query implies a relationship using phrases such as:
 ""in"", ""inside"", ""for"", ""of"", ""related to"", ""about"", ""associated with"",
 ""linked to"", ""belonging to"", or possessive forms.
@@ -58,8 +59,11 @@ If patterns like ""[entity] table"", ""[entity] tables"", ""[entity] column"", o
 extract only the entity name and ignore the structural word.
 
 3. searchQuery:
-- Extract the main object being requested.
-- REMOVE the entity name from searchQuery.
+- The TOPIC the person wants assets about, in their words (e.g. ""booking revenue"", ""flight delays"", ""churn"").
+- NEVER the asset-type words (document, file, report, dashboard, table, deck, spreadsheet...): those go to focusEntities.
+  ""do I have any document about booking revenue?"" → searchQuery ""booking revenue"", focusEntities [""Document""].
+- REMOVE a named catalog entity (a specific table, dashboard or product name) from searchQuery and put it in
+  contextEntityName. A topic such as ""booking revenue"" is NOT a context entity.
 
 
 

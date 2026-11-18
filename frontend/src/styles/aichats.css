@@ -1205,3 +1205,126 @@
         @apply vp:bg-primary/8 vp:ring-1 vp:ring-primary/25;
     }
 }
+
+/* ---------------------------------------------------------------- search answers (enterprise, web, broadcast) */
+.ConversationList {
+    /* the summary first, as a card */
+    [data-chunk-markdown][data-glance] {
+        @apply vp:rounded-box vp:border vp:border-primary/15 vp:px-5 vp:pt-4 vp:pb-3 vp:shadow-xs;
+        background: linear-gradient(135deg, color-mix(in oklab, var(--color-primary) 7%, var(--color-base-100)) 0%, var(--color-base-100) 55%);
+        & > [data-chunk-title] {
+            @apply vp:mb-1.5 vp:flex vp:items-center vp:gap-1.5 vp:text-[11px] vp:font-semibold vp:tracking-[0.08em] vp:text-primary vp:uppercase;
+        }
+        .vp\:sh-prose {
+            @apply vp:text-[15.5px] vp:leading-relaxed;
+        }
+    }
+    [data-search-meta] {
+        @apply vp:mt-1 vp:text-xs vp:text-base-content/55;
+        b {
+            @apply vp:font-medium vp:text-base-content/75;
+        }
+    }
+    [data-search-empty] {
+        @apply vp:rounded-field vp:bg-base-content/4 vp:px-3 vp:py-2 vp:text-[13.5px] vp:text-base-content/70;
+    }
+    [data-search-heading] {
+        @apply vp:mb-2 vp:flex vp:items-center vp:gap-2 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/70;
+        span {
+            @apply vp:rounded-full vp:bg-base-content/8 vp:px-2 vp:text-[11px] vp:font-medium vp:text-base-content/60;
+        }
+    }
+    [data-result-cards] {
+        @apply vp:m-0 vp:grid vp:list-none vp:gap-2 vp:p-0;
+        & > li {
+            @apply vp:m-0 vp:p-0;
+            --kind: var(--color-info);
+            &[data-kind="spreadsheet"] {
+                --kind: var(--color-success);
+            }
+            &[data-kind="presentation"] {
+                --kind: oklch(0.7 0.17 50);
+            }
+            &[data-kind="pdf"] {
+                --kind: var(--color-error);
+            }
+            &[data-kind="wiki"] {
+                --kind: var(--color-secondary);
+            }
+        }
+        a {
+            @apply vp:flex vp:items-start vp:gap-3 vp:rounded-field vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-3.5 vp:py-3 vp:no-underline vp:transition-all vp:hover:-translate-y-px vp:hover:border-base-content/20 vp:hover:shadow-sm;
+        }
+        [data-result-icon] {
+            @apply vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:rounded-lg vp:text-lg;
+            color: var(--kind);
+            background: color-mix(in oklab, var(--kind) 12%, transparent);
+            &::before {
+                content: "";
+                @apply vp:i-[hugeicons--file-02];
+            }
+        }
+        li[data-kind="spreadsheet"] [data-result-icon]::before {
+            @apply vp:i-[hugeicons--xls-02];
+        }
+        li[data-kind="presentation"] [data-result-icon]::before {
+            @apply vp:i-[hugeicons--ppt-02];
+        }
+        li[data-kind="pdf"] [data-result-icon]::before {
+            @apply vp:i-[hugeicons--pdf-02];
+        }
+        li[data-kind="wiki"] [data-result-icon]::before {
+            @apply vp:i-[hugeicons--book-open-01];
+        }
+        [data-result-body] {
+            @apply vp:grid vp:min-w-0 vp:gap-0.5;
+            b {
+                @apply vp:truncate vp:text-[14.5px] vp:font-semibold vp:text-base-content;
+            }
+        }
+        [data-result-meta] {
+            @apply vp:text-xs vp:text-base-content/55;
+        }
+        [data-result-snippet] {
+            @apply vp:mt-1 vp:line-clamp-2 vp:text-[13px] vp:leading-snug vp:text-base-content/70;
+            mark {
+                @apply vp:rounded-sm vp:bg-warning/25 vp:px-0.5 vp:text-base-content;
+            }
+        }
+    }
+    /* web findings, then where they came from */
+    [data-web-finding] {
+        @apply vp:mb-3 vp:leading-relaxed;
+        h3,
+        h4,
+        b:first-child {
+            @apply vp:text-base-content;
+        }
+    }
+    [data-web-sources] {
+        @apply vp:mt-1 vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
+        & > small {
+            @apply vp:mr-1 vp:text-xs vp:font-medium vp:text-base-content/55;
+        }
+        [data-source] {
+            @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-content/10 vp:bg-base-100 vp:py-0.5 vp:pr-2.5 vp:pl-0.5 vp:text-xs vp:text-base-content/75 vp:no-underline vp:transition-colors vp:hover:border-primary/40 vp:hover:text-primary;
+        }
+        [data-source-mark] {
+            @apply vp:grid vp:size-5 vp:place-items-center vp:rounded-full vp:bg-base-content/8 vp:text-[10px] vp:font-semibold;
+        }
+    }
+    /* a broadcast answer: each source's part */
+    [data-answer-part] {
+        @apply vp:mt-6 vp:flex vp:items-center vp:gap-2 vp:border-t vp:border-base-content/8 vp:pt-5 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/70 vp:uppercase;
+        &::before {
+            content: "";
+            @apply vp:i-[hugeicons--database-01] vp:text-base vp:text-success;
+        }
+        &[data-target="enterprise"]::before {
+            @apply vp:i-[hugeicons--building-06] vp:text-info;
+        }
+        &[data-target="web"]::before {
+            @apply vp:i-[hugeicons--globe-02] vp:text-secondary;
+        }
+    }
+}

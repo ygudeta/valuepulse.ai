@@ -133,8 +133,8 @@ namespace ValuePulse.Backend.API.Hubs
                 if (!string.IsNullOrWhiteSpace(webSummary))
                     responseBuilder.WithMarkdown(webSummary, title: "At a glance");
 
-                responseBuilder.WithHtml($"I found <b>{webDocs.Count}</b> external insights for <b>'{request.Query}'</b>.");
-                var chunks = await _hydrator.HydrateAndFormatAsync(webDocs);
+                responseBuilder.WithHtml($"<p data-search-meta>{webDocs.Count} web findings</p>");
+                var chunks = await _hydrator.HydrateAndFormatAsync(webDocs, request.Query);
                 responseBuilder.AddChunks(chunks);
             }
 
@@ -154,7 +154,7 @@ namespace ValuePulse.Backend.API.Hubs
 
             if (rawDocs == null || !rawDocs.Any())
             {
-                responseBuilder.WithHtml($"I couldn't find any internal results matching <b>'{decision.SearchQuery}'</b>.");
+                responseBuilder.WithHtml($"<p data-search-empty>Nothing in the catalog or WorkIQ matches <b>{System.Net.WebUtility.HtmlEncode(decision.SearchQuery)}</b> yet. Try other words, or ask with Auto so a data product can answer from the data.</p>");
             }
             else
             {
@@ -168,8 +168,8 @@ namespace ValuePulse.Backend.API.Hubs
                 if (!string.IsNullOrWhiteSpace(enterpriseSummary))
                     responseBuilder.WithMarkdown(enterpriseSummary, title: "At a glance");
 
-                responseBuilder.WithHtml($"I found <b>{rawDocs.Count}</b> results for <b>'{decision.SearchQuery}'</b>.");
-                var chunks = await _hydrator.HydrateAndFormatAsync(rawDocs);
+                responseBuilder.WithHtml($"<p data-search-meta>{rawDocs.Count} results · searched for <b>{System.Net.WebUtility.HtmlEncode(decision.SearchQuery)}</b></p>");
+                var chunks = await _hydrator.HydrateAndFormatAsync(rawDocs, decision.SearchQuery);
                 responseBuilder.AddChunks(chunks);
             }
 
@@ -463,7 +463,8 @@ namespace ValuePulse.Backend.API.Hubs
             if (!string.IsNullOrWhiteSpace(merged)) builder.WithMarkdown(merged, title: "At a glance");
             foreach (var r in results)
             {
-                builder.WithMarkdown($"**From {r.Label}**" + (r.Note != null ? $"  \n{r.Note}" : ""));
+                builder.WithHtml($"<h4 data-answer-part data-target=\"{r.Target}\">From {System.Net.WebUtility.HtmlEncode(r.Label)}</h4>"
+                    + (r.Note != null ? $"<p data-search-empty>{System.Net.WebUtility.HtmlEncode(r.Note)}</p>" : ""));
                 if (r.Chunks.Count > 0) builder.AddChunks(r.Chunks);
             }
             return new Conversation { Type = "response", Chunks = builder.Build() };
@@ -492,7 +493,7 @@ namespace ValuePulse.Backend.API.Hubs
             }
             if (docs == null || docs.Count == 0) return new SearchBranch();
             var summary = await router.SummarizeSearchResultsAsync(query, web, decision, docs, ct);
-            var chunks = await sp.GetRequiredService<SearchResultsHydrator>().HydrateAndFormatAsync(docs);
+            var chunks = await sp.GetRequiredService<SearchResultsHydrator>().HydrateAndFormatAsync(docs, decision?.SearchQuery ?? query);
             return new SearchBranch { Summary = summary, Chunks = chunks ?? new List<FormatCompoundBaseDto>() };
         }
 

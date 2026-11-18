@@ -111,10 +111,10 @@ const fixTextResponse = (text?: string) =>
         view: ({ attrs }) => {
             const { data, title, symbol, color } = attrs.chunk;
             return (
-                <li data-chunk-markdown>
+                <li data-chunk-markdown data-glance={/^at a glance$/i.test(title ?? "") ? "" : undefined}>
                     {title && (
                         <p data-chunk-title>
-                            {m(TitleSymbol, { symbol, color })}
+                            {/^at a glance$/i.test(title) ? <i class="vp:i-[hugeicons--ai-magic]" /> : m(TitleSymbol, { symbol, color })}
                             {title}
                         </p>
                     )}

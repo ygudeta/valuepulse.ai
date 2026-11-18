@@ -206,6 +206,20 @@ const plural2 = (word: string, n: number) => (n == 1 ? word : plural(word, n));
  * The answer's key figures, under its title: how many rows, the total, the average, the highest and lowest (with
  * who holds them) and how concentrated it is. Computed in the warehouse over the whole result.
  */
+/** "2024-01-01T00:00:00.000Z" → "Jan 2024" (first of a month) or "Mar 5, 2024"; other labels as they are */
+export const labelOf = (label?: string) => {
+    if (!label) return label;
+    const m_ = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::[\d.]+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(label.trim());
+    if (!m_) return label;
+    const [, y, mo, d, h, mi] = m_,
+        date = new Date(Date.UTC(+y, +mo - 1, +d));
+    if (isNaN(+date)) return label;
+    const withTime = h != null && (+h || +mi);
+    return d == "01" && !withTime
+        ? date.toLocaleDateString(undefined, { month: "short", year: "numeric", timeZone: "UTC" })
+        : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) + (withTime ? ` ${h}:${mi}` : "");
+};
+
 export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> = {
     view: ({ attrs: { context } }) => {
         const b = context.basis,
@@ -227,8 +241,8 @@ export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> =
                 {tile(entity ? plural2(entity, f.rows) : "Rows", f.rows.toLocaleString(), undefined)}
                 {f.total != null && tile(`${$L.l1798} ${f.measure.toLowerCase()}`, formatFigure(f.total, f.format), undefined, true)}
                 {f.average != null && tile($L.l1799, formatFigure(f.average, f.format), entity ? `per ${entity}` : undefined)}
-                {f.max != null && tile($L.l1800, formatFigure(f.max, f.format), f.maxLabel)}
-                {f.min != null && tile($L.l1801, formatFigure(f.min, f.format), f.minLabel)}
+                {f.max != null && tile($L.l1800, formatFigure(f.max, f.format), labelOf(f.maxLabel))}
+                {f.min != null && tile($L.l1801, formatFigure(f.min, f.format), labelOf(f.minLabel))}
                 {f.top5Share != null && tile($L.l1802, `${(f.top5Share * 100).toFixed(1)}%`, "of the total")}
             </ul>
         );

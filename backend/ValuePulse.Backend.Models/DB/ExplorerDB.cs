@@ -41,6 +41,10 @@ namespace ValuePulse.Backend.Models.DB
         [Column(TypeName = "jsonb")]
         public ExplorerSemanticData? Semantic { get; set; }
 
+        /// <summary>The Explorer grid's steps on this query (formulas, lookups, AI columns, filters, grouping, formats), as JSON.</summary>
+        [Column(TypeName = "jsonb")]
+        public string? Grid { get; set; }
+
         // Source Information
         [Required]
         [MaxLength(50)]

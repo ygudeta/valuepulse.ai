@@ -582,6 +582,30 @@ namespace ValuePulse.Backend.API.Controllers
             return await GetById(id);
         }
 
+        /// <summary>The grid's steps saved with the query (null when none).</summary>
+        [HttpGet("{id:long}/grid")]
+        public async Task<IActionResult> GetGrid(long id)
+        {
+            var grid = await _context.Explorers.Where(e => e.Id == id && e.CompanyId == _currentUser.CompanyId).Select(e => new { e.Id, e.Grid }).FirstOrDefaultAsync();
+            if (grid == null) return NotFound();
+            if (!await _resourceAccess.HasExplorerPermissionAsync(id, "queriesList", User)) return Forbid();
+            return Content(grid.Grid ?? "null", "application/json");
+        }
+
+        /// <summary>Saves the grid's steps with the query (autosave from Explorer; the query itself is unchanged).</summary>
+        [HttpPut("{id:long}/grid")]
+        public async Task<IActionResult> SaveGrid(long id, [FromBody] System.Text.Json.JsonElement grid)
+        {
+            var entity = await _context.Explorers.FirstOrDefaultAsync(e => e.Id == id && e.CompanyId == _currentUser.CompanyId);
+            if (entity == null) return NotFound();
+            if (!await _resourceAccess.HasExplorerPermissionAsync(id, "querySave", User)) return Forbid();
+            var json = grid.ValueKind is System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined ? null : grid.GetRawText();
+            if (json?.Length > 4_000_000) return BadRequest(new { message = "The grid's steps are too large to save (over 4 MB)." });
+            entity.Grid = json;
+            await _context.SaveChangesAsync();
+            return NoContent();
+        }
+
         // DELETE: /explorer
         [HttpDelete]
         public async Task<IActionResult> Delete([FromBody] ExplorerDeleteModel payload)

@@ -266,6 +266,35 @@ namespace ValuePulse.Backend.API.Controllers
             catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
         }
 
+        public sealed class GridQueryInput
+        {
+            public string SourceSql { get; set; } = "";
+            /// <summary>the grid's steps: DuckDB SQL over __vp_source__ (one page of rows, a count, a summary)</summary>
+            public string Transform { get; set; } = "";
+            public int? Limit { get; set; }
+        }
+
+        /// <summary>
+        /// Warehouse mode: runs the grid's steps in the source (for results too large to bring into the browser) and
+        /// streams the rows as Arrow. The steps are translated to the source's dialect and must be read-only.
+        /// </summary>
+        [HttpPost("{id}/query/grid")]
+        [TableAccess("repositoryQuery")]
+        public async Task GridQuery(string id, [FromBody] GridQueryInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+                var sql = await svc.PrepareReadAsync(id, payload.SourceSql, payload.Transform, ct);
+                await _repositoryService.StreamQueryAsync(id, sql, Math.Clamp(payload.Limit ?? 1000, 1, 100_000), Response, ct);
+            }
+            catch (Exception ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
+                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+            }
+        }
+
         /// <summary>The other tables of the table's database (all schemas), for Explorer lookups.</summary>
         [HttpGet("{id}/siblings")]
         [TableAccess("repositoryQuery")]

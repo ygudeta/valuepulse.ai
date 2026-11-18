@@ -680,6 +680,9 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<DateTime>("CreatedDate")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("Grid")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Input")
                         .IsRequired()
                         .HasColumnType("text");

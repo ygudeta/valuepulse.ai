@@ -1261,3 +1261,7 @@
 [data-sql-assistant] [data-chunk-list-link] { @apply vp:cursor-pointer vp:rounded-field vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-xs vp:font-normal vp:transition-colors vp:hover:border-primary vp:hover:bg-primary/5 vp:hover:text-primary; }
 [data-sql-assistant] [data-chunk-list-link] * { @apply vp:font-normal!; }
 [data-sql-assistant] [data-chunk-list-link] [data-chunk-list-item]::before { content: "↳ "; @apply vp:text-primary; }
+
+/* warehouse mode switch (a capped result → every step on all rows in the source) */
+[data-data-grid] [data-grid-toolbar] [data-grid-remote] { @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-base-300 vp:px-2.5 vp:py-0.5 vp:text-xs vp:text-base-content/75 vp:hover:border-primary vp:hover:text-primary; }
+[data-data-grid] [data-grid-toolbar] [data-grid-remote][data-active] { @apply vp:border-primary vp:bg-primary/10 vp:text-primary; }

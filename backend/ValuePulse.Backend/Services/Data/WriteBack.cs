@@ -111,10 +111,26 @@ public sealed class WriteBackService
         if (platform == "bigquery" && parts.Length != 2) throw new InvalidOperationException("Use dataset.name for BigQuery, e.g. vp_gold.revenue_by_month.");
         var target = string.Join(".", parts);
 
-        var source = (req.SourceSql ?? "").Trim().TrimEnd(';').Trim();
-        var transform = (req.Transform ?? "").Trim();
+        var body = await BuildSelectAsync(connection, dialect, req.SourceSql, req.Transform, ct);
+
+        var statement = kind == "view"
+            ? $"CREATE VIEW {target} AS\n{body}"
+            : platform == "mssql"
+                ? $"SELECT * INTO {target} FROM (\n{body}\n) AS vp_saved"
+                : $"CREATE TABLE {target} AS\n{body}";
+        return (statement, target, connection);
+    }
+
+    /// <summary>
+    /// The grid's steps (DuckDB SQL over __vp_source__) as one read-only SELECT in the source's dialect, with the user's
+    /// query in place of the placeholder. Used to save (view / table) and to run the grid in the warehouse.
+    /// </summary>
+    private async Task<string> BuildSelectAsync(ConnectionDB connection, string dialect, string? sourceSql, string? transformSql, CancellationToken ct)
+    {
+        var source = (sourceSql ?? "").Trim().TrimEnd(';').Trim();
+        var transform = (transformSql ?? "").Trim();
         if (source.Length == 0 || source.Contains(';')) throw new InvalidOperationException("The query must be a single SELECT.");
-        if (Regex.Matches(transform, Placeholder).Count != 1) throw new InvalidOperationException("The grid steps are not valid.");
+        if (Regex.Matches(transform, Placeholder).Count < 1) throw new InvalidOperationException("The grid steps are not valid.");
 
         // the grid's DuckDB SQL in the source's dialect, then the user's query in place of the placeholder
         string body;
@@ -140,14 +156,21 @@ public sealed class WriteBackService
         bool safe;
         try { safe = await _glot.QuerySafeAsync(body, dialect, ct); }
         catch (Exception ex) { _log.LogWarning(ex, "Write-back safety check unavailable"); safe = false; }
-        if (!safe) throw new InvalidOperationException("Only read-only queries can be saved as a view or table.");
+        if (!safe) throw new InvalidOperationException("Only read-only queries can be saved or run from the grid.");
+        return body;
 
-        var statement = kind == "view"
-            ? $"CREATE VIEW {target} AS\n{body}"
-            : platform == "mssql"
-                ? $"SELECT * INTO {target} FROM (\n{body}\n) AS vp_saved"
-                : $"CREATE TABLE {target} AS\n{body}";
-        return (statement, target, connection);
+    }
+
+    /// <summary>Warehouse mode: the grid's view of a table as a read-only SELECT on its own connection.</summary>
+    public async Task<string> PrepareReadAsync(string repositoryId, string sourceSql, string transform, CancellationToken ct)
+    {
+        var vertex = await _arango.GetDatabaseByTableIdAsync("Table/" + repositoryId);
+        if (vertex?.ConnectionId == null) throw new KeyNotFoundException("The table's source connection was not found.");
+        var connection = await _db.Connections.FindAsync(new object[] { long.Parse(vertex.ConnectionId) }, ct)
+            ?? throw new KeyNotFoundException("The table's source connection was not found.");
+        var dialect = DialectOf(connection.PlatformName?.ToLowerInvariant())
+            ?? throw new InvalidOperationException($"Running the grid in {connection.PlatformName} is not available yet.");
+        return await BuildSelectAsync(connection, dialect, sourceSql, transform, ct);
     }
 
     public async Task<WriteBackResult> SaveAsync(string repositoryId, WriteBackRequest req, long companyId, long userId, CancellationToken ct)

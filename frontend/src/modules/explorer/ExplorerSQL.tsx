@@ -304,8 +304,51 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         },
         /** lookups: a table of the source loaded into DuckDB once (its first 500,000 rows) */
         lookupLoads = new Map<string, Promise<any>>(),
+        /** a saved query (its steps are saved with it); a new tab isn't until it is saved */
+        savedId = () => (query._saved !== false && /^\d+$/.test(String(query.id)) ? String(query.id) : null),
+        /** the grid's steps saved with the query: undefined while being read, null when there are none */
+        steps = { saved: undefined as undefined | null | import("@elements/DataGrid/DataGrid").GridSteps, timer: 0 },
         /** what the grid can ask Explorer for: lookups in the source's tables, and PulseIQ for formulas and AI columns */
         gridHooks = {
+            /** the grid's steps saved with the query (formulas, lookups, AI columns, filters, grouping, formats) */
+            onSteps: (st: import("@elements/DataGrid/DataGrid").GridSteps) => {
+                steps.saved = st;
+                const id = savedId();
+                if (!id) return;
+                fetch(`${$V.api.endpoints.root}/explorer/${id}/grid`, {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(st),
+                }).catch(() => undefined);
+            },
+            /**
+             * Warehouse mode: one of the grid's queries run in the source on all rows (the steps are translated to
+             * its dialect by the backend), its rows back as Arrow.
+             */
+            remote: async (transform: string, limit: number) => {
+                const res = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid`, {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json", Accept: "application/vnd.apache.arrow.stream" },
+                    body: JSON.stringify({ sourceSql: shown.sql || getQueryInput(), transform, limit }),
+                });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => null);
+                    throw new Error(body?.message ?? res.statusText);
+                }
+                const { tableFromIPC } = await import("apache-arrow");
+                const table = tableFromIPC(new Uint8Array(await res.arrayBuffer()));
+                const names = table.schema.fields.map((f) => f.name);
+                return table.toArray().map((row: any) =>
+                    Object.fromEntries(
+                        names.map((n) => {
+                            const v = row[n];
+                            return [n, typeof v == "bigint" ? Number(v) : v];
+                        }),
+                    ),
+                );
+            },
             /** the tables in the tree and the other tables of the same database */
             lookupSources: async () => {
                 const sib = currentRepositoryID
@@ -322,10 +365,11 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     .sort((x, y) => Number(near(y)) - Number(near(x)))
                     .map((t) => ({ id: t.id, name: t.name || t.path?.split(".").at(-1) || t.id, path: t.path }));
             },
-            loadLookup: (id: string) => {
+            loadLookup: (id: string, known?: string) => {
                 if (!lookupLoads.has(id)) {
+                    // a saved lookup knows its table's path (the tree may not list that table yet)
                     const t = tables.find((x) => x.id == id);
-                    const path = t?.path ?? "";
+                    const path = t?.path || known || "";
                     const p = runArrowQuery(id, `SELECT * FROM ${path}`, 500_000, `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`).then(
                         ({ grid: g }) => ({ table: g.table, columns: g.columns, path, rows: g.loaded, capped: !!g.capped }),
                     );
@@ -570,14 +614,14 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 `explorer_result_${String(query.id ?? "new").replace(/\W/g, "_")}`,
                 (grid) => {
                     // the first rows are in: show the grid while the rest arrive
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks, steps: steps.saved };
                     m.redraw();
                 },
             )
                 .then(({ grid, plain }) => {
                     status.query.error = null;
                     queryState.touched = true;
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks };
+                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks, steps: steps.saved };
                     // the Run button passes its click event here: only a real callback is called
                     typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;
@@ -606,6 +650,20 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 setQueryValue(input);
             },
         };
+    // the steps saved with this query, read once (the grid applies them when its rows are in)
+    {
+        const id = savedId();
+        if (!id) steps.saved = null;
+        else
+            fetch(`${$V.api.endpoints.root}/explorer/${id}/grid`, { credentials: "include" })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null)
+                .then((st) => {
+                    steps.saved = st && typeof st == "object" ? st : null;
+                    if (result.grid) result.grid = { ...result.grid, steps: steps.saved };
+                    m.redraw();
+                });
+    }
     $U.socket.listen({
         hub,
         wrapper,

@@ -35,7 +35,7 @@ export interface DataGrid {
     /** tables a column can be looked up in (Explorer: the tables of the source in the tree) */
     lookupSources?: () => Promise<Array<{ id: string; name: string; path?: string }>>;
     /** loads a table into DuckDB for a lookup (its rows, at most a cap) */
-    loadLookup?: (id: string) => Promise<{ table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean }>;
+    loadLookup?: (id: string, path?: string) => Promise<{ table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean }>;
     /** a formula from plain English (PulseIQ, with the company's KPI and glossary definitions) */
     aiFormula?: (
         prompt: string,
@@ -49,6 +49,15 @@ export interface DataGrid {
         costUsd?: number | null;
         model?: string;
     }>;
+    /**
+     * Warehouse mode: runs one of the grid's queries (DuckDB SQL over __vp_source__) in the source and returns its rows,
+     * for results larger than what was loaded into the browser.
+     */
+    remote?: (transform: string, limit: number) => Promise<Array<Row>>;
+    /** the grid's steps saved with the query, applied once its rows are in */
+    steps?: GridSteps | null;
+    /** told the grid's steps each time they change (Explorer saves them with the query) */
+    onSteps?: (steps: GridSteps) => void;
     /** what the catalog knows about a result column: its meaning, classification and data-quality rules */
     columnMeta?: (name: string) => Promise<ColumnMeta | undefined>;
     /**
@@ -78,10 +87,29 @@ type Fmt = { kind: "auto" | "number" | "currency" | "percent" | "date"; decimals
 type Highlight = { kind: "scale" | "bars" | "rule"; op?: string; value?: string; color?: string };
 type Agg = "sum" | "avg" | "min" | "max" | "count" | "countDistinct" | "median";
 type Computed = { name: string; text: string; ast: Node; type: string };
+/** Everything done in the grid, as saved with the query (formulas as typed; lookups by table; AI answers kept). */
+export interface GridSteps {
+    v: 1;
+    computed: Array<{ name: string; text: string }>;
+    lookups: Array<{ label: string; sourceId: string; path: string; ourKey: string; theirKey: string; cast: boolean; cols: Lookup["cols"] }>;
+    aiCols: Array<{ name: string; from: string; kind: string; prompt: string; answers: Array<[string, unknown]> }>;
+    sorts: Array<{ col: string; dir: "ASC" | "DESC" }>;
+    filters: Record<string, Filter>;
+    search: string;
+    hidden: Array<string>;
+    widths: Record<string, number>;
+    labels: Record<string, string>;
+    formats: Record<string, Fmt>;
+    casts: Record<string, string>;
+    highlights: Record<string, Highlight>;
+    group: { by: Array<string>; aggs: Record<string, Agg>; collapsed: Array<string> };
+}
 type LookupAgg = "value" | "sum" | "avg" | "min" | "max" | "count" | "countDistinct";
 /** a column brought in from another table, matched on a key (Sigma's Lookup / Rollup) */
 type Lookup = {
     label: string;
+    /** the table's id (to load it again when the query is reopened) */
+    sourceId: string;
     table: string;
     path: string;
     ourKey: string;
@@ -257,6 +285,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         hidden: new Set<string>(),
         computed: [] as Array<Computed>,
         lookups: [] as Array<Lookup>,
+        /** the view runs in the warehouse (all rows) instead of on the rows loaded into the browser */
+        remote: false,
+        /** a count is being read (in warehouse mode it takes a moment) */
+        counting: false,
         aiCols: [] as Array<AiCol>,
         lookupPanel: null as null | LookupPanel,
         aiPanel: null as null | AiPanel,
@@ -353,15 +385,15 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     };
     const namesBefore = (i: number) => [...baseCols().map((c) => c.name), ...state.computed.slice(0, i).map((c) => c.name)];
     /** base rows with casts and a row number (DuckDB's rowid here; a constant in the saved query) */
-    const base = (portable = false) => {
+    const base = (portable = false, castWide = !portable) => {
         const list = a.columns
             .map((c) =>
                 state.casts[c.name]
                     ? `TRY_CAST(${ident(c.name)} AS ${state.casts[c.name]}) AS ${ident(c.name)}`
-                    : portable
-                      ? `s.${ident(c.name)}`
-                      : isWide(c.type)
-                        ? `CAST(${ident(c.name)} AS DOUBLE) AS ${ident(c.name)}`
+                    : castWide && isWide(c.type)
+                      ? `CAST(${portable ? `s.${ident(c.name)}` : ident(c.name)} AS DOUBLE) AS ${ident(c.name)}`
+                      : portable
+                        ? `s.${ident(c.name)}`
                         : ident(c.name),
             )
             .join(", ");
@@ -372,12 +404,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             : `SELECT ${list}, rowid AS ${ident(ROWNUM)} FROM ${ident(a.table)}`;
     };
     /** a lookup: the other table rolled up per key (one row each), LEFT JOINed on the key */
-    const lookupStep = (prev: string, lk: Lookup, i: number, portable: boolean) => {
+    const lookupStep = (prev: string, lk: Lookup, i: number, portable: boolean, castWide = !portable) => {
         const key = (e: string) => (lk.cast ? `CAST(${e} AS VARCHAR${portable ? "(4000)" : ""})` : e);
         const src = portable ? lk.path : ident(lk.table);
         const values = lk.cols.map((c, j) => {
             const v = LOOKUP_SQL[c.agg](ident(c.name));
-            return `${!portable && isWide(c.type) && c.agg != "count" && c.agg != "countDistinct" ? `CAST(${v} AS DOUBLE)` : v} AS ${ident(`__v${j}`)}`;
+            return `${castWide && isWide(c.type) && c.agg != "count" && c.agg != "countDistinct" ? `CAST(${v} AS DOUBLE)` : v} AS ${ident(`__v${j}`)}`;
         });
         return `(SELECT b${i}.*, ${lk.cols.map((c, j) => `l${i}.${ident(`__v${j}`)} AS ${ident(c.as)}`).join(", ")} FROM ${prev} AS b${i} LEFT JOIN (SELECT ${key(`s${i}.${ident(lk.theirKey)}`)} AS ${ident("__k")}, ${values.join(", ")} FROM ${src} AS s${i} GROUP BY ${key(`s${i}.${ident(lk.theirKey)}`)}) AS l${i} ON ${key(`b${i}.${ident(lk.ourKey)}`)} = l${i}.${ident("__k")})`;
     };
@@ -398,22 +430,28 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         return `(SELECT q${i}.*, ${whens.length ? `CASE CAST(q${i}.${ident(ac.from)} AS VARCHAR(4000)) ${whens.join(" ")} END` : "NULL"} AS ${ident(ac.name)} FROM ${prev} AS q${i})`;
     };
     /** the detail rows: lookups and AI columns join the base, then each calculated column is a step over the one before */
-    const detail = (portable = false, upTo = state.computed.length) =>
+    /** where a query runs: the loaded rows (local), the warehouse for the view (remote), or a saved view / table (save) */
+    type Mode = "local" | "remote" | "save";
+    const viewMode = (): Mode => (state.remote ? "remote" : "local");
+    const detail = (mode: Mode = viewMode(), upTo = state.computed.length) =>
         state.computed
             .slice(0, upTo)
             .reduce(
                 (q, c, i) => {
                     const e = compile(c.ast, namesBefore(i), contextFor(i));
                     // alias.* (Oracle rejects a bare * next to other columns)
-                    return `(SELECT c${i}.*, ${!portable && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
+                    return `(SELECT c${i}.*, ${mode != "save" && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
                 },
                 state.aiCols.reduce(
-                    (q, ac, i) => aiStep(q, ac, i, portable),
-                    state.lookups.reduce((q, lk, i) => lookupStep(q, lk, i, portable), `(${base(portable)})`),
+                    (q, ac, i) => aiStep(q, ac, i, mode != "local"),
+                    state.lookups.reduce(
+                        (q, lk, i) => lookupStep(q, lk, i, mode != "local", mode != "save"),
+                        `(${base(mode != "local", mode != "save")})`,
+                    ),
                 ),
             );
 
-    const where = (portable = false, except?: string) => {
+    const where = (portable = state.remote, except?: string) => {
         const parts = Object.entries(state.filters)
             .filter(([col, f]) => col != except && hasFilter(f))
             .map(([col, f]) => filterSql(col, detailCols().find((c) => c.name == col)?.type ?? "", f, portable))
@@ -497,25 +535,31 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const contentHeight = () => HEAD + state.count * ROW;
     const scale = () => Math.max(1, contentHeight() / MAX_SCROLL);
 
+    /** runs a view query where the view lives: DuckDB, or the warehouse in warehouse mode */
+    const viewRun = (sql: string, limit = BLOCK) => (state.remote && a.remote ? a.remote(sql, limit) : sqlRows(sql));
     /** Re-reads the count and drops cached blocks after any change; refreshes the highlight ranges. */
     const refresh = async () => {
         const v = ++state.version;
         blocks.clear();
         const t0 = performance.now();
+        state.counting = true;
+        if (state.remote) m.redraw();
         try {
-            const r = await sqlRows(`SELECT count(*)::BIGINT AS n FROM ${viewFrom()}`);
+            const r = await viewRun(`SELECT count(*)::BIGINT AS n FROM ${viewFrom()}`, 1);
             if (v != state.version) return;
             state.count = Number(r[0]?.n ?? 0);
             state.countMs = Math.round(performance.now() - t0);
+            state.counting = false;
             const hl = Object.keys(state.highlights).filter((c) => state.highlights[c]!.kind != "rule" && viewCols().some((x) => x.name == c));
             if (hl.length) {
                 const leaf = grouped().length ? ` WHERE ${ident(DEPTH)} = ${grouped().length}` : "";
-                const [s] = await sqlRows(
+                const [s] = await viewRun(
                     `SELECT ${hl.map((c, i) => `min(${ident(c)})::DOUBLE AS mn${i}, max(${ident(c)})::DOUBLE AS mx${i}`).join(", ")} FROM ${viewFrom()}${leaf}`,
                 );
                 hl.forEach((c, i) => (state.stats[c] = { min: Number(s?.[`mn${i}`] ?? 0), max: Number(s?.[`mx${i}`] ?? 0) }));
             }
         } catch (e) {
+            state.counting = false;
             const msg = String((e as Error).message ?? e);
             // the result is being loaded again (a new run replaces the table): nothing to report, the next rows refresh
             if (!/does not exist/i.test(msg)) $U.toast.open({ type: "error", message: msg.replace(/^.*?Error: /, "") });
@@ -529,7 +573,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         if (got) return got == "loading" ? null : got;
         blocks.set(b, "loading");
         const v = state.version;
-        sqlRows(`${viewSql()} LIMIT ${BLOCK} OFFSET ${b * BLOCK}`)
+        viewRun(`${viewSql()} LIMIT ${BLOCK} OFFSET ${b * BLOCK}`)
             .then((r) => {
                 if (v != state.version) return;
                 blocks.set(b, r);
@@ -796,7 +840,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const ctx = canvas.getContext("2d")!;
         ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
         const c = visibleCols().find((x) => x.name == col)!;
-        const sample = await sqlRows(`SELECT ${ident(col)} AS v FROM (${viewSql()} LIMIT 300) AS s`);
+        const sample = await viewRun(`SELECT ${ident(col)} AS v FROM (${viewSql()} LIMIT 300) AS s`, 300);
         const w = Math.max(
             ctx.measureText(labelOf(col)).width + 44,
             ...sample.map((r) => ctx.measureText(fmt(r.v, c.type, state.formats[col])).width + PAD * 2 + 16),
@@ -824,7 +868,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const closeMenu = () => (state.menu = null);
     const loadValues = async (col: string) => {
         const r = await sqlRows(
-            `SELECT CAST(${ident(col)} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${detail()} AS d${where(false, col)} GROUP BY 1 ORDER BY 2 DESC LIMIT 300`,
+            `SELECT CAST(${ident(col)} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${detail("local")} AS d${where(false, col)} GROUP BY 1 ORDER BY 2 DESC LIMIT 300`,
         );
         if (state.menu?.col != col) return;
         const f = state.filters[col];
@@ -846,7 +890,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     // ------------------------------------------------------------ calculated columns
 
     /** a calculated column checked by DuckDB (its type), kept or replaced; returns an error to show */
-    const keepFormula = async (name: string, text: string, index?: number, format?: string): Promise<string | void> => {
+    const keepFormula = async (name: string, text: string, index?: number, format?: string, quiet = false): Promise<string | void> => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
@@ -854,7 +898,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const f = parseFormula(`${name || `Column ${state.computed.length + 1}`} = ${text}`, all, name, editing);
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
-            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail(false, at)} AS d LIMIT 1`);
+            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail("local", at)} AS d LIMIT 1`);
             const next: Computed = { name: f.name, text: f.text, ast: f.ast, type: String(d?.column_type ?? "VARCHAR") };
             const old = state.computed.slice();
             if (index === undefined) state.computed.push(next);
@@ -872,11 +916,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             }
             // every later formula must still compile
             try {
-                await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+                await sqlRows(`DESCRIBE SELECT * FROM ${detail("local")} AS d LIMIT 1`);
             } catch (e) {
                 state.computed = old;
                 throw e;
             }
+            if (quiet) return;
             state.bar = null;
             if (format && ["number", "currency", "percent"].includes(format)) state.formats[next.name] = { kind: format as Fmt["kind"] };
             layout();
@@ -894,8 +939,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const f = parseFormula(`${name || "X"} = ${text}`, [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)], name, editing);
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
-            const r = await sqlRows(`SELECT ${expr} AS v FROM ${detail(false, at)} AS d ORDER BY ${ident(ROWNUM)} LIMIT 6`);
-            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail(false, at)} AS d LIMIT 1`);
+            const r = await sqlRows(`SELECT ${expr} AS v FROM ${detail("local", at)} AS d ORDER BY ${ident(ROWNUM)} LIMIT 6`);
+            const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail("local", at)} AS d LIMIT 1`);
             const type = String(d?.column_type ?? "");
             return { type, values: r.map((x) => fmt(x.v, type)) };
         } catch (e) {
@@ -933,7 +978,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         m.redraw();
         const type = typeOf(col),
             c = ident(col),
-            from = `(SELECT * FROM ${detail()} AS d${where()}) AS v`;
+            // the column's details read the rows in the browser (in warehouse mode: the loaded ones)
+            from = `(SELECT * FROM ${detail("local")} AS d${where(false)}) AS v`;
         const [s] = await sqlRows(
             `SELECT count(*)::BIGINT AS rows, count(${c})::BIGINT AS filled, approx_count_distinct(${c})::BIGINT AS distinct_values` +
                 (isNum(type) || isDate(type) ? `, min(${c})::VARCHAR AS min, max(${c})::VARCHAR AS max` : "") +
@@ -1031,7 +1077,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             lp.loaded = loaded;
             // the key: the column of theirs that holds most of our values
             const our = ident(lp.col),
-                from = detail(false, 0);
+                from = detail("local", 0);
             const ourType = baseCols().find((c) => c.name == lp.col)?.type ?? "";
             const cands = loaded.columns.slice(0, 40);
             const rates = await Promise.all(
@@ -1071,7 +1117,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 .forEach((c) => lp.chosen.add(c.name));
         for (const c of lp.loaded.columns) lp.aggs[c.name] = lp.unique ? "value" : isNum(c.type) ? "sum" : "count";
         const [p] = await sqlRows(
-            `SELECT count(*)::BIGINT AS total, count(CASE WHEN CAST(${ident(lp.col)} AS VARCHAR) IN (SELECT CAST(${k} AS VARCHAR) FROM ${t}) THEN 1 END)::BIGINT AS matched FROM ${detail(false, 0)} AS d`,
+            `SELECT count(*)::BIGINT AS total, count(CASE WHEN CAST(${ident(lp.col)} AS VARCHAR) IN (SELECT CAST(${k} AS VARCHAR) FROM ${t}) THEN 1 END)::BIGINT AS matched FROM ${detail("local", 0)} AS d`,
         );
         lp.preview = { matched: Number(p?.matched ?? 0), total: Number(p?.total ?? 0) };
         m.redraw();
@@ -1094,6 +1140,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             });
         state.lookups.push({
             label: lp.pick!.name,
+            sourceId: lp.pick!.id,
             table: lp.loaded.table,
             path: lp.loaded.path,
             ourKey: lp.col,
@@ -1109,11 +1156,14 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const old = state.lookups.slice();
         state.lookups.splice(i, 1);
         try {
-            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+            await sqlRows(`DESCRIBE SELECT * FROM ${detail("local")} AS d LIMIT 1`);
         } catch {
             state.lookups = old;
             return $U.toast.open({ type: "error", message: $L.l2738 });
         }
+        // groupings and sorts on its columns go with it
+        state.group.by = grouped();
+        state.sorts = state.sorts.filter((x) => detailCols().some((c) => c.name == x.col));
         layout();
         refresh();
     };
@@ -1130,9 +1180,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     /** the column's distinct values, most frequent first (at most AI_MAX) */
     const aiValues = async (ap: AiPanel) => {
         const c = ident(ap.col);
-        const [n] = await sqlRows(`SELECT count(DISTINCT CAST(${c} AS VARCHAR))::BIGINT AS n FROM ${detail(false, 0)} AS d WHERE ${c} IS NOT NULL`);
+        const [n] = await sqlRows(`SELECT count(DISTINCT CAST(${c} AS VARCHAR))::BIGINT AS n FROM ${detail("local", 0)} AS d WHERE ${c} IS NOT NULL`);
         const r = await sqlRows(
-            `SELECT CAST(${c} AS VARCHAR) AS v, count(*) AS n FROM ${detail(false, 0)} AS d WHERE ${c} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT ${AI_MAX}`,
+            `SELECT CAST(${c} AS VARCHAR) AS v, count(*) AS n FROM ${detail("local", 0)} AS d WHERE ${c} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT ${AI_MAX}`,
         );
         ap.distinct = Number(n?.n ?? 0);
         ap.values = r.map((x) => String(x.v));
@@ -1201,7 +1251,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const old = state.aiCols.slice();
         state.aiCols.splice(i, 1);
         try {
-            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+            await sqlRows(`DESCRIBE SELECT * FROM ${detail("local")} AS d LIMIT 1`);
         } catch {
             state.aiCols = old;
             return $U.toast.open({ type: "error", message: $L.l2741 });
@@ -1218,7 +1268,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const cols = visibleCols().slice(Math.min(s.c1, s.c2), Math.max(s.c1, s.c2) + 1);
         const r1 = Math.min(s.r1, s.r2),
             n = Math.min(Math.abs(s.r2 - s.r1) + 1, 100_000);
-        const data = await sqlRows(`${viewSql()} LIMIT ${n} OFFSET ${r1}`);
+        const data = await viewRun(`${viewSql()} LIMIT ${n} OFFSET ${r1}`, n);
         const tsv = [
             cols.map((c) => labelOf(c.name)).join("\t"),
             ...data.map((r) => cols.map((c) => fmt(r[c.name], c.type, state.formats[c.name]).replace(/[\t\n]/g, " ")).join("\t")),
@@ -1238,10 +1288,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 ...g.map((x) => `${ident(x)} AS ${ident(state.labels[x] ?? x)}`),
                 ...measures().map((c) => `${AGG_SQL[aggOf(c.name)](ident(c.name))} AS ${ident(labelOf(c.name))}`),
                 `COUNT(*) AS ${ident("row_count")}`,
-            ].join(", ")} FROM ${detail(true)} AS t${where(true)} GROUP BY ${g.map(ident).join(", ")}`;
+            ].join(", ")} FROM ${detail("save")} AS t${where(true)} GROUP BY ${g.map(ident).join(", ")}`;
         return `SELECT ${visibleCols()
             .map((c) => `${ident(c.name)}${state.labels[c.name] ? ` AS ${ident(state.labels[c.name]!)}` : ""}`)
-            .join(", ")} FROM ${detail(true)} AS t${where(true)}`;
+            .join(", ")} FROM ${detail("save")} AS t${where(true)}`;
     };
     const stepsSummary = () => {
         const nf = Object.values(state.filters).filter(hasFilter).length;
@@ -1309,6 +1359,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     };
 
     const reset = () => {
+        state.remote = false;
         state.computed = [];
         state.lookups = [];
         state.aiCols = [];
@@ -2043,7 +2094,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     <button
                         type="button"
                         onclick={async () => {
-                            const r = await sqlRows(`SELECT ${ident("__k0")} AS k FROM ${groupedSql()} AS g WHERE ${ident(DEPTH)} = 1`);
+                            const r = await viewRun(`SELECT ${ident("__k0")} AS k FROM ${groupedSql()} AS g WHERE ${ident(DEPTH)} = 1`, 5000);
                             r.forEach((x) => state.group.collapsed.add(JSON.stringify([(x.k as string | null) ?? null])));
                             refresh();
                         }}
@@ -2058,6 +2109,106 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         </div>
     );
 
+    // ------------------------------------------------------------ the steps, saved with the query
+
+    const snapshot = (): GridSteps => ({
+        v: 1,
+        computed: state.computed.map((c) => ({ name: c.name, text: c.text })),
+        lookups: state.lookups.map(({ label, sourceId, path, ourKey, theirKey, cast, cols }) => ({ label, sourceId, path, ourKey, theirKey, cast, cols })),
+        aiCols: state.aiCols.map((c) => ({ name: c.name, from: c.from, kind: c.kind, prompt: c.prompt, answers: [...c.answers] })),
+        sorts: state.sorts,
+        filters: state.filters,
+        search: state.search,
+        hidden: [...state.hidden],
+        widths: state.widths,
+        labels: state.labels,
+        formats: state.formats,
+        casts: state.casts,
+        highlights: state.highlights,
+        group: { by: grouped(), aggs: state.group.aggs, collapsed: [...state.group.collapsed] },
+    });
+    let restored = false,
+        restoring = false,
+        lastSteps = "",
+        stepsTimer = 0;
+    /** tells Explorer the steps once they settle (not while they are being applied) */
+    const emitSteps = () => {
+        if (!a.onSteps || restoring || !restored) return;
+        const json = JSON.stringify(snapshot());
+        if (json == lastSteps) return;
+        lastSteps = json;
+        clearTimeout(stepsTimer);
+        stepsTimer = window.setTimeout(() => a.onSteps?.(JSON.parse(json)), 800);
+    };
+    /**
+     * Applies saved steps to a fresh result: each step is kept only if it still works on these columns (a formula that
+     * no longer compiles, a lookup whose table can't be read, a filter on a column that's gone is left out, and said so).
+     */
+    const restore = async (st: GridSteps) => {
+        restoring = true;
+        const dropped: Array<string> = [];
+        try {
+            const has = (c: string) => detailCols().some((x) => x.name == c);
+            state.casts = Object.fromEntries(Object.entries(st.casts ?? {}).filter(([c]) => a.columns.some((x) => x.name == c)));
+            for (const l of st.lookups ?? []) {
+                if (!has(l.ourKey) || !a.loadLookup) {
+                    dropped.push(l.label);
+                    continue;
+                }
+                try {
+                    const loaded = await a.loadLookup(l.sourceId, l.path);
+                    state.lookups.push({ ...l, table: loaded.table, path: loaded.path || l.path });
+                } catch {
+                    dropped.push(l.label);
+                }
+            }
+            for (const c of st.aiCols ?? []) {
+                if (!has(c.from)) {
+                    dropped.push(c.name);
+                    continue;
+                }
+                const table = `ai_${String(a.table).replace(/\W/g, "_")}_${state.aiCols.length + 1}_${Date.now() % 100000}`;
+                const cn = await conn();
+                await cn.query(`CREATE OR REPLACE TABLE ${ident(table)} (k VARCHAR, v VARCHAR)`);
+                const rows = c.answers.map(([k, v]) => `(${sqlStr(String(k))}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`);
+                for (let i = 0; i < rows.length; i += 500) await cn.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
+                state.aiCols.push({ name: c.name, from: c.from, kind: c.kind, prompt: c.prompt, table, answers: new Map(c.answers) });
+            }
+            state.group = { by: (st.group?.by ?? []).filter(has), aggs: st.group?.aggs ?? {}, collapsed: new Set(st.group?.collapsed ?? []) };
+            for (const c of st.computed ?? []) {
+                const err = await keepFormula(c.name, c.text, undefined, undefined, true);
+                if (err) dropped.push(`${c.name} (${err})`);
+            }
+            const ok = (c: string) => detailCols().some((x) => x.name == c) || c == COUNT;
+            state.sorts = (st.sorts ?? []).filter((x) => ok(x.col));
+            state.filters = Object.fromEntries(Object.entries(st.filters ?? {}).filter(([c]) => ok(c)));
+            state.search = st.search ?? "";
+            state.hidden = new Set((st.hidden ?? []).filter(ok));
+            state.widths = st.widths ?? {};
+            state.labels = st.labels ?? {};
+            state.formats = st.formats ?? {};
+            state.highlights = st.highlights ?? {};
+        } finally {
+            restoring = false;
+            restored = true;
+            lastSteps = JSON.stringify(snapshot());
+        }
+        if (dropped.length) $U.toast.open({ type: "warning", message: `${$L.l2784}: ${dropped.join(", ")}` });
+        layout();
+        refresh();
+    };
+    const restoreOnce = () => {
+        if (restored || restoring) return;
+        if (a.steps === undefined) return; // still being read
+        if (!a.steps) {
+            // nothing saved: today's state is the baseline (opening a tab saves nothing)
+            restored = true;
+            lastSteps = JSON.stringify(snapshot());
+            return;
+        }
+        restore(a.steps);
+    };
+
     return {
         oncreate: ({ dom }) => {
             root = dom as HTMLElement;
@@ -2070,6 +2221,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             resize.observe(scroller);
             scroller.addEventListener("scroll", draw, { passive: true });
             refresh();
+            if (!a.loading) restoreOnce();
         },
         onbeforeupdate: ({ attrs: next }) => {
             if (next.table != a.table || next.run != a.run) {
@@ -2087,14 +2239,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 a = next;
                 refresh();
             } else a = next;
+            // saved steps: applied once the rows are in (the steps may arrive after the grid)
+            if (!a.loading) restoreOnce();
             return true;
         },
         onremove: () => {
             clearTimeout(searchTimer);
+            clearTimeout(stepsTimer);
             resize?.disconnect();
             cancelAnimationFrame(raf);
         },
         view: () => {
+            emitSteps();
             const filters = Object.entries(state.filters).filter(([, v]) => hasFilter(v));
             return (
                 <div data-data-grid class="vp:border-base-300 vp:bg-base-100 vp:text-base-content">
@@ -2165,7 +2321,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                         const old = state.computed.slice();
                                         state.computed.splice(i, 1);
                                         try {
-                                            await sqlRows(`DESCRIBE SELECT * FROM ${detail()} AS d LIMIT 1`);
+                                            await sqlRows(`DESCRIBE SELECT * FROM ${detail("local")} AS d LIMIT 1`);
                                         } catch {
                                             state.computed = old;
                                             return $U.toast.open({ type: "error", message: `${$L.l2726} ${c.name}` });
@@ -2186,13 +2342,36 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             </button>
                         )}
                         <span class="vp:grow" />
+                        {a.remote && (a.capped || state.remote) && (
+                            <button
+                                type="button"
+                                data-grid-remote
+                                data-active={state.remote}
+                                title={state.remote ? $L.l2785 : $L.l2786}
+                                onclick={() => {
+                                    state.remote = !state.remote;
+                                    state.sel = null;
+                                    refresh();
+                                }}
+                            >
+                                <i class="vp:i-[solar--server-square-cloud-linear]" />
+                                {state.remote ? $L.l2787 : $L.l2788}
+                            </button>
+                        )}
                         <small data-grid-status>
+                            {state.remote && state.counting ? `${$L.l2789}… ` : ""}
                             {state.count.toLocaleString()}
-                            {!grouped().length && state.count != a.loaded ? ` / ${a.loaded.toLocaleString()}` : ""}{" "}
+                            {!grouped().length && !state.remote && state.count != a.loaded ? ` / ${a.loaded.toLocaleString()}` : ""}{" "}
                             {grouped().length ? $L.l2727 : $L.l2492}
                             {a.elapsedMs ? ` · ${(a.elapsedMs / 1000).toFixed(1)}s` : ""}
                             {state.countMs ? ` · ${$L.l2493} ${state.countMs} ms` : ""}
-                            {a.loading ? ` · ${$L.l2503}` : a.capped ? ` · ${$L.l2494} ${(a.maxRows ?? a.loaded).toLocaleString()}` : ""}
+                            {state.remote
+                                ? ` · ${$L.l2790}`
+                                : a.loading
+                                  ? ` · ${$L.l2503}`
+                                  : a.capped
+                                    ? ` · ${$L.l2494} ${(a.maxRows ?? a.loaded).toLocaleString()}`
+                                    : ""}
                         </small>
                         <button
                             type="button"
@@ -2252,7 +2431,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             ai: a.aiFormula
                                 ? async (prompt, previous) => {
                                       const at = state.bar?.index ?? state.computed.length;
-                                      const rows = await sqlRows(`SELECT * FROM ${detail(false, at)} AS d LIMIT 3`);
+                                      const rows = await sqlRows(`SELECT * FROM ${detail("local", at)} AS d LIMIT 3`);
                                       const columns = namesBefore(at).map((n) => {
                                           const t = detailCols().find((c) => c.name == n)?.type ?? "";
                                           return { name: n, type: t.toLowerCase(), samples: rows.map((r) => fmt(r[n], t)).filter((v) => v != "null") };

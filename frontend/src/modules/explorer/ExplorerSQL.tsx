@@ -366,8 +366,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                       options: { arrow: true },
                                       anchor: (
                                           <button class="vp:btn vp:btn-sm">
-                                              <i class={`vp:text-sm ${$A.icons.ui.chartHistogram}`} />
-                                              <span class="vp:pt-0.5 vp:text-smx vp:font-normal">{$L.l600}</span>
+                                              {/* PulseBI: same name and icon as in the top navigation (builds a dashboard from this query) */}
+                                              <i class={`vp:text-sm ${$A.icons.ui.chartDT}`} />
+                                              <span class="vp:pt-0.5 vp:text-smx vp:font-normal">{$L.l008}</span>
                                               <i class={`vp:text-smx ${$A.icons.ui.chevronDown}`} />
                                           </button>
                                       ),

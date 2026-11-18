@@ -553,6 +553,7 @@ public class AgentOrchestrator
                     Name = summary?.Name ?? "New Thread",
                     Note = summary?.Note ?? "",
                     Created = DateTime.UtcNow,
+                    Updated = DateTime.UtcNow,
                     OwnerId = _currentUser.UserId,
                     CompanyId = threadCompanyId,
                     Conversations = new List<Conversation> { userConversation, assistantConversation }
@@ -570,6 +571,7 @@ public class AgentOrchestrator
                 {
                     existingThread.Conversations.Add(userConversation);
                     existingThread.Conversations.Add(assistantConversation);
+                    existingThread.Updated = DateTime.UtcNow;
                     await _graphService.UpdateVertexAsync("Threads", context.ThreadId, existingThread);
                 }
                 else

@@ -9,6 +9,8 @@ import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
+
 
 interface ChatInput {
     hub: VPTypeApp.HubInstance;
@@ -21,8 +23,12 @@ interface ChatInput {
     busy?: boolean;
     controls?: boolean;
     className?: string;
-    onMount?: (ask: () => void) => void;
+    onMount?: (ask: () => void, talk: () => void) => void;
     onAnnex?: () => void;
+    /** the microphone (dictation) and, with onTalk, a hands-free voice chat */
+    voice?: boolean;
+    /** a voice chat question was sent (the caller reads the answer aloud and calls talk() to listen again) */
+    onTalk?: () => void;
 }
 
 const CloseModeSource: m.Component<{ action: () => void }> = {
@@ -34,7 +40,7 @@ const CloseModeSource: m.Component<{ action: () => void }> = {
         }),
 };
 
-export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMount, onAnnex } }) => {
+export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMount, onAnnex, onTalk, transient: attrsTransient } }) => {
     let textarea: HTMLInputElement,
         maxHeight = 0;
     const stores = { products: {}, connections: {}, biboards: {} },
@@ -43,13 +49,33 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
             textarea.value = "";
             setHeight();
         },
+        /** dictation: the words go into the input, after what is already typed */
+        dictate = () =>
+            voice.phase == "listening"
+                ? voiceFinish()
+                : voiceStart("dictate", (text) => {
+                      textarea.value = [textarea.value.trim(), text].filter(Boolean).join(" ");
+                      transient.html = textarea.value.trim();
+                      setHeight();
+                      textarea.focus();
+                  }),
+        /** voice chat: each spoken question is sent by itself */
+        talk = () =>
+            voiceStart("talk", (text) => {
+                textarea.value = text;
+                transient.html = text;
+                ask();
+                onTalk?.();
+            }),
+        transient = attrsTransient,
         setHeight = () => {
             textarea.style.height = "auto"; //Reset before setting new value
             textarea.style.height = textarea.scrollHeight + "px";
             textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "scroll" : "hidden";
         };
     return {
-        oncreate: () => onMount?.(ask),
+        oncreate: () => onMount?.(ask, talk),
+        onremove: () => voice.phase != "idle" && voiceStop(true),
         view: ({
             attrs: {
                 annex,
@@ -61,12 +87,16 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                 className = "",
                 controls = true,
                 placeholder = $L.l591,
+                voice: withVoice = false,
+                onTalk: canTalk,
             },
         }) => {
             const isAsking = transient.asking,
                 isBusy = isAsking || hub.waiting || busy,
                 isInactive = $V.api.isProto ? false : disabled || hub.waiting || !hub.connected,
                 isEnterprise = annex?.mode == "enterprise",
+                isAuto = !!annex?.auto && !annex.mode && !annex.source,
+                listening = voice.phase == "listening",
                 isWebsearch = annex?.mode == "websearch",
                 // deep research needs a data product to research
                 canResearch = annex?.source?.from == "product",
@@ -94,9 +124,37 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                             setHeight();
                         }}
                         onkeydown={(event: KeyboardEvent) => {
-                            (event.ctrlKey || event.metaKey) && event.key === "Enter" && ask();
+                            // Enter sends, Shift+Enter adds a line (as in ChatGPT and Claude)
+                            if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+                            event.preventDefault();
+                            !isAsking && transient.html && ask();
                         }}
                     ></textarea>
+                    {/** listening: the level meter and the words heard so far */}
+                    {withVoice && voice.phase != "idle" && (
+                        <div data-voice-bar data-phase={voice.phase}>
+                            <span data-voice-meter aria-hidden="true">
+                                {[0.55, 0.85, 1, 0.75, 0.5].map((k) => (
+                                    <i style={`--h:${Math.max(0.14, Math.min(1, voice.level * k * 1.6)).toFixed(2)}`} />
+                                ))}
+                            </span>
+                            <span data-voice-text>
+                                {voice.phase == "transcribing"
+                                    ? $L.l2814
+                                    : voice.phase == "speaking"
+                                      ? $L.l2815
+                                      : voice.interim || (voice.mode == "talk" ? $L.l2816 : $L.l2817)}
+                            </span>
+                            {voice.phase == "listening" && voice.mode == "dictate" && (
+                                <button type="button" class="vp:btn vp:btn-sm vp:btn-circle vp:btn-primary" title={$L.l2049} onclick={() => voiceFinish()}>
+                                    <i class="vp:i-[solar--check-read-linear]" />
+                                </button>
+                            )}
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-circle vp:btn-ghost" title={voice.talking ? $L.l2818 : $L.l2733} onclick={() => voiceStop()}>
+                                <i class={$A.icons.ui.cancelX} />
+                            </button>
+                        </div>
+                    )}
                     {controls && (
                         <div>
                             {/** Annex (Modes & Sources) */}
@@ -331,6 +389,13 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                             },
                                         ],
                                     })}
+                                    {/** Auto: the supervisor picks data products, enterprise search or the web per question */}
+                                    {isAuto && (
+                                        <div data-mode-source data-mode-auto title={$L.l2819}>
+                                            <i class="vp:i-[hugeicons--ai-magic]" />
+                                            <span>{$L.l1852}</span>
+                                        </div>
+                                    )}
                                     {/** Mode - Enterprise */}
                                     {isEnterprise && (
                                         <div data-mode-source>
@@ -391,13 +456,42 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                     )}
                                 </>
                             )}
+                            {/** Voice: dictate, and a hands-free voice chat */}
+                            {withVoice && canVoice() && (
+                                <span data-voice-buttons class="vp:ml-auto">
+                                    <button
+                                        type="button"
+                                        data-voice-mic
+                                        data-active={listening && voice.mode == "dictate"}
+                                        disabled={isAsking || voice.talking}
+                                        class="vp:btn vp:btn-circle vp:btn-ghost vp:text-lg"
+                                        title={listening && voice.mode == "dictate" ? $L.l2820 : $L.l2821}
+                                        onclick={dictate}
+                                    >
+                                        <i class="vp:i-[solar--microphone-3-linear]" />
+                                    </button>
+                                    {canTalk && (
+                                        <button
+                                            type="button"
+                                            data-voice-talk
+                                            data-active={voice.talking}
+                                            disabled={isAsking && !voice.talking}
+                                            class="vp:btn vp:btn-circle vp:text-lg"
+                                            title={voice.talking ? $L.l2818 : $L.l2822}
+                                            onclick={() => (voice.talking ? voiceStop() : talk())}
+                                        >
+                                            <i class={voice.talking ? "vp:i-[solar--stop-circle-linear]" : "vp:i-[solar--soundwave-linear]"} />
+                                        </button>
+                                    )}
+                                </span>
+                            )}
                             {/** Ask & Stop */}
                             {m(FloatingPopper, {
                                 options: { mode: "tooltip" },
                                 anchor: (
                                     <button
                                         disabled={!isAsking && !transient.html}
-                                        class={`vp:btn vp:ml-auto vp:btn-circle vp:text-base ${isAsking ? "vp:btn-neutral" : "vp:btn-primary"}`}
+                                        class={`vp:btn ${withVoice && canVoice() ? "" : "vp:ml-auto"} vp:btn-circle vp:text-base ${isAsking ? "vp:btn-neutral" : "vp:btn-primary"}`}
                                         onclick={() => {
                                             /* Stop */
                                             if (isAsking) {

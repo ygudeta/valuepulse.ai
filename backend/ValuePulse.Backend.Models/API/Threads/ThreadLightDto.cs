@@ -6,6 +6,8 @@
         public string Name { get; set; }
         public string Note { get; set; }
         public DateTime Created { get; set; }
+        public DateTime? Updated { get; set; }
+        public bool Shared { get; set; }
         public long OwnerId { get; set; } 
 
         public int ConversationCount { get; set; }

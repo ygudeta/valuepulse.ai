@@ -59,23 +59,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 )}
                             </li>
                         ),
-                        /** Threads (AI Chats) */
-                        !$U.auth.can($A.permissions.threadsList, $A.scopes.threads) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.threads,
-                                        "data-menu-active": isLinkActive(["threads"]),
-                                    },
-                                    <i class={$A.icons.ui.chatDT} />,
-                                    <span>
-                                        <b>{$L.l018}</b>
-                                        <small>{$L.l019}</small>
-                                    </span>,
-                                )}
-                            </li>
-                        ),
+                        /** Threads moved to the PulseIQ page's left menu (with "All company threads" for admins) */
                         /** Efficiency */
                         !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
                             <li>

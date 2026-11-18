@@ -374,6 +374,14 @@ declare global {
             chunks: Array<VPTypeAIChats.ChunkCompound>;
             referenece?: string; //ID of prompt
             created?: VPTypeApp.DateTime;
+            /** where PulseIQ's supervisor sent the question (Auto mode) */
+            route?: {
+                targets: Array<"product" | "enterprise" | "web">;
+                product?: { id: string; name: string };
+                reason?: string;
+            };
+            /** the saved thread the answer belongs to */
+            thread?: string;
         };
 
         type Prompt = {
@@ -407,6 +415,8 @@ declare global {
 
         type ThreadLight = VPTypeEntities.Basic & {
             created?: VPTypeApp.DateTime;
+            /** last question asked */
+            updated?: VPTypeApp.DateTime;
             owner?: VPTypeUsers.UserLight;
             counts?: {
                 conversations: number;
@@ -430,6 +440,8 @@ declare global {
         type ChatAnnex = {
             source?: VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "repository" | "product" | "biwidget">;
             mode?: "enterprise" | "websearch";
+            /** no mode or source picked = PulseIQ's supervisor chooses per question (the PulseIQ page) */
+            auto?: boolean;
             /** Deep research: a planned, multi-step analysis with a cited report (product chats) */
             research?: boolean;
             /** Omit - only for UI */

@@ -94,53 +94,68 @@ namespace Valuepulse.Backend.Agents.Tools
                 return new StructuredSuggestionResult { Summary = llmResponse.Summary };
             }
 
-            // 4. MAP TO UI COMPONENTS -- adaptive layout based on count
+            // 4. MAP TO UI COMPONENTS: next steps (cards, each with its kind), filters that refine this answer
+            //    (chips), related questions (links). Older models without kinds fall back to the old split.
             var suggestionComponents = new List<FormatCompoundBaseDto>();
-            int total = structuredSuggestions.Count;
+            static string KindOf(SuggestionItem s)
+            {
+                var k = (s.Kind ?? "").Trim().ToLowerInvariant();
+                if (k is "drill" or "investigate" or "compare" or "trend" or "filter" or "related") return k;
+                var t = $"{s.Title} {s.Description}".ToLowerInvariant();
+                if (t.StartsWith("only ") || t.Contains("filter") || t.StartsWith("exclude")) return "filter";
+                if (t.Contains("trend") || t.Contains("over time") || t.Contains("by month") || t.Contains("monthly")) return "trend";
+                if (t.Contains("compare") || t.Contains(" vs") || t.Contains("versus")) return "compare";
+                if (t.Contains("why") || t.Contains("investigate") || t.Contains("cause")) return "investigate";
+                return "drill";
+            }
+            var steps = structuredSuggestions.Where(x => KindOf(x) is "drill" or "investigate" or "compare" or "trend").Take(3).ToList();
+            var filters = structuredSuggestions.Where(x => KindOf(x) == "filter").Take(4).ToList();
+            var related = structuredSuggestions.Where(x => !steps.Contains(x) && !filters.Contains(x)).Take(3).ToList();
+            static string Esc(string? v) => System.Net.WebUtility.HtmlEncode(v ?? "");
+            static string KindLabel(string k) => k switch
+            {
+                "investigate" => "Investigate",
+                "compare" => "Compare",
+                "trend" => "Trend",
+                _ => "Drill down",
+            };
 
-            int cardCount = Math.Min(3, total);
-            int buttonCount = Math.Min(2, Math.Max(0, total - cardCount));
-            int listCount = Math.Max(0, total - cardCount - buttonCount);
-
-            var cardItems = structuredSuggestions.Take(cardCount).ToList();
-            if (cardItems.Any())
+            if (steps.Any())
             {
                 suggestionComponents.Add(new FormatCardsDto
                 {
-                    Title = "Insights & Next Steps",
+                    Title = "Next steps",
                     Symbol = "vp:i-[mdi--menu]",
                     Color = "oklch(0.82 0.189 84.429)",
-                    Data = cardItems.Select(item => new FormatCardsDto.CardItem
+                    Data = steps.Select(item => new FormatCardsDto.CardItem
                     {
-                        Html = $"<b>{item.Title}</b><p style='font-size: 0.9em; margin-top: 4px;'>{item.Description}</p>",
+                        Html = $"<span data-step-kind='{KindOf(item)}'>{KindLabel(KindOf(item))}</span><b>{Esc(item.Title)}</b><p>{Esc(item.Description)}</p>",
                         Action = new ResponseActionDto { Prompt = item.Description, Type = "follow" }
                     }).ToList()
                 });
             }
 
-            var buttonItems = structuredSuggestions.Skip(cardCount).Take(buttonCount).ToList();
-            if (buttonItems.Any())
+            if (filters.Any())
             {
                 suggestionComponents.Add(new FormatButtonsDto
                 {
-                    Title = "Quick Filters",
-                    Data = buttonItems.Select(item => new FormatButtonsDto.ButtonItem
+                    Title = "Refine this answer",
+                    Data = filters.Select(item => new FormatButtonsDto.ButtonItem
                     {
-                        Html = item.Title,
+                        Html = $"<span data-filter-chip>{Esc(item.Title)}</span>",
                         Action = new ResponseActionDto { Prompt = item.Description, Type = "followup" }
                     }).ToList()
                 });
             }
 
-            var listItems = structuredSuggestions.Skip(cardCount + buttonCount).Take(listCount).ToList();
-            if (listItems.Any())
+            if (related.Any())
             {
                 suggestionComponents.Add(new FormatListDto
                 {
-                    Title = "Related Questions",
-                    Data = listItems.Select(item => new FormatListDto.ListItem
+                    Title = "Related questions",
+                    Data = related.Select(item => new FormatListDto.ListItem
                     {
-                        Html = item.Title,
+                        Html = Esc(item.Description ?? item.Title),
                         Action = new ResponseActionDto { Prompt = item.Description, Type = "followup" }
                     }).ToList()
                 });
@@ -194,7 +209,7 @@ namespace Valuepulse.Backend.Agents.Tools
                   If not every item appears (shown < total), say how many appear out of how many exist.
                 ";
             bool hasData = !string.IsNullOrWhiteSpace(sampleDataJson) && sampleDataJson.Length > 5 && sampleDataJson != "[]";
-            int suggestionCount = hasData && sampleDataJson.Length > 200 ? 8 : (hasData ? 5 : 3);
+            int suggestionCount = hasData ? 8 : 5;
 
             string analystInstructions;
             if (hasData)
@@ -245,9 +260,17 @@ namespace Valuepulse.Backend.Agents.Tools
 
                 # Output Requirements
                 1. **Summary**: 2-3 sentences. Identify the key trend/insight in the data (if present), or summarize the schema/issue (if no data).
-                2. **Suggestions**: Generate exactly {suggestionCount} unique, actionable next steps.
+                2. **Suggestions**: Generate exactly {suggestionCount} unique, actionable suggestions, each with a ""kind"":
+                   - 3 next steps, kind ""drill"" (break a result down by another dimension), ""investigate"" (why an outlier,
+                     gap or zero happens), ""compare"" (two items or periods side by side) or ""trend"" (the same measure over time).
+                     Mix the kinds; each must follow from something specific in the result (name the item and the number).
+                   - {(hasData ? "2-4" : "1-2")} filters, kind ""filter"": the SAME question and measure, narrowed. Title = the filter
+                     itself, 2-4 words, e.g. ""Only domestic flights"", ""Last 90 days"", ""Exclude cancelled"", ""Top 5 airports"".
+                     Description = ""<the user's question>, only for <condition>"". Use only values that appear in the data or
+                     the profiles (never invent a value); time windows and top-N are always allowed. A filter never changes the measure.
+                   - 2 related questions, kind ""related"": a different but connected measure the user would ask about next.
                    - Use the 'Measures' and 'Dimensions' from the Semantic Model.
-                   - **Titles**: Short (3-5 words).
+                   - **Titles**: Short (3-5 words), a business user's words, no jargon or column names.
                    - **Descriptions**: Full natural language questions the user can click to ask.
 
                 # Response Format
@@ -255,7 +278,8 @@ namespace Valuepulse.Backend.Agents.Tools
                 {{
                   ""summary"": ""..."",
                   ""suggestions"": [
-                    {{ ""title"": ""Drill into West"", ""description"": ""Show me the breakdown of sales in the West region by product category"" }},
+                    {{ ""kind"": ""drill"", ""title"": ""Drill into West"", ""description"": ""Show me the breakdown of sales in the West region by product category"" }},
+                    {{ ""kind"": ""filter"", ""title"": ""Last 90 days"", ""description"": ""Total sales by region, only for the last 90 days"" }},
                     ...
                   ]
                 }}
@@ -288,6 +312,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
         private class SuggestionItem
         {
+            /// <summary>drill | investigate | compare | trend | filter | related</summary>
+            public string Kind { get; set; }
             public string Title { get; set; }
             public string Description { get; set; }
         }

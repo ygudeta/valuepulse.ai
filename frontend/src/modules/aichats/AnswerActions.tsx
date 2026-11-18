@@ -1,4 +1,5 @@
 import m from "mithril";
+
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -198,6 +199,25 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                                 <span>{$L.l1902}</span>
                             </button>
                         )}
+                        {/* the answer as a PowerPoint or PDF in the person's WorkIQ drive */}
+                        <button
+                            type="button"
+                            data-labelled
+                            title={$L.l2852}
+                            onclick={() =>
+                                $U.dialog.open(ResearchSlides, {
+                                    chunks: attrs.conversation?.chunks ?? [],
+                                    question: attrs.question,
+                                    product: attrs.context.productName,
+                                    title: reportTitle(attrs.conversation) || answerTitleText(attrs.context) || attrs.question,
+                                    research: parts.research,
+                                    save: true,
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--cloud-upload]" />
+                            <span>{$L.l2523}</span>
+                        </button>
                         {visuals.length > 0 && (
                             <button
                                 type="button"

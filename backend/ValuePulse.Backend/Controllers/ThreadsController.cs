@@ -13,6 +13,7 @@ using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Shared;
 using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.ResourceGrants;
 using Thread = ValuePulse.Backend.Models.API.Threads.Thread; // For AzureBlobStorage and ContainerNames
 
 namespace ValuePulse.Backend.API.Controllers
@@ -41,8 +42,13 @@ namespace ValuePulse.Backend.API.Controllers
         /// Filtering, sorting and pagination are pushed down into Arango (server-side).
         /// </summary>
         [HttpGet]
-        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query)
+        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query, [FromQuery] bool mine = false, [FromQuery] bool shared = false)
         {
+            // mine: the PulseIQ sidebar (the signed-in user's own chats, most recent activity first); shared: chats shared with them
+            long? ownerId = mine ? _currentUser.UserId : null;
+            long? sharedWith = shared ? _currentUser.UserId : null;
+            // everyone's threads: the admin list (Operations › Threads permission)
+            if (!mine && !shared && !JwtScopeClaims.HasScope(User, "threads", "threadsList")) ownerId = _currentUser.UserId;
             var search = string.IsNullOrWhiteSpace(query?.Search) ? null : query.Search.Trim();
             var sortField = string.IsNullOrWhiteSpace(query?.Sort) ? null : query.Sort;
             // Default sort (no sort field) is Created DESC, matching the products controller default.
@@ -61,8 +67,8 @@ namespace ValuePulse.Backend.API.Controllers
             var effectiveSort = string.IsNullOrEmpty(sortField) ? "created" : sortField;
 
             // 1. Server-side count + paged fetch (Arango)
-            var totalCount = await _graphService.CountThreadsAsync(_currentUser.CompanyId, search);
-            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending);
+            var totalCount = await _graphService.CountThreadsAsync(_currentUser.CompanyId, search, ownerId, sharedWith);
+            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending, ownerId, sharedWith);
 
             var meta = new MetaCollection
             {
@@ -115,6 +121,8 @@ namespace ValuePulse.Backend.API.Controllers
                     Name = threadDto.Name,
                     Note = threadDto.Note,
                     Created = threadDto.Created,
+                    Updated = threadDto.Updated ?? threadDto.Created,
+                    Shared = threadDto.Shared,
                     Counts = new Models.API.Threads.Counts
                     {
                         Conversations = convCount,
@@ -144,8 +152,11 @@ namespace ValuePulse.Backend.API.Controllers
             // 1. Fetch the specific thread vertex from ArangoDB
             var threadVertex = await _graphService.GetThreadByIdAsync(id);
             if (threadVertex == null) return NotFound();
+            // the owner, people it was shared with, anyone in the company when shared by link, and thread admins
             if (threadVertex.CompanyId != _currentUser.CompanyId)
                 return Forbid();
+            if (!threadVertex.CanView(_currentUser.UserId, _currentUser.CompanyId) && !JwtScopeClaims.HasScope(User, "threads", "threadsList"))
+                return StatusCode(403, new { message = "This chat wasn't shared with you. Ask its owner to share it." });
 
             // 2. Hydrate Owner Information
             var ownerDb = await _context.Users
@@ -227,7 +238,10 @@ namespace ValuePulse.Backend.API.Controllers
                     Prompts = threadVertex.Conversations?.Count(c => c.Type == "prompt") ?? 0,
                     Answers = threadVertex.Conversations?.Count(c => c.Type == "response") ?? 0
                 },
-                Conversations = mappedConversations
+                Conversations = mappedConversations,
+                Mine = threadVertex.OwnerId == _currentUser.UserId,
+                LinkShared = threadVertex.LinkShared,
+                SharedCount = threadVertex.SharedWith?.Count ?? 0,
             };
 
             return Ok(new DocumentApiResponse<Thread>
@@ -235,6 +249,60 @@ namespace ValuePulse.Backend.API.Controllers
                 Meta = new MetaDocument(),
                 Data = fullThread
             });
+        }
+
+        /// <summary>Who a thread is shared with (its owner only).</summary>
+        [HttpGet("{id}/share")]
+        public async Task<IActionResult> GetShare(string id)
+        {
+            var thread = await _graphService.GetThreadByIdAsync(id);
+            if (thread == null) return NotFound();
+            if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+            var ids = thread.SharedWith ?? new List<long>();
+            var people = await _context.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
+                .Select(u => new { id = u.Id, name = u.Name, email = u.Email }).ToListAsync();
+            return Ok(new { link = thread.LinkShared, people });
+        }
+
+        /// <summary>Shares a thread (view only) with people in the company, and/or with anyone in the company who has the link.</summary>
+        [HttpPut("{id}/share")]
+        public async Task<IActionResult> SetShare(string id, [FromBody] ThreadShare body)
+        {
+            var thread = await _graphService.GetThreadByIdAsync(id);
+            if (thread == null) return NotFound();
+            if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+            var wanted = (body?.People ?? new List<long>()).Where(u => u != _currentUser.UserId).Distinct().ToList();
+            // only people of the same company
+            var valid = await _context.Users.AsNoTracking().Where(u => wanted.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId).Select(u => u.Id).ToListAsync();
+            thread.SharedWith = valid;
+            thread.LinkShared = body?.Link ?? false;
+            await _graphService.UpdateVertexAsync("Threads", id, thread);
+            return Ok(new { link = thread.LinkShared, people = valid.Count });
+        }
+
+        /// <summary>Renames a thread (its owner only).</summary>
+        [HttpPatch("{id}")]
+        public async Task<IActionResult> Rename(string id, [FromBody] ThreadRename body)
+        {
+            var name = body?.Name?.Trim();
+            if (string.IsNullOrEmpty(name)) return BadRequest(new { message = "A name is required." });
+            var thread = await _graphService.GetThreadByIdAsync(id);
+            if (thread == null) return NotFound();
+            if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+            thread.Name = name.Length > 120 ? name[..120] : name;
+            await _graphService.UpdateVertexAsync("Threads", id, thread);
+            return NoContent();
+        }
+
+        /// <summary>Deletes a thread (its owner only).</summary>
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> Delete(string id)
+        {
+            var thread = await _graphService.GetThreadByIdAsync(id);
+            if (thread == null) return NotFound();
+            if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+            await _graphService.DeleteDocumentAsync("Threads", id);
+            return NoContent();
         }
 
         /// <summary>
@@ -268,7 +336,20 @@ namespace ValuePulse.Backend.API.Controllers
         public string Note { get; set; }
         public  Models.API.Threads.Counts Counts { get; set; }
         public DateTime Created { get; set; }
+        public DateTime Updated { get; set; }
+        public bool Shared { get; set; }
         public UserLight Owner { get; set; }
+    }
+
+    public class ThreadShare
+    {
+        public bool Link { get; set; }
+        public List<long> People { get; set; }
+    }
+
+    public class ThreadRename
+    {
+        public string Name { get; set; }
     }
 
     #endregion

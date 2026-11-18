@@ -6,6 +6,9 @@ import { $U } from "@core/utilities";
 import { DialogControls } from "@elements/DialogControls";
 import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { emphasize } from "@modules/aichats/AnswerContext";
+import PptxGenJS from "pptxgenjs";
+import { WorkIq } from "@modules/workiq/workiq";
+
 
 /** Slides are laid out at a fixed 16:9 size and scaled to fit, so the screen and the PDF look the same. */
 const W = 1280,
@@ -115,9 +118,24 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
         } else if (c?.type == "evidence") {
             const steps = (c.data ?? []).map((e: any) => stepTitle(e?.title)).filter((s: any) => s.title);
             steps.length && slides.push({ kind: "list", title: $L.l1912, items: steps.map((s: any) => (s.step ? `[${s.step}] ` : "") + s.title) });
-        } else if (c?.type == "buttons") {
-            const items = (c.data ?? []).map((b: any) => b?.html).filter(Boolean);
-            items.length && slides.push({ kind: "list", title: $L.l1911, items });
+        } else if (["cards", "buttons", "list"].includes(c?.type) && (c.data ?? []).some((d: any) => ["follow", "followup"].includes(d?.action?.type))) {
+            // next questions: the suggested next steps and related questions (filters only narrow this answer)
+            const items = (c.data ?? [])
+                .filter((d: any) => !/data-filter-chip/.test(d?.html ?? ""))
+                .map((d: any) => {
+                    if (c.type != "cards") return d?.html;
+                    const div = document.createElement("div");
+                    div.innerHTML = String(d?.html ?? "").replace(/<span data-step-kind[^>]*>.*?<\/span>/, "");
+                    const t = div.querySelector("b")?.textContent?.trim(),
+                        q = div.querySelector("p")?.textContent?.trim() ?? d?.action?.prompt;
+                    return t && q ? `<b>${t}</b>: ${q}` : (t ?? q);
+                })
+                .filter(Boolean);
+            if (items.length) {
+                const last = slides[slides.length - 1];
+                if (last?.kind == "list" && last.title == $L.l1911) last.items.push(...items);
+                else slides.push({ kind: "list", title: $L.l1911, items });
+            }
         }
     }
     return slides;
@@ -200,6 +218,72 @@ export const pdfOfJpegs = (pages: Array<{ jpeg: Uint8Array; width: number; heigh
     return new Blob(parts as BlobPart[], { type: "application/pdf" });
 };
 
+/* ---------------------------------------------------------------- PowerPoint (editable text, visuals as pictures) */
+
+const hexOf = (css: string, fallback = "#111827") => {
+    const m_ = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgbOf(css, fallback));
+    return m_ ? [m_[1], m_[2], m_[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("").toUpperCase() : fallback.replace("#", "");
+};
+
+/**
+ * The deck as a .pptx that people can edit: each slide's headings and text become PowerPoint text boxes at the same
+ * place and size, the charts, maps and key-figure tiles become pictures. The slides are laid out at 1280×720 px,
+ * which is exactly the 13.33×7.5 in widescreen page at 96 px per inch.
+ */
+const pptxOf = async (nodes: Array<HTMLElement>, scale: number, title: string, capture: (el: HTMLElement, w: number, h: number) => Promise<string>) => {
+    const pres = new PptxGenJS();
+    pres.layout = "LAYOUT_WIDE";
+    pres.title = title;
+    pres.company = "ValuePulse";
+    const inch = (px: number) => Math.max(0, px / 96);
+    for (const node of nodes) {
+        const slide = pres.addSlide(),
+            box = node.getBoundingClientRect(),
+            at = (el: Element) => {
+                const r = el.getBoundingClientRect();
+                return { x: inch((r.left - box.left) / scale), y: inch((r.top - box.top) / scale), w: inch(r.width / scale), h: inch(r.height / scale) };
+            };
+        slide.background = { color: hexOf(getComputedStyle(node).backgroundColor, "#ffffff") };
+        try {
+            // pictures: the visual (chart, map, table) and the key-figure tiles
+            for (const el of Array.from(node.querySelectorAll<HTMLElement>("[data-slide-visual], [data-slide-figures]"))) {
+                const r = at(el);
+                if (r.w < 0.2 || r.h < 0.2) continue;
+                slide.addImage({ data: await capture(el, el.offsetWidth, el.offsetHeight), ...r });
+            }
+            // text: headings, the answer, findings, lists and checks, as editable boxes
+            const texts = Array.from(
+                node.querySelectorAll<HTMLElement>(
+                    "h1, h2, [data-slide-kicker], [data-slide-topic], [data-slide-answer], [data-slide-text], [data-slide-list], [data-slide-checks] ul, footer, [data-slide-number], [data-slide-brand]",
+                ),
+            ).filter((el) => !el.closest("[data-slide-visual], [data-slide-figures]") && !(el.parentElement?.closest("[data-slide-text], [data-slide-answer]")));
+            for (const el of texts) {
+                const text = el.innerText.replace(/\n{3,}/g, "\n\n").trim();
+                if (!text) continue;
+                const cs = getComputedStyle(el),
+                    r = at(el);
+                slide.addText(text, {
+                    ...r,
+                    fontFace: "Calibri",
+                    fontSize: Math.max(8, Math.round(parseFloat(cs.fontSize) * 0.75)),
+                    bold: Number(cs.fontWeight) >= 600,
+                    color: hexOf(cs.color),
+                    valign: "top",
+                    margin: 0,
+                    fit: "shrink",
+                    paraSpaceAfter: 4,
+                });
+            }
+        } catch {
+            // anything the boxes can't express: the slide as one picture
+            slide.addImage({ data: await capture(node, 1280, 720), x: 0, y: 0, w: 13.333, h: 7.5 });
+        }
+    }
+    return new Blob([(await pres.write({ outputType: "arraybuffer" })) as ArrayBuffer], {
+        type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+};
+
 /* ---------------------------------------------------------------- the deck */
 
 interface ResearchSlides extends VPTypeApp.DialogAttributes {
@@ -210,6 +294,8 @@ interface ResearchSlides extends VPTypeApp.DialogAttributes {
     question?: string;
     product?: string;
     colorStore?: VPTypeApp.ColorStore;
+    /** opened from "Save to WorkIQ": the save menu shows straight away */
+    save?: boolean;
 }
 
 const fileName = (title: string) => (title || "PulseIQ research").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 80) || "pulseiq-research";
@@ -217,7 +303,9 @@ const fileName = (title: string) => (title || "PulseIQ research").replace(/[^\w\
 export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) => {
     let index = 0,
         scale = 0.5,
-        exporting = false,
+        exporting = false as false | "pdf" | "pptx",
+
+        saved = null as null | { id: string; kind: "pdf" | "pptx" },
         stage: HTMLElement | undefined;
     const dialog = attrs as Required<VPTypeApp.DialogAttributes>,
         slides = slidesOf(attrs.chunks, { question: attrs.question, product: attrs.product, title: attrs.title }),
@@ -233,40 +321,67 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
             if (e.key == "ArrowRight" || e.key == "PageDown" || e.key == " ") (go(index + 1), e.preventDefault(), m.redraw());
             if (e.key == "ArrowLeft" || e.key == "PageUp") (go(index - 1), e.preventDefault(), m.redraw());
         },
-        exportPdf = async () => {
+        /** the slide pictures: the capture only understands plain colours, so the background is painted in rgb */
+        colours = () => {
+            const root = getComputedStyle(document.documentElement),
+                background = rgbOf(root.getPropertyValue("--color-base-100") || "#ffffff"),
+                tint = rgbOf(`color-mix(in srgb, ${root.getPropertyValue("--color-primary")} 9%, ${background})`, background);
+            return { background, tint };
+        },
+        pdfBlob = async (nodes: Array<HTMLElement>) => {
+            const { background, tint } = colours(),
+                pages = [] as Array<{ jpeg: Uint8Array; width: number; height: number }>;
+            for (const node of nodes) {
+                const fill = node.dataset.slide == "cover" ? `linear-gradient(135deg, ${tint} 0%, ${background} 60%)` : background;
+                const url = await htmlToImage.toJpeg(node, {
+                    quality: 0.92,
+                    pixelRatio: 2,
+                    width: W,
+                    height: H,
+                    backgroundColor: background,
+                    style: { background: fill, transform: "none" },
+                    fontEmbedCSS: FONT_CSS,
+                    filter: (el) => !(el as HTMLElement)?.dataset || !("slideSkip" in (el as HTMLElement).dataset),
+                });
+                pages.push({ jpeg: bytesOf(url), width: W * 2, height: H * 2 });
+            }
+            return pdfOfJpegs(pages);
+        },
+        pptxBlob = (nodes: Array<HTMLElement>) =>
+            pptxOf(nodes, scale, title, (el, w, h) =>
+                htmlToImage.toPng(el, {
+                    pixelRatio: 2,
+                    width: w,
+                    height: h,
+                    backgroundColor: colours().background,
+                    style: { transform: "none", margin: "0" },
+                    fontEmbedCSS: FONT_CSS,
+                }),
+            ),
+        /** PDF or PowerPoint: downloaded, or saved to the person's WorkIQ drive (My Drive) */
+        exportAs = async (kind: "pdf" | "pptx", to: "download" | "workiq") => {
             if (!stage || exporting) return;
-            exporting = true;
+            exporting = kind;
             m.redraw();
             try {
                 const nodes = Array.from(stage.querySelectorAll<HTMLElement>("[data-slide]")),
-                    root = getComputedStyle(document.documentElement),
-                    background = rgbOf(root.getPropertyValue("--color-base-100") || getComputedStyle(nodes[0]).backgroundColor),
-                    tint = rgbOf(`color-mix(in srgb, ${root.getPropertyValue("--color-primary")} 9%, ${background})`, background),
-                    pages = [] as Array<{ jpeg: Uint8Array; width: number; height: number }>;
-                for (const node of nodes) {
-                    // the capture only understands plain colours: paint the slide's background in rgb
-                    const fill = node.dataset.slide == "cover" ? `linear-gradient(135deg, ${tint} 0%, ${background} 60%)` : background;
-                    const url = await htmlToImage.toJpeg(node, {
-                        quality: 0.92,
-                        pixelRatio: 2,
-                        width: W,
-                        height: H,
-                        backgroundColor: background,
-                        style: { background: fill, transform: "none" },
-                        fontEmbedCSS: FONT_CSS,
-                        filter: (el) => !(el as HTMLElement)?.dataset || !("slideSkip" in (el as HTMLElement).dataset),
-                    });
-                    pages.push({ jpeg: bytesOf(url), width: W * 2, height: H * 2 });
+                    blob = kind == "pdf" ? await pdfBlob(nodes) : await pptxBlob(nodes),
+                    name = `${fileName(title)}.${kind}`;
+                if (to == "download") {
+                    const a = document.createElement("a");
+                    a.href = URL.createObjectURL(blob);
+                    a.download = name;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+                    $U.toast.open({ type: "success", message: kind == "pdf" ? $L.l1927 : $L.l2845 });
+                } else {
+                    const [file] = await WorkIq.api.upload([new File([blob], name, { type: blob.type })]);
+                    saved = file?.id ? { id: String(file.id), kind } : null;
+                    $U.toast.open({ type: "success", message: kind == "pdf" ? $L.l2846 : $L.l2847 });
                 }
-                const a = document.createElement("a");
-                a.href = URL.createObjectURL(pdfOfJpegs(pages));
-                a.download = `${fileName(title)}.pdf`;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-                $U.toast.open({ type: "success", message: $L.l1927 });
             } catch (e) {
                 console.error(e);
-                $U.toast.open({ type: "warning", message: $L.l1928 });
+                $U.toast.open({ type: "warning", message: to == "workiq" ? `${$L.l2848}: ${(e as Error).message || e}` : $L.l1928 });
             } finally {
                 exporting = false;
                 m.redraw();
@@ -293,10 +408,32 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={index == slides.length - 1} onclick={() => go(index + 1)}>
                             <i class="vp:i-[hugeicons--arrow-right-01]" />
                         </button>
-                        <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={exporting} onclick={exportPdf}>
-                            <i class={exporting ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[hugeicons--pdf-02]"} />
-                            {exporting ? $L.l1905 : $L.l1903}
-                        </button>
+                        {saved && (
+                            <a class="vp:btn vp:btn-sm vp:btn-ghost vp:text-success" href={`/workiq/file/${saved.id}`} onclick={(e: Event) => (e.preventDefault(), $U.dialog.close(attrs), m.route.set(`/workiq/file/${saved!.id}`))}>
+                                <i class="vp:i-[hugeicons--checkmark-circle-02]" />
+                                {$L.l2849}
+                            </a>
+                        )}
+                        <span data-slides-save data-highlight={attrs.save ? "" : undefined}>
+                            <small>{$L.l2523}</small>
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!!exporting} onclick={() => exportAs("pptx", "workiq")}>
+                                <i class={exporting == "pptx" ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[hugeicons--ppt-02]"} />
+                                {$L.l2850}
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-outline vp:btn-primary" disabled={!!exporting} onclick={() => exportAs("pdf", "workiq")}>
+                                <i class={exporting == "pdf" ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[hugeicons--pdf-02]"} />
+                                {$L.l1955}
+                            </button>
+                            <i data-slides-divider />
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" title={$L.l2851} disabled={!!exporting} onclick={() => exportAs("pptx", "download")}>
+                                <i class="vp:i-[hugeicons--download-04]" />
+                                .pptx
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" title={$L.l1903} disabled={!!exporting} onclick={() => exportAs("pdf", "download")}>
+                                <i class="vp:i-[hugeicons--download-04]" />
+                                .pdf
+                            </button>
+                        </span>
                     </nav>
                     {m(DialogControls, { dialog: attrs })}
                 </header>

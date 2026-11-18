@@ -1,5 +1,6 @@
 import { $L } from "@core/locales";
 import m from "mithril";
+import { NextSteps } from "@modules/aichats/NextSteps";
 import { $V } from "@core/values";
 import { CopyText } from "@elements/CopyText";
 import { UserProfile } from "@modules/users/UserProfile";
@@ -21,7 +22,10 @@ interface ConversationList {
 const followUpsFrom = (chunks: Array<any>) => {
     let cut = chunks.length;
     for (let i = chunks.length - 1; i >= 0; i--) {
-        if (["cards", "buttons", "list"].includes(chunks[i]?.type)) cut = i;
+        // suggestions only: their items ask a follow-up question (a list of source links is part of the answer)
+        const c = chunks[i],
+            follows = (c?.data ?? []).length > 0 && (c.data as Array<any>).every((d) => ["follow", "followup"].includes(d?.action?.type));
+        if (["cards", "buttons", "list"].includes(c?.type) && follows) cut = i;
         else break;
     }
     return cut;
@@ -36,6 +40,27 @@ const questionBefore = (list: Array<any>, index: number) => {
             return (div.textContent ?? "").trim();
         }
     return "";
+};
+
+const routeIcon: Record<string, string> = {
+    product: "vp:i-[mdi--basket-unfill]",
+    enterprise: "vp:i-[hugeicons--building-06]",
+    web: "vp:i-[hugeicons--globe-02]",
+};
+/** where PulseIQ's supervisor sent the question: one agent (routed) or several at once (broadcast) */
+const RouteChips: m.Component<{ route: NonNullable<VPTypeAIChats.Response["route"]> }> = {
+    view: ({ attrs: { route } }) => (
+        <div data-answer-route title={route.reason || undefined}>
+            <small>{route.targets.length > 1 ? $L.l2823 : $L.l2824}</small>
+            {route.targets.map((t) => (
+                <span data-route-target={t}>
+                    <i class={routeIcon[t]} />
+                    {t == "product" ? route.product?.name || $L.l2825 : t == "enterprise" ? $L.l2826 : $L.l2827}
+                </span>
+            ))}
+            {route.reason && <em>{route.reason}</em>}
+        </div>
+    ),
 };
 
 export const ConversationList: m.ClosureComponent<ConversationList> = () => {
@@ -91,6 +116,7 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                         (list[index - 1] as any)?.type != "thought" &&
                                         m(BIBuildTrace, { trace, heading: $L.l1797, collapsed: true })
                                 }
+                                {type == "response" && (conversation as VPTypeAIChats.Response).route?.targets?.length && m(RouteChips, { route: (conversation as VPTypeAIChats.Response).route! })}
                                 {
                                     // the answer first: its headline, then the summary and chart
                                     type == "response" && context?.basis?.metric && [m(AnswerTitle, { context }), m(KeyFigures, { context })]
@@ -106,7 +132,7 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                                 type == "response" &&
                                                     context?.productId &&
                                                     m(AnswerActions, { question: questionBefore(list, index), conversation, context }),
-                                                cut < chunks.length && m(ResponseChunks, { chunks: chunks.slice(cut), action, colorStore }),
+                                                cut < chunks.length && m(NextSteps, { chunks: chunks.slice(cut), action }),
                                             ];
                                         })()
                                 }

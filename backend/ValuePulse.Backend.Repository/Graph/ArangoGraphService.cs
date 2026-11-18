@@ -2615,7 +2615,7 @@ FOR db IN Database
         /// <summary>
         /// Counts thread documents for a tenant after optional Arango-side name search.
         /// </summary>
-        public async Task<long> CountThreadsAsync(long? companyId, string? search)
+        public async Task<long> CountThreadsAsync(long? companyId, string? search, long? ownerId = null, long? sharedWith = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
@@ -2625,6 +2625,8 @@ FOR db IN Database
                     FOR t IN Threads
                         FILTER (@hasCompany == false OR t.companyId == @companyId OR t.CompanyId == @companyId)
                         FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
+                        FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
+                        FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
                         RETURN 1
                 )";
 
@@ -2633,7 +2635,11 @@ FOR db IN Database
                 ["hasCompany"] = companyId.HasValue,
                 ["companyId"] = companyId ?? 0L,
                 ["hasSearch"] = hasSearch,
-                ["searchLower"] = searchLower
+                ["searchLower"] = searchLower,
+                ["hasOwner"] = ownerId.HasValue,
+                ["ownerId"] = ownerId ?? 0L,
+                ["hasShared"] = sharedWith.HasValue,
+                ["sharedWith"] = sharedWith ?? 0L
             };
 
             var response = await _client.Cursor.PostCursorAsync<long>(new PostCursorBody
@@ -2655,23 +2661,30 @@ FOR db IN Database
             long? companyId,
             string? search,
             string sortField,
-            bool descending)
+            bool descending,
+            long? ownerId = null,
+            long? sharedWith = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
 
             var sort = !string.IsNullOrEmpty(sortField) && sortField.Equals("name", StringComparison.OrdinalIgnoreCase)
                 ? "sName"
-                : "sCreated";
+                : !string.IsNullOrEmpty(sortField) && sortField.Equals("updated", StringComparison.OrdinalIgnoreCase)
+                    ? "sUpdated"
+                    : "sCreated";
             var dir = descending ? "DESC" : "ASC";
 
             var query = $@"
                 FOR t IN Threads
                     FILTER (@hasCompany == false OR t.companyId == @companyId OR t.CompanyId == @companyId)
                     FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
+                    FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
+                    FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
 
                     LET sName = t.name || t.Name
                     LET sCreated = t.created || t.Created
+                    LET sUpdated = t.updated || t.Updated || t.created || t.Created
 
                     SORT {sort} {dir}
                     LIMIT @skip, @limit
@@ -2686,6 +2699,8 @@ FOR db IN Database
                         Name: t.name || t.Name,
                         Note: t.note || t.Note,
                         Created: t.created || t.Created,
+                        Updated: sUpdated,
+                        Shared: LENGTH(t.sharedWith || t.SharedWith || []) > 0 OR (t.linkShared || t.LinkShared) == true,
                         OwnerId: t.ownerId || t.OwnerId,
                         ConversationCount: total,
                         PromptCount: prompts,
@@ -2698,6 +2713,10 @@ FOR db IN Database
                 ["companyId"] = companyId ?? 0L,
                 ["hasSearch"] = hasSearch,
                 ["searchLower"] = searchLower,
+                ["hasOwner"] = ownerId.HasValue,
+                ["ownerId"] = ownerId ?? 0L,
+                ["hasShared"] = sharedWith.HasValue,
+                ["sharedWith"] = sharedWith ?? 0L,
                 ["skip"] = skip,
                 ["limit"] = limit
             };

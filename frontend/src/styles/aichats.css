@@ -1125,3 +1125,83 @@
         @apply vp:flex vp:justify-end vp:gap-2;
     }
 }
+
+/** After an answer: next steps (by kind), filters that narrow the answer, related questions */
+[data-next-steps] {
+    @apply vp:mt-6 vp:mb-4 vp:grid vp:gap-3 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100/60 vp:p-4;
+    & > header {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/70;
+        i {
+            @apply vp:text-primary;
+        }
+    }
+    [data-next-cards] {
+        @apply vp:grid vp:gap-2.5 vp:md:grid-cols-3;
+        & > button {
+            --kind: var(--color-primary);
+            @apply vp:relative vp:flex vp:flex-col vp:items-start vp:gap-1 vp:rounded-field vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-3.5 vp:pt-3 vp:pb-7 vp:text-left vp:transition-all vp:hover:-translate-y-0.5 vp:hover:shadow-md;
+            border-left: 3px solid var(--kind);
+            &[data-kind="investigate"] {
+                --kind: var(--color-warning);
+            }
+            &[data-kind="compare"] {
+                --kind: var(--color-info);
+            }
+            &[data-kind="trend"] {
+                --kind: var(--color-success);
+            }
+            b {
+                @apply vp:text-[14px] vp:leading-snug vp:text-base-content;
+            }
+            p {
+                @apply vp:text-[13px] vp:leading-snug vp:text-base-content/65;
+            }
+            [data-next-go] {
+                @apply vp:absolute vp:right-3 vp:bottom-2.5 vp:text-base-content/35;
+            }
+            &:hover [data-next-go] {
+                color: var(--kind);
+            }
+        }
+        [data-next-kind] {
+            @apply vp:mb-0.5 vp:inline-flex vp:items-center vp:gap-1 vp:text-[11px] vp:font-semibold vp:tracking-wide vp:uppercase;
+            color: var(--kind);
+        }
+    }
+    [data-next-row] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
+    }
+    [data-next-label] {
+        @apply vp:mr-1 vp:inline-flex vp:w-20 vp:items-center vp:gap-1.5 vp:text-xs vp:font-medium vp:text-base-content/55;
+    }
+    [data-next-filter] {
+        @apply vp:inline-flex vp:items-center vp:rounded-full vp:border vp:border-dashed vp:border-primary/40 vp:bg-primary/5 vp:px-3 vp:py-1 vp:text-[13px] vp:text-primary vp:transition-colors vp:hover:border-solid vp:hover:bg-primary/12;
+        &::before {
+            content: "+";
+            @apply vp:mr-1 vp:font-semibold;
+        }
+    }
+    [data-next-question] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-content/5 vp:px-3 vp:py-1 vp:text-left vp:text-[13px] vp:text-base-content/80 vp:transition-colors vp:hover:bg-base-content/10 vp:hover:text-base-content;
+        i {
+            @apply vp:shrink-0 vp:text-base-content/40;
+        }
+    }
+}
+
+/** Slides: the save / export menu */
+.ResearchSlides > header {
+    @apply vp:relative vp:z-40 vp:overflow-visible;
+}
+.ResearchSlides [data-slides-save] {
+    @apply vp:flex vp:items-center vp:gap-1.5 vp:rounded-field vp:px-1.5 vp:py-1;
+    & > small {
+        @apply vp:mr-1 vp:text-xs vp:font-medium vp:text-base-content/60;
+    }
+    [data-slides-divider] {
+        @apply vp:mx-1 vp:h-5 vp:w-px vp:bg-base-content/15;
+    }
+    &[data-highlight] {
+        @apply vp:bg-primary/8 vp:ring-1 vp:ring-primary/25;
+    }
+}

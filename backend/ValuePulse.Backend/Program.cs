@@ -487,6 +487,7 @@ namespace ValuePulse.Backend
 
             // enterprise search            
             builder.Services.AddScoped<AiOrchestratorService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseSupervisor>();
             builder.Services.AddScoped<InternalSearchService>();
 
             builder.Services.AddScoped<SearchIndexerService>();

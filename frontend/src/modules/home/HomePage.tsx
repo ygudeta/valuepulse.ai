@@ -8,20 +8,58 @@ import { ChatInput } from "@modules/aichats/ChatInput";
 import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
 import { ConversationList } from "@modules/aichats/ConversationList";
 import { SkeletonIntroduction } from "@elements/SkeletonIntroduction";
+import { PulseSidebar } from "@modules/home/PulseSidebar";
+import { ShareThread } from "@modules/home/ShareThread";
+import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
+
+
 
 const modeEnums = {
     source: 0,
     enterprise: 1,
     websearch: 2,
+    // the supervisor picks data products, enterprise search or the web per question
+    auto: 3,
 };
 
+const SIDEBAR_KEY = "vp.pulseiq.sidebar";
+const readSidebar = () => {
+    try {
+        return localStorage.getItem(SIDEBAR_KEY) != "closed";
+    } catch {
+        return true;
+    }
+};
+
+const greeting = () => {
+    const h = new Date().getHours(),
+        first = String($V.user.me?.name || "").trim().split(/\s+/)[0];
+    const part = h < 5 ? $L.l2791 : h < 12 ? $L.l2792 : h < 18 ? $L.l2793 : $L.l2791;
+    return first ? `${part}, ${first}` : part;
+};
+
+type Starter = { text: string; route: "product" | "enterprise" | "web" | "broadcast" };
+
+/**
+ * PulseIQ: one place to ask about the company's data products, its enterprise knowledge and the web. In Auto mode a
+ * supervisor agent routes each question to the right agent, or asks several at once and merges their answers.
+ * Every chat is saved and listed in the left menu; questions can be typed, dictated or asked in a voice chat.
+ */
 export const HomePage: m.ClosureComponent = () => {
     let session = $U.random.id(),
-        wrapper = null as null | Element;
+        threadId: string | null = null,
+        /** the open chat: its name, and whether it is mine (a shared one is read-only until asked further) */
+        meta = null as null | { name: string; mine: boolean; owner?: string },
+        wrapper = null as null | Element,
+        sidebarOpen = readSidebar(),
+        listVersion = 0,
+        opening = false,
+        talk: (() => void) | null = null,
+        starters: Array<Starter> = [];
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
         conversations = [] as VPTypeAIChats.Conversations,
         transient = {} as VPTypeAIChats.Transient,
-        annex = { mode: "enterprise", omit: ["biwidget", "repository"] } as VPTypeAIChats.ChatAnnex,
+        annex = { auto: true, omit: ["biwidget", "repository"] } as VPTypeAIChats.ChatAnnex,
         ask = (chunkAction?: VPTypeAIChats.ChunkAction) => {
             if (chunkAction?.type == "create_dashboard")
                 return $U.dialog.open(BIBoardUpsert, {
@@ -41,90 +79,260 @@ export const HomePage: m.ClosureComponent = () => {
                     {
                         sessionId: session,
                         query: chunkAction?.prompt || transient.html,
-                        mode: (modeEnums as any)[annex.mode || (annex.source ? "source" : "")],
-                        source: annex.mode ? null : { from: annex.source?.from, entity: annex.source?.entity.id },
+                        mode: (modeEnums as any)[annex.mode || (annex.source ? "source" : "auto")],
+                        source: annex.mode || !annex.source ? null : { from: annex.source?.from, entity: annex.source?.entity.id },
                         parentContextId: null,
                         // the Deep research switch (product chats only)
                         research: !annex.mode && annex.source?.from == "product" && !!annex.research,
+                        // continue the chat's saved thread; enterprise and web answers are saved too
+                        threadId,
+                        keep: true,
                     },
                 ],
+                onResponse: (response: any) => {
+                    if (response?.thread && response.thread != threadId) {
+                        // a new chat, or my own copy of a chat shared with me
+                        threadId = response.thread;
+                        meta = { name: meta?.name || questionOf(), mine: true };
+                        setUrl(threadId);
+                    }
+                    listVersion++;
+                    // voice chat: read the answer, then listen for the next question
+                    if (voice.talking && response?.type != "error")
+                        speak(spokenText(response), () => voice.talking && talk?.());
+                    else if (voice.talking) voice.talking = false;
+                },
             });
         },
         listen = () =>
             $U.socket
                 .connect(hub)
-                ?.listen({ wrapper, transient, conversations /* , transform: (response) => ({ title: response }) */ });
+                ?.listen({ wrapper, transient, conversations /* , transform: (response) => ({ title: response }) */ }),
+        setUrl = (id: string | null) => {
+            try {
+                history.replaceState(history.state, "", id ? `/?thread=${encodeURIComponent(id)}` : "/");
+            } catch {}
+        },
+        questionOf = () => String((conversations.find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html ?? "").replace(/<[^>]+>/g, "").slice(0, 80),
+        newChat = () => {
+            if (transient.asking) return;
+            speakStop();
+            session = $U.random.id();
+            threadId = null;
+            meta = null;
+            setUrl(null);
+            conversations.length = 0;
+            transient.html = undefined;
+            delete annex.source;
+            delete annex.mode;
+            delete annex.research;
+            (wrapper?.querySelector("textarea") as HTMLTextAreaElement | null)?.focus();
+        },
+        openThread = async (thread: VPTypeAIChats.ThreadLight) => {
+            if (transient.asking || opening || thread.id == threadId) return;
+            opening = true;
+            speakStop();
+            try {
+                const res: any = await $U.http.query({
+                    url: $V.api.endpoints.threads.document.replace(":id", String(thread.id)),
+                });
+                const full = res?.data ?? res;
+                session = $U.random.id();
+                threadId = String(thread.id);
+                meta = { name: full?.name ?? thread.name ?? "", mine: full?.mine !== false, owner: full?.owner?.name };
+                setUrl(threadId);
+                conversations.length = 0;
+                conversations.push(...(full?.conversations ?? []));
+                delete annex.source;
+                delete annex.mode;
+                // the newest answer in view
+                requestAnimationFrame(() => wrapper?.scrollTo({ top: wrapper.scrollHeight }));
+            } finally {
+                opening = false;
+                m.redraw();
+            }
+        },
+        toggleSidebar = () => {
+            sidebarOpen = !sidebarOpen;
+            try {
+                localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? "open" : "closed");
+            } catch {}
+        },
+        keys = (e: KeyboardEvent) => {
+            // ⇧⌘O: new chat (as in ChatGPT)
+            if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() == "o") {
+                e.preventDefault();
+                newChat();
+                m.redraw();
+            }
+        },
+        /** starter questions from the company's own data products, one per kind of answer */
+        loadStarters = async () => {
+            try {
+                const res: any = await $U.http.query({
+                    url: `${$V.api.endpoints.products.collection}?limit=6&kit=360`,
+                    background: true,
+                } as any);
+                let list: Array<any> = res?.data ?? [];
+                if (!list.length) {
+                    const all: any = await $U.http.query({ url: `${$V.api.endpoints.products.collection}?limit=6`, background: true } as any);
+                    list = all?.data ?? [];
+                }
+                const a = list[0]?.name,
+                    b = list[1]?.name ?? a,
+                    topic = String(a ?? "").replace(/\b(360|data product|product)\b/gi, "").trim();
+                starters = a
+                    ? [
+                          { text: `What are the top KPIs for ${a} this month?`, route: "product" },
+                          { text: `How do our ${topic || a} results compare with the industry?`, route: "broadcast" },
+                          { text: `Which dashboards and tables cover ${b}?`, route: "enterprise" },
+                          { text: `What are the latest public trends and news about ${topic || "our industry"}?`, route: "web" },
+                      ]
+                    : [
+                          { text: "Which data products can I ask about?", route: "enterprise" },
+                          { text: "What's the latest news in our industry?", route: "web" },
+                      ];
+                m.redraw();
+            } catch {
+                /* no starters */
+            }
+        };
+
+    const starterIcon: Record<Starter["route"], string> = {
+        product: "vp:i-[mdi--basket-unfill]",
+        broadcast: "vp:i-[hugeicons--ai-magic]",
+        enterprise: "vp:i-[hugeicons--building-06]",
+        web: "vp:i-[hugeicons--globe-02]",
+    };
 
     return {
-        onremove: () => $U.socket.disconnect(hub),
+        oncreate: () => {
+            document.addEventListener("keydown", keys);
+            loadStarters();
+            // a shared link: /?thread=<id>
+            const linked = new URLSearchParams(location.search).get("thread");
+            linked && openThread({ id: linked } as VPTypeAIChats.ThreadLight);
+        },
+        onremove: () => {
+            document.removeEventListener("keydown", keys);
+            speakStop();
+            $U.socket.disconnect(hub);
+        },
         view: () => {
-            const lastConversation = conversations.at(-1); //Use -1 after tought stopped for $V.api.hub.prompts.productIntroduction
+            const lastConversation = conversations.at(-1),
+                empty = !conversations.length;
             return m(
                 PageWrapper,
-                { className: "HomePage" },
-                <section
-                    oncreate={({ dom }) => {
-                        wrapper = dom.parentElement;
-                        listen();
-                    }}
-                    data-chat-board
-                    data-scroll-content
-                >
-                    {/** Welcome/Moto message */}
-                    {!conversations.length && (
-                        <div data-chat-moto>
-                            <span>
-                                <i class={$A.icons.ui.sparkleFill} />
-                            </span>
-                            <b
-                                class="vp:sh-type-writer"
-                                oncreate={({ dom }) =>
-                                    $U.text.typeWriter(dom as HTMLElement, [
-                                        $L.l602,
-                                        $L.l664,
-                                        $L.l665,
-                                        $L.l667,
-                                        $L.l668,
-                                    ])
-                                }
-                            ></b>
+                { className: "HomePage", scroll: false },
+                <div data-pulse-layout data-sidebar={sidebarOpen}>
+                    {m(PulseSidebar, {
+                        active: threadId,
+                        open: sidebarOpen,
+                        version: listVersion,
+                        onToggle: toggleSidebar,
+                        onNew: newChat,
+                        onOpen: openThread,
+                        onDeleted: (id) => id == threadId && newChat(),
+                    })}
+                    <section
+                        oncreate={({ dom }) => {
+                            wrapper = dom;
+                            listen();
+                        }}
+                        data-chat-board
+                        data-chat-empty={empty}
+                        data-scroll-content
+                    >
+                        {/** Welcome */}
+                        {empty && (
+                            <div data-chat-moto>
+                                <span>
+                                    <i class={$A.icons.ui.sparkleFill} />
+                                </span>
+                                <b>{greeting()}</b>
+                                <p>{$L.l2794}</p>
+                            </div>
+                        )}
+                        {/** Product introduction skeleton */}
+                        {lastConversation?.type == "prompt" &&
+                            lastConversation.html == $V.api.hub.prompts.productIntroduction &&
+                            m(SkeletonIntroduction)}
+                        {/** The open chat: share it, or who shared it */}
+                        {!empty && meta && threadId && (
+                            <div data-thread-bar>
+                                <b title={meta.name}>{meta.name}</b>
+                                {meta.mine ? (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-sm vp:btn-ghost"
+                                        onclick={() => $U.dialog.open(ShareThread, { id: threadId!, name: meta!.name, onShared: () => listVersion++ })}
+                                    >
+                                        <i class="vp:i-[solar--share-linear]" />
+                                        {$L.l1976}
+                                    </button>
+                                ) : (
+                                    <small data-thread-viewonly>
+                                        <i class="vp:i-[solar--users-group-rounded-linear]" />
+                                        {meta.owner ? `${$L.l2828} ${meta.owner}` : $L.l2263} · {$L.l2829}
+                                    </small>
+                                )}
+                            </div>
+                        )}
+                        {/** Conversation list */}
+                        {m(ConversationList, { list: conversations, action: ask, asking: transient.asking })}
+                        {/** Chat input */}
+                        <div data-chat-input data-input-sticky={!empty}>
+                            {m(ChatInput, {
+                                hub,
+                                annex,
+                                transient,
+                                action: ask,
+                                voice: true,
+                                onTalk: () => {},
+                                onMount: (_ask, t) => (talk = t),
+                                placeholder: hub.waiting
+                                    ? $L.l594 //Connecting
+                                    : !hub.connected
+                                      ? $L.l596 //Not connected
+                                      : transient.asking
+                                        ? $L.l595 //Working
+                                        : conversations.length > 1
+                                          ? $L.l301 //Ask further
+                                          : $L.l2795,
+                                onAnnex: () => {
+                                    if (annex.source?.from == "product") {
+                                        session = $U.random.id();
+                                        threadId = null;
+                                        conversations.length = 0;
+                                        transient.hidden = true;
+                                        transient.html = $V.api.hub.prompts.productIntroduction;
+                                        ask();
+                                    }
+                                },
+                            })}
                         </div>
-                    )}
-                    {/** Product introduction skeleton */}
-                    {lastConversation?.type == "prompt" &&
-                        lastConversation.html == $V.api.hub.prompts.productIntroduction &&
-                        m(SkeletonIntroduction)}
-                    {/** Conversation list */}
-                    {m(ConversationList, { list: conversations, action: ask, asking: transient.asking })}
-                    {/** Chat input */}
-                    <div data-chat-input data-input-sticky={!!conversations.length}>
-                        {m(ChatInput, {
-                            hub,
-                            annex,
-                            transient,
-                            action: ask,
-                            placeholder: hub.waiting
-                                ? $L.l594 //Connecting
-                                : !hub.connected
-                                  ? $L.l596 //Not connected
-                                  : transient.asking
-                                    ? $L.l595 //Working
-                                    : conversations.length > 1
-                                      ? $L.l301 //Ask further
-                                      : $L.l591, //Ask agent
-                            onAnnex: () => {
-                                if (annex.source?.from == "product") {
-                                    session = $U.random.id();
-                                    conversations.length = 0;
-                                    transient.hidden = true;
-                                    transient.html = $V.api.hub.prompts.productIntroduction;
-                                    ask();
-                                    console.log(conversations, transient, annex);
-                                }
-                            },
-                        })}
-                    </div>
-                </section>,
+                        {/** Starter questions */}
+                        {empty && !!starters.length && (
+                            <ul data-chat-starters>
+                                {starters.map((s) => (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            disabled={!hub.connected || transient.asking}
+                                            onclick={() => {
+                                                transient.html = s.text;
+                                                ask();
+                                            }}
+                                        >
+                                            <i class={starterIcon[s.route]} />
+                                            <span>{s.text}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                </div>,
             );
         },
     };

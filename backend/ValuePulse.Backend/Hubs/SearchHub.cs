@@ -41,6 +41,7 @@ namespace ValuePulse.Backend.API.Hubs
         private readonly ArangoGraphService _arangoGraphService;
         private readonly ICurrentUserContext _currentUser;
         private readonly IServiceScopeFactory _scopes;
+        private readonly PulseSupervisor _supervisor;
 
         /// <summary>Silent UI trigger: product chat requests KPI intro without running the agent.</summary>
         internal const string SilentProductIntroQuery = "GIVE_ME_KPIS_OR_AN_INTRODUCTION_FOR_THIS_PRODUCT";
@@ -56,9 +57,11 @@ namespace ValuePulse.Backend.API.Hubs
             AppDbContext context,
             ArangoGraphService arangoGraphService,
             ICurrentUserContext currentUser,
-            IServiceScopeFactory scopes)
+            IServiceScopeFactory scopes,
+            PulseSupervisor supervisor)
         {
             _scopes = scopes;
+            _supervisor = supervisor;
             _aiRouter = aiRouter;
             _internalSearch = internalSearch;
             _externalSearch = externalSearch;
@@ -80,13 +83,18 @@ namespace ValuePulse.Backend.API.Hubs
 
             try
             {
+                // a chat shared with this person continues in their own copy
+                if (!string.IsNullOrEmpty(request.ThreadId)) request.ThreadId = await OwnThreadAsync(request.ThreadId);
                 switch (request.Mode)
                 {
+                    case SearchMode.Auto:
+                        return await ExecuteAuto(request);
+
                     case SearchMode.Web:
-                        return await ExecuteWebSearch(request);
+                        return await KeepAsync(request, await ExecuteWebSearch(request), PulseSupervisor.Web);
 
                     case SearchMode.Enterprise:
-                        return await ExecuteEnterpriseSearch(request);
+                        return await KeepAsync(request, await ExecuteEnterpriseSearch(request), PulseSupervisor.Enterprise);
 
                     case SearchMode.Source:
                         return await ExecuteSourceAgent(request);
@@ -168,7 +176,8 @@ namespace ValuePulse.Backend.API.Hubs
             return new Conversation { Type = "response", Chunks = responseBuilder.Build() };
         }
 
-        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request)
+        /// <param name="persist">false when the answer is one part of a broadcast (the merged answer is saved instead)</param>
+        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request, bool persist = true)
         {
             if (request.Source == null)
             {
@@ -218,6 +227,11 @@ namespace ValuePulse.Backend.API.Hubs
             }
 
             var context = await _sessionManager.GetActiveContextForRequestAsync(agentRequest, Context.ConnectionId);
+            // a thread reopened from the PulseIQ sidebar (or the chat's thread in Auto mode) continues there
+            if (!string.IsNullOrEmpty(request.ThreadId) && string.IsNullOrEmpty(context.ThreadId))
+                context.ThreadId = request.ThreadId;
+            var skipPersist = context.SkipPersist;
+            if (!persist) context.SkipPersist = true;
 
             await Groups.AddToGroupAsync(Context.ConnectionId, context.SessionId);
 
@@ -336,6 +350,9 @@ namespace ValuePulse.Backend.API.Hubs
             context.Mode = request.Research ? "research" : null;
 
             var result = await _agentOrchestrator.ProcessAsync(context);
+            context.SkipPersist = skipPersist;
+            if (persist && result.Output is Conversation saved && !string.IsNullOrEmpty(context.ThreadId))
+                saved.ThreadId = context.ThreadId;
 
             await _sessionManager.FinalizeRequestAsync(context, result, agentRequest);
 
@@ -347,6 +364,278 @@ namespace ValuePulse.Backend.API.Hubs
             }
 
             return result.Output as Conversation;
+        }
+
+        // ------------------------------------------------------------------ Auto mode (the supervisor)
+
+        private async Task<Conversation> ExecuteAuto(HubSearchRequest request)
+        {
+            var ct = Context.ConnectionAborted;
+            var session = PulseSupervisor.SessionFor(request.SessionId);
+            if (!string.IsNullOrEmpty(request.ThreadId) && session.ThreadId == null) session.ThreadId = request.ThreadId;
+            await LoadThreadTurnsAsync(session);
+
+            await SendReasoningStep("Choosing where to look...");
+            var plan = await _supervisor.PlanAsync(request.Query, session, ct);
+            var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
+            await SendReasoningStep(plan.Broadcast
+                ? $"Asking {string.Join(" + ", labels)} at the same time{(string.IsNullOrWhiteSpace(plan.Reason) ? "" : $": {plan.Reason}")}"
+                : $"Routing to {labels[0]}{(string.IsNullOrWhiteSpace(plan.Reason) ? "" : $": {plan.Reason}")}");
+
+            var route = new ConversationRoute
+            {
+                Targets = plan.Targets.ToList(),
+                Reason = plan.Reason,
+                Product = plan.ProductId is long pid ? new RouteProduct { Id = pid.ToString(), Name = plan.ProductName } : null,
+            };
+            var routeText = PulseSupervisor.HistoryRoute(plan.Targets, plan.ProductId?.ToString(), plan.ProductName);
+
+            Conversation answer;
+            if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Product)
+            {
+                // the product's own analyst; it saves the turn to the chat's thread itself
+                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId)) ?? CreateErrorResponse("The data product did not answer.");
+                answer.Route = route;
+                if (!string.IsNullOrEmpty(answer.ThreadId))
+                {
+                    session.ThreadId = answer.ThreadId;
+                    await StampRouteAsync(answer.ThreadId, route);
+                }
+                session.Turns.Add((request.Query, routeText));
+                return answer;
+            }
+
+            if (!plan.Broadcast)
+                answer = plan.Targets[0] == PulseSupervisor.Web ? await ExecuteWebSearch(request) : await ExecuteEnterpriseSearch(request);
+            else
+                answer = await BroadcastAsync(request, plan, ct);
+
+            answer.Route = route;
+            session.Turns.Add((request.Query, routeText));
+            await SaveTurnAsync(session, request.Query, answer, plan.Title);
+            return answer;
+        }
+
+        private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId) => new()
+        {
+            // one analyst context per product inside this chat (its own SQL history and follow-ups)
+            SessionId = $"{request.SessionId}~p{plan.ProductId}",
+            Query = request.Query,
+            Mode = SearchMode.Source,
+            Source = new SourceRequest { From = "product", Entity = plan.ProductId.ToString() },
+            Research = request.Research,
+            ThreadId = threadId,
+        };
+
+        /// <summary>The agents run in parallel (search agents in their own scopes); their answers are merged into one.</summary>
+        private async Task<Conversation> BroadcastAsync(HubSearchRequest request, PulseSupervisor.Plan plan, CancellationToken ct)
+        {
+            var companyId = _currentUser.CompanyId;
+            var userId = _currentUser.UserId;
+            var branches = plan.Targets.Select(async target =>
+            {
+                var label = PulseSupervisor.Label(target, plan.ProductName);
+                try
+                {
+                    if (target == PulseSupervisor.Product)
+                    {
+                        var c = await ExecuteSourceAgent(ProductRequest(request, plan, null), persist: false);
+                        var chunks = c?.Chunks ?? new List<FormatCompoundBaseDto>();
+                        return (Target: target, Label: label, Summary: PulseSupervisor.TextOf(chunks), Chunks: chunks, Note: (string?)null);
+                    }
+                    var b = await SearchBranchAsync(target == PulseSupervisor.Web, request.Query, companyId, userId, ct);
+                    return (Target: target, Label: label, Summary: b.Summary ?? PulseSupervisor.TextOf(b.Chunks), Chunks: b.Chunks,
+                        Note: b.Chunks.Count == 0 ? $"{label} found nothing for this question." : null);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Console.Error.WriteLine($"PulseIQ broadcast: {target} failed: {ex.Message}");
+                    return (Target: target, Label: label, Summary: "", Chunks: new List<FormatCompoundBaseDto>(), Note: (string?)$"{label} could not answer ({ex.Message}).");
+                }
+            }).ToList();
+            var results = await Task.WhenAll(branches);
+
+            await SendReasoningStep("Combining the answers...");
+            var merged = await _supervisor.SynthesizeAsync(request.Query,
+                results.Select(r => (r.Label, string.IsNullOrWhiteSpace(r.Summary) ? (r.Note ?? "") : r.Summary)).ToList(), ct);
+
+            var builder = new AgentResponseBuilder();
+            if (!string.IsNullOrWhiteSpace(merged)) builder.WithMarkdown(merged, title: "At a glance");
+            foreach (var r in results)
+            {
+                builder.WithMarkdown($"**From {r.Label}**" + (r.Note != null ? $"  \n{r.Note}" : ""));
+                if (r.Chunks.Count > 0) builder.AddChunks(r.Chunks);
+            }
+            return new Conversation { Type = "response", Chunks = builder.Build() };
+        }
+
+        private sealed class SearchBranch
+        {
+            public string? Summary { get; set; }
+            public List<FormatCompoundBaseDto> Chunks { get; set; } = new();
+        }
+
+        private async Task<SearchBranch> SearchBranchAsync(bool web, string query, long companyId, long userId, CancellationToken ct)
+        {
+            using var scope = _scopes.CreateScope();
+            var sp = scope.ServiceProvider;
+            var router = sp.GetRequiredService<AiOrchestratorService>();
+            RouterDecision? decision = null;
+            List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument> docs;
+            if (web)
+                docs = await sp.GetRequiredService<ExternalSearchService>().ExecuteWebSearchAsync(query, null);
+            else
+            {
+                decision = await router.RouteQueryAsync(query);
+                decision.Intent = SearchIntent.ContextualSearch;
+                docs = await sp.GetRequiredService<InternalSearchService>().ExecuteInternalSearchAsync(decision, companyId, userId);
+            }
+            if (docs == null || docs.Count == 0) return new SearchBranch();
+            var summary = await router.SummarizeSearchResultsAsync(query, web, decision, docs, ct);
+            var chunks = await sp.GetRequiredService<SearchResultsHydrator>().HydrateAndFormatAsync(docs);
+            return new SearchBranch { Summary = summary, Chunks = chunks ?? new List<FormatCompoundBaseDto>() };
+        }
+
+        /// <summary>Enterprise / web answers asked from the PulseIQ page are saved to the user's threads too.</summary>
+        private async Task<Conversation> KeepAsync(HubSearchRequest request, Conversation answer, string target)
+        {
+            if (!request.Keep || answer == null || answer.Type == "error") return answer;
+            var session = PulseSupervisor.SessionFor(request.SessionId);
+            if (!string.IsNullOrEmpty(request.ThreadId) && session.ThreadId == null) session.ThreadId = request.ThreadId;
+            session.Turns.Add((request.Query, target));
+            await SaveTurnAsync(session, request.Query, answer, PulseSupervisor.Clip(request.Query, 60));
+            return answer;
+        }
+
+        /// <summary>Appends the question and answer to the chat's thread (a new thread on the first turn).</summary>
+        private async Task SaveTurnAsync(PulseSupervisor.AutoSession session, string question, Conversation answer, string? title)
+        {
+            if (answer == null || answer.Type == "error") return;
+            try
+            {
+                var now = DateTime.UtcNow;
+                var prompt = new Conversation
+                {
+                    Type = "prompt",
+                    Created = now,
+                    Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = question } },
+                };
+                answer.Created ??= now;
+                ThreadVertex? existing = null;
+                if (!string.IsNullOrEmpty(session.ThreadId))
+                {
+                    existing = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", session.ThreadId);
+                    if (existing != null && (existing.CompanyId != _currentUser.CompanyId || existing.OwnerId != _currentUser.UserId))
+                        existing = null;
+                }
+                if (existing != null)
+                {
+                    existing.Conversations ??= new List<Conversation>();
+                    existing.Conversations.Add(prompt);
+                    existing.Conversations.Add(answer);
+                    existing.Updated = now;
+                    await _arangoGraphService.UpdateVertexAsync("Threads", session.ThreadId, existing);
+                }
+                else
+                {
+                    var key = Guid.NewGuid().ToString();
+                    await _arangoGraphService.UpsertVertexAsync("Threads", key, new ThreadVertex
+                    {
+                        Key = key,
+                        Name = string.IsNullOrWhiteSpace(title) ? PulseSupervisor.Clip(question, 60) : title.Trim(),
+                        Note = "",
+                        Created = now,
+                        Updated = now,
+                        OwnerId = _currentUser.UserId,
+                        CompanyId = _currentUser.CompanyId,
+                        Conversations = new List<Conversation> { prompt, answer },
+                    });
+                    session.ThreadId = key;
+                }
+                answer.ThreadId = session.ThreadId;
+            }
+            catch (Exception ex)
+            {
+                // the answer is shown even if saving fails
+                Console.Error.WriteLine($"Saving the PulseIQ thread failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>The product's analyst saved its answer before the route was known: add it, so a reopened chat keeps its route.</summary>
+        private async Task StampRouteAsync(string threadId, ConversationRoute route)
+        {
+            try
+            {
+                var thread = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", threadId);
+                var last = thread?.Conversations?.LastOrDefault(c => c.Type == "response");
+                if (thread == null || last == null || thread.CompanyId != _currentUser.CompanyId) return;
+                last.Route = route;
+                await _arangoGraphService.UpdateVertexAsync("Threads", threadId, thread);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Saving the PulseIQ route failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// The thread to continue: the person's own one as is; a chat shared with them is copied into a thread of
+        /// their own first (the owner's thread never changes); null when they can't see it.
+        /// </summary>
+        private async Task<string?> OwnThreadAsync(string threadId)
+        {
+            try
+            {
+                var thread = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", threadId);
+                if (thread == null || !thread.CanView(_currentUser.UserId, _currentUser.CompanyId)) return null;
+                if (thread.OwnerId == _currentUser.UserId) return threadId;
+                var key = Guid.NewGuid().ToString();
+                var now = DateTime.UtcNow;
+                await _arangoGraphService.UpsertVertexAsync("Threads", key, new ThreadVertex
+                {
+                    Key = key,
+                    Name = thread.Name,
+                    Note = thread.Note ?? "",
+                    Created = now,
+                    Updated = now,
+                    OwnerId = _currentUser.UserId,
+                    CompanyId = _currentUser.CompanyId,
+                    Conversations = thread.Conversations?.ToList() ?? new List<Conversation>(),
+                    CopiedFrom = threadId,
+                });
+                return key;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Continuing a shared PulseIQ chat failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>A reopened thread: its earlier questions (and where they went) so follow-ups keep their route.</summary>
+        private async Task LoadThreadTurnsAsync(PulseSupervisor.AutoSession session)
+        {
+            if (session.HistoryLoaded || string.IsNullOrEmpty(session.ThreadId)) return;
+            session.HistoryLoaded = true;
+            try
+            {
+                var thread = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", session.ThreadId);
+                if (thread?.Conversations == null || thread.CompanyId != _currentUser.CompanyId) return;
+                string? q = null;
+                foreach (var c in thread.Conversations)
+                {
+                    if (c.Type == "prompt") q = c.Html ?? PulseSupervisor.TextOf(c.Chunks);
+                    else if (c.Type == "response" && q != null)
+                    {
+                        var r = c.Route?.Targets?.Count > 0
+                            ? PulseSupervisor.HistoryRoute(c.Route.Targets, c.Route.Product?.Id, c.Route.Product?.Name)
+                            : "earlier answer";
+                        session.Turns.Add((q, r));
+                        q = null;
+                    }
+                }
+            }
+            catch { /* history is a hint only */ }
         }
 
         private static Task UpdateHistoryInContext(OrchestrationContext context, OrchestrationResult result)
@@ -693,7 +982,9 @@ namespace ValuePulse.Backend.API.Hubs
     {
         Source = 0,      
         Enterprise = 1, 
-        Web = 2          
+        Web = 2,
+        /// <summary>PulseIQ's supervisor picks the agents (data product, enterprise, web) per question</summary>
+        Auto = 3
     }
 
     public class HubSearchRequest
@@ -711,5 +1002,11 @@ namespace ValuePulse.Backend.API.Hubs
 
         /// <summary>Deep research (product chats): a planned, multi-step analysis with a cited report.</summary>
         public bool Research { get; set; }
+
+        /// <summary>the saved thread to continue (reopened from the PulseIQ sidebar)</summary>
+        public string ThreadId { get; set; }
+
+        /// <summary>save enterprise / web answers to the user's threads (the PulseIQ page)</summary>
+        public bool Keep { get; set; }
     }
 }

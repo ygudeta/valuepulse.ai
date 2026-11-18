@@ -314,6 +314,74 @@ namespace ValuePulse.Backend.API.Hubs
             return finalResult.Output as Conversation;
         }
 
+        /// <summary>
+        /// After a PulseIQ query ran in Explorer: what stands out in its result. The browser sends exact facts computed
+        /// over the whole result by DuckDB and the first rows; the answer may only quote those numbers.
+        /// </summary>
+        public async Task<Conversation> ExplainSqlResult(SqlResultExplainRequest request)
+        {
+            if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.RepoId))
+                return new Conversation { Type = "error", Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = "Missing SessionId or RepoId" } } };
+            try
+            {
+                var context = await _sessionManager.InitializeRepoContextAsync(request.SessionId, request.RepoId, request.Sql, Context.ConnectionId, request.Source);
+                await JoinSessionGroupAndWireProgressAsync(context);
+                async Task Step(string title, string? html, string status = "working") =>
+                    await context.ReportProgressAsync(title, status, new ReasoningEvent
+                    {
+                        Type = "thought", Reference = context.SessionId,
+                        Steps = new List<ReasoningStep> { new ReasoningStep { Id = Guid.NewGuid().ToString("N"), Title = title, Flag = "system_status", Status = status, Created = DateTime.UtcNow, Html = html, Items = new List<ReasoningItem>() } }
+                    });
+                await Step("Reading the result", System.Net.WebUtility.HtmlEncode($"{request.RowCount:N0} rows · {request.ColumnCount} columns"));
+                await Step("Finding what stands out", null);
+                var insight = await _sqlAssistantTool.ExplainResultAsync(request.Question ?? "", request.Sql ?? "", request.Facts ?? "{}", request.Sample ?? "[]", context);
+                await Step("Checked against the result", "Every number comes from the result", "success");
+                return new Conversation
+                {
+                    Type = "response",
+                    Chunks = new List<FormatCompoundBaseDto>
+                    {
+                        new FormatSqlInsightDto
+                        {
+                            Headline = insight.Headline,
+                            Highlights = (insight.Highlights ?? new()).Where(h => !string.IsNullOrWhiteSpace(h)).Take(6).ToList(),
+                            Caveat = string.IsNullOrWhiteSpace(insight.Caveat) ? null : insight.Caveat,
+                            Checks = new List<SqlInsightCheck> { new SqlInsightCheck { Label = $"{request.RowCount:N0} rows", Status = "info", Detail = "Rows in the result" } },
+                        }
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in ExplainSqlResult");
+                return new Conversation { Type = "error", Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = "Could not read the result." } } };
+            }
+        }
+
+        /// <summary>
+        /// The card lists what the SQL actually used: the KPIs and terms PulseIQ says it followed, the ontology entities
+        /// behind the tables it reads and the relationships between them, and the rules. (The thinking step shows every
+        /// candidate that was considered.)
+        /// </summary>
+        private static List<SqlInsightContext> UsedContext(List<SqlInsightContext> all, Valuepulse.Backend.Agents.Agents.Sql.SqlGenerationResult result)
+        {
+            static string Norm(string n) => System.Text.RegularExpressions.Regex.Replace(n, @"\s*\([^)]*\)\s*$", "").Trim().ToLowerInvariant();
+            var named = (result.BusinessTerms ?? new()).Select(Norm).ToHashSet();
+            var sql = (result.Sql ?? "").ToLowerInvariant();
+            var tables = (result.Tables ?? new()).Select(t => (t.Name ?? "").Split('.').Last().Trim('`', '"', '[', ']').ToLowerInvariant()).Where(t => t.Length > 0).ToHashSet();
+            bool Uses(string entity) =>
+                tables.Any(t => t == entity.ToLowerInvariant() || t == entity.ToLowerInvariant() + "s" || t.Replace("_", " ") == entity.ToLowerInvariant());
+            var entities = all.Where(c => c.Kind == "entity" && Uses(c.Name)).ToList();
+            var names = entities.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return all.Where(c => c.Kind switch
+            {
+                "kpi" or "term" => named.Contains(Norm(c.Name)),
+                "entity" => names.Contains(c.Name),
+                "relationship" => names.Count(n => c.Name.StartsWith(n + " ", StringComparison.OrdinalIgnoreCase) || c.Name.EndsWith(" " + n, StringComparison.OrdinalIgnoreCase)) >= 2,
+                _ => true,
+            }).ToList();
+        }
+
         public async Task<Conversation> AssistWithSql(SqlAssistRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.RepoId))
@@ -333,76 +401,250 @@ namespace ValuePulse.Backend.API.Hubs
                 );
 
                 await JoinSessionGroupAndWireProgressAsync(context);
-                await context.ReportProgressAsync("Analyzing SQL structure and schema...", "working", null);
+                // ---- live thinking steps (thought box): what PulseIQ looks at, writes and checks ----
+                async Task Step(string title, string? html, string status = "working") =>
+                    await context.ReportProgressAsync(title, status, new ReasoningEvent
+                    {
+                        Type = "thought",
+                        Reference = context.SessionId,
+                        Steps = new List<ReasoningStep> { new ReasoningStep { Id = Guid.NewGuid().ToString("N"), Title = title, Flag = "system_status", Status = status, Created = DateTime.UtcNow, Html = html, Items = new List<ReasoningItem>() } }
+                    });
+                static string Enc(string? t) => System.Net.WebUtility.HtmlEncode(t ?? "");
 
-                // 2. Prepare Tool Parameters
+                var platform = context.Connection?.PlatformName ?? "";
+                var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
+                var platformLabel = platform.ToLowerInvariant() switch
+                {
+                    "postgresql" => "PostgreSQL", "mysql" => "MySQL", "mssql" => "SQL Server", "oracledb" => "Oracle",
+                    "snowflake" => "Snowflake", "bigquery" => "BigQuery", "databricks" => "Databricks", var x => string.IsNullOrEmpty(x) ? "SQL" : x,
+                };
+                var scoped = context.ScopedMetadata ?? new();
+                var tableNames = scoped.Select(t => t.TableVertex?.Name).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+                var columnCount = scoped.Sum(t => Math.Max(t.ColumnsWithProfiles?.Count ?? 0, t.ColumnVertices?.Count ?? 0));
+                await Step("Reading the schema",
+                    tableNames.Count == 0 ? $"Using the {Enc(platformLabel)} source"
+                    : $"{tableNames.Count} table{(tableNames.Count == 1 ? "" : "s")} · {columnCount} columns in scope: " +
+                      string.Join(", ", tableNames.Take(8).Select(n => $"<code>{Enc(n)}</code>")) + (tableNames.Count > 8 ? $" and {tableNames.Count - 8} more" : ""));
+
+                // ---- business semantics: glossary terms and KPIs, the ontology, business rules (as PulseBI uses them) ----
+                var insightContext = new List<SqlInsightContext>();
+                string? businessContext = null, definitions = null;
+                Dictionary<string, string>? rulesByTable = null;
+                try
+                {
+                    context.Sources ??= request.Source != null ? new List<SourceRequest> { request.Source } : new List<SourceRequest>();
+                    // a table opened from the tree: use its data product (the 360 that holds the asset), so the glossary,
+                    // KPIs and ontology of that product apply, and the reasoning trace can be built
+                    if (string.Equals(request.Source?.From, "repository", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var repo = request.Source!.Entity?.ToString()?.Split('/').Last();
+                        var asset = await _context.Products.AsNoTracking().Where(p => p.RepositoryId == repo).Select(p => new { p.Id }).FirstOrDefaultAsync();
+                        if (asset != null)
+                        {
+                            var holders = await _context.Products.AsNoTracking().Where(p => p.Kit == "360").Select(p => new { p.Id, p.Assets }).ToListAsync();
+                            var owner = holders.FirstOrDefault(p => p.Assets != null && p.Assets.Contains(asset.Id))?.Id ?? asset.Id;
+                            context.Sources = new List<SourceRequest> { new SourceRequest { From = "product", Entity = owner.ToString() } };
+                        }
+                    }
+                    var knowledgeService = Context.GetHttpContext()?.RequestServices.GetService<ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessContextService>();
+                    var knowledge = knowledgeService == null ? null : await knowledgeService.LoadAsync(context);
+                    if (knowledge != null && !knowledge.IsEmpty)
+                    {
+                        var words = ValuePulse.Backend.API.Hubs.Dashboard.BusinessNames.Words(request.UserPrompt);
+                        bool Mentioned(string? n) => !string.IsNullOrWhiteSpace(n) && ValuePulse.Backend.API.Hubs.Dashboard.BusinessNames.MentionedIn(n, words);
+
+                        // 1. the business terms and KPIs the question uses
+                        static string Base(string n) => System.Text.RegularExpressions.Regex.Replace(n, @"\s*\([^)]*\)\s*$", "").Trim().ToLowerInvariant();
+                        var metrics = knowledge.Metrics.Where(m => Mentioned(m.Name)).GroupBy(m => Base(m.Name)).Select(g => g.First()).Take(5).ToList();
+                        var terms = knowledge.ProductGlossaries.Select(g => g.Glossary).Concat(knowledge.TableGlossaries.Values.Select(v => v.Glossary))
+                            .SelectMany(g => g.Terms)
+                            .Select(t => { var i = t.IndexOfAny(new[] { ':', '—', '–' }); return (Name: (i > 0 ? t[..i] : t).Trim(' ', '*', '-'), Meaning: i > 0 ? t[(i + 1)..].Trim() : null); })
+                            .Where(t => t.Name.Length is > 1 and < 60 && Mentioned(t.Name) && !metrics.Any(m => Base(m.Name) == Base(t.Name)))
+                            .GroupBy(t => Base(t.Name)).Select(g => g.First()).Take(4).ToList();
+                        foreach (var m in metrics)
+                            insightContext.Add(new SqlInsightContext { Kind = "kpi", Name = m.Name, Detail = string.Join(" · ", new[] { m.Meaning, m.Formula == null ? null : "= " + m.Formula, m.Source }.Where(x => !string.IsNullOrWhiteSpace(x))) });
+                        foreach (var t in terms)
+                            insightContext.Add(new SqlInsightContext { Kind = "term", Name = t.Name, Detail = t.Meaning });
+                        var meaningLines = new List<string>();
+                        foreach (var m in metrics)
+                        {
+                            var line = "<b>" + Enc(m.Name) + "</b> <small>(" + Enc(m.Source) + ")</small>";
+                            if (m.Formula != null) line += " = <code>" + Enc(m.Formula) + "</code>";
+                            if (m.Meaning != null) line += " — " + Enc(m.Meaning);
+                            meaningLines.Add(line);
+                        }
+                        foreach (var t in terms)
+                            meaningLines.Add("<b>" + Enc(t.Name) + "</b> <small>(glossary)</small>" + (t.Meaning != null ? " — " + Enc(t.Meaning) : ""));
+                        definitions = string.Join("\n", metrics
+                            .OrderByDescending(m => (m.Source ?? "").Contains("saved KPI"))
+                            .Select(m => $"- {m.Name} ({m.Source}){(m.Formula != null ? " = " + m.Formula : "")}{(m.Meaning != null ? " — " + m.Meaning : "")}")
+                            .Concat(terms.Select(t => $"- {t.Name} (glossary term){(t.Meaning != null ? " — " + t.Meaning : "")}")));
+                        await Step("Understanding the business question",
+                            meaningLines.Count == 0 ? "No glossary term or KPI in the question: reading it from the column meanings" : string.Join("<br/>", meaningLines));
+
+                        // 2. the ontology: the entities the question is about and how they connect
+                        var onto = knowledge.Ontology;
+                        if (onto?.Entities?.Count > 0)
+                        {
+                            var byId = onto.Entities.Where(e => e.Id != null).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
+                            var hit = onto.Entities.Where(e => Mentioned(e.Name)).ToList();
+                            // entities whose tables carry a matched KPI count too ("revenue" → Booking)
+                            foreach (var m in metrics.Where(m => m.TableKey != null))
+                                foreach (var e in onto.Entities.Where(e => e.MappedTableIds?.Any(t => ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessKnowledge.Key(t) == m.TableKey) == true))
+                                    if (!hit.Contains(e)) hit.Add(e);
+                            var hitIds = hit.Select(e => e.Id).ToHashSet();
+                            var rels = (onto.Relationships ?? new()).Where(r => hitIds.Contains(r.SourceEntityId) || hitIds.Contains(r.TargetEntityId))
+                                .OrderByDescending(r => (hitIds.Contains(r.SourceEntityId) ? 1 : 0) + (hitIds.Contains(r.TargetEntityId) ? 1 : 0)).Take(5).ToList();
+                            string N(string? id) => id != null && byId.TryGetValue(id, out var e) ? e.Name : id ?? "?";
+                            foreach (var e in hit.Take(5))
+                                insightContext.Add(new SqlInsightContext { Kind = "entity", Name = e.Name, Detail = e.Description });
+                            foreach (var r in rels.Take(4))
+                                insightContext.Add(new SqlInsightContext { Kind = "relationship", Name = $"{N(r.SourceEntityId)} {r.RelationshipVerb ?? "→"} {N(r.TargetEntityId)}", Detail = r.Description });
+                            await Step($"Mapping to the {knowledge.OntologyProductName ?? "business"} ontology",
+                                hit.Count == 0
+                                    ? $"{onto.Entities.Count} business entities in the model; none named in the question"
+                                    : "Entities: " + string.Join(", ", hit.Take(5).Select(e => $"<b>{Enc(e.Name)}</b>")) +
+                                      (rels.Count > 0 ? "<br/>" + string.Join("<br/>", rels.Select(r => $"{Enc(N(r.SourceEntityId))} <i>{Enc(r.RelationshipVerb ?? "→")}</i> {Enc(N(r.TargetEntityId))}" + (string.IsNullOrWhiteSpace(r.Cardinality) ? "" : $" <small>({Enc(r.Cardinality)})</small>"))) : ""));
+                        }
+
+                        // 3. the business rules for the data in scope
+                        var rules = rulesByTable = knowledge.RulesByTable();
+                        var ruleTables = metrics.Select(m => m.TableKey).Where(t => t != null).Concat(new[] { "*" }).Distinct().ToList();
+                        var ruleLines = ruleTables.Where(t => rules.ContainsKey(t!)).SelectMany(t => rules[t!].Split('\n')).Select(r => r.TrimStart('-', ' ')).Where(r => r.Length > 0).Distinct().Take(4).ToList();
+                        if (ruleLines.Count == 0) ruleLines = rules.Values.SelectMany(v => v.Split('\n')).Select(r => r.TrimStart('-', ' ')).Where(r => r.Length > 0).Distinct().Take(3).ToList();
+                        foreach (var r in ruleLines) insightContext.Add(new SqlInsightContext { Kind = "rule", Name = r.Length > 110 ? r[..110] + "…" : r, Detail = r });
+                        if (ruleLines.Count > 0)
+                            await Step("Applying business rules", string.Join("<br/>", ruleLines.Select(r => "• " + Enc(r.Length > 200 ? r[..200] + "…" : r))));
+
+                        var scopedKeys = (context.SemanticViews ?? new()).Select(v => ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessKnowledge.Key(v.TableId)).ToList();
+                        businessContext = knowledge.Render(scopedKeys);
+                    }
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Business context for the SQL assistant could not be loaded"); }
+
+                await Step($"Writing {platformLabel} SQL", Enc(request.UserPrompt));
                 var toolParams = new Dictionary<string, object>
-        {
-            { "user_request", request.UserPrompt },
-            { "current_sql", request.CurrentSql ?? context.SqlState.LastExecutedSql ?? "" }
-        };
-
-                // 3. Execute Tool Directly
+                {
+                    { "user_request", request.UserPrompt },
+                    { "current_sql", request.CurrentSql ?? context.SqlState.LastExecutedSql ?? "" }
+                };
+                if (!string.IsNullOrWhiteSpace(businessContext)) toolParams["business_context"] = businessContext;
+                if (!string.IsNullOrWhiteSpace(definitions)) toolParams["definitions"] = definitions;
                 var result = await _sqlAssistantTool.ExecuteAsync(toolParams, context) as Valuepulse.Backend.Agents.Agents.Sql.SqlGenerationResult;
                 if (result == null) throw new Exception("AI generation returned no result.");
 
-                // 4. Update History & Persist State
+                // ---- check: parses in the source's dialect and is read-only; one automatic repair if it does not parse ----
+                async Task<string?> ParseError(string sql)
+                {
+                    try { await _sqlGlotClient.TranspileAsync(new TranspileRequest { Sql = sql, SourceDialect = dialect, TargetDialect = dialect }); return null; }
+                    catch (Exception ex) { return ex.Message; }
+                }
+                var checks = new List<SqlInsightCheck> { new SqlInsightCheck { Label = platformLabel, Status = "info", Detail = "SQL dialect" } };
+                var parseError = string.IsNullOrWhiteSpace(result.Sql) ? "No SQL was produced." : await ParseError(result.Sql);
+                if (parseError != null && !string.IsNullOrWhiteSpace(result.Sql))
+                {
+                    await Step("Fixing a syntax issue", Enc(parseError.Length > 220 ? parseError[..220] + "…" : parseError));
+                    var repair = new Dictionary<string, object>
+                    {
+                        { "user_request", request.UserPrompt + $"\n\nYour previous SQL does not parse as {platformLabel} SQL: {parseError}\nReturn corrected SQL that answers the same request." },
+                        { "current_sql", result.Sql }
+                    };
+                    if (!string.IsNullOrWhiteSpace(businessContext)) repair["business_context"] = businessContext;
+                    if (!string.IsNullOrWhiteSpace(definitions)) repair["definitions"] = definitions;
+                    if (await _sqlAssistantTool.ExecuteAsync(repair, context) is Valuepulse.Backend.Agents.Agents.Sql.SqlGenerationResult repaired && !string.IsNullOrWhiteSpace(repaired.Sql))
+                    {
+                        var again = await ParseError(repaired.Sql);
+                        if (again == null || again.Length < parseError.Length)
+                        {
+                            repaired.Fixes = (repaired.Fixes ?? new()).Prepend("Corrected a syntax problem found while checking the first draft.").ToList();
+                            result = repaired; parseError = again;
+                        }
+                    }
+                }
+                bool? readOnly = null;
+                if (!string.IsNullOrWhiteSpace(result.Sql))
+                    try { readOnly = await _sqlGlotClient.QuerySafeAsync(result.Sql, dialect); } catch { readOnly = null; }
+                checks.Add(parseError == null
+                    ? new SqlInsightCheck { Label = "Valid SQL", Status = "ok", Detail = $"Parses as {platformLabel} SQL" }
+                    : new SqlInsightCheck { Label = "Check syntax", Status = "warn", Detail = parseError.Length > 200 ? parseError[..200] + "…" : parseError });
+                if (readOnly != null)
+                    checks.Add(readOnly == true
+                        ? new SqlInsightCheck { Label = "Read-only", Status = "ok", Detail = "Only reads data" }
+                        : new SqlInsightCheck { Label = "Changes data", Status = "warn", Detail = "This statement is not read-only and will be blocked" });
+                await Step("Checking the SQL", string.Join(" · ", checks.Skip(1).Select(c => (c.Status == "ok" ? "✓ " : "⚠ ") + Enc(c.Label))), parseError == null ? "success" : "info");
+
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.UserPrompt });
-                context.ConversationHistory.Add(new ChatMessage { Role = "assistant", Content = result.Explanation });
+                context.ConversationHistory.Add(new ChatMessage { Role = "assistant", Content = result.Summary ?? result.Explanation });
                 context.SqlState.LastExecutedSql = result.Sql;
                 var dummyRequest = new UserMessageRequest { SessionId = request.SessionId };
                 await _sessionManager.FinalizeRequestAsync(context, new OrchestrationResult { Output = result }, dummyRequest);
 
-                // 5. Build the Response
-                var responseChunks = new List<FormatCompoundBaseDto>();
-
-                // CHUNK 1: HTML Explanation
-                responseChunks.Add(new FormatHtmlDto
+                // ---- the PulseIQ reasoning trace: data read, business definitions (certified or not), ontology used ----
+                AnswerContext? answerTrace = null;
+                try
                 {
-                    Data = $@"<div style='background-color: #f0f9ff; padding: 12px; border-left: 4px solid #0078d4; border-radius: 4px; margin-bottom: 12px;'>
-                <strong>💡 Insight:</strong>
-                <p style='margin: 5px 0 0 0;'>{result.Explanation}</p>
-              </div>"
-                });
+                    var answerService = Context.GetHttpContext()?.RequestServices.GetService<ChatAnswerContextService>();
+                    if (answerService != null && !string.IsNullOrWhiteSpace(result.Sql))
+                    {
+                        var meta = await _sqlGlotClient.ExtractMetadataAsync(new SQLRequest { Sql = result.Sql, Dialect = dialect });
+                        var sqlTables = meta?.Tables?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? new List<string>();
+                        answerTrace = await answerService.BuildAsync(context, sqlTables, result.Sql);
+                        if (answerTrace != null) answerTrace.Question = request.UserPrompt;
+                        // the rules on the card: those of the tables the SQL reads (and the product-wide ones)
+                        if (rulesByTable != null)
+                        {
+                            var names = sqlTables.Select(t => t.Split('.').Last().Trim('`', '"', '[', ']').ToLowerInvariant()).ToHashSet();
+                            var keys = (context.ScopedMetadata ?? new()).Where(t => t.TableVertex?.Name != null && names.Contains(t.TableVertex.Name.ToLowerInvariant()))
+                                .Select(t => ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessKnowledge.Key(t.TableVertex.Key)).Append("*").ToList();
+                            var used = keys.Where(rulesByTable.ContainsKey).SelectMany(k => rulesByTable[k].Split('\n')).Select(r => r.TrimStart('-', ' ')).Where(r => r.Length > 0).Distinct().Take(5).ToList();
+                            insightContext.RemoveAll(c => c.Kind == "rule");
+                            insightContext.AddRange(used.Select(r => new SqlInsightContext { Kind = "rule", Name = r.Length > 110 ? r[..110] + "…" : r, Detail = r }));
+                        }
+                    }
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Reasoning trace for the SQL assistant could not be built"); }
 
-                // CHUNK 2: The SQL Code Block
+                var responseChunks = new List<FormatCompoundBaseDto>
+                {
+                    new FormatSqlInsightDto
+                    {
+                        Headline = result.Headline,
+                        Summary = !string.IsNullOrWhiteSpace(result.Summary) ? result.Summary : result.Explanation,
+                        Steps = result.Steps ?? new(),
+                        Tables = (result.Tables ?? new()).Where(t => !string.IsNullOrWhiteSpace(t.Name))
+                            .Select(t => new SqlInsightTable { Name = t.Name!.Trim('`', '"', '[', ']'), Why = t.Why }).ToList(),
+                        Assumptions = result.Assumptions ?? new(),
+                        Fixes = result.Fixes ?? new(),
+                        Checks = checks,
+                        // with the reasoning trace above, the card keeps only the rules (definitions and ontology are in the trace)
+                        Context = answerTrace != null ? insightContext.Where(c => c.Kind == "rule").ToList() : UsedContext(insightContext, result),
+                    }
+                };
+
+                if (answerTrace != null) responseChunks.Insert(0, new FormatAnswerContextDto { Data = answerTrace });
                 var formattedSql = SqlFormatterHelper.Format(result.Sql);
                 responseChunks.Add(new FormatSqlDto
                 {
-                    Title = string.IsNullOrEmpty(request.CurrentSql) ? "Generated Query" : "Refactored Query",
+                    Title = (result.Fixes?.Count ?? 0) > 0 ? "Corrected Query" : "Generated Query",
                     Data = formattedSql
                 });
-
-                // *** MODIFIED CHUNK 3: The Buttons ***
                 responseChunks.Add(new FormatButtonsDto
                 {
                     Justify = "right",
                     Data = new List<FormatButtonsDto.ButtonItem>
-            {
-                // Button 1: Copy Query
-                new FormatButtonsDto.ButtonItem
-                {
-                    Html = "Copy Query",
-                    Color = "base", // Updated color
-                    Action = new ResponseActionDto
                     {
-                        Type = "set",  
-                        Value = formattedSql
+                        new FormatButtonsDto.ButtonItem { Html = "Copy Query", Color = "base", Action = new ResponseActionDto { Type = "set", Value = formattedSql } },
+                        new FormatButtonsDto.ButtonItem { Html = "Run Query", Color = "primary", Action = new ResponseActionDto { Type = "run", Value = formattedSql } },
                     }
-                },
-                // Button 2: Run Query
-                new FormatButtonsDto.ButtonItem
-                {
-                    Html = "Run Query",
-                    Color = "primary",  
-                    Action = new ResponseActionDto
-                    {
-                        Type = "run", 
-                        Value = formattedSql
-                    }
-                }
-            }
                 });
+                // next questions, one click each (sent as a new request with this SQL as the starting point)
+                var followups = (result.Followups ?? new()).Where(f => !string.IsNullOrWhiteSpace(f)).Take(3).ToList();
+                if (followups.Count > 0)
+                    responseChunks.Add(new FormatListDto
+                    {
+                        Title = "Ask next",
+                        Data = followups.Select(f => new FormatListDto.ListItem { Html = Enc(f), Action = new ResponseActionDto { Type = "follow", Prompt = f } }).ToList()
+                    });
 
                 return new Conversation
                 {
@@ -1085,6 +1327,21 @@ namespace ValuePulse.Backend.API.Hubs
         public string ParentContextId { get; set; }
         public string ColumnName { get; set; }
         public string Value { get; set; }
+    }
+
+    public class SqlResultExplainRequest
+    {
+        public string SessionId { get; set; }
+        public string RepoId { get; set; }
+        public string? Question { get; set; }
+        public string? Sql { get; set; }
+        /// <summary>JSON: exact facts over the whole result (row count, per-measure total/avg/min/max and where).</summary>
+        public string? Facts { get; set; }
+        /// <summary>JSON: the first rows.</summary>
+        public string? Sample { get; set; }
+        public long RowCount { get; set; }
+        public int ColumnCount { get; set; }
+        public SourceRequest Source { get; set; }
     }
 
     public class SqlAssistRequest

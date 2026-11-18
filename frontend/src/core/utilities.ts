@@ -926,8 +926,11 @@ export const $U = {
                             // question is about the lowest); a sort, so building the options twice gives the same order
                             const rows = [...(dataset.source ?? [])],
                                 value = (r: any) => Number(r?.[1]) || 0,
-                                mean = (list: Array<any>) => list.reduce((n, r) => n + value(r), 0) / Math.max(1, list.length),
-                                lowEnd = !!emphasized && mean(rows.filter((r: any) => emphasized.has(String(r?.[0])))) < mean(rows);
+                                mean = (list: Array<any>) =>
+                                    list.reduce((n, r) => n + value(r), 0) / Math.max(1, list.length),
+                                lowEnd =
+                                    !!emphasized &&
+                                    mean(rows.filter((r: any) => emphasized.has(String(r?.[0])))) < mean(rows);
                             dataset.source = userSort
                                 ? rows.reverse()
                                 : rows.sort((a: any, b: any) => (lowEnd ? value(b) - value(a) : value(a) - value(b)));
@@ -938,7 +941,15 @@ export const $U = {
                         );
                         const categoryAxis = {
                             ...axisOptions,
-                            ...(signedValues ? { axisLine: { show: true, onZero: true, lineStyle: { opacity: 1, width: 1, color: "rgba(140,150,170,0.55)" } } } : {}),
+                            ...(signedValues
+                                ? {
+                                      axisLine: {
+                                          show: true,
+                                          onZero: true,
+                                          lineStyle: { opacity: 1, width: 1, color: "rgba(140,150,170,0.55)" },
+                                      },
+                                  }
+                                : {}),
                             type: "category",
                             axisLabel: {
                                 ...(axisOptions as any).axisLabel,
@@ -954,14 +965,22 @@ export const $U = {
                             if (isBoxPlotCandle || seriesCount < 2 || seriesCount > 8) return 1;
                             const width = (dataset.dimensions ?? [])
                                 .slice(1)
-                                .reduce((w: number, d: any) => w + String($U.chart.valueLabel(d?.displayName || d?.name || "")).length * 6.6 + 22, 0);
+                                .reduce(
+                                    (w: number, d: any) =>
+                                        w +
+                                        String($U.chart.valueLabel(d?.displayName || d?.name || "")).length * 6.6 +
+                                        22,
+                                    0,
+                                );
                             return Math.max(1, Math.ceil(width / 520));
                         })();
                         return {
                             ...commonOptions,
                             legend: {
                                 ...(commonOptions as any).legend,
-                                ...(seriesCount >= 2 && seriesCount <= 8 ? { type: "plain", left: 0, right: 0, align: "auto" } : {}),
+                                ...(seriesCount >= 2 && seriesCount <= 8
+                                    ? { type: "plain", left: 0, right: 0, align: "auto" }
+                                    : {}),
                             },
                             boundaryGap: false,
                             // axis labels stay inside the card (no clipped "-12-31"); a second axis gets room on the right
@@ -1023,8 +1042,15 @@ export const $U = {
                                                       fontWeight: 600,
                                                       color: $U.chart.ink().label,
                                                       formatter: (p: any) =>
-                                                          emphasized.has(String(Array.isArray(p?.value) ? p.value[0] : p?.name))
-                                                              ? $U.number.formatted(Array.isArray(p?.value) ? p.value[column] : p?.value, format)
+                                                          emphasized.has(
+                                                              String(Array.isArray(p?.value) ? p.value[0] : p?.name),
+                                                          )
+                                                              ? $U.number.formatted(
+                                                                    Array.isArray(p?.value)
+                                                                        ? p.value[column]
+                                                                        : p?.value,
+                                                                    format,
+                                                                )
                                                               : "",
                                                   },
                                               }
@@ -1051,22 +1077,25 @@ export const $U = {
                                                 : signedBars
                                                   ? (p: any) =>
                                                         // the bad side is orange: below zero, or above it when lower is better
-                                                        (Number(Array.isArray(p?.value) ? p.value[column] : p?.value) < 0) !=
+                                                        Number(Array.isArray(p?.value) ? p.value[column] : p?.value) <
+                                                            0 !=
                                                         (widget?.display?.better == "lower")
                                                             ? lossColor
                                                             : `rgba(${rgb},0.92)`
                                                   : isBar && emphasized
                                                     ? (p: any) =>
-                                                          emphasized.has(String(Array.isArray(p?.value) ? p.value[0] : p?.name))
+                                                          emphasized.has(
+                                                              String(Array.isArray(p?.value) ? p.value[0] : p?.name),
+                                                          )
                                                               ? `rgba(${rgb},0.95)`
                                                               : $U.color.isDark()
                                                                 ? $A.colors.other.dark
                                                                 : $A.colors.other.light
-                                                  : isBar
-                                                    ? `rgba(${rgb},0.92)`
-                                                    : isBoxplot
-                                                      ? `rgba(${rgb},${0.05})`
-                                                      : `rgb(${rgb})`,
+                                                    : isBar
+                                                      ? `rgba(${rgb},0.92)`
+                                                      : isBoxplot
+                                                        ? `rgba(${rgb},${0.05})`
+                                                        : `rgb(${rgb})`,
                                             borderColor: isBoxPlotCandle ? `rgb(${rgb})` : undefined,
                                             borderWidth: isBoxPlotCandle ? 2 : undefined,
                                         },
@@ -1077,14 +1106,15 @@ export const $U = {
                                         symbolSize: isScatter ? 14 : isCombo ? 5 : 5,
                                         lineStyle: { width: 2 },
                                         emphasis: { focus: "series" },
-                                        areaStyle: isArea && seriesCount == 1
-                                            ? {
-                                                  color: $U.chart.colorGradient([
-                                                      [0, `rgba(${rgb},${0.16})`],
-                                                      [1, `rgba(${rgb},${0})`],
-                                                  ]),
-                                              }
-                                            : undefined,
+                                        areaStyle:
+                                            isArea && seriesCount == 1
+                                                ? {
+                                                      color: $U.chart.colorGradient([
+                                                          [0, `rgba(${rgb},${0.16})`],
+                                                          [1, `rgba(${rgb},${0})`],
+                                                      ]),
+                                                  }
+                                                : undefined,
                                     } as BarSeriesOption | LineSeriesOption | ScatterSeriesOption | BoxplotSeriesOption;
                                 }),
                         } as EChartsInitOpts;
@@ -1295,7 +1325,9 @@ export const $U = {
                         // category order: numbers (hours) numerically, everything else as the query ordered it. The
                         // category columns become text, or ECharts would read hour 10 as the 11th row.
                         const heatSource = (dataset.source as Array<Array<any>>).map((row) =>
-                                Array.isArray(row) ? row.map((v, i) => (i < heatCol && typeof v == "number" ? String(v) : v)) : row,
+                                Array.isArray(row)
+                                    ? row.map((v, i) => (i < heatCol && typeof v == "number" ? String(v) : v))
+                                    : row,
                             ),
                             heatDataset = {
                                 ...dataset,
@@ -1306,9 +1338,14 @@ export const $U = {
                             };
                         const heatAxis = (field: any) => {
                             const at = dataset.dimensions.findIndex(
-                                    (d: any) => (typeof d == "object" ? d?.name : d) == (Array.isArray(field) ? field[0] : field),
+                                    (d: any) =>
+                                        (typeof d == "object" ? d?.name : d) ==
+                                        (Array.isArray(field) ? field[0] : field),
                                 ),
-                                seen = at < 0 ? [] : [...new Set((dataset.source as Array<Array<any>>).map((r) => r?.[at]))];
+                                seen =
+                                    at < 0
+                                        ? []
+                                        : [...new Set((dataset.source as Array<Array<any>>).map((r) => r?.[at]))];
                             return seen.length && seen.every((v) => v !== null && v !== "" && !isNaN(Number(v)))
                                 ? { data: [...seen].sort((a, b) => Number(a) - Number(b)).map(String) }
                                 : {};
@@ -1316,8 +1353,16 @@ export const $U = {
                         return {
                             ...commonOptions,
                             dataset: heatDataset,
-                            xAxis: { ...axisOptions, type: "category", ...heatAxis((encode as any)?.x ?? dataset.dimensions[0]?.name) },
-                            yAxis: { ...axisOptions, type: "category", ...heatAxis((encode as any)?.y ?? dataset.dimensions[1]?.name) },
+                            xAxis: {
+                                ...axisOptions,
+                                type: "category",
+                                ...heatAxis((encode as any)?.x ?? dataset.dimensions[0]?.name),
+                            },
+                            yAxis: {
+                                ...axisOptions,
+                                type: "category",
+                                ...heatAxis((encode as any)?.y ?? dataset.dimensions[1]?.name),
+                            },
                             grid: {
                                 left: 10,
                                 right: 64,
@@ -1345,7 +1390,9 @@ export const $U = {
                                           ? // lower is better (a delay): below zero is the good, blue side
                                             ((d: Array<string>) =>
                                                 widget?.display?.better == "lower" ? [...d].reverse() : d)(
-                                                $U.color.isDark() ? $A.colors.diverging.dark : $A.colors.diverging.light,
+                                                $U.color.isDark()
+                                                    ? $A.colors.diverging.dark
+                                                    : $A.colors.diverging.light,
                                             )
                                           : $U.color.isDark()
                                             ? $A.colors.sequential.dark
@@ -1856,8 +1903,14 @@ export const $U = {
                 .then((response) => Promise.resolve(response))
                 .catch((e) => {
                     // a request the server refused for a reason the person can act on: say that reason, not "something went wrong"
-                    const reason = [400, 403, 409, 422].includes(e?.code) ? (e?.response?.message ?? e?.response?.error) : undefined,
-                        message = options.error ? options.error(e) : typeof reason == "string" && reason ? reason : $L.l104;
+                    const reason = [400, 403, 409, 422].includes(e?.code)
+                            ? (e?.response?.message ?? e?.response?.error)
+                            : undefined,
+                        message = options.error
+                            ? options.error(e)
+                            : typeof reason == "string" && reason
+                              ? reason
+                              : $L.l104;
                     e.code == 401 ||
                         options.background ||
                         $U.toast.open({
@@ -2283,6 +2336,8 @@ export const $U = {
             }
             if (payload || message) {
                 transient.asking = true;
+                // steps of this question go to this chat (not whichever chat registered the listener last)
+                hub.connection && $U.socket.bindSteps({ connection: hub.connection, conversations, wrapper });
                 scroll();
                 //Call server
                 console.log(
@@ -2324,6 +2379,41 @@ export const $U = {
                     });
             }
         },
+        /**
+         * Routes the hub's reasoning steps into one conversation list. Several chats can share a hub connection
+         * (every Explorer tab does), so each question binds the steps to the list of the tab that asked it.
+         */
+        bindSteps: ({
+            connection,
+            conversations,
+            wrapper,
+            transform,
+        }: {
+            connection: any;
+            conversations: VPTypeAIChats.Conversations;
+            wrapper?: Element | null;
+            transform?: (response: any) => VPTypeAIChats.Step;
+        }) => {
+            [$V.api.hub.events.thoughtStep, $V.api.hub.events.dashboardBuildStep].forEach((event) => {
+                connection.off(event);
+                connection.on(event, async (response: any) => {
+                    //To be revised (remove logic of "hasSteps" after backend is ready for all chat types)
+                    const lastConversation = conversations.at(-1),
+                        steps = response?.steps,
+                        hasSteps = Array.isArray(response?.steps),
+                        step = transform?.(response) || response;
+                    lastConversation?.type == "thought"
+                        ? lastConversation.steps?.push(...(hasSteps ? steps : [step]))
+                        : conversations.push({
+                              type: "thought",
+                              steps: hasSteps ? steps : [step],
+                          });
+                    m.redraw();
+                    await $U.dom.nextFrame();
+                    wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
+                });
+            });
+        },
         listen: ({
             hub,
             wrapper,
@@ -2352,27 +2442,7 @@ export const $U = {
                     });
                 });
                 //Thought steps
-                [$V.api.hub.events.thoughtStep, $V.api.hub.events.dashboardBuildStep].forEach((event) => {
-                    connection.off(event);
-                    connection.on(event, async (response) => {
-                        //To be revised (remove logic of "hasSteps" after backend is ready for all chat types)
-                        const lastConversation = conversations.at(-1),
-                            steps = response?.steps,
-                            hasSteps = Array.isArray(response?.steps),
-                            step = transform?.(response) || response;
-                        lastConversation?.type == "thought"
-                            ? lastConversation.steps?.push(...(hasSteps ? steps : [step]))
-                            : conversations.push({
-                                  type: "thought",
-                                  steps: hasSteps ? steps : [step],
-                              });
-                        m.redraw();
-                        console.log("thinking", event, response, conversations);
-                        await $U.dom.nextFrame();
-                        console.log(wrapper, wrapper?.scrollHeight);
-                        wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
-                    });
-                });
+                $U.socket.bindSteps({ connection, conversations, wrapper, transform });
             };
             hub.listen();
         },

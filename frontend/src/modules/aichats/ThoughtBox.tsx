@@ -61,23 +61,29 @@ interface ThoughtBox {
 }
 
 export const ThoughtBox: m.ClosureComponent<ThoughtBox> = () => {
-    let expanded = false;
+    // open while thinking (people see what PulseIQ is doing), folded to one line when done; a click decides after that
+    let toggled: boolean | null = null;
     return {
         view: ({ attrs: { thinking, thought } }) => {
             const thinkingTitle = thinking && thought?.steps?.at(-1)?.title;
+            const expanded = toggled ?? !!thinking;
+            const count = thought?.steps?.length ?? 0;
             return (
                 <div class="ThoughtBox" data-thinking-active={thinking}>
                     {m(FloatingPopper, {
                         options: { mode: "tooltip" },
                         anchor: (
-                            <button onclick={() => (expanded = !expanded)}>
+                            <button onclick={() => (toggled = !expanded)}>
                                 <i class={`${$A.icons.ui.brainCircuit} ${thinking ? "vp:animate-pulse" : ""}`.trim()} />
                                 {thinkingTitle ? (
                                     <span class="vp:skeleton vp:skeleton-text">
                                         {$U.text.ellipsis(thinkingTitle, 40)}
                                     </span>
                                 ) : (
-                                    <span class="vp:sh-text-gradient-linear">{$L.l588}</span>
+                                    <span class="vp:sh-text-gradient-linear">
+                                        {$L.l588}
+                                        {count > 1 ? ` · ${count} ${$L.l2542}` : ""}
+                                    </span>
                                 )}
                                 <i class={expanded ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight} />
                             </button>

@@ -11,7 +11,13 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
 import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
-import { ChunkContext, AnswerBasis, answerContextOf, highlightFigures, emphasize } from "@modules/aichats/AnswerContext";
+import {
+    ChunkContext,
+    AnswerBasis,
+    answerContextOf,
+    highlightFigures,
+    emphasize,
+} from "@modules/aichats/AnswerContext";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
@@ -111,7 +117,9 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    <div class="vp:sh-prose">{m.trust(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string))}</div>
+                    <div class="vp:sh-prose">
+                        {m.trust(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string))}
+                    </div>
                 </li>
             );
         },
@@ -505,7 +513,9 @@ const fixTextResponse = (text?: string) =>
                 const { title, symbol, color } = attrs.chunk,
                     // a tab this version of the page can't draw is left out (no "No model for" panel)
                     drawable = new Set(["table", "chart", "sql", "map", "kpis", "quality", "lineage", "context"]),
-                    kept = attrs.chunk.data.map((c, i) => [c, attrs.chunk.names?.[i]] as const).filter(([c]) => drawable.has((c as any)?.type)),
+                    kept = attrs.chunk.data
+                        .map((c, i) => [c, attrs.chunk.names?.[i]] as const)
+                        .filter(([c]) => drawable.has((c as any)?.type)),
                     data = kept.map(([c]) => c),
                     names = kept.map(([, n]) => n) as Array<string>,
                     action = attrs.action,
@@ -534,7 +544,10 @@ const fixTextResponse = (text?: string) =>
                                         >
                                             <i class={$A.safe.icon("widgets", chunk.type)} />
                                             {/* saved answers named this tab "Context"; it is the Ontology tab now */}
-                                            <span>{(chunk.type != "context" && (names || [])[index]) || $A.safe.label("widgets", chunk.type)}</span>
+                                            <span>
+                                                {(chunk.type != "context" && (names || [])[index]) ||
+                                                    $A.safe.label("widgets", chunk.type)}
+                                            </span>
                                         </button>
                                     ))}
                                 </nav>
@@ -599,7 +612,9 @@ interface ResponseChunks {
 const mapDisplay = (data: { layer?: string; measures?: Array<{ name: string }> }) => {
     const display: Record<string, any> = {},
         measures = data?.measures ?? [],
-        rate = measures.findIndex((x) => /\b(rate|share|pct|percent|percentage)\b|%/i.test(x.name) && !/flag/i.test(x.name));
+        rate = measures.findIndex(
+            (x) => /\b(rate|share|pct|percent|percentage)\b|%/i.test(x.name) && !/flag/i.test(x.name),
+        );
     if (data?.layer == "flows") display.top = 0;
     if (rate > 0) {
         display.colorBy = rate;
@@ -628,6 +643,156 @@ const ChunkEvidence: m.ClosureComponent<{
             </li>
         ),
     };
+};
+
+/**
+ * Explorer SQL assistant answer: what the query returns (headline and plain summary), what was fixed, how it works step
+ * by step, the data it uses, how ambiguous parts were read, and the checks it passed (dialect, valid, read-only).
+ */
+const ChunkSqlInsight: m.Component<{ chunk: VPTypeAIChats.ChunkSqlInsight }> = {
+    view: ({ attrs: { chunk } }) => {
+        const {
+            headline,
+            summary,
+            steps = [],
+            tables = [],
+            assumptions = [],
+            fixes = [],
+            checks = [],
+            highlights = [],
+            caveat,
+            context = [],
+        } = chunk;
+        const short = (name: string) => name.split(".").slice(-2).join(".");
+        return (
+            <li data-sql-insight>
+                <header>
+                    <i class="vp:i-[solar--magic-stick-3-bold-duotone]" />
+                    <div>
+                        {headline && <h4>{headline}</h4>}
+                        {summary && <p>{summary}</p>}
+                    </div>
+                </header>
+                {highlights.length > 0 && (
+                    <section data-insight-highlights>
+                        <h5>
+                            <i class="vp:i-[solar--star-shine-linear]" /> {$L.l2554}
+                        </h5>
+                        <ul>
+                            {highlights.map((h) => (
+                                <li>{h}</li>
+                            ))}
+                        </ul>
+                        {caveat && <small>{caveat}</small>}
+                    </section>
+                )}
+                {context.length > 0 && (
+                    <section data-insight-context>
+                        <h5>
+                            <i class="vp:i-[solar--lightbulb-bolt-linear]" /> {$L.l2555}
+                        </h5>
+                        {(["kpi", "term", "entity", "relationship", "rule"] as const).map((kind) => {
+                            const items = context.filter((c) => c.kind == kind);
+                            const heading = {
+                                kpi: $L.l2556,
+                                term: $L.l2557,
+                                entity: $L.l2558,
+                                relationship: $L.l2559,
+                                rule: $L.l2560,
+                            }[kind];
+                            return (
+                                items.length > 0 && (
+                                    <div data-context-group={kind}>
+                                        <small>{heading}</small>
+                                        <div>
+                                            {items.map((c) => (
+                                                <span title={c.detail || c.name}>
+                                                    <b>{c.name}</b>
+                                                    {c.detail && kind != "rule" && <em>{c.detail}</em>}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )
+                            );
+                        })}
+                    </section>
+                )}
+                {fixes.length > 0 && (
+                    <section data-insight-fixes>
+                        <h5>
+                            <i class="vp:i-[solar--check-circle-bold]" /> {$L.l2538}
+                        </h5>
+                        <ul>
+                            {fixes.map((f) => (
+                                <li>{f}</li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {steps.length > 0 && (
+                    <section>
+                        <h5>
+                            <i class="vp:i-[solar--routing-2-linear]" /> {$L.l2539}
+                        </h5>
+                        <ol data-insight-steps>
+                            {steps.map((s, i) => (
+                                <li>
+                                    <b>{i + 1}</b>
+                                    <span>{s}</span>
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                )}
+                {tables.length > 0 && (
+                    <section>
+                        <h5>
+                            <i class="vp:i-[solar--database-linear]" /> {$L.l2540}
+                        </h5>
+                        <div data-insight-tables>
+                            {tables.map((t) => (
+                                <span title={t.name}>
+                                    <b>{short(t.name)}</b>
+                                    {t.why && <small>{t.why}</small>}
+                                </span>
+                            ))}
+                        </div>
+                    </section>
+                )}
+                {assumptions.length > 0 && (
+                    <section data-insight-assumptions>
+                        <h5>
+                            <i class="vp:i-[solar--info-circle-linear]" /> {$L.l2541}
+                        </h5>
+                        <ul>
+                            {assumptions.map((a) => (
+                                <li>{a}</li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {checks.length > 0 && (
+                    <footer data-insight-checks>
+                        {checks.map((c) => (
+                            <span data-check={c.status} title={c.detail || ""}>
+                                <i
+                                    class={
+                                        c.status == "ok"
+                                            ? "vp:i-[solar--check-circle-linear]"
+                                            : c.status == "warn"
+                                              ? "vp:i-[solar--danger-triangle-linear]"
+                                              : "vp:i-[solar--code-square-linear]"
+                                    }
+                                />
+                                {c.label}
+                            </span>
+                        ))}
+                    </footer>
+                )}
+            </li>
+        );
+    },
 };
 
 export const ResponseChunks: m.Component<ResponseChunks> = {
@@ -666,6 +831,8 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                         return m(ChunkEvidence, { chunk, action, colorStore });
                     case "sql":
                         return m(ChunkSQL, { action, chunk });
+                    case "sql_insight":
+                        return m(ChunkSqlInsight, { chunk });
                     case "map":
                         return m(ChunkMap, { action, chunk });
                     case "kpis":

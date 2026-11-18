@@ -207,6 +207,24 @@ declare global {
             chunks?: Array<VPTypeAIChats.ChunkCompound>;
         };
 
+        /** Explorer SQL assistant answer card */
+        type ChunkSqlInsight = {
+            id: string;
+            type: "sql_insight";
+            headline?: string;
+            summary?: string;
+            steps?: Array<string>;
+            tables?: Array<{ name: string; why?: string }>;
+            assumptions?: Array<string>;
+            fixes?: Array<string>;
+            checks?: Array<{ label: string; status: "ok" | "warn" | "info"; detail?: string }>;
+            /** what stands out in the result, after the query ran */
+            highlights?: Array<string>;
+            caveat?: string;
+            /** business definitions used: KPIs, glossary terms, ontology entities and relationships, rules */
+            context?: Array<{ kind: "kpi" | "term" | "entity" | "relationship" | "rule"; name: string; detail?: string }>;
+        };
+
         type ChunkIntroduction = {
             id: string;
             type: "introduction";
@@ -340,6 +358,7 @@ declare global {
             | VPTypeAIChats.ChunkLineage
             | VPTypeAIChats.ChunkMap
             | VPTypeAIChats.ChunkSQL
+            | VPTypeAIChats.ChunkSqlInsight
             | VPTypeAIChats.ChunkTabs
             | VPTypeAIChats.ChunkRecords
             | VPTypeAIChats.ChunkQuality

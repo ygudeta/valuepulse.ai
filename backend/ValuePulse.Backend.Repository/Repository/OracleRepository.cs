@@ -409,6 +409,8 @@ namespace ValuePulse.Backend.Repository.Repository
             try
             {
                 reader = await command.ExecuteReaderAsync(cancellationToken); // ODP.NET prefetches rows only without SequentialAccess
+                // NUMBER results such as AVG() carry more digits than System.Decimal holds: round instead of throwing
+                if (reader is Oracle.ManagedDataAccess.Client.OracleDataReader ora) ora.SuppressGetDecimalInvalidCastException = true;
             }
             catch (Exception ex)
             {

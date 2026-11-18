@@ -10,6 +10,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatMarkdownDto), "markdown")]
     [JsonDerivedType(typeof(FormatListDto), "list")]
     [JsonDerivedType(typeof(FormatSqlDto), "sql")]
+    [JsonDerivedType(typeof(FormatSqlInsightDto), "sql_insight")]
     [JsonDerivedType(typeof(FormatButtonsDto), "buttons")]
     [JsonDerivedType(typeof(FormatCardsDto), "cards")]
     [JsonDerivedType(typeof(FormatDisksDto), "disks")]
@@ -120,6 +121,48 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     }
 
     // Matches TypeAIChat.FormatSQL  
+    /// <summary>
+    /// Explorer SQL assistant answer card: what the query returns, how it works, the data it uses, how ambiguous parts
+    /// were read, what was fixed, and checks (dialect, valid, read-only).
+    /// </summary>
+    public class FormatSqlInsightDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("headline")] public string? Headline { get; set; }
+        [JsonPropertyName("summary")] public string? Summary { get; set; }
+        [JsonPropertyName("steps")] public List<string> Steps { get; set; } = new();
+        [JsonPropertyName("tables")] public List<SqlInsightTable> Tables { get; set; } = new();
+        [JsonPropertyName("assumptions")] public List<string> Assumptions { get; set; } = new();
+        [JsonPropertyName("fixes")] public List<string> Fixes { get; set; } = new();
+        [JsonPropertyName("checks")] public List<SqlInsightCheck> Checks { get; set; } = new();
+        /// <summary>What stands out in the result (after the query ran).</summary>
+        [JsonPropertyName("highlights")] public List<string> Highlights { get; set; } = new();
+        /// <summary>Business definitions the answer used: KPIs, glossary terms, ontology entities and relationships, rules.</summary>
+        [JsonPropertyName("context")] public List<SqlInsightContext> Context { get; set; } = new();
+        [JsonPropertyName("caveat")] public string? Caveat { get; set; }
+    }
+
+    public class SqlInsightTable
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("why")] public string? Why { get; set; }
+    }
+
+    public class SqlInsightContext
+    {
+        /// <summary>kpi | term | entity | relationship | rule</summary>
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
+    }
+
+    public class SqlInsightCheck
+    {
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        /// <summary>ok | warn | info</summary>
+        [JsonPropertyName("status")] public string Status { get; set; } = "ok";
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
+    }
+
     public class FormatSqlDto : FormatCompoundBaseDto
     {
         [JsonPropertyName("data")]
@@ -142,6 +185,10 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
             [JsonPropertyName("color")]
             public string? Color { get; set; }
+
+            /// <summary>small | large | full</summary>
+            [JsonPropertyName("size")]
+            public string? Size { get; set; }
         }
 
         [JsonPropertyName("data")]

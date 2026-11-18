@@ -9,7 +9,7 @@ import { EntityExport } from "@elements/EntityExport";
 import { ResizePanels } from "@elements/ResizePanels";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { DataGrid } from "@elements/DataGrid/DataGrid";
+import { ResultView } from "@elements/DataGrid/ResultView";
 
 export interface SQLWorkspace {
     editor: {
@@ -239,7 +239,7 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                     data-quering-follow={status?.querying && !!result?.table?.rows.length}
                 >
                     {result?.grid
-                        ? m(DataGrid, { key: result.key, ...result.grid })
+                        ? m(ResultView, { key: result.key, ...result.grid })
                         : m(
                               ExpanderPanel,
                               { key: result?.key },

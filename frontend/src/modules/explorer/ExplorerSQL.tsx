@@ -167,7 +167,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             if (chunkAction?.type == "set") return setQueryValue(chunkAction.value);
             if (chunkAction?.type == "run") {
                 setQueryValue(chunkAction.value);
-                return executeQuery();
+                // PulseIQ's query ran: read the result and say what stands out
+                return executeQuery((grid) => explainResult(grid, chunkAction.value));
             }
             const message = transient.html?.trim() || chunkAction?.prompt;
             if (!message) return;
@@ -215,7 +216,74 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                       from: query.source.from,
                       entity: query.source.entity.id,
                   },
-        executeQuery = () => {
+        /**
+         * "What stands out": exact facts over the whole result from DuckDB (row count; per measure: total, average,
+         * min and max with the row they occur in) plus the first rows go to PulseIQ, which may only quote those numbers.
+         */
+        explainResult = async (grid: import("@elements/DataGrid/DataGrid").DataGrid, sql: string) => {
+            try {
+                const duck = await import("@elements/DataGrid/duck");
+                const t = duck.ident(grid.table);
+                const num = (c: { name: string; type: string }) =>
+                    /^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|FLOAT|DOUBLE|REAL|DECIMAL|U)/i.test(c.type) &&
+                    !/(^|_)(id|key|code|year|month)$/i.test(c.name);
+                const measures = grid.columns.filter(num).slice(0, 8);
+                const labelCol = grid.columns.find((c) => !num(c));
+                const facts: Record<string, unknown> = { rows: grid.loaded, columns: grid.columns.map((c) => c.name) };
+                if (measures.length) {
+                    const [r] = await duck.rows(
+                        `SELECT ${measures
+                            .map((c, i) => {
+                                const q = duck.ident(c.name),
+                                    l = labelCol ? `CAST(${duck.ident(labelCol.name)} AS VARCHAR)` : "NULL";
+                                return `sum(${q})::DOUBLE AS s${i}, avg(${q})::DOUBLE AS a${i}, min(${q})::DOUBLE AS mn${i}, max(${q})::DOUBLE AS mx${i}, arg_min(${l}, ${q}) AS mnl${i}, arg_max(${l}, ${q}) AS mxl${i}`;
+                            })
+                            .join(", ")} FROM ${t}`,
+                    );
+                    facts.measures = measures.map((c, i) => ({
+                        column: c.name,
+                        total: r?.[`s${i}`],
+                        average: r?.[`a${i}`],
+                        min: r?.[`mn${i}`],
+                        min_at: labelCol ? { [labelCol.name]: r?.[`mnl${i}`] } : undefined,
+                        max: r?.[`mx${i}`],
+                        max_at: labelCol ? { [labelCol.name]: r?.[`mxl${i}`] } : undefined,
+                    }));
+                }
+                const sample = (await duck.rows(`SELECT * FROM ${t} LIMIT 60`)).map((row) =>
+                    Object.fromEntries(
+                        Object.entries(row).map(([k, v]) => [
+                            k,
+                            typeof v == "bigint" ? Number(v) : v instanceof Date ? v.toISOString().slice(0, 10) : v,
+                        ]),
+                    ),
+                );
+                const question = [...conversations].reverse().find((c: any) => c.type == "prompt" && !c.hidden) as any;
+                $U.socket.chat({
+                    hub,
+                    transient,
+                    conversations,
+                    wrapper,
+                    method: "ExplainSqlResult",
+                    payload: () => [
+                        {
+                            sessionId: $U.random.id(),
+                            repoId: currentRepositoryID,
+                            question: String(question?.html ?? "").replace(/<[^>]+>/g, " "),
+                            sql,
+                            facts: JSON.stringify(facts, (_k, v) => (typeof v == "bigint" ? Number(v) : v)),
+                            sample: JSON.stringify(sample),
+                            rowCount: grid.loaded,
+                            columnCount: grid.columns.length,
+                            source: getQuerySource(),
+                        },
+                    ],
+                });
+            } catch {
+                /* the result is still on screen; the read-out is optional */
+            }
+        },
+        executeQuery = (onDone?: (grid: import("@elements/DataGrid/DataGrid").DataGrid) => void) => {
             if (status.query.busy) return;
             const historyItem = { limit: limits.current, start: new Date() } as (typeof history)[0];
             queryState.params.id = currentRepositoryID;
@@ -247,6 +315,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     status.query.error = null;
                     queryState.touched = true;
                     result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook };
+                    // the Run button passes its click event here: only a real callback is called
+                    typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;
                 })
                 .catch((error) => {

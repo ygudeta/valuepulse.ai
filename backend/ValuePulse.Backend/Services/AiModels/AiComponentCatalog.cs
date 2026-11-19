@@ -202,6 +202,8 @@ public static class AiComponentCatalog
             new("research-report", "Research Report", "Agent", "product-chat", "Product Chat", "tier1", "Writes the deep research report from the steps' results."),
             new("kpi-suggestion-tool", "Kpi Suggestion Tool", "Tool", "product-chat", "Product Chat", "tier3", "Generates KPI suggestions from a business glossary."),
             new("pulseiq-supervisor", "PulseIQ Supervisor", "Agent", "search", "Search", "tier3", "Routes each PulseIQ question to a data product, enterprise search or the web, or to several at once."),
+            new("pulseiq-connectors", "PulseIQ Connectors Agent", "Agent", "search", "Search", "tier2", "Answers from the person's connected apps (Gmail, Drive, Calendar, Microsoft 365, MCP servers) with read-only tools."),
+            new("pulseiq-attention", "PulseIQ Attention Triage", "Service", "search", "Search", "tier3", "Picks the unread emails that need the person to act, for Needs your attention."),
             new("pulseiq-synthesis", "PulseIQ Answer Synthesis", "Service", "search", "Search", "tier2", "Merges the answers of several agents into one answer with sources."),
             new("ai-orchestrator-routing", "AI Orchestrator Routing", "Service", "search", "Search", "tier2", "Routes search queries and classifies search intent."),
             new("ai-orchestrator-summarization", "AI Orchestrator Summarization", "Service", "search", "Search", "tier2", "Summarizes search results into an at-a-glance section."),

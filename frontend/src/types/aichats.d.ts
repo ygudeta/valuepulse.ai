@@ -376,7 +376,7 @@ declare global {
             created?: VPTypeApp.DateTime;
             /** where PulseIQ's supervisor sent the question (Auto mode) */
             route?: {
-                targets: Array<"product" | "enterprise" | "web">;
+                targets: Array<"product" | "enterprise" | "web" | "connectors">;
                 product?: { id: string; name: string };
                 reason?: string;
             };
@@ -442,6 +442,8 @@ declare global {
             mode?: "enterprise" | "websearch";
             /** no mode or source picked = PulseIQ's supervisor chooses per question (the PulseIQ page) */
             auto?: boolean;
+            /** connected apps picked for this chat (the question goes to them) */
+            connectors?: Array<number>;
             /** Deep research: a planned, multi-step analysis with a cited report (product chats) */
             research?: boolean;
             /** Omit - only for UI */

@@ -42,7 +42,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// Filtering, sorting and pagination are pushed down into Arango (server-side).
         /// </summary>
         [HttpGet]
-        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query, [FromQuery] bool mine = false, [FromQuery] bool shared = false)
+        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query, [FromQuery] bool mine = false, [FromQuery] bool shared = false, [FromQuery] bool pinned = false)
         {
             // mine: the PulseIQ sidebar (the signed-in user's own chats, most recent activity first); shared: chats shared with them
             long? ownerId = mine ? _currentUser.UserId : null;
@@ -68,7 +68,7 @@ namespace ValuePulse.Backend.API.Controllers
 
             // 1. Server-side count + paged fetch (Arango)
             var totalCount = await _graphService.CountThreadsAsync(_currentUser.CompanyId, search, ownerId, sharedWith);
-            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending, ownerId, sharedWith);
+            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending, ownerId, sharedWith, pinned);
 
             var meta = new MetaCollection
             {
@@ -123,6 +123,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Created = threadDto.Created,
                     Updated = threadDto.Updated ?? threadDto.Created,
                     Shared = threadDto.Shared,
+                    Pinned = threadDto.Pinned,
                     Counts = new Models.API.Threads.Counts
                     {
                         Conversations = convCount,
@@ -156,7 +157,22 @@ namespace ValuePulse.Backend.API.Controllers
             if (threadVertex.CompanyId != _currentUser.CompanyId)
                 return Forbid();
             if (!threadVertex.CanView(_currentUser.UserId, _currentUser.CompanyId) && !JwtScopeClaims.HasScope(User, "threads", "threadsList"))
-                return StatusCode(403, new { message = "This chat wasn't shared with you. Ask its owner to share it." });
+                return StatusCode(403, new { message = threadVertex.LinkShared && !threadVertex.LinkActive
+                    ? "This link has expired. Ask the owner to share the chat again."
+                    : "This chat wasn't shared with you. Ask its owner to share it." });
+            // the owner sees who opened what they shared
+            if (threadVertex.OwnerId != _currentUser.UserId && threadVertex.CanView(_currentUser.UserId, _currentUser.CompanyId))
+            {
+                try
+                {
+                    threadVertex.Views ??= new List<ThreadView>();
+                    var v = threadVertex.Views.FirstOrDefault(x => x.UserId == _currentUser.UserId);
+                    if (v == null) threadVertex.Views.Add(new ThreadView { UserId = _currentUser.UserId, At = DateTime.UtcNow, Count = 1 });
+                    else { v.At = DateTime.UtcNow; v.Count++; }
+                    await _graphService.UpdateVertexAsync("Threads", id, threadVertex);
+                }
+                catch { /* a view that isn't recorded never blocks reading */ }
+            }
 
             // 2. Hydrate Owner Information
             var ownerDb = await _context.Users
@@ -259,9 +275,31 @@ namespace ValuePulse.Backend.API.Controllers
             if (thread == null) return NotFound();
             if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
             var ids = thread.SharedWith ?? new List<long>();
-            var people = await _context.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
-                .Select(u => new { id = u.Id, name = u.Name, email = u.Email }).ToListAsync();
-            return Ok(new { link = thread.LinkShared, people });
+            var views = thread.Views ?? new List<ThreadView>();
+            var all = ids.Concat(views.Select(v => v.UserId)).Append(thread.OwnerId).Distinct().ToList();
+            var users = await _context.Users.AsNoTracking().Where(u => all.Contains(u.Id)).ToListAsync();
+            object Person(long uid)
+            {
+                var u = users.FirstOrDefault(x => x.Id == uid);
+                var v = views.FirstOrDefault(x => x.UserId == uid);
+                return new
+                {
+                    id = uid, name = u?.Name ?? "Someone", email = u?.Email,
+                    image = !string.IsNullOrEmpty(u?.Image) ? _azureBlob.GetBlobUrl(u.Image, ContainerNames.maincontainer) : null,
+                    viewedAt = v?.At, views = v?.Count ?? 0,
+                };
+            }
+            return Ok(new
+            {
+                link = thread.LinkShared,
+                linkExpires = thread.LinkExpires,
+                linkActive = thread.LinkActive,
+                owner = Person(thread.OwnerId),
+                people = ids.Select(Person).ToList(),
+                // people who opened it through the link (not added by name)
+                viaLink = views.Where(v => !ids.Contains(v.UserId)).OrderByDescending(v => v.At).Select(v => Person(v.UserId)).ToList(),
+                questions = thread.Conversations?.Count(c => c.Type == "prompt") ?? 0,
+            });
         }
 
         /// <summary>Shares a thread (view only) with people in the company, and/or with anyone in the company who has the link.</summary>
@@ -276,6 +314,9 @@ namespace ValuePulse.Backend.API.Controllers
             var valid = await _context.Users.AsNoTracking().Where(u => wanted.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId).Select(u => u.Id).ToListAsync();
             thread.SharedWith = valid;
             thread.LinkShared = body?.Link ?? false;
+            // a link that expires: 1-90 days from now; 0 or null = never
+            if (body?.LinkDays is int days && days > 0) thread.LinkExpires = DateTime.UtcNow.AddDays(Math.Min(days, 90));
+            else if (body?.LinkDays != null) thread.LinkExpires = null;
             await _graphService.UpdateVertexAsync("Threads", id, thread);
             return Ok(new { link = thread.LinkShared, people = valid.Count });
         }
@@ -285,11 +326,12 @@ namespace ValuePulse.Backend.API.Controllers
         public async Task<IActionResult> Rename(string id, [FromBody] ThreadRename body)
         {
             var name = body?.Name?.Trim();
-            if (string.IsNullOrEmpty(name)) return BadRequest(new { message = "A name is required." });
+            if (body?.Pinned == null && string.IsNullOrEmpty(name)) return BadRequest(new { message = "A name is required." });
             var thread = await _graphService.GetThreadByIdAsync(id);
             if (thread == null) return NotFound();
             if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
-            thread.Name = name.Length > 120 ? name[..120] : name;
+            if (!string.IsNullOrEmpty(name)) thread.Name = name.Length > 120 ? name[..120] : name;
+            if (body?.Pinned is bool pin) thread.Pinned = pin;
             await _graphService.UpdateVertexAsync("Threads", id, thread);
             return NoContent();
         }
@@ -338,18 +380,23 @@ namespace ValuePulse.Backend.API.Controllers
         public DateTime Created { get; set; }
         public DateTime Updated { get; set; }
         public bool Shared { get; set; }
+        public bool Pinned { get; set; }
         public UserLight Owner { get; set; }
     }
 
     public class ThreadShare
     {
         public bool Link { get; set; }
-        public List<long> People { get; set; }
+        public List<long>? People { get; set; }
+        /// <summary>link lifetime in days (0 = never expires; omitted = unchanged)</summary>
+        public int? LinkDays { get; set; }
     }
 
     public class ThreadRename
     {
-        public string Name { get; set; }
+        /// <summary>optional: a pin-only update has no name</summary>
+        public string? Name { get; set; }
+        public bool? Pinned { get; set; }
     }
 
     #endregion

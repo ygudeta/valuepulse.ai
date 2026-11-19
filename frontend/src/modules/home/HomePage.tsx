@@ -10,7 +10,10 @@ import { ConversationList } from "@modules/aichats/ConversationList";
 import { SkeletonIntroduction } from "@elements/SkeletonIntroduction";
 import { PulseSidebar } from "@modules/home/PulseSidebar";
 import { ShareThread } from "@modules/home/ShareThread";
+import { connectors, ConnectorsDialog, connectorIcon } from "@modules/home/Connectors";
+
 import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
+
 
 
 
@@ -55,7 +58,9 @@ export const HomePage: m.ClosureComponent = () => {
         listVersion = 0,
         opening = false,
         talk: (() => void) | null = null,
-        starters: Array<Starter> = [];
+        starters: Array<Starter> = [],
+        /** "Needs your attention": emails to answer, meetings, quality issues, chats shared with me */
+        attention = { items: [] as Array<any>, loading: true };
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
         conversations = [] as VPTypeAIChats.Conversations,
         transient = {} as VPTypeAIChats.Transient,
@@ -87,6 +92,9 @@ export const HomePage: m.ClosureComponent = () => {
                         // continue the chat's saved thread; enterprise and web answers are saved too
                         threadId,
                         keep: true,
+                        // connected apps picked in the + menu
+                        // connected apps are used automatically: the supervisor decides when they help
+                        connectors: [],
                     },
                 ],
                 onResponse: (response: any) => {
@@ -209,6 +217,21 @@ export const HomePage: m.ClosureComponent = () => {
         oncreate: () => {
             document.addEventListener("keydown", keys);
             loadStarters();
+            connectors.load();
+            $U.http
+                .query({ url: "/pulseiq/attention", background: true } as any)
+                .then((res: any) => (attention.items = Array.isArray(res) ? res : (res?.data ?? [])))
+                .catch(() => (attention.items = []))
+                .finally(() => ((attention.loading = false), m.redraw()));
+            // back from connecting an app: /?connector=gmail&status=connected
+            const back = new URLSearchParams(location.search);
+            if (back.get("connector")) {
+                back.get("status") == "connected"
+                    ? $U.toast.open({ type: "success", message: $L.l2895 })
+                    : $U.toast.open({ type: "error", message: back.get("message") || $L.l2875 });
+                history.replaceState(history.state, "", "/");
+                $U.dialog.open(ConnectorsDialog, {});
+            }
             // a shared link: /?thread=<id>
             const linked = new URLSearchParams(location.search).get("thread");
             linked && openThread({ id: linked } as VPTypeAIChats.ThreadLight);
@@ -280,7 +303,7 @@ export const HomePage: m.ClosureComponent = () => {
                         )}
                         {/** Conversation list */}
                         {// keyed by the chat: opening another chat builds its answers afresh (a chart or SQL tab never shows the previous chat's data)
-                        [m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking })]}
+                        <div data-chat-history>{[m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking })]}</div>}
                         {/** Chat input */}
                         <div data-chat-input data-input-sticky={!empty}>
                             {m(ChatInput, {
@@ -289,6 +312,7 @@ export const HomePage: m.ClosureComponent = () => {
                                 transient,
                                 action: ask,
                                 voice: true,
+                                connectors: true,
                                 onTalk: () => {},
                                 onMount: (_ask, t) => (talk = t),
                                 placeholder: hub.waiting
@@ -312,6 +336,77 @@ export const HomePage: m.ClosureComponent = () => {
                                 },
                             })}
                         </div>
+                        {/** Needs your attention */}
+                        {empty && (attention.loading || attention.items.length > 0) && (
+                            <section data-attention>
+                                <h4>
+                                    <i class="vp:i-[solar--bell-bing-linear]" />
+                                    {$L.l2899}
+                                </h4>
+                                {attention.loading ? (
+                                    <ul>
+                                        {[0, 1, 2].map(() => (
+                                            <li data-attention-skeleton class="vp:skeleton" />
+                                        ))}
+                                    </ul>
+                                ) : (
+                                    <ul>
+                                        {attention.items.map((it: any) => {
+                                            const icon =
+                                                it.source == "gmail"
+                                                    ? connectorIcon.gmail
+                                                    : it.source == "calendar"
+                                                      ? connectorIcon["google-calendar"]
+                                                      : it.source == "quality"
+                                                        ? "vp:i-[solar--shield-warning-linear]"
+                                                        : it.source == "setup"
+                                                        ? "vp:i-[solar--danger-triangle-linear]"
+                                                        : it.source == "shared"
+                                                          ? "vp:i-[solar--users-group-rounded-linear]"
+                                                          : connectorIcon.custom;
+                                            const when = it.when ? new Date(it.when) : null;
+                                            const open = async () => {
+                                                if (it.openKind == "thread") return openThread({ id: it.openId } as any);
+                                                if (it.openKind == "connectors") return $U.dialog.open(ConnectorsDialog, {});
+                                                if (it.openKind == "table" && it.openId) {
+                                                    const { RepositoryRecords } = await import("@modules/repositories/RepositoryRecords");
+                                                    return $U.dialog.open(RepositoryRecords, { entity: { id: it.openId } as any, tab: "quality" as any });
+                                                }
+                                                if (it.prompt) {
+                                                    transient.html = it.prompt;
+                                                    return ask();
+                                                }
+                                                it.url && window.open(it.url, "_blank");
+                                            };
+                                            return (
+                                                <li data-attention-item data-source={it.source}>
+                                                    <button type="button" onclick={open} disabled={!hub.connected && !!it.prompt}>
+                                                        <i data-attention-icon class={icon} />
+                                                        <span data-attention-body>
+                                                            <b>{it.title}</b>
+                                                            <small>{it.detail}</small>
+                                                        </span>
+                                                        {when && (
+                                                            <small data-attention-when>
+                                                                {it.source == "calendar"
+                                                                    ? when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+                                                                    : when.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                                                            </small>
+                                                        )}
+                                                        <span data-attention-action>{it.action}</span>
+                                                    </button>
+                                                    {it.url && (
+                                                        <a data-attention-link href={it.url} target="_blank" rel="noopener" title={$L.l2900}>
+                                                            <i class="vp:i-[hugeicons--arrow-up-right-01]" />
+                                                        </a>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
+                            </section>
+                        )}
                         {/** Starter questions */}
                         {empty && !!starters.length && (
                             <ul data-chat-starters>

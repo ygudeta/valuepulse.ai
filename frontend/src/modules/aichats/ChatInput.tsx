@@ -10,6 +10,10 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
 import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
+import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Connectors";
+
+
+
 
 
 interface ChatInput {
@@ -29,6 +33,8 @@ interface ChatInput {
     voice?: boolean;
     /** a voice chat question was sent (the caller reads the answer aloud and calls talk() to listen again) */
     onTalk?: () => void;
+    /** the person's connected apps in the + menu (Gmail, Drive, Calendar, Microsoft 365, MCP servers) */
+    connectors?: boolean;
 }
 
 const CloseModeSource: m.Component<{ action: () => void }> = {
@@ -88,6 +94,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                 controls = true,
                 placeholder = $L.l591,
                 voice: withVoice = false,
+                connectors: withConnectors = false,
                 onTalk: canTalk,
             },
         }) => {
@@ -180,71 +187,119 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                 arrow: true,
                                                 content: (close) => (
                                                     <ul class="vp:sh-menu">
-                                                        <li data-menu-title>{$L.l597}</li>
-                                                        {/** Enterprise */}
+                                                        {/** Modes: switches, the menu stays open (Claude-style) */}
                                                         {annex.omit?.includes("enterprise") || (
                                                             <li>
                                                                 <button
-                                                                    data-menu-active={isEnterprise}
+                                                                    data-menu-toggle
                                                                     onclick={() => {
-                                                                        annex.mode = isEnterprise
-                                                                            ? undefined
-                                                                            : "enterprise";
+                                                                        annex.mode = isEnterprise ? undefined : "enterprise";
                                                                         delete annex.source;
-                                                                        close();
                                                                         onAnnex?.();
                                                                     }}
                                                                 >
                                                                     <i class={$A.icons.ui.building} />
-                                                                    {$L.l424}
-                                                                    <i
-                                                                        class={`${$A.icons.ui.dot} vp:scale-70 vp:opacity-40`}
-                                                                    />
+                                                                    <span>{$L.l424}</span>
+                                                                    <span data-switch data-on={isEnterprise ? "" : undefined} />
                                                                 </button>
                                                             </li>
                                                         )}
-                                                        {/** Deep research (product chats) */}
-                                                        {canResearch && (
-                                                            <li>
-                                                                <button
-                                                                    data-menu-active={isResearch}
-                                                                    title={$L.l1793}
-                                                                    onclick={() => {
-                                                                        annex.research = !isResearch;
-                                                                        close();
-                                                                        onAnnex?.();
-                                                                    }}
-                                                                >
-                                                                    <i class="vp:i-[hugeicons--search-visual]" />
-                                                                    {$L.l1792}
-                                                                    <i
-                                                                        class={`${$A.icons.ui.dot} vp:scale-70 vp:opacity-40`}
-                                                                    />
-                                                                </button>
-                                                            </li>
-                                                        )}
-                                                        {/** Web Search */}
                                                         {annex.omit?.includes("websearch") || (
                                                             <li>
                                                                 <button
-                                                                    data-menu-active={isWebsearch}
+                                                                    data-menu-toggle
                                                                     onclick={() => {
-                                                                        annex.mode = isWebsearch
-                                                                            ? undefined
-                                                                            : "websearch";
-                                                                        close();
+                                                                        annex.mode = isWebsearch ? undefined : "websearch";
                                                                         onAnnex?.();
                                                                     }}
                                                                 >
                                                                     <i class={$A.icons.ui.globe} />
-                                                                    {$L.l423}
-                                                                    <i
-                                                                        class={`${$A.icons.ui.dot} vp:scale-70 vp:opacity-40`}
-                                                                    />
+                                                                    <span>{$L.l423}</span>
+                                                                    <span data-switch data-on={isWebsearch ? "" : undefined} />
                                                                 </button>
                                                             </li>
                                                         )}
-                                                        <li data-menu-title>{$L.l237}</li>
+                                                        {canResearch && (
+                                                            <li>
+                                                                <button
+                                                                    data-menu-toggle
+                                                                    title={$L.l1793}
+                                                                    onclick={() => {
+                                                                        annex.research = !isResearch;
+                                                                        onAnnex?.();
+                                                                    }}
+                                                                >
+                                                                    <i class="vp:i-[hugeicons--search-visual]" />
+                                                                    <span>{$L.l1792}</span>
+                                                                    <span data-switch data-on={isResearch ? "" : undefined} />
+                                                                </button>
+                                                            </li>
+                                                        )}
+                                                        <li data-menu-divider />
+                                                        {/** Connectors: one row, the apps in a flyout */}
+                                                        {withConnectors && (
+                                                            <li>
+                                                                {m(FloatingPopper, {
+                                                                    options: { placement: "right-start" },
+                                                                    anchor: (
+                                                                        <button data-menu-flyout>
+                                                                            <i class="vp:i-[hugeicons--plug-socket]" />
+                                                                            <span>{$L.l2876}</span>
+                                                                            <span data-app-stack>
+                                                                                {connectors.connected
+                                                                                    .filter((c) => c.status == "connected")
+                                                                                    .slice(0, 3)
+                                                                                    .map((c) => (
+                                                                                        <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
+                                                                                    ))}
+                                                                            </span>
+                                                                            <i data-flyout-chevron class="vp:i-[solar--alt-arrow-right-linear]" />
+                                                                        </button>
+                                                                    ),
+                                                                    content: (closeFlyout) => {
+                                                                        const apps = connectors.connected.filter((c) => c.status == "connected");
+                                                                        return (
+                                                                            <div data-connectors-flyout>
+                                                                                <ul class="vp:sh-menu">
+                                                                                    {apps.map((c) => (
+                                                                                        <li data-app-status title={c.account}>
+                                                                                            <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
+                                                                                            <span>
+                                                                                                {c.name}
+                                                                                                {c.account && <small>{c.account}</small>}
+                                                                                            </span>
+                                                                                            <i data-app-ok class="vp:i-[solar--check-circle-bold]" />
+                                                                                        </li>
+                                                                                    ))}
+                                                                                    {!!apps.length && (
+                                                                                        <li data-flyout-note>
+                                                                                            <small>{$L.l2898}</small>
+                                                                                        </li>
+                                                                                    )}
+                                                                                    {!apps.length && (
+                                                                                        <li data-flyout-empty>
+                                                                                            <span data-logo-row>
+                                                                                                {["gmail", "google-drive", "google-calendar", "microsoft-365", "atlassian", "notion"].map((k) => (
+                                                                                                    <i class={connectorIcon[k]} />
+                                                                                                ))}
+                                                                                            </span>
+                                                                                            <small>{$L.l2896}</small>
+                                                                                        </li>
+                                                                                    )}
+                                                                                    <li data-menu-divider />
+                                                                                    <li>
+                                                                                        <button onclick={() => (closeFlyout(), close(), $U.dialog.open(ConnectorsDialog, {}))}>
+                                                                                            <i class="vp:i-[solar--add-circle-linear]" />
+                                                                                            <span>{apps.length ? $L.l2894 : $L.l2897}</span>
+                                                                                        </button>
+                                                                                    </li>
+                                                                                </ul>
+                                                                            </div>
+                                                                        );
+                                                                    },
+                                                                })}
+                                                            </li>
+                                                        )}
                                                         {/** Product */}
                                                         {annex.omit?.includes("product") ||
                                                             !$U.auth.can(

@@ -25,7 +25,8 @@ const followUpsFrom = (chunks: Array<any>) => {
     for (let i = chunks.length - 1; i >= 0; i--) {
         // suggestions only: their items ask a follow-up question (a list of source links is part of the answer)
         const c = chunks[i],
-            follows = (c?.data ?? []).length > 0 && (c.data as Array<any>).every((d) => ["follow", "followup"].includes(d?.action?.type));
+            // html and markdown chunks carry text, not a list
+            follows = Array.isArray(c?.data) && c.data.length > 0 && (c.data as Array<any>).every((d) => ["follow", "followup"].includes(d?.action?.type));
         if (["cards", "buttons", "list"].includes(c?.type) && follows) cut = i;
         else break;
     }
@@ -47,6 +48,7 @@ const routeIcon: Record<string, string> = {
     product: "vp:i-[mdi--basket-unfill]",
     enterprise: "vp:i-[hugeicons--building-06]",
     web: "vp:i-[hugeicons--globe-02]",
+    connectors: "vp:i-[hugeicons--plug-socket]",
 };
 /** where PulseIQ's supervisor sent the question: one agent (routed) or several at once (broadcast) */
 const RouteChips: m.Component<{ route: NonNullable<VPTypeAIChats.Response["route"]> }> = {
@@ -56,7 +58,7 @@ const RouteChips: m.Component<{ route: NonNullable<VPTypeAIChats.Response["route
             {route.targets.map((t) => (
                 <span data-route-target={t}>
                     <i class={routeIcon[t]} />
-                    {t == "product" ? route.product?.name || $L.l2825 : t == "enterprise" ? $L.l2826 : $L.l2827}
+                    {t == "product" ? route.product?.name || $L.l2825 : t == "enterprise" ? $L.l2826 : t == "connectors" ? "Your apps" : $L.l2827}
                 </span>
             ))}
             {route.reason && <em>{route.reason}</em>}

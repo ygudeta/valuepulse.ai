@@ -1,0 +1,99 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.Connectors;
+
+namespace ValuePulse.Backend.API.Controllers;
+
+/// <summary>A person's connected apps for PulseIQ (Gmail, Drive, Calendar, Microsoft 365, MCP servers).</summary>
+[ApiController]
+[Route("connectors")]
+public class ConnectorsController : ControllerBase
+{
+    private readonly ConnectorService _svc;
+    private readonly ICurrentUserContext _user;
+
+    public ConnectorsController(ConnectorService svc, ICurrentUserContext user)
+    {
+        _svc = svc; _user = user;
+    }
+
+    public sealed class ConnectInput
+    {
+        /// <summary>the API root as the browser sees it (the OAuth redirect comes back through it)</summary>
+        public string RedirectBase { get; set; } = "";
+        /// <summary>where to send the person after signing in (a path on the same site)</summary>
+        public string? ReturnPath { get; set; }
+        public string? ServerUrl { get; set; }
+        public string? Token { get; set; }
+        public string? Name { get; set; }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List(CancellationToken ct)
+    {
+        var mine = await _svc.MineAsync(_user.CompanyId, _user.UserId, ct);
+        return Ok(new
+        {
+            catalog = ConnectorService.Catalog.Select(k => new
+            {
+                key = k.Key, name = k.Name, description = k.Description, group = k.Group, auth = k.Auth, tokenHelp = k.TokenHelp,
+                available = _svc.Available(k),
+            }),
+            connected = mine.Select(c => new
+            {
+                id = c.Id, provider = c.Provider, name = c.Name, account = c.Account, status = c.Status, error = c.LastError,
+                serverUrl = c.Provider == "custom" ? c.ServerUrl : null,
+                tools = string.IsNullOrEmpty(c.ToolsJson) ? 0 : System.Text.Json.JsonDocument.Parse(c.ToolsJson).RootElement.GetArrayLength(),
+                lastUsed = c.LastUsedAt,
+            }),
+        });
+    }
+
+    [HttpPost("{provider}/connect")]
+    public async Task<IActionResult> Connect(string provider, [FromBody] ConnectInput input, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(input.RedirectBase, UriKind.Absolute, out var b) || b.Scheme is not ("https" or "http"))
+            return BadRequest(new { message = "Missing redirect base." });
+        // the redirect must come back to the site that asked
+        var origin = Request.Headers.Origin.FirstOrDefault();
+        if (!string.IsNullOrEmpty(origin) && !string.Equals(new Uri(origin).Authority, b.Authority, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "The redirect must point to this site." });
+        var site = $"{b.Scheme}://{b.Authority}";
+        var path = input.ReturnPath is { } p && p.StartsWith('/') && !p.StartsWith("//") ? p : "/";
+        try
+        {
+            var url = await _svc.ConnectAsync(_user.CompanyId, _user.UserId, provider, $"{input.RedirectBase.TrimEnd('/')}/connectors/oauth/callback",
+                site + path, input.ServerUrl, input.Token, input.Name, ct);
+            return Ok(url == null ? new { connected = true, authorizeUrl = (string?)null } : new { connected = false, authorizeUrl = (string?)url });
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>The OAuth redirect. The one-time state identifies the person, so no session is needed here.</summary>
+    [AllowAnonymous]
+    [HttpGet("oauth/callback")]
+    public async Task<IActionResult> Callback([FromQuery] string? state, [FromQuery] string? code, [FromQuery] string? error, CancellationToken ct) =>
+        Redirect(await _svc.CompleteAsync(state ?? "", code, error, ct));
+
+    [HttpPost("{id:long}/refresh")]
+    public async Task<IActionResult> Refresh(long id, CancellationToken ct)
+    {
+        var c = (await _svc.MineAsync(_user.CompanyId, _user.UserId, ct)).FirstOrDefault(x => x.Id == id);
+        if (c == null) return NotFound();
+        try { return Ok(new { tools = (await _svc.ToolsAsync(c, refresh: true, ct)).Select(t => new { t.Name, t.Description }) }); }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>"Needs your attention" on the PulseIQ page.</summary>
+    [HttpGet("/pulseiq/attention")]
+    public async Task<IActionResult> Attention([FromServices] AttentionService attention, [FromQuery] bool refresh, CancellationToken ct) =>
+        Ok(await attention.ListAsync(refresh, ct));
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Remove(long id, CancellationToken ct) =>
+        await _svc.RemoveAsync(_user.CompanyId, _user.UserId, id, ct) ? NoContent() : NotFound();
+}

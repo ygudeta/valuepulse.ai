@@ -25,7 +25,23 @@ namespace ValuePulse.Backend.Models.Graph
         /// <summary>the thread this one was copied from (a shared chat someone continued)</summary>
         public string CopiedFrom { get; set; }
 
+        /// <summary>the link stops working after this (null = never)</summary>
+        public DateTime? LinkExpires { get; set; }
+        /// <summary>kept at the top of the owner's list</summary>
+        public bool Pinned { get; set; }
+        /// <summary>who opened the shared chat, and when last</summary>
+        public List<ThreadView> Views { get; set; }
+
+        public bool LinkActive => LinkShared && (LinkExpires == null || LinkExpires > DateTime.UtcNow);
+
         public bool CanView(long userId, long companyId) =>
-            CompanyId == companyId && (OwnerId == userId || LinkShared || (SharedWith?.Contains(userId) ?? false));
+            CompanyId == companyId && (OwnerId == userId || LinkActive || (SharedWith?.Contains(userId) ?? false));
+    }
+
+    public class ThreadView
+    {
+        public long UserId { get; set; }
+        public DateTime At { get; set; }
+        public int Count { get; set; }
     }
 }

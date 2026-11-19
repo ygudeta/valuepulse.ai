@@ -42,6 +42,7 @@ namespace ValuePulse.Backend.API.Hubs
         private readonly ICurrentUserContext _currentUser;
         private readonly IServiceScopeFactory _scopes;
         private readonly PulseSupervisor _supervisor;
+        private readonly ValuePulse.Backend.API.Services.Connectors.ConnectorAgent _connectorAgent;
 
         /// <summary>Silent UI trigger: product chat requests KPI intro without running the agent.</summary>
         internal const string SilentProductIntroQuery = "GIVE_ME_KPIS_OR_AN_INTRODUCTION_FOR_THIS_PRODUCT";
@@ -58,8 +59,10 @@ namespace ValuePulse.Backend.API.Hubs
             ArangoGraphService arangoGraphService,
             ICurrentUserContext currentUser,
             IServiceScopeFactory scopes,
-            PulseSupervisor supervisor)
+            PulseSupervisor supervisor,
+            ValuePulse.Backend.API.Services.Connectors.ConnectorAgent connectorAgent)
         {
+            _connectorAgent = connectorAgent;
             _scopes = scopes;
             _supervisor = supervisor;
             _aiRouter = aiRouter;
@@ -375,7 +378,13 @@ namespace ValuePulse.Backend.API.Hubs
             await LoadThreadTurnsAsync(session);
 
             await SendReasoningStep("Choosing where to look...");
-            var plan = await _supervisor.PlanAsync(request.Query, session, ct);
+            // the person's connected apps; picking apps in the chat sends the question straight to them
+            var apps = await _connectorAgent.ConnectedAsync(request.Connectors, ct);
+            PulseSupervisor.Plan plan;
+            if (request.Connectors?.Count > 0 && apps.Count > 0)
+                plan = new PulseSupervisor.Plan { Targets = new() { PulseSupervisor.Connectors }, Reason = "you chose " + string.Join(", ", apps.Select(a => a.Name)), Title = PulseSupervisor.Clip(request.Query, 60) };
+            else
+                plan = await _supervisor.PlanAsync(request.Query, session, ct, apps.Select(a => a.Account != null ? $"{a.Name} ({a.Account})" : a.Name).ToList());
             var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
             await SendReasoningStep(plan.Broadcast
                 ? $"Asking {string.Join(" + ", labels)} at the same time{(string.IsNullOrWhiteSpace(plan.Reason) ? "" : $": {plan.Reason}")}"
@@ -404,7 +413,9 @@ namespace ValuePulse.Backend.API.Hubs
                 return answer;
             }
 
-            if (!plan.Broadcast)
+            if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Connectors)
+                answer = await ExecuteConnectorsAsync(request.Query, session, apps, ct);
+            else if (!plan.Broadcast)
                 answer = plan.Targets[0] == PulseSupervisor.Web ? await ExecuteWebSearch(request) : await ExecuteEnterpriseSearch(request);
             else
                 answer = await BroadcastAsync(request, plan, ct);
@@ -413,6 +424,17 @@ namespace ValuePulse.Backend.API.Hubs
             session.Turns.Add((request.Query, routeText));
             await SaveTurnAsync(session, request.Query, answer, plan.Title);
             return answer;
+        }
+
+        /// <summary>The person's connected apps answer (Gmail, Drive, Calendar, Microsoft 365, MCP servers).</summary>
+        private async Task<Conversation> ExecuteConnectorsAsync(string query, PulseSupervisor.AutoSession session, List<UserConnectorDB> apps, CancellationToken ct)
+        {
+            var a = await _connectorAgent.AnswerAsync(query, session.Turns.Select(t => t.Question).ToList(), apps, s => SendReasoningStep(s), ct);
+            var builder = new AgentResponseBuilder();
+            builder.WithMarkdown(a.Markdown);
+            var sources = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.SourcesHtml(a);
+            if (sources != "") builder.WithHtml(sources);
+            return new Conversation { Type = "response", Chunks = builder.Build() };
         }
 
         private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId) => new()
@@ -436,6 +458,17 @@ namespace ValuePulse.Backend.API.Hubs
                 var label = PulseSupervisor.Label(target, plan.ProductName);
                 try
                 {
+                    if (target == PulseSupervisor.Connectors)
+                    {
+                        using var scope = _scopes.CreateScope();
+                        var agent = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.Connectors.ConnectorAgent>();
+                        var apps = await agent.ConnectedAsync(request.Connectors, ct);
+                        var a = await agent.AnswerAsync(request.Query, new List<string>(), apps, s => SendReasoningStep(s), ct);
+                        var chunks = new AgentResponseBuilder().WithMarkdown(a.Markdown).Build();
+                        var src = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.SourcesHtml(a);
+                        if (src != "") chunks.Add(new FormatHtmlDto { Data = src });
+                        return (Target: target, Label: label, Summary: a.Markdown, Chunks: chunks, Note: (string?)null);
+                    }
                     if (target == PulseSupervisor.Product)
                     {
                         var c = await ExecuteSourceAgent(ProductRequest(request, plan, null), persist: false);
@@ -1004,5 +1037,8 @@ namespace ValuePulse.Backend.API.Hubs
 
         /// <summary>save enterprise / web answers to the user's threads (the PulseIQ page)</summary>
         public bool Keep { get; set; }
+
+        /// <summary>connected apps picked in the chat (the question goes to them)</summary>
+        public List<long> Connectors { get; set; }
     }
 }

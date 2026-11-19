@@ -2663,7 +2663,8 @@ FOR db IN Database
             string sortField,
             bool descending,
             long? ownerId = null,
-            long? sharedWith = null)
+            long? sharedWith = null,
+            bool pinnedOnly = false)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
@@ -2681,6 +2682,7 @@ FOR db IN Database
                     FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
                     FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
                     FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
+                    FILTER (@pinnedOnly == false OR (t.pinned || t.Pinned) == true)
 
                     LET sName = t.name || t.Name
                     LET sCreated = t.created || t.Created
@@ -2701,6 +2703,7 @@ FOR db IN Database
                         Created: t.created || t.Created,
                         Updated: sUpdated,
                         Shared: LENGTH(t.sharedWith || t.SharedWith || []) > 0 OR (t.linkShared || t.LinkShared) == true,
+                        Pinned: (t.pinned || t.Pinned) == true,
                         OwnerId: t.ownerId || t.OwnerId,
                         ConversationCount: total,
                         PromptCount: prompts,
@@ -2717,6 +2720,7 @@ FOR db IN Database
                 ["ownerId"] = ownerId ?? 0L,
                 ["hasShared"] = sharedWith.HasValue,
                 ["sharedWith"] = sharedWith ?? 0L,
+                ["pinnedOnly"] = pinnedOnly,
                 ["skip"] = skip,
                 ["limit"] = limit
             };

@@ -60,6 +60,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+        public DbSet<UserConnectorDB> UserConnectors { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 

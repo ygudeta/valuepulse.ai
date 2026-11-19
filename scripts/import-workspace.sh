@@ -32,6 +32,11 @@ mkdir -p "$REPO/local-dev"
 for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
   [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"
 done
+# patches to vendored editors (their built bundles under public/workiq/ stay out of git; these record our changes)
+if [ -d "$WS/local-dev/patches" ]; then
+  mkdir -p "$REPO/local-dev/patches"
+  rsync -a --delete "${COMMON[@]}" --include '*.patch' --include '*.md' --exclude '*' "$WS/local-dev/patches/" "$REPO/local-dev/patches/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

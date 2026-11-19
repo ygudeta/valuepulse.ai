@@ -77,7 +77,10 @@ namespace ValuePulse.Backend.API.Service
                         new Beta.BetaUserMessageParam
                         {
                             Content = "Search the web and report the most relevant, current findings for this query. " +
-                                      "Name the sources you relied on.\n\nQuery: " + query,
+                                      "Prefer authoritative and primary sources: major news organizations (Reuters, AP, BBC, Bloomberg, " +
+                                      "the Financial Times, the Wall Street Journal and the like), official and company sites, and regulators; " +
+                                      "avoid aggregators, encyclopedias and SEO pages when better sources exist. For news, prefer pages from " +
+                                      "the last 24-48 hours. Name the sources you relied on.\n\nQuery: " + query,
                         },
                     ],
                 });
@@ -145,6 +148,7 @@ namespace ValuePulse.Backend.API.Service
                         Title = hit.Title ?? hit.Url,
                         Url = hit.Url,
                         Snippet = string.Empty,
+                        Age = hit.PageAge,
                     });
                 }
             }

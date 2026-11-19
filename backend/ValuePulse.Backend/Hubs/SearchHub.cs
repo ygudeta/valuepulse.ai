@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,7 @@ namespace ValuePulse.Backend.API.Hubs
         private readonly ICurrentUserContext _currentUser;
         private readonly IServiceScopeFactory _scopes;
         private readonly PulseSupervisor _supervisor;
+        private readonly AnswerComposer _composer;
         private readonly ValuePulse.Backend.API.Services.Connectors.ConnectorAgent _connectorAgent;
 
         /// <summary>Silent UI trigger: product chat requests KPI intro without running the agent.</summary>
@@ -60,8 +62,10 @@ namespace ValuePulse.Backend.API.Hubs
             ICurrentUserContext currentUser,
             IServiceScopeFactory scopes,
             PulseSupervisor supervisor,
-            ValuePulse.Backend.API.Services.Connectors.ConnectorAgent connectorAgent)
+            ValuePulse.Backend.API.Services.Connectors.ConnectorAgent connectorAgent,
+            AnswerComposer composer)
         {
+            _composer = composer;
             _connectorAgent = connectorAgent;
             _scopes = scopes;
             _supervisor = supervisor;
@@ -115,7 +119,26 @@ namespace ValuePulse.Backend.API.Hubs
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)
         {
-            await SendReasoningStep("Understanding your question...");
+            var started = DateTime.UtcNow;
+            await SendReasoningStep("Searching the web...");
+
+            // the search's own notes and every page it read go straight into one cited answer
+            var raw = await _externalSearch.SearchRawAsync(request.Query);
+            var pages = raw.Count(r => !string.IsNullOrWhiteSpace(r.Url));
+            if (pages > 0)
+            {
+                await SendReasoningStep($"Reading {pages} sources and writing the answer...");
+                if (await _composer.ComposeRawAsync(request.Query, raw, Context.ConnectionAborted) is { } direct)
+                    return new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = AnswerComposer.Header(direct.Title, direct.Sources, "Searched the web", (DateTime.UtcNow - started).TotalSeconds) },
+                            new FormatMarkdownDto { Data = direct.Body },
+                        },
+                    };
+            }
 
             var webDocs = await _externalSearch.ExecuteWebSearchAsync(request.Query, null);
             var responseBuilder = new AgentResponseBuilder();
@@ -123,6 +146,11 @@ namespace ValuePulse.Backend.API.Hubs
             if (!webDocs.Any())
             {
                 responseBuilder.WithHtml("I searched the web but couldn't find relevant information.");
+            }
+            else if (await ComposeWebAsync(request.Query, webDocs, started) is { } composed)
+            {
+                // one answer with citations (the web findings are its sources)
+                return composed;
             }
             else
             {
@@ -429,12 +457,30 @@ namespace ValuePulse.Backend.API.Hubs
         /// <summary>The person's connected apps answer (Gmail, Drive, Calendar, Microsoft 365, MCP servers).</summary>
         private async Task<Conversation> ExecuteConnectorsAsync(string query, PulseSupervisor.AutoSession session, List<UserConnectorDB> apps, CancellationToken ct)
         {
+            var started = DateTime.UtcNow;
             var a = await _connectorAgent.AnswerAsync(query, session.Turns.Select(t => t.Question).ToList(), apps, s => SendReasoningStep(s), ct);
-            var builder = new AgentResponseBuilder();
-            builder.WithMarkdown(a.Markdown);
-            var sources = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.SourcesHtml(a);
-            if (sources != "") builder.WithHtml(sources);
-            return new Conversation { Type = "response", Chunks = builder.Build() };
+            return new Conversation { Type = "response", Chunks = ConnectorChunks(a, started) };
+        }
+
+        /// <summary>a connectors answer in the shared look: header (title, apps read, sources), body with citation pills</summary>
+        private static List<FormatCompoundBaseDto> ConnectorChunks(ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer a, DateTime started)
+        {
+            var sources = a.Sources.DistinctBy(s => s.Url).Take(20).Select((s, i) =>
+            {
+                var host = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "";
+                return new AnswerSource { N = i + 1, Url = s.Url, Host = host, Site = AnswerComposer.NiceSite(host), Title = s.Title };
+            }).ToList();
+            var md = a.Markdown.Trim();
+            string? title = null;
+            var first = Regex.Match(md, @"^#\s+(.+)$", RegexOptions.Multiline);
+            if (first.Success && first.Index < 5) { title = first.Groups[1].Value.Trim(); md = md[(first.Index + first.Length)..].Trim(); }
+            var apps = a.Used.Select(u => u.Split(" · ")[0]).Distinct().ToList();
+            var kind = apps.Count > 0 ? "Read " + string.Join(", ", apps) : "Your apps";
+            return new List<FormatCompoundBaseDto>
+            {
+                new FormatHtmlDto { Data = AnswerComposer.Header(title, sources, kind, (DateTime.UtcNow - started).TotalSeconds) },
+                new FormatMarkdownDto { Data = AnswerComposer.Render(md, sources) },
+            };
         }
 
         private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId) => new()
@@ -463,11 +509,9 @@ namespace ValuePulse.Backend.API.Hubs
                         using var scope = _scopes.CreateScope();
                         var agent = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.Connectors.ConnectorAgent>();
                         var apps = await agent.ConnectedAsync(request.Connectors, ct);
+                        var startedApps = DateTime.UtcNow;
                         var a = await agent.AnswerAsync(request.Query, new List<string>(), apps, s => SendReasoningStep(s), ct);
-                        var chunks = new AgentResponseBuilder().WithMarkdown(a.Markdown).Build();
-                        var src = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.SourcesHtml(a);
-                        if (src != "") chunks.Add(new FormatHtmlDto { Data = src });
-                        return (Target: target, Label: label, Summary: a.Markdown, Chunks: chunks, Note: (string?)null);
+                        return (Target: target, Label: label, Summary: a.Markdown, Chunks: ConnectorChunks(a, startedApps), Note: (string?)null);
                     }
                     if (target == PulseSupervisor.Product)
                     {
@@ -502,6 +546,20 @@ namespace ValuePulse.Backend.API.Hubs
             return new Conversation { Type = "response", Chunks = builder.Build() };
         }
 
+        /// <summary>The web findings as one composed answer: title, date and sources, citations, story thumbnails.</summary>
+        private async Task<Conversation?> ComposeWebAsync(string query, List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument> docs, DateTime started)
+        {
+            await SendReasoningStep($"Reading {docs.Sum(d => d.AdditionalPayload.TryGetValue("source_urls", out var u) && u is System.Text.Json.JsonElement a && a.ValueKind == System.Text.Json.JsonValueKind.Array ? a.GetArrayLength() : 0)} sources and writing the answer...");
+            var c = await _composer.ComposeWebAsync(query, docs, Context.ConnectionAborted);
+            if (c == null) return null;
+            var chunks = new List<FormatCompoundBaseDto>
+            {
+                new FormatHtmlDto { Data = AnswerComposer.Header(c.Value.Title, c.Value.Sources, "Searched the web", (DateTime.UtcNow - started).TotalSeconds) },
+                new FormatMarkdownDto { Data = c.Value.Body },
+            };
+            return new Conversation { Type = "response", Chunks = chunks };
+        }
+
         private sealed class SearchBranch
         {
             public string? Summary { get; set; }
@@ -516,7 +574,31 @@ namespace ValuePulse.Backend.API.Hubs
             RouterDecision? decision = null;
             List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument> docs;
             if (web)
+            {
+                var started = DateTime.UtcNow;
+                var raw = await sp.GetRequiredService<ExternalSearchService>().SearchRawAsync(query);
+                if (raw.Any(r => !string.IsNullOrWhiteSpace(r.Url)) && await sp.GetRequiredService<AnswerComposer>().ComposeRawAsync(query, raw, ct) is { } d)
+                    return new SearchBranch
+                    {
+                        Summary = Regex.Replace(d.Body, "<[^>]+>", ""),
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = AnswerComposer.Header(d.Title, d.Sources, "Searched the web", (DateTime.UtcNow - started).TotalSeconds) },
+                            new FormatMarkdownDto { Data = d.Body },
+                        },
+                    };
                 docs = await sp.GetRequiredService<ExternalSearchService>().ExecuteWebSearchAsync(query, null);
+                if (docs.Count > 0 && await sp.GetRequiredService<AnswerComposer>().ComposeWebAsync(query, docs, ct) is { } c)
+                    return new SearchBranch
+                    {
+                        Summary = Regex.Replace(c.Body, "<[^>]+>", ""),
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = AnswerComposer.Header(c.Title, c.Sources, "Searched the web", (DateTime.UtcNow - started).TotalSeconds) },
+                            new FormatMarkdownDto { Data = c.Body },
+                        },
+                    };
+            }
             else
                 return await EnterpriseAsync(router, sp.GetRequiredService<InternalSearchService>(), query, companyId, userId, ct);
             if (docs == null || docs.Count == 0) return new SearchBranch();

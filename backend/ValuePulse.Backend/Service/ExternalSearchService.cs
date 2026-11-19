@@ -1,3 +1,4 @@
+using ValuePulse.Backend.Models.API.Search;
 ﻿using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -31,6 +32,13 @@ namespace ValuePulse.Backend.API.Service
             // Search runs through Claude's web search tool; synthesis uses the shared AI layer (Claude by default).
             _webSearch = webSearch;
             _chat = chat;
+        }
+
+        /// <summary>The web search as it came back: the search model's findings text and every page it read (title, link, age).</summary>
+        public async Task<List<SourceReference>> SearchRawAsync(string query)
+        {
+            try { return await _webSearch.SearchAsync(query) ?? new List<SourceReference>(); }
+            catch (Exception ex) { _logger.LogError(ex, "Web search failed"); return new List<SourceReference>(); }
         }
 
         public async Task<List<UniversalSearchDocument>> ExecuteWebSearchAsync(string userQuery, string schemaContext = null, bool useOpenAi = false)

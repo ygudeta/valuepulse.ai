@@ -96,7 +96,7 @@ public sealed class ConnectorAgent
                 ? "You have made enough calls. Answer now."
                 : "Reply with JSON only, one of:");
             prompt.AppendLine("{\"action\":\"call\",\"app\":<app number, e.g. 6>,\"tool\":\"<tool name>\",\"arguments\":{...},\"why\":\"<5-10 words, shown to the user>\"}");
-            prompt.AppendLine("{\"action\":\"answer\",\"answer\":\"<markdown: the direct answer first, then the key facts as bullets with dates and names; 60-200 words>\",\"sources\":[{\"title\":\"...\",\"url\":\"https://...\"}]}");
+            prompt.AppendLine("{\"action\":\"answer\",\"answer\":\"<markdown: first line '# ' and a short title; then the direct answer; then the key facts as bullets with bold lead-ins, dates and names; 60-200 words; cite each fact right after it as [n], n = the position of its link in sources (1 = first)>\",\"sources\":[{\"title\":\"<what the link is, e.g. the email subject or file name>\",\"url\":\"https://...\"}]}");
 
             string raw;
             try

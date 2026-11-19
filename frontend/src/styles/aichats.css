@@ -1433,3 +1433,133 @@
         }
     }
 }
+
+/* ---------------------------------------------------------------- composed answers (web, your apps): header, citations, stories */
+.ConversationList {
+    [data-answer-head] {
+        @apply vp:relative vp:mb-1 vp:grid vp:gap-1 vp:pr-44;
+        h2 {
+            @apply vp:text-[1.6rem] vp:leading-tight vp:font-bold vp:tracking-tight vp:text-base-content;
+        }
+        & > p {
+            @apply vp:text-[13px] vp:text-base-content/55;
+        }
+    }
+    [data-sources] {
+        @apply vp:absolute vp:top-1 vp:right-0 vp:z-10;
+        & > summary {
+            @apply vp:flex vp:cursor-pointer vp:list-none vp:items-center vp:gap-2 vp:rounded-full vp:border vp:border-base-content/12 vp:bg-base-100 vp:py-1 vp:pr-3 vp:pl-1.5 vp:text-[13px] vp:font-medium vp:text-base-content/75 vp:shadow-xs vp:transition-colors vp:select-none vp:hover:border-base-content/25;
+            &::-webkit-details-marker {
+                display: none;
+            }
+            &::after {
+                content: "›";
+                @apply vp:ml-0.5 vp:text-base-content/40;
+            }
+        }
+        &[open] > summary {
+            @apply vp:border-primary/40 vp:text-primary;
+        }
+        [data-fav-stack] {
+            @apply vp:flex vp:-space-x-1.5;
+            img {
+                @apply vp:size-5 vp:rounded-full vp:bg-base-100 vp:ring-2 vp:ring-base-100;
+            }
+        }
+        & > ol {
+            @apply vp:absolute vp:top-full vp:right-0 vp:mt-2 vp:grid vp:max-h-96 vp:w-96 vp:list-none vp:gap-0.5 vp:overflow-y-auto vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-1.5 vp:shadow-xl;
+            a {
+                @apply vp:flex vp:items-start vp:gap-2.5 vp:rounded-field vp:px-2 vp:py-1.5 vp:no-underline vp:hover:bg-base-content/5;
+                img {
+                    @apply vp:mt-0.5 vp:size-4 vp:shrink-0 vp:rounded-sm;
+                }
+                span {
+                    @apply vp:grid vp:min-w-0;
+                }
+                b {
+                    @apply vp:line-clamp-2 vp:text-[13px] vp:font-medium vp:text-base-content;
+                }
+                small {
+                    @apply vp:truncate vp:text-[11.5px] vp:text-base-content/50;
+                }
+            }
+        }
+    }
+    /* inline citation pills after a claim */
+    a[data-cite] {
+        @apply vp:mx-0.5 vp:inline-flex vp:translate-y-[-1px] vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-content/6 vp:py-px vp:pr-1.5 vp:pl-0.5 vp:align-middle vp:text-[11px] vp:leading-4 vp:font-medium vp:whitespace-nowrap vp:text-base-content/65 vp:no-underline vp:transition-colors vp:hover:bg-primary/12 vp:hover:text-primary;
+        img {
+            @apply vp:size-3.5 vp:rounded-full vp:bg-base-100;
+        }
+        span {
+            @apply vp:text-base-content/45;
+        }
+    }
+    /* category tag on a story */
+    [data-tag] {
+        @apply vp:mr-1.5 vp:inline-block vp:rounded-md vp:bg-primary/10 vp:px-1.5 vp:py-px vp:align-[1px] vp:text-[11px] vp:font-semibold vp:tracking-wide vp:text-primary;
+    }
+    /* numbered stories: separated, with the picture of their first source */
+    [data-chunk-markdown] ol > li:has(> img[data-thumb]),
+    [data-chunk-markdown] ol > li:has(> p > img[data-thumb]) {
+        @apply vp:flow-root vp:border-b vp:border-base-content/8 vp:py-3;
+    }
+    img[data-thumb] {
+        @apply vp:float-left vp:mt-1 vp:mr-4 vp:mb-1 vp:h-24 vp:w-36 vp:rounded-lg vp:bg-base-content/5 vp:object-cover;
+    }
+    /* the route line stays quiet: the reason is in its tooltip */
+    [data-answer-route] em {
+        @apply vp:hidden;
+    }
+}
+
+/* composed answers: icons and pills stay inline (the prose styles make images blocks) */
+.ConversationList {
+    [data-answer-head] img,
+    [data-sources] img,
+    a[data-cite] img {
+        display: inline-block !important;
+        margin: 0 !important;
+        max-width: none !important;
+    }
+    [data-sources] > summary {
+        @apply vp:whitespace-nowrap;
+    }
+    img[data-thumb] {
+        display: block !important;
+        float: left !important;
+        margin: 0.25rem 1rem 0.25rem 0 !important;
+        width: 9rem !important;
+        height: 6rem !important;
+    }
+    [data-chunk-markdown] ol > li:has(img[data-thumb]) {
+        @apply vp:flow-root vp:border-b vp:border-base-content/8 vp:py-3;
+    }
+    /* the header already says where the answer came from (a broadcast keeps its line) */
+    li[data-response]:has([data-answer-head]):not(:has([data-answer-part])) [data-answer-route] {
+        @apply vp:hidden;
+    }
+}
+/* stories stay list items (numbered); the float is cleared without flow-root */
+.ConversationList [data-chunk-markdown] ol > li:has(img[data-thumb]) {
+    display: list-item !important;
+    &::after {
+        content: "";
+        display: table;
+        clear: both;
+    }
+}
+.ConversationList [data-chunk-markdown] ol:has(img[data-thumb]) > li {
+    @apply vp:border-b vp:border-base-content/8 vp:py-3;
+    &:last-child {
+        @apply vp:border-b-0;
+    }
+}
+/* the sources list opens over the answer (its container must not clip it) */
+.ConversationList li[data-chunk-html]:has([data-answer-head]),
+.ConversationList li[data-chunk-html]:has([data-answer-head]) > div {
+    overflow: visible !important;
+}
+.ConversationList [data-answer-head]:has([data-sources][open]) {
+    @apply vp:z-20;
+}

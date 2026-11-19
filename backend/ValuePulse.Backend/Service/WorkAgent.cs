@@ -156,7 +156,7 @@ public sealed class WorkProgress
     public System.Text.Json.Nodes.JsonObject? Draft { get; set; }
     public double Seconds { get; set; }
 }
-public sealed class WorkProgressQuestion { public string Text { get; set; } = ""; public bool Done { get; set; } public int Found { get; set; } public bool Data { get; set; } public string? Step { get; set; } }
+public sealed class WorkProgressQuestion { public string Text { get; set; } = ""; public bool Done { get; set; } public int Found { get; set; } public bool Data { get; set; } public bool Company { get; set; } public string? Step { get; set; } }
 
 public sealed class WorkPlan
 {
@@ -287,7 +287,8 @@ public sealed class WorkAgent
             : "You are a senior analyst writing a polished business report from research notes.");
         p.AppendLine($"Today is {DateTime.Now:MMMM d, yyyy}. Audience: {plan.Audience ?? "business leaders"}.");
         p.AppendLine("Rules: use ONLY facts and numbers from the notes; never invent figures, names or dates. If the notes lack something important, say so plainly rather than guessing.");
-        p.AppendLine("Cite facts with the source numbers in square brackets right after them, like [3] or [2][5], using only the numbers listed under Sources. Company data (data products, enterprise search, connected apps) can be stated without a number.");
+        p.AppendLine("Cite facts with the source numbers in square brackets right after them, like [3] or [2][5], using only the numbers listed under Sources. Company sources (360 data products, catalog assets, WorkIQ documents) have numbers too: cite them the same way. The data product analysis can be stated without a number.");
+        p.AppendLine("Ground the document in the company's own sources wherever they are relevant: its 360 data products, dashboards, KPIs and WorkIQ documents come first for anything about the company; the web adds the outside view.");
         p.AppendLine("If the request asks for a length (pages, slides, words, 'short', 'one-pager'), that wins over the defaults below: a page is about 450 words; a one-pager is 3 short sections.");
         p.AppendLine(WorkStyle.Writing);
         p.AppendLine(deck ? WorkStyle.Deck : book ? WorkStyle.Workbook : WorkStyle.Document);

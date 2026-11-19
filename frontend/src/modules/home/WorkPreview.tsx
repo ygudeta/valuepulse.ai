@@ -283,6 +283,54 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
     },
 };
 
+/* the cover motifs, the same geometry as WorkFiles.cs (inches × 96 px) */
+const PULSE: Array<[number, number]> = [
+    [6.2, 5.75], [7.8, 5.75], [8.1, 5.45], [8.35, 6.0], [8.6, 5.75], [9.2, 5.75], [9.45, 4.45], [9.7, 6.25], [9.95, 5.15],
+    [10.25, 5.75], [11.0, 5.75], [11.4, 5.15], [12.0, 4.8], [12.6, 4.3], [13.33, 4.0],
+];
+const BARS = [1.1, 1.6, 1.3, 2.2, 1.9, 2.8, 2.4, 3.4, 3.0, 3.9];
+const TREND = [5.0, 4.6, 4.8, 3.9, 3.5, 3.7, 2.7, 2.2, 2.4, 1.3, 0.6];
+const motifOf = (title?: string) => Array.from(title ?? "").reduce((a, ch) => a + ch.charCodeAt(0), 0) % 3;
+const IN = 96;
+
+const CoverMotif: m.Component<{ title?: string }> = {
+    view: ({ attrs: { title } }) => {
+        const accent = "#8e9bff",
+            k = motifOf(title),
+            line = (pts: Array<[number, number]>) => pts.map(([x, y]) => `${x * IN},${y * IN}`).join(" ");
+        return (
+            <svg data-motif viewBox="0 0 1280 720" aria-hidden="true">
+                {k == 0 && [
+                    <polyline points={line([[6.2, 5.75], [13.33, 5.75]])} fill="none" stroke={accent} stroke-opacity="0.25" stroke-width="1" />,
+                    <polyline points={line(PULSE)} fill="none" stroke={accent} stroke-opacity="0.9" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />,
+                    <circle cx={9.45 * IN} cy={4.45 * IN} r={0.16 * IN} fill={accent} fill-opacity="0.25" />,
+                    <circle cx={9.45 * IN} cy={4.45 * IN} r={0.07 * IN} fill="#fff" />,
+                ]}
+                {k == 1 && [
+                    ...BARS.map((h, i) => (
+                        <rect
+                            x={(9.3 + i * 0.4) * IN}
+                            y={(6.1 - h) * IN}
+                            width={0.26 * IN}
+                            height={h * IN}
+                            rx={0.13 * IN}
+                            fill={accent}
+                            fill-opacity={i == BARS.length - 1 ? 1 : (14 + i * 7) / 100}
+                        />
+                    )),
+                    <rect x={9.15 * IN} y={6.1 * IN} width={4.0 * IN} height={2} fill={accent} fill-opacity="0.35" />,
+                ]}
+                {k == 2 && [
+                    ...TREND.flatMap((_, c) => [0, 1, 2, 3, 4, 5, 6].map((r) => <circle cx={(9.2 + c * 0.38) * IN} cy={(1.4 + r * 0.7) * IN} r={0.03 * IN} fill={accent} fill-opacity="0.22" />)),
+                    <polyline points={line(TREND.map((v, c) => [9.2 + c * 0.38, 1.4 + v * 0.7]))} fill="none" stroke={accent} stroke-opacity="0.85" stroke-width="2.7" stroke-linejoin="round" />,
+                    ...TREND.map((v, c) => <circle cx={(9.2 + c * 0.38) * IN} cy={(1.4 + v * 0.7) * IN} r={0.07 * IN} fill={accent} />),
+                    <circle cx={(9.2 + 10 * 0.38) * IN} cy={(1.4 + 0.6 * 0.7) * IN} r={0.15 * IN} fill="#fff" fill-opacity="0.9" />,
+                ]}
+            </svg>
+        );
+    },
+};
+
 const SlideView: m.Component<{ slide: WorkSlide; doc: WorkDoc; n: number }> = {
     view: ({ attrs: { slide: s, doc, n } }) => {
         const used = Array.from(
@@ -314,11 +362,7 @@ const SlideView: m.Component<{ slide: WorkSlide; doc: WorkDoc; n: number }> = {
             case "cover":
                 return (
                     <div data-work-slide data-layout="cover" data-dark>
-                        <div data-ripples>
-                            {[0, 1, 2, 3, 4].map(() => (
-                                <i />
-                            ))}
-                        </div>
+                        {m(CoverMotif, { title: doc.title })}
                         <i data-bar />
                         <h1 data-long={(s.title || doc.title).length > 40}>{rich(s.title || doc.title)}</h1>
                         {(s.lead || doc.subtitle) && <p data-lead>{rich(s.lead || doc.subtitle)}</p>}

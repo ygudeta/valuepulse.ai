@@ -199,8 +199,7 @@ public static partial class WorkFiles
         {
             case "cover":
             {
-                foreach (var (r, a) in new[] { (0.55, 70), (1.05, 50), (1.6, 34), (2.2, 22), (2.85, 13) })
-                    Shape(s, 10.55 - r, 3.75 - r * 0.62, r * 2, r * 1.24, "ellipse", line: Accent, lineW: 1.25, lineAlpha: a);
+                CoverMotif(s, d.Title);
                 Shape(s, L, 2.25, 0.75, 0.06, fill: Accent);
                 var t = sl.Title.Length > 0 ? sl.Title : d.Title;
                 var size = t.Length <= 40 ? 46 : t.Length <= 70 ? 40 : 34;
@@ -506,6 +505,63 @@ public static partial class WorkFiles
         }
         ms.Position = 0;
         return ms;
+    }
+
+    /// <summary>which of the three ValuePulse cover motifs a deck gets (the same rule as the preview: the title's character sum)</summary>
+    public static int MotifOf(string? title) => (title ?? "").Sum(c => (int)c) % 3;
+
+    // the motifs' geometry, in inches on the 13.33 x 7.5 slide (the preview draws the same numbers at 96 px per inch)
+    public static readonly (double X, double Y)[] PulsePoints =
+    {
+        (6.2, 5.75), (7.8, 5.75), (8.1, 5.45), (8.35, 6.0), (8.6, 5.75), (9.2, 5.75), (9.45, 4.45), (9.7, 6.25), (9.95, 5.15),
+        (10.25, 5.75), (11.0, 5.75), (11.4, 5.15), (12.0, 4.8), (12.6, 4.3), (13.33, 4.0),
+    };
+    public static readonly double[] BarHeights = { 1.1, 1.6, 1.3, 2.2, 1.9, 2.8, 2.4, 3.4, 3.0, 3.9 };
+    public static readonly double[] TrendRows = { 5.0, 4.6, 4.8, 3.9, 3.5, 3.7, 2.7, 2.2, 2.4, 1.3, 0.6 };
+
+    private static void CoverMotif(Slide s, string? title)
+    {
+        switch (MotifOf(title))
+        {
+            case 0: // a data pulse that becomes a growth curve
+                Freeform(s, new[] { (6.2, 5.75), (13.33, 5.75) }, Accent, 0.75, 25);
+                Freeform(s, PulsePoints, Accent, 2.25, 90);
+                Shape(s, 9.45 - 0.16, 4.45 - 0.16, 0.32, 0.32, "ellipse", fill: Accent, alpha: 25);
+                Shape(s, 9.45 - 0.07, 4.45 - 0.07, 0.14, 0.14, "ellipse", fill: "FFFFFF");
+                break;
+            case 1: // rising bars, the last one solid
+                for (var i = 0; i < BarHeights.Length; i++)
+                {
+                    var h = BarHeights[i];
+                    var last = i == BarHeights.Length - 1;
+                    Shape(s, 9.3 + i * 0.4, 6.1 - h, 0.26, h, "roundRect", fill: Accent, alpha: last ? 100 : 14 + i * 7, radius: 0.5);
+                }
+                Shape(s, 9.15, 6.1, 4.0, 0.02, fill: Accent, alpha: 35);
+                break;
+            default: // a field of dots with a rising trend traced through it
+                for (var c = 0; c < TrendRows.Length; c++)
+                    for (var r = 0; r < 7; r++)
+                        Shape(s, 9.2 + c * 0.38 - 0.03, 1.4 + r * 0.7 - 0.03, 0.06, 0.06, "ellipse", fill: Accent, alpha: 22);
+                var pts = TrendRows.Select((v, c) => (9.2 + c * 0.38, 1.4 + v * 0.7)).ToArray();
+                Freeform(s, pts, Accent, 2, 85);
+                foreach (var (x, y) in pts) Shape(s, x - 0.07, y - 0.07, 0.14, 0.14, "ellipse", fill: Accent);
+                Shape(s, pts[^1].Item1 - 0.15, pts[^1].Item2 - 0.15, 0.3, 0.3, "ellipse", fill: "FFFFFF", alpha: 90);
+                break;
+        }
+    }
+
+    /// <summary>an open line through points (inches), as an editable freeform shape</summary>
+    private static void Freeform(Slide s, IList<(double X, double Y)> pts, string color, double widthPt, int alpha = 100)
+    {
+        double x0 = pts.Min(p => p.X), y0 = pts.Min(p => p.Y), x1 = pts.Max(p => p.X), y1 = pts.Max(p => p.Y);
+        long w = Math.Max(1, E(x1 - x0)), h = Math.Max(1, E(y1 - y0));
+        var path = new StringBuilder();
+        for (var i = 0; i < pts.Count; i++)
+            path.Append(i == 0 ? "<a:moveTo>" : "<a:lnTo>").Append($"<a:pt x=\"{E(pts[i].X - x0)}\" y=\"{E(pts[i].Y - y0)}\"/>").Append(i == 0 ? "</a:moveTo>" : "</a:lnTo>");
+        var id = s.Id++;
+        s.Xml.Append($"<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"Line {id}\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"{E(x0)}\" y=\"{E(y0)}\"/><a:ext cx=\"{w}\" cy=\"{h}\"/></a:xfrm>");
+        s.Xml.Append($"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"{w}\" h=\"{h}\">{path}</a:path></a:pathLst></a:custGeom>");
+        s.Xml.Append($"<a:noFill/><a:ln w=\"{(long)(widthPt * 12700)}\" cap=\"rnd\">{Fill(color, alpha)}<a:round/></a:ln></p:spPr></p:sp>");
     }
 
     private static NotesMasterPart NotesMaster(PresentationPart pp, SlideMasterPart master)

@@ -2104,3 +2104,12 @@
         min-height: 0;
     }
 }
+
+/* cover motifs (pulse, rising bars, dot field) */
+[data-work-slide] [data-motif] {
+    position: absolute;
+    inset: 0;
+    width: 1280px;
+    height: 720px;
+    pointer-events: none;
+}

@@ -66,6 +66,41 @@ namespace ValuePulse.Backend.API.Hubs
                 p.Phase = "research"; p.Kind = plan.Kind; p.Format = plan.Format; p.Title = plan.Title; p.Researched = researched;
                 p.Questions = targets.Contains(PulseSupervisor.Web) ? plan.Questions.Select(q => new WorkProgressQuestion { Text = q }).ToList() : new();
                 if (targets.Contains(PulseSupervisor.Product)) p.Questions.Add(new WorkProgressQuestion { Text = $"Deep research in {route.ProductName}", Data = true });
+                p.Questions.Add(new WorkProgressQuestion { Text = "Company sources: 360 products, dashboards, KPIs, tables and WorkIQ documents", Company = true });
+            });
+
+            // ---- the company's own sources, always: the catalog (360 data products, dashboards, KPIs, tables) and WorkIQ documents
+            var appBase = (scope.ServiceProvider.GetRequiredService<IConfiguration>()["Authentication:Bff:DefaultReturnUrl"] ?? "").TrimEnd('/');
+            var companyTask = Task.Run(async () =>
+            {
+                using var s = _scopes.CreateScope();
+                var search = s.ServiceProvider.GetRequiredService<InternalSearchService>();
+                var topic = $"{plan.Title} {request.Query}";
+                var hits = new List<EverythingHit>();
+                var files = new List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument>();
+                try
+                {
+                    var everything = await search.SearchEverythingAsync(topic, null, _currentUser.CompanyId, _currentUser.UserId, ct);
+                    hits = everything.Groups.SelectMany(g => g.Hits).Where(h => h.Kind != "file").OrderByDescending(h => h.Score).Take(10).ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: catalog search failed: " + ex.Message); }
+                try
+                {
+                    files = (await search.ExecuteInternalSearchAsync(new RouterDecision
+                    {
+                        SearchQuery = topic, Intent = SearchIntent.ContextualSearch,
+                        FocusEntities = new() { "Document", "Spreadsheet", "Presentation", "PDF", "Wiki" },
+                    }, _currentUser.CompanyId, _currentUser.UserId, passagesPerFile: 3)).Take(5).ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: WorkIQ search failed: " + ex.Message); }
+                await Progress(p =>
+                {
+                    var item = p.Questions.FirstOrDefault(x => x.Company);
+                    if (item != null) { item.Done = true; item.Found = hits.Count + files.Count; }
+                    foreach (var h in hits.Take(6)) p.Sources.Add(new WorkSource { N = p.Sources.Count + 1, Title = h.Name, Site = "ValuePulse", Url = appBase });
+                    foreach (var f in files) p.Sources.Add(new WorkSource { N = p.Sources.Count + 1, Title = f.Name, Site = "WorkIQ", Url = appBase });
+                });
+                return (Hits: hits, Files: files);
             });
 
             // ---- research, all at once
@@ -91,10 +126,19 @@ namespace ValuePulse.Backend.API.Hubs
                 : new();
             // the data product's analysis: its text for the writer, its query results as tables (a workbook's data tabs)
             var productTables = new List<WorkDataTable>();
-            Task<string?> product = targets.Contains(PulseSupervisor.Product) && route.ProductId != null
-                ? Task.Run(async () =>
+            var productPlan = route;
+            Task<string?> product = Task.Run(async () =>
                 {
-                    var c = await ExecuteSourceAgent(ProductRequest(new HubSearchRequest { SessionId = request.SessionId, Query = request.Query, Research = true }, route, null), persist: false);
+                    if (!(targets.Contains(PulseSupervisor.Product) && route.ProductId != null))
+                    {
+                        var (hits, _) = await companyTask;
+                        var ph = hits.FirstOrDefault(h => h.Kind == "product" && h.Badge == "360") ?? hits.FirstOrDefault(h => h.Kind == "product");
+                        if (ph == null || !long.TryParse(ph.Id, out var pid)) return null;
+                        productPlan = new PulseSupervisor.Plan { Targets = new() { PulseSupervisor.Product }, ProductId = pid, ProductName = ph.Name };
+                        lock (researched) researched.Add(ph.Name);
+                        await Progress(p => p.Questions.Add(new WorkProgressQuestion { Text = $"Deep research in {ph.Name}", Data = true }));
+                    }
+                    var c = await ExecuteSourceAgent(ProductRequest(new HubSearchRequest { SessionId = request.SessionId, Query = request.Query, Research = true }, productPlan, null), persist: false);
                     productTables.AddRange(TablesOf(c?.Chunks));
                     await Progress(p =>
                     {
@@ -103,15 +147,8 @@ namespace ValuePulse.Backend.API.Hubs
                         p.Tables = productTables.Select(t => $"{t.Title} ({t.Rows.Count} rows)").ToList();
                     });
                     return (string?)PulseSupervisor.TextOf(c?.Chunks);
-                })
-                : Task.FromResult<string?>(null);
-            Task<string?> enterprise = targets.Contains(PulseSupervisor.Enterprise)
-                ? Task.Run(async () =>
-                {
-                    var b = await SearchBranchAsync(false, request.Query, _currentUser.CompanyId, _currentUser.UserId, ct);
-                    return (string?)(b.Summary ?? PulseSupervisor.TextOf(b.Chunks));
-                })
-                : Task.FromResult<string?>(null);
+                });
+            Task<string?> enterprise = Task.FromResult<string?>(null); // the company search above covers the catalog
             Task<ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer?> fromApps = targets.Contains(PulseSupervisor.Connectors) && apps.Count > 0
                 ? Task.Run(async () =>
                 {
@@ -122,6 +159,8 @@ namespace ValuePulse.Backend.API.Hubs
                 : Task.FromResult<ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer?>(null);
 
             var webResults = await Task.WhenAll(web);
+            var company = (Hits: new List<EverythingHit>(), Files: new List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument>());
+            try { company = await companyTask; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: company sources failed: " + ex.Message); }
             string? productText = null, enterpriseText = null;
             ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer? appsAnswer = null;
             try { productText = await product; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: product research failed: " + ex.Message); }
@@ -130,12 +169,12 @@ namespace ValuePulse.Backend.API.Hubs
 
             // ---- the notes the writer works from; every page gets one number
             var sources = new List<WorkSource>();
-            int Number(string url, string? title)
+            int Number(string url, string? title, string? site = null)
             {
                 var hit = sources.FirstOrDefault(s => s.Url == url);
                 if (hit != null) return hit.N;
                 var host = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "";
-                var src = new WorkSource { N = sources.Count + 1, Url = url, Title = string.IsNullOrWhiteSpace(title) ? host : title.Trim(), Site = host.Length > 0 ? AnswerComposer.NiceSite(host) : "" };
+                var src = new WorkSource { N = sources.Count + 1, Url = url, Title = string.IsNullOrWhiteSpace(title) ? host : title.Trim(), Site = site ?? (host.Length > 0 ? AnswerComposer.NiceSite(host) : "") };
                 sources.Add(src);
                 return src.N;
             }
@@ -156,6 +195,32 @@ namespace ValuePulse.Backend.API.Hubs
                 notes.AppendLine(productText.Length > 15000 ? productText[..15000] : productText);
                 notes.AppendLine();
             }
+            if (company.Hits.Count > 0)
+            {
+                notes.AppendLine("## Company catalog in ValuePulse (360 data products, dashboards, KPIs, tables). Use what is relevant and cite it with its number.");
+                foreach (var h in company.Hits)
+                {
+                    var kind = h.Kind switch { "product" => h.Badge == "360" ? "360 data product" : "data product", "dashboard" => "dashboard", "kpi" => "KPI", "table" => "table", "column" => "column", _ => h.Kind };
+                    var link = appBase + (h.Route ?? h.Doc?.Route ?? (h.Kind == "product" ? $"/products/{h.Id}" : "/"));
+                    var n = Number(link, $"{h.Name} ({kind})", "ValuePulse");
+                    notes.AppendLine($"[{n}] {kind}: {h.Name}{(string.IsNullOrWhiteSpace(h.Subtitle) ? "" : $", {h.Subtitle}")}. {Regex.Replace(h.Snippet ?? "", "<[^>]+>", "")}");
+                }
+                notes.AppendLine();
+            }
+            if (company.Files.Count > 0)
+            {
+                notes.AppendLine("## WorkIQ documents (the company's own files). Use what is relevant and cite it with its number.");
+                foreach (var f in company.Files)
+                {
+                    var text = f.AdditionalPayload != null && f.AdditionalPayload.TryGetValue("text", out var t) ? t?.ToString() ?? "" : f.Description ?? "";
+                    text = Regex.Replace(text, @"\[\d+\]", "");
+                    var n = Number(appBase + (f.Route ?? "/workiq"), $"{f.Name} ({f.Type})", "WorkIQ");
+                    notes.AppendLine($"[{n}] {f.Type} \"{f.Name}\": {(text.Length > 1500 ? text[..1500] + "…" : text)}");
+                }
+                notes.AppendLine();
+                lock (researched) if (!researched.Contains("WorkIQ documents")) researched.Add("WorkIQ documents");
+            }
+            if (company.Hits.Count > 0) lock (researched) if (!researched.Contains("the ValuePulse catalog")) researched.Add("the ValuePulse catalog");
             if (!string.IsNullOrWhiteSpace(enterpriseText))
             {
                 notes.AppendLine("## Company knowledge (enterprise search: data products, dashboards, KPIs, documents)");

@@ -29,7 +29,7 @@ using ValuePulse.Backend.API.Services.Auth;
 namespace ValuePulse.Backend.API.Hubs
 {
     [Authorize]
-    public class SearchHub : Hub
+    public partial class SearchHub : Hub
     {
         private readonly AiOrchestratorService _aiRouter;
         private readonly InternalSearchService _internalSearch;
@@ -92,6 +92,9 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 // a chat shared with this person continues in their own copy
                 if (!string.IsNullOrEmpty(request.ThreadId)) request.ThreadId = await OwnThreadAsync(request.ThreadId);
+                // Work: a researched deck or report instead of a chat answer
+                if (!string.IsNullOrEmpty(request.Work))
+                    return await ExecuteWorkAsync(request);
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -1122,5 +1125,8 @@ namespace ValuePulse.Backend.API.Hubs
 
         /// <summary>connected apps picked in the chat (the question goes to them)</summary>
         public List<long> Connectors { get; set; }
+
+        /// <summary>Work mode: auto | slides | document | pdf (a deliverable instead of an answer)</summary>
+        public string Work { get; set; }
     }
 }

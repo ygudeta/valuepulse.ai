@@ -35,6 +35,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatDashboardDto), "dashboard")]
     [JsonDerivedType(typeof(FormatMapDto), "map")]
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
+    [JsonDerivedType(typeof(FormatDocumentDto), "document")]
     public abstract class FormatCompoundBaseDto
     {
         [JsonPropertyName("id")]
@@ -78,6 +79,13 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     {
         [JsonPropertyName("data")]
         public string Data { get; set; }
+    }
+
+    /// <summary>A deck or report written in Work mode: the document as JSON (slides or sections, sources), previewed in the chat and built as .pptx / .docx / .pdf.</summary>
+    public class FormatDocumentDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public string Data { get; set; } = "{}";
     }
 
     public class FormatMarkdownDto : FormatCompoundBaseDto

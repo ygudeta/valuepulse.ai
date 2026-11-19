@@ -204,6 +204,8 @@ public static class AiComponentCatalog
             new("pulseiq-supervisor", "PulseIQ Supervisor", "Agent", "search", "Search", "tier3", "Routes each PulseIQ question to a data product, enterprise search or the web, or to several at once."),
             new("pulseiq-connectors", "PulseIQ Connectors Agent", "Agent", "search", "Search", "tier2", "Answers from the person's connected apps (Gmail, Drive, Calendar, Microsoft 365, MCP servers) with read-only tools."),
             new("pulseiq-attention", "PulseIQ Attention Triage", "Service", "search", "Search", "tier3", "Picks the unread emails that need the person to act, for Needs your attention."),
+            new("pulseiq-work-planner", "PulseIQ Work Planner", "Agent", "search", "Search", "tier2", "Plans a requested deck or report: the format, the storyline and the research questions."),
+            new("pulseiq-work-writer", "PulseIQ Work Writer", "Agent", "search", "Search", "tier1", "Writes a researched deck or report (slides or sections, figures, citations) from the research notes."),
             new("pulseiq-answer-composer", "PulseIQ Answer Composer", "Service", "search", "Search", "tier2", "Writes one cited answer (title, lead, stories) from web findings."),
             new("pulseiq-synthesis", "PulseIQ Answer Synthesis", "Service", "search", "Search", "tier2", "Merges the answers of several agents into one answer with sources."),
             new("ai-orchestrator-routing", "AI Orchestrator Routing", "Service", "search", "Search", "tier2", "Routes search queries and classifies search intent."),

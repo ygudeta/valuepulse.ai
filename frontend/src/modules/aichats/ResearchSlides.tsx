@@ -151,7 +151,7 @@ const fitText = ({ dom }: m.VnodeDOM) => {
 
 /* ---------------------------------------------------------------- PDF (one JPEG per page, no extra library) */
 
-const FONT_CSS = `@font-face { font-family: 'RobotoFlex'; src: url("/fonts/RobotoFlex-Variable.woff2") format('woff2'); font-weight: 100 900; font-display: swap; }`;
+export const FONT_CSS = `@font-face { font-family: 'RobotoFlex'; src: url("/fonts/RobotoFlex-Variable.woff2") format('woff2'); font-weight: 100 900; font-display: swap; }`;
 
 /** Any CSS colour (oklch, color-mix, var-resolved) as plain rgb(), which the image capture understands */
 const rgbOf = (css: string, fallback = "#ffffff") => {
@@ -168,7 +168,7 @@ const rgbOf = (css: string, fallback = "#ffffff") => {
     return `rgb(${r}, ${g}, ${b})`;
 };
 
-const bytesOf = (dataUrl: string) => {
+export const bytesOf = (dataUrl: string) => {
     const raw = atob(dataUrl.split(",")[1]),
         out = new Uint8Array(raw.length);
     for (let k = 0; k < raw.length; k++) out[k] = raw.charCodeAt(k);

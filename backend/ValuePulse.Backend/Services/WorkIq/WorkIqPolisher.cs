@@ -21,9 +21,13 @@ public static class WorkIqPolisher
         new("Berry & Cream", "6D2E46", "2B1F24", "7A6A70", "F6EEF1", "E2C9D2"),
     };
 
-    public static byte[] PolishDocx(byte[] input, string paletteName, string title)
+    /// <summary>PulseIQ reports: black headings (as the document guides ask), a dark navy table header, light gray rules</summary>
+    public static readonly Palette Report = new("Report", "1E2761", "1F1F1F", "595959", "F2F4F8", "D9D9D9");
+
+    public static byte[] PolishDocx(byte[] input, string paletteName, string title, string? headings = null)
     {
-        var p = Palettes.FirstOrDefault(x => x.Name.Equals(paletteName, StringComparison.OrdinalIgnoreCase)) ?? Palettes[0];
+        var p = paletteName == Report.Name ? Report : Palettes.FirstOrDefault(x => x.Name.Equals(paletteName, StringComparison.OrdinalIgnoreCase)) ?? Palettes[0];
+        var head = headings ?? p.Primary;
         using var ms = new MemoryStream();
         ms.Write(input); ms.Position = 0;
         using (var doc = WordprocessingDocument.Open(ms, true))
@@ -51,11 +55,11 @@ public static class WorkIqPolisher
                 styles.Append(st);
             }
             Style("Normal", "Normal", "Calibri", 22, false, p.Text, 0, 140, false, basedOn: null);
-            Style("Title", "Title", "Cambria", 56, true, p.Primary, 0, 120, true);
+            Style("Title", "Title", "Cambria", 56, true, head, 0, 120, true);
             Style("Subtitle", "Subtitle", "Calibri", 26, false, p.Muted, 0, 360, true, italic: false);
-            Style("Heading1", "heading 1", "Cambria", 32, true, p.Primary, 400, 120, true, outline: 0);
+            Style("Heading1", "heading 1", "Cambria", 32, true, head, 400, 120, true, outline: 0);
             Style("Heading2", "heading 2", "Calibri", 26, true, p.Text, 280, 100, true, outline: 1);
-            Style("Heading3", "heading 3", "Calibri", 23, true, p.Primary, 220, 80, true, outline: 2);
+            Style("Heading3", "heading 3", "Calibri", 23, true, head, 220, 80, true, outline: 2);
 
             var body = main.Document!.Body!;
             // a document without a title: its first paragraph becomes one

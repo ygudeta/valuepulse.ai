@@ -11,6 +11,8 @@ import { SkeletonIntroduction } from "@elements/SkeletonIntroduction";
 import { PulseSidebar } from "@modules/home/PulseSidebar";
 import { ShareThread } from "@modules/home/ShareThread";
 import { connectors, ConnectorsDialog, connectorIcon } from "@modules/home/Connectors";
+import { WorkPanel, workPanel, parseDoc } from "@modules/home/WorkPreview";
+
 
 import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
 
@@ -31,6 +33,18 @@ const readSidebar = () => {
         return localStorage.getItem(SIDEBAR_KEY) != "closed";
     } catch {
         return true;
+    }
+};
+
+/** Chat answers questions; Work makes a deck or a report (researched, then saved to WorkIQ) */
+type Mode = "chat" | "work";
+type WorkFormat = "auto" | "slides" | "document" | "pdf";
+const MODE_KEY = "vp.pulseiq.mode";
+const readMode = (): Mode => {
+    try {
+        return localStorage.getItem(MODE_KEY) == "work" ? "work" : "chat";
+    } catch {
+        return "chat";
     }
 };
 
@@ -59,6 +73,9 @@ export const HomePage: m.ClosureComponent = () => {
         opening = false,
         talk: (() => void) | null = null,
         starters: Array<Starter> = [],
+        mode: Mode = readMode(),
+        format: WorkFormat = "auto",
+        workStarters: Array<{ text: string; icon: string }> = [],
         /** "Needs your attention": emails to answer, meetings, quality issues, chats shared with me */
         attention = { items: [] as Array<any>, loading: true };
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
@@ -95,6 +112,8 @@ export const HomePage: m.ClosureComponent = () => {
                         // connected apps picked in the + menu
                         // connected apps are used automatically: the supervisor decides when they help
                         connectors: [],
+                        // Work: a researched deck or report instead of an answer
+                        work: mode == "work" ? format : null,
                     },
                 ],
                 onResponse: (response: any) => {
@@ -105,6 +124,10 @@ export const HomePage: m.ClosureComponent = () => {
                         setUrl(threadId);
                     }
                     listVersion++;
+                    // a deck or report opens beside the chat
+                    const made = (response?.chunks ?? response?.data?.chunks ?? []).find((c: any) => c?.type == "document");
+                    const doc = made && parseDoc(made.data);
+                    doc && workPanel.show(doc);
                     // voice chat: read the answer, then listen for the next question
                     if (voice.talking && response?.type != "error")
                         speak(spokenText(response), () => voice.talking && talk?.());
@@ -131,6 +154,7 @@ export const HomePage: m.ClosureComponent = () => {
             setUrl(null);
             conversations.length = 0;
             transient.html = undefined;
+            workPanel.close();
             delete annex.source;
             delete annex.mode;
             delete annex.research;
@@ -151,6 +175,7 @@ export const HomePage: m.ClosureComponent = () => {
                 setUrl(threadId);
                 conversations.length = 0;
                 conversations.push(...(full?.conversations ?? []));
+                workPanel.close();
                 delete annex.source;
                 delete annex.mode;
                 // the newest answer in view
@@ -159,6 +184,13 @@ export const HomePage: m.ClosureComponent = () => {
                 opening = false;
                 m.redraw();
             }
+        },
+        setMode = (next: Mode) => {
+            mode = next;
+            try {
+                localStorage.setItem(MODE_KEY, next);
+            } catch {}
+            (wrapper?.querySelector("textarea") as HTMLTextAreaElement | null)?.focus();
         },
         toggleSidebar = () => {
             sidebarOpen = !sidebarOpen;
@@ -200,6 +232,13 @@ export const HomePage: m.ClosureComponent = () => {
                           { text: "Which data products can I ask about?", route: "enterprise" },
                           { text: "What's the latest news in our industry?", route: "web" },
                       ];
+                const subject = topic || a || "our industry";
+                workStarters = [
+                    a ? { text: `Build a board deck on ${a} performance this quarter`, icon: "vp:i-[hugeicons--ppt-02]" } : { text: "Build a deck on our industry's outlook for next year", icon: "vp:i-[hugeicons--ppt-02]" },
+                    { text: `Write a report comparing our ${subject} results with the industry`, icon: "vp:i-[hugeicons--doc-02]" },
+                    { text: `Create a PDF brief on the latest ${subject} trends and news`, icon: "vp:i-[hugeicons--pdf-02]" },
+                    { text: "Prepare a weekly readout deck from my email and calendar", icon: "vp:i-[hugeicons--calendar-03]" },
+                ];
                 m.redraw();
             } catch {
                 /* no starters */
@@ -247,7 +286,7 @@ export const HomePage: m.ClosureComponent = () => {
             return m(
                 PageWrapper,
                 { className: "HomePage", scroll: false },
-                <div data-pulse-layout data-sidebar={sidebarOpen}>
+                <div data-pulse-layout data-sidebar={sidebarOpen} data-work-open={!!workPanel.doc}>
                     {m(PulseSidebar, {
                         active: threadId,
                         open: sidebarOpen,
@@ -266,14 +305,29 @@ export const HomePage: m.ClosureComponent = () => {
                         data-chat-empty={empty}
                         data-scroll-content
                     >
+                        {/** Chat or Work */}
+                        {empty && (
+                            <div data-mode-switch role="tablist">
+                                {(["chat", "work"] as Array<Mode>).map((k) => (
+                                    <button type="button" role="tab" aria-selected={mode == k} data-active={mode == k} onclick={() => setMode(k)}>
+                                        <i class={k == "chat" ? "vp:i-[hugeicons--bubble-chat]" : "vp:i-[hugeicons--briefcase-01]"} />
+                                        {k == "chat" ? $L.l2919 : $L.l2920}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
                         {/** Welcome */}
                         {empty && (
-                            <div data-chat-moto>
+                            <div data-chat-moto data-mode={mode}>
                                 <span>
-                                    <i class={$A.icons.ui.sparkleFill} />
+                                    <i class={mode == "work" ? "vp:i-[hugeicons--briefcase-01]" : $A.icons.ui.sparkleFill} />
                                 </span>
-                                <b>{greeting()}</b>
-                                <p>{$L.l2794}</p>
+                                <b>{mode == "work" ? $L.l2921 : greeting()}</b>
+                                <p>
+                                    {mode == "work"
+                                        ? $L.l2922
+                                        : $L.l2794}
+                                </p>
                             </div>
                         )}
                         {/** Product introduction skeleton */}
@@ -321,9 +375,13 @@ export const HomePage: m.ClosureComponent = () => {
                                       ? $L.l596 //Not connected
                                       : transient.asking
                                         ? $L.l595 //Working
-                                        : conversations.length > 1
-                                          ? $L.l301 //Ask further
-                                          : $L.l2795,
+                                        : mode == "work"
+                                          ? conversations.length > 1
+                                              ? $L.l2923
+                                              : $L.l2924
+                                          : conversations.length > 1
+                                            ? $L.l301 //Ask further
+                                            : $L.l2795,
                                 onAnnex: () => {
                                     if (annex.source?.from == "product") {
                                         session = $U.random.id();
@@ -335,9 +393,36 @@ export const HomePage: m.ClosureComponent = () => {
                                     }
                                 },
                             })}
+                            {mode == "work" && (
+                                <div data-work-formats>
+                                    <small>
+                                        <i class="vp:i-[hugeicons--briefcase-01]" />
+                                        {$L.l2920}
+                                    </small>
+                                    {(
+                                        [
+                                            ["auto", $L.l1852, "vp:i-[hugeicons--ai-magic]"],
+                                            ["slides", $L.l1902, "vp:i-[hugeicons--ppt-02]"],
+                                            ["document", $L.l1952, "vp:i-[hugeicons--doc-02]"],
+                                            ["pdf", $L.l1955, "vp:i-[hugeicons--pdf-02]"],
+                                        ] as Array<[WorkFormat, string, string]>
+                                    ).map(([k, label, icon]) => (
+                                        <button type="button" data-format={k} data-active={format == k} onclick={() => (format = k)}>
+                                            <i class={icon} />
+                                            {label}
+                                        </button>
+                                    ))}
+                                    {!empty && (
+                                        <button type="button" data-back-to-chat onclick={() => setMode("chat")} title={$L.l2925}>
+                                            <i class="vp:i-[hugeicons--bubble-chat]" />
+                                            {$L.l2919}
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </div>
                         {/** Needs your attention */}
-                        {empty && (attention.loading || attention.items.length > 0) && (
+                        {empty && mode == "chat" && (attention.loading || attention.items.length > 0) && (
                             <section data-attention>
                                 <h4>
                                     <i class="vp:i-[solar--bell-bing-linear]" />
@@ -407,8 +492,28 @@ export const HomePage: m.ClosureComponent = () => {
                                 )}
                             </section>
                         )}
+                        {/** What Work can make */}
+                        {empty && mode == "work" && !!workStarters.length && (
+                            <ul data-chat-starters data-work-starters>
+                                {workStarters.map((s) => (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            disabled={!hub.connected || transient.asking}
+                                            onclick={() => {
+                                                transient.html = s.text;
+                                                ask();
+                                            }}
+                                        >
+                                            <i class={s.icon} />
+                                            <span>{s.text}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                         {/** Starter questions */}
-                        {empty && !!starters.length && (
+                        {empty && mode == "chat" && !!starters.length && (
                             <ul data-chat-starters>
                                 {starters.map((s) => (
                                     <li>
@@ -428,6 +533,7 @@ export const HomePage: m.ClosureComponent = () => {
                             </ul>
                         )}
                     </section>
+                    {workPanel.doc && m(WorkPanel)}
                 </div>,
             );
         },

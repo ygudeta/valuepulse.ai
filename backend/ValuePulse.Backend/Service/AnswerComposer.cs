@@ -127,11 +127,17 @@ namespace ValuePulse.Backend.API.Service
                 ["bloomberg.com"] = "Bloomberg", ["ft.com"] = "Financial Times", ["theguardian.com"] = "The Guardian", ["cnn.com"] = "CNN",
                 ["foxnews.com"] = "Fox News", ["washingtonpost.com"] = "Washington Post", ["github.com"] = "GitHub", ["mail.google.com"] = "Gmail",
                 ["drive.google.com"] = "Google Drive", ["docs.google.com"] = "Google Docs", ["calendar.google.com"] = "Google Calendar",
+                ["iata.org"] = "IATA", ["icao.int"] = "ICAO", ["faa.gov"] = "FAA", ["imf.org"] = "IMF", ["oecd.org"] = "OECD", ["who.int"] = "WHO",
+                ["worldbank.org"] = "World Bank", ["economist.com"] = "The Economist", ["forbes.com"] = "Forbes", ["mckinsey.com"] = "McKinsey",
+                ["gartner.com"] = "Gartner", ["statista.com"] = "Statista", ["investing.com"] = "Investing.com", ["yahoo.com"] = "Yahoo",
+                ["marketwatch.com"] = "MarketWatch", ["businessinsider.com"] = "Business Insider", ["techcrunch.com"] = "TechCrunch",
+                ["theverge.com"] = "The Verge", ["axios.com"] = "Axios", ["politico.com"] = "Politico", ["npr.org"] = "NPR", ["wikipedia.org"] = "Wikipedia",
             };
             var h = host.StartsWith("www.") ? host[4..] : host;
             foreach (var k in known) if (h == k.Key || h.EndsWith("." + k.Key)) return k.Value;
             var parts = h.Split('.');
-            var core = parts.Length >= 2 ? parts[^2] : h;
+            // "bbc.co.uk", "abc.net.au": the name is before the second-level part
+            var core = parts.Length >= 3 && parts[^2] is "co" or "com" or "net" or "org" or "gov" or "ac" or "edu" ? parts[^3] : parts.Length >= 2 ? parts[^2] : h;
             return core.Length <= 3 ? core.ToUpperInvariant() : char.ToUpperInvariant(core[0]) + core[1..];
         }
 

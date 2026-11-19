@@ -489,6 +489,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<AiOrchestratorService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseSupervisor>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Service.AnswerComposer>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Service.WorkAgent>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Connectors.ConnectorService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Connectors.ConnectorAgent>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Connectors.AttentionService>();

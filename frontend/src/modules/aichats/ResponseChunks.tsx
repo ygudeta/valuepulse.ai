@@ -1,4 +1,5 @@
 import m from "mithril";
+import { WorkFileCard, parseDoc } from "@modules/home/WorkPreview";
 import { VizSnapshot } from "@elements/DataGrid/VizSnapshot";
 import * as Marked from "marked";
 import { $L } from "@core/locales";
@@ -803,6 +804,11 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
             {chunks?.map((chunk) => {
                 // Explorer: the chart drawn from PulseIQ's query result, kept in the answer
                 if ((chunk as any).type == "viz") return m(VizSnapshot, (chunk as any).data);
+                // Work mode: the deck or report as a file card (opens the preview beside the chat)
+                if ((chunk as any).type == "document") {
+                    const doc = parseDoc((chunk as any).data);
+                    return doc ? <li data-chunk-document>{m(WorkFileCard, { doc })}</li> : null;
+                }
                 switch (chunk.type) {
                     case "introduction":
                         return m(ChunkIntroduction, { action, chunk });

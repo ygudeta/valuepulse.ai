@@ -134,7 +134,9 @@ Request: {{q}}
         sb.AppendLine();
         sb.AppendLine("Reply ONLY with an HTML fragment ready to insert into the file: <h2>, <h3>, <p>, <ul>/<ol>/<li>, <table> with");
         sb.AppendLine("<thead>/<tbody>/<tr>/<th>/<td>, <strong>, <em>. No <html>, <body>, <style>, scripts, images, markdown or code fences.");
-        sb.AppendLine("Keep it concise and well structured.");
+        sb.AppendLine("Keep it concise and well structured. When the person asks to edit or rewrite, change only what they asked for and keep the file's own voice.");
+        sb.AppendLine(ValuePulse.Backend.API.Service.WorkStyle.Writing);
+        sb.AppendLine(kind == "presentation" ? ValuePulse.Backend.API.Service.WorkStyle.Deck : ValuePulse.Backend.API.Service.WorkStyle.Document);
         if (!string.IsNullOrWhiteSpace(selection))
         {
             sb.AppendLine();
@@ -150,7 +152,7 @@ Request: {{q}}
         {
             CompanyId = companyId > 0 ? companyId : null, ComponentId = "workiq-assistant", ComponentName = "WorkIQ Assistant", TierKey = "tier2",
         }, ct);
-        var html = (raw ?? "").Trim();
+        var html = ValuePulse.Backend.API.Service.WorkStyle.Clean((raw ?? "").Trim()) ?? "";
         if (html.StartsWith("```")) html = html.Trim('`').Replace("html\n", "", StringComparison.OrdinalIgnoreCase).Trim();
         return html;
     }

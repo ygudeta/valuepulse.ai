@@ -182,7 +182,7 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                                                         {on && <em data-conn-state>{$L.l2024}</em>}
                                                         {mine.some((c) => c.status == "needs-auth") && <em data-conn-state data-warn>{$L.l2884}</em>}
                                                     </b>
-                                                    <small>{on ? `${on.account ?? $L.l2024} · ${on.tools} ${$L.l2878}` : k.description}</small>
+                                                    <small>{on ? `${on.account ?? $L.l2024} · ${on.tools} ${on.tools == 1 ? "tool" : $L.l2878}` : k.description}</small>
                                                     {!k.available && <small data-conn-error>{$L.l2885}</small>}
                                                     {mine.find((c) => c.error)?.error && <small data-conn-error>{mine.find((c) => c.error)!.error}</small>}
                                                     {tokenFor == k.key && (

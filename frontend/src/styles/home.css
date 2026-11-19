@@ -599,3 +599,6 @@
         @apply vp:bg-warning/15 vp:text-warning;
     }
 }
+.ConnectorsDialog [data-conn-body] b {
+    @apply vp:flex-wrap vp:whitespace-nowrap;
+}

@@ -111,14 +111,21 @@ public static class BuiltInConnectors
         var list = await GetAsync($"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults={max}&q={Uri.EscapeDataString(q)}", token, ct);
         var ids = list?["messages"]?.AsArray().Select(m => m?["id"]?.ToString()).Where(x => x != null).ToList() ?? new();
         if (ids.Count == 0) return "No emails match.";
-        var sb = new StringBuilder();
-        foreach (var id in ids)
+        // the details of each message, fetched in parallel (a slow message doesn't hold up the rest)
+        using var gate = new SemaphoreSlim(8);
+        var lines = await Task.WhenAll(ids.Select(async id =>
         {
-            var m = await GetAsync($"https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date", token, ct);
-            string H(string n) => m?["payload"]?["headers"]?.AsArray().FirstOrDefault(h => string.Equals(h?["name"]?.ToString(), n, StringComparison.OrdinalIgnoreCase))?["value"]?.ToString() ?? "";
-            sb.AppendLine($"- id={id} | {H("Date")} | from {H("From")} | {H("Subject")} | {System.Net.WebUtility.HtmlDecode(m?["snippet"]?.ToString() ?? "")} | https://mail.google.com/mail/u/0/#all/{id}");
-        }
-        return sb.ToString();
+            await gate.WaitAsync(ct);
+            try
+            {
+                var m = await GetAsync($"https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date", token, ct);
+                string H(string n) => m?["payload"]?["headers"]?.AsArray().FirstOrDefault(h => string.Equals(h?["name"]?.ToString(), n, StringComparison.OrdinalIgnoreCase))?["value"]?.ToString() ?? "";
+                return $"- id={id} | {H("Date")} | from {H("From")} | {H("Subject")} | {System.Net.WebUtility.HtmlDecode(m?["snippet"]?.ToString() ?? "")} | https://mail.google.com/mail/u/0/#all/{id}";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return $"- id={id} | (details unavailable)"; }
+            finally { gate.Release(); }
+        }));
+        return string.Join("\n", lines);
     }
 
     private static async Task<string> GmailReadAsync(string token, string id, CancellationToken ct)

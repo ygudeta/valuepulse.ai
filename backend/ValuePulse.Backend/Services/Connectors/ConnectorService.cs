@@ -272,8 +272,17 @@ public sealed class ConnectorService
         row.Status = "connected";
         row.LastError = null;
         await _db.SaveChangesAsync(ct);
-        // the tool list, so the agent knows what it can do
-        try { await ToolsAsync(row, refresh: true, ct); }
+        // the tool list, so the agent knows what it can do; the account it's connected as, when the server can say
+        try
+        {
+            var tools = await ToolsAsync(row, refresh: true, ct);
+            if (row.Account == null && tools.Any(t => t.Name == "get_me"))
+            {
+                var me = await CallAsync(row, "get_me", new JsonObject(), ct);
+                var login = System.Text.RegularExpressions.Regex.Match(me, "\"login\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+                if (login != "") { row.Account = login; await _db.SaveChangesAsync(ct); }
+            }
+        }
         catch (Exception ex) { row.LastError = BuiltInConnectors.Clip(ex.Message, 400); await _db.SaveChangesAsync(ct); }
     }
 

@@ -56,8 +56,8 @@ public sealed class ConnectorAgent
         {
             try { tools[c.Id] = await _connectors.ToolsAsync(c, refresh: false, ct); }
             catch (Exception ex) { _log.LogWarning(ex, "Tools of connector {Id} unavailable", c.Id); continue; }
-            catalog.AppendLine($"[{c.Id}] {c.Name}{(c.Account != null ? $" ({c.Account})" : "")}");
-            foreach (var t in tools[c.Id].Take(40)) catalog.AppendLine("  - " + Signature(t));
+            catalog.AppendLine($"app {c.Id}: {c.Name}{(c.Account != null ? $" ({c.Account})" : "")}");
+            foreach (var t in tools[c.Id].Take(80)) catalog.AppendLine("  - " + Signature(t));
         }
         var answer = new ConnectorAnswer();
         if (tools.Count == 0)
@@ -95,7 +95,7 @@ public sealed class ConnectorAgent
             prompt.AppendLine(mustAnswer
                 ? "You have made enough calls. Answer now."
                 : "Reply with JSON only, one of:");
-            prompt.AppendLine("{\"action\":\"call\",\"app\":<app id>,\"tool\":\"<tool name>\",\"arguments\":{...},\"why\":\"<5-10 words, shown to the user>\"}");
+            prompt.AppendLine("{\"action\":\"call\",\"app\":<app number, e.g. 6>,\"tool\":\"<tool name>\",\"arguments\":{...},\"why\":\"<5-10 words, shown to the user>\"}");
             prompt.AppendLine("{\"action\":\"answer\",\"answer\":\"<markdown: the direct answer first, then the key facts as bullets with dates and names; 60-200 words>\",\"sources\":[{\"title\":\"...\",\"url\":\"https://...\"}]}");
 
             string raw;
@@ -122,7 +122,16 @@ public sealed class ConnectorAgent
             try { json = m.Success ? JsonNode.Parse(m.Value) : null; } catch { /* below */ }
             var action = json?["action"]?.ToString();
 
-            if (action == "call" && !mustAnswer && long.TryParse(json?["app"]?.ToString(), out var appId) && tools.ContainsKey(appId))
+            // the app as a number, whatever the model wrapped it in ("[6]", "6", "app 6")
+            long appId = 0;
+            var appText = Regex.Match(json?["app"]?.ToString() ?? "", @"\d+").Value;
+            var known = long.TryParse(appText, out appId) && tools.ContainsKey(appId);
+            if (action == "call" && !mustAnswer && !known)
+            {
+                observations.AppendLine($"(could not tell which app \"{json?["app"]}\" is: use the app number from the list)");
+                continue;
+            }
+            if (action == "call" && !mustAnswer && known)
             {
                 var app = connected.First(c => c.Id == appId);
                 var tool = json?["tool"]?.ToString() ?? "";
@@ -141,7 +150,8 @@ public sealed class ConnectorAgent
                 continue;
             }
 
-            answer.Markdown = json?["answer"]?.ToString() ?? (string.IsNullOrWhiteSpace(raw) ? "I couldn't find an answer in your connected apps." : raw!.Trim());
+            answer.Markdown = json?["answer"]?.ToString()
+                ?? (string.IsNullOrWhiteSpace(raw) || raw!.TrimStart().StartsWith("{") ? "I couldn't find an answer in your connected apps." : raw.Trim());
             foreach (var s in json?["sources"]?.AsArray() ?? new JsonArray())
             {
                 var url = s?["url"]?.ToString();

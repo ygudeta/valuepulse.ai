@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -26,6 +27,27 @@ namespace ValuePulse.Backend.API.Hubs
 
             using var scope = _scopes.CreateScope();
             var work = scope.ServiceProvider.GetRequiredService<WorkAgent>();
+            // the panel beside the chat shows the work as it happens: plan, research (questions, sources, tables), write, build
+            var guess = WorkAgent.FormatOf(request.Query, request.Work == "auto" ? null : request.Work);
+            var progress = new WorkProgress { Session = request.SessionId, Phase = "plan", Kind = guess?.Kind, Format = guess?.Format };
+            var gate = new SemaphoreSlim(1, 1);
+            async Task Progress(Action<WorkProgress>? change = null)
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    change?.Invoke(progress);
+                    progress.Seconds = Math.Round((DateTime.UtcNow - started).TotalSeconds);
+                    await Clients.Caller.SendAsync("ReceiveWorkProgress", System.Text.Json.JsonSerializer.Serialize(progress, WorkAgent.Json));
+                }
+                catch { /* progress is a courtesy; the work goes on */ }
+                finally { gate.Release(); }
+            }
+            await Progress();
+            // the data product's own steps (queries, checks) show under its line in the panel
+            _onStep = m => progress.Questions.Any(q => q.Data && !q.Done)
+                ? Progress(p => { var q = p.Questions.First(x => x.Data); q.Step = m.Length > 140 ? m[..140] + "…" : m; })
+                : Task.CompletedTask;
             await SendReasoningStep("Planning the storyline and the research...");
             var apps = await _connectorAgent.ConnectedAsync(null, ct);
             var planTask = work.PlanAsync(request.Query, request.Work == "auto" ? null : request.Work, session.Turns.Select(t => t.Question).ToList(), ct);
@@ -38,7 +60,13 @@ namespace ValuePulse.Backend.API.Hubs
             var targets = route.Targets.ToHashSet();
             if (plan.NeedsWeb) targets.Add(PulseSupervisor.Web);
             var researched = targets.Select(t => t == PulseSupervisor.Web ? "the web" : PulseSupervisor.Label(t, route.ProductName)).ToList();
-            await SendReasoningStep($"Researching {string.Join(", ", researched)} for a {(deck ? "deck" : plan.Format == "pdf" ? "PDF report" : "report")}: {plan.Title}");
+            await SendReasoningStep($"Researching {string.Join(", ", researched)} for {(deck ? "a deck" : plan.Kind == "workbook" ? "an Excel workbook" : plan.Format == "pdf" ? "a PDF report" : "a report")}: {plan.Title}");
+            await Progress(p =>
+            {
+                p.Phase = "research"; p.Kind = plan.Kind; p.Format = plan.Format; p.Title = plan.Title; p.Researched = researched;
+                p.Questions = targets.Contains(PulseSupervisor.Web) ? plan.Questions.Select(q => new WorkProgressQuestion { Text = q }).ToList() : new();
+                if (targets.Contains(PulseSupervisor.Product)) p.Questions.Add(new WorkProgressQuestion { Text = $"Deep research in {route.ProductName}", Data = true });
+            });
 
             // ---- research, all at once
             var web = targets.Contains(PulseSupervisor.Web)
@@ -46,13 +74,34 @@ namespace ValuePulse.Backend.API.Hubs
                 {
                     await SendReasoningStep("Searching the web: " + q);
                     using var s = _scopes.CreateScope();
-                    return (Question: q, Results: await s.ServiceProvider.GetRequiredService<ExternalSearchService>().SearchRawAsync(q));
+                    var found = await s.ServiceProvider.GetRequiredService<ExternalSearchService>().SearchRawAsync(q);
+                    await Progress(p =>
+                    {
+                        var item = p.Questions.FirstOrDefault(x => x.Text == q);
+                        if (item != null) { item.Done = true; item.Found = found.Count(r => !string.IsNullOrWhiteSpace(r.Url)); }
+                        foreach (var r in found.Where(r => !string.IsNullOrWhiteSpace(r.Url)).Take(8))
+                        {
+                            if (p.Sources.Any(x => x.Url == r.Url) || p.Sources.Count >= 40) continue;
+                            var host = Uri.TryCreate(r.Url, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "";
+                            p.Sources.Add(new WorkSource { N = p.Sources.Count + 1, Url = r.Url, Title = string.IsNullOrWhiteSpace(r.Title) ? host : r.Title, Site = host.Length > 0 ? AnswerComposer.NiceSite(host) : "" });
+                        }
+                    });
+                    return (Question: q, Results: found);
                 }).ToList()
                 : new();
+            // the data product's analysis: its text for the writer, its query results as tables (a workbook's data tabs)
+            var productTables = new List<WorkDataTable>();
             Task<string?> product = targets.Contains(PulseSupervisor.Product) && route.ProductId != null
                 ? Task.Run(async () =>
                 {
                     var c = await ExecuteSourceAgent(ProductRequest(new HubSearchRequest { SessionId = request.SessionId, Query = request.Query, Research = true }, route, null), persist: false);
+                    productTables.AddRange(TablesOf(c?.Chunks));
+                    await Progress(p =>
+                    {
+                        var item = p.Questions.FirstOrDefault(x => x.Data);
+                        if (item != null) item.Done = true;
+                        p.Tables = productTables.Select(t => $"{t.Title} ({t.Rows.Count} rows)").ToList();
+                    });
                     return (string?)PulseSupervisor.TextOf(c?.Chunks);
                 })
                 : Task.FromResult<string?>(null);
@@ -124,15 +173,49 @@ namespace ValuePulse.Backend.API.Hubs
             if (notes.Length == 0)
                 notes.AppendLine("(The research found nothing. Write what can be said in general terms, and say clearly that current facts could not be confirmed.)");
 
-            await SendReasoningStep($"Read {sources.Count} sources. Writing the {(deck ? "slides" : "report")}...");
-            var doc = await work.WriteAsync(request.Query, plan, notes.ToString(), sources, ct);
+            var book = plan.Kind == "workbook";
+            var read = new[] { sources.Count > 0 ? $"{sources.Count} sources" : null, productTables.Count > 0 ? $"{productTables.Count} data tables" : null }.Where(x => x != null).ToList();
+            await SendReasoningStep($"{(read.Count > 0 ? $"Read {string.Join(" and ", read)}. " : "")}Writing the {(deck ? "slides" : book ? "workbook" : "report")}...");
+            await Progress(p => { p.Phase = "write"; foreach (var q in p.Questions) q.Done = true; });
+            // the document as it is written: the streamed JSON, read as a draft a few times a second
+            var written = new StringBuilder();
+            var lastDraft = DateTime.MinValue;
+            async Task OnText(string piece)
+            {
+                if (piece == "\u0000RESTART") { written.Clear(); return; }
+                written.Append(piece);
+                if ((DateTime.UtcNow - lastDraft).TotalMilliseconds < 350) return;
+                lastDraft = DateTime.UtcNow;
+                var draft = WorkDraft.Of(WorkDraft.Partial(written.ToString()), plan.Kind);
+                if (draft != null) await Progress(p => p.Draft = draft);
+            }
+            WorkDoc? doc;
+            try { doc = await work.WriteAsync(request.Query, plan, notes.ToString(), sources, ct, productTables, OnText); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return await KeepAsync(request, CreateErrorResponse(AgentOrchestrator.FriendlyFailure(ex)), "work");
+            }
             if (doc == null) return await KeepAsync(request, CreateErrorResponse("I researched this but couldn't write the document. Try again in a moment."), "work");
             doc.Researched = researched;
+            await Progress(p =>
+            {
+                p.Phase = "build"; p.Title = doc.Title;
+                p.Draft = WorkDraft.Of(WorkDraft.Partial(written.ToString()), plan.Kind);
+                p.Outline = deck ? doc.Slides.Select(x => x.Title).Append(doc.Sources.Count > 0 ? "Sources" : null).Where(x => x != null).Select(x => x!).ToList()
+                    : plan.Kind == "workbook" ? new[] { "Summary" }.Concat(doc.Sheets.Select(x => x.Name)).Concat(doc.Sources.Count > 0 ? new[] { "Sources" } : Array.Empty<string>()).ToList()
+                    : new[] { doc.Title, "Executive summary" }.Concat(doc.Sections.Select(x => x.Heading)).ToList();
+            });
             doc.Seconds = Math.Round((DateTime.UtcNow - started).TotalSeconds);
-            await SendReasoningStep(deck ? $"Designing {doc.Slides.Count + (doc.Sources.Count > 0 ? 1 : 0)} slides..." : "Laying out the pages...");
+            await SendReasoningStep(deck ? $"Designing {doc.Slides.Count + (doc.Sources.Count > 0 ? 1 : 0)} slides..." : book ? "Building the sheets, formulas and charts..." : "Laying out the pages...");
+            if (book)
+            {
+                try { doc.Grid = WorkFiles.Grid(doc); }
+                catch (Exception ex) { Console.Error.WriteLine("Work: workbook layout failed: " + ex); return await KeepAsync(request, CreateErrorResponse("I researched this but couldn't build the workbook. Try again in a moment."), "work"); }
+            }
 
             var pagesText = deck
                 ? $"a {doc.Slides.Count + (doc.Sources.Count > 0 ? 1 : 0)}-slide deck"
+                : book ? $"an Excel workbook with {doc.Sheets.Count + 1 + (doc.Sources.Count > 0 ? 1 : 0)} tabs ({string.Join(", ", new[] { "Summary" }.Concat(doc.Sheets.Select(s => s.Name)).Concat(doc.Sources.Count > 0 ? new[] { "Sources" } : Array.Empty<string>()))})"
                 : $"a {Words(doc):N0}-word {(doc.Format == "pdf" ? "PDF report" : "report")}";
             var intro = new StringBuilder($"I created **{doc.Title}**, {pagesText} researched from {Join(researched)}");
             intro.Append(doc.Sources.Count > 0 ? $" with {doc.Sources.Count} cited sources." : ".");
@@ -150,6 +233,38 @@ namespace ValuePulse.Backend.API.Hubs
             session.Turns.Add((request.Query, "work"));
             await SaveTurnAsync(session, request.Query, answer, PulseSupervisor.Clip(doc.Title, 60));
             return answer;
+        }
+
+        /// <summary>the query results inside an answer (tables, also those inside tabs), each once</summary>
+        private static List<WorkDataTable> TablesOf(IEnumerable<FormatCompoundBaseDto>? chunks)
+        {
+            var list = new List<WorkDataTable>();
+            void Walk(IEnumerable<FormatCompoundBaseDto>? cs, string? title)
+            {
+                foreach (var c in cs ?? Enumerable.Empty<FormatCompoundBaseDto>())
+                {
+                    if (list.Count >= 8) return;
+                    switch (c)
+                    {
+                        case FormatTabsDto t:
+                            Walk(t.Data, t.Widget?.Title ?? t.Title ?? title);
+                            break;
+                        case FormatTableDto tb when tb.Data?.Columns?.Count > 0 && tb.Data.Rows?.Count > 0:
+                            if (!list.Any(x => x.Columns.SequenceEqual(tb.Data.Columns) && x.Rows.Count == tb.Data.Rows.Count))
+                                list.Add(new WorkDataTable
+                                {
+                                    Id = $"T{list.Count + 1}",
+                                    Title = Regex.Replace(tb.Title ?? title ?? $"Table {list.Count + 1}", @"^\[\d+\]\s*", ""),
+                                    Columns = tb.Data.Columns.Select(x => Regex.Replace(x ?? "", "<[^>]+>", "").Trim()).ToList(),
+                                    Rows = tb.Data.Rows.Take(500).Select(r => r.Select(v => System.Net.WebUtility.HtmlDecode(Regex.Replace(v ?? "", "<[^>]+>", "")).Trim()).ToList()).ToList(),
+                                });
+                            Walk(tb.Chunks, title);
+                            break;
+                    }
+                }
+            }
+            Walk(chunks, null);
+            return list;
         }
 
         private static string Join(List<string> items) => items.Count <= 1 ? string.Join("", items) : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];

@@ -1060,8 +1060,12 @@ namespace ValuePulse.Backend.API.Hubs
             return input.Replace("\"", "'").Replace("\r", " ").Replace("\n", " ").Trim();
         }
 
+        /// <summary>Work mode: each reasoning step also updates the panel's progress (the data product's analysis steps)</summary>
+        private Func<string, Task>? _onStep;
+
         private async Task SendReasoningStep(string message)
         {
+            if (_onStep != null) { try { await _onStep(message); } catch { /* progress only */ } }
             var thought = new ReasoningEvent
             {
                 Type = "thought",

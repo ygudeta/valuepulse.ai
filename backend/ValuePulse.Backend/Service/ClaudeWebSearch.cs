@@ -40,7 +40,10 @@ namespace ValuePulse.Backend.API.Service
                 : "claude-opus-5-5";
         }
 
-        public async Task<List<SourceReference>> SearchAsync(string query)
+        /// <param name="basic">the plain web search tool (a query string only), used as the retry when the newer tool rejects the model's calls</param>
+        public Task<List<SourceReference>> SearchAsync(string query) => SearchAsync(query, basic: false);
+
+        public async Task<List<SourceReference>> SearchAsync(string query, bool basic)
         {
             if (string.IsNullOrWhiteSpace(_apiKey))
                 throw new InvalidOperationException("Anthropic API key is not configured (Anthropic:ApiKey or ANTHROPIC_API_KEY).");
@@ -71,7 +74,7 @@ namespace ValuePulse.Backend.API.Service
                     OutputConfig = new Beta.BetaOutputConfig { Effort = Beta.Effort.Medium },
                     Betas = ["server-side-fallback-2026-07-01"],
                     Fallbacks = new Beta.Default(),
-                    Tools = [new Beta.BetaWebSearchTool20260209 { MaxUses = 5 }],
+                    Tools = basic ? [new Beta.BetaWebSearchTool20250305 { MaxUses = 5 }] : [new Beta.BetaWebSearchTool20260209 { MaxUses = 5 }],
                     Messages =
                     [
                         new Beta.BetaUserMessageParam
@@ -123,6 +126,7 @@ namespace ValuePulse.Backend.API.Service
                 results.Add(new SourceReference { Id = 1, Title = "Web search findings", Url = string.Empty, Snippet = findings });
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var failed = 0;
             foreach (var block in response.Content)
             {
                 if (!block.TryPickWebSearchToolResult(out var toolResult) || toolResult is null)
@@ -131,7 +135,10 @@ namespace ValuePulse.Backend.API.Service
                 if (toolResult.Content.TryPickError(out var error))
                 {
                     // Server-tool errors arrive as a result block, not an exception.
-                    _logger.LogWarning("Claude web search tool error: {Error}", error?.ErrorCode.ToString());
+                    // what the search model sent (to see why the tool rejected it)
+                    var sent = response.Content.Select(b => b.TryPickServerToolUse(out var u) && u != null && u.ID == toolResult.ToolUseID ? System.Text.Json.JsonSerializer.Serialize(u.Input) : null).FirstOrDefault(x => x != null);
+                    _logger.LogWarning("Claude web search tool error: {Error} for input {Input}", error?.ErrorCode.ToString(), sent);
+                    failed++;
                     continue;
                 }
 
@@ -153,6 +160,18 @@ namespace ValuePulse.Backend.API.Service
                 }
             }
 
+            // the model's searches were rejected and few pages came back: once more with the plain search tool
+            var pages = results.Count(r => !string.IsNullOrEmpty(r.Url));
+            if (!basic && failed > 0 && pages < 4)
+            {
+                _logger.LogInformation("Web search: {Failed} searches rejected, {Pages} pages; retrying with the basic tool", failed, pages);
+                try
+                {
+                    var retry = await SearchAsync(query, basic: true);
+                    if (retry.Count(r => !string.IsNullOrEmpty(r.Url)) > pages) return retry;
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Basic web search retry failed"); }
+            }
             return results;
         }
     }

@@ -23,6 +23,12 @@ public sealed class WorkDoc
     public List<WorkSlide> Slides { get; set; } = new();
     public List<WorkSection> Sections { get; set; } = new();
     public List<WorkSource> Sources { get; set; } = new();
+    /// <summary>workbooks: the data tabs, the findings and the key figures on the Summary tab</summary>
+    public List<WorkSheet> Sheets { get; set; } = new();
+    public List<string>? Findings { get; set; }
+    public List<WorkFigure>? KeyFigures { get; set; }
+    /// <summary>workbooks: every tab laid out cell by cell (the preview draws this; the .xlsx is written from the same layout)</summary>
+    public List<WorkGridSheet>? Grid { get; set; }
     /// <summary>where the research came from ("the web", "Financial 360", "Gmail" …)</summary>
     public List<string> Researched { get; set; } = new();
     public double Seconds { get; set; }
@@ -64,7 +70,93 @@ public sealed class WorkColumn { public string Heading { get; set; } = ""; publi
 public sealed class WorkStep { public string Title { get; set; } = ""; public string? Text { get; set; } }
 public sealed class WorkTable { public List<string> Columns { get; set; } = new(); public List<List<string>> Rows { get; set; } = new(); }
 public sealed class WorkSection { public string Heading { get; set; } = ""; public string Markdown { get; set; } = ""; }
+/// <summary>a workbook tab: a table (from a data product's query result, or written from the research) with an optional chart</summary>
+public sealed class WorkSheet
+{
+    public string Name { get; set; } = "";
+    public string? Title { get; set; }
+    /// <summary>one line under the title: scope, period, unit, source</summary>
+    public string? Note { get; set; }
+    /// <summary>"T1": the data table of that id, as it came from the data product (resolved into Columns and Rows)</summary>
+    public string? FromTable { get; set; }
+    public List<WorkField> Columns { get; set; } = new();
+    public List<List<System.Text.Json.JsonElement>> Rows { get; set; } = new();
+    /// <summary>a Total row (SUM of the number columns)</summary>
+    public bool Total { get; set; }
+    public WorkSheetChart? Chart { get; set; }
+}
+public sealed class WorkField
+{
+    public string Name { get; set; } = "";
+    /// <summary>text | integer | number | percent | currency | date</summary>
+    public string Type { get; set; } = "text";
+    /// <summary>"$M", "$B", "flights" … shown in the header</summary>
+    public string? Unit { get; set; }
+    /// <summary>a row formula using the sheet's column letters and {r} for the row, e.g. "=D{r}-C{r}"</summary>
+    public string? Formula { get; set; }
+}
+public sealed class WorkSheetChart
+{
+    public string Type { get; set; } = "column";
+    public string? Title { get; set; }
+    /// <summary>the column holding the categories, and the number columns to plot (by column name)</summary>
+    public string? Category { get; set; }
+    public List<string> Values { get; set; } = new();
+}
+/// <summary>a key figure on the Summary tab: a live formula over a data tab's column</summary>
+public sealed class WorkFigure
+{
+    public string Label { get; set; } = "";
+    public string Sheet { get; set; } = "";
+    public string Column { get; set; } = "";
+    /// <summary>sum | average | max | min | count | last</summary>
+    public string Agg { get; set; } = "sum";
+    public string? Note { get; set; }
+}
+/// <summary>a data product's query result offered to the writer (T1, T2 …)</summary>
+public sealed class WorkDataTable
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public List<string> Columns { get; set; } = new();
+    public List<List<string>> Rows { get; set; } = new();
+}
+/// <summary>a laid-out tab for the preview: column widths, the cells (display text, style, formula) and the charts</summary>
+public sealed class WorkGridSheet
+{
+    public string Name { get; set; } = "";
+    public string? Color { get; set; }
+    public List<double> Widths { get; set; } = new();
+    public int? Freeze { get; set; }
+    public int Rows { get; set; }
+    /// <summary>"row,col" (1-based) → [text, style, formula?]</summary>
+    public Dictionary<string, string?[]> Cells { get; set; } = new();
+    public List<WorkGridChart> Charts { get; set; } = new();
+}
+public sealed class WorkGridChart { public int Col { get; set; } public int Row { get; set; } public int Cols { get; set; } public int Rows { get; set; } public WorkChart Chart { get; set; } = new(); }
+
 public sealed class WorkSource { public int N { get; set; } public string Title { get; set; } = ""; public string? Url { get; set; } public string? Site { get; set; } }
+
+/// <summary>what the panel beside the chat shows while a deck, report or workbook is being made</summary>
+public sealed class WorkProgress
+{
+    public string? Session { get; set; }
+    /// <summary>plan | research | write | build</summary>
+    public string Phase { get; set; } = "plan";
+    public string? Kind { get; set; }
+    public string? Format { get; set; }
+    public string? Title { get; set; }
+    public List<string> Researched { get; set; } = new();
+    public List<WorkProgressQuestion> Questions { get; set; } = new();
+    public List<WorkSource> Sources { get; set; } = new();
+    public List<string> Tables { get; set; } = new();
+    /// <summary>the slide titles, section headings or tab names, once written</summary>
+    public List<string> Outline { get; set; } = new();
+    /// <summary>while writing: the document so far (see <see cref="WorkDraft"/>)</summary>
+    public System.Text.Json.Nodes.JsonObject? Draft { get; set; }
+    public double Seconds { get; set; }
+}
+public sealed class WorkProgressQuestion { public string Text { get; set; } = ""; public bool Done { get; set; } public int Found { get; set; } public bool Data { get; set; } public string? Step { get; set; } }
 
 public sealed class WorkPlan
 {
@@ -108,21 +200,23 @@ public sealed class WorkAgent
             case "slides": case "pptx": case "deck": return ("deck", "pptx");
             case "document": case "docx": case "doc": return ("document", "docx");
             case "pdf": return (Regex.IsMatch(query, @"\b(deck|slides?|presentation)\b", RegexOptions.IgnoreCase) ? "deck" : "document", "pdf");
+            case "sheet": case "xlsx": case "excel": case "workbook": return ("workbook", "xlsx");
         }
         var q = query.ToLowerInvariant();
         var pdf = Regex.IsMatch(q, @"\bpdf\b");
+        if (Regex.IsMatch(q, @"\b(excel|xlsx|spreadsheets?|workbook|sheets|google sheet|tracker)\b")) return ("workbook", "xlsx");
         if (Regex.IsMatch(q, @"\b(deck|slides?|slideshow|presentation|pptx?|powerpoint|keynote)\b")) return ("deck", pdf ? "pdf" : "pptx");
         if (Regex.IsMatch(q, @"\b(docx?|word|memo|report|brief|white ?paper|document|write[- ]?up|proposal|plan|one[- ]pager|newsletter|summary)\b")) return ("document", pdf ? "pdf" : "docx");
         if (pdf) return ("document", "pdf");
         return null;
     }
 
-    private Task<string> AskAsync(string prompt, string component, string name, string tier, CancellationToken ct) =>
+    private Task<string> AskAsync(string prompt, string component, string name, string tier, CancellationToken ct, Func<string, Task>? onDelta = null) =>
         _ai.GetChatCompletionAsync(prompt, new AiModelRequestContext
         {
             CompanyId = _user.CompanyId, UserId = _user.UserId, SessionId = component + "-" + Guid.NewGuid().ToString("N")[..10],
             ComponentId = component, ComponentName = name, TierKey = tier,
-        }, ct);
+        }, ct, onDelta);
 
     private static string? JsonObjectIn(string? raw)
     {
@@ -136,7 +230,7 @@ public sealed class WorkAgent
         var fmt = FormatOf(query, hint);
         var p = new StringBuilder();
         p.AppendLine("Plan a business deliverable someone asked for. Reply with JSON only:");
-        p.AppendLine("{\"kind\":\"deck|document\",\"format\":\"pptx|docx|pdf\",\"title\":\"<a crisp title, max 8 words>\",\"audience\":\"<who it is for>\",\"questions\":[\"<3-5 specific web research questions that together cover the deliverable; include the year or 'latest' for current facts>\"],\"needsWeb\":true|false}");
+        p.AppendLine("{\"kind\":\"deck|document|workbook\",\"format\":\"pptx|docx|pdf|xlsx\",\"title\":\"<a crisp title, max 8 words>\",\"audience\":\"<who it is for>\",\"questions\":[\"<3-5 specific web research questions that together cover the deliverable; include the year or 'latest' for current facts>\"],\"needsWeb\":true|false}");
         p.AppendLine("needsWeb is false only when the request is purely about the person's own company data, email, files or calendar.");
         p.AppendLine("Default: a deck (pptx) for presentations, pitches, readouts and reviews; a document (docx) for reports, memos, briefs and plans; pdf only if asked.");
         if (fmt != null) p.AppendLine($"The format is fixed: kind={fmt.Value.Kind}, format={fmt.Value.Format}.");
@@ -152,8 +246,9 @@ public sealed class WorkAgent
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Work plan failed"); }
         if (fmt != null) (plan.Kind, plan.Format) = fmt.Value;
-        if (plan.Kind is not ("deck" or "document")) plan.Kind = "deck";
-        if (plan.Format is not ("pptx" or "docx" or "pdf")) plan.Format = plan.Kind == "deck" ? "pptx" : "docx";
+        if (plan.Kind is not ("deck" or "document" or "workbook")) plan.Kind = "deck";
+        if (plan.Format is not ("pptx" or "docx" or "pdf" or "xlsx")) plan.Format = plan.Kind == "deck" ? "pptx" : plan.Kind == "workbook" ? "xlsx" : "docx";
+        if (plan.Kind == "workbook") plan.Format = "xlsx";
         if (string.IsNullOrWhiteSpace(plan.Title)) plan.Title = PulseSupervisorClip(query, 60);
         plan.Questions = plan.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Take(4).ToList();
         if (plan.Questions.Count == 0) plan.Questions.Add(query);
@@ -180,8 +275,11 @@ public sealed class WorkAgent
 
     private static string PulseSupervisorClip(string? s, int n) => string.IsNullOrEmpty(s) ? "" : s.Length <= n ? s : s[..n] + "…";
 
-    public async Task<WorkDoc?> WriteAsync(string query, WorkPlan plan, string notes, List<WorkSource> sources, CancellationToken ct)
+    /// <param name="onText">the writer's text as it streams (the panel draws a live draft from it)</param>
+    public async Task<WorkDoc?> WriteAsync(string query, WorkPlan plan, string notes, List<WorkSource> sources, CancellationToken ct, List<WorkDataTable>? tables = null, Func<string, Task>? onText = null)
     {
+        tables ??= new();
+        var book = plan.Kind == "workbook";
         var p = new StringBuilder();
         var deck = plan.Kind == "deck";
         p.AppendLine(deck
@@ -192,7 +290,7 @@ public sealed class WorkAgent
         p.AppendLine("Cite facts with the source numbers in square brackets right after them, like [3] or [2][5], using only the numbers listed under Sources. Company data (data products, enterprise search, connected apps) can be stated without a number.");
         p.AppendLine("If the request asks for a length (pages, slides, words, 'short', 'one-pager'), that wins over the defaults below: a page is about 450 words; a one-pager is 3 short sections.");
         p.AppendLine(WorkStyle.Writing);
-        p.AppendLine(deck ? WorkStyle.Deck : WorkStyle.Document);
+        p.AppendLine(deck ? WorkStyle.Deck : book ? WorkStyle.Workbook : WorkStyle.Document);
         p.AppendLine();
         if (deck)
         {
@@ -212,6 +310,26 @@ public sealed class WorkAgent
             p.AppendLine("- statement: \"quote\":\"<the one point the audience must remember, at most 20 words>\" on an accent slide. Use exactly once, at the turn of the story. title = a 2-4 word label.");
             p.AppendLine("- closing: the last slide. title like \"Recommendations\" or \"Next steps\"; \"bullets\" = 3-5 actions, each starting with what changes, who decides and when if known.");
             p.AppendLine("Mix the layouts: at least one chart or table when the notes have numbers; never two of the same layout in a row; at most 3 bullets slides. Do not add a sources slide (it is added for you).");
+        }
+        else if (book)
+        {
+            p.AppendLine("Reply with JSON only:");
+            p.AppendLine("{\"title\":\"...\",\"subtitle\":\"<one line: scope and period>\",\"summary\":\"<2-3 sentences: what the workbook shows and the main result>\",\"findings\":[\"<3-5 findings, each one sentence with its number>\"],");
+            p.AppendLine(" \"keyFigures\":[{\"label\":\"Total 2026 revenue\",\"sheet\":\"<a sheet name>\",\"column\":\"<a number column of that sheet>\",\"agg\":\"sum|average|max|min|count|last\",\"note\":\"<what it covers>\"}] (2-5, computed by formulas from the sheets),");
+            p.AppendLine(" \"sheets\":[{\"name\":\"<tab name, at most 24 characters>\",\"title\":\"<plain title with unit>\",\"note\":\"<one line: period, unit, source [n]>\",");
+            p.AppendLine("   EITHER \"fromTable\":\"T1\" (a data table below, used exactly as it is) OR \"columns\":[{\"name\":\"...\",\"type\":\"text|integer|number|percent|currency|date\",\"unit\":\"$M\",\"formula\":\"=D{r}-C{r}\"}],\"rows\":[[...]],");
+            p.AppendLine("   \"total\":true|false, \"chart\":{\"type\":\"column|bar|line\",\"title\":\"Revenue by region ($M)\",\"category\":\"<column name>\",\"values\":[\"<number column names>\"]}}]}");
+            p.AppendLine("Sheets: 1-4 data tabs (a Summary tab and a Sources tab are added for you). Prefer the data tables (fromTable) for company figures; build other tables only from numbers in the notes. Table columns sit from column B: the first column is B, the second C, and so on, so a formula like \"=D{r}/C{r}\" divides the third column by the second on the same row (formula columns get null in rows) {first} and {last} are the first and last data rows, so a share of the total is \"=C{r}/SUM(C{first}:C{last})\". Use formulas for derived values (differences, shares, growth), never typed results. Numbers are plain numbers in the column's unit (31.4% -> 31.4 with type percent; $4.2B -> 4.2 with unit $B); dates as YYYY-MM-DD. Up to 60 rows per written table. A chart only where it shows a comparison or trend, with 2-12 categories. total only where adding the rows means something.");
+            if (tables.Count > 0)
+            {
+                p.AppendLine();
+                p.AppendLine("Data tables from the company's data product (query results):");
+                foreach (var t in tables)
+                {
+                    p.AppendLine($"{t.Id}: {t.Title} ({t.Rows.Count} rows) columns: {string.Join(" | ", t.Columns)}");
+                    foreach (var r in t.Rows.Take(6)) p.AppendLine("   " + string.Join(" | ", r));
+                }
+            }
         }
         else
         {
@@ -233,16 +351,17 @@ public sealed class WorkAgent
         p.AppendLine("Sources:");
         foreach (var s in sources) p.AppendLine($"[{s.N}] {s.Site} — {s.Title}");
 
+        string? raw = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             try
             {
-                var raw = await AskAsync(p.ToString() + (attempt > 0 ? "\nYour previous reply was not valid JSON. Reply with the JSON object only." : ""),
-                    "pulseiq-work-writer", "PulseIQ Work Writer", "tier1", ct);
+                raw = await AskAsync(p.ToString() + (attempt > 0 ? "\nYour previous reply was not valid JSON. Reply with the JSON object only." : ""),
+                    "pulseiq-work-writer", "PulseIQ Work Writer", "tier1", ct, onText);
                 var json = JsonObjectIn(raw);
                 if (json == null) continue;
-                var doc = JsonSerializer.Deserialize<WorkDoc>(json, Json);
-                if (doc == null || (deck ? doc.Slides.Count == 0 : doc.Sections.Count == 0)) continue;
+                var doc = Deserialize(json);
+                if (doc == null || (deck ? doc.Slides.Count == 0 : book ? doc.Sheets.Count == 0 : doc.Sections.Count == 0)) continue;
                 doc.Kind = plan.Kind; doc.Format = plan.Format;
                 if (string.IsNullOrWhiteSpace(doc.Title)) doc.Title = plan.Title;
                 doc.Date = DateTime.Now.ToString("MMMM d, yyyy");
@@ -254,11 +373,48 @@ public sealed class WorkAgent
                 Renumber(doc, map);
                 Polish(doc);
                 if (deck) Tidy(doc);
+                if (book) WorkFiles.Resolve(doc, tables);
                 return doc;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Work writer attempt {Attempt} failed", attempt); }
+            // out of credit, rate limited, provider down: asking again won't help, the person should hear why
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not JsonException)
+            {
+                _log.LogWarning(ex, "Work writer attempt {Attempt} failed", attempt);
+                throw;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var at = ex is JsonException je && je.BytePositionInLine is long pos ? (int)pos : -1;
+                var json = JsonObjectIn(raw) ?? "";
+                // the reader counts UTF-8 bytes: find the character at that byte
+                var ci = 0; for (var b = 0; ci < json.Length && b < at; ci++) b += System.Text.Encoding.UTF8.GetByteCount(json[ci].ToString());
+                var near = at >= 0 && ci < json.Length ? json[Math.Max(0, ci - 120)..ci] + " <<HERE>> " + json[ci..Math.Min(json.Length, ci + 120)] : "";
+                _log.LogWarning(ex, "Work writer attempt {Attempt} failed near: {Near}", attempt, near);
+            }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The writer's JSON, read with the one slip models make in long nested output repaired: a nested object (a
+    /// table, a chart) left unclosed, so the next slide's "{" arrives where a property name belongs. The missing
+    /// brace goes in before that slide (up to three times); anything else still fails and the writer is asked again.
+    /// </summary>
+    private WorkDoc? Deserialize(string json)
+    {
+        for (var repair = 0; ; repair++)
+        {
+            try { return JsonSerializer.Deserialize<WorkDoc>(json, Json); }
+            catch (JsonException ex) when (repair < 3 && ex.Message.Contains("'{' is an invalid start of a property name") && ex.BytePositionInLine is long at)
+            {
+                var ci = 0;
+                for (var b = 0; ci < json.Length && b < at; ci++) b += Encoding.UTF8.GetByteCount(json[ci].ToString());
+                var comma = json.LastIndexOf(',', Math.Min(ci, json.Length - 1));
+                if (ci >= json.Length || json[ci] != '{' || comma < 0 || json[(comma + 1)..ci].Trim().Length > 0) throw;
+                json = json[..comma] + "}" + json[comma..];
+                _log.LogInformation("Work writer JSON: closed an unclosed object before position {At}", ci);
+            }
+        }
     }
 
     /// <summary>[7] → [1] etc. everywhere text can be (a citation to an unknown source is dropped)</summary>
@@ -266,6 +422,8 @@ public sealed class WorkAgent
     {
         string? R(string? t) => t == null ? null : Regex.Replace(t, @"\[(\d{1,2})\]", m => map.TryGetValue(int.Parse(m.Groups[1].Value), out var n) ? $"[{n}]" : "");
         d.Summary = R(d.Summary); d.Subtitle = R(d.Subtitle);
+        d.Findings = d.Findings?.Select(f => R(f) ?? "").ToList();
+        foreach (var s in d.Sheets) { s.Note = R(s.Note); s.Title = R(s.Title); }
         foreach (var s in d.Sections) s.Markdown = R(s.Markdown) ?? "";
         foreach (var s in d.Slides)
         {
@@ -294,6 +452,9 @@ public sealed class WorkAgent
         var cover = d.Slides.FirstOrDefault(x => x.Layout == "cover");
         if (cover != null && cover.Title.Contains(':')) { cover.Title = d.Title; cover.Lead ??= d.Subtitle; }
         foreach (var s in d.Sections) { s.Heading = WorkStyle.Title(s.Heading); s.Markdown = C(s.Markdown) ?? ""; }
+        d.Findings = d.Findings?.Select(f => C(f) ?? "").Where(f => f.Length > 0).ToList();
+        foreach (var s in d.Sheets) { s.Title = C(s.Title)?.TrimEnd('.'); s.Note = C(s.Note); }
+        d.KeyFigures?.ForEach(k => { k.Label = C(k.Label) ?? ""; k.Note = C(k.Note); });
         foreach (var s in d.Slides)
         {
             s.Title = s.Layout == "cover" ? WorkStyle.Title(s.Title) : (C(s.Title) ?? "").TrimEnd('.');

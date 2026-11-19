@@ -11,8 +11,8 @@ import { pdfOfJpegs, bytesOf } from "@modules/aichats/ResearchSlides";
 
 /** A deck or report written in Work mode (the backend's WorkDoc) */
 export type WorkDoc = {
-    kind: "deck" | "document";
-    format: "pptx" | "docx" | "pdf";
+    kind: "deck" | "document" | "workbook";
+    format: "pptx" | "docx" | "pdf" | "xlsx";
     title: string;
     subtitle?: string;
     date?: string;
@@ -20,6 +20,9 @@ export type WorkDoc = {
     slides: Array<WorkSlide>;
     sections: Array<{ heading: string; markdown: string }>;
     sources: Array<{ n: number; title: string; url?: string; site?: string }>;
+    /** workbooks: every tab laid out by the server, the same layout the .xlsx is written from */
+    grid?: Array<GridSheet>;
+    sheets?: Array<unknown>;
     researched?: Array<string>;
     seconds?: number;
 };
@@ -37,7 +40,17 @@ type WorkSlide = {
     chart?: { type: "column" | "bar" | "line"; unit?: string; title?: string; categories: Array<string>; series: Array<{ name: string; values: Array<number | null> }> };
     notes?: string;
 };
-type Format = "pptx" | "docx" | "pdf";
+type Format = "pptx" | "docx" | "pdf" | "xlsx";
+type GridSheet = {
+    name: string;
+    color?: string;
+    widths: Array<number>;
+    freeze?: number;
+    rows: number;
+    /** "row,col" → [text, style, formula] */
+    cells: Record<string, [string, string, string | null]>;
+    charts: Array<{ col: number; row: number; cols: number; rows: number; chart: WorkSlide["chart"] }>;
+};
 
 const W = 1280,
     H = 720,
@@ -48,14 +61,52 @@ const W = 1280,
 
 const keyOf = (d: WorkDoc) => `${d.title}|${d.date}|${d.slides?.length ?? 0}|${d.sections?.length ?? 0}`;
 
+/** the work as it happens (the backend's WorkProgress), shown in the panel until the file is ready */
+export type WorkProgress = {
+    session?: string;
+    phase: "plan" | "research" | "write" | "build";
+    kind?: WorkDoc["kind"];
+    format?: Format;
+    title?: string;
+    researched: Array<string>;
+    questions: Array<{ text: string; done?: boolean; found?: number; data?: boolean; step?: string }>;
+    sources: Array<{ n: number; title: string; url?: string; site?: string }>;
+    tables: Array<string>;
+    outline: Array<string>;
+    /** while writing: the document so far */
+    draft?: {
+        title?: string;
+        subtitle?: string;
+        summary?: string;
+        slides?: Array<{ layout: string; title: string; lines: Array<string> }>;
+        sections?: Array<{ heading: string; markdown: string }>;
+        sheets?: Array<{ name: string; title?: string; fromTable?: string; columns: Array<string>; rowCount: number; rows: Array<Array<string>> }>;
+        findings?: Array<string>;
+    };
+    started: number;
+};
+
 export const workPanel = {
     doc: null as WorkDoc | null,
+    building: null as WorkProgress | null,
     index: 0,
     saving: null as Format | null,
     downloading: null as Format | null,
     /** saved copies in WorkIQ, per document and format */
     saved: {} as Record<string, Partial<Record<Format, { id: string; name: string }>>>,
+    /** a Work request was sent: open the panel now, with what we know of the format */
+    startBuild(start: Partial<WorkProgress>) {
+        this.doc = null;
+        this.building = { phase: "plan", researched: [], questions: [], sources: [], tables: [], outline: [], ...start, started: Date.now() };
+        m.redraw();
+    },
+    progress(p: Partial<WorkProgress>) {
+        if (!this.building) this.building = { phase: "plan", researched: [], questions: [], sources: [], tables: [], outline: [], started: Date.now() };
+        Object.assign(this.building, p, { started: this.building.started });
+        m.redraw();
+    },
     show(doc: WorkDoc) {
+        this.building = null;
         if (this.doc && keyOf(this.doc) == keyOf(doc)) return;
         this.doc = doc;
         this.index = 0;
@@ -63,6 +114,7 @@ export const workPanel = {
     },
     close() {
         this.doc = null;
+        this.building = null;
         m.redraw();
     },
 };
@@ -70,7 +122,7 @@ export const workPanel = {
 export const parseDoc = (data: unknown): WorkDoc | null => {
     try {
         const d = typeof data == "string" ? JSON.parse(data) : data;
-        return d && (d.slides?.length || d.sections?.length) ? ({ slides: [], sections: [], sources: [], ...d } as WorkDoc) : null;
+        return d && (d.slides?.length || d.sections?.length || d.grid?.length) ? ({ slides: [], sections: [], sources: [], ...d } as WorkDoc) : null;
     } catch {
         return null;
     }
@@ -79,11 +131,15 @@ export const parseDoc = (data: unknown): WorkDoc | null => {
 /** the deck's slides as shown and built (the sources slide is added at the end, as in the .pptx) */
 const slidesOf = (d: WorkDoc): Array<WorkSlide> => (d.sources?.length ? [...d.slides, { layout: "sources", title: "Sources" }] : d.slides);
 
-const kindLabel = (d: WorkDoc, f: Format = d.format) => (f == "pdf" ? "PDF" : f == "pptx" ? "PowerPoint" : "Word");
-const extOf = (d: WorkDoc, f: Format) => (f == "pdf" ? "pdf" : d.kind == "deck" ? "pptx" : "docx");
+const kindLabel = (d: WorkDoc, f: Format = d.format) => (f == "pdf" ? "PDF" : f == "pptx" ? "PowerPoint" : f == "xlsx" ? "Excel" : "Word");
+const extOf = (d: WorkDoc, f: Format) => (f == "pdf" ? "pdf" : d.kind == "deck" ? "pptx" : d.kind == "workbook" ? "xlsx" : "docx");
 const fileName = (d: WorkDoc, f: Format) => `${(d.title || "PulseIQ").replace(/[^\w\- ]+/g, "").trim().slice(0, 60) || "PulseIQ"}.${extOf(d, f)}`;
-const iconOf = (f: Format) => (f == "pdf" ? "vp:i-[hugeicons--pdf-02]" : f == "pptx" ? "vp:i-[hugeicons--ppt-02]" : "vp:i-[hugeicons--doc-02]");
-const nativeOf = (d: WorkDoc): Format => (d.kind == "deck" ? "pptx" : "docx");
+const iconOf = (f: Format) =>
+    f == "pdf" ? "vp:i-[hugeicons--pdf-02]" : f == "pptx" ? "vp:i-[hugeicons--ppt-02]" : f == "xlsx" ? "vp:i-[hugeicons--xls-02]" : "vp:i-[hugeicons--doc-02]";
+const nativeOf = (d: WorkDoc): Format => (d.kind == "deck" ? "pptx" : d.kind == "workbook" ? "xlsx" : "docx");
+/** what the file holds, in a few words: "12 slides", "1,800 words", "4 tabs" */
+const sizeOf = (d: WorkDoc) =>
+    d.kind == "deck" ? `${slidesOf(d).length} ${$L.l2908}` : d.kind == "workbook" ? `${d.grid?.length ?? 0} ${$L.l1271}` : `${words(d).toLocaleString()} ${$L.l2909}`;
 const words = (d: WorkDoc) => `${d.summary ?? ""} ${d.sections.map((s) => `${s.heading} ${s.markdown}`).join(" ")}`.split(/\s+/).filter(Boolean).length;
 
 /* ---------------------------------------------------------------- text */
@@ -114,6 +170,7 @@ const fmtNum = (v: number, unit?: string) => {
         n = a >= 1000 ? a.toLocaleString(undefined, { maximumFractionDigits: 0 }) : String(Math.round(a * 100) / 100),
         sign = v < 0 ? "-" : "";
     if (unit == "%") return `${sign}${n}%`;
+    if (unit == "pct") return `${sign}${(Math.round(a * 1000) / 10).toLocaleString()}%`;
     if (unit?.startsWith("$")) return `${sign}$${n}${unit.slice(1)}`;
     return sign + n;
 };
@@ -467,7 +524,7 @@ const docHtml = (d: WorkDoc) => {
         ...d.sections.map((s) => `<h2>${esc(s.heading)}</h2>${md(s.markdown)}`),
         d.sources.length
             ? `<h2>${$L.l2286}</h2><ol data-doc-sources>${d.sources
-                  .map((s) => `<li><b>${esc(s.site ?? "")}</b> — ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`)
+                  .map((s) => `<li><b>${esc(s.site ?? "")}</b>, ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`)
                   .join("")}</ol>`
             : "",
     ];
@@ -525,6 +582,386 @@ const DocPages: m.ClosureComponent<{ doc: WorkDoc }> = () => {
             );
         },
     };
+};
+
+/* ---------------------------------------------------------------- a workbook, as Excel shows it */
+
+const colName = (c: number) => {
+    let s = "";
+    for (; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s;
+    return s;
+};
+/** Excel column width (characters) → pixels */
+const px = (w: number) => Math.round(w * 7 + 5);
+const ROW = 22,
+    HEAD = 22,
+    GUTTER = 40;
+
+const WorkbookView: m.ClosureComponent<{ doc: WorkDoc }> = () => {
+    let tab = 0,
+        sel: { ref: string; text: string; f: string | null } | null = null;
+    return {
+        view: ({ attrs: { doc } }) => {
+            const grid = doc.grid ?? [],
+                sh = grid[Math.min(tab, grid.length - 1)];
+            if (!sh) return null;
+            const widths = sh.widths.map(px),
+                left = (col: number) => GUTTER + widths.slice(0, col - 1).reduce((a, b) => a + b, 0),
+                rows = Math.max(sh.rows, 24);
+            return (
+                <div data-xl>
+                    <div data-xl-bar>
+                        <span data-xl-ref>{sel?.ref ?? "A1"}</span>
+                        <i>fx</i>
+                        <span data-xl-formula data-formula={!!sel?.f}>{sel ? (sel.f ?? sel.text) : ""}</span>
+                    </div>
+                    <div data-xl-scroll>
+                        <div data-xl-sheet style={{ width: `${GUTTER + widths.reduce((a, b) => a + b, 0)}px` }}>
+                            <table data-xl-grid style={{ width: `${GUTTER + widths.reduce((a, b) => a + b, 0)}px` }}>
+                                <colgroup>
+                                    <col style={{ width: `${GUTTER}px` }} />
+                                    {widths.map((w) => (
+                                        <col style={{ width: `${w}px` }} />
+                                    ))}
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th />
+                                        {widths.map((_, i) => (
+                                            <th>{colName(i + 1)}</th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {Array.from({ length: rows }, (_, k) => k + 1).map((r) => (
+                                        <tr data-freeze-edge={sh.freeze == r}>
+                                            <th>{r}</th>
+                                            {widths.map((_, i) => {
+                                                const c = i + 1,
+                                                    cell = sh.cells[`${r},${c}`],
+                                                    ref = `${colName(c)}${r}`;
+                                                return (
+                                                    <td
+                                                        data-s={cell?.[1]}
+                                                        data-selected={sel?.ref == ref}
+                                                        onclick={() => (sel = { ref, text: cell?.[0] ?? "", f: cell?.[2] ?? null })}
+                                                    >
+                                                        {cell?.[0]}
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {sh.charts.map((c) => (
+                                <div
+                                    data-xl-chart
+                                    style={{
+                                        left: `${left(c.col)}px`,
+                                        top: `${HEAD + (c.row - 1) * ROW}px`,
+                                        width: `${widths.slice(c.col - 1, c.col - 1 + c.cols).reduce((a, b) => a + b, 0)}px`,
+                                        height: `${c.rows * ROW}px`,
+                                    }}
+                                >
+                                    {c.chart && m(ChartView, { chart: c.chart })}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <nav data-xl-tabs>
+                        {grid.map((s, i) => (
+                            <button type="button" data-active={i == tab} style={s.color ? { "--tab": `#${s.color}` } : {}} onclick={() => ((tab = i), (sel = null))}>
+                                {s.name}
+                            </button>
+                        ))}
+                    </nav>
+                </div>
+            );
+        },
+    };
+};
+
+/* ---------------------------------------------------------------- while it is being made */
+
+const PHASES: Array<[WorkProgress["phase"], string]> = [
+    ["plan", $L.l2927],
+    ["research", $L.l2928],
+    ["write", $L.l2929],
+    ["build", $L.l2930],
+];
+const favicon = (url?: string) => {
+    try {
+        return `https://www.google.com/s2/favicons?domain=${new URL(url!).hostname}&sz=32`;
+    } catch {
+        return undefined;
+    }
+};
+const elapsed = (from: number) => {
+    const s = Math.max(0, Math.round((Date.now() - from) / 1000));
+    return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
+};
+
+/** the document as it is being written: slides appearing one by one, the report's text typing in, the sheets filling */
+const DraftView: m.Component<{ b: WorkProgress }> = {
+    view: ({ attrs: { b } }) => {
+        const d = b.draft!,
+            writing = b.phase == "write";
+        if (b.kind == "deck") {
+            const slides = d.slides ?? [];
+            return (
+                <div data-build-preview data-kind="deck" data-draft>
+                    {slides.map((s, i) => (
+                        <div
+                            data-draft-slide
+                            data-layout={s.layout}
+                            data-dark={s.layout == "cover" || s.layout == "closing"}
+                            data-typing={writing && i == slides.length - 1}
+                        >
+                            <small>{i + 1}</small>
+                            <b>{s.title || "…"}</b>
+                            {s.lines.filter((l) => !l.startsWith("Notes: ")).slice(0, 3).map((l) => (
+                                <span>{l}</span>
+                            ))}
+                            {s.lines.some((l) => l.startsWith("Notes: ")) && <em data-draft-notes>{s.lines.find((l) => l.startsWith("Notes: "))!.slice(7)}</em>}
+                        </div>
+                    ))}
+                    {writing && (
+                        <div data-skel-slide>
+                            <i data-skel-line style={{ width: "62%" }} />
+                            <i data-skel-line style={{ width: "80%" }} />
+                        </div>
+                    )}
+                </div>
+            );
+        }
+        if (b.kind == "workbook") {
+            const sheets = d.sheets ?? [],
+                sh = sheets.at(-1);
+            return (
+                <div data-build-preview data-kind="workbook" data-draft>
+                    <div data-draft-sheet>
+                        {!sh ? (
+                            <div data-draft-summary data-typing={writing}>
+                                <b>{d.title}</b>
+                                {d.summary && <p>{d.summary}</p>}
+                                {(d.findings ?? []).map((f) => (
+                                    <p>{f}</p>
+                                ))}
+                            </div>
+                        ) : (
+                            [
+                                <b data-draft-sheet-title>{sh.title || sh.name}</b>,
+                                sh.fromTable && sh.columns.length == 0 ? (
+                                    <p data-draft-note>
+                                        <i class="vp:i-[hugeicons--table-02]" /> {$L.l2940}
+                                    </p>
+                                ) : (
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                {sh.columns.map((c) => (
+                                                    <th>{c}</th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {sh.rows.map((r, i) => (
+                                                <tr data-typing={writing && i == sh.rows.length - 1}>
+                                                    {sh.columns.map((_, k) => (
+                                                        <td>{r[k] ?? ""}</td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                ),
+                                sh.rowCount > sh.rows.length && <small data-draft-note>{`${sh.rowCount} ${$L.l2719}`}</small>,
+                            ]
+                        )}
+                    </div>
+                    <nav data-skel-tabs>
+                        <span data-filled>{$L.l2708}</span>
+                        {sheets.map((s, i) => (
+                            <span data-filled data-active={i == sheets.length - 1}>
+                                {s.name}
+                            </span>
+                        ))}
+                    </nav>
+                </div>
+            );
+        }
+        const sections = d.sections ?? [];
+        return (
+            <div data-build-preview data-kind="document" data-draft>
+                <div data-skel-page data-draft-page>
+                    {d.title && <h1>{d.title}</h1>}
+                    {d.subtitle && <p data-draft-subtitle>{d.subtitle}</p>}
+                    {d.summary && [<h2>{$L.l2904}</h2>, <div data-draft-text data-typing={writing && !sections.length}>{m.trust(md(d.summary))}</div>]}
+                    {sections.map((s, i) => [
+                        <h2>{s.heading}</h2>,
+                        s.markdown ? <div data-draft-text data-typing={writing && i == sections.length - 1}>{m.trust(md(s.markdown))}</div> : <p data-draft-folded>…</p>,
+                    ])}
+                </div>
+            </div>
+        );
+    },
+};
+
+/** the document taking shape: a skeleton of its kind that fills with the real titles once they are written */
+const BuildSkeleton: m.Component<{ b: WorkProgress }> = {
+    view: ({ attrs: { b } }) => {
+        const kind = b.kind ?? "document",
+            outline = b.outline;
+        if (kind == "deck")
+            return (
+                <div data-build-preview data-kind="deck">
+                    {Array.from({ length: Math.max(6, outline.length) }, (_, i) => (
+                        <div data-skel-slide data-dark={i == 0} data-filled={!!outline[i]}>
+                            {outline[i] ? <b>{outline[i]}</b> : <i data-skel-line style={{ width: "62%" }} />}
+                            <i data-skel-line style={{ width: "80%" }} />
+                            <i data-skel-line style={{ width: "55%" }} />
+                        </div>
+                    ))}
+                </div>
+            );
+        if (kind == "workbook")
+            return (
+                <div data-build-preview data-kind="workbook">
+                    <div data-skel-grid>
+                        {Array.from({ length: 14 }, (_, r) => (
+                            <div data-skel-row data-head={r == 3}>
+                                {Array.from({ length: 6 }, (_, c) => (
+                                    <i data-skel-cell style={{ opacity: r < 2 && c > 1 ? 0 : 1 }} />
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                    <nav data-skel-tabs>
+                        {(outline.length ? outline : [$L.l2708, "…", "…"]).map((t) => (
+                            <span data-filled={t != "…"}>{t}</span>
+                        ))}
+                    </nav>
+                </div>
+            );
+        return (
+            <div data-build-preview data-kind="document">
+                <div data-skel-page>
+                    {outline[0] ? <h1>{outline[0]}</h1> : <i data-skel-line data-title style={{ width: "70%" }} />}
+                    {(outline.length ? outline.slice(1) : ["", "", ""]).map((h) => [
+                        h ? <h2>{h}</h2> : <i data-skel-line data-heading style={{ width: "40%" }} />,
+                        <i data-skel-line style={{ width: "96%" }} />,
+                        <i data-skel-line style={{ width: "92%" }} />,
+                        <i data-skel-line style={{ width: "74%" }} />,
+                    ])}
+                </div>
+            </div>
+        );
+    },
+};
+
+const BuildView: m.Component<{ b: WorkProgress; live?: string }> = {
+    view: ({ attrs: { b, live } }) => {
+        const fmt: Format = b.format ?? (b.kind == "deck" ? "pptx" : b.kind == "workbook" ? "xlsx" : "docx"),
+            at = PHASES.findIndex(([p]) => p == b.phase),
+            label = PHASES[Math.max(0, at)][1],
+            done = b.questions.filter((q) => q.done).length;
+        return (
+            <aside data-work-panel data-building>
+                <header data-work-head>
+                    <i data-work-icon data-format={fmt} class={iconOf(fmt)} />
+                    <span data-work-title>
+                        <b title={b.title}>{b.title || $L.l2931}</b>
+                        <small>
+                            <i data-build-pulse />
+                            {label} · {elapsed(b.started)}
+                        </small>
+                    </span>
+                    <nav>
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost vp:btn-square" title={$L.l2918} onclick={() => workPanel.close()}>
+                            <i class="vp:i-[hugeicons--cancel-01]" />
+                        </button>
+                    </nav>
+                </header>
+                <div
+                    data-build
+                    data-drafting={!!b.draft}
+                    onupdate={({ dom }: m.VnodeDOM) => {
+                        // a report being written stays scrolled to its newest line
+                        if (b.phase == "write" && b.kind != "deck" && b.draft) (dom as HTMLElement).scrollTop = (dom as HTMLElement).scrollHeight;
+                    }}
+                >
+                    <ol data-build-steps>
+                        {PHASES.map(([phase, text], i) => (
+                            <li data-state={i < at ? "done" : i == at ? "active" : "todo"}>
+                                <i data-step-dot>{i < at ? <i class="vp:i-[hugeicons--tick-02]" /> : i == at ? <i class="vp:i-[svg-spinners--ring-resize]" /> : null}</i>
+                                <div>
+                                    <b>{text}</b>
+                                    {phase == "plan" && i < at && b.researched.length > 0 && <small>{`${$L.l2932}: ${b.researched.join(", ")}`}</small>}
+                                    {phase == "research" && i <= at && b.questions.length > 0 && (
+                                        <div data-build-research>
+                                            <small>
+                                                {done} / {b.questions.length} {$L.l2933}
+                                                {b.sources.length > 0 && ` · ${b.sources.length} ${$L.l2934}`}
+                                                {b.tables.length > 0 && ` · ${b.tables.length} ${$L.l2935}`}
+                                            </small>
+                                            <ul>
+                                                {b.questions.map((q) => (
+                                                    <li data-done={!!q.done}>
+                                                        <i class={q.done ? "vp:i-[hugeicons--checkmark-circle-02]" : q.data ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[svg-spinners--ring-resize]"} />
+                                                        <span>
+                                                            {q.text}
+                                                            {q.data && !q.done && (q.step || live) && <small data-build-step>{q.step || live}</small>}
+                                                        </span>
+                                                        {q.done && !q.data && <em>{q.found ?? 0}</em>}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                            {b.sources.length > 0 && (
+                                                <div data-build-sources>
+                                                    {b.sources
+                                                        .filter((s, i, all) => all.findIndex((x) => x.site == s.site) == i)
+                                                        .slice(-18)
+                                                        .map((s) => (
+                                                        <a href={s.url} target="_blank" rel="noopener" title={s.title}>
+                                                            {favicon(s.url) && <img src={favicon(s.url)} alt="" />}
+                                                            {s.site}
+                                                        </a>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {b.tables.length > 0 && (
+                                                <ul data-build-tables>
+                                                    {b.tables.map((t) => (
+                                                        <li>
+                                                            <i class="vp:i-[hugeicons--table-02]" />
+                                                            {t}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                    )}
+                                    {i == at && phase != "research" && live && <small data-build-step>{live}</small>}
+                                    {phase == "write" && i == at && (
+                                        <small>
+                                            {b.kind == "deck" ? $L.l2936 : b.kind == "workbook" ? $L.l2937 : $L.l2938}
+                                        </small>
+                                    )}
+                                    {phase == "build" && i == at && b.outline.length > 0 && (
+                                        <small>
+                                            {b.outline.length} {b.kind == "deck" ? $L.l2908 : b.kind == "workbook" ? $L.l1271 : $L.l2939}
+                                        </small>
+                                    )}
+                                </div>
+                            </li>
+                        ))}
+                    </ol>
+                    {b.draft ? m(DraftView, { b }) : m(BuildSkeleton, { b })}
+                </div>
+            </aside>
+        );
+    },
 };
 
 /* ---------------------------------------------------------------- files */
@@ -616,7 +1053,7 @@ const save = async (panel: HTMLElement | null, d: WorkDoc, f: Format) => {
 export const WorkFileCard: m.Component<{ doc: WorkDoc }> = {
     view: ({ attrs: { doc } }) => {
         const f = doc.format,
-            count = doc.kind == "deck" ? `${slidesOf(doc).length} ${$L.l2908}` : `${words(doc).toLocaleString()} ${$L.l2909}`,
+            count = sizeOf(doc),
             open = workPanel.doc && keyOf(workPanel.doc) == keyOf(doc),
             saved = workPanel.saved[keyOf(doc)]?.[f];
         return (
@@ -650,8 +1087,10 @@ export const WorkFileCard: m.Component<{ doc: WorkDoc }> = {
 
 /* ---------------------------------------------------------------- the panel beside the chat */
 
-export const WorkPanel: m.ClosureComponent = () => {
-    let panel: HTMLElement | null = null,
+/** the panel; live = the latest reasoning step in the chat (any agent's), shown under the work's current phase */
+export const WorkPanel: m.ClosureComponent<{ live?: string }> = () => {
+    let tick = 0,
+        panel: HTMLElement | null = null,
         menu: "download" | "save" | null = null,
         presenting = false;
     const go = (i: number) => {
@@ -674,15 +1113,16 @@ export const WorkPanel: m.ClosureComponent = () => {
         },
         present = () => panel?.querySelector<HTMLElement>("[data-work-stage]")?.requestFullscreen?.().catch(() => {});
     return {
-        oncreate: () => (window.addEventListener("keydown", onkey), document.addEventListener("fullscreenchange", onfs)),
-        onremove: () => (window.removeEventListener("keydown", onkey), document.removeEventListener("fullscreenchange", onfs)),
-        view: () => {
+        oncreate: () => (window.addEventListener("keydown", onkey), document.addEventListener("fullscreenchange", onfs), (tick = window.setInterval(() => workPanel.building && m.redraw(), 1000))),
+        onremove: () => (window.removeEventListener("keydown", onkey), document.removeEventListener("fullscreenchange", onfs), clearInterval(tick)),
+        view: ({ attrs: { live } }) => {
             const d = workPanel.doc;
+            if (!d && workPanel.building) return m(BuildView, { b: workPanel.building, live });
             if (!d) return null;
             const deck = d.kind == "deck",
                 slides = deck ? slidesOf(d) : [],
                 saved = workPanel.saved[keyOf(d)] ?? {},
-                formats: Array<Format> = [nativeOf(d), "pdf"];
+                formats: Array<Format> = d.kind == "workbook" ? ["xlsx"] : [nativeOf(d), "pdf"];
             return (
                 <aside data-work-panel oncreate={({ dom }) => (panel = dom as HTMLElement)}>
                     <header data-work-head>
@@ -690,7 +1130,7 @@ export const WorkPanel: m.ClosureComponent = () => {
                         <span data-work-title>
                             <b title={d.title}>{d.title}</b>
                             <small>
-                                {kindLabel(d)} · {deck ? `${slides.length} ${$L.l2908}` : `${words(d).toLocaleString()} ${$L.l2909}`}
+                                {kindLabel(d)} · {sizeOf(d)}
                                 {d.seconds ? ` · ${$L.l2911} ${d.seconds >= 60 ? `${Math.floor(d.seconds / 60)}m ${Math.round(d.seconds % 60)}s` : `${Math.round(d.seconds)}s`}` : ""}
                             </small>
                         </span>
@@ -797,6 +1237,8 @@ export const WorkPanel: m.ClosureComponent = () => {
                                 {slides.map((s, i) => m(SlideView, { slide: s, doc: d, n: i + 1 }))}
                             </div>
                         </div>
+                    ) : d.kind == "workbook" ? (
+                        m(WorkbookView, { doc: d })
                     ) : (
                         <div data-work-doc>{m(DocPages, { doc: d })}</div>
                     )}

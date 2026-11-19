@@ -14,6 +14,7 @@ import { connectors, ConnectorsDialog, connectorIcon } from "@modules/home/Conne
 import { WorkPanel, workPanel, parseDoc } from "@modules/home/WorkPreview";
 
 
+
 import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
 
 
@@ -38,7 +39,7 @@ const readSidebar = () => {
 
 /** Chat answers questions; Work makes a deck or a report (researched, then saved to WorkIQ) */
 type Mode = "chat" | "work";
-type WorkFormat = "auto" | "slides" | "document" | "pdf";
+type WorkFormat = "auto" | "slides" | "document" | "sheet" | "pdf";
 const MODE_KEY = "vp.pulseiq.mode";
 const readMode = (): Mode => {
     try {
@@ -83,6 +84,13 @@ export const HomePage: m.ClosureComponent = () => {
         transient = {} as VPTypeAIChats.Transient,
         annex = { auto: true, omit: ["biwidget", "repository"] } as VPTypeAIChats.ChatAnnex,
         ask = (chunkAction?: VPTypeAIChats.ChunkAction) => {
+            // Work: the panel opens now and shows the work as it happens
+            if (mode == "work" && !chunkAction?.type)
+                workPanel.startBuild({
+                    session,
+                    kind: format == "slides" ? "deck" : format == "sheet" ? "workbook" : format == "document" || format == "pdf" ? "document" : undefined,
+                    format: format == "slides" ? "pptx" : format == "sheet" ? "xlsx" : format == "pdf" ? "pdf" : format == "document" ? "docx" : undefined,
+                });
             if (chunkAction?.type == "create_dashboard")
                 return $U.dialog.open(BIBoardUpsert, {
                     auto: chunkAction.value?.auto,
@@ -127,7 +135,7 @@ export const HomePage: m.ClosureComponent = () => {
                     // a deck or report opens beside the chat
                     const made = (response?.chunks ?? response?.data?.chunks ?? []).find((c: any) => c?.type == "document");
                     const doc = made && parseDoc(made.data);
-                    doc && workPanel.show(doc);
+                    doc ? workPanel.show(doc) : workPanel.building && workPanel.close();
                     // voice chat: read the answer, then listen for the next question
                     if (voice.talking && response?.type != "error")
                         speak(spokenText(response), () => voice.talking && talk?.());
@@ -135,10 +143,24 @@ export const HomePage: m.ClosureComponent = () => {
                 },
             });
         },
-        listen = () =>
-            $U.socket
-                .connect(hub)
-                ?.listen({ wrapper, transient, conversations /* , transform: (response) => ({ title: response }) */ }),
+        listen = () => {
+            $U.socket.connect(hub)?.listen({ wrapper, transient, conversations });
+            // Work progress for this chat, kept bound across reconnects
+            const base = hub.listen;
+            hub.listen = () => {
+                base?.();
+                hub.connection?.off("ReceiveWorkProgress");
+                hub.connection?.on("ReceiveWorkProgress", (raw: any) => {
+                    try {
+                        const p = typeof raw == "string" ? JSON.parse(raw) : raw;
+                        if (p?.session == session && transient.asking) workPanel.progress(p);
+                    } catch {
+                        /* ignore */
+                    }
+                });
+            };
+            hub.listen?.();
+        },
         setUrl = (id: string | null) => {
             try {
                 history.replaceState(history.state, "", id ? `/?thread=${encodeURIComponent(id)}` : "/");
@@ -184,6 +206,14 @@ export const HomePage: m.ClosureComponent = () => {
                 opening = false;
                 m.redraw();
             }
+        },
+        /** the newest reasoning step of the question being answered (any agent's) */
+        liveStep = () => {
+            const last: any = conversations.at(-1);
+            if (!transient.asking || last?.type != "thought") return undefined;
+            const s = last.steps?.at(-1);
+            const text = typeof s == "string" ? s : (s?.title ?? s?.message ?? s?.text);
+            return typeof text == "string" ? text.replace(/<[^>]+>/g, "").slice(0, 160) : undefined;
         },
         setMode = (next: Mode) => {
             mode = next;
@@ -237,7 +267,7 @@ export const HomePage: m.ClosureComponent = () => {
                     a ? { text: `Build a board deck on ${a} performance this quarter`, icon: "vp:i-[hugeicons--ppt-02]" } : { text: "Build a deck on our industry's outlook for next year", icon: "vp:i-[hugeicons--ppt-02]" },
                     { text: `Write a report comparing our ${subject} results with the industry`, icon: "vp:i-[hugeicons--doc-02]" },
                     { text: `Create a PDF brief on the latest ${subject} trends and news`, icon: "vp:i-[hugeicons--pdf-02]" },
-                    { text: "Prepare a weekly readout deck from my email and calendar", icon: "vp:i-[hugeicons--calendar-03]" },
+                    { text: a ? `Build an Excel workbook of ${a} key metrics with charts` : "Build an Excel workbook comparing airline profit by region", icon: "vp:i-[hugeicons--xls-02]" },
                 ];
                 m.redraw();
             } catch {
@@ -286,7 +316,7 @@ export const HomePage: m.ClosureComponent = () => {
             return m(
                 PageWrapper,
                 { className: "HomePage", scroll: false },
-                <div data-pulse-layout data-sidebar={sidebarOpen} data-work-open={!!workPanel.doc}>
+                <div data-pulse-layout data-sidebar={sidebarOpen} data-work-open={!!(workPanel.doc || workPanel.building)}>
                     {m(PulseSidebar, {
                         active: threadId,
                         open: sidebarOpen,
@@ -404,6 +434,7 @@ export const HomePage: m.ClosureComponent = () => {
                                             ["auto", $L.l1852, "vp:i-[hugeicons--ai-magic]"],
                                             ["slides", $L.l1902, "vp:i-[hugeicons--ppt-02]"],
                                             ["document", $L.l1952, "vp:i-[hugeicons--doc-02]"],
+                                            ["sheet", $L.l2926, "vp:i-[hugeicons--xls-02]"],
                                             ["pdf", $L.l1955, "vp:i-[hugeicons--pdf-02]"],
                                         ] as Array<[WorkFormat, string, string]>
                                     ).map(([k, label, icon]) => (
@@ -533,7 +564,7 @@ export const HomePage: m.ClosureComponent = () => {
                             </ul>
                         )}
                     </section>
-                    {workPanel.doc && m(WorkPanel)}
+                    {(workPanel.doc || workPanel.building) && m(WorkPanel, { live: liveStep() })}
                 </div>,
             );
         },

@@ -41,12 +41,27 @@ Report rules:
 - Use "we" for the organization's view and state recommendations directly. Keep facts, interpretation, recommendations and uncertainty distinct; say plainly what the evidence cannot show, once, where it matters.
 """;
 
+    public const string Workbook = """
+Workbook rules:
+- A workbook is for numbers people will check and reuse: every number traces to a data table or a cited source. Never invent values; leave a cell empty rather than guess.
+- One table per tab, one subject per table, one unit per column (stated in the header). Plain tab names and titles with units ("Revenue by region ($M)").
+- Derived values are formulas over the table's own cells. Totals only where the rows add up.
+- Findings on the Summary tab state a result with its number; no commentary on the method.
+""";
+
     private static readonly Regex Dash = new(@"\s*[—―]\s*|\s+–\s+");
 
     /// <summary>The model's text with the house punctuation: no em dashes, no semicolons between clauses, ASCII quotes and hyphens.</summary>
     public static string? Clean(string? text)
     {
         if (string.IsNullOrEmpty(text)) return text;
+        if (text.Contains('\n') && text.Contains('|'))
+            return string.Join("\n", text.Split('\n').Select(l => l.TrimStart().StartsWith("|") ? l : CleanLine(l)));
+        return CleanLine(text);
+    }
+
+    private static string CleanLine(string text)
+    {
         var t = Dash.Replace(text, ", ");
         // "x; the rest" -> "x. The rest"
         t = Regex.Replace(t, @";\s+([a-z])", m => ". " + char.ToUpperInvariant(m.Groups[1].Value[0]));

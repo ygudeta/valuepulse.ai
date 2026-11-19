@@ -64,7 +64,7 @@ namespace ValuePulse.Backend.Connectors.AI
         public Task<string> GetChatCompletionDeterministicForComponentAsync(string prompt, string componentId, CancellationToken cancellationToken = default) =>
             GetChatCompletionDeterministicAsync(prompt, new AiModelRequestContext { ComponentId = componentId }, cancellationToken);
 
-        public async Task<string> GetChatCompletionAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default)
+        public async Task<string> GetChatCompletionAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default, Func<string, Task>? onDelta = null)
         {
             var resolvedContext = await _selectionResolver.ResolveChatAsync(ForCaller(context), cancellationToken);
             try
@@ -75,7 +75,8 @@ namespace ValuePulse.Backend.Connectors.AI
                         Prompt = prompt,
                         MaxTokens = resolvedContext.MaxTokens ?? _defaults.MaxTokens, // caller value, or the admin override from AI Models
                         Temperature = _defaults.Temperature,
-                        TopP = _defaults.TopP
+                        TopP = _defaults.TopP,
+                        OnDelta = onDelta,
                     },
                     resolvedContext,
                     cancellationToken);

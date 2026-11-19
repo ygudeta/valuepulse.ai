@@ -16,7 +16,7 @@ namespace ValuePulse.Backend.API.Service;
 /// or Word (Title, headings, lists, tables, citations and a linked Sources list, then the WorkIQ polish). Both start
 /// from WorkIQ's blank templates so they open in the WorkIQ editors, PowerPoint, Word, Keynote and Google.
 /// </summary>
-public static class WorkFiles
+public static partial class WorkFiles
 {
     // one palette for the deck, the Word file (Midnight Executive) and the preview in the chat
     // one palette for the deck, the Word file and the preview: toned (not pure) white and black, one indigo accent,
@@ -586,7 +586,7 @@ public static class WorkFiles
                 {
                     var p = P(null);
                     p.Append(new W.Run(new W.RunProperties(new W.Bold(), new W.Color { Val = Primary }), new W.Text($"[{s.N}] ") { Space = SpaceProcessingModeValues.Preserve }));
-                    p.Append(new W.Run(new W.RunProperties(new W.Bold()), new W.Text((s.Site ?? "") + " — ") { Space = SpaceProcessingModeValues.Preserve }));
+                    p.Append(new W.Run(new W.RunProperties(new W.Bold()), new W.Text((s.Site ?? "") + ", ") { Space = SpaceProcessingModeValues.Preserve }));
                     if (!string.IsNullOrWhiteSpace(s.Url) && Uri.TryCreate(s.Url, UriKind.Absolute, out var u))
                     {
                         var rel = main.AddHyperlinkRelationship(u, true);

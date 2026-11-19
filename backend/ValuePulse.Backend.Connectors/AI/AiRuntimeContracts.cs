@@ -87,6 +87,8 @@ public sealed class AiChatCompletionRequest
     public double? Temperature { get; set; }
     public double? TopP { get; set; }
     public long? Seed { get; set; }
+    /// <summary>When set, providers that can stream call it with each piece of text as it is generated (the full text is still returned).</summary>
+    public Func<string, Task>? OnDelta { get; set; }
 }
 
 public sealed class AiTokenUsage

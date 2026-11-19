@@ -13,7 +13,7 @@ public class WorkController : ControllerBase
     public sealed class FileInput
     {
         public WorkDoc Doc { get; set; } = new();
-        /// <summary>pptx | docx</summary>
+        /// <summary>pptx | docx | xlsx</summary>
         public string Format { get; set; } = "pptx";
         public Guid? ParentId { get; set; }
     }
@@ -26,14 +26,17 @@ public class WorkController : ControllerBase
         _workiq = workiq; _user = user;
     }
 
-    private static (byte[] Bytes, string Type, string Ext) Build(WorkDoc d, string format) => format == "docx"
-        ? (WorkFiles.Docx(d), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx")
-        : (WorkFiles.Pptx(d), "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx");
+    private static (byte[] Bytes, string Type, string Ext) Build(WorkDoc d, string format) => format switch
+    {
+        "docx" => (WorkFiles.Docx(d), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+        "xlsx" => (WorkFiles.Xlsx(d), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+        _ => (WorkFiles.Pptx(d), "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+    };
 
     [HttpPost("file")]
     public ActionResult File([FromBody] FileInput input)
     {
-        if (input.Format is not ("pptx" or "docx")) return BadRequest(new { message = "Format must be pptx or docx." });
+        if (input.Format is not ("pptx" or "docx" or "xlsx")) return BadRequest(new { message = "Format must be pptx, docx or xlsx." });
         var (bytes, type, ext) = Build(input.Doc, input.Format);
         return File(bytes, type, WorkFiles.FileName(input.Doc, ext));
     }
@@ -43,7 +46,7 @@ public class WorkController : ControllerBase
     [HttpPost("save")]
     public async Task<ActionResult> Save([FromBody] FileInput input, CancellationToken ct)
     {
-        if (input.Format is not ("pptx" or "docx")) return BadRequest(new { message = "Format must be pptx or docx." });
+        if (input.Format is not ("pptx" or "docx" or "xlsx")) return BadRequest(new { message = "Format must be pptx, docx or xlsx." });
         try
         {
             var (bytes, _, ext) = Build(input.Doc, input.Format);

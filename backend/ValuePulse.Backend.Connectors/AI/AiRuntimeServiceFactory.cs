@@ -329,6 +329,10 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
             };
         }
 
+        // streamed when the caller watches the text arrive (Work mode's live writing)
+        if (request.OnDelta != null)
+            return await StreamAnthropicAsync(client, parameters, model, request.OnDelta, cancellationToken);
+
         AnthropicBeta.BetaMessage response;
         try
         {
@@ -363,6 +367,46 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
 
     // One SDK client per (key, base URL), reused across requests so HTTP connections are pooled
     // instead of paying a new TCP + TLS handshake on every AI call.
+    private static async Task<(string Text, AiTokenUsage Usage)> StreamAnthropicAsync(AnthropicClient client, AnthropicBeta.MessageCreateParams parameters, string model,
+        Func<string, Task> onDelta, CancellationToken cancellationToken)
+    {
+        var text = new System.Text.StringBuilder();
+        var usage = new AiTokenUsage { IsEstimated = false };
+        string? stop = null;
+        var starts = 0;
+        try
+        {
+            await foreach (var ev in client.Beta.Messages.CreateStreaming(parameters, cancellationToken))
+            {
+                if (ev.TryPickContentBlockDelta(out var d) && d != null && d.Delta.TryPickText(out var t) && t != null)
+                {
+                    text.Append(t.Text);
+                    try { await onDelta(t.Text); } catch { /* the listener's problem, not the answer's */ }
+                }
+                else if (ev.TryPickStart(out var st) && st != null)
+                {
+                    // a second start: the message began again (a server-side fallback); what came before is not part of it
+                    if (++starts > 1) { Console.Error.WriteLine($"Anthropic stream restarted after {text.Length} characters"); text.Clear(); try { await onDelta("\u0000RESTART"); } catch { } }
+                    usage.InputTokens = (int)st.Message.Usage.InputTokens;
+                    usage.CacheReadTokens = (int)(st.Message.Usage.CacheReadInputTokens ?? 0);
+                    usage.CacheWriteTokens = (int)(st.Message.Usage.CacheCreationInputTokens ?? 0);
+                }
+                else if (ev.TryPickDelta(out var md) && md != null)
+                {
+                    usage.OutputTokens = (int)md.Usage.OutputTokens;
+                    stop = md.Delta.StopReason?.ToString();
+                }
+            }
+        }
+        catch (AnthropicApiException ex)
+        {
+            throw new InvalidOperationException($"Anthropic request failed for model '{model}': {ex.Message}", ex);
+        }
+        if (stop != null && stop.Contains("refusal", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Claude declined this request.");
+        return (text.ToString(), usage);
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Key, string? BaseUrl), AnthropicClient> AnthropicClients = new();
 
     internal static AnthropicClient GetAnthropicClient(string apiKey, string? baseUrl) =>

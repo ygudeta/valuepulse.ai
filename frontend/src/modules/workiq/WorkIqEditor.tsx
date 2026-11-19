@@ -134,9 +134,24 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const api = deck(),
             wrap = frame?.closest("[data-frame-wrap]") as HTMLElement | null;
         if (!api || !wrap) return;
-        // Full screen must be asked for inside the click; presenter view keeps the tab windowed so the presenter
-        // window can sit beside it (the show only runs while its tab is visible).
+        // Full screen must be asked for inside the click. Presenter view with a second screen: the show goes full
+        // screen on the other screen (the projector) and the presenter window opens on this one. With one screen the
+        // tab stays windowed, so the presenter window can sit beside it (a full-screen tab on its own desktop would
+        // be hidden while the presenter looks at the notes, and a hidden show stops).
         if (mode != "presenter") wrap.requestFullscreen?.().catch(() => undefined); // refused: the deck still covers the page
+        else
+            try {
+                const screens = await (window as any).getScreenDetails?.(),
+                    here = screens?.currentScreen,
+                    other = screens?.screens?.find((s: any) => s !== here && !s.isPrimary) ?? screens?.screens?.find((s: any) => s !== here);
+                if (other && here) {
+                    // the presenter window goes on this screen, whichever screen the show is on
+                    (frame?.contentWindow as any).__presenterScreen = { left: here.availLeft, top: here.availTop, width: here.availWidth, height: here.availHeight };
+                    await wrap.requestFullscreen?.({ screen: other } as any);
+                }
+            } catch {
+                /* no permission, or one screen: the tab stays windowed */
+            }
         state.presenting = mode == "presenter" ? "presenter" : "full";
         let from = 0;
         if (mode != "start")

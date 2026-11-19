@@ -151,7 +151,7 @@ public static partial class WorkFiles
                 pres.SlideIdList.Append(new P.SlideId { Id = nextId++, RelationshipId = pp.GetIdOfPart(part) });
                 var used = s.Cites.OrderBy(n => n).Select(n => d.Sources.FirstOrDefault(x => x.N == n)).Where(x => x != null).ToList();
                 var notes = Cite.Replace(slides[i].Notes ?? "", "").Trim();
-                if (used.Count > 0) notes += (notes.Length > 0 ? "\n\n" : "") + "Sources: " + string.Join("; ", used.Select(x => $"{x!.Site}, {x.Title}{(string.IsNullOrEmpty(x.Url) ? "" : " (" + x.Url + ")")}"));
+                if (used.Count > 0) notes += (notes.Length > 0 ? "\n" : "") + "Sources: " + string.Join("; ", used.Select(x => $"{x!.Site}, {x.Title}"));
                 if (notes.Length > 0) Notes(part, notesMaster, notes);
             }
             pres.Save();
@@ -233,8 +233,10 @@ public static partial class WorkFiles
                     Shape(s, x, y, w, 0.035, fill: Line);
                     Shape(s, x, y, 0.8, 0.07, fill: Primary);
                     Text(s, x, y + 0.3, w, 1.2, Para(Runs(s, stats[i].Value, stats.Count <= 3 ? 66 : 54, Dark, bold: true), lineSpacing: 90));
-                    Text(s, x, y + 1.5, w - 0.1, 0.45, Para(Runs(s, stats[i].Label, 18, Ink, bold: true)));
-                    if (!string.IsNullOrWhiteSpace(stats[i].Note)) Text(s, x, y + 1.95, w - 0.1, 0.75, Para(Runs(s, stats[i].Note, 15, Muted)));
+                    // the note sits under however many lines the label takes
+                    var labelH = Tall(new[] { stats[i].Label }, 18, w - 0.1, 0);
+                    Text(s, x, y + 1.5, w - 0.1, labelH + 0.05, Para(Runs(s, stats[i].Label, 18, Ink, bold: true)));
+                    if (!string.IsNullOrWhiteSpace(stats[i].Note)) Text(s, x, y + 1.55 + labelH, w - 0.1, 0.9, Para(Runs(s, stats[i].Note, 15, Muted)));
                 }
                 if (rest.Count > 0)
                     Text(s, L, Bottom - 0.5 - 0.45 * rest.Count, 9.6, 0.5 + 0.45 * rest.Count, string.Concat(rest.Select(b => Para(Runs(s, b, 18, Ink), after: 6, bullet: "▪", indent: 0.3))), "b");
@@ -588,7 +590,9 @@ public static partial class WorkFiles
             "<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image\"/><p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"sldImg\"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>" +
             "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes\"/><p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/>" +
-            $"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" dirty=\"0\"/><a:t>{X(text)}</a:t></a:r></a:p></p:txBody></p:sp>" +
+            "<p:txBody><a:bodyPr/><a:lstStyle/>" +
+            string.Concat(text.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => $"<a:p><a:r><a:rPr lang=\"en-US\" dirty=\"0\"/><a:t>{X(line.Trim())}</a:t></a:r></a:p>")) +
+            "</p:txBody></p:sp>" +
             "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>");
         ns.AddPart(master);
         ns.AddPart(slide);

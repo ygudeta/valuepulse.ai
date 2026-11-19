@@ -449,6 +449,9 @@ public class AgentResponseMapper : IAgentResponseMapper
             {
                 return decimalValue.ToString("N4", CultureInfo.InvariantCulture);
             }
+            // whole numbers have no decimals (249, not 249.00); below 10,000 no separator either, so years read 2001
+            if (decimalValue == decimal.Truncate(decimalValue))
+                return Math.Abs(decimalValue) < 10000 ? decimalValue.ToString("0", CultureInfo.InvariantCulture) : decimalValue.ToString("N0", CultureInfo.InvariantCulture);
             return decimalValue.ToString("N2", CultureInfo.InvariantCulture);
         }
 
@@ -457,7 +460,9 @@ public class AgentResponseMapper : IAgentResponseMapper
         {
             return dateTimeValue.ToString("yyyy-MM-dd");
         }
-        if (DateTime.TryParse(cellString, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out DateTime parsedDate))
+        // only a real date (a time of day such as 14:29:00 would parse as today's date)
+        if (Valuepulse.Backend.Agents.Tools.Helpers.ViewBuilderHelper.LooksLikeDate(cellString)
+            && DateTime.TryParse(cellString, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out DateTime parsedDate))
         {
             return parsedDate.ToString("yyyy-MM-dd");
         }

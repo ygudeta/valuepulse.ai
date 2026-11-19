@@ -13,7 +13,7 @@ using ValuePulse.Backend.API.Services.ResourceGrants;
 
 namespace ValuePulse.Backend.API.Service
 {
-    public class InternalSearchService
+    public partial class InternalSearchService
     {
         private readonly QdrantVectorService _qdrantService;
         private readonly QdrantHybridService _hybridService; // New Service

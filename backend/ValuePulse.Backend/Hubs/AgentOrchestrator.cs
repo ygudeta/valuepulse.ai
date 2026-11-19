@@ -313,18 +313,18 @@ public class AgentOrchestrator
             };
         }
 
-        if (result.Success && result.Output != null)
-        {
-            await PersistThreadAsync(context, result);
-        }
-
-        // 3. POST-PROCESSING (Lineage)
+        // 3. POST-PROCESSING (Lineage and ontology tabs), before saving: a reopened chat shows the same tabs as the live answer
         if (result.Success && result.Output is RichAgentResult &&
             (context.IntentInfo.Intent == Intent.DataAnalysis ||
              context.IntentInfo.Intent == Intent.DrillDown ||
              context.IntentInfo.Intent == Intent.DataInvestigation))
         {
             await TryAttachLineageAsync(context, result, explicitTableKey: null);
+        }
+
+        if (result.Success && result.Output != null)
+        {
+            await PersistThreadAsync(context, result);
         }
 
         // 4. FINALIZE 

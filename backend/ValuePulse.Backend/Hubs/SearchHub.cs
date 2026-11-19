@@ -143,37 +143,36 @@ namespace ValuePulse.Backend.API.Hubs
 
         private async Task<Conversation> ExecuteEnterpriseSearch(HubSearchRequest request)
         {
-            await SendReasoningStep("Analyzing query and searching Knowledge Base...");
+            await SendReasoningStep("Searching data products, dashboards, KPIs, tables and documents...");
+            var b = await EnterpriseAsync(_aiRouter, _internalSearch, request.Query, _currentUser.CompanyId, _currentUser.UserId, Context.ConnectionAborted);
+            var builder = new AgentResponseBuilder();
+            if (!string.IsNullOrWhiteSpace(b.Summary)) builder.WithMarkdown(b.Summary, title: "At a glance");
+            builder.AddChunks(b.Chunks);
+            return new Conversation { Type = "response", Chunks = builder.Build() };
+        }
 
-            var decision = await _aiRouter.RouteQueryAsync(request.Query);
-            decision.Intent = SearchIntent.ContextualSearch;
-
-            var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, _currentUser.CompanyId, _currentUser.UserId);
-
-            var responseBuilder = new AgentResponseBuilder();
-
-            if (rawDocs == null || !rawDocs.Any())
+        /// <summary>
+        /// Enterprise search: the topic words from the question, matched in every kind of source (products, dashboards,
+        /// KPIs, tables and columns, concepts, saved queries, documents), summarized, and shown grouped by kind.
+        /// </summary>
+        private static async Task<SearchBranch> EnterpriseAsync(AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId, CancellationToken ct)
+        {
+            var decision = await router.RouteQueryAsync(query);
+            var topic = InternalSearchService.SearchTerms(decision.SearchQuery).Count > 0 ? decision.SearchQuery : query;
+            var everything = await search.SearchEverythingAsync(topic, decision.FocusEntities, companyId, userId, ct);
+            // the router's words found nothing: try the question's own words
+            if (everything.Total == 0 && !string.Equals(topic, query, StringComparison.OrdinalIgnoreCase))
+                everything = await search.SearchEverythingAsync(query, decision.FocusEntities, companyId, userId, ct);
+            if (everything.Total == 0)
             {
-                responseBuilder.WithHtml($"<p data-search-empty>Nothing in the catalog or WorkIQ matches <b>{System.Net.WebUtility.HtmlEncode(decision.SearchQuery)}</b> yet. Try other words, or ask with Auto so a data product can answer from the data.</p>");
+                var words = string.Join(" ", InternalSearchService.SearchTerms(topic));
+                return new SearchBranch
+                {
+                    Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = $"<p data-search-empty>Nothing in the data products, dashboards, KPIs, tables or documents matches <b>{System.Net.WebUtility.HtmlEncode(words)}</b>. Try other words, or ask with Auto so a data product can answer from the data.</p>" } },
+                };
             }
-            else
-            {
-                await SendReasoningStep("Summarizing results...");
-                var enterpriseSummary = await _aiRouter.SummarizeSearchResultsAsync(
-                    request.Query,
-                    isWebSearch: false,
-                    decision,
-                    rawDocs,
-                    Context.ConnectionAborted);
-                if (!string.IsNullOrWhiteSpace(enterpriseSummary))
-                    responseBuilder.WithMarkdown(enterpriseSummary, title: "At a glance");
-
-                responseBuilder.WithHtml($"<p data-search-meta>{rawDocs.Count} results · searched for <b>{System.Net.WebUtility.HtmlEncode(decision.SearchQuery)}</b></p>");
-                var chunks = await _hydrator.HydrateAndFormatAsync(rawDocs, decision.SearchQuery);
-                responseBuilder.AddChunks(chunks);
-            }
-
-            return new Conversation { Type = "response", Chunks = responseBuilder.Build() };
+            var summary = await router.SummarizeSearchResultsAsync(query, isWebSearch: false, decision, EverythingRenderer.ForSummary(everything), ct);
+            return new SearchBranch { Summary = summary, Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = EverythingRenderer.Render(everything) } } };
         }
 
         /// <param name="persist">false when the answer is one part of a broadcast (the merged answer is saved instead)</param>
@@ -486,11 +485,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (web)
                 docs = await sp.GetRequiredService<ExternalSearchService>().ExecuteWebSearchAsync(query, null);
             else
-            {
-                decision = await router.RouteQueryAsync(query);
-                decision.Intent = SearchIntent.ContextualSearch;
-                docs = await sp.GetRequiredService<InternalSearchService>().ExecuteInternalSearchAsync(decision, companyId, userId);
-            }
+                return await EnterpriseAsync(router, sp.GetRequiredService<InternalSearchService>(), query, companyId, userId, ct);
             if (docs == null || docs.Count == 0) return new SearchBranch();
             var summary = await router.SummarizeSearchResultsAsync(query, web, decision, docs, ct);
             var chunks = await sp.GetRequiredService<SearchResultsHydrator>().HydrateAndFormatAsync(docs, decision?.SearchQuery ?? query);

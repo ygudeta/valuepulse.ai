@@ -296,3 +296,11 @@
         @apply vp:flex vp:justify-end vp:gap-2;
     }
 }
+
+/* an open chat: the board has no top padding, so nothing scrolls into view above the sticky title bar */
+.HomePage [data-chat-board]:has(> [data-thread-bar]) {
+    @apply vp:pt-0;
+}
+.HomePage [data-thread-bar] {
+    @apply vp:mx-0 vp:mb-0 vp:rounded-b-box vp:px-4 vp:py-2.5 vp:shadow-xs;
+}

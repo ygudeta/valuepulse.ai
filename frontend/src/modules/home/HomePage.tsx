@@ -279,7 +279,8 @@ export const HomePage: m.ClosureComponent = () => {
                             </div>
                         )}
                         {/** Conversation list */}
-                        {m(ConversationList, { list: conversations, action: ask, asking: transient.asking })}
+                        {// keyed by the chat: opening another chat builds its answers afresh (a chart or SQL tab never shows the previous chat's data)
+                        [m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking })]}
                         {/** Chat input */}
                         <div data-chat-input data-input-sticky={!empty}>
                             {m(ChatInput, {

@@ -152,7 +152,8 @@ const fixTextResponse = (text?: string) =>
                                             <i class={symbol || $A.icons.ui.trendingUp} />
                                         </span>
                                         <div>
-                                            <b>{$U.number.humanized(value, 1, true)}</b>
+                                            {/* "249.00" from the warehouse reads 249 */}
+                                            <b>{$U.number.humanized(typeof value == "string" && /^-?[\d,]+(\.\d+)?$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : value, 1, true)}</b>
                                             {{
                                                 up: <i class={`${$A.icons.ui.trendingUp} ${colorKPI}`} />,
                                                 down: <i class={`${$A.icons.ui.trendingDown} ${colorKPI}`} />,

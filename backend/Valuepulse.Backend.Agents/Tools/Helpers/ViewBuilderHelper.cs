@@ -133,7 +133,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     var c = cols[i];
                     if (c.Kind == "Metric" || IsNumeric(c.Type))
                         newRow.Add(FormatTableNumber(VizDataHelper.ExtractDouble(r[i]), GetTableFormatString(ctx, c.Name)));
-                    else if (c.Kind == "Time" && DateTime.TryParse(r[i]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt))
+                    else if (c.Kind == "Time" && LooksLikeDate(r[i]?.ToString()) && DateTime.TryParse(r[i]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt))
                         newRow.Add(dt.ToString("yyyy-MM-dd"));
                     else
                         newRow.Add(r[i]?.ToString() ?? "");
@@ -1308,6 +1308,15 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
         public enum DetectedValueType { Number, Time, String }
 
+        /// <summary>
+        /// A date or timestamp: it parses AND has a date part (a 4-digit year or a month name). A time of day such as
+        /// "14:29:00" parses too, but as today's date, so it stays text.
+        /// </summary>
+        public static bool LooksLikeDate(string? s) =>
+            !string.IsNullOrWhiteSpace(s)
+            && System.Text.RegularExpressions.Regex.IsMatch(s, @"\d{4}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _);
+
         public static DetectedValueType DetectValueType(object value)
         {
             if (value == null) return DetectedValueType.String;
@@ -1316,7 +1325,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var s = value.ToString()?.Trim();
             if (string.IsNullOrEmpty(s)) return DetectedValueType.String;
             if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out _)) return DetectedValueType.Number;
-            if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _)) return DetectedValueType.Time;
+            if (LooksLikeDate(s)) return DetectedValueType.Time;
             return DetectedValueType.String;
         }
 
@@ -1328,7 +1337,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var s = value.ToString()?.Trim();
             if (string.IsNullOrEmpty(s)) return null;
             if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var num)) return num;
-            if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)) return time.ToString("yyyy-MM-dd");
+            if (LooksLikeDate(s) && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)) return time.ToString("yyyy-MM-dd");
             return s;
         }
 

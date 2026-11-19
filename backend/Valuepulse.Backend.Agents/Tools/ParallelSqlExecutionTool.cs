@@ -257,7 +257,7 @@ namespace Valuepulse.Backend.Agents.Tools
             }
             else if (kind == "Time")
             {
-                if (DateTime.TryParse(strVal, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime dtParsed))
+                if (Helpers.ViewBuilderHelper.LooksLikeDate(strVal) && DateTime.TryParse(strVal, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime dtParsed))
                 {
                     return dtParsed.ToString("yyyy-MM-dd");
                 }

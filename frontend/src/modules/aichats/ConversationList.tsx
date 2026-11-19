@@ -1,5 +1,6 @@
 import { $L } from "@core/locales";
 import m from "mithril";
+import { $U } from "@core/utilities";
 import { NextSteps } from "@modules/aichats/NextSteps";
 import { $V } from "@core/values";
 import { CopyText } from "@elements/CopyText";
@@ -63,12 +64,40 @@ const RouteChips: m.Component<{ route: NonNullable<VPTypeAIChats.Response["route
     ),
 };
 
+/**
+ * Enterprise search cards: a product or table opens its drawer, a dashboard, saved query or file opens its page, and
+ * the overview counts jump to their section.
+ */
+const openResult = async (event: MouseEvent) => {
+    const a = (event.target as Element)?.closest?.("a[data-open], a[data-jump]") as HTMLAnchorElement | null;
+    if (!a || event.metaKey || event.ctrlKey) return;
+    event.preventDefault();
+    (event as any).redraw = false;
+    const d = a.dataset;
+    if (d.jump) {
+        a.closest("li")?.querySelector(`[data-search-group="${d.jump}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+    }
+    const entity = { id: d.id, name: d.name } as any;
+    if (d.open == "product") {
+        const { ProductRecords } = await import("@modules/products/ProductRecords");
+        $U.dialog.open(ProductRecords, { entity, tab: (d.tab as any) || "details" });
+    } else if (d.open == "repository") {
+        const { RepositoryRecords } = await import("@modules/repositories/RepositoryRecords");
+        $U.dialog.open(RepositoryRecords, { entity, tab: (d.tab as any) || "details" });
+    } else {
+        const href = a.getAttribute("href");
+        if (href && href != "#") (href.startsWith("http") ? window.open(href, "_blank") : m.route.set(href));
+    }
+    m.redraw();
+};
+
 export const ConversationList: m.ClosureComponent<ConversationList> = () => {
     const colorStore = { stop: 0, why: "conv?" };
     return {
         view: ({ attrs: { list, size, action, asking, className = "" } }) =>
             !!list?.length && (
-                <ul data-conversation-size={size} class={`ConversationList ${className}`.trim()}>
+                <ul data-conversation-size={size} class={`ConversationList ${className}`.trim()} onclick={openResult}>
                     {list.map((conversation, index) => {
                         const { type } = conversation,
                             isLast = list.length == index + 1,
@@ -126,7 +155,7 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                     (type == "response" || type == "error") &&
                                         (() => {
                                             const chunks = (conversation as any).chunks ?? [],
-                                                cut = type == "response" && context?.productId ? followUpsFrom(chunks) : chunks.length;
+                                                cut = type == "response" ? followUpsFrom(chunks) : chunks.length;
                                             return [
                                                 m(ResponseChunks, { chunks: chunks.slice(0, cut), action, colorStore }),
                                                 type == "response" &&

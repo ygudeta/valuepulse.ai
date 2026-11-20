@@ -71,6 +71,10 @@ public sealed class AttentionService
         var teams = apps.FirstOrDefault(a => a.Provider == "teams");
         if (teams != null) items.AddRange(await Safe(() => TeamsAsync(teams, ct)));
 
+        // Salesforce: deals closing or overdue, open cases and tasks due, all owned by the person
+        var salesforce = apps.FirstOrDefault(a => a.Provider == "salesforce");
+        if (salesforce != null) items.AddRange(await Safe(() => SalesforceAsync(salesforce, ct)));
+
         // Slack: mentions and direct messages that wait on the person
         var slack = apps.FirstOrDefault(a => a.Provider == "slack");
         if (slack != null) items.AddRange(await Safe(() => SlackAsync(slack, ct)));
@@ -98,7 +102,7 @@ public sealed class AttentionService
         var raw = await _connectors.CallAsync(gmail, "search_email", new JsonObject { ["query"] = "in:inbox is:unread category:primary newer_than:3d", ["max"] = 15 }, ct);
         if (raw.StartsWith("No emails")) return new();
         // a connection that can't be read is itself something to fix
-        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(gmail.Name, raw) };
+        if (raw.StartsWith("TOOL ERROR")) return Transient(raw) ? new() : new() { Problem(gmail.Name, raw) };
         var prompt = new StringBuilder();
         prompt.AppendLine("These are the person's unread emails from the last 3 days. Pick at most 3 that need THEM to do something:");
         prompt.AppendLine("a question to answer, a request, an approval, a deadline, a meeting to confirm. Skip newsletters, marketing, notifications, receipts, automated alerts and anything FYI.");
@@ -149,7 +153,7 @@ public sealed class AttentionService
     {
         var raw = await _connectors.CallAsync(outlook, "list_unread", new JsonObject { ["days"] = 3, ["max"] = 15 }, ct);
         if (raw.StartsWith("No emails")) return new();
-        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(outlook.Name, raw) };
+        if (raw.StartsWith("TOOL ERROR")) return Transient(raw) ? new() : new() { Problem(outlook.Name, raw) };
         var picks = await TriageAsync("These are the person's unread Outlook emails from the last 3 days. Pick at most 3 that need THEM to do something: a question to answer, a request, an approval, a deadline, a meeting to confirm.",
             "[{\"id\":\"<message id>\",\"from\":\"<sender name>\",\"subject\":\"...\",\"why\":\"<what they need, at most 10 words>\",\"action\":\"Reply|Review|Approve|Confirm\",\"link\":\"<its webLink>\",\"urgent\":true|false}]", raw, ct);
         return picks.Take(3).Select(p => new AttentionItem
@@ -169,7 +173,7 @@ public sealed class AttentionService
     {
         var raw = await _connectors.CallAsync(teams, "list_chats", new JsonObject { ["max"] = 20 }, ct);
         if (raw.StartsWith("No Teams chats")) return new();
-        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(teams.Name, raw) };
+        if (raw.StartsWith("TOOL ERROR")) return Transient(raw) ? new() : new() { Problem(teams.Name, raw) };
         var since = DateTime.UtcNow.AddDays(-3);
         var recent = string.Join("\n", raw.Split('\n').Where(l =>
         {
@@ -193,6 +197,53 @@ public sealed class AttentionService
     }
 
     /// <summary>
+    /// Salesforce records the person owns that need a move: open opportunities overdue or closing within 14 days, open
+    /// cases (high priority first) and tasks due today or overdue, read with SOQL and triaged by a cheap model. Each one
+    /// opens in Salesforce (through login, which lands on the person's own org).
+    /// </summary>
+    private async Task<List<AttentionItem>> SalesforceAsync(Models.DB.UserConnectorDB sf, CancellationToken ct)
+    {
+        var me = await _connectors.CallAsync(sf, "getUserInfo", new JsonObject(), ct);
+        if (me.StartsWith("TOOL ERROR")) return Transient(me) ? new() : new() { Problem(sf.Name, me) };
+        var uid = Regex.Match(me, @"\b005[A-Za-z0-9]{12,15}\b").Value;
+        if (uid == "") return new();
+        var queries = new (string Label, string Soql)[]
+        {
+            ("Open opportunities overdue or closing within 14 days",
+                $"SELECT Id, Name, Account.Name, StageName, Amount, CloseDate FROM Opportunity WHERE OwnerId = '{uid}' AND IsClosed = false AND CloseDate <= NEXT_N_DAYS:14 ORDER BY CloseDate LIMIT 10"),
+            ("Open cases",
+                $"SELECT Id, CaseNumber, Subject, Priority, Status, CreatedDate, Account.Name FROM Case WHERE OwnerId = '{uid}' AND IsClosed = false ORDER BY Priority, CreatedDate LIMIT 10"),
+            ("Tasks due today or overdue",
+                $"SELECT Id, Subject, ActivityDate, Priority, What.Name, Who.Name FROM Task WHERE OwnerId = '{uid}' AND IsClosed = false AND ActivityDate <= TODAY ORDER BY ActivityDate LIMIT 10"),
+        };
+        var found = new StringBuilder();
+        foreach (var (label, soql) in queries)
+        {
+            var r = await _connectors.CallAsync(sf, "soqlQuery", new JsonObject { ["q"] = soql }, ct);
+            // an object the org doesn't use (no Cases) or can't query is just left out
+            if (r.StartsWith("TOOL ERROR") || r.Contains("\"totalSize\":0")) continue;
+            found.AppendLine("## " + label).AppendLine(BuiltInConnectors.Clip(r, 2500));
+        }
+        if (found.Length == 0) return new();
+        var picks = await TriageAsync($"These are Salesforce records the person owns (today is {DateTime.UtcNow:yyyy-MM-dd}). Pick at most 3 that most need THEM to act now: an overdue or soon-closing deal (bigger amounts first), a high-priority or old open case, an overdue task.",
+            "[{\"id\":\"<record Id>\",\"kind\":\"Opportunity|Case|Task\",\"title\":\"<deal name, 'Case 00001026: subject' or task subject>\",\"why\":\"<what needs doing and when, at most 12 words, e.g. 'Closes in 3 days, still in Negotiation · $270,000'>\",\"action\":\"Update|Follow up|Close|Review\",\"urgent\":true|false}]", found.ToString(), ct);
+        return picks.Take(3).Select(p =>
+        {
+            var id = Regex.Match(p?["id"]?.ToString() ?? "", "^[A-Za-z0-9]{15,18}$").Value;
+            return new AttentionItem
+            {
+                Source = "salesforce",
+                Title = p?["title"]?.ToString() ?? "Salesforce record",
+                Detail = $"{p?["kind"]} · {p?["why"]}",
+                Action = p?["action"]?.ToString() ?? "Review",
+                Url = id != "" ? $"https://login.salesforce.com/?startURL=%2F{id}" : "https://login.salesforce.com/",
+                Prompt = $"Look up the Salesforce {p?["kind"]} \"{p?["title"]}\"{(id != "" ? $" (Id {id})" : "")}: its details, recent activity and what I should do next.",
+                Priority = p?["urgent"]?.GetValue<bool>() == true ? 88 : 72,
+            };
+        }).ToList();
+    }
+
+    /// <summary>
     /// Slack messages that wait on the person: the last week's mentions (search) and the latest messages of their direct
     /// and group conversations (DM search isn't reliable, so those are read directly), triaged by a cheap model.
     /// </summary>
@@ -207,7 +258,7 @@ public sealed class AttentionService
         {
             var mentions = await _connectors.CallAsync(slack, "slack_search_public_and_private",
                 new JsonObject { ["keywords"] = new JsonArray($"<@{me}>"), ["filters"] = $"after:{after}", ["natural_language_query"] = "" }, ct);
-            if (mentions.StartsWith("TOOL ERROR")) return new() { Problem(slack.Name, mentions) };
+            if (mentions.StartsWith("TOOL ERROR")) return Transient(mentions) ? new() : new() { Problem(slack.Name, mentions) };
             if (!mentions.Contains("No results")) found.AppendLine("## Messages that mention them").AppendLine(BuiltInConnectors.Clip(mentions, 4000));
         }
         var convos = await _connectors.CallAsync(slack, "slack_list_user_channels", new JsonObject { ["types"] = "im,mpim" }, ct);
@@ -253,6 +304,10 @@ public sealed class AttentionService
         }).ToList();
     }
 
+    /// <summary>a slow or briefly unavailable app: left out this time, not reported as something to fix</summary>
+    private static bool Transient(string error) =>
+        Regex.IsMatch(error, @"Timeout|timed out|canceled|502|503|504|temporarily", RegexOptions.IgnoreCase);
+
     /// <summary>"Gmail can't be read yet": the reason in plain words, opening Manage connectors.</summary>
     private static AttentionItem Problem(string app, string error)
     {
@@ -275,7 +330,7 @@ public sealed class AttentionService
             ["time_max"] = now.Date.AddDays(1).AddHours(6).ToString("o"),
         }, ct);
         if (raw.StartsWith("No events")) return new();
-        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(cal.Name, raw) };
+        if (raw.StartsWith("TOOL ERROR")) return Transient(raw) ? new() : new() { Problem(cal.Name, raw) };
         var items = new List<AttentionItem>();
         foreach (var line in raw.Split('\n').Where(l => l.StartsWith("- ")).Take(2))
         {

@@ -17,7 +17,8 @@ public sealed class ConnectorTool
 public sealed class McpAuthRequiredException : Exception
 {
     public string? ResourceMetadataUrl { get; }
-    public McpAuthRequiredException(string? resourceMetadata) : base("The MCP server needs you to sign in.") => ResourceMetadataUrl = resourceMetadata;
+    public McpAuthRequiredException(string? resourceMetadata, string? reason = null)
+        : base("The MCP server needs you to sign in." + (string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason})")) => ResourceMetadataUrl = resourceMetadata;
 }
 
 /// <summary>
@@ -116,13 +117,22 @@ public sealed class McpClient
         using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         if (res.StatusCode == HttpStatusCode.Unauthorized)
         {
-            string? meta = null;
+            string? meta = null, reason = null;
             foreach (var h in res.Headers.WwwAuthenticate)
             {
                 var m = System.Text.RegularExpressions.Regex.Match(h.Parameter ?? "", "resource_metadata=\"([^\"]+)\"");
                 if (m.Success) meta = m.Groups[1].Value;
+                // the server's reason ("invalid_token: audience mismatch" …), so a failed sign-in can be fixed
+                var e = System.Text.RegularExpressions.Regex.Match(h.Parameter ?? "", "error=\"([^\"]+)\"");
+                var d = System.Text.RegularExpressions.Regex.Match(h.Parameter ?? "", "error_description=\"([^\"]+)\"");
+                if (e.Success) reason = e.Groups[1].Value + (d.Success ? ": " + d.Groups[1].Value : "");
             }
-            throw new McpAuthRequiredException(meta);
+            if (reason == null)
+            {
+                var body = await res.Content.ReadAsStringAsync(ct);
+                if (!string.IsNullOrWhiteSpace(body)) reason = body.Length > 200 ? body[..200] : body;
+            }
+            throw new McpAuthRequiredException(meta, reason);
         }
         if (res.Headers.TryGetValues("Mcp-Session-Id", out var sid)) _session = sid.FirstOrDefault() ?? _session;
         if (!res.IsSuccessStatusCode)

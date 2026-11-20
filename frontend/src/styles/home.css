@@ -2206,3 +2206,18 @@
         overflow-wrap: anywhere;
     }
 }
+
+/* the home page centres while it fits; taller (a long attention list) it starts below Chat | Work and scrolls */
+.HomePage [data-chat-board][data-chat-empty] {
+    justify-content: safe center;
+    @apply vp:pt-20;
+}
+/* attention: denser rows, and "Show N more" under the first three */
+.HomePage [data-attention] {
+    [data-attention-item] > button {
+        @apply vp:py-2;
+    }
+    [data-attention-more] {
+        @apply vp:mx-auto vp:mt-0.5 vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:px-3 vp:py-1 vp:text-xs vp:font-medium vp:text-base-content/60 vp:hover:bg-base-content/5 vp:hover:text-base-content;
+    }
+}

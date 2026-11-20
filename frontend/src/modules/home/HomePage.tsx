@@ -79,7 +79,7 @@ export const HomePage: m.ClosureComponent = () => {
         format: WorkFormat = "auto",
         workStarters: Array<{ text: string; icon: string }> = [],
         /** "Needs your attention": emails to answer, meetings, quality issues, chats shared with me */
-        attention = { items: [] as Array<any>, loading: true };
+        attention = { items: [] as Array<any>, loading: true, all: false };
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
         conversations = [] as VPTypeAIChats.Conversations,
         transient = {} as VPTypeAIChats.Transient,
@@ -485,7 +485,7 @@ export const HomePage: m.ClosureComponent = () => {
                                     </p>
                                 ) : (
                                     <ul>
-                                        {attention.items.map((it: any) => {
+                                        {attention.items.slice(0, attention.all ? undefined : 3).map((it: any) => {
                                             const icon =
                                                 it.source == "gmail"
                                                     ? connectorIcon.gmail
@@ -493,6 +493,8 @@ export const HomePage: m.ClosureComponent = () => {
                                                     ? connectorIcon.slack
                                                     : it.source == "teams"
                                                     ? connectorIcon.teams
+                                                    : it.source == "salesforce"
+                                                    ? connectorIcon.salesforce
                                                     : it.source == "outlook"
                                                     ? connectorIcon.outlook
                                                     : it.source == "calendar"
@@ -544,6 +546,12 @@ export const HomePage: m.ClosureComponent = () => {
                                             );
                                         })}
                                     </ul>
+                                )}
+                                {!attention.loading && attention.items.length > 3 && (
+                                    <button type="button" data-attention-more onclick={() => (attention.all = !attention.all)}>
+                                        {attention.all ? $L.l1791 : `${$L.l1140} ${attention.items.length - 3} ${$L.l2970}`}
+                                        <i class={attention.all ? "vp:i-[hugeicons--arrow-up-01]" : "vp:i-[hugeicons--arrow-down-01]"} />
+                                    </button>
                                 )}
                             </section>
                         )}

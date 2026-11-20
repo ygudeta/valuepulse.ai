@@ -2809,6 +2809,7 @@ export const $L = {
     l2967: "You're all caught up",
     l2968: "No emails, chats, mentions or meetings need you right now.",
     l2969: "Manage apps",
+    l2970: "more",
     l1844: "Draw every column-to-column mapping. With it off, click a column to wire just that field end to end.",
     l1301: "Built from your data products, with the visuals this role expects",
     l1270: 'Add a data source first (e.g. Airline 360) with "+ Add source", then generate.',

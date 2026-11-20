@@ -26,7 +26,7 @@ public sealed class ConnectorAnswer
 /// <summary>One thing found in an app: a Slack message, an email, a file, a meeting, an issue.</summary>
 public sealed class ConnectorItem
 {
-    /// <summary>message | email | file | doc | sheet | slides | event | channel | person | issue | pr | task</summary>
+    /// <summary>message | email | file | doc | sheet | slides | event | channel | person | issue | pr | task | opportunity | account | contact | lead | case</summary>
     public string Kind { get; set; } = "";
     /// <summary>the provider it came from (slack, gmail, google-drive …), for its icon</summary>
     public string App { get; set; } = "";
@@ -122,7 +122,7 @@ public sealed class ConnectorAgent
                 : "Reply with JSON only, one of:");
             prompt.AppendLine("{\"action\":\"call\",\"app\":<app number, e.g. 6>,\"tool\":\"<tool name>\",\"arguments\":{...},\"why\":\"<5-10 words, shown to the user>\"}");
             prompt.AppendLine("{\"action\":\"answer\",\"answer\":\"<markdown: first line '# ' and a short title (2-6 words); then ONE or TWO plain sentences that answer directly (the headline: how many, who, what changed); then at most 3 bullets with bold lead-ins only for insight the cards below don't show (a pattern, a deadline, what to do next). 25-110 words. Never list the messages, emails or files one by one in the text: they go in items. Never mention tools, searches, calls, API errors or what you couldn't check, unless nothing at all was found, then say so in one sentence and suggest what to ask instead. Cite facts as [n], n = the position of its link in sources (1 = first)>\",");
-            prompt.AppendLine(" \"items\":[{\"app\":<app number>,\"kind\":\"message|email|file|doc|sheet|slides|event|channel|person|issue|pr|task\",\"title\":\"<subject, file name, meeting title or channel name; for a chat message, its gist in under 8 words>\",\"who\":\"<sender/author/organizer>\",\"where\":\"<#channel, folder, calendar or repo>\",\"when\":\"<ISO 8601 date-time exactly as shown in the result (keep its Z or offset); empty if the result shows none, never guess>\",\"snippet\":\"<the key line, under 160 characters, from the result; for files only real content, never the file type or modified date>\",\"url\":\"<its link from the result, or empty>\",\"tag\":\"<optional and only when true: Mention (it @-mentions the person), DM, Unread, Due, Shared, Open, Merged>\"}] (the specific things the answer is about, newest first, at most 8; empty when the question isn't about items),");
+            prompt.AppendLine(" \"items\":[{\"app\":<app number>,\"kind\":\"message|email|file|doc|sheet|slides|event|channel|person|issue|pr|task|opportunity|account|contact|lead|case\",\"title\":\"<subject, file name, meeting title or channel name; for a chat message, its gist in under 8 words>\",\"who\":\"<sender/author/organizer>\",\"where\":\"<#channel, folder, calendar or repo>\",\"when\":\"<ISO 8601 date-time exactly as shown in the result (keep its Z or offset); empty if the result shows none, never guess>\",\"snippet\":\"<the key line, under 160 characters, from the result; for files only real content, never the file type or modified date>\",\"url\":\"<its link from the result; for a CRM record with an id, the org's instance URL + '/' + id when the instance URL is known; else empty>\",\"tag\":\"<optional and only when true: Mention (it @-mentions the person), DM, Unread, Due, Shared, Open, Merged>\"}] (the specific things the answer is about, newest first, at most 8; empty when the question isn't about items),");
             prompt.AppendLine(" \"next\":[\"<2-3 short follow-up questions the person would likely ask next, in their voice>\"],");
             prompt.AppendLine(" \"sources\":[{\"title\":\"<what the link is, e.g. the email subject or file name>\",\"url\":\"https://...\"}]}");
 
@@ -298,6 +298,11 @@ public sealed class ConnectorAgent
         "issue" => "Issues",
         "pr" => "Pull requests",
         "task" => "Tasks",
+        "opportunity" => "Opportunities",
+        "account" => "Accounts",
+        "contact" => "Contacts",
+        "lead" => "Leads",
+        "case" => "Cases",
         _ => "Results",
     };
 

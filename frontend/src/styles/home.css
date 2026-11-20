@@ -408,6 +408,10 @@
 /* Manage connectors */
 .ConnectorsDialog {
     @apply vp:grid vp:gap-5 vp:p-6;
+    /* the dialog panel lays this out as a flex column: groups keep their height and the panel scrolls */
+    & > * {
+        @apply vp:shrink-0;
+    }
     & > header {
         @apply vp:flex vp:items-start vp:gap-3;
         & > div {
@@ -512,7 +516,7 @@
     }
 }
 [data-connectors-flyout] {
-    @apply vp:w-64;
+    @apply vp:w-72;
     [data-flyout-empty] {
         @apply vp:grid vp:gap-2 vp:px-3 vp:py-2.5;
         small {
@@ -574,16 +578,38 @@
     }
 }
 [data-connectors-flyout] {
+    /* one app per row: icon tile, name over account, a check badge (the menu's own li is a column: set the row) */
     [data-app-status] {
-        @apply vp:flex vp:items-center vp:gap-2.5 vp:px-3 vp:py-1.5 vp:text-sm;
-        & > span {
-            @apply vp:grid vp:min-w-0 vp:flex-1;
+        @apply vp:flex vp:flex-row vp:items-center vp:gap-3 vp:rounded-field vp:px-2.5 vp:py-2 vp:text-sm;
+        [data-app-tile] {
+            @apply vp:grid vp:size-8 vp:shrink-0 vp:place-items-center vp:rounded-lg vp:border vp:border-base-content/8 vp:bg-base-100 vp:shadow-xs;
+            i {
+                @apply vp:size-[18px];
+            }
+        }
+        [data-app-name] {
+            @apply vp:flex vp:min-w-0 vp:flex-1 vp:flex-col vp:items-start vp:text-left vp:leading-tight;
+            b {
+                @apply vp:truncate vp:text-[13px] vp:font-medium vp:text-base-content;
+            }
             small {
                 @apply vp:truncate vp:text-[11px] vp:text-base-content/50;
             }
         }
         [data-app-ok] {
-            @apply vp:shrink-0 vp:text-success;
+            @apply vp:relative vp:size-[18px] vp:shrink-0 vp:rounded-full vp:bg-success vp:shadow-xs;
+            /* a check drawn with two borders: centred and sharp at any zoom */
+            &::after {
+                content: "";
+                position: absolute;
+                left: 6.5px;
+                top: 3.5px;
+                width: 5px;
+                height: 9px;
+                border: solid #fff;
+                border-width: 0 2px 2px 0;
+                transform: rotate(45deg);
+            }
         }
     }
     [data-flyout-note] small {
@@ -600,7 +626,8 @@
     }
 }
 .ConnectorsDialog [data-conn-body] b {
-    @apply vp:flex-wrap vp:whitespace-nowrap;
+    /* a long name ("OneDrive & SharePoint") wraps instead of running under the actions */
+    @apply vp:flex-wrap vp:gap-y-0.5;
 }
 
 /* ================================================================ Work mode */
@@ -2112,4 +2139,70 @@
     width: 1280px;
     height: 720px;
     pointer-events: none;
+}
+
+/* connectors dialog: search, the vendor-app form's redirect URL, the actions of a connected app */
+.ConnectorsDialog [data-conn-search] {
+    @apply vp:mx-1 vp:mb-1 vp:flex vp:items-center vp:gap-2 vp:rounded-field vp:border vp:border-base-content/12 vp:bg-base-100 vp:px-3 vp:py-1.5;
+    i {
+        @apply vp:text-base-content/45;
+    }
+    input {
+        @apply vp:w-full vp:bg-transparent vp:text-sm vp:outline-none;
+    }
+}
+.ConnectorsDialog [data-conn-redirect] {
+    @apply vp:flex vp:min-w-0 vp:items-center vp:gap-2 vp:rounded-field vp:bg-base-200 vp:px-2 vp:py-1;
+    small {
+        @apply vp:shrink-0 vp:text-[11px] vp:font-medium vp:text-base-content/60;
+    }
+    code {
+        @apply vp:min-w-0 vp:flex-1 vp:truncate vp:font-mono vp:text-[11px];
+    }
+}
+.ConnectorsDialog [data-conn-actions] {
+    @apply vp:flex vp:shrink-0 vp:items-center vp:gap-1;
+}
+.ConnectorsDialog [data-conn-card][data-wide] {
+    /* a sign-in form (client ID, token) takes the whole row, so the redirect URL can be read */
+    grid-column: 1 / -1;
+}
+.ConnectorsDialog [data-conn-form] input {
+    @apply vp:w-full;
+}
+
+/* the SharePoint site picker: a back arrow in its title, a scrolling list, notes */
+[data-work-menu][data-sites] {
+    @apply vp:max-h-80 vp:min-w-64 vp:overflow-y-auto;
+}
+[data-work-menu] [data-menu-back] {
+    @apply vp:mr-1 vp:inline-grid vp:size-5 vp:place-items-center vp:rounded vp:hover:bg-base-content/8;
+}
+[data-work-menu] [data-menu-note] {
+    @apply vp:px-3 vp:py-2 vp:text-xs vp:text-base-content/55;
+}
+
+/* "Needs your attention" with nothing in it */
+.HomePage [data-attention-empty] {
+    @apply vp:flex vp:items-center vp:gap-3 vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-4 vp:py-3;
+    & > i {
+        @apply vp:size-6 vp:shrink-0 vp:text-success;
+    }
+    & > span {
+        @apply vp:grid vp:flex-1 vp:gap-0.5;
+    }
+    b {
+        @apply vp:text-sm vp:font-semibold;
+    }
+    small {
+        @apply vp:text-xs vp:text-base-content/60;
+    }
+}
+/* the card's text column can shrink below its longest line, so a long name wraps beside the actions */
+.ConnectorsDialog [data-conn-body] {
+    grid-template-columns: minmax(0, 1fr);
+    & > b {
+        @apply vp:min-w-0;
+        overflow-wrap: anywhere;
+    }
 }

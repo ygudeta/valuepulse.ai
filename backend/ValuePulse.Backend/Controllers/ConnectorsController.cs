@@ -27,6 +27,9 @@ public class ConnectorsController : ControllerBase
         public string? ServerUrl { get; set; }
         public string? Token { get; set; }
         public string? Name { get; set; }
+        /// <summary>a vendor app's credentials (Slack, Salesforce …) when the server has none configured</summary>
+        public string? ClientId { get; set; }
+        public string? ClientSecret { get; set; }
     }
 
     [HttpGet]
@@ -39,11 +42,15 @@ public class ConnectorsController : ControllerBase
             {
                 key = k.Key, name = k.Name, description = k.Description, group = k.Group, auth = k.Auth, tokenHelp = k.TokenHelp,
                 available = _svc.Available(k),
+                // a vendor app: how to create it, whether the company already configured one, the server URL when it can change
+                appHelp = k.AppHelp, appConfigured = k.Auth == "mcp-app" && _svc.AppConfigured(k), serverUrl = k.EditableUrl ? k.ServerUrl : null,
             }),
             connected = mine.Select(c => new
             {
                 id = c.Id, provider = c.Provider, name = c.Name, account = c.Account, status = c.Status, error = c.LastError,
                 serverUrl = c.Provider == "custom" ? c.ServerUrl : null,
+                // Google permissions the person left unticked
+                missing = ConnectorService.Kind(c.Provider) is { } kind ? ConnectorService.Missing(kind, c.Scopes) : new List<string>(),
                 tools = string.IsNullOrEmpty(c.ToolsJson) ? 0 : System.Text.Json.JsonDocument.Parse(c.ToolsJson).RootElement.GetArrayLength(),
                 lastUsed = c.LastUsedAt,
             }),
@@ -64,7 +71,7 @@ public class ConnectorsController : ControllerBase
         try
         {
             var url = await _svc.ConnectAsync(_user.CompanyId, _user.UserId, provider, $"{input.RedirectBase.TrimEnd('/')}/connectors/oauth/callback",
-                site + path, input.ServerUrl, input.Token, input.Name, ct);
+                site + path, input.ServerUrl, input.Token, input.Name, ct, input.ClientId, input.ClientSecret);
             return Ok(url == null ? new { connected = true, authorizeUrl = (string?)null } : new { connected = false, authorizeUrl = (string?)url });
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
@@ -86,6 +93,17 @@ public class ConnectorsController : ControllerBase
         if (c == null) return NotFound();
         try { return Ok(new { tools = (await _svc.ToolsAsync(c, refresh: true, ct)).Select(t => new { t.Name, t.Description }) }); }
         catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>Development only: call one of the person's connector tools directly (testing connectors).</summary>
+    [HttpPost("{id:long}/call/{tool}")]
+    public async Task<IActionResult> Call(long id, string tool, [FromBody] System.Text.Json.Nodes.JsonObject args,
+        [FromServices] IWebHostEnvironment env, CancellationToken ct)
+    {
+        if (!env.IsDevelopment()) return NotFound();
+        var c = (await _svc.MineAsync(_user.CompanyId, _user.UserId, ct)).FirstOrDefault(x => x.Id == id);
+        if (c == null) return NotFound();
+        return Content(await _svc.CallAsync(c, tool, args, ct), "text/plain");
     }
 
     /// <summary>"Needs your attention" on the PulseIQ page.</summary>

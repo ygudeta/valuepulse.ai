@@ -473,17 +473,29 @@ namespace ValuePulse.Backend.API.Hubs
                 var host = Uri.TryCreate(s.Url, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "";
                 return new AnswerSource { N = i + 1, Url = s.Url, Host = host, Site = AnswerComposer.NiceSite(host), Title = s.Title };
             }).ToList();
-            var md = a.Markdown.Trim();
+            // the model sometimes ends with its own {"sources": [...]} block: the header already lists sources
+            var md = Regex.Replace(a.Markdown.Trim(), @"\s*(```(?:json)?\s*)?\{\s*""sources""\s*:\s*\[[\s\S]*?\]\s*\}\s*(```)?\s*$", "").Trim();
             string? title = null;
             var first = Regex.Match(md, @"^#\s+(.+)$", RegexOptions.Multiline);
             if (first.Success && first.Index < 5) { title = first.Groups[1].Value.Trim(); md = md[(first.Index + first.Length)..].Trim(); }
-            var apps = a.Used.Select(u => u.Split(" · ")[0]).Distinct().ToList();
-            var kind = apps.Count > 0 ? "Read " + string.Join(", ", apps) : "Your apps";
-            return new List<FormatCompoundBaseDto>
+            var wrote = a.Wrote.Distinct().ToList();
+            var apps = a.Used.Select(u => u.Split(" · ")[0]).Distinct().Where(x => !wrote.Contains(x)).ToList();
+            var kind = wrote.Count > 0 ? "Updated " + string.Join(", ", wrote) + (apps.Count > 0 ? " · read " + string.Join(", ", apps) : "")
+                : apps.Count > 0 ? "Read " + string.Join(", ", apps) : "Your apps";
+            var chunks = new List<FormatCompoundBaseDto>
             {
                 new FormatHtmlDto { Data = AnswerComposer.Header(title, sources, kind, (DateTime.UtcNow - started).TotalSeconds) },
                 new FormatMarkdownDto { Data = AnswerComposer.Render(md, sources) },
             };
+            // the messages, emails, files and meetings themselves, as cards; then what to ask next
+            if (a.Items.Count > 0) chunks.Add(new FormatHtmlDto { Data = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.ItemsHtml(a.Items, DateTime.UtcNow) });
+            if (a.Next.Count > 0)
+                chunks.Add(new FormatButtonsDto
+                {
+                    Justify = "left",
+                    Data = a.Next.Select(q => new FormatButtonsDto.ButtonItem { Html = q, Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q } }).ToList(),
+                });
+            return chunks;
         }
 
         private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId) => new()

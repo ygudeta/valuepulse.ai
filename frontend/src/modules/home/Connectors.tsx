@@ -5,14 +5,20 @@ import { $V } from "@core/values";
 import { DialogControls } from "@elements/DialogControls";
 
 
+
 export type ConnectorKind = {
     key: string;
     name: string;
     description: string;
     group: string;
-    auth: "google" | "microsoft" | "mcp-oauth" | "mcp-token" | "custom";
+    auth: "google" | "microsoft" | "mcp-oauth" | "mcp-token" | "mcp-app" | "custom";
     tokenHelp?: string;
     available: boolean;
+    /** mcp-app: how to create the vendor app, and whether the company already configured one */
+    appHelp?: string;
+    appConfigured?: boolean;
+    /** a server URL the person can change (Salesforce: their org's MCP server) */
+    serverUrl?: string;
 };
 export type ConnectedApp = {
     id: number;
@@ -22,6 +28,8 @@ export type ConnectedApp = {
     status: "connected" | "needs-auth" | "error";
     error?: string;
     serverUrl?: string;
+    /** Google permissions the person left unticked */
+    missing?: Array<string>;
     tools: number;
     lastUsed?: string;
 };
@@ -31,10 +39,31 @@ export const connectorIcon: Record<string, string> = {
     "google-drive": "vp:i-[logos--google-drive]",
     "google-calendar": "vp:i-[logos--google-calendar]",
     "microsoft-365": "vp:i-[logos--microsoft-icon]",
+    sharepoint: "vp:i-[logos--microsoft-onedrive]",
+    teams: "vp:i-[logos--microsoft-teams]",
+    outlook: "vp:i-[vscode-icons--file-type-outlook]",
     atlassian: "vp:i-[logos--atlassian]",
     notion: "vp:i-[logos--notion-icon]",
     linear: "vp:i-[logos--linear-icon]",
     github: "vp:i-[logos--github-icon]",
+    "google-docs": "vp:i-[simple-icons--googledocs] vp:text-[#4285F4]",
+    "google-sheets": "vp:i-[simple-icons--googlesheets] vp:text-[#0F9D58]",
+    slack: "vp:i-[logos--slack-icon]",
+    salesforce: "vp:i-[logos--salesforce]",
+    hubspot: "vp:i-[simple-icons--hubspot] vp:text-[#FF7A59]",
+    asana: "vp:i-[logos--asana-icon]",
+    box: "vp:i-[simple-icons--box] vp:text-[#0061D5]",
+    canva: "vp:i-[simple-icons--canva] vp:text-[#00C4CC]",
+    figma: "vp:i-[logos--figma]",
+    airtable: "vp:i-[logos--airtable]",
+    monday: "vp:i-[logos--monday-icon]",
+    clickup: "vp:i-[simple-icons--clickup] vp:text-[#7B68EE]",
+    intercom: "vp:i-[logos--intercom-icon]",
+    stripe: "vp:i-[simple-icons--stripe] vp:text-[#635BFF]",
+    zapier: "vp:i-[logos--zapier-icon]",
+    supabase: "vp:i-[logos--supabase-icon]",
+    sentry: "vp:i-[logos--sentry-icon]",
+    vercel: "vp:i-[logos--vercel-icon]",
     custom: "vp:i-[hugeicons--plug-socket]",
 };
 
@@ -53,7 +82,7 @@ export const connectors = {
         }
     },
     /** starts a connection: OAuth apps leave for their sign-in page and come back to /?connector=… */
-    connect: async (key: string, extra: { serverUrl?: string; token?: string; name?: string } = {}) => {
+    connect: async (key: string, extra: { serverUrl?: string; token?: string; name?: string; clientId?: string; clientSecret?: string } = {}) => {
         const res: any = await $U.http.query({
             url: `/connectors/${key}/connect`,
             method: "POST",
@@ -74,16 +103,21 @@ export const connectors = {
 
 /**
  * Manage connectors: every app PulseIQ can read for the person, grouped (Google Workspace, Microsoft 365, work tools,
- * custom MCP servers), with their state and one click to connect or disconnect. Everything is read-only.
+ * custom MCP servers), with their state and one click to connect or disconnect. Tools that write run only when asked.
  */
 export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & { focus?: string }> = ({ attrs }) => {
     let busy: string | null = null,
         tokenFor: string | null = attrs.focus == "github" ? "github" : null,
         token = "",
         custom = { name: "", url: "", token: "" },
-        showCustom = attrs.focus == "custom";
+        showCustom = attrs.focus == "custom",
+        /** the vendor app (Slack, Salesforce …) whose client ID and secret are being entered */
+        appFor: string | null = null,
+        app = { id: "", secret: "", url: "" },
+        filter = "";
+    const redirect = () => `${location.origin}${$V.api.endpoints.root}/connectors/oauth/callback`;
     const dialog = attrs as Required<VPTypeApp.DialogAttributes>,
-        run = async (key: string, extra?: { serverUrl?: string; token?: string; name?: string }) => {
+        run = async (key: string, extra?: { serverUrl?: string; token?: string; name?: string; clientId?: string; clientSecret?: string }) => {
             busy = key;
             m.redraw();
             try {
@@ -94,6 +128,8 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                     token = "";
                     showCustom = false;
                     custom = { name: "", url: "", token: "" };
+                    appFor = null;
+                    app = { id: "", secret: "", url: "" };
                 }
             } catch (e: any) {
                 $U.toast.open({ type: "error", message: e?.response?.message ?? e?.message ?? $L.l2875 });
@@ -107,7 +143,9 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
 
     return {
         view: () => {
-            const groups = [...new Set(connectors.catalog.map((k) => k.group))];
+            const q = filter.trim().toLowerCase(),
+                shown = connectors.catalog.filter((k) => !q || `${k.name} ${k.description} ${k.group}`.toLowerCase().includes(q)),
+                groups = [...new Set(shown.map((k) => k.group))];
             return (
                 <article class="ConnectorsDialog">
                     <header>
@@ -121,11 +159,17 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                         {m(DialogControls, { dialog: attrs })}
                     </header>
                     {!connectors.loaded && <p data-conn-loading>{$L.l2811}</p>}
+                    {connectors.loaded && (
+                        <label data-conn-search>
+                            <i class="vp:i-[hugeicons--search-01]" />
+                            <input placeholder={$L.l2941} value={filter} oninput={(e: any) => (filter = e.target.value)} />
+                        </label>
+                    )}
                     {groups.map((g) => (
                         <section data-conn-group>
                             <h4>{g}</h4>
                             <ul>
-                                {connectors.catalog
+                                {shown
                                     .filter((k) => k.group == g)
                                     .map((k) => {
                                         const mine = connectors.connected.filter((c) => c.provider == k.key);
@@ -174,17 +218,50 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                                                 </li>,
                                             ];
                                         return (
-                                            <li data-conn-card data-on={on ? "" : undefined} data-off={!k.available ? "" : undefined}>
+                                            <li data-conn-card data-on={on ? "" : undefined} data-off={!k.available ? "" : undefined} data-wide={appFor == k.key || tokenFor == k.key ? "" : undefined}>
                                                 <i data-conn-logo class={connectorIcon[k.key]} />
                                                 <span data-conn-body>
                                                     <b>
                                                         {k.name}
-                                                        {on && <em data-conn-state>{$L.l2024}</em>}
+                                                        {on && !on.missing?.length && <em data-conn-state>{$L.l2024}</em>}
+                                                        {on && !!on.missing?.length && <em data-conn-state data-warn>{$L.l2951}</em>}
                                                         {mine.some((c) => c.status == "needs-auth") && <em data-conn-state data-warn>{$L.l2884}</em>}
                                                     </b>
                                                     <small>{on ? `${on.account ?? $L.l2024} · ${on.tools} ${on.tools == 1 ? "tool" : $L.l2878}` : k.description}</small>
                                                     {!k.available && <small data-conn-error>{$L.l2885}</small>}
+                                                    {!!on?.missing?.length && (
+                                                        <small data-conn-error>
+                                                            {$L.l2952} {on.missing.join(` ${$L.l2953} `)}. {$L.l2954}
+                                                        </small>
+                                                    )}
                                                     {mine.find((c) => c.error)?.error && <small data-conn-error>{mine.find((c) => c.error)!.error}</small>}
+                                                    {appFor == k.key && (
+                                                        <form
+                                                            data-conn-form
+                                                            onsubmit={(e: Event) => (e.preventDefault(), run(k.key, { clientId: app.id, clientSecret: app.secret || undefined, serverUrl: app.url || undefined }))}
+                                                        >
+                                                            <small>{k.appHelp}</small>
+                                                            <span data-conn-redirect>
+                                                                <small>{$L.l2942}</small>
+                                                                <code>{redirect()}</code>
+                                                                <button
+                                                                    type="button"
+                                                                    class="vp:btn vp:btn-xs vp:btn-ghost"
+                                                                    onclick={() => navigator.clipboard?.writeText(redirect()).then(() => $U.toast.open({ type: "success", message: $L.l2495 }))}
+                                                                >
+                                                                    <i class="vp:i-[hugeicons--copy-01]" />
+                                                                </button>
+                                                            </span>
+                                                            {k.serverUrl && (
+                                                                <input class="vp:input vp:input-sm" placeholder={k.serverUrl} value={app.url} oninput={(e: any) => (app.url = e.target.value)} />
+                                                            )}
+                                                            <input class="vp:input vp:input-sm" required placeholder={$L.l2943} value={app.id} oninput={(e: any) => (app.id = e.target.value)} />
+                                                            <input class="vp:input vp:input-sm" type="password" placeholder={$L.l2944} value={app.secret} oninput={(e: any) => (app.secret = e.target.value)} />
+                                                            <button class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy == k.key}>
+                                                                {busy == k.key ? $L.l2882 : $L.l2887}
+                                                            </button>
+                                                        </form>
+                                                    )}
                                                     {tokenFor == k.key && (
                                                         <form data-conn-form onsubmit={(e: Event) => (e.preventDefault(), run(k.key, { token }))}>
                                                             <small>{k.tokenHelp}</small>
@@ -196,16 +273,38 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                                                     )}
                                                 </span>
                                                 {on ? (
-                                                    <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => connectors.remove(on.id)}>
-                                                        {$L.l2879}
-                                                    </button>
+                                                    <span data-conn-actions>
+                                                        {(k.auth == "google" || k.auth == "microsoft") && (
+                                                            // a Google app asks again for its access (e.g. Drive's new permission to save files)
+                                                            <button
+                                                                type="button"
+                                                                class="vp:btn vp:btn-xs vp:btn-ghost vp:btn-square"
+                                                                title={$L.l2945}
+                                                                aria-label={$L.l2945}
+                                                                disabled={busy == k.key}
+                                                                onclick={() => run(k.key)}
+                                                            >
+                                                                <i class={busy == k.key ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[hugeicons--refresh]"} />
+                                                            </button>
+                                                        )}
+                                                        <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => connectors.remove(on.id)}>
+                                                            {$L.l2879}
+                                                        </button>
+                                                    </span>
                                                 ) : (
-                                                    tokenFor != k.key && (
+                                                    tokenFor != k.key &&
+                                                    appFor != k.key && (
                                                         <button
                                                             type="button"
                                                             class="vp:btn vp:btn-xs vp:btn-outline"
                                                             disabled={!k.available || busy == k.key}
-                                                            onclick={() => (k.auth == "mcp-token" ? (tokenFor = k.key) : run(k.key))}
+                                                            onclick={() =>
+                                                                k.auth == "mcp-token"
+                                                                    ? (tokenFor = k.key)
+                                                                    : k.auth == "mcp-app" && !k.appConfigured
+                                                                      ? ((appFor = k.key), (app = { id: "", secret: "", url: k.serverUrl ?? "" }))
+                                                                      : run(k.key)
+                                                            }
                                                         >
                                                             {busy == k.key ? $L.l2888 : mine.length ? $L.l2889 : $L.l2887}
                                                         </button>

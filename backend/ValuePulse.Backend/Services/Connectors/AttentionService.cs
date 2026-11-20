@@ -63,6 +63,18 @@ public sealed class AttentionService
         var gmail = apps.FirstOrDefault(a => a.Provider == "gmail");
         if (gmail != null) items.AddRange(await Safe(() => MailAsync(gmail, ct)));
 
+        // Outlook email that needs a reply or a decision
+        var outlook = apps.FirstOrDefault(a => a.Provider == "microsoft-365");
+        if (outlook != null) items.AddRange(await Safe(() => OutlookAsync(outlook, ct)));
+
+        // Teams chats where someone is waiting on the person
+        var teams = apps.FirstOrDefault(a => a.Provider == "teams");
+        if (teams != null) items.AddRange(await Safe(() => TeamsAsync(teams, ct)));
+
+        // Slack: mentions and direct messages that wait on the person
+        var slack = apps.FirstOrDefault(a => a.Provider == "slack");
+        if (slack != null) items.AddRange(await Safe(() => SlackAsync(slack, ct)));
+
         // today's remaining meetings
         var cal = apps.FirstOrDefault(a => a.Provider is "google-calendar" or "microsoft-365");
         if (cal != null) items.AddRange(await Safe(() => MeetingsAsync(cal, ct)));
@@ -113,10 +125,140 @@ public sealed class AttentionService
         }).ToList();
     }
 
+    /// <summary>a cheap model picks what needs the person; JSON array of picks (empty when nothing does)</summary>
+    private async Task<JsonArray> TriageAsync(string intro, string shape, string raw, CancellationToken ct)
+    {
+        var prompt = new StringBuilder();
+        prompt.AppendLine(intro);
+        prompt.AppendLine("Skip messages the person sent, ones they already answered, newsletters, marketing, notifications, receipts, bots, automated alerts, announcements and FYI.");
+        prompt.AppendLine("Answer with JSON only: " + shape + " (empty array if none).");
+        prompt.AppendLine();
+        prompt.AppendLine(BuiltInConnectors.Clip(raw, 7000));
+        var answer = await _ai.GetChatCompletionAsync(prompt.ToString(), new AiModelRequestContext
+        {
+            CompanyId = _user.CompanyId, UserId = _user.UserId, SessionId = "attention-" + Guid.NewGuid().ToString("N")[..10],
+            ComponentId = "pulseiq-attention", ComponentName = "PulseIQ Attention Triage", TierKey = "tier3",
+        }, ct);
+        var m = Regex.Match(answer ?? "", @"\[[\s\S]*\]");
+        try { return m.Success ? JsonNode.Parse(m.Value)?.AsArray() ?? new JsonArray() : new JsonArray(); }
+        catch { return new JsonArray(); }
+    }
+
+    /// <summary>unread Outlook inbox mail from the last 3 days that asks something of the person</summary>
+    private async Task<List<AttentionItem>> OutlookAsync(Models.DB.UserConnectorDB outlook, CancellationToken ct)
+    {
+        var raw = await _connectors.CallAsync(outlook, "list_unread", new JsonObject { ["days"] = 3, ["max"] = 15 }, ct);
+        if (raw.StartsWith("No emails")) return new();
+        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(outlook.Name, raw) };
+        var picks = await TriageAsync("These are the person's unread Outlook emails from the last 3 days. Pick at most 3 that need THEM to do something: a question to answer, a request, an approval, a deadline, a meeting to confirm.",
+            "[{\"id\":\"<message id>\",\"from\":\"<sender name>\",\"subject\":\"...\",\"why\":\"<what they need, at most 10 words>\",\"action\":\"Reply|Review|Approve|Confirm\",\"link\":\"<its webLink>\",\"urgent\":true|false}]", raw, ct);
+        return picks.Take(3).Select(p => new AttentionItem
+        {
+            Source = "outlook",
+            Title = p?["subject"]?.ToString() ?? "Email",
+            Detail = $"{p?["from"]} · {p?["why"]}",
+            Action = p?["action"]?.ToString() ?? "Reply",
+            Url = Uri.TryCreate(p?["link"]?.ToString(), UriKind.Absolute, out _) ? p?["link"]?.ToString() : "https://outlook.office.com/mail/",
+            Prompt = $"Read the Outlook email \"{p?["subject"]}\" from {p?["from"]} (message id {p?["id"]}), tell me what they need from me, and draft a short reply.",
+            Priority = p?["urgent"]?.GetValue<bool>() == true ? 90 : 70,
+        }).ToList();
+    }
+
+    /// <summary>Teams chats active in the last 3 days whose latest message is someone else's and asks something</summary>
+    private async Task<List<AttentionItem>> TeamsAsync(Models.DB.UserConnectorDB teams, CancellationToken ct)
+    {
+        var raw = await _connectors.CallAsync(teams, "list_chats", new JsonObject { ["max"] = 20 }, ct);
+        if (raw.StartsWith("No Teams chats")) return new();
+        if (raw.StartsWith("TOOL ERROR")) return new() { Problem(teams.Name, raw) };
+        var since = DateTime.UtcNow.AddDays(-3);
+        var recent = string.Join("\n", raw.Split('\n').Where(l =>
+        {
+            var at = Regex.Match(l, @"\| last (\S+)").Groups[1].Value;
+            return DateTime.TryParse(at, null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var t) && t >= since;
+        }));
+        if (recent.Length == 0) return new();
+        var me = teams.Account ?? "the person";
+        var picks = await TriageAsync($"These are the person's Teams chats active in the last 3 days, with each chat's latest message (the person is {me}). Pick at most 3 where the latest message is from someone else and needs THEM to reply or act.",
+            "[{\"chat_id\":\"...\",\"from\":\"<sender name>\",\"chat\":\"<chat topic or members>\",\"why\":\"<what they need, at most 10 words>\",\"action\":\"Reply|Review|Approve\",\"link\":\"<the chat's link>\",\"urgent\":true|false}]", recent, ct);
+        return picks.Take(3).Select(p => new AttentionItem
+        {
+            Source = "teams",
+            Title = $"{p?["from"]} in Teams",
+            Detail = p?["why"]?.ToString(),
+            Action = p?["action"]?.ToString() ?? "Reply",
+            Url = Uri.TryCreate(p?["link"]?.ToString(), UriKind.Absolute, out _) ? p?["link"]?.ToString() : "https://teams.microsoft.com/",
+            Prompt = $"Read my Teams chat with {p?["chat"]} (chat id {p?["chat_id"]}), tell me what {p?["from"]} needs from me, and suggest a short reply.",
+            Priority = p?["urgent"]?.GetValue<bool>() == true ? 91 : 74,
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Slack messages that wait on the person: the last week's mentions (search) and the latest messages of their direct
+    /// and group conversations (DM search isn't reliable, so those are read directly), triaged by a cheap model.
+    /// </summary>
+    private async Task<List<AttentionItem>> SlackAsync(Models.DB.UserConnectorDB slack, CancellationToken ct)
+    {
+        var tools = await _connectors.ToolsAsync(slack, refresh: false, ct);
+        if (tools.Count == 0) return new() { Problem(slack.Name, "TOOL ERROR: " + (slack.LastError ?? "no tools")) };
+        var me = Regex.Match(string.Join(" ", tools.Select(t => t.Description)), @"user_id is (U[A-Z0-9]+)").Groups[1].Value;
+        var after = DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd");
+        var found = new StringBuilder();
+        if (me != "")
+        {
+            var mentions = await _connectors.CallAsync(slack, "slack_search_public_and_private",
+                new JsonObject { ["keywords"] = new JsonArray($"<@{me}>"), ["filters"] = $"after:{after}", ["natural_language_query"] = "" }, ct);
+            if (mentions.StartsWith("TOOL ERROR")) return new() { Problem(slack.Name, mentions) };
+            if (!mentions.Contains("No results")) found.AppendLine("## Messages that mention them").AppendLine(BuiltInConnectors.Clip(mentions, 4000));
+        }
+        var convos = await _connectors.CallAsync(slack, "slack_list_user_channels", new JsonObject { ["types"] = "im,mpim" }, ct);
+        foreach (var id in Regex.Matches(convos, @"\b[DG][A-Z0-9]{8,}\b").Select(x => x.Value).Distinct().Take(6))
+        {
+            var msgs = await _connectors.CallAsync(slack, "slack_read_channel", new JsonObject { ["channel_id"] = id, ["limit"] = 5 }, ct);
+            // an empty read is just the header line
+            if (msgs.StartsWith("TOOL ERROR") || msgs.Length < 160) continue;
+            found.AppendLine($"## Direct conversation (channel id {id})").AppendLine(BuiltInConnectors.Clip(msgs, 1500));
+        }
+        if (found.Length == 0) return new();
+
+        var prompt = new StringBuilder();
+        prompt.AppendLine($"These are recent Slack messages to the person (their Slack user id is {(me == "" ? "unknown" : me)}; today is {DateTime.UtcNow:yyyy-MM-dd}).");
+        prompt.AppendLine("Pick at most 3 that need THEM to reply or act: a direct question, a request, an approval, a mention that asks something.");
+        prompt.AppendLine("Skip messages the person sent, ones they already answered (their reply comes later), bots, announcements and FYI.");
+        prompt.AppendLine("Answer with JSON only: [{\"from\":\"<sender name>\",\"where\":\"<#channel, or 'DM'>\",\"why\":\"<what they need, at most 10 words>\",\"action\":\"Reply|Review|Approve\",\"url\":\"<the message permalink if shown, else empty>\",\"channel\":\"<channel id>\",\"urgent\":true|false}] (empty array if none).");
+        prompt.AppendLine();
+        prompt.AppendLine(found.ToString());
+        var answer = await _ai.GetChatCompletionAsync(prompt.ToString(), new AiModelRequestContext
+        {
+            CompanyId = _user.CompanyId, UserId = _user.UserId, SessionId = "attention-" + Guid.NewGuid().ToString("N")[..10],
+            ComponentId = "pulseiq-attention", ComponentName = "PulseIQ Attention Triage", TierKey = "tier3",
+        }, ct);
+        var m = Regex.Match(answer ?? "", @"\[[\s\S]*\]");
+        if (!m.Success) return new();
+        return (JsonNode.Parse(m.Value)?.AsArray() ?? new JsonArray()).Take(3).Select(p =>
+        {
+            var where = p?["where"]?.ToString() ?? "";
+            var dm = where.Length == 0 || where.Equals("DM", StringComparison.OrdinalIgnoreCase);
+            var url = p?["url"]?.ToString();
+            var channel = p?["channel"]?.ToString();
+            return new AttentionItem
+            {
+                Source = "slack",
+                Title = dm ? $"{p?["from"]} messaged you" : $"{p?["from"]} in {where}",
+                Detail = p?["why"]?.ToString(),
+                Action = p?["action"]?.ToString() ?? "Reply",
+                Url = Uri.TryCreate(url, UriKind.Absolute, out _) ? url : !string.IsNullOrEmpty(channel) ? $"https://slack.com/app_redirect?channel={channel}" : null,
+                Prompt = $"Read my Slack {(dm ? $"conversation with {p?["from"]}" : $"messages in {where} from {p?["from"]}")}{(string.IsNullOrEmpty(channel) ? "" : $" (channel id {channel})")}, tell me what they need from me, and suggest a short reply.",
+                Priority = p?["urgent"]?.GetValue<bool>() == true ? 92 : 75,
+            };
+        }).ToList();
+    }
+
     /// <summary>"Gmail can't be read yet": the reason in plain words, opening Manage connectors.</summary>
     private static AttentionItem Problem(string app, string error)
     {
-        var why = error.Contains("has not been used") || error.Contains("is disabled") || error.Contains("SERVICE_DISABLED")
+        var why = error.Contains("not enabled for Slack MCP")
+            ? "Turn on Slack MCP access under Agents & AI Apps in your Slack app"
+            : error.Contains("has not been used") || error.Contains("is disabled") || error.Contains("SERVICE_DISABLED")
             ? $"Enable the {app} API in Google Cloud Console (APIs & Services › Library)"
             : error.Contains("sign in again") || error.Contains("401")
                 ? "Sign in again to reconnect"

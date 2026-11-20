@@ -134,6 +134,13 @@ namespace ValuePulse.Backend.API.Service
                 ["theverge.com"] = "The Verge", ["axios.com"] = "Axios", ["politico.com"] = "Politico", ["npr.org"] = "NPR", ["wikipedia.org"] = "Wikipedia",
             };
             var h = host.StartsWith("www.") ? host[4..] : host;
+            // work apps by their product name, not their host ("Office365", "Netorgft17801773")
+            if (h.EndsWith("-my.sharepoint.com") || h.EndsWith("onedrive.live.com") || h == "1drv.ms") return "OneDrive";
+            if (h.EndsWith(".sharepoint.com")) return "SharePoint";
+            if (h.StartsWith("outlook.") || h.EndsWith(".outlook.com")) return "Outlook";
+            if (h.StartsWith("teams.") && (h.EndsWith("microsoft.com") || h.EndsWith("live.com") || h.EndsWith("cloud.microsoft"))) return "Teams";
+            if (h.EndsWith("slack.com")) return "Slack";
+            if (h == "docs.google.com" || h == "sheets.google.com" || h == "slides.google.com") return "Google Docs";
             foreach (var k in known) if (h == k.Key || h.EndsWith("." + k.Key)) return k.Value;
             var parts = h.Split('.');
             // "bbc.co.uk", "abc.net.au": the name is before the second-level part
@@ -141,7 +148,15 @@ namespace ValuePulse.Backend.API.Service
             return core.Length <= 3 ? core.ToUpperInvariant() : char.ToUpperInvariant(core[0]) + core[1..];
         }
 
-        public static string Favicon(string host) => $"https://www.google.com/s2/favicons?domain={Uri.EscapeDataString(host)}&sz=64";
+        /// <summary>the site's icon; a workspace subdomain (acme.slack.com, acme.atlassian.net) has none, so its app's is used</summary>
+        public static string Favicon(string host)
+        {
+            var parts = host.Split('.');
+            var root = parts.Length > 2 && host.EndsWith(".slack.com") || host.EndsWith(".atlassian.net") || host.EndsWith(".zendesk.com")
+                || host.EndsWith(".sharepoint.com") || host.EndsWith(".salesforce.com") || host.EndsWith(".force.com") || host.EndsWith(".hubspot.com") || host.EndsWith(".monday.com")
+                ? string.Join('.', parts.TakeLast(2)) : host;
+            return $"https://www.google.com/s2/favicons?domain={Uri.EscapeDataString(root)}&sz=64";
+        }
 
         /// <summary>
         /// Turns the model's markdown into the answer body: [n] markers become citation pills (site icon + name, "+k"
@@ -183,7 +198,8 @@ namespace ValuePulse.Backend.API.Service
         {
             var sb = new StringBuilder("<header data-answer-head>");
             if (!string.IsNullOrWhiteSpace(title)) sb.Append($"<h2>{E(title)}</h2>");
-            var sites = sources.Select(s => s.Site ?? s.Host).Distinct().ToList();
+            // the sites, unless the kind already names them ("Read Slack" needs no "· Slack")
+            var sites = sources.Select(s => s.Site ?? s.Host).Distinct().Where(site => !kind.Contains(site, StringComparison.OrdinalIgnoreCase)).ToList();
             var by = sites.Count == 0 ? "" : " · " + string.Join(", ", sites.Take(2)) + (sites.Count > 2 ? $" and {sites.Count - 2} more" : "");
             sb.Append($"<p>{E(DateTime.Now.ToString("dddd, MMMM d, yyyy"))} · {E(kind)}{E(by)} · {seconds:0}s</p>");
             if (sources.Count > 0)

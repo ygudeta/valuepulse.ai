@@ -20,6 +20,7 @@ import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
 
 
 
+
 const modeEnums = {
     source: 0,
     enterprise: 1,
@@ -121,7 +122,8 @@ export const HomePage: m.ClosureComponent = () => {
                         // connected apps are used automatically: the supervisor decides when they help
                         connectors: [],
                         // Work: a researched deck or report instead of an answer
-                        work: mode == "work" ? format : null,
+                        // (a follow-up chip is a question about the answer, so it's answered as a chat)
+                        work: mode == "work" && !chunkAction?.type ? format : null,
                     },
                 ],
                 onResponse: (response: any) => {
@@ -197,6 +199,7 @@ export const HomePage: m.ClosureComponent = () => {
                 setUrl(threadId);
                 conversations.length = 0;
                 conversations.push(...(full?.conversations ?? []));
+                mode = JSON.stringify(full?.conversations ?? []).includes('"type":"document"') ? "work" : "chat";
                 workPanel.close();
                 delete annex.source;
                 delete annex.mode;
@@ -215,6 +218,7 @@ export const HomePage: m.ClosureComponent = () => {
             const text = typeof s == "string" ? s : (s?.title ?? s?.message ?? s?.text);
             return typeof text == "string" ? text.replace(/<[^>]+>/g, "").slice(0, 160) : undefined;
         },
+        connectorsOpen = () => $U.dialog.open(ConnectorsDialog, {}),
         setMode = (next: Mode) => {
             mode = next;
             try {
@@ -297,7 +301,9 @@ export const HomePage: m.ClosureComponent = () => {
             if (back.get("connector")) {
                 back.get("status") == "connected"
                     ? $U.toast.open({ type: "success", message: $L.l2895 })
-                    : $U.toast.open({ type: "error", message: back.get("message") || $L.l2875 });
+                    : back.get("status") == "partial"
+                      ? $U.toast.open({ type: "warning", message: back.get("message") ?? "" })
+                      : $U.toast.open({ type: "error", message: back.get("message") || $L.l2875 });
                 history.replaceState(history.state, "", "/");
                 $U.dialog.open(ConnectorsDialog, {});
             }
@@ -453,7 +459,7 @@ export const HomePage: m.ClosureComponent = () => {
                             )}
                         </div>
                         {/** Needs your attention */}
-                        {empty && mode == "chat" && (attention.loading || attention.items.length > 0) && (
+                        {empty && (
                             <section data-attention>
                                 <h4>
                                     <i class="vp:i-[solar--bell-bing-linear]" />
@@ -465,12 +471,30 @@ export const HomePage: m.ClosureComponent = () => {
                                             <li data-attention-skeleton class="vp:skeleton" />
                                         ))}
                                     </ul>
+                                ) : attention.items.length == 0 ? (
+                                    // nothing waits on the person: say so, rather than hiding the section
+                                    <p data-attention-empty>
+                                        <i class="vp:i-[solar--check-circle-bold]" />
+                                        <span>
+                                            <b>{$L.l2967}</b>
+                                            <small>{$L.l2968}</small>
+                                        </span>
+                                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => (connectorsOpen())}>
+                                            {$L.l2969}
+                                        </button>
+                                    </p>
                                 ) : (
                                     <ul>
                                         {attention.items.map((it: any) => {
                                             const icon =
                                                 it.source == "gmail"
                                                     ? connectorIcon.gmail
+                                                    : it.source == "slack"
+                                                    ? connectorIcon.slack
+                                                    : it.source == "teams"
+                                                    ? connectorIcon.teams
+                                                    : it.source == "outlook"
+                                                    ? connectorIcon.outlook
                                                     : it.source == "calendar"
                                                       ? connectorIcon["google-calendar"]
                                                       : it.source == "quality"

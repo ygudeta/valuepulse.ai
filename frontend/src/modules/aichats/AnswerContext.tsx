@@ -253,7 +253,8 @@ export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> =
  * Key numbers in a plain-text summary stand out: amounts, percentages, multiples and counts are bold, and codes like
  * SEA-JFK are tagged. Text that already carries markup is left as it is.
  */
-const FIGURE = /\$?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?(?:%|[KMB]\b|million\b|billion\b|pts?\b)|x\b)?/g;
+// not digits inside identifiers ("C216653-A196355", "v2", "A320neo")
+const FIGURE = /(?<![A-Za-z0-9_])\$?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?(?:%|[KMB]\b|million\b|billion\b|pts?\b)|x\b)?(?![A-Za-z0-9_])/g;
 const CODE = /\b([A-Z]{3}(?:[-–][A-Z]{3})?)\b/g;
 const emphasized = new Map<string, string>();
 /**

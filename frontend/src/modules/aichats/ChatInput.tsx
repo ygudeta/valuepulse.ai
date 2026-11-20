@@ -262,13 +262,15 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                             <div data-connectors-flyout>
                                                                                 <ul class="vp:sh-menu">
                                                                                     {apps.map((c) => (
-                                                                                        <li data-app-status title={c.account}>
-                                                                                            <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
-                                                                                            <span>
-                                                                                                {c.name}
+                                                                                        <li data-app-status title={c.account ? `${c.name} · ${c.account}` : c.name}>
+                                                                                            <span data-app-tile>
+                                                                                                <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
+                                                                                            </span>
+                                                                                            <span data-app-name>
+                                                                                                <b>{c.name}</b>
                                                                                                 {c.account && <small>{c.account}</small>}
                                                                                             </span>
-                                                                                            <i data-app-ok class="vp:i-[solar--check-circle-bold]" />
+                                                                                            <span data-app-ok aria-label={$L.l1073} />
                                                                                         </li>
                                                                                     ))}
                                                                                     {!!apps.length && (

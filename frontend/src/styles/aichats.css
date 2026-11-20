@@ -1563,3 +1563,91 @@
 .ConversationList [data-answer-head]:has([data-sources][open]) {
     @apply vp:z-20;
 }
+
+/* ---------------------------------------------------------------- your apps: the messages, emails, files and meetings as cards */
+.ConversationList [data-app-items] {
+    /* as wide as the answer text above it */
+    @apply vp:mt-1 vp:grid vp:max-w-4xl vp:gap-4;
+    [data-app-items-head] {
+        @apply vp:mb-1.5 vp:flex vp:items-center vp:gap-2 vp:text-[11.5px] vp:font-semibold vp:tracking-wide vp:text-base-content/55 vp:uppercase;
+        small {
+            @apply vp:rounded-full vp:bg-base-content/8 vp:px-1.5 vp:text-[10.5px] vp:font-semibold vp:text-base-content/60;
+        }
+    }
+    ul {
+        @apply vp:m-0 vp:grid vp:list-none vp:overflow-hidden vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-0;
+    }
+    li {
+        @apply vp:m-0 vp:p-0;
+        & + li {
+            @apply vp:border-t vp:border-base-content/8;
+        }
+    }
+    [data-app-item] {
+        @apply vp:flex vp:items-start vp:gap-3 vp:px-4 vp:py-3 vp:text-inherit vp:no-underline vp:transition-colors;
+    }
+    a[data-app-item]:hover {
+        @apply vp:bg-base-content/[0.03];
+        [data-app-open] {
+            @apply vp:opacity-100;
+        }
+    }
+    [data-app-avatar] {
+        @apply vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:rounded-full vp:text-[12.5px] vp:font-semibold;
+        background: oklch(0.93 0.045 var(--h));
+        color: oklch(0.42 0.12 var(--h));
+        &[data-file] {
+            @apply vp:rounded-lg;
+        }
+        &[data-file]::before {
+            content: "";
+            @apply vp:size-4.5 vp:bg-current;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M9 13h6M9 17h4'/%3E%3C/svg%3E") center / contain no-repeat;
+        }
+    }
+    [data-app-item-body] {
+        @apply vp:grid vp:min-w-0 vp:flex-1 vp:gap-0.5;
+        strong {
+            @apply vp:text-[14.5px] vp:leading-snug vp:font-semibold vp:text-base-content;
+        }
+    }
+    [data-app-item-meta] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-2 vp:gap-y-0.5 vp:text-[12.5px] vp:text-base-content/55;
+        b {
+            @apply vp:font-semibold vp:text-base-content/85;
+        }
+        time::before,
+        [data-app-where]::before {
+            content: "·";
+            @apply vp:mr-2 vp:text-base-content/30;
+        }
+        b + [data-app-where]::before,
+        b + time::before {
+            content: "·";
+        }
+    }
+    [data-app-where] {
+        @apply vp:font-medium vp:text-base-content/70;
+    }
+    [data-app-tag] {
+        @apply vp:rounded-full vp:bg-primary/10 vp:px-1.5 vp:py-px vp:text-[10.5px] vp:font-semibold vp:text-primary vp:not-italic;
+    }
+    [data-app-snippet] {
+        @apply vp:line-clamp-2 vp:text-[13.5px] vp:leading-relaxed vp:text-base-content/70;
+    }
+    [data-app-open] {
+        @apply vp:mt-0.5 vp:grid vp:size-7 vp:shrink-0 vp:place-items-center vp:rounded-md vp:border vp:border-base-content/10 vp:bg-base-100 vp:opacity-70 vp:transition-opacity;
+        img {
+            @apply vp:m-0 vp:size-4;
+        }
+    }
+}
+/* the first meta piece has no leading dot */
+.ConversationList [data-app-item-meta] > :first-child::before {
+    content: none !important;
+}
+
+/* the follow-up box lines up with the answer text (it spanned the whole chat column) */
+.ConversationList [data-next-steps] {
+    @apply vp:max-w-4xl;
+}

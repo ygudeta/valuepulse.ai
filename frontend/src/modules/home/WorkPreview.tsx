@@ -1065,6 +1065,124 @@ const download = async (panel: HTMLElement | null, d: WorkDoc, f: Format) => {
     }
 };
 
+/** OneDrive and SharePoint: where a file can go (loaded when the person asks for SharePoint), and what was saved */
+const microsoft = {
+    sites: null as Array<{ id: string; name: string; url: string }> | null,
+    loading: false,
+    saving: false,
+    saved: {} as Record<string, { name: string; link: string; where: string }>,
+};
+const officeName = (d: WorkDoc) => (d.kind == "deck" ? "PowerPoint" : d.kind == "workbook" ? "Excel" : "Word");
+const officeIcon = (d: WorkDoc) =>
+    d.kind == "deck" ? "vp:i-[vscode-icons--file-type-powerpoint]" : d.kind == "workbook" ? "vp:i-[vscode-icons--file-type-excel]" : "vp:i-[vscode-icons--file-type-word]";
+
+/** asks to connect OneDrive & SharePoint when it isn't (409), else hands back the response */
+const microsoftFetch = async (url: string, init?: RequestInit) => {
+    const res = await fetch(`${$V.api.endpoints.root}${url}`, { credentials: "include", ...init });
+    const body = await res.json().catch(() => null);
+    if (res.status == 409) {
+        $U.toast.open({ type: "info", message: body?.message ?? $L.l2955 });
+        const { ConnectorsDialog } = await import("@modules/home/Connectors");
+        $U.dialog.open(ConnectorsDialog, { focus: "sharepoint" } as any);
+        return null;
+    }
+    if (!res.ok) throw new Error(body?.message ?? res.statusText);
+    return body;
+};
+
+const loadSites = async () => {
+    if (microsoft.loading) return;
+    microsoft.loading = true;
+    m.redraw();
+    try {
+        microsoft.sites = (await microsoftFetch("/pulseiq/work/microsoft-sites")) ?? null;
+    } catch (e) {
+        $U.toast.open({ type: "warning", message: (e as Error).message });
+    } finally {
+        microsoft.loading = false;
+        m.redraw();
+    }
+};
+
+/** the Office file into OneDrive (site empty) or a SharePoint site's Documents library, in a PulseIQ folder */
+const saveMicrosoft = async (d: WorkDoc, site?: { id: string; name: string }) => {
+    if (microsoft.saving) return;
+    microsoft.saving = true;
+    m.redraw();
+    try {
+        const body = await microsoftFetch("/pulseiq/work/save-microsoft", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ doc: d, format: nativeOf(d), site: site?.id }),
+        });
+        if (!body) return;
+        microsoft.saved[`${keyOf(d)}:${site?.id ?? "me"}`] = { name: body.name, link: body.link, where: body.where };
+        $U.toast.open({ type: "success", message: `${$L.l2956} ${body.where}: ${body.name}` });
+        body.link && window.open(body.link, "_blank", "noopener");
+    } catch (e) {
+        $U.toast.open({ type: "warning", message: `${$L.l2957}: ${(e as Error).message || e}` });
+    } finally {
+        microsoft.saving = false;
+        m.redraw();
+    }
+};
+
+/** saved copies in the person's Google Drive, per document and format */
+const googleSaved: Record<string, Partial<Record<Format, { name: string; link: string }>>> = {};
+let googleSaving: Format | null = null;
+const googleName = (d: WorkDoc, f: Format) => (f == "pdf" ? "PDF" : d.kind == "deck" ? "Google Slides" : d.kind == "workbook" ? "Google Sheets" : "Google Docs");
+const googleIcon = (d: WorkDoc, f: Format) =>
+    f == "pdf"
+        ? "vp:i-[hugeicons--pdf-02]"
+        : d.kind == "deck"
+          ? "vp:i-[simple-icons--googleslides] vp:text-[#F4B400]"
+          : d.kind == "workbook"
+            ? "vp:i-[simple-icons--googlesheets] vp:text-[#0F9D58]"
+            : "vp:i-[simple-icons--googledocs] vp:text-[#4285F4]";
+
+/** the deck, report or workbook into the person's Google Drive: Slides, Docs or Sheets they can keep editing (or the PDF) */
+const saveGoogle = async (panel: HTMLElement | null, d: WorkDoc, f: Format) => {
+    if (googleSaving) return;
+    googleSaving = f;
+    m.redraw();
+    try {
+        let res: Response;
+        if (f == "pdf") {
+            const blob = await pdfOf(panel!, d);
+            res = await fetch(`${$V.api.endpoints.root}/pulseiq/work/save-google-file?name=${encodeURIComponent(fileName(d, f))}`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/pdf" },
+                body: blob,
+            });
+        } else
+            res = await fetch(`${$V.api.endpoints.root}/pulseiq/work/save-google`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ doc: d, format: f, convert: true }),
+            });
+        const body = await res.json().catch(() => null);
+        if (res.status == 409) {
+            // Google Drive isn't connected with permission to save: connect (or reconnect) it
+            $U.toast.open({ type: "info", message: body?.message ?? $L.l2946 });
+            const { ConnectorsDialog } = await import("@modules/home/Connectors");
+            $U.dialog.open(ConnectorsDialog, { focus: "google-drive" } as any);
+            return;
+        }
+        if (!res.ok) throw new Error(body?.message ?? res.statusText);
+        (googleSaved[keyOf(d)] ??= {})[f] = { name: body.name, link: body.link };
+        $U.toast.open({ type: "success", message: `${$L.l2947}: ${body.name}` });
+        body.link && window.open(body.link, "_blank", "noopener");
+    } catch (e) {
+        console.error(e);
+        $U.toast.open({ type: "warning", message: `${$L.l2948}: ${(e as Error).message || e}` });
+    } finally {
+        googleSaving = null;
+        m.redraw();
+    }
+};
+
 const save = async (panel: HTMLElement | null, d: WorkDoc, f: Format) => {
     if (workPanel.saving) return;
     workPanel.saving = f;
@@ -1135,7 +1253,7 @@ export const WorkFileCard: m.Component<{ doc: WorkDoc }> = {
 export const WorkPanel: m.ClosureComponent<{ live?: string }> = () => {
     let tick = 0,
         panel: HTMLElement | null = null,
-        menu: "download" | "save" | null = null,
+        menu: "download" | "save" | "sites" | null = null,
         presenting = false;
     const go = (i: number) => {
             const d = workPanel.doc;
@@ -1218,6 +1336,36 @@ export const WorkPanel: m.ClosureComponent<{ live?: string }> = () => {
                                 <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost vp:px-1.5" title={$L.l2915} onclick={() => (menu = menu == "save" ? null : "save")}>
                                     <i class="vp:i-[hugeicons--arrow-down-01]" />
                                 </button>
+                                {menu == "sites" && (
+                                    <ul data-work-menu data-sites>
+                                        <li data-menu-title>
+                                            <button type="button" data-menu-back onclick={() => (menu = "save")}>
+                                                <i class="vp:i-[hugeicons--arrow-left-01]" />
+                                            </button>
+                                            {$L.l2958}
+                                        </li>
+                                        {microsoft.loading && <li data-menu-note>{$L.l2959}</li>}
+                                        {!microsoft.loading && microsoft.sites?.length == 0 && <li data-menu-note>{$L.l2960}</li>}
+                                        {(microsoft.sites ?? []).map((site) => {
+                                            const done = microsoft.saved[`${keyOf(d)}:${site.id}`];
+                                            return (
+                                                <li>
+                                                    {done ? (
+                                                        <a href={done.link} target="_blank" rel="noopener" onclick={() => (menu = null)}>
+                                                            <i class={officeIcon(d)} />
+                                                            {site.name} <small>{$L.l2917}</small>
+                                                        </a>
+                                                    ) : (
+                                                        <button type="button" title={site.url} disabled={microsoft.saving} onclick={() => ((menu = null), saveMicrosoft(d, site))}>
+                                                            <i class="vp:i-[hugeicons--building-03]" />
+                                                            {site.name}
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                )}
                                 {menu == "save" && (
                                     <ul data-work-menu>
                                         <li data-menu-title>{$L.l2916}</li>
@@ -1236,6 +1384,50 @@ export const WorkPanel: m.ClosureComponent<{ live?: string }> = () => {
                                                 )}
                                             </li>
                                         ))}
+                                        <li data-menu-divider />
+                                        <li data-menu-title>{$L.l2949}</li>
+                                        {(d.kind == "workbook" ? (["xlsx"] as Array<Format>) : ([nativeOf(d), "pdf"] as Array<Format>)).map((f) => {
+                                            const g = googleSaved[keyOf(d)]?.[f];
+                                            return (
+                                                <li>
+                                                    {g ? (
+                                                        <a href={g.link} target="_blank" rel="noopener" onclick={() => (menu = null)}>
+                                                            <i class={googleIcon(d, f)} />
+                                                            {googleName(d, f)} <small>{$L.l2917}</small>
+                                                        </a>
+                                                    ) : (
+                                                        <button type="button" disabled={!!googleSaving} onclick={() => ((menu = null), saveGoogle(panel, d, f))}>
+                                                            <i class={googleSaving == f ? "vp:i-[svg-spinners--ring-resize]" : googleIcon(d, f)} />
+                                                            {googleName(d, f)} <small>{f == "pdf" ? ".pdf" : $L.l2950}</small>
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
+                                        <li data-menu-divider />
+                                        <li data-menu-title>{$L.l2964.replace("{format}", officeName(d))}</li>
+                                        {(["me", "sites"] as const).map((dest) => {
+                                            const done = dest == "me" ? microsoft.saved[`${keyOf(d)}:me`] : null;
+                                            return (
+                                                <li>
+                                                    {done ? (
+                                                        <a href={done.link} target="_blank" rel="noopener" onclick={() => (menu = null)}>
+                                                            <i class={officeIcon(d)} />
+                                                            {$L.l2965} <small>{$L.l2917}</small>
+                                                        </a>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={microsoft.saving}
+                                                            onclick={() => (dest == "me" ? ((menu = null), saveMicrosoft(d)) : ((menu = "sites"), microsoft.sites ?? loadSites()))}
+                                                        >
+                                                            <i class={microsoft.saving && dest == "me" ? "vp:i-[svg-spinners--ring-resize]" : dest == "me" ? "vp:i-[logos--microsoft-onedrive]" : officeIcon(d)} />
+                                                            {dest == "me" ? $L.l2965 : $L.l2966} <small>{dest == "me" ? `.${nativeOf(d)}` : "›"}</small>
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            );
+                                        })}
                                     </ul>
                                 )}
                             </div>

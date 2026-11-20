@@ -600,7 +600,8 @@ public static partial class WorkFiles
 
     // ---------------------------------------------------------------- Word
 
-    public static byte[] Docx(WorkDoc d)
+    /// <param name="plain">just the content (a Google Doc made on request): no meta line, summary heading or sources</param>
+    public static byte[] Docx(WorkDoc d, bool plain = false)
     {
         using var ms = new MemoryStream();
         using (var t = WorkIqTemplates.Open(".docx")) t.CopyTo(ms);
@@ -622,10 +623,10 @@ public static partial class WorkFiles
 
             body.Append(P("Title", d.Title, false));
             if (!string.IsNullOrWhiteSpace(d.Subtitle)) body.Append(P("Subtitle", d.Subtitle, false));
-            var meta = $"{d.Date} · Prepared with PulseIQ" + (d.Researched.Count > 0 ? " · Researched: " + string.Join(", ", d.Researched) : "");
+            var meta = plain ? "" : $"{d.Date} · Prepared with PulseIQ" + (d.Researched.Count > 0 ? " · Researched: " + string.Join(", ", d.Researched) : "");
             var mp = P(null);
             mp.Append(new W.Run(new W.RunProperties(new W.Color { Val = Muted }, new W.FontSize { Val = "18" }), new W.Text(meta) { Space = SpaceProcessingModeValues.Preserve }));
-            body.Append(mp);
+            if (!plain) body.Append(mp);
 
             if (!string.IsNullOrWhiteSpace(d.Summary))
             {
@@ -635,7 +636,7 @@ public static partial class WorkFiles
 
             foreach (var sec in d.Sections)
             {
-                body.Append(P("Heading1", sec.Heading, false));
+                if (!string.IsNullOrWhiteSpace(sec.Heading)) body.Append(P("Heading1", sec.Heading, false));
                 Markdown(body, sec.Markdown, P);
             }
 

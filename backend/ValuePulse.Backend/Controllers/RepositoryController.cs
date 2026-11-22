@@ -338,8 +338,37 @@ namespace ValuePulse.Backend.API.Controllers
             catch (Exception ex) when (!Response.HasStarted)
             {
                 Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
-                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+                var message = ex.Message;
+                // the read-only check refuses what it can't read: say whether it is a typo (and where) or a write
+                if (message.StartsWith("Unsafe SQL query detected", StringComparison.OrdinalIgnoreCase))
+                    message = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>()
+                        .WhyBlockedAsync(payload.Input ?? "", await DialectForTableAsync(id), ct);
+                await Response.WriteAsJsonAsync(new { message }, ct);
             }
+        }
+
+        /// <summary>The SQL dialect of a table's connection (sqlglot's names), for messages about a statement.</summary>
+        private async Task<string> DialectForTableAsync(string id)
+        {
+            try
+            {
+                var db = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>().GetDatabaseByTableIdAsync("Table/" + id);
+                if (!long.TryParse(db?.ConnectionId, out var cid)) return "postgres";
+                var platform = (await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>().Connections.FindAsync(cid))?.PlatformName?.ToLowerInvariant();
+                return platform switch
+                {
+                    "mssql" or "sqlserver" => "tsql",
+                    "oracledb" or "oracle" => "oracle",
+                    "postgresql" or "postgres" => "postgres",
+                    "mysql" or "mariadb" => "mysql",
+                    "bigquery" => "bigquery",
+                    "snowflake" => "snowflake",
+                    "databricks" => "databricks",
+                    "redshift" => "redshift",
+                    _ => "postgres",
+                };
+            }
+            catch { return "postgres"; }
         }
 
         /// <summary>

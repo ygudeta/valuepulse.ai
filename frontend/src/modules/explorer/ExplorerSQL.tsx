@@ -1,7 +1,7 @@
 import m from "mithril";
 import * as monaco from "monaco-editor";
 import { splitStatements, statementAt } from "@core/sqlStatements";
-import * as Marked from "marked";
+import { describeSqlError } from "@core/sqlErrors";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -111,6 +111,15 @@ const saveToWorkIq =
         }
     };
 
+/** A failed run: the error in words (sqlErrors) and where it is in the editor */
+type RunFailure = import("@core/sqlErrors").SqlError & {
+    sql: string;
+    /** 1-based statement number in the last Run all */
+    statement?: number;
+    editorLine?: number;
+    editorColumn?: number;
+};
+
 /** One statement of a Run all: its SQL, how it went, and its result */
 type RunEntry = {
     sql: string;
@@ -118,6 +127,8 @@ type RunEntry = {
     rows?: number;
     ms?: number;
     error?: string;
+    /** the failure, as the error panel shows it */
+    failure?: RunFailure;
     grid?: import("@elements/DataGrid/DataGrid").DataGrid;
 };
 
@@ -182,6 +193,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             grid: undefined as import("@elements/DataGrid/DataGrid").DataGrid | undefined,
             /** Run all: one entry per statement, in order (each keeps its own result) */
             runs: [] as Array<RunEntry>,
+            /** the last run's failure: the error panel in place of the grid, and a marker in the editor */
+            failure: null as RunFailure | null,
             active: -1,
         },
         respositoriesState = $U.http.collection<VPTypeRepositories.RepositoryCompound>({
@@ -624,16 +637,10 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 } else {
                     run.state = "error";
                     run.error = String((status.query.error as any)?.message ?? status.query.error ?? $L.l104);
+                    run.failure = result.failure ?? undefined;
                     result.runs.slice(i + 1).forEach((r) => (r.state = "skipped"));
-                    // the failed statement has no result: show the last one that has (the chip shows the error)
-                    const last = result.runs
-                        .map((r, k) => (r.grid ? k : -1))
-                        .filter((k) => k >= 0)
-                        .pop();
-                    if (last != null) {
-                        status.query.error = null;
-                        showRun(last);
-                    }
+                    // the failed statement stays on screen: its error panel, its line marked in the editor
+                    result.active = i;
                     break;
                 }
             }
@@ -655,11 +662,73 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         /** show one statement's result from the last Run all */
         showRun = (i: number) => {
             const run = result.runs[i];
-            if (!run?.grid) return;
+            if (!run?.grid && !run?.failure) return;
             result.active = i;
             result.grid = run.grid;
+            result.failure = run.grid ? null : (run.failure ?? null);
             result.key = $U.random.id();
             m.redraw();
+        },
+        /** a failure in words, placed in the editor: the statement's line plus the line the database reported */
+        failureFor = (sql: string, raw: string): RunFailure => {
+            const e = describeSqlError(raw, sql);
+            // positions count from the statement's SQL, after the comments above it (they never reach the database)
+            const lead = /^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/.exec(sql)?.[0].length ?? 0;
+            const text = editor.model.getValue();
+            const at = text.indexOf(sql);
+            const start = at >= 0 ? editor.model.getPositionAt(at + lead) : null;
+            let line = start ? start.lineNumber + Math.max(0, (e.line ?? 1) - 1) : undefined;
+            // no column from the database (Oracle, MySQL): no column in the panel either
+            let column =
+                !start || e.column == null
+                    ? undefined
+                    : (e.line ?? 1) <= 1
+                      ? start.column + Math.max(0, (e.column ?? 1) - 1)
+                      : (e.column ?? 1);
+            // a position past the statement (the server wrapped the query: BigQuery) can't be placed: mark the statement
+            const lastLine = at >= 0 ? editor.model.getPositionAt(at + sql.length).lineNumber : undefined;
+            if (line != null && (line > (lastLine ?? line) || (column ?? 1) > editor.model.getLineMaxColumn(line))) {
+                line = start?.lineNumber;
+                column = undefined;
+                e.line = e.column = undefined;
+            }
+            const index = result.runs.findIndex((r) => r.sql == sql);
+            return { ...e, sql, editorLine: line, editorColumn: column, statement: index >= 0 ? index + 1 : undefined };
+        },
+        /** underline the failing statement (or the exact spot) in the editor */
+        markFailure = (f: RunFailure | null) => {
+            monaco.editor.setModelMarkers(editor.model, "vp-run", []);
+            if (!f?.editorLine) return;
+            const text = editor.model.getValue();
+            const at = text.indexOf(f.sql);
+            const end = at >= 0 ? editor.model.getPositionAt(at + f.sql.length) : null;
+            const exact = f.line != null && f.column != null;
+            monaco.editor.setModelMarkers(editor.model, "vp-run", [
+                {
+                    severity: monaco.MarkerSeverity.Error,
+                    message: `${f.title}${f.subject ? `: ${f.subject}` : ""}\n${f.message}`,
+                    startLineNumber: f.editorLine,
+                    startColumn: exact ? f.editorColumn! : 1,
+                    endLineNumber: exact ? f.editorLine : (end?.lineNumber ?? f.editorLine),
+                    endColumn: exact
+                        ? f.editorColumn! + Math.max(1, f.subject?.length ?? 1)
+                        : (end?.column ?? editor.model.getLineMaxColumn(f.editorLine)),
+                },
+            ]);
+        },
+        /** the error panel's actions */
+        revealFailure = () => {
+            const f = result.failure;
+            if (!f?.editorLine) return;
+            instance.revealLineInCenter(f.editorLine);
+            instance.setPosition({ lineNumber: f.editorLine, column: f.editorColumn ?? 1 });
+            instance.focus();
+        },
+        fixFailure = () => {
+            const f = result.failure;
+            if (!f) return;
+            transient.html = `Fix this query:<br>${f.sql}`;
+            ask(undefined, `<br>This is the error for this query:<br>${f.raw}`);
         },
         getQuerySource = () =>
             query.source?.from == "connection"
@@ -759,6 +828,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             shown.sql = "";
             const onChart = (spec: ChartSpec) => (shown.spec = spec);
             if (status.query.busy) return Promise.resolve(false);
+            result.failure = null;
+            markFailure(null);
             const historyItem = { limit: limits.current, start: new Date() } as (typeof history)[0];
             queryState.params.id = currentRepositoryID;
             historyItem.repository = query.repository;
@@ -850,7 +921,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     queryState.data = undefined;
                     result.grid = undefined;
                     status.query.error = historyItem.error = error;
-                    $U.toast.open({ type: "error", message: error?.message ?? $L.l104 });
+                    // the error panel takes the grid's place and the editor marks the line (no toast to chase)
+                    result.failure = failureFor(runSql, String(error?.message ?? error ?? $L.l104));
+                    markFailure(result.failure);
                     return false;
                 })
                 .finally(() => {
@@ -864,6 +937,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             executeQuery: () => run(),
             executeAll,
             showRun,
+            revealFailure,
+            fixFailure,
             setHistory: ({ input, repository, limit }: VPTypeExplorer.SQLHistory[0]) => {
                 setRepository(repository);
                 limits.current = limit || 0;
@@ -1097,11 +1172,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                         <button
                                             class="vp:join-item vp:btn vp:text-sm vp:text-white vp:btn-error vp:btn-sm"
                                             onclick={() => {
-                                                transient.html = `Fix this query:<br>${query.input}`;
-                                                ask(
-                                                    undefined,
-                                                    `<br>This is the error for this query:<br>${queryError.toString()}`,
-                                                );
+                                                // the failing statement (not the whole editor) and its error
+                                                if (result.failure) fixFailure();
+                                                else {
+                                                    transient.html = `Fix this query:<br>${query.input}`;
+                                                    ask(
+                                                        undefined,
+                                                        `<br>This is the error for this query:<br>${queryError.toString()}`,
+                                                    );
+                                                }
                                                 status.query.error = null;
                                             }}
                                         >
@@ -1109,11 +1188,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                             {$L.l416}
                                         </button>
                                     ),
-                                    content: (
-                                        <div class="vp:sh-prose vp:max-w-96! vp:p-3! vp:text-xs!">
-                                            {m.trust(Marked.parse(queryError.toString(), { async: false }))}
-                                        </div>
-                                    ),
+                                    content: $L.l3154,
                                 }),
                         },
                     })}

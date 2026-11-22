@@ -28,12 +28,23 @@ export interface SQLWorkspace {
         /** Run all: each statement's state; the strip above the result switches between them */
         runs?: Array<{ sql: string; state: string; rows?: number; ms?: number; error?: string }>;
         active?: number;
+        /** the last run's failure: shown in place of the grid */
+        failure?:
+            | (import("@core/sqlErrors").SqlError & {
+                  sql: string;
+                  statement?: number;
+                  editorLine?: number;
+                  editorColumn?: number;
+              })
+            | null;
     };
     actions?: {
         executeQuery?: () => void;
         /** every statement in the editor (or the selection), one after another */
         executeAll?: () => void;
         showRun?: (index: number) => void;
+        revealFailure?: () => void;
+        fixFailure?: () => void;
         setHistory?: (item: VPTypeExplorer.SQLHistory[0]) => void;
         onPlaceholder?: () => void;
     };
@@ -50,6 +61,108 @@ export interface SQLWorkspace {
     history?: VPTypeExplorer.SQLHistory;
     className?: string;
 }
+
+/**
+ * A failed statement, where the result would be: what went wrong in words, the database's message and code, where it is
+ * (statement, line, column), the hint the database gave, and what to do next. Vendor ids sit behind Details.
+ */
+const SqlErrorPanel: m.ClosureComponent<{
+    failure: NonNullable<NonNullable<SQLWorkspace["result"]>["failure"]>;
+    actions?: SQLWorkspace["actions"];
+}> = () => {
+    let open = false,
+        copied = false;
+    return {
+        view: ({ attrs: { failure: f, actions } }) => (
+            <section data-sql-error data-kind={f.kind}>
+                <header>
+                    <span data-error-icon>
+                        <i class="vp:i-[solar--danger-triangle-bold]" />
+                    </span>
+                    <div>
+                        <h3>
+                            {f.title}
+                            {f.subject && <code>{f.subject}</code>}
+                        </h3>
+                        <p>
+                            {f.statement ? `${$L.l3149} ${f.statement} · ` : ""}
+                            {f.editorLine
+                                ? `${$L.l3150} ${f.editorLine}${f.editorColumn ? `, ${$L.l2757} ${f.editorColumn}` : ""}`
+                                : ""}
+                        </p>
+                    </div>
+                    {f.code && <span data-error-code>{f.code}</span>}
+                </header>
+                <p data-error-message>{f.message}</p>
+                {f.hint && (
+                    <p data-error-hint>
+                        <i class="vp:i-[solar--lightbulb-minimalistic-linear]" />
+                        {f.hint}
+                    </p>
+                )}
+                <pre data-error-sql>{f.sql}</pre>
+                <div data-error-actions>
+                    {f.editorLine && (
+                        <button type="button" class="vp:btn vp:btn-sm" onclick={() => actions?.revealFailure?.()}>
+                            <i class="vp:i-[solar--arrow-to-down-left-linear]" />
+                            {$L.l3151} {f.editorLine}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-soft vp:btn-primary vp:btn-sm"
+                        onclick={() => actions?.fixFailure?.()}
+                    >
+                        <i class="vp:i-[solar--magic-stick-3-linear]" />
+                        {$L.l3152}
+                    </button>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-ghost vp:btn-sm"
+                        onclick={async () => {
+                            await navigator.clipboard.writeText(f.raw).catch(() => undefined);
+                            copied = true;
+                            setTimeout(() => ((copied = false), m.redraw()), 1500);
+                        }}
+                    >
+                        <i class={copied ? "vp:i-[solar--check-read-linear]" : "vp:i-[solar--copy-linear]"} />
+                        {copied ? $L.l2495 : $L.l3153}
+                    </button>
+                    {f.details.length > 0 && (
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={() => (open = !open)}>
+                            <i
+                                class={
+                                    open
+                                        ? "vp:i-[solar--alt-arrow-down-linear]"
+                                        : "vp:i-[solar--alt-arrow-right-linear]"
+                                }
+                            />
+                            {$L.l2703}
+                        </button>
+                    )}
+                </div>
+                {open && (
+                    <dl data-error-details>
+                        {f.details.map(([k, v]) => (
+                            <>
+                                <dt>{k}</dt>
+                                <dd>
+                                    {/^https?:/.test(v) ? (
+                                        <a href={v} target="_blank" rel="noopener">
+                                            {v}
+                                        </a>
+                                    ) : (
+                                        v
+                                    )}
+                                </dd>
+                            </>
+                        ))}
+                    </dl>
+                )}
+            </section>
+        ),
+    };
+};
 
 export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
     return {
@@ -266,7 +379,15 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                                     type="button"
                                     data-run-state={r.state}
                                     data-active={i == result.active}
-                                    disabled={r.state != "done"}
+                                    disabled={r.state != "done" && r.state != "error"}
+                                    oncreate={({ dom }) =>
+                                        i == result.active &&
+                                        dom.scrollIntoView({ block: "nearest", inline: "nearest" })
+                                    }
+                                    onupdate={({ dom }) =>
+                                        i == result.active &&
+                                        dom.scrollIntoView({ block: "nearest", inline: "nearest" })
+                                    }
                                     title={r.error ? `${r.sql}\n\n${r.error}` : r.sql}
                                     onclick={() => actions?.showRun?.(i)}
                                 >
@@ -306,53 +427,55 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                             ))}
                         </nav>
                     )}
-                    {result?.grid
-                        ? m(ResultView, { key: result.key, ...result.grid })
-                        : m(
-                              ExpanderPanel,
-                              { key: result?.key },
-                              <div onbeforeupdate={() => false}>
-                                  <table
-                                      data-scroll-content
-                                      class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
-                                      onbeforeupdate={() => false}
-                                  >
-                                      <thead>
-                                          <tr>
-                                              <th class="vp:z-1">
-                                                  <i class={$A.icons.ui.number} />
-                                              </th>
-                                              {result?.table?.columns.map(({ name, type }) => (
-                                                  <td>
-                                                      {m(FloatingPopper, {
-                                                          options: { mode: "tooltip" },
-                                                          anchor: (
-                                                              <span>
-                                                                  <i class={$A.safe.icon("columns", type)} />
-                                                                  <small>{name}</small>
-                                                              </span>
-                                                          ),
-                                                          content: type,
-                                                      })}
-                                                  </td>
-                                              ))}
-                                          </tr>
-                                      </thead>
-                                      <tbody>
-                                          {result?.table?.rows.map((row, index) => (
-                                              <tr>
-                                                  <th>{index + 1}</th>
-                                                  {row.map((cell) => (
-                                                      <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
-                                                  ))}
-                                              </tr>
-                                          ))}
-                                      </tbody>
-                                  </table>
-                                  {m(ScrollThumb, { top: 40, bottom: 7 })}
-                                  {m(ScrollThumb, { orientation: "horizontal", left: 4, right: 7 })}
-                              </div>,
-                          )}
+                    {result?.failure && !result.grid
+                        ? m(SqlErrorPanel, { key: "sql-error", failure: result.failure, actions })
+                        : result?.grid
+                          ? m(ResultView, { key: result.key, ...result.grid })
+                          : m(
+                                ExpanderPanel,
+                                { key: result?.key },
+                                <div onbeforeupdate={() => false}>
+                                    <table
+                                        data-scroll-content
+                                        class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm"
+                                        onbeforeupdate={() => false}
+                                    >
+                                        <thead>
+                                            <tr>
+                                                <th class="vp:z-1">
+                                                    <i class={$A.icons.ui.number} />
+                                                </th>
+                                                {result?.table?.columns.map(({ name, type }) => (
+                                                    <td>
+                                                        {m(FloatingPopper, {
+                                                            options: { mode: "tooltip" },
+                                                            anchor: (
+                                                                <span>
+                                                                    <i class={$A.safe.icon("columns", type)} />
+                                                                    <small>{name}</small>
+                                                                </span>
+                                                            ),
+                                                            content: type,
+                                                        })}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {result?.table?.rows.map((row, index) => (
+                                                <tr>
+                                                    <th>{index + 1}</th>
+                                                    {row.map((cell) => (
+                                                        <td>{typeof cell == "object" ? JSON.stringify(cell) : cell}</td>
+                                                    ))}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                    {m(ScrollThumb, { top: 40, bottom: 7 })}
+                                    {m(ScrollThumb, { orientation: "horizontal", left: 4, right: 7 })}
+                                </div>,
+                            )}
                 </div>
             </div>
         ),

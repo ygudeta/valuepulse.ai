@@ -378,6 +378,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     let searchTimer = 0;
     let raf = 0,
         resize: ResizeObserver | undefined,
+        /** the light / dark switch: the canvas reads its colours from the page, so it paints again with the new ones */
+        themeWatch: MutationObserver | undefined,
+        themeTimer = 0,
         dragging: null | { kind: "resize"; col: string; x0: number; w0: number } | { kind: "select" } = null;
     const theme = {
         bg: "#fff",
@@ -2638,6 +2641,17 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             layout();
             resize = new ResizeObserver(() => (readTheme(), layout()));
             resize.observe(scroller);
+            const repaint = () => (readTheme(), draw());
+            themeWatch = new MutationObserver(() => {
+                // now, and again once colour transitions have settled
+                requestAnimationFrame(repaint);
+                clearTimeout(themeTimer);
+                themeTimer = window.setTimeout(repaint, 350);
+            });
+            themeWatch.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ["data-theme", "class", "style"],
+            });
             scroller.addEventListener("scroll", draw, { passive: true });
             refresh();
             if (!a.loading) restoreOnce();
@@ -2666,6 +2680,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             clearTimeout(searchTimer);
             clearTimeout(stepsTimer);
             resize?.disconnect();
+            themeWatch?.disconnect();
+            clearTimeout(themeTimer);
             cancelAnimationFrame(raf);
         },
         view: () => {

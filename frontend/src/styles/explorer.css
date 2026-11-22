@@ -289,3 +289,59 @@
     contain: inline-size;
     width: 100%;
 }
+
+/* A failed statement: the error panel in place of the grid */
+[data-sql-error] {
+    @apply vp:absolute vp:inset-0 vp:flex vp:flex-col vp:gap-3 vp:overflow-auto vp:p-5;
+    [data-sql-result]:has(> [data-run-strip]) > & {
+        @apply vp:relative! vp:inset-auto;
+    }
+    & > header {
+        @apply vp:flex vp:items-start vp:gap-3;
+        & > div {
+            @apply vp:min-w-0 vp:flex-1;
+        }
+        h3 {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-base vp:font-semibold vp:text-base-content;
+            code {
+                @apply vp:rounded vp:bg-error/10 vp:px-1.5 vp:py-0.5 vp:font-mono vp:text-[13px] vp:font-medium vp:text-error;
+            }
+        }
+        p {
+            @apply vp:mt-0.5 vp:text-xs vp:text-base-content/55;
+        }
+    }
+    [data-error-icon] {
+        @apply vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:rounded-xl vp:bg-error/12 vp:text-lg vp:text-error;
+    }
+    [data-error-code] {
+        @apply vp:shrink-0 vp:rounded-full vp:border vp:border-base-content/12 vp:px-2.5 vp:py-0.5 vp:font-mono vp:text-[11px] vp:text-base-content/65;
+    }
+    [data-error-message] {
+        @apply vp:max-w-3xl vp:text-sm vp:leading-relaxed vp:text-base-content/90;
+    }
+    [data-error-hint] {
+        @apply vp:flex vp:max-w-3xl vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-warning/25 vp:bg-warning/8 vp:px-3 vp:py-2 vp:text-[13px] vp:text-base-content/85;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0 vp:text-warning;
+        }
+    }
+    [data-error-sql] {
+        @apply vp:max-h-40 vp:max-w-3xl vp:overflow-auto vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-200/60 vp:px-3 vp:py-2 vp:font-mono vp:text-xs vp:leading-relaxed vp:whitespace-pre-wrap vp:text-base-content/75;
+    }
+    [data-error-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+    [data-error-details] {
+        @apply vp:grid vp:max-w-3xl vp:grid-cols-[max-content_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-xs;
+        dt {
+            @apply vp:text-base-content/50;
+        }
+        dd {
+            @apply vp:font-mono vp:break-all vp:text-base-content/75;
+            a {
+                @apply vp:link vp:link-primary;
+            }
+        }
+    }
+}

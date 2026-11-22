@@ -275,6 +275,27 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         return response?.NormalizedSql;
     }
 
+    /// <summary>
+    /// Why a statement was refused by the read-only check, in words: a typo is reported as a syntax error with its line and
+    /// column (the check can't read it, which used to come back as "unsafe"); anything that parses is a write.
+    /// </summary>
+    public async Task<string> WhyBlockedAsync(string sql, string dialect, CancellationToken cancellationToken = default)
+    {
+        const string writeMessage = "Only read-only statements (SELECT, WITH …) can run here; this one would change data or the schema.";
+        try
+        {
+            // the service needs a schema object (an empty one checks syntax only)
+            var v = await ValidateAsync(new ValidateRequest { Sql = sql, Dialect = dialect, Schema = new() }, cancellationToken);
+            var first = v?.Errors?.FirstOrDefault(e => e?.Contains("Syntax error", StringComparison.OrdinalIgnoreCase) == true);
+            if (v == null || v.Valid || first == null) return writeMessage;
+            var at = Regex.Match(first, @"Line (\d+), Col: (\d+)");
+            var near = Regex.Match(first, "\u001b\\[4m(.*?)\u001b\\[0m");
+            return "Syntax error" + (at.Success ? $" at line {at.Groups[1].Value}, column {at.Groups[2].Value}" : "")
+                + (near.Success && near.Groups[1].Value.Trim().Length > 0 ? $", near \"{near.Groups[1].Value.Trim()}\"" : "") + ".";
+        }
+        catch { return writeMessage; }
+    }
+
     public async Task<bool> QuerySafeAsync(string sql, string dialect = "postgres", CancellationToken cancellationToken = default)
     {
         var request = new SQLRequest { Sql = sql, Dialect = dialect };

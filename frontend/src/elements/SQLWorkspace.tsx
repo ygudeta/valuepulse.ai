@@ -282,7 +282,15 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                                         }
                                     />
                                     <b>{i + 1}</b>
-                                    <span>{r.sql.replace(/\s+/g, " ").slice(0, 48)}</span>
+                                    <span>
+                                        {/* the SQL, not the comments above it */}
+                                        {r.sql
+                                            .replace(/--[^\n]*/g, "")
+                                            .replace(/\/\*[\s\S]*?\*\//g, "")
+                                            .replace(/\s+/g, " ")
+                                            .trim()
+                                            .slice(0, 48)}
+                                    </span>
                                     <small>
                                         {r.state == "done"
                                             ? `${(r.rows ?? 0).toLocaleString()} ${$L.l2719} · ${((r.ms ?? 0) / 1000).toFixed(1)}s`

@@ -136,7 +136,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         // Run / Run all shortcuts (⌘/Ctrl+Enter, ⇧⌘/Ctrl+Shift+Enter): one editor serves every tab, so the keys call
         // whichever tab is on screen
         const shared = instance as any;
-        shared.__vpRun = () => executeQuery();
+        shared.__vpRun = () => run();
         shared.__vpRunAll = () => executeAll();
         if (!shared.__vpKeys) {
             shared.__vpKeys = true;
@@ -639,6 +639,19 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             }
             m.redraw();
         },
+        /**
+         * Run (button, Cmd/Ctrl+Enter): a selection holding several statements runs them one after another, as Run all
+         * does (DataGrip, DBeaver); otherwise the selection or the statement at the cursor. A database is never sent
+         * several statements at once (Snowflake and BigQuery reject that).
+         */
+        run = () => {
+            const selected = instance
+                .getSelections()
+                ?.map((selection) => editor.model.getValueInRange(selection))?.[0]
+                ?.trim();
+            if (selected && splitStatements(selected).length > 1) return void executeAll();
+            void executeQuery();
+        },
         /** show one statement's result from the last Run all */
         showRun = (i: number) => {
             const run = result.runs[i];
@@ -735,6 +748,11 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             // a plain Run replaces the statements of the last Run all
             if (!opts?.keepRuns) ((result.runs = []), (result.active = -1));
             const runSql = opts?.sql ?? getQueryInput();
+            // a safety net: several statements from any path (pasted SQL, a selection) run one after another
+            if (!opts?.sql && !question && splitStatements(runSql).length > 1) {
+                void executeAll();
+                return Promise.resolve(true);
+            }
             // the Run button passes its click event: only a PulseIQ run carries a question
             const asked = typeof question == "string" && question ? question : undefined;
             shown.spec = undefined;
@@ -843,7 +861,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 });
         },
         actions = {
-            executeQuery: () => void executeQuery(),
+            executeQuery: () => run(),
             executeAll,
             showRun,
             setHistory: ({ input, repository, limit }: VPTypeExplorer.SQLHistory[0]) => {

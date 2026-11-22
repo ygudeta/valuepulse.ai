@@ -13,6 +13,9 @@ import { BIBoardAnalysis } from "./BIBoardAnalysis";
 import { BIPageTabs, filtersOnPage, resolvePage } from "./BIBoardPages";
 import type { ChartPick } from "./BIWidgetsGrid";
 import { BoardTrust } from "@modules/bi/BICertify";
+import { isLive, loadBoard } from "@modules/bi/biLive";
+import { BIStory } from "@modules/bi/BIStory";
+import { paramValues, syncBoardParams } from "@core/chartDisplay";
 
 /**
  * The board while it loads: the shape of a real dashboard (title, tabs, page header, KPI row, charts) in the
@@ -78,6 +81,11 @@ export const SkeletonBIBoard: m.Component<{ header?: boolean }> = {
 export const BIBoardView: m.ClosureComponent = () => {
     let viewID = "",
         busy = false,
+        /** Present (story) mode: the board as slides, full screen */
+        presenting = false,
+        /** the live path's last load: Arrow from the database into DuckDB-WASM, drawn on the canvas */
+        live: { widgets: number; live: number; ms: number; rows: number; bytes: number; loading: boolean } | null =
+            null,
         gridWrapper: HTMLElement,
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
         activePage = (m.route.param("page") as string | undefined) || undefined;
@@ -93,6 +101,8 @@ export const BIBoardView: m.ClosureComponent = () => {
             biboardState.get({ drop: true }).then(() => {
                 bootFilterPayload();
                 viewID = $U.random.id();
+                // extract: the board opens with the data saved at its last refresh (no query until the reader asks)
+                if ((biboardState.data as any)?.dataMode != "extract") loadLive();
             });
         },
         patchBoard = (board?: VPTypeBI.BoardFull) => {
@@ -117,10 +127,47 @@ export const BIBoardView: m.ClosureComponent = () => {
             String(v ?? "")
                 .toLowerCase()
                 .replace(/[^a-z0-9]/g, ""),
+        /**
+         * Live data: every chart, KPI and table queried at once, each streamed as Arrow into DuckDB-WASM and redrawn as it
+         * lands (the board's saved data shows until then). Resolves to whether every data widget came back live.
+         */
+        loadLive = (seq = run.seq) => {
+            const board = biboardState.data as any;
+            if (!board) return Promise.resolve(false);
+            live = { widgets: 0, live: 0, ms: 0, rows: 0, bytes: 0, loading: true };
+            m.redraw();
+            return loadBoard(board, filterPayload)
+                .then((s) => {
+                    if (seq != run.seq) return false;
+                    live = { ...s, loading: false };
+                    viewID = $U.random.id(); // the charts redraw from their new datasets
+                    return s.live == s.widgets;
+                })
+                .catch(() => ((live = null), false))
+                .finally(() => m.redraw());
+        },
+        /** a filter can run in the browser's path when every data widget can (maps are still built on the server) */
+        allLive = (board: any) => (board?.widgets ?? []).filter((w: any) => w.query || w.queryTemplate).every(isLive),
         runFilters = () => {
             const board = biboardState.data;
             if (!board) return;
             const seq = ++run.seq;
+            busy = true;
+            if (allLive(board)) {
+                // the database filters (pushdown), each widget streams its rows: no whole-board round trip
+                loadLive(seq).then((ok) => {
+                    if (seq != run.seq) return;
+                    busy = false;
+                    if (!ok) runServerFilters(seq);
+                    m.redraw();
+                });
+                return;
+            }
+            runServerFilters(seq);
+        },
+        runServerFilters = (seq: number) => {
+            const board = biboardState.data;
+            if (!board) return;
             busy = true;
             applyBoardFilters(board, filterPayload)
                 .then((filtered) => seq == run.seq && patchBoard(filtered))
@@ -209,11 +256,58 @@ export const BIBoardView: m.ClosureComponent = () => {
                             <fieldset disabled={busy} data-pageheader-tools>
                                 {/** Trust: certified or not, and the checks behind it */}
                                 {m(BoardTrust, { board, onChange: getFreshView })}
+                                {/** Present: the board as a story, one chart per slide */}
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                    data-present
+                                    title={$L.l3091}
+                                    onclick={() => ((presenting = true), m.redraw())}
+                                >
+                                    <i class="vp:i-[solar--play-circle-linear]" />
+                                    {$L.l2913}
+                                </button>
                                 {/** Widgets Counts */}
                                 <small>
                                     <i class={$A.icons.ui.widget} />
                                     <b>{board.counts?.widgets || 0}</b> {$L.l279}
                                 </small>
+                                {/** Live data: how the widgets got their rows */}
+                                {!live && (board as any).dataMode == "extract" && (
+                                    <button
+                                        type="button"
+                                        data-live-data
+                                        data-extract
+                                        title={$L.l3087}
+                                        onclick={() => loadLive()}
+                                    >
+                                        <i class="vp:i-[solar--database-bold-duotone]" />
+                                        {$L.l3088} · {$U.date.humanized(board.refreshed || board.created)}
+                                    </button>
+                                )}
+                                {live && (
+                                    <small
+                                        data-live-data
+                                        data-loading={live.loading}
+                                        title={
+                                            live.loading
+                                                ? $L.l3049
+                                                : `${live.live}/${live.widgets} · ${live.rows.toLocaleString()} rows · ${(live.bytes / 1024).toFixed(1)} KB. ` +
+                                                  $L.l3050
+                                        }
+                                    >
+                                        <i
+                                            class={
+                                                live.loading
+                                                    ? "vp:i-[svg-spinners--ring-resize]"
+                                                    : "vp:i-[solar--bolt-circle-bold-duotone]"
+                                            }
+                                        />
+                                        {live.loading
+                                            ? $L.l3051
+                                            : `${$L.l3052} · ${live.live}/${live.widgets} · ${(live.ms / 1000).toFixed(1)}s`}
+                                    </small>
+                                )}
                                 {/** Refreshed */}
                                 <small>
                                     <i class={$A.icons.ui.clockCircle} />
@@ -261,12 +355,62 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     onReset: resetFilters,
                                     page: resolvePage(board, activePage),
                                 }),
+                                /** Parameters: what-if sliders; charts redraw in the browser (no query). Keyed siblings: an
+                                 * absent block is a keyed empty fragment, never a hole (Mithril rejects a mix). */
+                                !((board as any).parameters?.length > 0) ? (
+                                    m.fragment({ key: "params" }, [])
+                                ) : (
+                                    <div key="params" data-board-params>
+                                        {((board as any).parameters as Array<VPTypeBI.BoardParameter>).map((p) => {
+                                            const value = paramValues[p.id] ?? Number(p.value),
+                                                shown =
+                                                    p.format == "percent"
+                                                        ? `${value > 0 ? "+" : ""}${value}%`
+                                                        : p.format == "currency"
+                                                          ? `$${value.toLocaleString()}`
+                                                          : value.toLocaleString();
+                                            return (
+                                                <label>
+                                                    <span>{p.name}</span>
+                                                    <input
+                                                        type="range"
+                                                        class="vp:range vp:range-primary vp:range-xs"
+                                                        min={p.min}
+                                                        max={p.max}
+                                                        step={p.step || 1}
+                                                        value={value}
+                                                        oninput={(e: Event) =>
+                                                            (paramValues[p.id] = Number(
+                                                                (e.target as HTMLInputElement).value,
+                                                            ))
+                                                        }
+                                                        onchange={() => {
+                                                            syncBoardParams(board as any);
+                                                            viewID = $U.random.id();
+                                                        }}
+                                                    />
+                                                    <b>{shown}</b>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                ),
+                                presenting
+                                    ? m(BIStory, {
+                                          key: "story",
+                                          board,
+                                          page: resolvePage(board, activePage),
+                                          onClose: () => ((presenting = false), m.redraw()),
+                                      })
+                                    : m.fragment({ key: "story" }, []),
                                 /** Remounted per refresh (viewID) and per page */
                                 <div key={viewID + (resolvePage(board, activePage) ?? "")}>
                                     {m(BIBoardAnalysis, { analysis: (board as any).analysis })}
                                     {m(BIWidgetsGrid, {
                                         board,
                                         busy,
+                                        // a widget's "go to page" click action
+                                        onPage: (id: string) => (showPage(id), (viewID = $U.random.id()), m.redraw()),
                                         page: resolvePage(board, activePage),
                                         onPick: pick,
                                         oncreate: ({ dom }) => (gridWrapper = dom as HTMLElement),

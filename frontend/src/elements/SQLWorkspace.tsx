@@ -25,9 +25,15 @@ export interface SQLWorkspace {
         table?: VPTypeExplorer.ResultTable;
         /** Large results: the canvas grid over DuckDB-WASM (replaces the HTML table) */
         grid?: import("@elements/DataGrid/DataGrid").DataGrid;
+        /** Run all: each statement's state; the strip above the result switches between them */
+        runs?: Array<{ sql: string; state: string; rows?: number; ms?: number; error?: string }>;
+        active?: number;
     };
     actions?: {
         executeQuery?: () => void;
+        /** every statement in the editor (or the selection), one after another */
+        executeAll?: () => void;
+        showRun?: (index: number) => void;
         setHistory?: (item: VPTypeExplorer.SQLHistory[0]) => void;
         onPlaceholder?: () => void;
     };
@@ -212,11 +218,23 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                             {/** Run (execute) */}
                             <button
                                 class="vp:join-item vp:btn vp:text-sm vp:btn-primary vp:btn-sm vp:[&_i]:text-smd"
+                                title={$L.l3129}
                                 onclick={actions?.executeQuery}
                             >
                                 <i class={status?.querying ? $A.icons.ui.spinnerRing : $A.icons.ui.play} />
                                 {$L.l250}
                             </button>
+                            {actions?.executeAll && (
+                                <button
+                                    class="vp:join-item vp:btn vp:btn-soft vp:text-sm vp:btn-primary vp:btn-sm"
+                                    data-run-all
+                                    title={$L.l3130}
+                                    onclick={actions.executeAll}
+                                >
+                                    <i class="vp:i-[solar--playlist-minimalistic-2-linear]" />
+                                    {$L.l3131}
+                                </button>
+                            )}
                             {/** Fix Query */}
                             {elements?.fix}
                         </div>
@@ -238,6 +256,48 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                     data-quering-empty={status?.querying && !result?.table?.rows.length}
                     data-quering-follow={status?.querying && !!result?.table?.rows.length}
                 >
+                    {/** keyed like the result beside it (Mithril: siblings are all keyed or none) */}
+                    {!result?.runs?.length ? (
+                        m.fragment({ key: "no-runs" }, [])
+                    ) : (
+                        <nav data-run-strip key="runs">
+                            {result.runs.map((r, i) => (
+                                <button
+                                    type="button"
+                                    data-run-state={r.state}
+                                    data-active={i == result.active}
+                                    disabled={r.state != "done"}
+                                    title={r.error ? `${r.sql}\n\n${r.error}` : r.sql}
+                                    onclick={() => actions?.showRun?.(i)}
+                                >
+                                    <i
+                                        class={
+                                            r.state == "running"
+                                                ? $A.icons.ui.spinnerRing
+                                                : r.state == "done"
+                                                  ? "vp:i-[solar--check-circle-bold]"
+                                                  : r.state == "error"
+                                                    ? "vp:i-[solar--danger-circle-bold]"
+                                                    : "vp:i-[solar--record-circle-linear]"
+                                        }
+                                    />
+                                    <b>{i + 1}</b>
+                                    <span>{r.sql.replace(/\s+/g, " ").slice(0, 48)}</span>
+                                    <small>
+                                        {r.state == "done"
+                                            ? `${(r.rows ?? 0).toLocaleString()} ${$L.l2719} · ${((r.ms ?? 0) / 1000).toFixed(1)}s`
+                                            : r.state == "error"
+                                              ? $L.l3132
+                                              : r.state == "skipped"
+                                                ? $L.l3133
+                                                : r.state == "running"
+                                                  ? $L.l3134
+                                                  : $L.l3135}
+                                    </small>
+                                </button>
+                            ))}
+                        </nav>
+                    )}
                     {result?.grid
                         ? m(ResultView, { key: result.key, ...result.grid })
                         : m(

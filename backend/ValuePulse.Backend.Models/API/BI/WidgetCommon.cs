@@ -112,6 +112,9 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("seat")] public SeatDisplay? Seat { get; set; }
         /// <summary>Chart marks: size, shape, opacity, line style (drawn client-side).</summary>
         [JsonPropertyName("marks")] public MarksDisplay? Marks { get; set; }
+        /// <summary>Quick table calculation, analytics (reference lines, trend, forecast), click action and what-if settings:
+        /// all drawn in the browser, kept as they come (calc, analytics, action, whatIf).</summary>
+        [JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? Extra { get; set; }
     }
 
     /// <summary>How a chart draws its marks (Tableau's Marks card); never re-runs the query.</summary>
@@ -164,6 +167,12 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("labels")] public bool? Labels { get; set; }
         /// <summary>auto | light | muted | dark | navy | streets | terrain</summary>
         [JsonPropertyName("basemap")] public string? Basemap { get; set; }
+        /// <summary>Points drawn as a density (heat) surface instead of marks.</summary>
+        [JsonPropertyName("density")] public bool? Density { get; set; }
+        /// <summary>Background washout 0..0.9 (the basemap fades, the data keeps full strength).</summary>
+        [JsonPropertyName("washout")] public double? Washout { get; set; }
+        /// <summary>Place names and borders over the basemap (default on).</summary>
+        [JsonPropertyName("placeNames")] public bool? PlaceNames { get; set; }
     }
 
     /// <summary>

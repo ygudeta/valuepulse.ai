@@ -4,10 +4,13 @@ import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/s
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
-import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
-import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { PALETTES, polishSheet, datasetToSheet, readDeck, buildDeck } from "@modules/workiq/WorkIqPolish";
+import { workiqAsk, REF_ICON, REF_LABEL, type Ref } from "@modules/workiq/WorkIqAsk";
+import { WorkIqSourcesButton, WorkIqSourcesPill, researchOf, type SourcesState } from "@modules/workiq/WorkIqSources";
+import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop, speak, speakStop } from "@modules/aichats/voice";
+
+
 
 type Source = { id: number; name: string; kit: "asset" | "360" };
 type Hit = {
@@ -32,6 +35,40 @@ type Message = {
     hitKind?: "files" | "catalog";
     /** after a polish: other palettes to try */
     palettes?: boolean;
+    /** written straight into the document as it streamed (shown here as a preview) */
+    live?: "writing" | "review" | "accepted" | "rejected";
+    /** this file was just made from Ask PulseIQ (in WorkIQ): what PulseIQ did, its sources, Undo and what to do next */
+    made?: { seconds: number; questions: number; sources: Array<{ site: string; url: string }>; undone?: boolean };
+};
+
+
+/** Highlighted text: what PulseIQ can do with it (the prompt says what to write in its place). */
+const SELECTION_ACTIONS: Array<{ label: string; icon: string; prompt: string; explain?: boolean }> = [
+    { label: $L.l2980, icon: "vp:i-[solar--pen-new-square-linear]", prompt: "Rewrite the selected text so it reads better; keep its meaning." },
+    { label: $L.l2981, icon: "vp:i-[solar--minimize-square-linear]", prompt: "Make the selected text shorter and tighter; keep every key fact." },
+    { label: $L.l2982, icon: "vp:i-[solar--maximize-square-linear]", prompt: "Expand the selected text with more detail and explanation, in the same voice." },
+    { label: $L.l2983, icon: "vp:i-[solar--case-round-linear]", prompt: "Rewrite the selected text in a more formal, professional tone." },
+    { label: $L.l2984, icon: "vp:i-[solar--lightbulb-linear]", prompt: "Rewrite the selected text in plain, simple language." },
+    { label: $L.l2985, icon: "vp:i-[solar--check-read-linear]", prompt: "Fix spelling, grammar and punctuation in the selected text; change nothing else." },
+    { label: $L.l2986, icon: "vp:i-[solar--question-circle-linear]", prompt: "Explain the selected text: what it means and anything to check.", explain: true },
+];
+
+/** a request to write something into the document (not a question about it) */
+const WRITES = /^(please\s+)?(write|draft|add|insert|continue|expand|compose|create|generate|make|put|append)\b/i;
+
+/** The finished top-level blocks of a streamed HTML fragment, from position `from` (lists and tables only once closed). */
+const finishedBlocks = (html: string, from: number): number => {
+    const close = /<\/(p|h[1-6]|ul|ol|table|blockquote)>/gi;
+    close.lastIndex = from;
+    let end = from;
+    for (let mt = close.exec(html); mt; mt = close.exec(html)) {
+        const upto = mt.index + mt[0].length,
+            part = html.slice(from, upto);
+        const open = (t: string) => (part.match(new RegExp(`<${t}[\\s>]`, "gi")) ?? []).length,
+            shut = (t: string) => (part.match(new RegExp(`</${t}>`, "gi")) ?? []).length;
+        if (["ul", "ol", "table", "blockquote"].every((t) => open(t) == shut(t))) end = upto;
+    }
+    return end;
 };
 
 /** Allow-list HTML for the panel and for pasting into the editors (no scripts, styles, handlers or images). */
@@ -171,6 +208,12 @@ export const forDocument = (html: string) => {
         .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\uFE0F?/gu, "");
 };
 
+/** writing starters for a document: these write at the cursor, as suggestions to accept or reject */
+const WRITE_STARTERS: Array<[string, string]> = [
+    [$L.l2987, "Continue writing from where the document ends, in the same voice and structure (two or three paragraphs)."],
+    [$L.l2988, "Write a short executive summary of this document: a heading and four or five crisp bullets."],
+];
+
 const SUGGEST: Record<string, Array<[string, string]>> = {
     document: [
         [$L.l2090, "Summarize this document in a few bullet points."],
@@ -214,7 +257,18 @@ export const WorkIqAssistant: m.ClosureComponent<{
         pickList: [] as Array<Source>,
         /** a request waiting for a source to be picked */
         pending: "",
+        /** what is highlighted in the document right now (Word files) */
+        selection: "",
+        /** a live write's tracked changes wait for Accept or Reject */
+        reviewing: null as Message | null,
+        /** where PulseIQ looks for new writing: Auto (company and web), Enterprise, Web Search (the + menu) */
+        scope: { mode: "auto" } as SourcesState,
+        /** "@": what's being looked up, and the dashboards, KPIs, tables and files named for the next request */
+        mention: null as null | { at: number; q: string; hits: Array<Ref>; index: number; loading: boolean },
+        refs: [] as Array<Ref>,
     };
+    let mentionTimer: number | undefined, box: HTMLTextAreaElement | undefined;
+    let selectionTimer: number | undefined;
     let hub: HubConnection | undefined, scroller: HTMLElement | undefined, pickTimer: number | undefined;
     const session = $U.random.id();
     const editor = () =>
@@ -365,7 +419,8 @@ export const WorkIqAssistant: m.ClosureComponent<{
                 sessionId: `${session}-${s.id}`,
                 query: prompt,
                 mode: 0,
-                source: { from: "product", entity: s.id },
+                // the hub reads the entity as text (a number fails before PulseIQ even starts)
+                source: { from: "product", entity: String(s.id) },
                 parentContextId: null,
                 research,
             });
@@ -408,6 +463,218 @@ export const WorkIqAssistant: m.ClosureComponent<{
         answer.inserted = true;
     };
 
+    /** dictation: the words go into the box, after what's already typed */
+    const dictate = () =>
+        voice.phase == "listening"
+            ? voiceFinish()
+            : voiceStart("dictate", (text) => {
+                  state.input = [state.input.trim(), text].filter(Boolean).join(" ");
+                  m.redraw();
+              });
+    /** voice chat: each spoken request is sent; the answer is read aloud, then it listens again */
+    const talkTurn = () =>
+        voiceStart("talk", (text) => {
+            ask(text).then(() => {
+                const last = state.messages[state.messages.length - 1];
+                const said = last?.error ?? (last?.html ? new DOMParser().parseFromString(last.html, "text/html").body.innerText : "");
+                if (voice.talking && said) speak(said.slice(0, 1200), () => voice.talking && talkTurn());
+                else if (voice.talking) talkTurn();
+            });
+        });
+
+    /** Word files: what's highlighted, polled while the panel is open (the editor has no selection event across the frame). */
+    const watchSelection = () => {
+        if (attrs.app != "wordcraft" || !canEdit()) return;
+        selectionTimer = window.setInterval(async () => {
+            if (state.busy) return;
+            try {
+                const r = await editor()?.execute("document.selection", {});
+                const text = String(r?.text ?? "").trim();
+                if (text != state.selection) {
+                    state.selection = text.length > 1 ? text : "";
+                    m.redraw();
+                }
+            } catch {
+                /* the editor is loading */
+            }
+        }, 1200);
+    };
+
+    /**
+     * Writes into the document as PulseIQ writes: track changes on, then each finished paragraph, heading, list or table
+     * goes in at the cursor as soon as it closes (a rewrite replaces the selection once it's complete). The person then
+     * accepts or rejects the suggestions.
+     */
+    const liveWrite = async (prompt: string, opts: { selection?: string; label?: string } = {}) => {
+        const ed = editor();
+        if (!ed || state.busy) return;
+        state.busy = true;
+        state.input = "";
+        state.messages.push({ role: "user", text: opts.label ? `${opts.label}: “${opts.selection!.slice(0, 120)}${opts.selection!.length > 120 ? "…" : ""}”` : prompt });
+        const answer: Message = { role: "assistant", route: "write", live: "writing", html: "" };
+        state.messages.push(answer);
+        scroll();
+        const replace = !!opts.selection;
+        let buf = "",
+            pasted = 0;
+        try {
+            await ed.execute("review.trackChanges", { value: true }).catch(() => undefined);
+            const res = await fetch(`${$V.api.endpoints.root}/workiq/files/${attrs.file.id}/assist/stream`, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    prompt,
+                    document: await fileText(),
+                    selection: opts.selection,
+                    mode: replace ? "replace" : undefined,
+                    // new writing draws on PulseIQ's sources (company, web), as chosen in the + menu
+                    research: replace ? undefined : researchOf(state.scope),
+                }),
+            });
+            if (!res.ok || !res.body) throw new Error((await res.text().catch(() => "")) || res.statusText);
+            const reader = res.body.getReader(),
+                decoder = new TextDecoder();
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const err = buf.indexOf("\u0001ERROR:");
+                if (err >= 0) throw new Error(buf.slice(err + 7).trim());
+                answer.html = clean(buf);
+                // writing at the cursor: each finished block goes in now
+                if (!replace) {
+                    const end = finishedBlocks(buf, pasted);
+                    if (end > pasted) {
+                        // each block starts its own paragraph (pasting mid-paragraph would run them together)
+                        await ed.execute("text.newParagraph", {});
+                        await ed.execute("edit.paste", { html: clean(buf.slice(pasted, end)) });
+                        pasted = end;
+                    }
+                }
+                m.redraw();
+                scroll();
+            }
+            const html = clean(buf.replace(/^```(html)?|```$/g, "").trim());
+            if (replace) {
+                // one paragraph replaces inline (no new paragraph); more structure goes in as HTML
+                const doc = new DOMParser().parseFromString(html, "text/html");
+                const blocks = doc.body.children;
+                if (blocks.length <= 1 && (!blocks[0] || blocks[0].tagName == "P"))
+                    await ed.execute("edit.paste", { text: doc.body.innerText.trim() });
+                else await ed.execute("edit.paste", { html });
+            } else if (pasted < buf.length && buf.slice(pasted).trim()) {
+                await ed.execute("text.newParagraph", {});
+                await ed.execute("edit.paste", { html: clean(buf.slice(pasted)) });
+            }
+            answer.html = html;
+            answer.live = "review";
+            answer.inserted = true;
+            state.reviewing = answer;
+            state.selection = "";
+        } catch (e: any) {
+            answer.error = e?.message ?? $L.l104;
+            answer.live = undefined;
+        } finally {
+            state.busy = false;
+            m.redraw();
+            scroll();
+        }
+    };
+
+    /** Accept or reject what PulseIQ just wrote (its tracked changes), then stop tracking. */
+    const resolve = async (accept: boolean) => {
+        const ed = editor(),
+            msg = state.reviewing;
+        if (!ed || !msg) return;
+        try {
+            await ed.execute(accept ? "review.acceptAll" : "review.rejectAll", accept ? { stopTracking: true } : {});
+            await ed.execute("review.trackChanges", { value: false }).catch(() => undefined);
+            msg.live = accept ? "accepted" : "rejected";
+            if (!accept) msg.inserted = false;
+        } catch (e: any) {
+            $U.toast.open({ type: "error", message: e?.message ?? $L.l104 });
+        } finally {
+            state.reviewing = null;
+            m.redraw();
+        }
+    };
+
+    /** A highlighted-text action: rewrite in place (as a suggestion), or explain in the panel. */
+    const onSelection = async (a: (typeof SELECTION_ACTIONS)[number]) => {
+        const sel = state.selection;
+        if (!sel) return;
+        if (a.explain) {
+            if (state.busy) return;
+            state.busy = true;
+            state.messages.push({ role: "user", text: `${a.label}: “${sel.slice(0, 120)}${sel.length > 120 ? "…" : ""}”` });
+            const answer: Message = { role: "assistant", route: "write" };
+            state.messages.push(answer);
+            scroll();
+            try {
+                const r = await WorkIq.api.assist(attrs.file.id, { prompt: a.prompt, document: await fileText(), selection: sel });
+                answer.html = clean(r.html);
+                answer.inserted = true; // an explanation isn't for the document
+            } catch (e: any) {
+                answer.error = e?.response?.message ?? e?.message ?? $L.l104;
+            } finally {
+                state.busy = false;
+                m.redraw();
+                scroll();
+            }
+            return;
+        }
+        await liveWrite(a.prompt, { selection: sel, label: a.label });
+    };
+
+    /** "@" typed: the name after it is looked up (data products, assets, BI reports, KPIs, tables, files) */
+    const onType = (el: HTMLTextAreaElement) => {
+        state.input = el.value;
+        const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+        const mt = before.match(/(^|\s)@([^@\n]{0,40})$/);
+        if (!mt) return void (state.mention = null);
+        const q = mt[2];
+        state.mention = { at: before.length - q.length - 1, q, hits: state.mention?.hits ?? [], index: 0, loading: true };
+        clearTimeout(mentionTimer);
+        mentionTimer = window.setTimeout(async () => {
+            const hits: any = q.trim()
+                ? await $U.http.query({ method: "GET", url: "/workiq/mentions", params: { q: q.trim() }, background: true } as any).catch(() => [])
+                : [];
+            if (state.mention?.q != q) return;
+            state.mention.hits = (Array.isArray(hits) ? hits : (hits?.data ?? [])).filter((h: Ref) => h?.name && h?.id);
+            state.mention.loading = false;
+            m.redraw();
+        }, 180);
+    };
+    /** a pick: products and assets become the panel's sources (researched); the rest go with the request by name */
+    const pickMention = (hit: Ref) => {
+        const mn = state.mention;
+        if (!mn) return;
+        const after = state.input.slice(mn.at + 1 + mn.q.length);
+        state.input = `${state.input.slice(0, mn.at)}@${hit.name} ${after.replace(/^\s+/, "")}`;
+        if ((hit.kind == "product" || hit.kind == "asset") && !isNaN(Number(hit.id))) {
+            if (!state.sources.some((x) => x.id == Number(hit.id))) state.sources.push({ id: Number(hit.id), name: hit.name, kit: hit.kind == "product" ? "360" : "asset" });
+        } else if (!state.refs.some((r) => r.kind == hit.kind && r.id == hit.id)) state.refs.push(hit);
+        state.mention = null;
+        if (box) {
+            box.value = state.input;
+            const caret = mn.at + hit.name.length + 2;
+            requestAnimationFrame(() => (box!.focus(), box!.setSelectionRange(caret, caret)));
+        }
+    };
+    /** the request as sent: the named dashboards, KPIs, tables and files spelled out for PulseIQ */
+    const withRefs = (text: string) => {
+        const named = state.refs.filter((r) => text.includes(`@${r.name}`));
+        state.refs = [];
+        return named.length ? `${text}\n\n(${$L.l3017}: ${named.map((r) => `${r.name} — ${REF_LABEL[r.kind] ?? r.kind}`).join("; ")})` : text;
+    };
+    const send = () => {
+        const text = state.input;
+        state.mention = null;
+        if (box) box.value = "";
+        ask(withRefs(text));
+    };
+
     /**
      * The PulseIQ router decides what a request needs, then the panel does it: write (from the file), polish (the open
      * file), research (deep research on the added sources, written into the file), find_data (a dataset from a data
@@ -416,6 +683,8 @@ export const WorkIqAssistant: m.ClosureComponent<{
     const ask = async (text: string) => {
         const prompt = text.trim();
         if (!prompt || state.busy) return;
+        // Word: "write / draft / add …" writes at the cursor, live, as suggestions
+        if (attrs.app == "wordcraft" && canEdit() && !state.sources.length && WRITES.test(prompt)) return liveWrite(prompt);
         state.input = "";
         state.busy = true;
         state.messages.push({ role: "user", text: prompt });
@@ -501,7 +770,7 @@ export const WorkIqAssistant: m.ClosureComponent<{
                     break;
                 }
                 default: {
-                    const r = await WorkIq.api.assist(attrs.file.id, { prompt, document: await fileText() });
+                    const r = await WorkIq.api.assist(attrs.file.id, { prompt, document: await fileText(), research: researchOf(state.scope) });
                     answer.html = clean(r.html);
                 }
             }
@@ -563,10 +832,51 @@ export const WorkIqAssistant: m.ClosureComponent<{
         searchSources(kit, "");
     };
 
+    // made from Ask PulseIQ (in WorkIQ): the conversation carries on here (the request, what PulseIQ did, its sources)
+    const h = workiqAsk.handoff;
+    if (h && h.fileId == attrs.file.id) {
+        workiqAsk.handoff = null;
+        state.messages.push({ role: "user", text: h.prompt });
+        state.messages.push({
+            role: "assistant",
+            html: `<p>${esc($L.l2995)} <strong>${esc(h.title)}</strong> ${esc($L.l2996)}</p>`,
+            made: { seconds: h.seconds, questions: h.questions, sources: h.sources },
+            inserted: true,
+        });
+    }
+    /** Undo a file PulseIQ just made: to the trash, back to WorkIQ */
+    const undoMade = async (msg: Message) => {
+        try {
+            await WorkIq.api.patch(attrs.file.id, { trashed: true });
+            msg.made!.undone = true;
+            $U.toast.open({ type: "success", message: $L.l2997 });
+            m.route.set($V.routes.list.workiq);
+        } catch (e: any) {
+            $U.toast.open({ type: "error", message: e?.message ?? $L.l104 });
+        }
+    };
+    /** what to do next with a file PulseIQ just made */
+    const NEXT: Record<string, Array<[string, string, boolean]>> = {
+        document: [
+            [$L.l2998, "Write a short executive summary of this document: a heading and four or five crisp bullets.", true],
+            [$L.l2999, "Suggest how to make this document more concise: which sections to cut or merge, and a tighter version of the longest one.", false],
+            [$L.l3000, "Review this document: what's missing, unclear or unsupported, and what to add.", false],
+        ],
+        presentation: [
+            [$L.l3001, "Suggest speaker notes for each slide.", false],
+            [$L.l3002, "Polish this deck.", false],
+        ],
+        spreadsheet: [
+            [$L.l3003, "Explain what this spreadsheet contains and the main patterns in the numbers.", false],
+            [$L.l3004, "Suggest formulas, a pivot table and a chart that would make this sheet more useful.", false],
+        ],
+    };
+
     let seen = attrs.seed?.n ?? 0;
     if (attrs.seed?.text) state.input = attrs.seed.text;
     return {
-        onremove: () => hub?.stop(),
+        oncreate: () => watchSelection(),
+        onremove: () => (hub?.stop(), clearInterval(selectionTimer), voice.phase != "idle" && voiceStop(true), speakStop()),
         onbeforeupdate: ({ attrs: a }) => {
             if (a.seed && a.seed.n != seen) {
                 seen = a.seed.n;
@@ -579,7 +889,10 @@ export const WorkIqAssistant: m.ClosureComponent<{
                 <aside data-workiq-assistant>
                     <header>
                         <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
-                        <b>PulseIQ</b>
+                        <span data-ask-title>
+                            <b>PulseIQ</b>
+                            <small>{$L.l3027}</small>
+                        </span>
                         <span class="vp:grow" />
                         {state.messages.length > 0 && (
                             <button
@@ -600,12 +913,21 @@ export const WorkIqAssistant: m.ClosureComponent<{
                             <div data-assistant-intro>
                                 <b class="vp:sh-text-gradient-linear">{$L.l2099}</b>
                                 <p>{$L.l2100}</p>
+                                {attrs.app == "wordcraft" &&
+                                    canEdit() &&
+                                    WRITE_STARTERS.map(([label, p]) => (
+                                        <button type="button" onclick={() => liveWrite(p)}>
+                                            <i class="vp:i-[solar--pen-new-round-linear]" />
+                                            {label}
+                                        </button>
+                                    ))}
                                 {(SUGGEST[kind] ?? SUGGEST.document)!.map(([label, p]) => (
                                     <button type="button" onclick={() => ask(p)}>
                                         <i class="vp:i-[solar--arrow-right-up-linear]" />
                                         {label}
                                     </button>
                                 ))}
+                                {attrs.app == "wordcraft" && canEdit() && <small data-assistant-tip>{$L.l2989}</small>}
                                 {state.sources.length > 0 && (
                                     <button
                                         type="button"
@@ -623,7 +945,7 @@ export const WorkIqAssistant: m.ClosureComponent<{
                         ) : (
                             state.messages.map((msg) =>
                                 msg.role == "user" ? (
-                                    <p data-msg-user>{msg.text}</p>
+                                    <p data-msg-user>{(msg.text ?? "").replace(/\n\n\([^()]*\)$/, "")}</p>
                                 ) : (
                                     <div data-msg-assistant>
                                         {msg.error ? (
@@ -652,7 +974,70 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                         )[msg.route] ?? msg.route}
                                                     </small>
                                                 )}
-                                                <article data-answer>{m.trust(msg.html)}</article>
+                                                {msg.live == "writing" && (
+                                                    <small data-live>
+                                                        <span class="vp:loading vp:loading-xs vp:loading-dots" />
+                                                        {$L.l2990}
+                                                    </small>
+                                                )}
+                                                <article data-answer data-live={msg.live}>{m.trust(msg.html)}</article>
+                                                {msg.made && (
+                                                    <div data-made>
+                                                        <small data-made-what>
+                                                            <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
+                                                            {$L.l3005} {msg.made.questions} {$L.l3006}
+                                                            {msg.made.seconds ? ` · ${msg.made.seconds}s` : ""}
+                                                        </small>
+                                                        {msg.made.sources.length > 0 && (
+                                                            <div data-made-sources>
+                                                                <small>{$L.l3007}</small>
+                                                                <ul>
+                                                                    {msg.made.sources.map((src) => (
+                                                                        <li>
+                                                                            <a href={src.url} target="_blank" rel="noopener">
+                                                                                {src.url && <img src={`https://www.google.com/s2/favicons?domain=${(() => { try { return new URL(src.url).hostname; } catch { return ""; } })()}&sz=32`} alt="" />}
+                                                                                {src.site}
+                                                                            </a>
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            </div>
+                                                        )}
+                                                        {!msg.made.undone && canEdit() && (
+                                                            <button type="button" class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs" onclick={() => undoMade(msg)}>
+                                                                <i class="vp:i-[solar--undo-left-round-linear]" />
+                                                                {$L.l2144}
+                                                            </button>
+                                                        )}
+                                                        <div data-made-next>
+                                                            {(NEXT[kind] ?? NEXT.document)!.map(([label, prompt, write]) => (
+                                                                <button type="button" onclick={() => (write && attrs.app == "wordcraft" && canEdit() ? liveWrite(prompt) : ask(prompt))}>
+                                                                    <i class="vp:i-[hugeicons--arrow-turn-forward]" />
+                                                                    {label}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                {msg.live == "review" && state.reviewing == msg && (
+                                                    <div data-review>
+                                                        <span>{$L.l2991}</span>
+                                                        <button type="button" class="vp:btn vp:rounded-full vp:btn-primary vp:btn-xs" onclick={() => resolve(true)}>
+                                                            <i class="vp:i-[solar--check-circle-linear]" />
+                                                            {$L.l1632}
+                                                        </button>
+                                                        <button type="button" class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs" onclick={() => resolve(false)}>
+                                                            <i class="vp:i-[solar--close-circle-linear]" />
+                                                            {$L.l2992}
+                                                        </button>
+                                                    </div>
+                                                )}
+                                                {(msg.live == "accepted" || msg.live == "rejected") && (
+                                                    <small data-live data-done>
+                                                        <i class={msg.live == "accepted" ? "vp:i-[solar--check-circle-bold] vp:text-success" : "vp:i-[solar--undo-left-round-linear]"} />
+                                                        {msg.live == "accepted" ? $L.l2993 : $L.l2994}
+                                                    </small>
+                                                )}
                                                 {msg.hits?.length ? (
                                                     <ul data-hits>
                                                         {msg.hits.map((h) => (
@@ -787,6 +1172,22 @@ export const WorkIqAssistant: m.ClosureComponent<{
                             </ul>
                         </div>
                     )}
+                    {state.selection && !state.busy && (
+                        <div data-selection-bar>
+                            <p>
+                                <i class="vp:i-[solar--text-selection-linear]" />
+                                <span>“{state.selection.length > 90 ? state.selection.slice(0, 90) + "…" : state.selection}”</span>
+                            </p>
+                            <div>
+                                {SELECTION_ACTIONS.map((a) => (
+                                    <button type="button" onclick={() => onSelection(a)}>
+                                        <i class={a.icon} />
+                                        {a.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <footer data-assistant-input>
                         {state.sources.length > 0 && (
                             <div data-sources>
@@ -821,56 +1222,133 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                 </label>
                             </div>
                         )}
+                        {state.mention && (
+                            <div data-mention-list>
+                                {state.mention.loading && !state.mention.hits.length ? (
+                                    <small>{state.mention.q.trim() ? $L.l3018 : $L.l3019}</small>
+                                ) : !state.mention.hits.length ? (
+                                    <small>
+                                        {$L.l3020} “{state.mention.q}”
+                                    </small>
+                                ) : (
+                                    state.mention.hits.map((h, i) => (
+                                        <button type="button" data-active={i == state.mention!.index} onmousedown={(e: Event) => (e.preventDefault(), pickMention(h))}>
+                                            <i class={REF_ICON[h.kind] ?? REF_ICON.file} />
+                                            <span>
+                                                <b>{h.name}</b>
+                                                <small>
+                                                    {REF_LABEL[h.kind] ?? h.kind}
+                                                    {h.subtitle && h.subtitle != h.name ? ` · ${h.subtitle}` : ""}
+                                                </small>
+                                            </span>
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        )}
+                        {state.refs.length > 0 && (
+                            <div data-ask-refs>
+                                {state.refs.map((r) => (
+                                    <span title={REF_LABEL[r.kind]}>
+                                        <i class={REF_ICON[r.kind] ?? REF_ICON.file} />
+                                        {r.name}
+                                        <button type="button" onclick={() => state.refs.splice(state.refs.indexOf(r), 1)}>
+                                            <i class="vp:i-[hugeicons--cancel-01]" />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        {voice.phase != "idle" && (
+                            <div data-ask-voice data-phase={voice.phase}>
+                                <span data-voice-meter aria-hidden="true">
+                                    {[0.55, 0.85, 1, 0.75, 0.5].map((k) => (
+                                        <i style={`--h:${Math.max(0.14, Math.min(1, voice.level * k * 1.6)).toFixed(2)}`} />
+                                    ))}
+                                </span>
+                                <span>
+                                    {voice.phase == "transcribing" ? $L.l2814 : voice.phase == "speaking" ? $L.l2815 : voice.interim || (voice.mode == "talk" ? $L.l2816 : $L.l2817)}
+                                </span>
+                                {voice.phase == "listening" && voice.mode == "dictate" && (
+                                    <button type="button" class="vp:btn vp:btn-xs vp:btn-circle vp:btn-primary" title={$L.l2049} onclick={() => voiceFinish()}>
+                                        <i class="vp:i-[solar--check-read-linear]" />
+                                    </button>
+                                )}
+                                <button type="button" class="vp:btn vp:btn-xs vp:btn-circle vp:btn-ghost" title={$L.l2733} onclick={() => (voiceStop(), speakStop())}>
+                                    <i class="vp:i-[hugeicons--cancel-01]" />
+                                </button>
+                            </div>
+                        )}
                         <textarea
                             rows={2}
                             placeholder={$L.l2111}
                             value={state.input}
                             disabled={state.busy}
-                            oninput={(e: Event) => (state.input = (e.target as HTMLTextAreaElement).value)}
+                            oncreate={({ dom }) => (box = dom as HTMLTextAreaElement)}
+                            oninput={(e: Event) => onType(e.target as HTMLTextAreaElement)}
+                            onclick={(e: Event) => onType(e.target as HTMLTextAreaElement)}
+                            onblur={() => setTimeout(() => ((state.mention = null), m.redraw()), 150)}
                             onkeydown={(e: KeyboardEvent) => {
+                                const mn = state.mention;
+                                if (mn && mn.hits.length && (e.key == "ArrowDown" || e.key == "ArrowUp")) {
+                                    e.preventDefault();
+                                    mn.index = (mn.index + (e.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
+                                    return;
+                                }
+                                if (mn && mn.hits.length && (e.key == "Enter" || e.key == "Tab")) {
+                                    e.preventDefault();
+                                    return pickMention(mn.hits[mn.index]);
+                                }
+                                if (e.key == "Escape" && mn) return void (state.mention = null);
                                 if (e.key == "Enter" && !e.shiftKey) {
                                     e.preventDefault();
-                                    ask(state.input);
+                                    send();
                                 }
                             }}
                         />
                         <div class="vp:flex vp:items-center vp:gap-1">
-                            {m(FloatingPopper, {
-                                options: { placement: "top-start" },
-                                anchor: (
+                            {m(WorkIqSourcesButton, { state: state.scope, product: (kit) => openPicker(kit) })}
+                            {m(WorkIqSourcesPill, { state: state.scope })}
+                            <span class="vp:grow vp:text-xs vp:opacity-50">
+                                {state.sources.length
+                                    ? $L.l2115
+                                    : state.scope.mode == "enterprise"
+                                      ? $L.l3028
+                                      : state.scope.mode == "websearch"
+                                        ? $L.l3029
+                                        : $L.l3030}
+                            </span>
+                            {canVoice() && (
+                                <span data-ask-actions class="vp:flex vp:items-center vp:gap-1">
                                     <button
                                         type="button"
+                                        data-ask-mic
+                                        data-active={voice.phase == "listening" && voice.mode == "dictate"}
+                                        disabled={state.busy || voice.talking}
                                         class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
-                                        title={$L.l2112}
+                                        title={voice.phase == "listening" && voice.mode == "dictate" ? $L.l2820 : $L.l2821}
+                                        onclick={dictate}
                                     >
-                                        <i class="vp:i-[solar--add-circle-linear] vp:text-lg" />
+                                        <i class="vp:i-[solar--microphone-3-linear] vp:text-base" />
                                     </button>
-                                ),
-                                content: (close: () => void) =>
-                                    m(WorkIqMenu, {
-                                        close,
-                                        items: [
-                                            {
-                                                label: $L.l2113,
-                                                icon: "vp:i-[solar--widget-6-linear]",
-                                                run: () => openPicker("360"),
-                                            },
-                                            {
-                                                label: $L.l2114,
-                                                icon: "vp:i-[solar--database-linear]",
-                                                run: () => openPicker("asset"),
-                                            },
-                                        ],
-                                    }),
-                            })}
-                            <span class="vp:grow vp:text-xs vp:opacity-50">
-                                {state.sources.length ? $L.l2115 : $L.l2116}
-                            </span>
+                                    <button
+                                        type="button"
+                                        data-ask-talk
+                                        data-active={voice.talking}
+                                        disabled={state.busy && !voice.talking}
+                                        class="vp:btn vp:btn-circle vp:btn-sm"
+                                        title={voice.talking ? $L.l2818 : $L.l2822}
+                                        onclick={() => (voice.talking ? (voiceStop(), speakStop()) : talkTurn())}
+                                    >
+                                        <i class={voice.talking ? "vp:i-[solar--stop-circle-linear] vp:text-base" : "vp:i-[solar--soundwave-linear] vp:text-base"} />
+                                    </button>
+                                </span>
+                            )}
                             <button
                                 type="button"
                                 class="vp:btn vp:btn-circle vp:btn-primary vp:btn-sm"
                                 disabled={state.busy || !state.input.trim()}
-                                onclick={() => ask(state.input)}
+                                onclick={() => send()}
                             >
                                 <i
                                     class={

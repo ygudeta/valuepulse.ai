@@ -252,6 +252,9 @@ public sealed class AiModelSelectionResolver : IAiModelSelectionResolver
             DeploymentName = context.DeploymentName,
             Endpoint = context.Endpoint,
             ApiKey = context.ApiKey,
+            // the caller's output limit (e.g. the dashboard planner's 32k): dropping it here sent every request at the
+            // provider default (16k for Anthropic) and cut long plans off mid-JSON; an AI Models override still wins
+            MaxTokens = context.MaxTokens,
             ProviderSettings = new Dictionary<string, string?>(context.ProviderSettings)
         };
 }

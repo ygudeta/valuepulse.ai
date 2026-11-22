@@ -643,6 +643,15 @@ namespace ValuePulse.Backend.Services
             if (dataBaseVertex?.ConnectionId == null) throw new KeyNotFoundException($"Could not find a valid database or connection associated with entity '{entityId}'.");
             var connectionDb = await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId))
                 ?? throw new KeyNotFoundException($"Connection with ID '{dataBaseVertex.ConnectionId}' not found.");
+            await StreamOnConnectionAsync(connectionDb, input, maxRows, response, ct, req => ExecuteQueryAsync(entityId, req));
+        }
+
+        /// <summary>A query on a connection as an Arrow stream (the same path as a table's: the driver's reader, BigQuery's Storage
+        /// Read API or Databricks' cloud fetch). <paramref name="fallback"/> runs it the slow way on platforms that don't stream;
+        /// without one those platforms throw <see cref="NotSupportedException"/> (a dashboard widget then keeps its server data).</summary>
+        public async Task StreamOnConnectionAsync(ValuePulse.Backend.Models.DB.ConnectionDB connectionDb, string input, int maxRows, Microsoft.AspNetCore.Http.HttpResponse response, CancellationToken ct,
+            Func<QueryRequestModel, Task<RepositoryQueryResponse>>? fallback = null)
+        {
             var request = new QueryRequestModel { Input = input, Limit = maxRows };
             var platform = connectionDb.PlatformName?.ToLowerInvariant();
             // the client writes SQL over this result (a dashboard widget of the chart): it needs the dialect
@@ -708,10 +717,10 @@ namespace ValuePulse.Backend.Services
                     if (writer == null)
                     {
                         // no rows: the column names still matter to the grid → fall back for an empty, typed result
-                        var empty = await ExecuteQueryAsync(entityId, new QueryRequestModel { Input = input, Limit = 1 });
+                        var empty = fallback != null ? await fallback(new QueryRequestModel { Input = input, Limit = 1 }) : null;
                         response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;
                         await ValuePulse.Backend.API.Services.Data.ArrowResults.WriteAsync(
-                            empty.Output?.Columns?.Select(c => (c.Name ?? "", c.Type ?? "")).ToList() ?? new(), new List<IList<object?>>(), response.Body, ct);
+                            empty?.Output?.Columns?.Select(c => (c.Name ?? "", c.Type ?? "")).ToList() ?? new(), new List<IList<object?>>(), response.Body, ct);
                     }
                     else await writer.WriteEndAsync(ct);
                 }
@@ -719,7 +728,8 @@ namespace ValuePulse.Backend.Services
                 return;
             }
             // not streamed yet on this platform: the connector's own (capped) result, converted
-            var result = await ExecuteQueryAsync(entityId, request);
+            if (fallback == null) throw new NotSupportedException($"Streaming isn't available for {connectionDb.PlatformName} yet.");
+            var result = await fallback(request);
             var cols = result.Output?.Columns?.Select(c => (c.Name ?? "", c.Type ?? "")).ToList() ?? new();
             var data = result.Output?.Rows?.Select(r => (IList<object?>)r.Cast<object?>().ToList()).ToList() ?? new();
             response.ContentType = ValuePulse.Backend.API.Services.Data.ArrowResults.ContentType;

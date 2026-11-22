@@ -295,6 +295,23 @@ namespace ValuePulse.Backend.API.Controllers
             }
         }
 
+        /// <summary>
+        /// The grid's steps (calculated columns, filters, hidden columns, grouping) written into the query itself, in the
+        /// source's dialect: Explorer's "Apply to query" puts it in the editor. Nothing runs here.
+        /// </summary>
+        [HttpPost("{id}/query/grid/sql")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> GridSql(string id, [FromBody] GridQueryInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+                return Ok(new { sql = await svc.PrepareReadAsync(id, payload.SourceSql, payload.Transform, ct) });
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
         /// <summary>The other tables of the table's database (all schemas), for Explorer lookups.</summary>
         [HttpGet("{id}/siblings")]
         [TableAccess("repositoryQuery")]

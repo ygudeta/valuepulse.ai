@@ -114,3 +114,178 @@
         }
     }
 }
+
+/* dictation: a mic inside a prompt field */
+[data-voice-field] {
+    @apply vp:relative;
+    textarea {
+        @apply vp:w-full vp:pr-9;
+    }
+    [data-voice-mic-inline] {
+        @apply vp:absolute vp:right-1 vp:bottom-1;
+    }
+}
+[data-voice-mic-inline][data-active]:not([data-active="false"]) {
+    @apply vp:text-error;
+    i {
+        @apply vp:animate-pulse;
+    }
+}
+
+/* Explorer side panels: a schema browser and the PulseIQ assistant, each with a clear header */
+.ExplorerSQL {
+    [data-panel-head] {
+        @apply vp:flex vp:items-center vp:gap-2;
+        b {
+            @apply vp:text-[13px] vp:font-semibold vp:text-base-content;
+        }
+        small {
+            @apply vp:text-[11.5px] vp:text-base-content/50;
+        }
+    }
+    [data-sql-repository] {
+        @apply vp:flex vp:flex-col vp:bg-base-200/60;
+        & > [data-panel-head] {
+            @apply vp:px-4 vp:pt-4 vp:pb-1;
+            & > i {
+                @apply vp:text-base vp:text-primary;
+            }
+            small {
+                @apply vp:ml-auto vp:rounded-full vp:bg-base-content/6 vp:px-2 vp:py-0.5;
+            }
+        }
+        .RepositoriesTree {
+            @apply vp:min-h-0 vp:flex-1;
+            & > [data-repository-search] {
+                @apply vp:bg-transparent vp:px-3 vp:pt-2 vp:pb-3;
+                label {
+                    @apply vp:rounded-full vp:border-base-content/10 vp:bg-base-100 vp:shadow-xs;
+                }
+            }
+            li > div > a,
+            li > a {
+                @apply vp:relative vp:mx-1.5 vp:flex vp:min-h-7 vp:items-center vp:gap-2 vp:rounded-field vp:px-2 vp:py-1 vp:text-[13px] vp:text-base-content/80 vp:transition-colors vp:hover:bg-base-content/6;
+                & > span {
+                    @apply vp:min-w-0 vp:flex-1 vp:truncate;
+                }
+                & > i:first-of-type {
+                    @apply vp:shrink-0 vp:text-[13px] vp:opacity-60;
+                }
+                /* the "…" menu shows on hover (and on the active table); the row count takes its place otherwise */
+                .vp\:btn {
+                    @apply vp:hidden vp:size-6 vp:min-h-0 vp:border-0 vp:bg-transparent vp:shadow-none;
+                }
+                &:hover .vp\:btn,
+                &[data-repository-active]:not([data-repository-active="false"]) .vp\:btn {
+                    @apply vp:inline-flex;
+                }
+                &:hover [data-repository-figure],
+                &[data-repository-active]:not([data-repository-active="false"]) [data-repository-figure] {
+                    @apply vp:hidden;
+                }
+            }
+            [data-repository-figure] {
+                @apply vp:shrink-0 vp:text-[11px] vp:tabular-nums vp:text-base-content/40;
+            }
+            [data-repository-active]:not([data-repository-active="false"]) {
+                @apply vp:bg-primary/10 vp:font-medium vp:text-primary;
+                &::before {
+                    content: "";
+                    @apply vp:absolute vp:top-1.5 vp:bottom-1.5 vp:-left-1.5 vp:w-0.75 vp:rounded-full vp:bg-primary;
+                }
+            }
+        }
+    }
+    [data-sql-assistant] {
+        @apply vp:bg-base-100;
+        [data-assistant-head] {
+            @apply vp:gap-2.5 vp:pb-1;
+            & > span:last-child {
+                @apply vp:flex vp:flex-col vp:leading-tight;
+            }
+            b {
+                @apply vp:sh-text-gradient-linear vp:text-[15px];
+            }
+        }
+        [data-assistant-mark] {
+            @apply vp:grid vp:size-8 vp:place-items-center vp:rounded-xl vp:bg-linear-to-br vp:from-primary/15 vp:to-secondary/20 vp:text-base vp:text-secondary;
+        }
+        [data-assistant-start] {
+            @apply vp:mt-auto vp:flex vp:flex-col vp:gap-2 vp:pb-2;
+            p {
+                @apply vp:mb-1 vp:text-[13px] vp:text-base-content/70;
+                b {
+                    @apply vp:font-semibold vp:text-base-content;
+                }
+            }
+            button {
+                @apply vp:flex vp:items-start vp:gap-2.5 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-2.5 vp:text-left vp:text-[12.5px] vp:leading-snug vp:text-base-content/85 vp:shadow-xs vp:transition vp:hover:border-primary/40 vp:hover:bg-primary/4 vp:hover:text-base-content;
+                i {
+                    @apply vp:mt-0.5 vp:shrink-0 vp:text-sm vp:text-primary;
+                }
+            }
+            small {
+                @apply vp:mt-1 vp:text-[11.5px] vp:text-base-content/45;
+            }
+        }
+    }
+}
+/* Run all: one chip per statement above the result */
+[data-run-strip] {
+    @apply vp:flex vp:gap-1.5 vp:overflow-x-auto vp:border-b vp:border-base-content/8 vp:px-3 vp:py-2;
+    button {
+        @apply vp:flex vp:max-w-80 vp:shrink-0 vp:items-center vp:gap-1.5 vp:rounded-field vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-2.5 vp:py-1 vp:text-xs vp:transition-colors vp:enabled:hover:border-primary/40;
+        b {
+            @apply vp:font-semibold;
+        }
+        span {
+            @apply vp:min-w-0 vp:truncate vp:font-mono vp:text-[11px] vp:text-base-content/65;
+        }
+        small {
+            @apply vp:shrink-0 vp:text-[11px] vp:text-base-content/50;
+        }
+        &[data-active]:not([data-active="false"]) {
+            @apply vp:border-primary/50 vp:bg-primary/8;
+        }
+        &[data-run-state="done"] i {
+            @apply vp:text-success;
+        }
+        &[data-run-state="error"] {
+            @apply vp:border-error/40 vp:bg-error/5;
+            i {
+                @apply vp:text-error;
+            }
+        }
+        &[data-run-state="skipped"],
+        &[data-run-state="waiting"] {
+            @apply vp:opacity-55;
+        }
+    }
+}
+/* with a Run all strip, the result area is a column: the strip on top, the result (grid or table) below it */
+[data-sql-result]:has(> [data-run-strip]) {
+    @apply vp:flex vp:flex-col;
+    & > [data-run-strip] {
+        @apply vp:shrink-0;
+    }
+    & > :not([data-run-strip]) {
+        @apply vp:relative! vp:min-h-0 vp:flex-1;
+    }
+    & > .ExpanderPanel:not([data-expander-full]) {
+        @apply vp:inset-auto! vp:h-auto!;
+    }
+}
+/* long statements in the strip scroll sideways; they must not widen the middle column over the assistant */
+.ExplorerSQL > .SQLWorkspace,
+.SQLWorkspace,
+.SQLWorkspace [data-sql-result] {
+    @apply vp:min-w-0;
+}
+[data-run-strip] {
+    @apply vp:max-w-full vp:min-w-0;
+}
+[data-run-strip] {
+    /* its chips never size the column: the strip takes the width it is given and scrolls */
+    contain: inline-size;
+    width: 100%;
+}

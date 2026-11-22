@@ -15,7 +15,7 @@ import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { editorMenus } from "@modules/workiq/WorkIqEditorMenus";
 import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
 import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
-import { WorkIqChartGallery } from "@modules/workiq/WorkIqCharts";
+import { WorkIqChartGallery, WorkIqVisualViewer, visualsHere, type VisualSpec } from "@modules/workiq/WorkIqCharts";
 
 type Panel = "" | "ai" | "versions";
 
@@ -24,6 +24,7 @@ type Panel = "" | "ai" | "versions";
  * File / Edit / View / Insert / Format / Tools / PulseIQ / Help menus mapped onto the editor's commands; version
  * history, comments, PulseIQ and Share on the right.
  */
+
 export const WorkIqEditor: m.ClosureComponent = () => {
     const stored = (() => {
         try {
@@ -46,6 +47,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
         presenting: "" as "" | "full" | "presenter",
         canTemplate: false,
+        /** PulseBI pictures (maps, Sankey…) on the sheet that's open: they get an "Interactive" button */
+        visuals: [] as Array<VisualSpec>,
+        visualsAll: [] as Array<VisualSpec>,
     };
     WorkIq.api
         .templates()
@@ -80,6 +84,46 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 });
         } catch (e: any) {
             $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+        }
+    };
+    /**
+     * A file still called "Untitled …" gets a real name once it has content (typed, or written by PulseIQ): a title
+     * PulseIQ suggests from it (its own heading when that's a good one). Once per visit, and never over a name the
+     * person chose.
+     */
+    let named = false;
+    const autoName = async () => {
+        const f = state.file;
+        if (named || !f || WorkIq.rank(f.role) < 3 || !/^Untitled\b/i.test(f.name)) return;
+        const ed = editor() as any;
+        if (!ed?.docInspect) return;
+        let text = "";
+        try {
+            const d = await ed.docInspect({});
+            text = Array.isArray(d?.blocks)
+                ? d.blocks.map((b: any) => b?.text ?? "").join("\n")
+                : JSON.stringify(d ?? {});
+        } catch {
+            return;
+        }
+        // enough words to name it (a structure dump of an empty sheet or deck doesn't count)
+        if (text.replace(/[{}\[\]":,0-9.\s_-]|null|true|false/gi, "").length < 40) return;
+        named = true;
+        try {
+            const r: any = await $U.http.query({
+                method: "POST",
+                url: "/workiq/files/:id/title",
+                params: { id: f.id },
+                body: { text: text.slice(0, 6000) },
+                background: true,
+            } as any);
+            const title = String(r?.title ?? r?.data?.title ?? "").trim();
+            if (!title || !/^Untitled\b/i.test(state.file?.name ?? "")) return;
+            await WorkIq.api.patch(f.id, { name: title });
+            await reload();
+            $U.toast.open({ type: "success", message: `${$L.l3031} “${title}” · ${$L.l3032}` });
+        } catch {
+            named = false;
         }
     };
     const startRename = () => {
@@ -138,15 +182,23 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         // screen on the other screen (the projector) and the presenter window opens on this one. With one screen the
         // tab stays windowed, so the presenter window can sit beside it (a full-screen tab on its own desktop would
         // be hidden while the presenter looks at the notes, and a hidden show stops).
-        if (mode != "presenter") wrap.requestFullscreen?.().catch(() => undefined); // refused: the deck still covers the page
+        if (mode != "presenter")
+            wrap.requestFullscreen?.().catch(() => undefined); // refused: the deck still covers the page
         else
             try {
                 const screens = await (window as any).getScreenDetails?.(),
                     here = screens?.currentScreen,
-                    other = screens?.screens?.find((s: any) => s !== here && !s.isPrimary) ?? screens?.screens?.find((s: any) => s !== here);
+                    other =
+                        screens?.screens?.find((s: any) => s !== here && !s.isPrimary) ??
+                        screens?.screens?.find((s: any) => s !== here);
                 if (other && here) {
                     // the presenter window goes on this screen, whichever screen the show is on
-                    (frame?.contentWindow as any).__presenterScreen = { left: here.availLeft, top: here.availTop, width: here.availWidth, height: here.availHeight };
+                    (frame?.contentWindow as any).__presenterScreen = {
+                        left: here.availLeft,
+                        top: here.availTop,
+                        width: here.availWidth,
+                        height: here.availHeight,
+                    };
                     await wrap.requestFullscreen?.({ screen: other } as any);
                 }
             } catch {
@@ -195,10 +247,30 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     };
     document.addEventListener("keydown", onKey);
 
+    // which sheet is open changes inside the editor: a light poll keeps the "Interactive visuals" button in step
+    const visualPoll = window.setInterval(async () => {
+        if (document.hidden || !state.file || WorkIq.editorFor(state.file.name) != "gridcraft") return;
+        const ed = editor();
+        if (!ed) return;
+        const v = await visualsHere(ed as any).catch(() => null);
+        if (!v) return;
+        const changed = v.here.length != state.visuals.length || v.all.length != state.visualsAll.length;
+        state.visuals = v.here;
+        state.visualsAll = v.all;
+        if (changed) m.redraw();
+    }, 2500);
+    const openVisuals = (pick?: VisualSpec) =>
+        $U.dialog.open(WorkIqVisualViewer, {
+            editor: () => editor() as any,
+            visuals: state.visualsAll.length ? state.visualsAll : state.visuals,
+            pick: pick ?? state.visuals[0],
+        } as any);
+
     return {
         onremove: () => {
             link?.disconnect();
             clearInterval(showPoll);
+            clearInterval(visualPoll);
             document.removeEventListener("fullscreenchange", onFullscreen);
             document.removeEventListener("keydown", onKey);
         },
@@ -281,6 +353,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                   );
                           },
                           charts: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+                          visuals: state.visualsAll.length ? () => openVisuals() : undefined,
                           loadData: () => loadFromDataSource(() => editor() as any, f.id),
                           versions: () => setPanel("versions"),
                           details: () =>
@@ -332,6 +405,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                             const v = state.renameValue.trim();
                                             if (!v || v == f.name.replace(/\.[^.]+$/, "")) return;
                                             await WorkIq.api.patch(f.id, { name: v });
+                                            named = true;
                                             reload();
                                         }}
                                     />
@@ -471,10 +545,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 <button
                                     type="button"
                                     data-active={state.panel == "ai"}
+                                    data-ask-pulseiq
                                     title={$L.l2118}
                                     onclick={() => setPanel("ai")}
                                 >
                                     <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
+                                    <span>{$L.l2118}</span>
                                 </button>
                             )}
                             {f && (
@@ -548,6 +624,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 onState: (s, err) => {
                                                     state.save = s;
                                                     state.saveError = err ?? "";
+                                                    // saved with content: an "Untitled …" file gets a real name
+                                                    if (s == "saved") autoName();
                                                     m.redraw();
                                                 },
                                                 autosaveMs: 4000,
@@ -555,6 +633,17 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         }}
                                     />,
                                 ]}
+                                {app == "gridcraft" && state.visuals.length > 0 && (
+                                    <button
+                                        type="button"
+                                        data-visual-chip
+                                        title={$L.l3047}
+                                        onclick={() => openVisuals()}
+                                    >
+                                        <i class="vp:i-[solar--cursor-square-bold-duotone]" />
+                                        {$L.l3046} <small>{state.visuals.length}</small>
+                                    </button>
+                                )}
                             </div>
                             {state.panel == "ai" &&
                                 m(WorkIqAssistant, {

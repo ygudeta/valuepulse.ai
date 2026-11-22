@@ -11,7 +11,15 @@ using ValuePulse.Backend.Repository.Graph;
 namespace ValuePulse.Backend.API.Services.WorkIq;
 
 public sealed record UsageItem(string Kind, string Id, string Name, string Route, string How, string? Via, string? Owner, DateTime? Updated);
-public sealed record SourceItem(string Kind, string Id, string Name, string Route, string How);
+public sealed record SourceItem(string Kind, string Id, string Name, string Route, string How)
+{
+    /// <summary>Tables: the platform key and label (databricks / Databricks, bigquery / Google BigQuery, …) and its logo.</summary>
+    public string? Platform { get; init; }
+    public string? PlatformLabel { get; init; }
+    public string? PlatformImage { get; init; }
+    /// <summary>Tables: the full name in the source (catalog.schema.table, project.dataset.table, DB.SCHEMA.TABLE).</summary>
+    public string? Path { get; init; }
+}
 
 /// <summary>
 /// "Built on this": what was made from a data product, asset or table — WorkIQ files, wiki pages and PulseBI boards —
@@ -24,8 +32,10 @@ public sealed class AssetLinksService
     private readonly WikiService _wiki;
     private readonly IResourceAccessEvaluator _access;
     private readonly ArangoGraphService _graph;
-    public AssetLinksService(AppDbContext db, WorkIqService files, WikiService wiki, IResourceAccessEvaluator access, ArangoGraphService graph)
-    { _db = db; _files = files; _wiki = wiki; _access = access; _graph = graph; }
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard _tables;
+    public AssetLinksService(AppDbContext db, WorkIqService files, WikiService wiki, IResourceAccessEvaluator access, ArangoGraphService graph,
+        ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard tables)
+    { _db = db; _files = files; _wiki = wiki; _access = access; _graph = graph; _tables = tables; }
 
     /// <summary>Records that a file (or page) was built from these products (upsert; the latest "how" wins).</summary>
     public async Task RecordAsync(long companyId, long userId, string targetKind, string targetId, IEnumerable<(string Kind, string Id)> sources, string how, CancellationToken ct)
@@ -174,8 +184,33 @@ public sealed class AssetLinksService
             : new Dictionary<string, IReadOnlyDictionary<string, bool>>();
         var ids = productIds.Where(p => allowed.TryGetValue(p, out var f) && f.GetValueOrDefault("productDetailsRead")).Select(long.Parse).ToList();
         var names = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == companyId).ToDictionaryAsync(p => p.Id, p => (p.Name, p.Kit), ct);
-        return links.Where(l => l.SourceKind == "product" && long.TryParse(l.SourceId, out var n) && names.ContainsKey(n))
+        var items = links.Where(l => l.SourceKind == "product" && long.TryParse(l.SourceId, out var n) && names.ContainsKey(n))
             .Select(l => { var n = names[long.Parse(l.SourceId)]; return new SourceItem(n.Kit == "360" ? "360" : "asset", l.SourceId, n.Name, $"/products/{l.SourceId}", l.How); })
             .ToList();
+        // tables (Explorer's "Save to WorkIQ", wiki links): the warehouse table itself, when the viewer may see it
+        foreach (var l in links.Where(l => l.SourceKind == "table").GroupBy(l => l.SourceId).Select(g => g.First()))
+            if (await TableSourceAsync(companyId, user, l.SourceId, l.How, ct) is { } t) items.Add(t);
+        return items;
+    }
+
+    /// <summary>A source table: its full name and the platform it lives on (via its database's connection).</summary>
+    private async Task<SourceItem?> TableSourceAsync(long companyId, ClaimsPrincipal user, string tableKey, string how, CancellationToken ct)
+    {
+        var key = tableKey.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? tableKey[6..] : tableKey;
+        try
+        {
+            if (await _tables.DenyReasonAsync(key, "repositoryDetailsRead", user, ct) != null) return null;
+            var table = await _graph.GetVertexByIdAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table/" + key);
+            if (table == null || table.RemovedAt != null) return null;
+            var database = await _graph.GetDatabaseByTableIdAsync("Table/" + key);
+            var conn = long.TryParse(database?.ConnectionId, out var cid)
+                ? await _db.Connections.AsNoTracking().Where(c => c.Id == cid && c.CompanyId == companyId).Select(c => c.PlatformName).FirstOrDefaultAsync(ct)
+                : null;
+            var platform = ValuePulse.Backend.Models.API.Enum.PlatformProvider.GetPlatforms().FirstOrDefault(p => p.Key == conn);
+            var path = string.IsNullOrWhiteSpace(table.FullName) ? table.Name : table.FullName;
+            return new SourceItem("table", key, string.IsNullOrWhiteSpace(table.FriendlyName) ? table.Name : table.FriendlyName!, $"/repository/{key}", how)
+            { Platform = conn, PlatformLabel = platform?.Label ?? conn, PlatformImage = platform?.Image, Path = path };
+        }
+        catch { return null; } // a table the graph can't resolve is left out rather than failing the panel
     }
 }

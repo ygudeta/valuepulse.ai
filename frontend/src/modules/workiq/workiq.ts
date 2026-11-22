@@ -91,7 +91,7 @@ export namespace WorkIq {
         pendingSync: number;
         status: string;
         lastError?: string | null;
-        connections: Array<{ id: number; name: string; platform: "s3" | "adls"; status?: string | null }>;
+        connections: Array<{ id: number; name: string; platform: "s3" | "adls" | "gcs"; status?: string | null }>;
     }
     export type Template = {
         id: string;
@@ -116,7 +116,28 @@ export namespace WorkIq {
         updated?: string | null;
     };
     /** Lineage: a data product / asset a file or page was built from. */
-    export type SourceItem = { kind: "360" | "asset"; id: string; name: string; route: string; how: string };
+    export type SourceItem = {
+        kind: "360" | "asset" | "table";
+        id: string;
+        name: string;
+        route: string;
+        how: string;
+        /** tables: the warehouse (databricks, bigquery, snowflake, …), its logo, and the table's full name there */
+        platform?: string | null;
+        platformLabel?: string | null;
+        platformImage?: string | null;
+        path?: string | null;
+    };
+    /** where a file's current version is stored (File information) */
+    export type StorageLocation = {
+        kind: "gcs" | "s3" | "adls" | "local" | "unknown";
+        label: string;
+        connection?: string | null;
+        path: string;
+        url?: string | null;
+        version: number;
+        cloudCopy?: StorageLocation | null;
+    };
     export type SaveState = "loading" | "saved" | "dirty" | "saving" | "error";
 }
 
@@ -147,6 +168,9 @@ export const WorkIq = {
                 url: "/workiq/files/new",
                 body: { kind, parentId: parentId || null, template: template || null },
             }),
+        /** where a file's current version is stored: bucket / container path and a console link */
+        fileStorage: (id: string) =>
+            $U.http.query<WorkIq.StorageLocation>({ method: "GET", url: `/workiq/files/${id}/storage` }),
         templates: () =>
             $U.http.query<{ canManage: boolean; items: Array<WorkIq.Template> }>({
                 method: "GET",
@@ -223,7 +247,10 @@ export const WorkIq = {
             }),
         deleteTemplate: (id: string) =>
             $U.http.query({ method: "DELETE", url: "/workiq/templates/:id", params: { id: id.replace(/^org:/, "") } }),
-        assist: (id: string, body: { prompt: string; document?: string; selection?: string }) =>
+        assist: (
+            id: string,
+            body: { prompt: string; document?: string; selection?: string; mode?: "replace"; research?: string },
+        ) =>
             $U.http.query<{ html: string }>({
                 method: "POST",
                 url: "/workiq/files/:id/assist",
@@ -372,9 +399,9 @@ export const WorkIq = {
      * item is drawn there with everything else built on it). Several sources: the person picks which one to trace.
      */
     openLineage: async (sources: Array<WorkIq.SourceItem>) => {
-        const { LineageSourcePicker, openProductLineage } = await import("@modules/workiq/LineageUsage");
+        const { LineageSourcePicker, openSourceLineage } = await import("@modules/workiq/LineageUsage");
         if (!sources.length) return $U.toast.open({ type: "info", message: $L.l2470 });
-        if (sources.length == 1) return openProductLineage(sources[0]!.id);
+        if (sources.length == 1) return openSourceLineage(sources[0]!);
         $U.dialog.open(LineageSourcePicker, { sources } as any);
     },
     /** A WorkIQ permission from the person's role (Roles page › WorkIQ). */
@@ -391,6 +418,13 @@ export const WorkIq = {
         return null;
     },
 
+    /** the cloud's logo for a storage platform */
+    storageIcon: (kind: string) =>
+        kind == "s3"
+            ? "/images/platforms/amazon_s3.png"
+            : kind == "gcs"
+              ? "/images/platforms/google_cloud_storage.png"
+              : "/images/platforms/azure_storage.png",
     kindIcon: {
         folder: "vp:i-[solar--folder-bold-duotone] vp:text-warning",
         document: "vp:i-[solar--document-text-bold-duotone] vp:text-info",

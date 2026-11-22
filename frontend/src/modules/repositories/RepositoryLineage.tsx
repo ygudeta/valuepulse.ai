@@ -303,6 +303,10 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
             const seen = new Set<string>();
             usage = [...a, ...b].filter((i) => !seen.has(`${i.kind}:${i.id}`) && !!seen.add(`${i.kind}:${i.id}`));
             m.redraw();
+            // the graph was laid out before these arrived: lay it out again with them (else they all sit at the origin,
+            // stacked over each other, as in chat where the first draw doesn't wait for a dialog's animation)
+            // keep full size and centre the base table (a short chat panel can't fit a long column of files readably)
+            if (usage.length) tools?.draw().then(() => tools?.move());
         });
     };
     const usageID = (i: WorkIq.UsageItem) => `usage:${i.kind}:${i.id}`;

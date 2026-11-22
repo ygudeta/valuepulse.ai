@@ -642,6 +642,49 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(new { data = new { id = key, certified = board.Certified, certRequest = board.CertRequest, certHistory = board.CertHistory.Take(10) } });
         }
 
+        public sealed class WidgetArrowRequest
+        {
+            public Dictionary<string, List<string>>? Filters { get; set; }
+            public int? Limit { get; set; }
+        }
+
+        /// <summary>One widget's data as an Arrow stream, with the board's filters applied in the database (pushdown): the
+        /// dashboard loads it into DuckDB-WASM and redraws the widget on the canvas, like Explorer's grid.</summary>
+        [HttpPost("{id}/widgets/{widgetId}/arrow")]
+        public async Task WidgetArrow(string id, string widgetId, [FromBody] WidgetArrowRequest? body, CancellationToken ct)
+        {
+            var prepared = await _boardFilteringService.PrepareWidgetQueryAsync(id, widgetId, body?.Filters);
+            if (prepared == null) { Response.StatusCode = 404; return; }
+            var (board, sql, connection) = prepared.Value;
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) { Response.StatusCode = 403; return; }
+            if (connection == null || string.IsNullOrWhiteSpace(sql)) { Response.StatusCode = 204; return; }
+            try
+            {
+                await _repositoryService.StreamOnConnectionAsync(connection, sql, Math.Clamp(body?.Limit ?? 50_000, 1, 1_000_000), Response, ct);
+            }
+            catch (NotSupportedException ex)
+            {
+                // the widget keeps the data the board came with
+                if (!Response.HasStarted) { Response.StatusCode = 409; await Response.WriteAsJsonAsync(new { message = ex.Message }, ct); }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Widget arrow stream failed for board {Board} widget {Widget}", id, widgetId);
+                if (!Response.HasStarted) { Response.StatusCode = 400; await Response.WriteAsJsonAsync(new { message = ex.Message }, ct); }
+            }
+        }
+
+        /// <summary>One widget re-run with the board's filters and returned whole (option and view built on the server): maps,
+        /// whose geography is built there, refresh beside the widgets that stream as Arrow, without the whole board.</summary>
+        [HttpPost("{id}/widgets/{widgetId}/view")]
+        public async Task<IActionResult> WidgetView(string id, string widgetId, [FromBody] WidgetArrowRequest? body)
+        {
+            var board = await _boardFilteringService.ApplyFiltersAndGetBoardAsync(id, body?.Filters ?? new(), widgetId);
+            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            var widget = board.Widgets?.FirstOrDefault(w => w.Id == widgetId);
+            return widget == null ? NotFound() : Ok(new { data = widget });
+        }
+
         [HttpPost("{id}/filter")]
         public async Task<IActionResult> FilterBoard(string id, [FromBody] Dictionary<string, List<string>> activeFilters)
         {

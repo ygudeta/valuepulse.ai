@@ -27,7 +27,13 @@ public sealed class WorkIqUpdatePayload
     public Guid? ParentId { get; set; }
 }
 public sealed class WorkIqPublicLinkPayload { public string? Role { get; set; } }
-public sealed class WorkIqAssistPayload { public string Prompt { get; set; } = ""; public string? Document { get; set; } public string? Selection { get; set; } }
+public sealed class WorkIqAssistPayload
+{
+    public string Prompt { get; set; } = ""; public string? Document { get; set; } public string? Selection { get; set; } public string? Mode { get; set; }
+    /// <summary>PulseIQ's sources for new writing: auto (company and web), enterprise, web; empty: the file only</summary>
+    public string? Research { get; set; }
+}
+public sealed class WorkIqTitlePayload { public string Text { get; set; } = ""; }
 public sealed class WorkIqRoutePayload { public string Prompt { get; set; } = ""; public string Kind { get; set; } = "document"; public bool HasSources { get; set; } }
 public sealed class WorkIqSearchPayload { public string Query { get; set; } = ""; public string Scope { get; set; } = "files"; }
 public sealed class WorkIqPolishPayload { public string? Palette { get; set; } }
@@ -109,6 +115,11 @@ public class WorkIqController : ControllerBase
 
     [HttpGet("files/{id:guid}")]
     public Task<ActionResult> Get(Guid id, CancellationToken ct) => Run(() => _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    /// <summary>Where the file's current version is stored: GCS / S3 / ADLS path (or the server), for File information.</summary>
+    [HttpGet("files/{id:guid}/storage")]
+    public Task<ActionResult> StorageLocation(Guid id, CancellationToken ct) =>
+        Run(() => _svc.StorageLocationAsync(_user.CompanyId, _user.UserId, id, ct));
 
     /// <summary>What a file was built from: data products / assets the viewer may see (lineage, upstream).</summary>
     [HttpGet("files/{id:guid}/sources")]
@@ -352,7 +363,49 @@ public class WorkIqController : ControllerBase
         Run(async () =>
         {
             var f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct); // needs access to the file
-            return new { html = await _assistant.AskAsync(_user.CompanyId, f.Kind, f.Name, p.Prompt, p.Document, p.Selection, ct) };
+            return new { html = await _assistant.AskAsync(_user.CompanyId, f.Kind, f.Name, p.Prompt, p.Document, p.Selection, ct, p.Mode, null, p.Research, _user.UserId) };
+        });
+
+    /// <summary>
+    /// The same answer, streamed as it is written (text/plain, the HTML fragment piece by piece), so the editor can write it
+    /// into the document live: each finished paragraph, heading, list or table goes in as soon as it closes.
+    /// </summary>
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("files/{id:guid}/assist/stream")]
+    public async Task AssistStream(Guid id, [FromBody] WorkIqAssistPayload p, CancellationToken ct)
+    {
+        WorkIqFileDto f;
+        try { f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct); }
+        catch (WorkIqException ex) { Response.StatusCode = ex.Status; await Response.WriteAsync(ex.Message, ct); return; }
+        Response.ContentType = "text/plain; charset=utf-8";
+        Response.Headers["Cache-Control"] = "no-cache";
+        Response.Headers["X-Accel-Buffering"] = "no";
+        await Response.StartAsync(ct);
+        var sent = false;
+        try
+        {
+            await _assistant.AskAsync(_user.CompanyId, f.Kind, f.Name, p.Prompt, p.Document, p.Selection, ct, p.Mode, research: p.Research, userId: _user.UserId, onDelta: async delta =>
+            {
+                sent = true;
+                await Response.WriteAsync(delta, ct);
+                await Response.Body.FlushAsync(ct);
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // the stream has started: the error goes in-band, marked so the editor doesn't write it into the file
+            await Response.WriteAsync((sent ? "\n" : "") + "\u0001ERROR:" + ex.Message, ct);
+        }
+    }
+
+    /// <summary>A suggested name for a file that's still "Untitled …", from its content.</summary>
+    [WorkIqScope("workiqAIAssist")]
+    [HttpPost("files/{id:guid}/title")]
+    public Task<ActionResult> Title(Guid id, [FromBody] WorkIqTitlePayload p, CancellationToken ct) =>
+        Run(async () =>
+        {
+            var f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct); // needs access to the file
+            return new { title = await _assistant.TitleAsync(_user.CompanyId, f.Kind, p.Text, ct) };
         });
 
     /// <summary>The PulseIQ router: which action a request in WorkIQ needs.</summary>
@@ -365,6 +418,84 @@ public class WorkIqController : ControllerBase
     [HttpPost("search")]
     public Task<ActionResult> Search([FromBody] WorkIqSearchPayload p, CancellationToken ct) =>
         Run(() => _assistant.SearchAsync(_user.CompanyId, _user.UserId, p.Scope == "catalog" ? "catalog" : "files", p.Query, ct));
+
+    /// <summary>
+    /// "@" in Ask WorkIQ: what the person can point PulseIQ at, by name: data products (360 and assets), BI dashboards,
+    /// KPIs, tables and WorkIQ files they can open.
+    /// </summary>
+    /// <summary>Data products for "Load from data source": this company's 360 products and assets the person may read, by name.</summary>
+    [HttpGet("data/products")]
+    public async Task<ActionResult> DataProducts([FromQuery] string? q, CancellationToken ct)
+    {
+        var db = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+        var access = HttpContext.RequestServices.GetRequiredService<IResourceAccessEvaluator>();
+        var term = (q ?? "").Trim().ToLower();
+        var list = await db.Products.AsNoTracking()
+            .Where(p => p.CompanyId == _user.CompanyId && (p.Kit == "360" || p.RepositoryId != null))
+            .Where(p => term == "" || p.Name.ToLower().Contains(term))
+            .OrderBy(p => p.Kit == "360" ? 0 : 1).ThenBy(p => p.Name)
+            .Select(p => new { p.Id, p.Name, p.Kit, p.Assets })
+            .Take(40).ToListAsync(ct);
+        var shown = new List<object>();
+        foreach (var p in list)
+        {
+            if (shown.Count >= 15) break;
+            if (!await access.HasProductPermissionAsync(p.Id, "productDetailsRead", User, ct)) continue;
+            shown.Add(new { id = p.Id, name = p.Name, kind = p.Kit == "360" ? "product" : "asset", tables = p.Kit == "360" ? p.Assets?.Count ?? 0 : 1 });
+        }
+        return Ok(shown);
+    }
+
+    /// <summary>A data product's tables (a 360 product's assets, or the asset's own table): what "Load from data source" loads, a tab each.
+    /// Rows are then queried per table through /repository/{id}/query/arrow, which applies the table's own access rules.</summary>
+    [HttpGet("data/products/{id:long}/tables")]
+    public async Task<ActionResult> DataProductTables(long id, CancellationToken ct)
+    {
+        var db = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+        var access = HttpContext.RequestServices.GetRequiredService<IResourceAccessEvaluator>();
+        var p = await db.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _user.CompanyId, ct);
+        if (p == null) return NotFound(new { message = "Data product not found." });
+        if (!await access.HasProductPermissionAsync(id, "productDetailsRead", User, ct)) return StatusCode(403, new { message = "You don't have access to this data product." });
+        var ids = p.Kit == "360" ? (p.Assets ?? new()) : new List<long> { p.Id };
+        var assets = await db.Products.AsNoTracking()
+            .Where(x => ids.Contains(x.Id) && x.CompanyId == _user.CompanyId && x.RepositoryId != null)
+            .Select(x => new { x.Id, x.Name, x.RepositoryId })
+            .ToListAsync(ct);
+        return Ok(new
+        {
+            id = p.Id,
+            name = p.Name,
+            tables = assets.OrderBy(x => ids.IndexOf(x.Id)).Select(x => new { assetId = x.Id, name = x.Name, tableId = x.RepositoryId!.Replace("Table/", "") }),
+        });
+    }
+
+    [HttpGet("mentions")]
+    public async Task<ActionResult> Mentions([FromQuery] string? q, [FromServices] ValuePulse.Backend.API.Service.InternalSearchService search, CancellationToken ct)
+    {
+        var query = (q ?? "").Trim();
+        if (query.Length == 0) return Ok(Array.Empty<object>());
+        var catalog = new List<object>();
+        try
+        {
+            var all = await search.SearchEverythingAsync(query, new[] { "product", "dashboard", "kpi", "table" }, _user.CompanyId, _user.UserId, ct);
+            foreach (var g in all.Groups)
+                foreach (var h in g.Hits.Take(g.Key == "products" ? 6 : 4))
+                    catalog.Add(new
+                    {
+                        kind = h.Kind == "product" ? (h.Badge == "360" ? "product" : "asset") : h.Kind is "dashboard" or "kpi" or "table" ? h.Kind : "file",
+                        id = h.Id, name = h.Name, subtitle = h.Subtitle, route = h.Route,
+                    });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { /* the files still come */ _ = ex; }
+        var files = new List<object>();
+        try
+        {
+            foreach (var f in (await _assistant.SearchAsync(_user.CompanyId, _user.UserId, "files", query, ct)).Take(5))
+                files.Add(new { kind = "file", id = f.Id, name = f.Name, subtitle = f.Type, route = f.Route });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }
+        return Ok(catalog.Concat(files).Take(16));
+    }
 
     [WorkIqScope("workiqAIAssist")]
     [HttpPost("files/{id:guid}/polish")]

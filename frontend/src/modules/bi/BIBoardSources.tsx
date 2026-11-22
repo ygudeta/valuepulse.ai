@@ -110,17 +110,11 @@ export const BIBoardSources: m.ClosureComponent<BIBoardSources> = () => {
                 ],
             ]);
             return (
-                <div class="vp:grid vp:gap-5">
-                    {/** Intro */}
-                    <p class="vp:text-xs vp:opacity-60">{$L.l458}</p>
-                    {/** Count sources */}
-                    <div class="vp:flex vp:justify-between vp:gap-2">
-                        <b class="vp:text-ash">{$L.l237}</b>
-                        <span
-                            class={`vp:badge vp:badge-soft vp:badge-sm ${board.sources?.length ? "vp:badge-success" : ""}`}
-                        >
-                            {board.sources?.length}
-                        </span>
+                <div data-bi-sources data-empty={!board.sources?.length && !loading}>
+                    {/** Section label (the count once there is something to count) */}
+                    <div data-sources-head>
+                        <span>{$L.l3121}</span>
+                        {!!board.sources?.length && <small>{board.sources.length}</small>}
                     </div>
                     {loading ? (
                         /** Skeleton Profiles */
@@ -188,10 +182,23 @@ export const BIBoardSources: m.ClosureComponent<BIBoardSources> = () => {
                             {!!addSourceOptions.length &&
                                 m(FloatingPopper, {
                                     options: { arrow: true },
-                                    anchor: (
-                                        <button class="vp:btn vp:btn-block vp:btn-sm">
+                                    anchor: board.sources?.length ? (
+                                        <button type="button" data-add-more>
                                             <i class={$A.icons.ui.plus} />
-                                            {$L.l599}
+                                            {$L.l3122}
+                                        </button>
+                                    ) : (
+                                        /** nothing yet: an invitation, not a lone grey button */
+                                        <button type="button" data-connect>
+                                            <span data-connect-icon>
+                                                <i class="vp:i-[solar--database-bold-duotone]" />
+                                            </span>
+                                            <b>{$L.l3123}</b>
+                                            <small>{$L.l3124}</small>
+                                            <span data-connect-cta>
+                                                <i class={$A.icons.ui.plus} />
+                                                {$L.l599}
+                                            </span>
                                         </button>
                                     ),
                                     content: (close) => (

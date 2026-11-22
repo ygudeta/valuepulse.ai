@@ -129,6 +129,21 @@ namespace ValuePulse.Backend.Models.API.Enum
                 },
                 new Platform
                 {
+                    Key = "gcs",
+                    Label = "Google Cloud Storage",
+                    Type = "storage",
+                    Image = "/images/platforms/google_cloud_storage.png",
+                    // a service account key (native API) or HMAC keys (Google's S3-compatible endpoint)
+                    Auth = new List<string> { "serviceaccount", "accesskey" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "bucket", Label = "Bucket", Required = true },
+                        new ResourceParameter { Key = "project", Label = "Project ID", Required = false },
+                        new ResourceParameter { Key = "prefix", Label = "Folder prefix", Required = false },
+                    }
+                },
+                new Platform
+                {
                     Key = "adls",
                     Label = "Azure Data Lake Storage",
                     Type = "storage",

@@ -1,0 +1,125 @@
+diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
+index fb808de..142e4d1 100644
+--- a/apps/wordcraft-web/src/web.rs
++++ b/apps/wordcraft-web/src/web.rs
+@@ -90,6 +90,11 @@ pub fn start() {
+                         let doc = app.session.blank_document();
+                         app.session.set_document(doc);
+                     }
++                    // ValuePulse: `?chrome=none` — the host shows the name and owns sharing
++                    if query_param("chrome").as_deref() == Some("none") {
++                        wordcraft_ui_egui::HOST_OWNS_CHROME.store(true, std::sync::atomic::Ordering::Relaxed);
++                        app.ui.show_discord = false;
++                    }
+                     let mut prefs = crate::prefs::PrefsSync::new(stored);
+                     // No document to show: start on File › Home, as the desktop app does (#766).
+                     if !sample {
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index b74b63b..c5c8437 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -302,6 +302,10 @@ pub(crate) fn title_drag_rect(ctx: &egui::Context) -> Option<Rect> {
+ /// Draws the title bar with window dragging, AutoSave, quick access, account, community and search
+ /// controls, and the centred clickable document title.
+ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
++    // ValuePulse: a host that owns the chrome (`?chrome=none`) shows the name, save state, undo and search itself
++    if crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed) {
++        return;
++    }
+     let t = Tokens::get(ui.ctx());
+     // macOS: shorter, so the system's traffic lights are centred in it; the tallest controls
+     // shrink to keep a margin above and below them.
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 8e25e4d..583b76c 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -620,6 +620,10 @@ fn migrate_units(v: &mut Value) {
+ }
+ 
+ /// The application.
++/// ValuePulse: set by the web shell for `?chrome=none` — the host page shows the file name and owns
++/// sharing, so the ribbon's Share (Export a copy) and the community button are left out.
++pub static HOST_OWNS_CHROME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ pub struct WordApp {
+     pub session: Session,
+     pub ui: UiState,
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index ebdcd26..ba97d8d 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -195,33 +195,36 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+                         // tabs took clicks that did nothing, so the empty window had no way back to
+                         // the Start screen (#3045).
+                         ui.add_enabled_ui(app.has_document(), |ui| {
++                            // ValuePulse: a host that owns sharing (`?chrome=none`) hides Share (Export a copy)
++                            if !crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed) {
+                             let (share_size, share_text) =
+-                                if plan.buttons < 2 { (((share_w + 36.0).max(74.0), 24.0), true) } else { ((30.0, 24.0), false) };
+-                            let (r, resp) = ui.allocate_exact_size(vec2(share_size.0, share_size.1), Sense::click());
+-                            ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
+-                            let rtl = crate::rtl::on();
+-                            let icon_x = if share_text { crate::rtl::lead_x(rtl, r, 14.0) } else { r.center().x };
+-                            icons::paint(
+-                                ui.painter(),
+-                                Rect::from_center_size(pos2(icon_x, r.center().y), vec2(14.0, 14.0)),
+-                                "share",
+-                                t.on_accent,
+-                                t.on_accent,
+-                            );
+-                            if share_text {
+-                                ui.painter().text(
+-                                    pos2(crate::rtl::lead_x(rtl, r, 26.0), r.center().y),
+-                                    crate::rtl::lead_center(rtl),
+-                                    share,
+-                                    medium(12.0),
++                                    if plan.buttons < 2 { (((share_w + 36.0).max(74.0), 24.0), true) } else { ((30.0, 24.0), false) };
++                                let (r, resp) = ui.allocate_exact_size(vec2(share_size.0, share_size.1), Sense::click());
++                                ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
++                                let rtl = crate::rtl::on();
++                                let icon_x = if share_text { crate::rtl::lead_x(rtl, r, 14.0) } else { r.center().x };
++                                icons::paint(
++                                    ui.painter(),
++                                    Rect::from_center_size(pos2(icon_x, r.center().y), vec2(14.0, 14.0)),
++                                    "share",
++                                    t.on_accent,
+                                     t.on_accent,
+                                 );
++                                if share_text {
++                                    ui.painter().text(
++                                        pos2(crate::rtl::lead_x(rtl, r, 26.0), r.center().y),
++                                        crate::rtl::lead_center(rtl),
++                                        share,
++                                        medium(12.0),
++                                        t.on_accent,
++                                    );
++                                }
++                                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, share));
++                                if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
++                                    let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
++                                }
++                                ui.add_space(6.0);
+                             }
+-                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, share));
+-                            if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
+-                                let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
+-                            }
+-                            ui.add_space(6.0);
+                             let track = app.session.doc.settings.track_changes;
+                             let mode = if plan.buttons == 0 {
+                                 crate::widgets::icon_text_menu_button(ui, "pencil", editing_label, regular(12.0))
+diff --git a/crates/ui-egui/src/ribbon/home.rs b/crates/ui-egui/src/ribbon/home.rs
+index 5458115..620c452 100644
+--- a/crates/ui-egui/src/ribbon/home.rs
++++ b/crates/ui-egui/src/ribbon/home.rs
+@@ -375,9 +375,7 @@ pub(super) fn home(app: &mut WordApp, ui: &mut Ui) {
+             });
+         });
+     });
+-    group(ui, "Voice", None, app, |ui, app| {
+-        big(ui, app, "dictate", "Dictate", "tools.dictate", json!({}), false);
+-    });
++    // WorkIQ: no Voice group (dictation is PulseIQ's microphone in the side panel)
+     group(ui, "Editor", None, app, |ui, app| {
+         big(ui, app, "editor", "Editor", "review.spelling", json!({}), false);
+     });

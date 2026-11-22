@@ -42,8 +42,9 @@ namespace ValuePulse.Backend.API.Controllers
         /// Filtering, sorting and pagination are pushed down into Arango (server-side).
         /// </summary>
         [HttpGet]
-        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query, [FromQuery] bool mine = false, [FromQuery] bool shared = false, [FromQuery] bool pinned = false)
+        public async Task<ActionResult<CollectionApiResponse<ThreadLight>>> List([FromQuery] Query? query, [FromQuery] bool mine = false, [FromQuery] bool shared = false, [FromQuery] bool pinned = false, [FromQuery] bool? work = null)
         {
+            // work: true = Work threads (PulseIQ made a file), false = chats only, omitted = both
             // mine: the PulseIQ sidebar (the signed-in user's own chats, most recent activity first); shared: chats shared with them
             long? ownerId = mine ? _currentUser.UserId : null;
             long? sharedWith = shared ? _currentUser.UserId : null;
@@ -67,8 +68,8 @@ namespace ValuePulse.Backend.API.Controllers
             var effectiveSort = string.IsNullOrEmpty(sortField) ? "created" : sortField;
 
             // 1. Server-side count + paged fetch (Arango)
-            var totalCount = await _graphService.CountThreadsAsync(_currentUser.CompanyId, search, ownerId, sharedWith);
-            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending, ownerId, sharedWith, pinned);
+            var totalCount = await _graphService.CountThreadsAsync(_currentUser.CompanyId, search, ownerId, sharedWith, work);
+            var pageDtos = await _graphService.GetThreadsPagedAsync(skip, limit, _currentUser.CompanyId, search, effectiveSort, descending, ownerId, sharedWith, pinned, work);
 
             var meta = new MetaCollection
             {
@@ -130,7 +131,10 @@ namespace ValuePulse.Backend.API.Controllers
                         Prompts = promptCount,
                         Answers = answerCount
                     },
-                    Owner = ownerDb != null ? MapUserDbToLight(ownerDb) : null
+                    Owner = ownerDb != null ? MapUserDbToLight(ownerDb) : null,
+                    Work = threadDto.IsWork
+                        ? new ThreadWork { Kind = threadDto.WorkKind, ProductId = threadDto.WorkProductId, Product = string.IsNullOrWhiteSpace(threadDto.WorkProduct) ? null : threadDto.WorkProduct }
+                        : null
                 };
             }).ToList();
 
@@ -382,6 +386,15 @@ namespace ValuePulse.Backend.API.Controllers
         public bool Shared { get; set; }
         public bool Pinned { get; set; }
         public UserLight Owner { get; set; }
+        /// <summary>Work threads: the file PulseIQ made (kind) and the data product it came from (the sidebar folder).</summary>
+        public ThreadWork? Work { get; set; }
+    }
+
+    public class ThreadWork
+    {
+        public string? Kind { get; set; }
+        public string? ProductId { get; set; }
+        public string? Product { get; set; }
     }
 
     public class ThreadShare

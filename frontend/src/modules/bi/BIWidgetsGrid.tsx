@@ -5,7 +5,7 @@ import DOMPurify from "dompurify";
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
-import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis } from "@core/chartDisplay";
+import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
@@ -61,11 +61,84 @@ export interface BIWidgetsGrid {
     };
     /** Click on a bar / slice / cell: the category clicked, for filtering the board by it. */
     onPick?: (widget: VPTypeBI.WidgetCompound, pick: ChartPick) => boolean | void;
+    /** a widget's "go to page" click action */
+    onPage?: (page: string) => void;
     /** Page (tab) shown; the grid holds only that page's widgets. Remount the grid when it changes. */
     page?: string;
+    /** shown instead of the default "No widgets" notice (the builder's start and building states) */
+    empty?: m.Children;
 }
 
 export type ChartPick = { dimension: string; displayName?: string; value: string };
+
+/**
+ * Tooltip that also shows the hovered category in the board's other widgets (Tableau's viz in tooltip, from data
+ * already in the browser): hovering "Ferrari" in one chart lists Ferrari's values from the others.
+ */
+/** The chart's option with the board tooltip, when other widgets share its categories (part of the option itself, so a
+ * later full setOption or theme redraw keeps it). */
+const withBoardTooltip = (option: any, board: VPTypeBI.BoardFull, widget: VPTypeBI.WidgetCompound) => {
+    const tip = boardTooltip(board, widget);
+    if (tip && option) option.tooltip = { ...(option.tooltip ?? {}), formatter: tip };
+    return option;
+};
+
+export const boardTooltip = (board: VPTypeBI.BoardFull, self: VPTypeBI.WidgetCompound) => {
+    const sources = (board.widgets ?? [])
+        .filter((w) => w !== self && (w as any).view?.dataset?.source?.length)
+        .map((w) => ({ w, ds: (w as any).view.dataset }));
+    const own = new Set(((self as any).view?.dataset?.source ?? []).map((r: any) => String(r?.[0])));
+    const shared = sources.filter(({ ds }) => ds.source.some((r: any) => own.has(String(r?.[0]))));
+    if (!shared.length) return null;
+    const fmt = (v: any, format?: string) => String($U.number.formatted(Number(v), format) ?? v);
+    return (params: any) => {
+        const list = Array.isArray(params) ? params : [params],
+            name = String(list[0]?.name ?? "");
+        const lines = list
+            .filter((p: any) => p?.seriesName && !/^(Trend|Forecast|What-if)/.test(p.seriesName))
+            .map((p: any) => {
+                const i = p.encode?.y?.[0] ?? p.encode?.x?.[0] ?? 1;
+                const v = Array.isArray(p.value) ? p.value[i] : p.value;
+                const format = ((self as any).view?.dataset?.dimensions ?? [])[i]?.format;
+                return `${p.marker ?? ""}${p.seriesName}: <b>${v == null ? "—" : fmt(v, format)}</b>${p.percent != null ? ` (${p.percent}%)` : ""}`;
+            });
+        const elsewhere = shared
+            .map(({ w, ds }) => {
+                const row = ds.source.find((r: any) => String(r?.[0]) == name);
+                if (!row) return null;
+                const d = ds.dimensions?.[1];
+                return `${w.name}: <b>${fmt(row[1], d?.format)}</b>`;
+            })
+            .filter(Boolean)
+            .slice(0, 4);
+        return (
+            `<b>${name}</b><br>${lines.join("<br>")}` +
+            (elsewhere.length
+                ? `<div style="margin-top:6px;padding-top:4px;border-top:1px solid rgba(128,128,128,.25);font-size:11px;opacity:.75">${$L.l3086}</div><div style="font-size:12px">${elsewhere.join("<br>")}</div>`
+                : "")
+        );
+    };
+};
+
+/** The date levels a time chart can be drilled to: finer than the data's own level can't be made up. */
+
+export const grainsOf = (widget: VPTypeBI.WidgetCompound) => {
+    if (!["line", "area", "bar", "combo"].includes(widget.type)) return [];
+    const rows = ((widget as any).view?.dataset?.source ?? []) as Array<Array<any>>;
+    const dates = rows.map((r) => String(r?.[0] ?? "")).filter((l) => /^\d{4}-\d{2}-\d{2}/.test(l));
+    if (dates.length < 3 || dates.length != rows.length) return [];
+    const monthly = dates.every((l) => l.slice(8, 10) == "01");
+    const levels = monthly ? ["month", "quarter", "year"] : ["day", "week", "month", "quarter", "year"];
+    const label: Record<string, string> = {
+        auto: $L.l1852,
+        day: $L.l1718,
+        week: $L.l3082,
+        month: $L.l3083,
+        quarter: $L.l3084,
+        year: $L.l3085,
+    };
+    return ["auto", ...levels].map((id) => ({ id, label: label[id]! }));
+};
 
 /**
  * Status line (Tableau's status bar): how many marks the widget draws and the total (or average, for rates) of its
@@ -94,7 +167,11 @@ export const statusLine = (widget: VPTypeBI.WidgetCompound): string | null => {
         col = widget.type == "heatmap" ? Math.max(1, (view.dataset.dimensions?.length ?? 2) - 1) : 1,
         measure = view.dataset.dimensions?.[col],
         name = String(measure?.displayName ?? measure?.name ?? ""),
-        values = rows.map((r) => Number(r?.[col])).filter((n) => !isNaN(n)),
+        // forecast and trend rows leave the measure empty: they are not marks of the data
+        values = rows
+            .filter((r) => r?.[col] != null && r?.[col] !== "")
+            .map((r) => Number(r[col]))
+            .filter((n) => !isNaN(n)),
         shown = rows.length < all && !isTimeAxis(full.dataset) ? `${rows.length} / ${all}` : String(rows.length),
         marks = $L.l1315.replace("%n%", shown);
     if (!measure || !values.length) return marks;
@@ -207,9 +284,9 @@ const NOOB = {},
     };
 
 export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
-    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, page },
+    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, onPage, page },
 }) => {
-    const shown = () => (skeleton ? (board.widgets ?? []) : widgetsOnPage(board, page));
+    const shown = () => (syncBoardParams(board), skeleton ? (board.widgets ?? []) : widgetsOnPage(board, page));
     let gridInstance: null | GridStack,
         widgetsRemoved = [] as Array<string>;
     const isModeView = mode == "view",
@@ -326,7 +403,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
             );
             isModeView && gridInstance.setStatic(true);
         },
-        view: ({ attrs: { busy, active, disabled, className = "" } }) => {
+        view: ({ attrs: { busy, active, disabled, className = "", empty } }) => {
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
             return (
@@ -336,7 +413,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                     data-widgets-mode={mode}
                 >
                     {/** Empty Notice */}
-                    {!isModeView && !shown().length && (
+                    {!isModeView && !shown().length && empty}
+                    {!isModeView && !shown().length && !empty && (
                         <div class="vp:sh-empty-notice vp:max-w-86 vp:scale-90">
                             <i class={$A.icons.ui.widget} />
                             <span>
@@ -524,7 +602,10 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         option: option as VPTypeBI.WidgetMap["option"],
                                                         // the widget's "better when" decides which side of zero is good
                                                         display: widget.display?.better
-                                                            ? { ...(widget.display?.map ?? {}), better: widget.display.better }
+                                                            ? {
+                                                                  ...(widget.display?.map ?? {}),
+                                                                  better: widget.display.better,
+                                                              }
                                                             : widget.display?.map,
                                                         // drill-down: a region click filters the board by that region
                                                         onPick:
@@ -579,43 +660,103 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                     </table>
                                                 )}
                                                 {/** Chart */}
-                                                {isChart &&
-                                                    m(ChartBoard, {
-                                                        option: $U.chart.buildOption({
-                                                            colorStore,
-                                                            view: widget.view,
-                                                            option: option as VPTypeBI.WidgetChart["option"],
-                                                            widget,
-                                                        }),
-                                                        //option: option as VPTypeBI.WidgetChart["option"],
-                                                        onMount: (chart) => {
-                                                            widget._temp.chart = chart;
-                                                            if (!onPick) return;
-                                                            chart.off("click");
-                                                            chart.on("click", (params: any) => {
-                                                                const x = (widget as any).view?.dataset
-                                                                    ?.dimensions?.[0];
-                                                                if (!x || x.type == "time") return; // months filter via the date filter
-                                                                const value =
-                                                                    params?.name ??
-                                                                    (Array.isArray(params?.value)
-                                                                        ? params.value[0]
-                                                                        : undefined);
-                                                                if (
-                                                                    value === undefined ||
-                                                                    value === null ||
-                                                                    value === ""
-                                                                )
-                                                                    return;
-                                                                onPick(widget, {
-                                                                    dimension: x.name,
-                                                                    displayName: x.displayName,
-                                                                    value: String(value),
-                                                                });
-                                                            });
-                                                        },
-                                                        onremove: () => widget._temp && delete widget._temp.chart,
-                                                    })}
+                                                {/** keyed per date level (a new level is a new chart), alone in its own layout-neutral
+                                                 * wrapper: keyed and unkeyed siblings may not mix */}
+                                                {isChart && (
+                                                    <div data-chart-key style="display:contents">
+                                                        {[
+                                                            m(ChartBoard, {
+                                                                // a new date level is a new chart (the board sets its option when it mounts)
+                                                                key: `chart-${widget.display?.grain ?? "auto"}`,
+                                                                option: withBoardTooltip(
+                                                                    $U.chart.buildOption({
+                                                                        colorStore,
+                                                                        view: widget.view,
+                                                                        option: option as VPTypeBI.WidgetChart["option"],
+                                                                        widget,
+                                                                    }),
+                                                                    board,
+                                                                    widget,
+                                                                ),
+                                                                //option: option as VPTypeBI.WidgetChart["option"],
+                                                                onMount: (chart) => {
+                                                                    widget._temp.chart = chart;
+                                                                    // the instance on its element: tests and the console reach the chart drawn there
+                                                                    (chart.getDom() as any).__vpChart = chart;
+
+                                                                    // highlight action: the hovered category lights up in every chart of the board
+                                                                    chart.off("mouseover");
+                                                                    chart.off("mouseout");
+                                                                    chart.on("mouseover", (params: any) => {
+                                                                        const name = params?.name;
+                                                                        if (!name) return;
+                                                                        for (const w of board.widgets ?? [])
+                                                                            w !== widget &&
+                                                                                w._temp?.chart?.dispatchAction?.({
+                                                                                    type: "highlight",
+                                                                                    name,
+                                                                                });
+                                                                    });
+                                                                    chart.on("mouseout", () => {
+                                                                        for (const w of board.widgets ?? [])
+                                                                            w !== widget &&
+                                                                                w._temp?.chart?.dispatchAction?.({
+                                                                                    type: "downplay",
+                                                                                });
+                                                                    });
+                                                                    chart.off("click");
+                                                                    chart.on("click", (params: any) => {
+                                                                        const action = widget.display?.action,
+                                                                            clicked =
+                                                                                params?.name ??
+                                                                                (Array.isArray(params?.value)
+                                                                                    ? params.value[0]
+                                                                                    : undefined);
+                                                                        // click actions: a page of the board, or a link with what was clicked
+                                                                        if (action?.type == "none") return;
+                                                                        if (action?.type == "page") {
+                                                                            if (action.page) onPage?.(action.page);
+                                                                            return;
+                                                                        }
+                                                                        if (action?.type == "url") {
+                                                                            if (clicked == null || clicked === "")
+                                                                                return;
+                                                                            const url = action.url.replace(
+                                                                                /\{value\}/g,
+                                                                                encodeURIComponent(String(clicked)),
+                                                                            );
+                                                                            if (/^https?:\/\//i.test(url))
+                                                                                window.open(url, "_blank", "noopener");
+                                                                            return;
+                                                                        }
+                                                                        if (!onPick) return;
+                                                                        const x = (widget as any).view?.dataset
+                                                                            ?.dimensions?.[0];
+                                                                        if (!x || x.type == "time") return; // months filter via the date filter
+                                                                        const value =
+                                                                            params?.name ??
+                                                                            (Array.isArray(params?.value)
+                                                                                ? params.value[0]
+                                                                                : undefined);
+                                                                        if (
+                                                                            value === undefined ||
+                                                                            value === null ||
+                                                                            value === ""
+                                                                        )
+                                                                            return;
+                                                                        onPick(widget, {
+                                                                            dimension: x.name,
+                                                                            displayName: x.displayName,
+                                                                            value: String(value),
+                                                                        });
+                                                                    });
+                                                                },
+                                                                onremove: () =>
+                                                                    widget._temp && delete widget._temp.chart,
+                                                            }),
+                                                        ]}
+                                                    </div>
+                                                )}
                                                 {/** HTML */}
                                                 {isHTML &&
                                                     (isEditActive ? (
@@ -637,9 +778,34 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                     ))}
                                             </div>
                                             {/** Status line: marks shown and the first measure's total */}
-                                            {!isKPI && !isHTML && type != "seatmap" && !skeleton && statusLine(widget) && (
-                                                <p data-widget-status>{statusLine(widget)}</p>
-                                            )}
+                                            {!isKPI &&
+                                                !isHTML &&
+                                                type != "seatmap" &&
+                                                !skeleton &&
+                                                (statusLine(widget) || grainsOf(widget).length > 0) && (
+                                                    <p data-widget-status>
+                                                        <span>{statusLine(widget)}</span>
+                                                        {/** Date drill (Tableau's +/- on a date axis): the level shown, rolled up in the browser */}
+                                                        {grainsOf(widget).length > 0 && (
+                                                            <span data-grain>
+                                                                {grainsOf(widget).map((g) => (
+                                                                    <button
+                                                                        type="button"
+                                                                        data-active={
+                                                                            (widget.display?.grain ?? "auto") == g.id
+                                                                        }
+                                                                        onclick={() =>
+                                                                            ((widget.display ??= {}).grain =
+                                                                                g.id as any)
+                                                                        }
+                                                                    >
+                                                                        {g.label}
+                                                                    </button>
+                                                                ))}
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                )}
                                         </div>,
                                     )}
                                 </div>

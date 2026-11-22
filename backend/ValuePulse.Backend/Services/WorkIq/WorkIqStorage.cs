@@ -13,6 +13,13 @@ public interface IWorkIqBlobStore
 {
     string Provider { get; }
     Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct);
+    /// <summary>
+    /// A write labelled with who made it (company, file, version, the person's id and email, the file's name): the bucket
+    /// itself shows who created what, as object metadata, even though keys are ids (renames and moves never move objects).
+    /// Stores without metadata support ignore the labels.
+    /// </summary>
+    Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct) =>
+        PutAsync(key, content, contentType, ct);
     Task<Stream> GetAsync(string key, CancellationToken ct);
     Task DeleteAsync(string key, CancellationToken ct);
     Task CopyAsync(string fromKey, string toKey, CancellationToken ct);
@@ -76,9 +83,14 @@ public sealed class AzureWorkIqBlobStore : IWorkIqBlobStore
         else throw new ArgumentException("Give a connection string, an account name and key, or a container SAS URL.");
     }
     public string Provider => "azure";
-    public async Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct) =>
+    public Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct) => PutAsync(key, content, contentType, null, ct);
+    public async Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct) =>
         await _container.GetBlobClient(_prefix + key).UploadAsync(content, new BlobUploadOptions
-        { HttpHeaders = new BlobHttpHeaders { ContentType = contentType ?? "application/octet-stream" } }, ct);
+        {
+            HttpHeaders = new BlobHttpHeaders { ContentType = contentType ?? "application/octet-stream" },
+            // Azure metadata names are C# identifiers (no hyphens) and values ASCII
+            Metadata = metadata?.ToDictionary(kv => kv.Key.Replace('-', '_'), kv => WorkIqStorageKeys.Ascii(kv.Value)),
+        }, ct);
     public async Task<Stream> GetAsync(string key, CancellationToken ct) =>
         (await _container.GetBlobClient(_prefix + key).DownloadStreamingAsync(cancellationToken: ct)).Value.Content;
     public async Task DeleteAsync(string key, CancellationToken ct) =>
@@ -109,13 +121,17 @@ public sealed class S3WorkIqBlobStore : IWorkIqBlobStore, IDisposable
             : new AmazonS3Client(config); // instance role / environment credentials
     }
     public string Provider => "s3";
-    public async Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct)
+    public Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct) => PutAsync(key, content, contentType, null, ct);
+    public async Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct)
     {
         // S3 needs a length: buffer non-seekable streams
         Stream body = content;
         if (!content.CanSeek) { var ms = new MemoryStream(); await content.CopyToAsync(ms, ct); ms.Position = 0; body = ms; }
-        await _client.PutObjectAsync(new PutObjectRequest
-        { BucketName = _bucket, Key = _prefix + key, InputStream = body, ContentType = contentType ?? "application/octet-stream", AutoCloseStream = false }, ct);
+        var request = new PutObjectRequest
+        { BucketName = _bucket, Key = _prefix + key, InputStream = body, ContentType = contentType ?? "application/octet-stream", AutoCloseStream = false };
+        // x-amz-meta-*: ASCII only (names are URL-encoded)
+        foreach (var (k, v) in metadata ?? new Dictionary<string, string>()) request.Metadata.Add(k, WorkIqStorageKeys.Ascii(v));
+        await _client.PutObjectAsync(request, ct);
     }
     public async Task<Stream> GetAsync(string key, CancellationToken ct) =>
         (await _client.GetObjectAsync(_bucket, _prefix + key, ct)).ResponseStream;
@@ -126,9 +142,85 @@ public sealed class S3WorkIqBlobStore : IWorkIqBlobStore, IDisposable
     public void Dispose() => _client.Dispose();
 }
 
+/// <summary>
+/// Google Cloud Storage with a service account key (the JSON Google issues): objects in a bucket under the prefix, written
+/// with their creator's labels as object metadata.
+/// </summary>
+public sealed class GcsWorkIqBlobStore : IWorkIqBlobStore, IDisposable
+{
+    private readonly Google.Cloud.Storage.V1.StorageClient _client;
+    private readonly string _bucket, _prefix;
+    /// <param name="endpoint">a GCS-compatible endpoint (the fake-gcs-server emulator for local development): no credentials</param>
+    public GcsWorkIqBlobStore(string bucket, string? prefix, string serviceAccountJson, string? endpoint = null)
+    {
+        _bucket = string.IsNullOrWhiteSpace(bucket) ? throw new ArgumentException("Bucket is required.") : bucket.Trim();
+        _prefix = WorkIqStorageKeys.NormalizePrefix(prefix);
+        if (!string.IsNullOrWhiteSpace(endpoint))
+        {
+            _client = new Google.Cloud.Storage.V1.StorageClientBuilder
+            {
+                BaseUri = endpoint.TrimEnd('/') + "/storage/v1/",
+                UnauthenticatedAccess = true,
+            }.Build();
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(serviceAccountJson)) throw new ArgumentException("A service account key is required.");
+#pragma warning disable CS0618 // same loader as the BigQuery connector
+        var credential = Google.Apis.Auth.OAuth2.GoogleCredential.FromJson(serviceAccountJson)
+            .CreateScoped(Google.Apis.Storage.v1.StorageService.Scope.DevstorageReadWrite);
+#pragma warning restore CS0618
+        _client = Google.Cloud.Storage.V1.StorageClient.Create(credential);
+    }
+    public string Provider => "gcs";
+    public Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct) => PutAsync(key, content, contentType, null, ct);
+    public async Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct)
+    {
+        var obj = new Google.Apis.Storage.v1.Data.Object
+        {
+            Bucket = _bucket,
+            Name = _prefix + key,
+            ContentType = contentType ?? "application/octet-stream",
+            Metadata = metadata?.ToDictionary(kv => kv.Key, kv => kv.Value),
+        };
+        await _client.UploadObjectAsync(obj, content, cancellationToken: ct);
+    }
+    public async Task<Stream> GetAsync(string key, CancellationToken ct)
+    {
+        var ms = new MemoryStream();
+        try { await _client.DownloadObjectAsync(_bucket, _prefix + key, ms, cancellationToken: ct); }
+        catch (Google.GoogleApiException e) when (e.HttpStatusCode == System.Net.HttpStatusCode.NotFound) { throw new FileNotFoundException(key); }
+        ms.Position = 0;
+        return ms;
+    }
+    public async Task DeleteAsync(string key, CancellationToken ct) =>
+        await _client.DeleteObjectAsync(_bucket, _prefix + key, cancellationToken: ct);
+    public async Task CopyAsync(string fromKey, string toKey, CancellationToken ct) =>
+        await _client.CopyObjectAsync(_bucket, _prefix + fromKey, _bucket, _prefix + toKey, cancellationToken: ct);
+    public void Dispose() => _client.Dispose();
+}
+
 public static class WorkIqStorageKeys
 {
-    public static bool IsStoragePlatform(string? platform) => platform?.ToLowerInvariant() is "s3" or "adls";
+    public static bool IsStoragePlatform(string? platform) => platform?.ToLowerInvariant() is "s3" or "adls" or "gcs";
+
+    /// <summary>Metadata value safe for S3 headers (non-ASCII URL-encoded).</summary>
+    public static string Ascii(string v) => v.All(c => c < 128) ? v : Uri.EscapeDataString(v);
+
+    /// <summary>The service account JSON from a connection's credentials (the same fields the BigQuery connection stores).</summary>
+    public static string ServiceAccountJson(ValuePulse.Backend.Models.API.Resources.Credentials? c, string? project)
+    {
+        if (c?.ExtensionData == null || c.ExtensionData.Count == 0) return c?.Password ?? "";
+        var dict = new Dictionary<string, string>();
+        foreach (var kv in c.ExtensionData)
+        {
+            var value = kv.Value.ValueKind == System.Text.Json.JsonValueKind.String ? kv.Value.GetString() ?? "" : kv.Value.GetRawText();
+            // a key pasted from the JSON file keeps "\n" escapes: real newlines for the PEM
+            dict[kv.Key] = kv.Key == "private_key" ? value.Replace("\\n", "\n") : value;
+        }
+        dict.TryAdd("type", "service_account");
+        if (!string.IsNullOrWhiteSpace(project)) dict.TryAdd("project_id", project);
+        return System.Text.Json.JsonSerializer.Serialize(dict);
+    }
 
     /// <summary>
     /// A store from a Connections-page storage connection: Amazon S3 (access key or the server's IAM role; custom endpoint for
@@ -161,6 +253,15 @@ public static class WorkIqStorageKeys
                     ["accountKey"] = authMethod == "accountkey" ? Cred("accountKey") : null,
                     ["sasUrl"] = authMethod == "sastoken" && sas != null ? $"https://{account}.blob.core.windows.net/{container}?{sas}" : null,
                 });
+            case "gcs":
+                // Google Cloud Storage: a service account key (native API), or HMAC keys through Google's S3-compatible endpoint
+                if (authMethod == "accesskey")
+                    return new S3WorkIqBlobStore(new Dictionary<string, string?>
+                    {
+                        ["bucket"] = r?.Bucket, ["region"] = "auto", ["prefix"] = r?.Prefix, ["serviceUrl"] = "https://storage.googleapis.com",
+                        ["accessKeyId"] = Cred("accessKeyId") ?? c?.Username, ["secretAccessKey"] = Cred("secretAccessKey") ?? c?.Password,
+                    });
+                return new GcsWorkIqBlobStore(r?.Bucket ?? "", r?.Prefix, ServiceAccountJson(c, r?.Project), r?.Endpoint);
             default:
                 throw new ArgumentException($"{platform} is not a storage connection.");
         }

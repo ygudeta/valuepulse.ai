@@ -1,5 +1,6 @@
 import m from "mithril";
 import * as monaco from "monaco-editor";
+import { splitStatements, statementAt } from "@core/sqlStatements";
 import * as Marked from "marked";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -110,6 +111,16 @@ const saveToWorkIq =
         }
     };
 
+/** One statement of a Run all: its SQL, how it went, and its result */
+type RunEntry = {
+    sql: string;
+    state: "waiting" | "running" | "done" | "error" | "skipped";
+    rows?: number;
+    ms?: number;
+    error?: string;
+    grid?: import("@elements/DataGrid/DataGrid").DataGrid;
+};
+
 export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
     attrs: {
         hub,
@@ -122,6 +133,18 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
     workbench.enter = () => {
         editor.placeholder.appendChild(container);
         instance.setModel(editor.model);
+        // Run / Run all shortcuts (⌘/Ctrl+Enter, ⇧⌘/Ctrl+Shift+Enter): one editor serves every tab, so the keys call
+        // whichever tab is on screen
+        const shared = instance as any;
+        shared.__vpRun = () => executeQuery();
+        shared.__vpRunAll = () => executeAll();
+        if (!shared.__vpKeys) {
+            shared.__vpKeys = true;
+            instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => shared.__vpRun?.());
+            instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () =>
+                shared.__vpRunAll?.(),
+            );
+        }
         instance.restoreViewState(editorState);
         requestAnimationFrame(() => instance.focus());
     };
@@ -157,6 +180,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             key: $U.random.id(), //Added for performance,
             table: queryState.data,
             grid: undefined as import("@elements/DataGrid/DataGrid").DataGrid | undefined,
+            /** Run all: one entry per statement, in order (each keeps its own result) */
+            runs: [] as Array<RunEntry>,
+            active: -1,
         },
         respositoriesState = $U.http.collection<VPTypeRepositories.RepositoryCompound>({
             path: $V.api.endpoints.repository.collection,
@@ -194,7 +220,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 const viz = await import("@elements/DataGrid/AutoChart"),
                     duck = await import("@elements/DataGrid/duck"),
                     prof = await viz.profile(grid.table, grid.columns);
-                spec = viz.pickType(prof, await duck.rows(`SELECT * FROM ${duck.ident(grid.table)} LIMIT 12`)) ?? undefined;
+                spec =
+                    viz.pickType(prof, await duck.rows(`SELECT * FROM ${duck.ident(grid.table)} LIMIT 12`)) ??
+                    undefined;
             }
             if (!spec) return $U.toast.open({ type: "info", message: $L.l2651 });
             const viz = await import("@elements/DataGrid/AutoChart"),
@@ -204,8 +232,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 // one widget per panel, as the Visualization tab draws it (counts, money and rates apart)
                 groups = cartesianish ? viz.measureGroups(spec) : [spec.measures],
                 visuals = groups.map((measures, i) => {
-                    const part: ChartSpec = { ...spec!, measures, type: spec!.type == "combo" && i > 0 ? "line" : spec!.type },
-                        name = groups.length > 1 ? `${title} · ${measures.map((m) => m.replace(/_/g, " ")).join(", ")}` : title,
+                    const part: ChartSpec = {
+                            ...spec!,
+                            measures,
+                            type: spec!.type == "combo" && i > 0 ? "line" : spec!.type,
+                        },
+                        name =
+                            groups.length > 1
+                                ? `${title} · ${measures.map((m) => m.replace(/_/g, " ")).join(", ")}`
+                                : title,
                         dims = [part.x, part.y, part.series, part.label].filter((d): d is string => !!d),
                         widget: VPTypeAIChats.AnswerWidget = {
                             title: name,
@@ -252,19 +287,29 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 if (!definitions.has(id))
                     definitions.set(
                         id,
-                        fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(id)}`, { credentials: "include" })
+                        fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(id)}`, {
+                            credentials: "include",
+                        })
                             .then((r) => (r.ok ? r.json() : null))
-                            .then((d) => ((d?.data ?? d)?.definitions ?? []).map((x: any) => ({ ...x, __table: (d?.data ?? d)?.path ?? (d?.data ?? d)?.name })))
+                            .then((d) =>
+                                ((d?.data ?? d)?.definitions ?? []).map((x: any) => ({
+                                    ...x,
+                                    __table: (d?.data ?? d)?.path ?? (d?.data ?? d)?.name,
+                                })),
+                            )
                             .catch(() => []),
                     );
-                const def = (await definitions.get(id)!).find((x) => String(x.name).toLowerCase() == name.toLowerCase());
+                const def = (await definitions.get(id)!).find(
+                    (x) => String(x.name).toLowerCase() == name.toLowerCase(),
+                );
                 if (!def) continue;
                 const cls = def.classification ?? {};
                 return {
                     table: def.__table,
                     column: def.name,
                     description: def.note,
-                    classification: [cls.semantic?.label, cls.attribute?.label].filter(Boolean).join(" · ") || undefined,
+                    classification:
+                        [cls.semantic?.label, cls.attribute?.label].filter(Boolean).join(" · ") || undefined,
                     sensitivity: cls.sensitivity,
                     rules: (def.rules ?? []).map((r: any) => {
                         const c = (id: string) => (r.conditions ?? []).find((x: any) => x.id == id);
@@ -277,7 +322,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             pattern: typeof pattern == "string" && pattern ? pattern : undefined,
                             allowed: Array.isArray(allowed) && allowed.length ? allowed.map(String) : undefined,
                             notNull: nullCheck == "enabled",
-                            maxMissingPct: nullCheck == "enabled" && typeof maxMissing == "number" ? maxMissing : undefined,
+                            maxMissingPct:
+                                nullCheck == "enabled" && typeof maxMissing == "number" ? maxMissing : undefined,
                         };
                     }),
                 };
@@ -327,12 +373,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
              * its dialect by the backend), its rows back as Arrow.
              */
             remote: async (transform: string, limit: number) => {
-                const res = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid`, {
-                    method: "POST",
-                    credentials: "include",
-                    headers: { "Content-Type": "application/json", Accept: "application/vnd.apache.arrow.stream" },
-                    body: JSON.stringify({ sourceSql: shown.sql || getQueryInput(), transform, limit }),
-                });
+                const res = await fetch(
+                    `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid`,
+                    {
+                        method: "POST",
+                        credentials: "include",
+                        headers: { "Content-Type": "application/json", Accept: "application/vnd.apache.arrow.stream" },
+                        body: JSON.stringify({ sourceSql: shown.sql || getQueryInput(), transform, limit }),
+                    },
+                );
                 if (!res.ok) {
                     const body = await res.json().catch(() => null);
                     throw new Error(body?.message ?? res.statusText);
@@ -352,15 +401,23 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             /** the tables in the tree and the other tables of the same database */
             lookupSources: async () => {
                 const sib = currentRepositoryID
-                    ? await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID)}/siblings`, { credentials: "include" })
+                    ? await fetch(
+                          `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID)}/siblings`,
+                          { credentials: "include" },
+                      )
                           .then((r) => (r.ok ? r.json() : []))
                           .catch(() => [])
                     : [];
                 for (const t of sib as Array<{ id: string; name: string; path?: string }>)
                     if (!tables.some((x) => x.id == t.id)) tables.push({ id: t.id, name: t.name, path: t.path });
                 // the query's own schema first, then the rest of the database
-                const schema = (query.repository?.path ?? tables.find((t) => t.id == currentRepositoryID)?.path ?? "").split(".").slice(0, -1).join(".").toLowerCase();
-                const near = (t: { path?: string }) => !!schema && (t.path ?? "").toLowerCase().startsWith(schema + ".");
+                const schema = (query.repository?.path ?? tables.find((t) => t.id == currentRepositoryID)?.path ?? "")
+                    .split(".")
+                    .slice(0, -1)
+                    .join(".")
+                    .toLowerCase();
+                const near = (t: { path?: string }) =>
+                    !!schema && (t.path ?? "").toLowerCase().startsWith(schema + ".");
                 return [...tables]
                     .sort((x, y) => Number(near(y)) - Number(near(x)))
                     .map((t) => ({ id: t.id, name: t.name || t.path?.split(".").at(-1) || t.id, path: t.path }));
@@ -370,15 +427,29 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     // a saved lookup knows its table's path (the tree may not list that table yet)
                     const t = tables.find((x) => x.id == id);
                     const path = t?.path || known || "";
-                    const p = runArrowQuery(id, `SELECT * FROM ${path}`, 500_000, `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`).then(
-                        ({ grid: g }) => ({ table: g.table, columns: g.columns, path, rows: g.loaded, capped: !!g.capped }),
-                    );
+                    const p = runArrowQuery(
+                        id,
+                        `SELECT * FROM ${path}`,
+                        500_000,
+                        `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`,
+                    ).then(({ grid: g }) => ({
+                        table: g.table,
+                        columns: g.columns,
+                        path,
+                        rows: g.loaded,
+                        capped: !!g.capped,
+                    }));
                     p.catch(() => lookupLoads.delete(id));
                     lookupLoads.set(id, p);
                 }
                 return lookupLoads.get(id)!;
             },
-            aiFormula: (prompt: string, columns: Array<any>, functions: string, previous?: { formula: string; error: string }) =>
+            aiFormula: (
+                prompt: string,
+                columns: Array<any>,
+                functions: string,
+                previous?: { formula: string; error: string },
+            ) =>
                 postJson("/explorer/ai/formula", {
                     prompt,
                     columns,
@@ -392,9 +463,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         },
         /** the question PulseIQ last answered (what the chart should show) */
         lastQuestion = () =>
-            String(
-                ([...conversations].reverse().find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html ?? "",
-            )
+            String(([...conversations].reverse().find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html ?? "")
                 .replace(/<[^>]+>/g, " ")
                 .trim(),
         /**
@@ -501,10 +570,84 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             query.input = value;
             $U.editor.pushModelValue(editor.model, value);
         },
-        getQueryInput = () =>
-            instance.getSelections()?.map((selection) => editor.model.getValueInRange(selection))?.[0] ||
-            editor.model.getValue().trim() ||
-            query.input,
+        /** Run: the selection if there is one, else the statement the cursor is in (as DBeaver / DataGrip / Snowflake) */
+        getQueryInput = () => {
+            const selected = instance
+                .getSelections()
+                ?.map((selection) => editor.model.getValueInRange(selection))?.[0]
+                ?.trim();
+            if (selected)
+                return splitStatements(selected).length > 1
+                    ? selected
+                    : (splitStatements(selected)[0]?.sql ?? selected);
+            const text = editor.model.getValue();
+            if (!text.trim()) return query.input;
+            const pos = instance.getModel() == editor.model ? instance.getPosition() : null;
+            const at = statementAt(text, pos ? editor.model.getOffsetAt(pos) : 0);
+            return at?.sql ?? text.trim();
+        },
+        /** the statements Run all goes through: the selection's, or the whole editor's */
+        allStatements = () => {
+            const selected = instance
+                .getSelections()
+                ?.map((selection) => editor.model.getValueInRange(selection))?.[0]
+                ?.trim();
+            return splitStatements(selected || editor.model.getValue());
+        },
+        /**
+         * Run all: each statement on its own, in order, stopping at the first error. Each keeps its result (its own DuckDB
+         * table); the strip above the grid switches between them. One statement is just Run.
+         */
+        executeAll = async () => {
+            if (status.query.busy) return;
+            const list = allStatements();
+            if (list.length <= 1) return void executeQuery();
+            result.runs = list.map((s) => ({ sql: s.sql, state: "waiting" }) as RunEntry);
+            result.active = -1;
+            m.redraw();
+            for (let i = 0; i < list.length; i++) {
+                const run = result.runs[i]!;
+                run.state = "running";
+                result.active = i;
+                m.redraw();
+                const t0 = performance.now();
+                const ok = await executeQuery(undefined, undefined, {
+                    sql: run.sql,
+                    table: `s${i + 1}`,
+                    keepRuns: true,
+                });
+                run.ms = Math.round(performance.now() - t0);
+                if (ok) {
+                    run.state = "done";
+                    run.grid = result.grid;
+                    run.rows = result.grid?.loaded;
+                } else {
+                    run.state = "error";
+                    run.error = String((status.query.error as any)?.message ?? status.query.error ?? $L.l104);
+                    result.runs.slice(i + 1).forEach((r) => (r.state = "skipped"));
+                    // the failed statement has no result: show the last one that has (the chip shows the error)
+                    const last = result.runs
+                        .map((r, k) => (r.grid ? k : -1))
+                        .filter((k) => k >= 0)
+                        .pop();
+                    if (last != null) {
+                        status.query.error = null;
+                        showRun(last);
+                    }
+                    break;
+                }
+            }
+            m.redraw();
+        },
+        /** show one statement's result from the last Run all */
+        showRun = (i: number) => {
+            const run = result.runs[i];
+            if (!run?.grid) return;
+            result.active = i;
+            result.grid = run.grid;
+            result.key = $U.random.id();
+            m.redraw();
+        },
         getQuerySource = () =>
             query.source?.from == "connection"
                 ? {
@@ -584,13 +727,20 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 placeFollowups();
             }
         },
-        executeQuery = (onDone?: (grid: import("@elements/DataGrid/DataGrid").DataGrid) => void, question?: string) => {
+        executeQuery = (
+            onDone?: (grid: import("@elements/DataGrid/DataGrid").DataGrid) => void,
+            question?: string,
+            opts?: { sql?: string; table?: string; keepRuns?: boolean },
+        ): Promise<boolean> => {
+            // a plain Run replaces the statements of the last Run all
+            if (!opts?.keepRuns) ((result.runs = []), (result.active = -1));
+            const runSql = opts?.sql ?? getQueryInput();
             // the Run button passes its click event: only a PulseIQ run carries a question
             const asked = typeof question == "string" && question ? question : undefined;
             shown.spec = undefined;
             shown.sql = "";
             const onChart = (spec: ChartSpec) => (shown.spec = spec);
-            if (status.query.busy) return;
+            if (status.query.busy) return Promise.resolve(false);
             const historyItem = { limit: limits.current, start: new Date() } as (typeof history)[0];
             queryState.params.id = currentRepositoryID;
             historyItem.repository = query.repository;
@@ -599,33 +749,82 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             // the grid keeps its key across runs: a run with the same columns keeps calculated columns, filters, grouping
             // and formats (the grid starts over itself when the columns change)
             m.redraw();
-            const save = saveToSource(currentRepositoryID!, getQueryInput(), query.repository?.path ?? "");
+            const save = saveToSource(currentRepositoryID!, runSql, query.repository?.path ?? "");
+            /** Apply to query: the grid's steps written into this query (the source's SQL), shown in the editor and run */
+            const sourceSql = runSql;
+            const toSql = async (transform: string, summary: string) => {
+                try {
+                    const res = await fetch(
+                        `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid/sql`,
+                        {
+                            method: "POST",
+                            credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ sourceSql, transform }),
+                        },
+                    );
+                    const out = await res.json().catch(() => null);
+                    if (!res.ok || !out?.sql) throw new Error(out?.message ?? res.statusText);
+                    setQueryValue(String(out.sql).trim() + ";");
+                    $U.toast.open({ type: "success", message: `${$L.l3128}${summary ? ` · ${summary}` : ""}` });
+                    // the grid clears its steps first (they are in the SQL now), then the query runs with them
+                    setTimeout(() => executeQuery(), 0);
+                    return true;
+                } catch (e) {
+                    $U.toast.open({ type: "error", message: String((e as Error)?.message ?? e) });
+                    return false;
+                }
+            };
             const workbook = saveToWorkIq(
                 currentRepositoryID!,
                 query.name || query.repository?.name || query.repository?.path?.split(".").at(-1) || "Query result",
                 query.source?.from == "product" ? (query.source.entity as any)?.id : undefined,
             );
-            runArrowQuery(
+            historyItem.input = runSql;
+            // the editor's text is what the tab saves; the statement that ran is what history and the grid use
+            query.input = editor.model.getValue().trim() || runSql;
+            return runArrowQuery(
                 currentRepositoryID!,
-                (query.input = historyItem.input = getQueryInput()),
+                runSql,
                 limits.current || 100_000,
                 // one DuckDB table per tab: tabs run their queries independently (on open, too), and a shared table let
                 // one tab's run replace the rows under another tab's grid
-                `explorer_result_${String(query.id ?? "new").replace(/\W/g, "_")}`,
+                `explorer_result_${String(query.id ?? "new").replace(/\W/g, "_")}${opts?.table ? `_${opts.table}` : ""}`,
                 (grid) => {
                     // the first rows are in: show the grid while the rest arrive
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks, steps: steps.saved };
+                    result.grid = {
+                        ...grid,
+                        onSave: save,
+                        onToSql: toSql,
+                        onSaveWorkbook: workbook,
+                        ask: asked,
+                        onChart,
+                        columnMeta,
+                        ...gridHooks,
+                        steps: steps.saved,
+                    };
                     m.redraw();
                 },
             )
                 .then(({ grid, plain }) => {
                     status.query.error = null;
                     queryState.touched = true;
-                    result.grid = { ...grid, onSave: save, onSaveWorkbook: workbook, ask: asked, onChart, columnMeta, ...gridHooks, steps: steps.saved };
+                    result.grid = {
+                        ...grid,
+                        onSave: save,
+                        onToSql: toSql,
+                        onSaveWorkbook: workbook,
+                        ask: asked,
+                        onChart,
+                        columnMeta,
+                        ...gridHooks,
+                        steps: steps.saved,
+                    };
                     // the Run button passes its click event here: only a real callback is called
                     typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;
                     shown.sql = historyItem.input;
+                    return true;
                 })
                 .catch((error) => {
                     // the run failed: PulseIQ's next questions still close its answer
@@ -634,6 +833,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     result.grid = undefined;
                     status.query.error = historyItem.error = error;
                     $U.toast.open({ type: "error", message: error?.message ?? $L.l104 });
+                    return false;
                 })
                 .finally(() => {
                     status.query.busy = false;
@@ -643,7 +843,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 });
         },
         actions = {
-            executeQuery,
+            executeQuery: () => void executeQuery(),
+            executeAll,
+            showRun,
             setHistory: ({ input, repository, limit }: VPTypeExplorer.SQLHistory[0]) => {
                 setRepository(repository);
                 limits.current = limit || 0;
@@ -671,6 +873,30 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         conversations,
         transform: (response) => ({ title: response }),
     });
+    /** what to ask first, about the table in use (and the last error, when there is one) */
+    const assistantStarters = () => {
+        const t = query.repository?.name ?? "this table";
+        const list = [
+            { icon: "vp:i-[solar--list-check-linear]", text: `${$L.l3136} ${t}` },
+            { icon: "vp:i-[solar--chart-2-linear]", text: `${$L.l3137} ${t} ${$L.l3138}` },
+            { icon: "vp:i-[solar--magnifer-zoom-in-linear]", text: `${$L.l3139} ${t} ${$L.l3140}` },
+            { icon: "vp:i-[solar--document-text-linear]", text: $L.l3141 },
+        ];
+        return status.query.error ? [{ icon: "vp:i-[solar--bug-linear]", text: $L.l3142 }, ...list.slice(0, 3)] : list;
+    };
+    /** a starter goes into the prompt, ready to edit or send */
+    const usePrompt = (text: string) => {
+        transient.html = text;
+        const box = document.querySelector<HTMLTextAreaElement>(
+            "[data-workbench-active='true'] [data-sql-assistant] textarea",
+        );
+        if (box) {
+            box.value = text;
+            box.dispatchEvent(new Event("input", { bubbles: true }));
+            box.focus();
+        }
+        m.redraw();
+    };
     return {
         onremove: () => editor.model.dispose(),
         oncreate: async ({ attrs: { isActive } }) => {
@@ -684,6 +910,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 <div class="ExplorerSQL" data-workbench-active={isActive}>
                     {/** Left - Repositories */}
                     <div data-sql-repository onbeforeupdate={() => isActive}>
+                        <header data-panel-head>
+                            <i class="vp:i-[solar--database-bold-duotone]" />
+                            <b>{$L.l3143}</b>
+                            {!!tables.length && (
+                                <small>
+                                    {tables.length} {$L.l3036}
+                                </small>
+                            )}
+                        </header>
                         {m(RepositoriesTree, {
                             state: respositoriesState,
                             omit: ["explorer"],
@@ -867,11 +1102,15 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     {m(ResizePanels, { orientation: "horizontal", target: "next", minimum: 200 })}
                     {/** Right - Assistant */}
                     <div data-sql-assistant onbeforeupdate={() => isActive}>
-                        <div class="vp:flex vp:items-center vp:justify-between vp:gap-2">
-                            <i class={`vp:sh-bg-gradient-linear ${$A.icons.ui.aiGenerate}`} />
-                            <b class="vp:sh-text-gradient-linear">{$L.l467}</b>
-                            <small class="vp:ml-auto vp:opacity-50">{$L.l606}</small>
-                        </div>
+                        <header data-panel-head data-assistant-head>
+                            <span data-assistant-mark>
+                                <i class={$A.icons.ui.aiGenerate} />
+                            </span>
+                            <span>
+                                <b>{$L.l467}</b>
+                                <small>{$L.l3144}</small>
+                            </span>
+                        </header>
                         <div data-chat-wrapper oncreate={({ dom }) => (wrapper = dom)}>
                             <div data-scroll-content class="vp:flex vp:min-h-full vp:flex-col">
                                 {conversations.length ? (
@@ -882,9 +1121,18 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                         asking: transient.asking,
                                     })
                                 ) : (
-                                    <div class="vp:sh-empty-notice">
-                                        <i class={$A.icons.ui.databaseHand} />
-                                        <span>{$L.l609}</span>
+                                    <div data-assistant-start>
+                                        <p>
+                                            {$L.l3145} <b>{query.repository?.name ?? $L.l3146}</b>
+                                            {$L.l3147}
+                                        </p>
+                                        {assistantStarters().map((s) => (
+                                            <button type="button" onclick={() => usePrompt(s.text)}>
+                                                <i class={s.icon} />
+                                                <span>{s.text}</span>
+                                            </button>
+                                        ))}
+                                        <small>{$L.l3148}</small>
                                     </div>
                                 )}
                             </div>
@@ -895,6 +1143,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             transient,
                             action: ask,
                             size: "small",
+                            // speak the question or the correction: dictation into the prompt
+                            voice: true,
                             busy: !currentRepositoryID,
                             disabled: !currentRepositoryID,
                             placeholder: hub.waiting

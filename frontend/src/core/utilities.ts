@@ -587,7 +587,10 @@ export const $U = {
                 strong = dark ? "#f1f3f6" : "#1d2230",
                 dims = (dataset?.dimensions ?? []) as Array<any>,
                 esc = (v: any) =>
-                    String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!),
+                    String(v ?? "").replace(
+                        /[&<>"]/g,
+                        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
+                    ),
                 rows = list.map((p: any) => {
                     const col =
                             [...(p.encode?.x ?? []), ...(p.encode?.y ?? [])].find((i: number) => i != 0) ??
@@ -635,7 +638,12 @@ export const $U = {
         },
         /** Axis and legend text: readable words, compact numbers. */
         valueLabel: (value: any) =>
-            typeof value == "string" && isNaN(Number(value)) ? $U.chart.readable(value) : $U.number.humanized(value),
+            // a year (1993, "2026") is a label, not a quantity: never "2K"
+            /^(19|20)\d{2}$/.test(String(value ?? "").trim())
+                ? String(value).trim()
+                : typeof value == "string" && isNaN(Number(value))
+                  ? $U.chart.readable(value)
+                  : $U.number.humanized(value),
         axisCategoryLabel: (value: any, dataset?: any) => {
             const text = String(value ?? "");
             const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);

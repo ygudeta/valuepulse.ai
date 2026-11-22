@@ -91,7 +91,8 @@
             font-size: 0.9375em;
         }
         [data-prompt] {
-            @apply vp:break-all;
+            /* whole words; only an unbroken string (a URL) is split */
+            @apply vp:wrap-break-word;
         }
         .ThoughtBox > [data-thought-steps] {
             @apply vp:ml-0 vp:border-0 vp:pl-2.5;

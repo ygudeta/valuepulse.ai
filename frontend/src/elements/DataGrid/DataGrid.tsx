@@ -1,4 +1,5 @@
 import m from "mithril";
+import { VoiceMic } from "@elements/VoiceMic";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { conn, ident, rows as sqlRows, type Row } from "@elements/DataGrid/duck";
@@ -35,7 +36,16 @@ export interface DataGrid {
     /** tables a column can be looked up in (Explorer: the tables of the source in the tree) */
     lookupSources?: () => Promise<Array<{ id: string; name: string; path?: string }>>;
     /** loads a table into DuckDB for a lookup (its rows, at most a cap) */
-    loadLookup?: (id: string, path?: string) => Promise<{ table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean }>;
+    loadLookup?: (
+        id: string,
+        path?: string,
+    ) => Promise<{
+        table: string;
+        columns: Array<{ name: string; type: string }>;
+        path: string;
+        rows: number;
+        capped: boolean;
+    }>;
     /** a formula from plain English (PulseIQ, with the company's KPI and glossary definitions) */
     aiFormula?: (
         prompt: string,
@@ -58,6 +68,11 @@ export interface DataGrid {
     steps?: GridSteps | null;
     /** told the grid's steps each time they change (Explorer saves them with the query) */
     onSteps?: (steps: GridSteps) => void;
+    /**
+     * The rows the grid shows (its filters, search, calculated columns), as a DuckDB view: the Visualization tab draws
+     * from it, so a filter in Results changes the chart too. `key` changes whenever those rows do.
+     */
+    onShown?: (shown: { table: string; columns: Array<{ name: string; type: string }>; key: string } | null) => void;
     /** what the catalog knows about a result column: its meaning, classification and data-quality rules */
     columnMeta?: (name: string) => Promise<ColumnMeta | undefined>;
     /**
@@ -65,6 +80,11 @@ export interface DataGrid {
      * columns, grouping — as one DuckDB SELECT over the table __vp_source__ (the query that produced the rows).
      */
     onSave?: (transform: string, summary: string) => void;
+    /**
+     * Apply to query: the grid's steps become the query's SQL (in the source's dialect). Resolves true when the editor
+     * took it; the grid then clears its steps, since the next run already has them.
+     */
+    onToSql?: (transform: string, summary: string) => Promise<boolean>;
     /**
      * Save to WorkIQ: receives a function returning the rows as shown (visible and calculated columns, filters, search,
      * sort; at most a sheet's 1,048,575 rows) as an Arrow IPC stream, to become an Excel workbook.
@@ -79,7 +99,13 @@ export interface ColumnMeta {
     description?: string;
     classification?: string;
     sensitivity?: string;
-    rules?: Array<{ label: string; pattern?: string; allowed?: Array<string>; maxMissingPct?: number; notNull?: boolean }>;
+    rules?: Array<{
+        label: string;
+        pattern?: string;
+        allowed?: Array<string>;
+        maxMissingPct?: number;
+        notNull?: boolean;
+    }>;
 }
 
 type Filter = string | { in: Array<string | null> } | { from?: string; to?: string } | { expr: string; label: string };
@@ -91,7 +117,15 @@ type Computed = { name: string; text: string; ast: Node; type: string };
 export interface GridSteps {
     v: 1;
     computed: Array<{ name: string; text: string }>;
-    lookups: Array<{ label: string; sourceId: string; path: string; ourKey: string; theirKey: string; cast: boolean; cols: Lookup["cols"] }>;
+    lookups: Array<{
+        label: string;
+        sourceId: string;
+        path: string;
+        ourKey: string;
+        theirKey: string;
+        cast: boolean;
+        cols: Lookup["cols"];
+    }>;
     aiCols: Array<{ name: string; from: string; kind: string; prompt: string; answers: Array<[string, unknown]> }>;
     sorts: Array<{ col: string; dir: "ASC" | "DESC" }>;
     filters: Record<string, Filter>;
@@ -172,11 +206,22 @@ const AGG_SQL: Record<Agg, (c: string) => string> = {
     countDistinct: (c) => `count(DISTINCT ${c})`,
     median: (c) => `median(${c})`,
 };
-const COLORS: Record<string, string> = { green: "34,160,90", red: "220,60,60", amber: "230,150,20", blue: "59,110,240" };
+const COLORS: Record<string, string> = {
+    green: "34,160,90",
+    red: "220,60,60",
+    amber: "230,150,20",
+    blue: "59,110,240",
+};
 const CASTS = ["DOUBLE", "BIGINT", "VARCHAR", "DATE", "TIMESTAMP", "BOOLEAN"];
 
 const asDate = (v: unknown) =>
-    v instanceof Date ? v : typeof v == "number" ? new Date(v) : typeof v == "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? new Date(v) : null;
+    v instanceof Date
+        ? v
+        : typeof v == "number"
+          ? new Date(v)
+          : typeof v == "string" && /^\d{4}-\d{2}-\d{2}/.test(v)
+            ? new Date(v)
+            : null;
 const fmt = (v: unknown, type: string, f?: Fmt): string => {
     if (v === null || v === undefined) return "null";
     if (f && f.kind != "auto") {
@@ -185,13 +230,19 @@ const fmt = (v: unknown, type: string, f?: Fmt): string => {
         if (f.kind == "number" && Number.isFinite(n))
             return n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
         if (f.kind == "currency" && Number.isFinite(n))
-            return n.toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: d, maximumFractionDigits: d });
+            return n.toLocaleString(undefined, {
+                style: "currency",
+                currency: "USD",
+                minimumFractionDigits: d,
+                maximumFractionDigits: d,
+            });
         if (f.kind == "percent" && Number.isFinite(n))
             return (n * 100).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
         if (f.kind == "date") {
             const dt = asDate(v);
             if (dt && !isNaN(+dt)) {
-                const o = (opts: Intl.DateTimeFormatOptions) => dt.toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
+                const o = (opts: Intl.DateTimeFormatOptions) =>
+                    dt.toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
                 switch (f.date) {
                     case "MMM D, YYYY":
                         return o({ month: "short", day: "numeric", year: "numeric" });
@@ -241,7 +292,8 @@ const textFilterSql = (c: string, type: string, text: string, portable = false) 
     }
     if (t.toLowerCase() == "null") return `${c} IS NULL`;
     // portable (saved to a source): LOWER … LIKE works in every dialect (T-SQL has no ILIKE)
-    if (portable) return `LOWER(${isText(type) ? c : `CAST(${c} AS VARCHAR(4000))`}) LIKE ${sqlStr(`%${t.toLowerCase()}%`)}`;
+    if (portable)
+        return `LOWER(${isText(type) ? c : `CAST(${c} AS VARCHAR(4000))`}) LIKE ${sqlStr(`%${t.toLowerCase()}%`)}`;
     return `CAST(${c} AS VARCHAR) ILIKE ${sqlStr(`%${t}%`)}`;
 };
 const filterSql = (col: string, type: string, f: Filter, portable = false): string => {
@@ -258,7 +310,9 @@ const filterSql = (col: string, type: string, f: Filter, portable = false): stri
     }
     if ("expr" in f) return f.expr;
     const parts = [
-        f.from ? `${c} >= CAST(${sqlStr(f.from)} AS ${isDate(type) && /TIMESTAMP/i.test(type) ? "TIMESTAMP" : "DATE"})` : "",
+        f.from
+            ? `${c} >= CAST(${sqlStr(f.from)} AS ${isDate(type) && /TIMESTAMP/i.test(type) ? "TIMESTAMP" : "DATE"})`
+            : "",
         f.to ? `${c} < CAST(${sqlStr(f.to)} AS DATE) + INTERVAL 1 DAY` : "",
     ].filter(Boolean);
     return parts.join(" AND ");
@@ -340,11 +394,23 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     /** the result's columns (with their cast type) plus calculated ones */
     const baseCols = () => [
         ...a.columns.map((c) => ({ name: c.name, type: state.casts[c.name] ?? (isWide(c.type) ? "DOUBLE" : c.type) })),
-        ...state.lookups.flatMap((l) => l.cols.map((c) => ({ name: c.as, type: c.agg == "count" || c.agg == "countDistinct" ? "BIGINT" : isWide(c.type) ? "DOUBLE" : c.type }))),
-        ...state.aiCols.map((c) => ({ name: c.name, type: c.kind == "number" ? "DOUBLE" : c.kind == "yesno" ? "BOOLEAN" : "VARCHAR" })),
+        ...state.lookups.flatMap((l) =>
+            l.cols.map((c) => ({
+                name: c.as,
+                type: c.agg == "count" || c.agg == "countDistinct" ? "BIGINT" : isWide(c.type) ? "DOUBLE" : c.type,
+            })),
+        ),
+        ...state.aiCols.map((c) => ({
+            name: c.name,
+            type: c.kind == "number" ? "DOUBLE" : c.kind == "yesno" ? "BOOLEAN" : "VARCHAR",
+        })),
     ];
-    const detailCols = () => [...baseCols(), ...state.computed.map((c) => ({ name: c.name, type: isWide(c.type) ? "DOUBLE" : c.type }))];
-    const typeOf = (col: string) => viewCols().find((c) => c.name == col)?.type ?? detailCols().find((c) => c.name == col)?.type ?? "";
+    const detailCols = () => [
+        ...baseCols(),
+        ...state.computed.map((c) => ({ name: c.name, type: isWide(c.type) ? "DOUBLE" : c.type })),
+    ];
+    const typeOf = (col: string) =>
+        viewCols().find((c) => c.name == col)?.type ?? detailCols().find((c) => c.name == col)?.type ?? "";
     const grouped = () => state.group.by.filter((g) => detailCols().some((c) => c.name == g));
     const aggOf = (col: string): Agg => state.group.aggs[col] ?? (AVERAGED.test(col) ? "avg" : "sum");
     /** measures of a grouped view: the visible numeric columns that aren't groups */
@@ -356,7 +422,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         if (!g.length) return detailCols();
         return [
             ...g.map((n) => detailCols().find((c) => c.name == n)!),
-            ...measures().map((c) => ({ name: c.name, type: ["count", "countDistinct"].includes(aggOf(c.name)) ? "BIGINT" : "DOUBLE" })),
+            ...measures().map((c) => ({
+                name: c.name,
+                type: ["count", "countDistinct"].includes(aggOf(c.name)) ? "BIGINT" : "DOUBLE",
+            })),
             { name: COUNT, type: "BIGINT" },
         ];
     };
@@ -372,7 +441,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const names = new Set(available.map((c) => c.name));
         const sorted = state.sorts.filter((s) => names.has(s.col)).map((s) => `${ident(s.col)} ${s.dir} NULLS LAST`);
         const date = available.find((c) => isDate(c.type));
-        return [...(sorted.length ? sorted : date ? [`${ident(date.name)} ASC NULLS LAST`] : []), ident(ROWNUM)].join(", ");
+        return [...(sorted.length ? sorted : date ? [`${ident(date.name)} ASC NULLS LAST`] : []), ident(ROWNUM)].join(
+            ", ",
+        );
     };
     const contextFor = (i: number): FormulaContext => {
         const available = [...baseCols(), ...state.computed.slice(0, i).map((c) => ({ name: c.name, type: c.type }))];
@@ -383,7 +454,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             order: windowOrder(available),
         };
     };
-    const namesBefore = (i: number) => [...baseCols().map((c) => c.name), ...state.computed.slice(0, i).map((c) => c.name)];
+    const namesBefore = (i: number) => [
+        ...baseCols().map((c) => c.name),
+        ...state.computed.slice(0, i).map((c) => c.name),
+    ];
     /** base rows with casts and a row number (DuckDB's rowid here; a constant in the saved query) */
     const base = (portable = false, castWide = !portable) => {
         const list = a.columns
@@ -415,7 +489,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     };
     /** an AI column: its answers (a DuckDB table here; a CASE over the values in the saved query, valid in every dialect) */
     const aiStep = (prev: string, ac: AiCol, i: number, portable: boolean) => {
-        const typed = (v: string) => (ac.kind == "number" ? `TRY_CAST(${v} AS DOUBLE)` : ac.kind == "yesno" ? `TRY_CAST(${v} AS BOOLEAN)` : v);
+        const typed = (v: string) =>
+            ac.kind == "number" ? `TRY_CAST(${v} AS DOUBLE)` : ac.kind == "yesno" ? `TRY_CAST(${v} AS BOOLEAN)` : v;
         if (!portable)
             return `(SELECT q${i}.*, ${typed(`a${i}.v`)} AS ${ident(ac.name)} FROM ${prev} AS q${i} LEFT JOIN ${ident(ac.table)} AS a${i} ON CAST(q${i}.${ident(ac.from)} AS VARCHAR) = a${i}.k)`;
         const lit = (v: unknown) =>
@@ -424,9 +499,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 : ac.kind == "number" && Number.isFinite(Number(v))
                   ? String(Number(v))
                   : ac.kind == "yesno"
-                    ? (v === true || /^true$/i.test(String(v)) ? "TRUE" : "FALSE")
+                    ? v === true || /^true$/i.test(String(v))
+                        ? "TRUE"
+                        : "FALSE"
                     : sqlStr(String(v));
-        const whens = [...ac.answers].filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `WHEN ${sqlStr(k)} THEN ${lit(v)}`);
+        const whens = [...ac.answers]
+            .filter(([, v]) => v !== null && v !== undefined)
+            .map(([k, v]) => `WHEN ${sqlStr(k)} THEN ${lit(v)}`);
         return `(SELECT q${i}.*, ${whens.length ? `CASE CAST(q${i}.${ident(ac.from)} AS VARCHAR(4000)) ${whens.join(" ")} END` : "NULL"} AS ${ident(ac.name)} FROM ${prev} AS q${i})`;
     };
     /** the detail rows: lookups and AI columns join the base, then each calculated column is a step over the one before */
@@ -434,22 +513,20 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     type Mode = "local" | "remote" | "save";
     const viewMode = (): Mode => (state.remote ? "remote" : "local");
     const detail = (mode: Mode = viewMode(), upTo = state.computed.length) =>
-        state.computed
-            .slice(0, upTo)
-            .reduce(
-                (q, c, i) => {
-                    const e = compile(c.ast, namesBefore(i), contextFor(i));
-                    // alias.* (Oracle rejects a bare * next to other columns)
-                    return `(SELECT c${i}.*, ${mode != "save" && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
-                },
-                state.aiCols.reduce(
-                    (q, ac, i) => aiStep(q, ac, i, mode != "local"),
-                    state.lookups.reduce(
-                        (q, lk, i) => lookupStep(q, lk, i, mode != "local", mode != "save"),
-                        `(${base(mode != "local", mode != "save")})`,
-                    ),
+        state.computed.slice(0, upTo).reduce(
+            (q, c, i) => {
+                const e = compile(c.ast, namesBefore(i), contextFor(i));
+                // alias.* (Oracle rejects a bare * next to other columns)
+                return `(SELECT c${i}.*, ${mode != "save" && isWide(c.type) ? `CAST(${e} AS DOUBLE)` : e} AS ${ident(c.name)} FROM ${q} AS c${i})`;
+            },
+            state.aiCols.reduce(
+                (q, ac, i) => aiStep(q, ac, i, mode != "local"),
+                state.lookups.reduce(
+                    (q, lk, i) => lookupStep(q, lk, i, mode != "local", mode != "save"),
+                    `(${base(mode != "local", mode != "save")})`,
                 ),
-            );
+            ),
+        );
 
     const where = (portable = state.remote, except?: string) => {
         const parts = Object.entries(state.filters)
@@ -462,7 +539,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const text = detailCols()
                 .filter((c) => isText(c.type))
                 .map((c) =>
-                    portable ? `LOWER(${ident(c.name)}) LIKE ${sqlStr(`%${q.toLowerCase()}%`)}` : `${ident(c.name)} ILIKE ${sqlStr(`%${q}%`)}`,
+                    portable
+                        ? `LOWER(${ident(c.name)}) LIKE ${sqlStr(`%${q.toLowerCase()}%`)}`
+                        : `${ident(c.name)} ILIKE ${sqlStr(`%${q}%`)}`,
                 );
             if (text.length) parts.push(`(${text.join(" OR ")})`);
         }
@@ -489,7 +568,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const hide = [...state.group.collapsed].map((key) => {
             const vals = JSON.parse(key) as Array<string | null>;
             return `NOT (${vals
-                .map((v, i) => (v === null ? `${ident(g[i]!)} IS NULL` : `CAST(${ident(g[i]!)} AS VARCHAR) = ${sqlStr(v)}`))
+                .map((v, i) =>
+                    v === null ? `${ident(g[i]!)} IS NULL` : `CAST(${ident(g[i]!)} AS VARCHAR) = ${sqlStr(v)}`,
+                )
                 .concat(`${ident(DEPTH)} > ${vals.length}`)
                 .join(" AND ")})`;
         });
@@ -522,8 +603,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const order = () =>
         ` ORDER BY ${[...state.sorts.filter((s) => detailCols().some((c) => c.name == s.col)).map((s) => `${ident(s.col)} ${s.dir} NULLS LAST`), ident(ROWNUM)].join(", ")}`;
     /** the rows on screen, in order */
-    const viewSql = () => (grouped().length ? `SELECT * FROM ${groupedSql()} AS v${groupedOrder()}` : `SELECT * FROM ${detail()} AS d${where()}${order()}`);
-    const viewFrom = () => (grouped().length ? `${groupedSql()} AS v` : `(SELECT * FROM ${detail()} AS d${where()}) AS v`);
+    const viewSql = () =>
+        grouped().length
+            ? `SELECT * FROM ${groupedSql()} AS v${groupedOrder()}`
+            : `SELECT * FROM ${detail()} AS d${where()}${order()}`;
+    const viewFrom = () =>
+        grouped().length ? `${groupedSql()} AS v` : `(SELECT * FROM ${detail()} AS d${where()}) AS v`;
 
     /** a group row's key (its group values as the database writes them), for collapsing */
     const keyOf = (row: Row, depth: number) =>
@@ -538,8 +623,25 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     /** runs a view query where the view lives: DuckDB, or the warehouse in warehouse mode */
     const viewRun = (sql: string, limit = BLOCK) => (state.remote && a.remote ? a.remote(sql, limit) : sqlRows(sql));
     /** Re-reads the count and drops cached blocks after any change; refreshes the highlight ranges. */
+    /** keep the "shown rows" view in step with the grid (local mode: the loaded rows; the warehouse mode has no local copy) */
+    let shownKey = "";
+    const publishShown = async () => {
+        if (!a.onShown) return;
+        if (state.remote) {
+            shownKey && a.onShown(null);
+            shownKey = "";
+            return;
+        }
+        const body = `SELECT * FROM ${detail("local")} AS d${where(false)}`;
+        if (body == shownKey) return;
+        const name = `${a.table}__shown`;
+        await sqlRows(`CREATE OR REPLACE VIEW ${ident(name)} AS ${body}`);
+        shownKey = body;
+        a.onShown({ table: name, columns: detailCols(), key: body });
+    };
     const refresh = async () => {
         const v = ++state.version;
+        publishShown().catch(() => undefined);
         blocks.clear();
         const t0 = performance.now();
         state.counting = true;
@@ -550,13 +652,17 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             state.count = Number(r[0]?.n ?? 0);
             state.countMs = Math.round(performance.now() - t0);
             state.counting = false;
-            const hl = Object.keys(state.highlights).filter((c) => state.highlights[c]!.kind != "rule" && viewCols().some((x) => x.name == c));
+            const hl = Object.keys(state.highlights).filter(
+                (c) => state.highlights[c]!.kind != "rule" && viewCols().some((x) => x.name == c),
+            );
             if (hl.length) {
                 const leaf = grouped().length ? ` WHERE ${ident(DEPTH)} = ${grouped().length}` : "";
                 const [s] = await viewRun(
                     `SELECT ${hl.map((c, i) => `min(${ident(c)})::DOUBLE AS mn${i}, max(${ident(c)})::DOUBLE AS mx${i}`).join(", ")} FROM ${viewFrom()}${leaf}`,
                 );
-                hl.forEach((c, i) => (state.stats[c] = { min: Number(s?.[`mn${i}`] ?? 0), max: Number(s?.[`mx${i}`] ?? 0) }));
+                hl.forEach(
+                    (c, i) => (state.stats[c] = { min: Number(s?.[`mn${i}`] ?? 0), max: Number(s?.[`mx${i}`] ?? 0) }),
+                );
             }
         } catch (e) {
             state.counting = false;
@@ -639,7 +745,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             case "!=":
                 return String(n) != x;
             case "contains":
-                return String(n ?? "").toLowerCase().includes(x.toLowerCase());
+                return String(n ?? "")
+                    .toLowerCase()
+                    .includes(x.toLowerCase());
             case "empty":
                 return n === null || n === undefined || n === "";
             default:
@@ -709,7 +817,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             ctx.font = subtotal ? bold : font;
             for (const { c, x, w, i } of xs) {
                 const s = state.sel;
-                if (s && r >= Math.min(s.r1, s.r2) && r <= Math.max(s.r1, s.r2) && i >= Math.min(s.c1, s.c2) && i <= Math.max(s.c1, s.c2)) {
+                if (
+                    s &&
+                    r >= Math.min(s.r1, s.r2) &&
+                    r <= Math.max(s.r1, s.r2) &&
+                    i >= Math.min(s.c1, s.c2) &&
+                    i <= Math.max(s.c1, s.c2)
+                ) {
                     ctx.fillStyle = theme.sel;
                     ctx.fillRect(x, y, w, ROW);
                 }
@@ -744,7 +858,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         ctx.fillRect(x, y, w, ROW);
                     }
                 }
-                ctx.fillStyle = v === null || v === undefined ? (gi >= 0 && text ? theme.text : theme.muted) : theme.text;
+                ctx.fillStyle =
+                    v === null || v === undefined ? (gi >= 0 && text ? theme.text : theme.muted) : theme.text;
                 const tt = clipText(text, w - PAD * 2);
                 if (isNum(c.type) && v !== null && gi < 0) {
                     ctx.textAlign = "right";
@@ -796,7 +911,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const calc = state.computed.some((k) => k.name == c.name) ? "ƒ " : "";
             ctx.fillStyle = filtered || sorted ? theme.accent : theme.text;
             ctx.textAlign = "left";
-            ctx.fillText(clipText(calc + labelOf(c.name) + sorted + (filtered ? " ⏷" : ""), w - PAD * 2 - 14), x + PAD, HEAD / 2);
+            ctx.fillText(
+                clipText(calc + labelOf(c.name) + sorted + (filtered ? " ⏷" : ""), w - PAD * 2 - 14),
+                x + PAD,
+                HEAD / 2,
+            );
             ctx.fillStyle = theme.muted;
             ctx.textAlign = "right";
             ctx.fillText("▾", x + w - 6, HEAD / 2);
@@ -890,7 +1009,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     // ------------------------------------------------------------ calculated columns
 
     /** a calculated column checked by DuckDB (its type), kept or replaced; returns an error to show */
-    const keepFormula = async (name: string, text: string, index?: number, format?: string, quiet = false): Promise<string | void> => {
+    const keepFormula = async (
+        name: string,
+        text: string,
+        index?: number,
+        format?: string,
+        quiet = false,
+    ): Promise<string | void> => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
@@ -899,7 +1024,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
             const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail("local", at)} AS d LIMIT 1`);
-            const next: Computed = { name: f.name, text: f.text, ast: f.ast, type: String(d?.column_type ?? "VARCHAR") };
+            const next: Computed = {
+                name: f.name,
+                text: f.text,
+                ast: f.ast,
+                type: String(d?.column_type ?? "VARCHAR"),
+            };
             const old = state.computed.slice();
             if (index === undefined) state.computed.push(next);
             else {
@@ -923,7 +1053,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             }
             if (quiet) return;
             state.bar = null;
-            if (format && ["number", "currency", "percent"].includes(format)) state.formats[next.name] = { kind: format as Fmt["kind"] };
+            if (format && ["number", "currency", "percent"].includes(format))
+                state.formats[next.name] = { kind: format as Fmt["kind"] };
             layout();
             refresh();
         } catch (e) {
@@ -936,15 +1067,26 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
-            const f = parseFormula(`${name || "X"} = ${text}`, [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)], name, editing);
+            const f = parseFormula(
+                `${name || "X"} = ${text}`,
+                [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)],
+                name,
+                editing,
+            );
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
-            const r = await sqlRows(`SELECT ${expr} AS v FROM ${detail("local", at)} AS d ORDER BY ${ident(ROWNUM)} LIMIT 6`);
+            const r = await sqlRows(
+                `SELECT ${expr} AS v FROM ${detail("local", at)} AS d ORDER BY ${ident(ROWNUM)} LIMIT 6`,
+            );
             const [d] = await sqlRows(`DESCRIBE SELECT ${expr} AS v FROM ${detail("local", at)} AS d LIMIT 1`);
             const type = String(d?.column_type ?? "");
             return { type, values: r.map((x) => fmt(x.v, type)) };
         } catch (e) {
-            return { error: String((e as Error).message ?? e).replace(/^.*?Error: /, "").replace(/\n[\s\S]*/, "") };
+            return {
+                error: String((e as Error).message ?? e)
+                    .replace(/^.*?Error: /, "")
+                    .replace(/\n[\s\S]*/, ""),
+            };
         }
     };
     /** one-click calculations from a column's menu */
@@ -960,7 +1102,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             moving: [`${base} 3-row avg`, `MovingAvg(${c}, 2)`],
         };
         const [name, text] = spec[kind]!;
-        let n = name.replace(/[^\w %-]/g, " ").replace(/\s+/g, " ").trim(),
+        let n = name
+                .replace(/[^\w %-]/g, " ")
+                .replace(/\s+/g, " ")
+                .trim(),
             k = 2;
         while (detailCols().some((x) => x.name.toLowerCase() == n.toLowerCase())) n = `${name} ${k++}`;
         closeMenu();
@@ -997,10 +1142,14 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             );
             dist = h.map((r) => ({ label: String(r.lo ?? ""), n: Number(r.n) }));
         } else {
-            const t = await sqlRows(`SELECT CAST(${c} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${from} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`);
+            const t = await sqlRows(
+                `SELECT CAST(${c} AS VARCHAR) AS v, count(*)::BIGINT AS n FROM ${from} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`,
+            );
             dist = t.map((r) => ({ label: (r.v as string | null) ?? "null", n: Number(r.n) }));
         }
-        const meta = state.computed.some((k) => k.name == col) ? undefined : await a.columnMeta?.(col).catch(() => undefined);
+        const meta = state.computed.some((k) => k.name == col)
+            ? undefined
+            : await a.columnMeta?.(col).catch(() => undefined);
         // the catalog's data-quality rules, checked on these rows
         const checks: DetailData["checks"] = [];
         for (const r of meta?.rules ?? []) {
@@ -1009,12 +1158,24 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     const [x] = await sqlRows(
                         `SELECT count(*)::BIGINT AS bad FROM ${from} WHERE ${c} IS NOT NULL AND NOT regexp_full_match(CAST(${c} AS VARCHAR), ${sqlStr(r.pattern)})`,
                     );
-                    checks.push({ label: `${r.label}: ${$L.l2664}`, bad: Number(x?.bad ?? 0), expr: `(${c} IS NULL OR regexp_full_match(CAST(${c} AS VARCHAR), ${sqlStr(r.pattern)}))`, detail: r.pattern });
+                    checks.push({
+                        label: `${r.label}: ${$L.l2664}`,
+                        bad: Number(x?.bad ?? 0),
+                        expr: `(${c} IS NULL OR regexp_full_match(CAST(${c} AS VARCHAR), ${sqlStr(r.pattern)}))`,
+                        detail: r.pattern,
+                    });
                 }
                 if (r.allowed?.length) {
                     const list = r.allowed.map(sqlStr).join(", ");
-                    const [x] = await sqlRows(`SELECT count(*)::BIGINT AS bad FROM ${from} WHERE ${c} IS NOT NULL AND CAST(${c} AS VARCHAR) NOT IN (${list})`);
-                    checks.push({ label: `${r.label}: ${$L.l2665}`, bad: Number(x?.bad ?? 0), expr: `(${c} IS NULL OR CAST(${c} AS VARCHAR) IN (${list}))`, detail: r.allowed.slice(0, 8).join(", ") });
+                    const [x] = await sqlRows(
+                        `SELECT count(*)::BIGINT AS bad FROM ${from} WHERE ${c} IS NOT NULL AND CAST(${c} AS VARCHAR) NOT IN (${list})`,
+                    );
+                    checks.push({
+                        label: `${r.label}: ${$L.l2665}`,
+                        bad: Number(x?.bad ?? 0),
+                        expr: `(${c} IS NULL OR CAST(${c} AS VARCHAR) IN (${list}))`,
+                        detail: r.allowed.slice(0, 8).join(", "),
+                    });
                 }
                 if (r.notNull || r.maxMissingPct !== undefined) {
                     const missing = Number(s?.rows ?? 0) - Number(s?.filled ?? 0),
@@ -1037,7 +1198,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
 
     // ------------------------------------------------------------ lookups (another table, matched on a key)
 
-    const sameFamily = (x: string, y: string) => (isNum(x) && isNum(y)) || (isText(x) && isText(y)) || (isDate(x) && isDate(y));
+    const sameFamily = (x: string, y: string) =>
+        (isNum(x) && isNum(y)) || (isText(x) && isText(y)) || (isDate(x) && isDate(y));
     const openLookup = (col: string) => {
         closeMenu();
         state.aiPanel = null;
@@ -1050,20 +1212,31 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     /** tables to look in, the likely ones first (a table named in the column: departure_airport → airport) */
     const lookupTables = () => {
         const lp = state.lookupPanel!,
-            words = lp.col.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+            words = lp.col
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((w) => w.length > 2);
         const all = lp.tables ?? [];
         const score = (t: { name: string }) => {
             const n = t.name.toLowerCase();
-            return words.some((w) => n == w || n == w + "s" || n.replace(/s$/, "") == w) ? 3 : words.some((w) => n.includes(w) || w.includes(n)) ? 1 : 0;
+            return words.some((w) => n == w || n == w + "s" || n.replace(/s$/, "") == w)
+                ? 3
+                : words.some((w) => n.includes(w) || w.includes(n))
+                  ? 1
+                  : 0;
         };
-        return all
-            .filter((t) => !lp.search || `${t.name} ${t.path ?? ""}`.toLowerCase().includes(lp.search.toLowerCase()))
-            // likely ones first; otherwise the order Explorer gives (the query's own schema first)
-            .map((t, i) => ({ t, i, s: score(t) }))
-            .sort((x, y) => y.s - x.s || x.i - y.i)
-            .map((x) => x.t)
-            .slice(0, 60)
-            .map((t) => ({ ...t, likely: score(t) >= 3 }));
+        return (
+            all
+                .filter(
+                    (t) => !lp.search || `${t.name} ${t.path ?? ""}`.toLowerCase().includes(lp.search.toLowerCase()),
+                )
+                // likely ones first; otherwise the order Explorer gives (the query's own schema first)
+                .map((t, i) => ({ t, i, s: score(t) }))
+                .sort((x, y) => y.s - x.s || x.i - y.i)
+                .map((x) => x.t)
+                .slice(0, 60)
+                .map((t) => ({ ...t, likely: score(t) >= 3 }))
+        );
     };
     const pickLookupTable = async (t: { id: string; name: string; path?: string }) => {
         const lp = state.lookupPanel!;
@@ -1092,9 +1265,15 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     }
                 }),
             );
-            lp.matches = rates.sort((x, y) => y.rate - x.rate || Number(sameFamily(y.type, ourType)) - Number(sameFamily(x.type, ourType)));
+            lp.matches = rates.sort(
+                (x, y) => y.rate - x.rate || Number(sameFamily(y.type, ourType)) - Number(sameFamily(x.type, ourType)),
+            );
             lp.loading = false;
-            await chooseLookupKey(lp.matches[0]?.rate ? lp.matches[0].name : (lp.matches.find((x) => /(^|_)(id|code|key)$/i.test(x.name))?.name ?? lp.matches[0]?.name));
+            await chooseLookupKey(
+                lp.matches[0]?.rate
+                    ? lp.matches[0].name
+                    : (lp.matches.find((x) => /(^|_)(id|code|key)$/i.test(x.name))?.name ?? lp.matches[0]?.name),
+            );
         } catch (e) {
             lp.loading = false;
             lp.error = String((e as Error).message ?? e);
@@ -1176,11 +1355,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         state.aiPanel = { col, name: `${col} (AI)`, prompt: "", kind: "category", categories: "" };
     };
     const aiCategories = (ap: AiPanel) =>
-        ap.kind == "category" ? ap.categories.split(",").map((c) => c.trim()).filter(Boolean) : undefined;
+        ap.kind == "category"
+            ? ap.categories
+                  .split(",")
+                  .map((c) => c.trim())
+                  .filter(Boolean)
+            : undefined;
     /** the column's distinct values, most frequent first (at most AI_MAX) */
     const aiValues = async (ap: AiPanel) => {
         const c = ident(ap.col);
-        const [n] = await sqlRows(`SELECT count(DISTINCT CAST(${c} AS VARCHAR))::BIGINT AS n FROM ${detail("local", 0)} AS d WHERE ${c} IS NOT NULL`);
+        const [n] = await sqlRows(
+            `SELECT count(DISTINCT CAST(${c} AS VARCHAR))::BIGINT AS n FROM ${detail("local", 0)} AS d WHERE ${c} IS NOT NULL`,
+        );
         const r = await sqlRows(
             `SELECT CAST(${c} AS VARCHAR) AS v, count(*) AS n FROM ${detail("local", 0)} AS d WHERE ${c} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT ${AI_MAX}`,
         );
@@ -1219,7 +1405,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         try {
             for (let i = 0; i < rest.length && !ap.cancel; i += AI_BATCH) {
                 const batch = rest.slice(i, i + AI_BATCH);
-                const r = await a.aiColumn!({ prompt: ap.prompt, kind: ap.kind, categories: aiCategories(ap), values: batch });
+                const r = await a.aiColumn!({
+                    prompt: ap.prompt,
+                    kind: ap.kind,
+                    categories: aiCategories(ap),
+                    values: batch,
+                });
                 batch.forEach((v, j) => answers.set(v, r.answers[j] ?? null));
                 ap.running.done = answers.size;
                 ap.running.cost += r.costUsd ?? 0;
@@ -1229,10 +1420,14 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const table = `ai_${String(a.table).replace(/\W/g, "_")}_${state.aiCols.length + 1}_${Date.now() % 100000}`;
             const c = await conn();
             await c.query(`CREATE OR REPLACE TABLE ${ident(table)} (k VARCHAR, v VARCHAR)`);
-            const rows = [...answers].map(([k, v]) => `(${sqlStr(k)}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`);
-            for (let i = 0; i < rows.length; i += 500) await c.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
+            const rows = [...answers].map(
+                ([k, v]) => `(${sqlStr(k)}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`,
+            );
+            for (let i = 0; i < rows.length; i += 500)
+                await c.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
             let name = ap.name.trim() || `${ap.col} (AI)`;
-            for (let n = 2; detailCols().some((x) => x.name.toLowerCase() == name.toLowerCase()); n++) name = `${ap.name.trim()} ${n}`;
+            for (let n = 2; detailCols().some((x) => x.name.toLowerCase() == name.toLowerCase()); n++)
+                name = `${ap.name.trim()} ${n}`;
             state.aiCols.push({ name, from: ap.col, table, kind: ap.kind, answers, prompt: ap.prompt });
             $U.toast.open({
                 type: "success",
@@ -1271,7 +1466,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const data = await viewRun(`${viewSql()} LIMIT ${n} OFFSET ${r1}`, n);
         const tsv = [
             cols.map((c) => labelOf(c.name)).join("\t"),
-            ...data.map((r) => cols.map((c) => fmt(r[c.name], c.type, state.formats[c.name]).replace(/[\t\n]/g, " ")).join("\t")),
+            ...data.map((r) =>
+                cols.map((c) => fmt(r[c.name], c.type, state.formats[c.name]).replace(/[\t\n]/g, " ")).join("\t"),
+            ),
         ].join("\n");
         await navigator.clipboard.writeText(tsv).catch(() => undefined);
         $U.toast.open({ type: "success", message: `${$L.l2495} ${data.length.toLocaleString()} × ${cols.length}` });
@@ -1393,7 +1590,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             hl = state.highlights[col];
         const pickAll = (on: boolean) => (mn.picked = new Set(on ? (mn.values ?? []).map((x) => x.v) : []));
         return (
-            <div data-grid-menu style={{ left: `${mn.x}px`, top: `${mn.y + 40}px` }} onmousedown={(e: Event) => e.stopPropagation()}>
+            <div
+                data-grid-menu
+                style={{ left: `${mn.x}px`, top: `${mn.y + 40}px` }}
+                onmousedown={(e: Event) => e.stopPropagation()}
+            >
                 <header>
                     <b>{labelOf(col)}</b>
                     <small>{type.toLowerCase()}</small>
@@ -1420,10 +1621,23 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <h6>{$L.l2672}</h6>
                         {isDate(type) ? (
                             <div data-menu-row>
-                                <input type="date" value={mn.from ?? ""} oninput={(e: Event) => (mn.from = (e.target as HTMLInputElement).value || undefined)} />
+                                <input
+                                    type="date"
+                                    value={mn.from ?? ""}
+                                    oninput={(e: Event) =>
+                                        (mn.from = (e.target as HTMLInputElement).value || undefined)
+                                    }
+                                />
                                 <span>→</span>
-                                <input type="date" value={mn.to ?? ""} oninput={(e: Event) => (mn.to = (e.target as HTMLInputElement).value || undefined)} />
-                                <button type="button" onclick={() => (setFilter(col, { from: mn.from, to: mn.to }), closeMenu())}>
+                                <input
+                                    type="date"
+                                    value={mn.to ?? ""}
+                                    oninput={(e: Event) => (mn.to = (e.target as HTMLInputElement).value || undefined)}
+                                />
+                                <button
+                                    type="button"
+                                    onclick={() => (setFilter(col, { from: mn.from, to: mn.to }), closeMenu())}
+                                >
                                     {$L.l2500}
                                 </button>
                             </div>
@@ -1440,7 +1654,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             />
                         )}
                         {!isNum(type) && !isDate(type) && (
-                            <details data-menu-values ontoggle={(e: Event) => (e.target as HTMLDetailsElement).open && !mn.values && loadValues(col)}>
+                            <details
+                                data-menu-values
+                                ontoggle={(e: Event) =>
+                                    (e.target as HTMLDetailsElement).open && !mn.values && loadValues(col)
+                                }
+                            >
                                 <summary>{$L.l2673}</summary>
                                 {!mn.values ? (
                                     <small>…</small>
@@ -1450,7 +1669,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                             <input
                                                 placeholder={$L.l2674}
                                                 value={mn.valueSearch ?? ""}
-                                                oninput={(e: Event) => (mn.valueSearch = (e.target as HTMLInputElement).value)}
+                                                oninput={(e: Event) =>
+                                                    (mn.valueSearch = (e.target as HTMLInputElement).value)
+                                                }
                                             />
                                             <button type="button" onclick={() => pickAll(true)}>
                                                 {$L.l2675}
@@ -1461,7 +1682,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                         </div>
                                         <ul>
                                             {mn.values
-                                                .filter((x) => !mn.valueSearch || String(x.v ?? "null").toLowerCase().includes(mn.valueSearch.toLowerCase()))
+                                                .filter(
+                                                    (x) =>
+                                                        !mn.valueSearch ||
+                                                        String(x.v ?? "null")
+                                                            .toLowerCase()
+                                                            .includes(mn.valueSearch.toLowerCase()),
+                                                )
                                                 .slice(0, 150)
                                                 .map((x) => (
                                                     <li>
@@ -1469,7 +1696,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                                             <input
                                                                 type="checkbox"
                                                                 checked={mn.picked?.has(x.v)}
-                                                                onchange={() => (mn.picked!.has(x.v) ? mn.picked!.delete(x.v) : mn.picked!.add(x.v))}
+                                                                onchange={() =>
+                                                                    mn.picked!.has(x.v)
+                                                                        ? mn.picked!.delete(x.v)
+                                                                        : mn.picked!.add(x.v)
+                                                                }
                                                             />
                                                             <span>{x.v ?? "null"}</span>
                                                             <small>{x.n.toLocaleString()}</small>
@@ -1486,7 +1717,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 type="button"
                                 class="vp:text-primary"
                                 onclick={() => {
-                                    if (mn.values && mn.picked && mn.picked.size != mn.values.length) setFilter(col, { in: [...mn.picked] });
+                                    if (mn.values && mn.picked && mn.picked.size != mn.values.length)
+                                        setFilter(col, { in: [...mn.picked] });
                                     else if (isDate(type)) setFilter(col, { from: mn.from, to: mn.to });
                                     else setFilter(col, mn.filter);
                                     closeMenu();
@@ -1533,7 +1765,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <h6>{$L.l2685}</h6>
                         <div data-menu-chips>
                             {(Object.keys(AGG_LABEL) as Array<Agg>).map((k) => (
-                                <button type="button" data-active={aggOf(col) == k} onclick={() => ((state.group.aggs[col] = k), refresh())}>
+                                <button
+                                    type="button"
+                                    data-active={aggOf(col) == k}
+                                    onclick={() => ((state.group.aggs[col] = k), refresh())}
+                                >
                                     {AGG_LABEL[k]}
                                 </button>
                             ))}
@@ -1551,28 +1787,62 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 draw();
                             }}
                         >
-                            {(isDate(type) ? ["auto", "date"] : isNum(type) ? ["auto", "number", "currency", "percent"] : ["auto"]).map((k) => (
+                            {(isDate(type)
+                                ? ["auto", "date"]
+                                : isNum(type)
+                                  ? ["auto", "number", "currency", "percent"]
+                                  : ["auto"]
+                            ).map((k) => (
                                 <option value={k} selected={fmtNow.kind == k}>
-                                    {{ auto: $L.l2687, number: $L.l2688, currency: $L.l2689, percent: $L.l2690, date: $L.l2691 }[k]}
+                                    {
+                                        {
+                                            auto: $L.l2687,
+                                            number: $L.l2688,
+                                            currency: $L.l2689,
+                                            percent: $L.l2690,
+                                            date: $L.l2691,
+                                        }[k]
+                                    }
                                 </option>
                             ))}
                         </select>
                         {["number", "currency", "percent"].includes(fmtNow.kind) && (
-                            <select onchange={(e: Event) => ((state.formats[col] = { ...fmtNow, decimals: Number((e.target as HTMLSelectElement).value) }), draw())}>
+                            <select
+                                onchange={(e: Event) => (
+                                    (state.formats[col] = {
+                                        ...fmtNow,
+                                        decimals: Number((e.target as HTMLSelectElement).value),
+                                    }),
+                                    draw()
+                                )}
+                            >
                                 {[0, 1, 2, 3, 4].map((d) => (
-                                    <option value={d} selected={(fmtNow.decimals ?? (fmtNow.kind == "number" ? 0 : fmtNow.kind == "percent" ? 1 : 2)) == d}>
+                                    <option
+                                        value={d}
+                                        selected={
+                                            (fmtNow.decimals ??
+                                                (fmtNow.kind == "number" ? 0 : fmtNow.kind == "percent" ? 1 : 2)) == d
+                                        }
+                                    >
                                         {d} {$L.l2692}
                                     </option>
                                 ))}
                             </select>
                         )}
                         {fmtNow.kind == "date" && (
-                            <select onchange={(e: Event) => ((state.formats[col] = { ...fmtNow, date: (e.target as HTMLSelectElement).value }), draw())}>
-                                {["YYYY-MM-DD", "MMM D, YYYY", "MMM YYYY", "Q YYYY", "YYYY", "YYYY-MM-DD HH:mm"].map((d) => (
-                                    <option value={d} selected={(fmtNow.date ?? "YYYY-MM-DD") == d}>
-                                        {d}
-                                    </option>
-                                ))}
+                            <select
+                                onchange={(e: Event) => (
+                                    (state.formats[col] = { ...fmtNow, date: (e.target as HTMLSelectElement).value }),
+                                    draw()
+                                )}
+                            >
+                                {["YYYY-MM-DD", "MMM D, YYYY", "MMM YYYY", "Q YYYY", "YYYY", "YYYY-MM-DD HH:mm"].map(
+                                    (d) => (
+                                        <option value={d} selected={(fmtNow.date ?? "YYYY-MM-DD") == d}>
+                                            {d}
+                                        </option>
+                                    ),
+                                )}
                             </select>
                         )}
                     </div>
@@ -1581,7 +1851,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             onchange={(e: Event) => {
                                 const kind = (e.target as HTMLSelectElement).value;
                                 if (kind == "none") delete state.highlights[col];
-                                else state.highlights[col] = { ...(hl ?? {}), kind: kind as Highlight["kind"], op: hl?.op ?? ">", color: hl?.color };
+                                else
+                                    state.highlights[col] = {
+                                        ...(hl ?? {}),
+                                        kind: kind as Highlight["kind"],
+                                        op: hl?.op ?? ">",
+                                        color: hl?.color,
+                                    };
                                 refresh();
                             }}
                         >
@@ -1603,9 +1879,14 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             </option>
                         </select>
                         {hl && (
-                            <select onchange={(e: Event) => ((hl.color = (e.target as HTMLSelectElement).value), draw())}>
+                            <select
+                                onchange={(e: Event) => ((hl.color = (e.target as HTMLSelectElement).value), draw())}
+                            >
                                 {Object.keys(COLORS).map((c) => (
-                                    <option value={c} selected={(hl.color ?? (hl.kind == "rule" ? "amber" : "blue")) == c}>
+                                    <option
+                                        value={c}
+                                        selected={(hl.color ?? (hl.kind == "rule" ? "amber" : "blue")) == c}
+                                    >
                                         {c}
                                     </option>
                                 ))}
@@ -1615,13 +1896,19 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     {hl?.kind == "rule" && (
                         <div data-menu-row>
                             <select onchange={(e: Event) => ((hl.op = (e.target as HTMLSelectElement).value), draw())}>
-                                {(isNum(type) ? [">", ">=", "<", "<=", "=", "!=", "empty"] : ["contains", "=", "!=", "empty"]).map((o) => (
+                                {(isNum(type)
+                                    ? [">", ">=", "<", "<=", "=", "!=", "empty"]
+                                    : ["contains", "=", "!=", "empty"]
+                                ).map((o) => (
                                     <option value={o} selected={hl.op == o}>
                                         {o}
                                     </option>
                                 ))}
                             </select>
-                            <input value={hl.value ?? ""} oninput={(e: Event) => ((hl.value = (e.target as HTMLInputElement).value), draw())} />
+                            <input
+                                value={hl.value ?? ""}
+                                oninput={(e: Event) => ((hl.value = (e.target as HTMLInputElement).value), draw())}
+                            />
                         </div>
                     )}
                 </section>
@@ -1710,7 +1997,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         </button>
                     )}
                     {calc >= 0 && (
-                        <button type="button" onclick={() => ((state.bar = { index: calc, name: col, text: state.computed[calc]!.text }), closeMenu())}>
+                        <button
+                            type="button"
+                            onclick={() => (
+                                (state.bar = { index: calc, name: col, text: state.computed[calc]!.text }),
+                                closeMenu()
+                            )}
+                        >
                             ƒ {$L.l2704}
                         </button>
                     )}
@@ -1731,7 +2024,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             rows = Number(st.rows ?? 0),
             filled = Number(st.filled ?? 0),
             maxN = Math.max(1, ...(data?.dist ?? []).map((x) => x.n)),
-            f = (v: unknown) => fmt(typeof v == "string" && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v) ? Number(v) : v, data?.type ?? "", state.formats[d.col]);
+            f = (v: unknown) =>
+                fmt(
+                    typeof v == "string" && /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(v) ? Number(v) : v,
+                    data?.type ?? "",
+                    state.formats[d.col],
+                );
         // DuckDB hands a list back as an Arrow vector
         const q = st.q ? (Array.from(st.q as Iterable<number>) as Array<number>) : [];
         return (
@@ -1755,10 +2053,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 {data.meta.description && <p>{data.meta.description}</p>}
                                 <div>
                                     {data.meta.classification && <span>{data.meta.classification}</span>}
-                                    {data.meta.sensitivity && <span data-sensitivity={data.meta.sensitivity}>{data.meta.sensitivity}</span>}
+                                    {data.meta.sensitivity && (
+                                        <span data-sensitivity={data.meta.sensitivity}>{data.meta.sensitivity}</span>
+                                    )}
                                     {data.meta.table && (
                                         <span title={$L.l2707}>
-                                            <i class="vp:i-[solar--database-linear]" /> {data.meta.table}.{data.meta.column}
+                                            <i class="vp:i-[solar--database-linear]" /> {data.meta.table}.
+                                            {data.meta.column}
                                         </span>
                                     )}
                                 </div>
@@ -1771,7 +2072,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 <dd>{rows.toLocaleString()}</dd>
                                 <dt>{$L.l2709}</dt>
                                 <dd>
-                                    {(rows - filled).toLocaleString()} <small>({rows ? (((rows - filled) / rows) * 100).toFixed(1) : 0}%)</small>
+                                    {(rows - filled).toLocaleString()}{" "}
+                                    <small>({rows ? (((rows - filled) / rows) * 100).toFixed(1) : 0}%)</small>
                                 </dd>
                                 <dt>{$L.l2658}</dt>
                                 <dd>{Number(st.distinct_values ?? 0).toLocaleString()}</dd>
@@ -1818,7 +2120,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     <li
                                         title={`${x.label}: ${x.n.toLocaleString()}`}
                                         onclick={() =>
-                                            !isNum(data.type) && !isDate(data.type) && (setFilter(d.col, { in: [x.label == "null" ? null : x.label] }), undefined)
+                                            !isNum(data.type) &&
+                                            !isDate(data.type) &&
+                                            (setFilter(d.col, { in: [x.label == "null" ? null : x.label] }), undefined)
                                         }
                                     >
                                         <span>{isNum(data.type) || isDate(data.type) ? f(x.label) : x.label}</span>
@@ -1833,13 +2137,25 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 <h6>{$L.l2717}</h6>
                                 {data.checks.map((c) => (
                                     <div data-check-ok={c.bad == 0}>
-                                        <i class={c.bad == 0 ? "vp:i-[solar--check-circle-linear]" : "vp:i-[solar--danger-triangle-linear]"} />
+                                        <i
+                                            class={
+                                                c.bad == 0
+                                                    ? "vp:i-[solar--check-circle-linear]"
+                                                    : "vp:i-[solar--danger-triangle-linear]"
+                                            }
+                                        />
                                         <span>
                                             <b>{c.label}</b>
                                             <small>{c.detail}</small>
                                         </span>
                                         {c.bad > 0 ? (
-                                            <button type="button" title={$L.l2718} onclick={() => setFilter(d.col, { expr: `NOT ${c.expr}`, label: c.label })}>
+                                            <button
+                                                type="button"
+                                                title={$L.l2718}
+                                                onclick={() =>
+                                                    setFilter(d.col, { expr: `NOT ${c.expr}`, label: c.label })
+                                                }
+                                            >
                                                 {c.bad.toLocaleString()} {$L.l2719}
                                             </button>
                                         ) : (
@@ -1871,7 +2187,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 {!lp.pick ? (
                     <section>
                         <h6>{$L.l2746}</h6>
-                        <input placeholder={$L.l2519} value={lp.search} oninput={(e: Event) => (lp.search = (e.target as HTMLInputElement).value)} />
+                        <input
+                            placeholder={$L.l2519}
+                            value={lp.search}
+                            oninput={(e: Event) => (lp.search = (e.target as HTMLInputElement).value)}
+                        />
                         {!lp.tables && <p data-details-loading>…</p>}
                         <ul data-lookup-tables>
                             {lookupTables().map((t) => (
@@ -1898,7 +2218,19 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                         {lp.loaded.capped ? ` · ${$L.l2748}` : ""}
                                     </small>
                                 )}
-                                <button type="button" onclick={() => Object.assign(lp, { pick: undefined, loaded: undefined, matches: undefined, theirKey: undefined, preview: undefined, chosen: new Set() })}>
+                                <button
+                                    type="button"
+                                    onclick={() =>
+                                        Object.assign(lp, {
+                                            pick: undefined,
+                                            loaded: undefined,
+                                            matches: undefined,
+                                            theirKey: undefined,
+                                            preview: undefined,
+                                            chosen: new Set(),
+                                        })
+                                    }
+                                >
                                     {$L.l2749}
                                 </button>
                             </div>
@@ -1910,7 +2242,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     <h6>{$L.l2751}</h6>
                                     <div data-menu-row>
                                         <code>{lp.col}</code> =
-                                        <select onchange={(e: Event) => chooseLookupKey((e.target as HTMLSelectElement).value)}>
+                                        <select
+                                            onchange={(e: Event) =>
+                                                chooseLookupKey((e.target as HTMLSelectElement).value)
+                                            }
+                                        >
                                             {lp.matches.map((x) => (
                                                 <option value={x.name} selected={lp.theirKey == x.name}>
                                                     {x.name} · {pct(x.rate)} {$L.l2752}
@@ -1920,7 +2256,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     </div>
                                     {lp.preview && (
                                         <p data-lookup-preview data-ok={lp.preview.matched == lp.preview.total}>
-                                            {lp.preview.matched.toLocaleString()} {$L.l2662} {lp.preview.total.toLocaleString()} {$L.l2492} {$L.l2753} (
+                                            {lp.preview.matched.toLocaleString()} {$L.l2662}{" "}
+                                            {lp.preview.total.toLocaleString()} {$L.l2492} {$L.l2753} (
                                             {lp.preview.total ? pct(lp.preview.matched / lp.preview.total) : "0%"})
                                             {lp.unique === false && <em> · {$L.l2754}</em>}
                                         </p>
@@ -1929,22 +2266,42 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 <section>
                                     <h6>{$L.l2755}</h6>
                                     <ul data-lookup-cols>
-                                        {lp.loaded!.columns
-                                            .filter((c) => c.name != lp.theirKey)
+                                        {lp
+                                            .loaded!.columns.filter((c) => c.name != lp.theirKey)
                                             .map((c) => (
                                                 <li>
                                                     <label>
                                                         <input
                                                             type="checkbox"
                                                             checked={lp.chosen.has(c.name)}
-                                                            onchange={() => (lp.chosen.has(c.name) ? lp.chosen.delete(c.name) : lp.chosen.add(c.name))}
+                                                            onchange={() =>
+                                                                lp.chosen.has(c.name)
+                                                                    ? lp.chosen.delete(c.name)
+                                                                    : lp.chosen.add(c.name)
+                                                            }
                                                         />
                                                         <span>{c.name}</span>
                                                         <small>{c.type.toLowerCase()}</small>
                                                     </label>
                                                     {lp.chosen.has(c.name) && !lp.unique && (
-                                                        <select onchange={(e: Event) => (lp.aggs[c.name] = (e.target as HTMLSelectElement).value as LookupAgg)}>
-                                                            {(isNum(c.type) ? ["sum", "avg", "min", "max", "count", "countDistinct", "value"] : ["count", "countDistinct", "min", "max", "value"]).map((k) => (
+                                                        <select
+                                                            onchange={(e: Event) =>
+                                                                (lp.aggs[c.name] = (e.target as HTMLSelectElement)
+                                                                    .value as LookupAgg)
+                                                            }
+                                                        >
+                                                            {(isNum(c.type)
+                                                                ? [
+                                                                      "sum",
+                                                                      "avg",
+                                                                      "min",
+                                                                      "max",
+                                                                      "count",
+                                                                      "countDistinct",
+                                                                      "value",
+                                                                  ]
+                                                                : ["count", "countDistinct", "min", "max", "value"]
+                                                            ).map((k) => (
                                                                 <option value={k} selected={lp.aggs[c.name] == k}>
                                                                     {k == "value" ? $L.l2756 : AGG_LABEL[k as Agg]}
                                                                 </option>
@@ -1955,7 +2312,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                             ))}
                                     </ul>
                                 </section>
-                                <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" disabled={!lp.chosen.size || !lp.theirKey} onclick={addLookup}>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-primary vp:btn-sm"
+                                    disabled={!lp.chosen.size || !lp.theirKey}
+                                    onclick={addLookup}
+                                >
                                     {$L.l2256} {lp.chosen.size} {lp.chosen.size == 1 ? $L.l2757 : $L.l2758}
                                 </button>
                             </>
@@ -1971,7 +2333,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const ap = state.aiPanel!,
             perValue = ap.sample?.length && ap.sampleCost != null ? ap.sampleCost / ap.sample.length : null,
             estimate = perValue != null && ap.values ? perValue * ap.values.length : null;
-        const show = (v: unknown) => (v === null || v === undefined ? "—" : typeof v == "boolean" ? (v ? $L.l2759 : $L.l2760) : String(v));
+        const show = (v: unknown) =>
+            v === null || v === undefined ? "—" : typeof v == "boolean" ? (v ? $L.l2759 : $L.l2760) : String(v);
         return (
             <div data-grid-side-panel onmousedown={(e: Event) => e.stopPropagation()}>
                 <header>
@@ -1984,14 +2347,23 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 </header>
                 <section>
                     <h6>{$L.l2761}</h6>
-                    <textarea
-                        rows={3}
-                        placeholder={$L.l2762}
-                        value={ap.prompt}
-                        oninput={(e: Event) => (ap.prompt = (e.target as HTMLTextAreaElement).value)}
-                    />
+                    <div data-voice-field>
+                        <textarea
+                            rows={3}
+                            placeholder={$L.l2762}
+                            value={ap.prompt}
+                            oninput={(e: Event) => (ap.prompt = (e.target as HTMLTextAreaElement).value)}
+                        />
+                        {m(VoiceMic, {
+                            onText: (text) => (ap.prompt = [ap.prompt.trim(), text].filter(Boolean).join(" ")),
+                        })}
+                    </div>
                     <div data-menu-row>
-                        <select onchange={(e: Event) => (ap.kind = (e.target as HTMLSelectElement).value as AiPanel["kind"])}>
+                        <select
+                            onchange={(e: Event) =>
+                                (ap.kind = (e.target as HTMLSelectElement).value as AiPanel["kind"])
+                            }
+                        >
                             {[
                                 ["category", $L.l2763],
                                 ["text", $L.l2764],
@@ -2003,7 +2375,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 </option>
                             ))}
                         </select>
-                        <input placeholder={$L.l2729} value={ap.name} oninput={(e: Event) => (ap.name = (e.target as HTMLInputElement).value)} />
+                        <input
+                            placeholder={$L.l2729}
+                            value={ap.name}
+                            oninput={(e: Event) => (ap.name = (e.target as HTMLInputElement).value)}
+                        />
                     </div>
                     {ap.kind == "category" && (
                         <input
@@ -2012,7 +2388,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             oninput={(e: Event) => (ap.categories = (e.target as HTMLInputElement).value)}
                         />
                     )}
-                    <button type="button" class="vp:btn vp:btn-sm" disabled={ap.busy || !ap.prompt.trim() || !!ap.running} onclick={aiSample}>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-sm"
+                        disabled={ap.busy || !ap.prompt.trim() || !!ap.running}
+                        onclick={aiSample}
+                    >
                         {ap.busy ? $L.l2768 : ap.sample ? $L.l2769 : $L.l2770}
                     </button>
                 </section>
@@ -2031,14 +2412,17 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         </table>
                         <p data-ai-cost>
                             {ap.values!.length.toLocaleString()} {$L.l2772}
-                            {(ap.distinct ?? 0) > ap.values!.length ? ` (${$L.l2662} ${ap.distinct!.toLocaleString()}; ${$L.l2773})` : ""}
+                            {(ap.distinct ?? 0) > ap.values!.length
+                                ? ` (${$L.l2662} ${ap.distinct!.toLocaleString()}; ${$L.l2773})`
+                                : ""}
                             {estimate != null ? ` · ${$L.l2774} ${money(estimate)} ${$L.l2775}` : ""}
                         </p>
                         {ap.running ? (
                             <div data-ai-progress>
                                 <progress max={ap.running.total} value={ap.running.done} />
                                 <small>
-                                    {ap.running.done.toLocaleString()} / {ap.running.total.toLocaleString()} · {money(ap.running.cost)}
+                                    {ap.running.done.toLocaleString()} / {ap.running.total.toLocaleString()} ·{" "}
+                                    {money(ap.running.cost)}
                                 </small>
                                 <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ap.cancel = true)}>
                                     {$L.l2776}
@@ -2094,8 +2478,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     <button
                         type="button"
                         onclick={async () => {
-                            const r = await viewRun(`SELECT ${ident("__k0")} AS k FROM ${groupedSql()} AS g WHERE ${ident(DEPTH)} = 1`, 5000);
-                            r.forEach((x) => state.group.collapsed.add(JSON.stringify([(x.k as string | null) ?? null])));
+                            const r = await viewRun(
+                                `SELECT ${ident("__k0")} AS k FROM ${groupedSql()} AS g WHERE ${ident(DEPTH)} = 1`,
+                                5000,
+                            );
+                            r.forEach((x) =>
+                                state.group.collapsed.add(JSON.stringify([(x.k as string | null) ?? null])),
+                            );
                             refresh();
                         }}
                     >
@@ -2114,8 +2503,22 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const snapshot = (): GridSteps => ({
         v: 1,
         computed: state.computed.map((c) => ({ name: c.name, text: c.text })),
-        lookups: state.lookups.map(({ label, sourceId, path, ourKey, theirKey, cast, cols }) => ({ label, sourceId, path, ourKey, theirKey, cast, cols })),
-        aiCols: state.aiCols.map((c) => ({ name: c.name, from: c.from, kind: c.kind, prompt: c.prompt, answers: [...c.answers] })),
+        lookups: state.lookups.map(({ label, sourceId, path, ourKey, theirKey, cast, cols }) => ({
+            label,
+            sourceId,
+            path,
+            ourKey,
+            theirKey,
+            cast,
+            cols,
+        })),
+        aiCols: state.aiCols.map((c) => ({
+            name: c.name,
+            from: c.from,
+            kind: c.kind,
+            prompt: c.prompt,
+            answers: [...c.answers],
+        })),
         sorts: state.sorts,
         filters: state.filters,
         search: state.search,
@@ -2149,7 +2552,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         const dropped: Array<string> = [];
         try {
             const has = (c: string) => detailCols().some((x) => x.name == c);
-            state.casts = Object.fromEntries(Object.entries(st.casts ?? {}).filter(([c]) => a.columns.some((x) => x.name == c)));
+            state.casts = Object.fromEntries(
+                Object.entries(st.casts ?? {}).filter(([c]) => a.columns.some((x) => x.name == c)),
+            );
             for (const l of st.lookups ?? []) {
                 if (!has(l.ourKey) || !a.loadLookup) {
                     dropped.push(l.label);
@@ -2170,11 +2575,25 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 const table = `ai_${String(a.table).replace(/\W/g, "_")}_${state.aiCols.length + 1}_${Date.now() % 100000}`;
                 const cn = await conn();
                 await cn.query(`CREATE OR REPLACE TABLE ${ident(table)} (k VARCHAR, v VARCHAR)`);
-                const rows = c.answers.map(([k, v]) => `(${sqlStr(String(k))}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`);
-                for (let i = 0; i < rows.length; i += 500) await cn.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
-                state.aiCols.push({ name: c.name, from: c.from, kind: c.kind, prompt: c.prompt, table, answers: new Map(c.answers) });
+                const rows = c.answers.map(
+                    ([k, v]) => `(${sqlStr(String(k))}, ${v === null || v === undefined ? "NULL" : sqlStr(String(v))})`,
+                );
+                for (let i = 0; i < rows.length; i += 500)
+                    await cn.query(`INSERT INTO ${ident(table)} VALUES ${rows.slice(i, i + 500).join(", ")}`);
+                state.aiCols.push({
+                    name: c.name,
+                    from: c.from,
+                    kind: c.kind,
+                    prompt: c.prompt,
+                    table,
+                    answers: new Map(c.answers),
+                });
             }
-            state.group = { by: (st.group?.by ?? []).filter(has), aggs: st.group?.aggs ?? {}, collapsed: new Set(st.group?.collapsed ?? []) };
+            state.group = {
+                by: (st.group?.by ?? []).filter(has),
+                aggs: st.group?.aggs ?? {},
+                collapsed: new Set(st.group?.collapsed ?? []),
+            };
             for (const c of st.computed ?? []) {
                 const err = await keepFormula(c.name, c.text, undefined, undefined, true);
                 if (err) dropped.push(`${c.name} (${err})`);
@@ -2269,18 +2688,38 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     searchTimer = window.setTimeout(refresh, 250);
                                 }}
                             />
+                            {m(VoiceMic, {
+                                onText: (text) => {
+                                    state.search = text;
+                                    refresh();
+                                },
+                            })}
                         </label>
                         {grouped().length > 0 && (
                             <span data-grid-chip data-chip-group>
-                                <i class="vp:i-[solar--layers-minimalistic-linear]" /> {grouped().map((g) => state.labels[g] ?? g).join(" › ")}
-                                <button type="button" onclick={() => ((state.group.by = []), state.group.collapsed.clear(), layout(), refresh())}>
+                                <i class="vp:i-[solar--layers-minimalistic-linear]" />{" "}
+                                {grouped()
+                                    .map((g) => state.labels[g] ?? g)
+                                    .join(" › ")}
+                                <button
+                                    type="button"
+                                    onclick={() => (
+                                        (state.group.by = []),
+                                        state.group.collapsed.clear(),
+                                        layout(),
+                                        refresh()
+                                    )}
+                                >
                                     ×
                                 </button>
                             </span>
                         )}
                         {state.sorts.length > 1 && (
                             <span data-grid-chip>
-                                ⇅ {state.sorts.map((s) => `${state.labels[s.col] ?? s.col} ${s.dir == "ASC" ? "▲" : "▼"}`).join(", ")}
+                                ⇅{" "}
+                                {state.sorts
+                                    .map((s) => `${state.labels[s.col] ?? s.col} ${s.dir == "ASC" ? "▲" : "▼"}`)
+                                    .join(", ")}
                                 <button type="button" onclick={() => ((state.sorts = []), refresh())}>
                                     ×
                                 </button>
@@ -2295,7 +2734,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             </span>
                         ))}
                         {state.lookups.map((l, i) => (
-                            <span data-grid-chip title={`${l.ourKey} = ${l.label}.${l.theirKey} → ${l.cols.map((c) => c.as).join(", ")}`}>
+                            <span
+                                data-grid-chip
+                                title={`${l.ourKey} = ${l.label}.${l.theirKey} → ${l.cols.map((c) => c.as).join(", ")}`}
+                            >
                                 <i class="vp:i-[solar--link-round-angle-linear]" /> {l.label} ({l.cols.length})
                                 <button type="button" onclick={() => removeLookup(i)}>
                                     ×
@@ -2312,7 +2754,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         ))}
                         {state.computed.map((c, i) => (
                             <span data-grid-chip title={`${c.name} = ${c.text}`}>
-                                <button type="button" data-chip-edit onclick={() => (state.bar = { index: i, name: c.name, text: c.text })}>
+                                <button
+                                    type="button"
+                                    data-chip-edit
+                                    onclick={() => (state.bar = { index: i, name: c.name, text: c.text })}
+                                >
                                     ƒ {c.name}
                                 </button>
                                 <button
@@ -2337,7 +2783,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             </span>
                         ))}
                         {state.hidden.size > 0 && (
-                            <button type="button" data-grid-chip onclick={() => (state.hidden.clear(), layout(), refresh())}>
+                            <button
+                                type="button"
+                                data-grid-chip
+                                onclick={() => (state.hidden.clear(), layout(), refresh())}
+                            >
                                 {state.hidden.size} {$L.l2491}
                             </button>
                         )}
@@ -2361,7 +2811,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <small data-grid-status>
                             {state.remote && state.counting ? `${$L.l2789}… ` : ""}
                             {state.count.toLocaleString()}
-                            {!grouped().length && !state.remote && state.count != a.loaded ? ` / ${a.loaded.toLocaleString()}` : ""}{" "}
+                            {!grouped().length && !state.remote && state.count != a.loaded
+                                ? ` / ${a.loaded.toLocaleString()}`
+                                : ""}{" "}
                             {grouped().length ? $L.l2727 : $L.l2492}
                             {a.elapsedMs ? ` · ${(a.elapsedMs / 1000).toFixed(1)}s` : ""}
                             {state.countMs ? ` · ${$L.l2493} ${state.countMs} ms` : ""}
@@ -2391,6 +2843,23 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         >
                             <i class="vp:i-[solar--calculator-minimalistic-linear]" /> {$L.l2506}
                         </button>
+                        {a.onToSql && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-ghost vp:btn-xs"
+                                data-grid-to-sql
+                                disabled={a.loading || state.remote || !stepsSummary()}
+                                title={$L.l3126}
+                                onclick={async () => {
+                                    if (await a.onToSql!(transformSql(), stepsSummary())) {
+                                        reset();
+                                        m.redraw();
+                                    }
+                                }}
+                            >
+                                <i class="vp:i-[solar--code-square-linear]" /> {$L.l3127}
+                            </button>
+                        )}
                         {a.onSave && (
                             <button
                                 type="button"
@@ -2425,7 +2894,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             name: state.bar.name,
                             text: state.bar.text,
                             editing: state.bar.index !== undefined,
-                            columns: namesBefore(state.bar.index ?? state.computed.length).filter((n) => n != state.bar?.name || state.bar.index === undefined),
+                            columns: namesBefore(state.bar.index ?? state.computed.length).filter(
+                                (n) => n != state.bar?.name || state.bar.index === undefined,
+                            ),
                             preview: (name, text) => previewFormula(name, text, state.bar?.index),
                             save: (name, text, format) => keepFormula(name, text, state.bar?.index, format),
                             ai: a.aiFormula
@@ -2434,9 +2905,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                       const rows = await sqlRows(`SELECT * FROM ${detail("local", at)} AS d LIMIT 3`);
                                       const columns = namesBefore(at).map((n) => {
                                           const t = detailCols().find((c) => c.name == n)?.type ?? "";
-                                          return { name: n, type: t.toLowerCase(), samples: rows.map((r) => fmt(r[n], t)).filter((v) => v != "null") };
+                                          return {
+                                              name: n,
+                                              type: t.toLowerCase(),
+                                              samples: rows.map((r) => fmt(r[n], t)).filter((v) => v != "null"),
+                                          };
                                       });
-                                      return a.aiFormula!(prompt, columns, FUNCTIONS.map((f) => `${f.sig} — ${f.desc}`).join("\n"), previous);
+                                      return a.aiFormula!(
+                                          prompt,
+                                          columns,
+                                          FUNCTIONS.map((f) => `${f.sig} — ${f.desc}`).join("\n"),
+                                          previous,
+                                      );
                                   }
                                 : undefined,
                             cancel: () => (state.bar = null),
@@ -2452,7 +2932,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 const h = hit(ev);
                                 if (h.row == -1 && h.col >= 0) {
                                     const c = visibleCols()[h.col]!;
-                                    if (h.edge) dragging = { kind: "resize", col: c.name, x0: ev.clientX, w0: widthOf(c) };
+                                    if (h.edge)
+                                        dragging = { kind: "resize", col: c.name, x0: ev.clientX, w0: widthOf(c) };
                                     else if (h.px > h.colX + widthOf(c) - 22) openMenu(c.name, ev);
                                     else {
                                         // click: sort by this column (asc → desc → off); shift+click: add it as a further sort
@@ -2461,7 +2942,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                         if (ev.shiftKey)
                                             state.sorts = nextDir
                                                 ? cur
-                                                    ? state.sorts.map((s) => (s.col == c.name ? { ...s, dir: nextDir } : s))
+                                                    ? state.sorts.map((s) =>
+                                                          s.col == c.name ? { ...s, dir: nextDir } : s,
+                                                      )
                                                     : [...state.sorts, { col: c.name, dir: nextDir }]
                                                 : state.sorts.filter((s) => s.col != c.name);
                                         else state.sorts = nextDir ? [{ col: c.name, dir: nextDir }] : [];
@@ -2478,7 +2961,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                         const depth = Number(row[DEPTH]);
                                         if (depth > 0 && depth < g.length && g.indexOf(c.name) == depth - 1) {
                                             const key = keyOf(row, depth);
-                                            state.group.collapsed.has(key) ? state.group.collapsed.delete(key) : state.group.collapsed.add(key);
+                                            state.group.collapsed.has(key)
+                                                ? state.group.collapsed.delete(key)
+                                                : state.group.collapsed.add(key);
                                             refresh();
                                             return;
                                         }
@@ -2495,7 +2980,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             onmousemove={(ev: MouseEvent & { redraw?: boolean }) => {
                                 ev.redraw = false;
                                 const h = hit(ev);
-                                scroller.style.cursor = h.row == -1 && h.edge ? "col-resize" : h.row == -1 ? "pointer" : "cell";
+                                scroller.style.cursor =
+                                    h.row == -1 && h.edge ? "col-resize" : h.row == -1 ? "pointer" : "cell";
                                 if (dragging?.kind == "resize") {
                                     state.widths[dragging.col] = Math.max(48, dragging.w0 + ev.clientX - dragging.x0);
                                     layout();
@@ -2504,7 +2990,10 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     draw();
                                 }
                             }}
-                            onmouseup={(ev: MouseEvent & { redraw?: boolean }) => ((ev.redraw = false), (dragging = null))}
+                            onmouseup={(ev: MouseEvent & { redraw?: boolean }) => (
+                                (ev.redraw = false),
+                                (dragging = null)
+                            )}
                             ondblclick={(ev: MouseEvent) => {
                                 const h = hit(ev);
                                 if (h.row == -1 && h.edge && h.col >= 0) autofit(visibleCols()[h.col]!.name);
@@ -2537,7 +3026,13 @@ interface LookupPanel {
     search: string;
     pick?: { id: string; name: string; path?: string };
     loading?: boolean;
-    loaded?: { table: string; columns: Array<{ name: string; type: string }>; path: string; rows: number; capped: boolean };
+    loaded?: {
+        table: string;
+        columns: Array<{ name: string; type: string }>;
+        path: string;
+        rows: number;
+        capped: boolean;
+    };
     matches?: Array<{ name: string; type: string; rate: number }>;
     theirKey?: string;
     unique?: boolean;

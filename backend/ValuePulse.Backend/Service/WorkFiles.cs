@@ -420,6 +420,18 @@ public static partial class WorkFiles
         var emb = cp.AddEmbeddedPackagePart(EmbeddedPackagePartType.Xlsx);
         using (var book = ChartBook(c)) emb.FeedData(book);
         var dataId = cp.GetIdOfPart(emb);
+        cp.ChartSpace = new DocumentFormat.OpenXml.Drawing.Charts.ChartSpace(ChartXml(c, dataId, 14));
+        var chartId = s.Part.GetIdOfPart(cp);
+        var id = s.Id++;
+        s.Xml.Append($"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Chart {id}\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>");
+        s.Xml.Append($"<p:xfrm><a:off x=\"{E(x)}\" y=\"{E(y)}\"/><a:ext cx=\"{E(w)}\" cy=\"{E(h)}\"/></p:xfrm>");
+        s.Xml.Append($"<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"{chartId}\"/></a:graphicData></a:graphic></p:graphicFrame>");
+    }
+
+
+    /// <summary>a native chart's XML (the same for a slide and a Word report), with its data in the embedded workbook dataId; size: label points</summary>
+    private static string ChartXml(WorkChart c, string dataId, int size)
+    {
         var n = c.Categories.Count;
         var colours = new[] { Primary, Second, "9AA0B5" };
         var fmt = c.Unit?.Trim() switch
@@ -445,7 +457,7 @@ public static partial class WorkFiles
             // label every value when there are few, else only the last (lines) or none
             var labels = c.Series.Count == 1 && n <= 12 || c.Series.Count > 1 && n <= 5;
             sers.Append(labels
-                ? $"<c:dLbls><c:numFmt formatCode=\"{X(fmt)}\" sourceLinked=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{Txt(14, Ink, true)}<c:dLblPos val=\"{(line ? "t" : "outEnd")}\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>"
+                ? $"<c:dLbls><c:numFmt formatCode=\"{X(fmt)}\" sourceLinked=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{Txt(size, Ink, true)}<c:dLblPos val=\"{(line ? "t" : "outEnd")}\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>"
                 : "<c:dLbls><c:delete val=\"1\"/></c:dLbls>");
             sers.Append($"<c:cat><c:strRef><c:f>Sheet1!$A$2:$A${n + 1}</c:f><c:strCache><c:ptCount val=\"{n}\"/>");
             for (var i = 0; i < n; i++) sers.Append($"<c:pt idx=\"{i}\"><c:v>{X(c.Categories[i])}</c:v></c:pt>");
@@ -460,20 +472,15 @@ public static partial class WorkFiles
             ? $"<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{sers}<c:marker val=\"1\"/><c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:lineChart>"
             : $"<c:barChart><c:barDir val=\"{(c.Type == "bar" ? "bar" : "col")}\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"{(n <= 3 ? 220 : c.Series.Count > 1 ? 80 : 55)}\"/>{(c.Series.Count > 1 ? "<c:overlap val=\"-10\"/>" : "")}<c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:barChart>";
         var horizontal = c.Type == "bar";
-        var catAx = $"<c:catAx><c:axId val=\"5001\"/><c:scaling><c:orientation val=\"{(horizontal ? "maxMin" : "minMax")}\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{(horizontal ? "l" : "b")}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:spPr><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"{Muted}\"/></a:solidFill></a:ln></c:spPr>{Txt(14, Ink)}<c:crossAx val=\"5002\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>";
+        var catAx = $"<c:catAx><c:axId val=\"5001\"/><c:scaling><c:orientation val=\"{(horizontal ? "maxMin" : "minMax")}\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{(horizontal ? "l" : "b")}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:spPr><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"{Muted}\"/></a:solidFill></a:ln></c:spPr>{Txt(size, Ink)}<c:crossAx val=\"5002\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>";
         var valAx = $"<c:valAx><c:axId val=\"5002\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"{(horizontal ? "b" : "l")}\"/><c:numFmt formatCode=\"{X(fmt)}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"5001\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>";
-        var legend = c.Series.Count > 1 ? $"<c:legend><c:legendPos val=\"t\"/><c:overlay val=\"0\"/>{Txt(14, Ink)}</c:legend>" : "";
-        cp.ChartSpace = new DocumentFormat.OpenXml.Drawing.Charts.ChartSpace(
+        var legend = c.Series.Count > 1 ? $"<c:legend><c:legendPos val=\"t\"/><c:overlay val=\"0\"/>{Txt(size, Ink)}</c:legend>" : "";
+        return (
             "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             "<c:roundedCorners val=\"0\"/><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/>" + group + catAx + valAx +
             "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>" + legend + "<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>" +
-            "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>" + Txt(14, Ink) +
+            "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>" + Txt(size, Ink) +
             $"<c:externalData r:id=\"{dataId}\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>");
-        var chartId = s.Part.GetIdOfPart(cp);
-        var id = s.Id++;
-        s.Xml.Append($"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"{id}\" name=\"Chart {id}\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>");
-        s.Xml.Append($"<p:xfrm><a:off x=\"{E(x)}\" y=\"{E(y)}\"/><a:ext cx=\"{E(w)}\" cy=\"{E(h)}\"/></p:xfrm>");
-        s.Xml.Append($"<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"{chartId}\"/></a:graphicData></a:graphic></p:graphicFrame>");
     }
 
     /// <summary>the chart's data as a one-sheet workbook (categories in A, one column per series), so "Edit data" works</summary>
@@ -612,6 +619,7 @@ public static partial class WorkFiles
             var body = main.Document.Body ??= new W.Body();
             var sect = body.Elements<W.SectionProperties>().LastOrDefault()?.CloneNode(true);
             body.RemoveAllChildren();
+            var drawings = 100;
 
             W.Paragraph P(string? style, string? text = null, bool cite = true)
             {
@@ -638,6 +646,7 @@ public static partial class WorkFiles
             {
                 if (!string.IsNullOrWhiteSpace(sec.Heading)) body.Append(P("Heading1", sec.Heading, false));
                 Markdown(body, sec.Markdown, P);
+                foreach (var v in sec.Visuals) Visual(main, body, v, P, ref drawings);
             }
 
             if (d.Sources.Count > 0)
@@ -741,8 +750,16 @@ public static partial class WorkFiles
                 new W.InsideHorizontalBorder { Val = W.BorderValues.Single, Size = 4, Color = "D9D9D9" },
                 new W.LeftBorder { Val = W.BorderValues.Nil }, new W.RightBorder { Val = W.BorderValues.Nil },
                 new W.InsideVerticalBorder { Val = W.BorderValues.Nil })));
+        // columns sized by what they hold: labels get room, numbers stay narrow (equal widths wrapped labels a syllable a line)
+        var weight = Enumerable.Range(0, cols).Select(c =>
+        {
+            var cells = rows.Skip(1).Select(r => c < r.Count ? r[c] ?? "" : "").ToList();
+            var longest = Math.Max(cells.Count == 0 ? 0 : cells.Max(x => x.Length), (rows.Count > 0 && c < rows[0].Count ? rows[0][c]?.Length ?? 0 : 0) * 0.7);
+            return Math.Clamp(longest, 6, 40);
+        }).ToList();
+        var widths = weight.Select(w => (int)Math.Round(9000 * w / weight.Sum())).ToList();
         var grid = new W.TableGrid();
-        for (var c = 0; c < cols; c++) grid.Append(new W.GridColumn { Width = (9000 / cols).ToString() });
+        for (var c = 0; c < cols; c++) grid.Append(new W.GridColumn { Width = widths[c].ToString() });
         t.Append(grid);
         for (var r = 0; r < rows.Count; r++)
         {
@@ -757,7 +774,7 @@ public static partial class WorkFiles
                     if (r == 0) { run.RunProperties ??= new W.RunProperties(); run.RunProperties.Append(new W.Bold(), new W.Color { Val = "FFFFFF" }); }
                     p.Append(run);
                 }
-                var tcp = new W.TableCellProperties(new W.TableCellWidth { Type = W.TableWidthUnitValues.Dxa, Width = (9000 / cols).ToString() });
+                var tcp = new W.TableCellProperties(new W.TableCellWidth { Type = W.TableWidthUnitValues.Dxa, Width = widths[c].ToString() });
                 if (r == 0) tcp.Append(new W.Shading { Val = W.ShadingPatternValues.Clear, Fill = Primary, Color = "auto" });
                 else if (r % 2 == 0) tcp.Append(new W.Shading { Val = W.ShadingPatternValues.Clear, Fill = Panel, Color = "auto" });
                 tr.Append(new W.TableCell(tcp, p));

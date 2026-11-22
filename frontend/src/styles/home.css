@@ -176,7 +176,25 @@
         @apply vp:bg-primary/12 vp:text-primary;
     }
 }
+/* the microphone alone (PulseBI's prompt has no other controls): bottom-right of the box */
+.ChatInput:has([data-voice-solo]) {
+    position: relative;
+    textarea { @apply vp:pr-11; }
+}
+.ChatInput [data-voice-solo] {
+    @apply vp:absolute vp:right-2 vp:bottom-2 vp:z-[1];
+}
+/* a fieldset sizes to its content by default: a long live transcript widened the PulseBI panel (scroll to see the stop button) */
+fieldset:has(> .ChatInput) {
+    min-inline-size: 0;
+    min-width: 0;
+}
+.ChatInput {
+    min-width: 0;
+    max-width: 100%;
+}
 .ChatInput [data-voice-bar] {
+    @apply vp:min-w-0 vp:overflow-hidden;
     @apply vp:mx-3 vp:mb-1 vp:flex vp:items-center vp:gap-3 vp:rounded-field vp:bg-primary/6 vp:px-3 vp:py-2 vp:text-[13.5px] vp:text-base-content/80;
     [data-voice-text] {
         @apply vp:min-w-0 vp:flex-1 vp:truncate;
@@ -1443,7 +1461,7 @@
     }
 }
 
-:is([data-work-slide], [data-xl-chart]) {
+:is([data-work-slide], [data-xl-chart], [data-doc-chart]) {
     [data-chart] {
         flex: 1;
         min-height: 0;
@@ -2220,4 +2238,161 @@
     [data-attention-more] {
         @apply vp:mx-auto vp:mt-0.5 vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:px-3 vp:py-1 vp:text-xs vp:font-medium vp:text-base-content/60 vp:hover:bg-base-content/5 vp:hover:text-base-content;
     }
+}
+
+/* report visuals (KPI tiles, charts, tables from the data product), in the preview and the PDF */
+[data-doc-visual] {
+    margin: 14px 0 6px;
+    break-inside: avoid;
+    [data-visual-title] {
+        margin: 0 0 6px;
+        color: #1c2333;
+        font-size: 13px;
+        font-weight: 700;
+    }
+    [data-visual-note] {
+        margin: 6px 0 0;
+        color: #6b7280;
+        font-size: 11px;
+        font-style: italic;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+        th {
+            background: #15193a;
+            color: #fff;
+            text-align: left;
+            padding: 5px 8px;
+            font-weight: 600;
+        }
+        td {
+            padding: 4px 8px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        tr:nth-child(even) td {
+            background: #f7f8fc;
+        }
+    }
+}
+[data-doc-figures] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 8px;
+    & > div {
+        display: grid;
+        gap: 2px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: #f1f3fb;
+    }
+    b {
+        color: #3b4cca;
+        font-size: 22px;
+        line-height: 1.1;
+        font-weight: 800;
+    }
+    span {
+        color: #1c2333;
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+    small {
+        color: #6b7280;
+        font-size: 10.5px;
+    }
+}
+[data-doc-chart] {
+    --ws-ink: #1c2333;
+    --ws-muted: #5f6676;
+    --ws-line: #e2dfd8;
+    display: flex;
+    height: 230px;
+    color: #1c2333;
+    [data-chart] {
+        font-size: 11px;
+    }
+    [data-col] b,
+    [data-col-cats] span,
+    [data-bar-line] b,
+    [data-bar-row] [data-cat],
+    [data-line-cats] {
+        font-size: 10px !important;
+    }
+    [data-col-track] {
+        padding-top: 18px !important;
+    }
+    [data-chart-legend] {
+        font-size: 10.5px;
+        gap: 12px;
+        i {
+            width: 9px;
+            height: 9px;
+        }
+    }
+    &[data-type="bar"] {
+        height: auto;
+        min-height: 160px;
+    }
+}
+
+/* PulseBI: widgets loaded live (Arrow → DuckDB-WASM → canvas) */
+[data-live-data] {
+    @apply vp:text-success;
+    &[data-loading] { @apply vp:text-base-content/60; }
+}
+
+/* PulseBI: what-if parameter sliders under the filters */
+[data-board-params] {
+    @apply vp:mb-3 vp:flex vp:flex-wrap vp:items-center vp:gap-x-6 vp:gap-y-2 vp:px-1;
+    label { @apply vp:flex vp:items-center vp:gap-2 vp:text-sm; }
+    span { @apply vp:text-base-content/70; }
+    input { @apply vp:w-40; }
+    b { @apply vp:min-w-12 vp:tabular-nums; }
+}
+/* widget editor: analytics checkboxes, parameter fields */
+[data-analytics] > div { @apply vp:grid vp:grid-cols-2 vp:gap-1 vp:text-xs; label { @apply vp:flex vp:items-center vp:gap-1.5; } }
+/* the what-if row wraps: the parameter's own fields take a full-width row under it (name wide, numbers narrow) */
+[data-field][data-whatif] { @apply vp:flex-wrap; }
+[data-param-edit] {
+    @apply vp:mt-1 vp:grid vp:w-full vp:basis-full vp:gap-1;
+    grid-template-columns: 2fr repeat(4, minmax(0, 1fr));
+    label { @apply vp:flex vp:min-w-0 vp:flex-col vp:gap-0.5; }
+    input { @apply vp:w-full vp:min-w-0; }
+    small { @apply vp:text-[10px] vp:opacity-60; }
+}
+[data-whatif] > div, [data-action] > div { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1; }
+
+[data-live-data][data-extract] { @apply vp:cursor-pointer vp:text-base-content/70 vp:hover:text-primary; }
+
+/* PulseIQ sidebar: Work threads in folders by data product; chats as a plain list */
+[data-pulse-sidebar] [data-work-folders] {
+    [data-work-folder] {
+        @apply vp:flex vp:flex-col;
+    }
+    [data-folder-head] {
+        @apply vp:flex vp:w-full vp:items-center vp:gap-2 vp:rounded-field vp:px-2 vp:py-1.5 vp:text-left vp:text-[13.5px] vp:text-base-content/85 vp:hover:bg-base-content/6;
+        i {
+            @apply vp:shrink-0 vp:text-base vp:text-base-content/60;
+        }
+        span {
+            @apply vp:min-w-0 vp:flex-1 vp:truncate;
+        }
+        small {
+            @apply vp:text-[11px] vp:text-base-content/45;
+        }
+    }
+    [data-folder-items] {
+        @apply vp:ml-3.5 vp:flex vp:flex-col vp:border-l vp:border-base-content/10 vp:pl-1.5;
+    }
+    [data-thread-item] > button {
+        @apply vp:flex vp:items-center vp:gap-1.5;
+    }
+    [data-thread-kind] {
+        @apply vp:shrink-0 vp:text-[13px] vp:text-base-content/45;
+    }
+}
+[data-pulse-sidebar] [data-work-folders] [data-thread-name] {
+    @apply vp:min-w-0 vp:flex-1 vp:truncate;
 }

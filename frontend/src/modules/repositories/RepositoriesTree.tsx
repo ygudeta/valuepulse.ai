@@ -76,6 +76,9 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                         style={`--color:var(${$A.safe.color("repository", type)});`}
                                     />
                                     <span>{name}</span>
+                                    {isFoundation && figure?.value != null && (
+                                        <small data-repository-figure>{$U.number.humanized(figure.value)}</small>
+                                    )}
                                     {isFoundation &&
                                         options &&
                                         m(RepositoryOptions, { entity: item, omit, callbacks, propagate: false })}
@@ -184,7 +187,7 @@ export const RepositoriesTree: m.ClosureComponent<RepositoriesTree> = ({
                 <div class={`RepositoriesTree ${className}`.trim()}>
                     {/** Search */}
                     <div data-repository-search>
-                        <label class="ListSearch vp:input vp:input-sm vp:w-full">
+                        <label class="ListSearch vp:input vp:w-full vp:input-sm">
                             <i class={$A.icons.ui.searchLens} />
                             <input
                                 type="text"

@@ -339,7 +339,14 @@ const details: Record<TraceStageName, (s: Stage) => any> = {
 
 /* ---------------------------------------------------------------- component */
 
-export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boolean; collapsed?: boolean; heading?: string }> = ({ attrs }) => {
+export const BIBuildTrace: m.ClosureComponent<{
+    trace: BuildTrace;
+    working?: boolean;
+    collapsed?: boolean;
+    heading?: string;
+    /** a failed build: run the same request again */
+    onRetry?: () => void;
+}> = ({ attrs }) => {
     // a chat answer shows its reasoning as one line until opened; a dashboard build shows it open
     let collapsed = !!attrs.collapsed,
         showNotes = false;
@@ -362,8 +369,8 @@ export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boo
                 ? trace.error
                 : working
                   ? $L.l1394
-                      .replace("%n%", String(Math.min(received.length + 1, order.length)))
-                      .replace("%t%", String(order.length))
+                        .replace("%n%", String(Math.min(received.length + 1, order.length)))
+                        .replace("%t%", String(order.length))
                   : (trace.stages.results?.summary ?? $L.l1041);
             if (!received.length && !working && !trace.error) return null;
             return (
@@ -386,6 +393,18 @@ export const BIBuildTrace: m.ClosureComponent<{ trace: BuildTrace; working?: boo
                         </span>
                         <i class={collapsed ? $A.icons.ui.chevronRight : $A.icons.ui.chevronDown} />
                     </button>
+                    {trace.error && !working && attrs.onRetry && (
+                        <div data-trace-retry>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-soft vp:btn-error vp:btn-xs"
+                                onclick={attrs.onRetry}
+                            >
+                                <i class="vp:i-[solar--restart-linear]" />
+                                {$L.l3120}
+                            </button>
+                        </div>
+                    )}
                     {!collapsed && (
                         <ol>
                             {order

@@ -199,7 +199,10 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
                 }
                 else
                 {
-                    throw new InvalidOperationException("Agent failed to produce a valid dashboard response.");
+                    // the agent says why it stopped (a provider error, a query that failed): pass that on, in plain words
+                    throw new InvalidOperationException(!result.Success && result.Output is string why && why.Length > 0
+                        ? Plain(why)
+                        : "Agent failed to produce a valid dashboard response.");
                 }
 
                 // 3. Frontier Layout Strategy (Final Board)
@@ -277,6 +280,25 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
                 _logger.LogError(ex, "Orchestration failed");
                 return new OrchestrationResult { Success = false, Output = ex.Message, ShouldTerminate = true };
             }
+        }
+
+        /// <summary>
+        /// An AI provider's error in words a dashboard builder can act on (the raw text is in the log): out of credits,
+        /// a bad or missing key, rate limits, overload. Anything else is kept as it is.
+        /// </summary>
+        internal static string Plain(string error)
+        {
+            var e = error.ToLowerInvariant();
+            var provider = e.Contains("anthropic") ? "Anthropic" : e.Contains("openai") ? "OpenAI" : e.Contains("gemini") || e.Contains("google") ? "Google" : "AI provider";
+            if (e.Contains("credit balance is too low") || e.Contains("insufficient_quota") || e.Contains("exceeded your current quota"))
+                return $"The {provider} account has run out of credits. Add credits in the provider's billing settings, or pick another model for dashboards on the AI Models page.";
+            if (e.Contains("invalid x-api-key") || e.Contains("authentication_error") || e.Contains("incorrect api key") || e.Contains("invalid_api_key"))
+                return $"The {provider} API key was rejected. Check the key on the AI Models page.";
+            if (e.Contains("rate_limit") || e.Contains("rate limit") || e.Contains("429"))
+                return $"{provider} is rate-limiting requests right now. Wait a minute and try again.";
+            if (e.Contains("overloaded") || e.Contains("529") || e.Contains("503"))
+                return $"{provider} is overloaded right now. Try again in a moment.";
+            return error.Length > 300 ? error[..300] + "…" : error;
         }
 
         // --------------------------------------------------------------------------------

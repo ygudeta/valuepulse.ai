@@ -4,6 +4,7 @@ import { type WorkIqMenuItem, isMac } from "@modules/workiq/WorkIqMenu";
 const k = (mac: string, other: string) => (isMac ? mac : other);
 
 /** What the menus can ask the editor page to do (WorkIQ actions, not editor commands). */
+
 export interface EditorMenuActions {
     run: (command: string, params?: unknown) => void;
     ask: (label: string, fallback?: string, multiline?: boolean) => Promise<string | null>;
@@ -25,6 +26,8 @@ export interface EditorMenuActions {
     canManage: boolean;
     /** Spreadsheets: the chart gallery (every PulseBI chart type). */
     charts?: () => void;
+    /** the workbook's PulseBI pictures (maps, Sankey…) live: hover for values, zoom */
+    visuals?: () => void;
     /** Spreadsheets: a new sheet with a catalog table's rows (Data › Load from data source). */
     loadData?: () => void;
     /** Company admin: can save this file as an organization template. */
@@ -288,6 +291,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
                   { label: $L.l2165, icon: "vp:i-[solar--widget-2-linear]", run: run("insert.table", {}) },
                   !!a.loadData && { label: $L.l2517, icon: "vp:i-[solar--database-linear]", run: a.loadData! },
                   { label: $L.l2166, icon: "vp:i-[solar--chart-2-linear]", run: a.charts ?? run("insert.chart", {}) },
+                  !!a.visuals && { label: $L.l3046, icon: "vp:i-[solar--cursor-square-linear]", run: a.visuals },
                   { label: $L.l2181, icon: "vp:i-[solar--pie-chart-2-linear]", run: run("insert.pivotTable", {}) },
                   {
                       label: $L.l2167,

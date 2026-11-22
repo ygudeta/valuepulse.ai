@@ -81,6 +81,8 @@ public static class WorkIqPolisher
             // tables: full width, light borders, shaded header row, banded body rows, roomy cells
             foreach (var t in body.Descendants<W.Table>())
             {
+                // KPI tiles keep their own look (light tiles, a big value over a small label), not a header row
+                if (t.GetFirstChild<W.TableProperties>()?.TableCaption?.Val?.Value == "PulseIQ key figures") continue;
                 var tp = t.GetFirstChild<W.TableProperties>() ?? t.PrependChild(new W.TableProperties());
                 tp.TableStyle?.Remove();
                 tp.TableWidth = new W.TableWidth { Type = W.TableWidthUnitValues.Pct, Width = "5000" };

@@ -213,7 +213,406 @@ export const CHARTS: Array<Chart> = [
         how: "visual",
         hint: "Parent and Child columns, or one column per level",
     },
+    {
+        id: "mapRegions",
+        label: "Filled map",
+        icon: "vp:i-[solar--map-bold-duotone]",
+        how: "visual",
+        hint: "A country, US state, province, US county (name or FIPS) or ZIP column + a value",
+    },
+    {
+        id: "mapPoints",
+        label: "Point map",
+        icon: "vp:i-[solar--map-point-wave-bold-duotone]",
+        how: "visual",
+        hint: "Latitude and Longitude columns (a value column sizes the points)",
+    },
 ];
+
+// ---- maps: the same outlines as PulseBI's map widget (public/geo, Natural Earth + Census, public domain)
+
+type Feature = {
+    type: "Feature";
+    properties: { code: string; name: string; short?: string; iso3?: string; alt?: Array<string>; country?: string };
+    geometry: any;
+};
+type Geo = { type: "FeatureCollection"; features: Array<Feature> };
+const geoCache: Record<string, Promise<any>> = {};
+const geo = (file: string) => (geoCache[file] ??= fetch(`/geo/${file}.json`).then((r) => r.json()));
+const key = (v: unknown) =>
+    String(v ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\b(county|parish|borough|state of|republic of|the)\b/g, "")
+        .replace(/[^a-z0-9]/g, "");
+const MAP_RAMP = ["#cfe1f7", "#9cc2ee", "#5d97df", "#2f6cc4", "#1a4592"];
+const LAT = /^(lat|latitude|y)$|(^|[ _])lat(itude)?$/i,
+    LON = /^(lon|lng|long|longitude|x)$|(^|[ _])(lon|lng|long)(gitude)?$/i;
+
+/** Which outlines a column of place names or codes belongs to, and the lookup from a cell to its outline. */
+const regionsOf = async (values: Array<unknown>) => {
+    const levels: Array<[string, (f: Feature) => Array<string>]> = [
+        [
+            "countries",
+            (f) => [f.properties.code, f.properties.iso3 ?? "", f.properties.name, ...(f.properties.alt ?? [])],
+        ],
+        ["us-states", (f) => [f.properties.code, f.properties.name]],
+        [
+            "us-counties",
+            (f) => [f.properties.code, f.properties.name, f.properties.short ?? "", +f.properties.code + ""],
+        ],
+        [
+            "provinces",
+            (f) => [
+                f.properties.code,
+                f.properties.name,
+                f.properties.short ? `${f.properties.country}${f.properties.short}` : "",
+            ],
+        ],
+    ];
+    let best: { file: string; geo: Geo; find: Map<string, Feature>; hits: number } | null = null;
+    for (const [file, names] of levels) {
+        const g: Geo = await geo(file);
+        const find = new Map<string, Feature>();
+        for (const f of g.features) for (const n of names(f)) if (n && !find.has(key(n))) find.set(key(n), f);
+        if (file == "us-counties") {
+            // counties named without their state ("Alameda"): the state where most of the names are counties
+            const bareStates = new Map<string, Array<string>>();
+            for (const f of g.features) {
+                const [name, st] = [f.properties.name.split(", ")[0]!, f.properties.name.split(", ").at(-1)!];
+                const k = key(name);
+                bareStates.set(k, [...(bareStates.get(k) ?? []), st]);
+            }
+            const byState = new Map<string, number>();
+            for (const v of new Set(values.map(key)))
+                for (const st of bareStates.get(v) ?? []) byState.set(st, (byState.get(st) ?? 0) + 1);
+            const state = [...byState.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+            if (state)
+                for (const f of g.features)
+                    if (f.properties.name.endsWith(", " + state)) {
+                        const bare = key(f.properties.name.split(", ")[0]);
+                        if (!find.has(bare)) find.set(bare, f);
+                    }
+        }
+        const hits = values.filter((v) => find.has(key(v))).length;
+        if (!best || hits > best.hits) best = { file, geo: g, find, hits };
+        if (hits >= values.length * 0.9) break; // countries before states before counties: the first that fits
+    }
+    return best!;
+};
+
+/** A filled (choropleth) or point map as an ECharts option, on outlines registered with ECharts. */
+/** [minLon, minLat, maxLon, maxLat] of an outline. */
+const bboxOf = (f: Feature) => {
+    let b = [180, 90, -180, -90];
+    const walk = (c: any): void => {
+        if (typeof c[0] == "number")
+            b = [Math.min(b[0]!, c[0]), Math.min(b[1]!, c[1]), Math.max(b[2]!, c[0]), Math.max(b[3]!, c[1])];
+        else for (const x of c) walk(x);
+    };
+    walk(f.geometry?.coordinates ?? []);
+    return b as [number, number, number, number];
+};
+/** The outlines whose centre is near an area (the data's extent plus a margin): the map zooms to where the data is,
+ * and a huge neighbour (Russia next to Slovakia) doesn't pull the view out. */
+const near = (features: Array<Feature>, box: [number, number, number, number], margin: number) => {
+    const close = (b: [number, number, number, number]) => {
+        const [x, y] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+        return x >= box[0] - margin && x <= box[2] + margin && y >= box[1] - margin && y <= box[3] + margin;
+    };
+    const holds = (b: [number, number, number, number]) =>
+        b[0] <= box[0] && b[2] >= box[2] && b[1] <= box[1] && b[3] >= box[3];
+    return features
+        .map((f) => {
+            // a country's far islands (Svalbard, French Guiana) would stretch the view: keep only its parts near the data
+            if (f.geometry?.type != "MultiPolygon") return f;
+            const parts = (f.geometry.coordinates as Array<any>).filter((poly) => {
+                const b = bboxOf({ ...f, geometry: { type: "Polygon", coordinates: poly } });
+                return close(b) || holds(b);
+            });
+            return parts.length ? { ...f, geometry: { type: "MultiPolygon", coordinates: parts } } : f;
+        })
+        .filter((f) => close(bboxOf(f)) || holds(bboxOf(f)));
+};
+/** The extent of most of the points (0.5%-99.5%), so a stray row doesn't zoom the map out. */
+const extent = (pts: Array<{ lat: number; lon: number }>): [number, number, number, number] => {
+    const q = (xs: Array<number>, t: number) =>
+        xs[Math.min(xs.length - 1, Math.max(0, Math.round(t * (xs.length - 1))))]!;
+    const lons = pts.map((p) => p.lon).sort((a, b) => a - b),
+        lats = pts.map((p) => p.lat).sort((a, b) => a - b);
+    const cut = pts.length > 200 ? 0.005 : 0;
+    return [q(lons, cut), q(lats, cut), q(lons, 1 - cut), q(lats, 1 - cut)];
+};
+const compact = (n: number) =>
+    new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+/** Every selected column of a row, as tooltip lines (empty cells left out). */
+const rowLines = (head: Array<string>, row: Array<unknown> | undefined, skip: Array<number> = []) =>
+    (row ?? [])
+        .map((v, i) =>
+            skip.includes(i) || v === null || v === "" || !head[i] ? "" : `${head[i]}: <b>${fmtNum(v)}</b>`,
+        )
+        .filter(Boolean)
+        .slice(0, 14)
+        .join("<br>");
+const fmtNum = (v: unknown) =>
+    typeof v == "number" ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(v ?? "");
+/** live: the interactive version (zoom and pan); both carry hover tooltips, which a picture simply doesn't show */
+const mapOption = async (id: string, rows: Array<Array<unknown>>, label: string, live = false) => {
+    const echarts = await import("echarts");
+    const head = rows[0]!.map((h) => String(h ?? "")),
+        body = rows.slice(1);
+    const numeric = (i: number) =>
+        body.length > 0 && body.filter((r) => r[i] !== "" && r[i] != null).every((r) => num(r[i]) !== null);
+    const base = {
+        animation: false,
+        backgroundColor: "#fff",
+        title: { text: label, left: "center", textStyle: { fontSize: 16 } },
+        tooltip: { trigger: "item", confine: true },
+    };
+    const visual = (vals: Array<number>, extra: any = {}) => ({
+        type: "continuous",
+        min: Math.min(...vals),
+        max: Math.max(...vals),
+        left: 16,
+        bottom: 16,
+        calculable: false,
+        // the ends of the scale, so the shading reads as numbers
+        text: [compact(Math.max(...vals)), compact(Math.min(...vals))],
+        itemHeight: 120,
+        inRange: { color: MAP_RAMP },
+        textStyle: { fontSize: 11 },
+        ...extra,
+    });
+    const register = (name: string, _g: Geo, features: Array<Feature>) =>
+        echarts.registerMap(name, {
+            type: "FeatureCollection",
+            features: features.map((f) => ({ ...f, properties: { ...f.properties, name: f.properties.code } })),
+        } as any);
+    const latCol = head.findIndex((h) => LAT.test(h.trim())),
+        lonCol = head.findIndex((h) => LON.test(h.trim()));
+    const zipCol = head.findIndex(
+        (h, i) => /zip|postal/i.test(h) && body.every((r) => /^\d{5}$/.test(String(r[i] ?? "").padStart(5, "0"))),
+    );
+    if (id == "mapPoints" || (latCol >= 0 && lonCol >= 0) || zipCol >= 0) {
+        // points: latitude/longitude columns, or ZIP codes at their centroids
+        let pts: Array<{ name: string; lat: number; lon: number; v: number | null; row: Array<unknown> }>;
+        // the value that sizes the points: a measure, not an id or code column
+        const valCol = head.findIndex(
+            (h, i) =>
+                i != latCol &&
+                i != lonCol &&
+                i != zipCol &&
+                numeric(i) &&
+                !/(^|[ _])(id|code|key|zip|fips|cds)s?$|^(id|code)/i.test(h.trim()),
+        );
+        const labelCol = head.findIndex((_, i) => i != latCol && i != lonCol && i != valCol && !numeric(i));
+        if (latCol >= 0 && lonCol >= 0) {
+            pts = body
+                .map((r) => ({
+                    name: String(r[labelCol] ?? ""),
+                    lat: num(r[latCol])!,
+                    lon: num(r[lonCol])!,
+                    v: valCol >= 0 ? num(r[valCol]) : null,
+                    row: r,
+                }))
+                .filter((p) => p.lat != null && p.lon != null && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
+        } else if (zipCol >= 0) {
+            const zips: Record<string, [number, number]> = await geo("us-zip");
+            pts = body
+                .map((r) => ({ z: String(r[zipCol] ?? "").padStart(5, "0"), r }))
+                .filter(({ z }) => zips[z])
+                .map(({ z, r }) => ({
+                    name: labelCol >= 0 ? String(r[labelCol]) : z,
+                    lat: zips[z]![0],
+                    lon: zips[z]![1],
+                    v: valCol >= 0 ? num(r[valCol]) : null,
+                    row: r,
+                }));
+        } else throw new Error("A point map needs Latitude and Longitude columns (or a ZIP column).");
+        if (pts.length == 0) throw new Error("None of the rows has a usable latitude and longitude.");
+        // the outlines under the points: US states when they're all in the US, otherwise the world
+        const inUs = pts.every((p) => p.lat > 18 && p.lat < 72 && p.lon > -180 && p.lon < -60);
+        const g: Geo = await geo(inUs ? "us-states" : "countries");
+        const vals = pts.map((p) => p.v).filter((v): v is number => v != null);
+        const top = vals.length ? Math.max(...vals.map(Math.abs)) || 1 : 1;
+        const box = extent(pts);
+        // only the outlines around the points, so the map zooms to them (California schools show California, not the US)
+        const all = inUs ? g.features : g.features.filter((f) => f.properties.code != "AQ");
+        const shownOutlines = near(all, box, Math.max(inUs ? 1 : 4, 0.15 * Math.max(box[2] - box[0], box[3] - box[1])));
+        const mapName = `vp-pts-${inUs ? "us" : "world"}-${box.map((x) => Math.round(x)).join("_")}`;
+        register(mapName, g, shownOutlines.length ? shownOutlines : all);
+        return {
+            ...base,
+            title: {
+                ...base.title,
+                text: `${label}: ${pts.length.toLocaleString()} locations${valCol >= 0 ? `, sized by ${head[valCol]}` : ""}`,
+            },
+            geo: {
+                map: mapName,
+                roam: live,
+                top: 50,
+                bottom: 20,
+                itemStyle: { areaColor: "#f1f3f6", borderColor: "#c3c9d2", borderWidth: 0.6 },
+                emphasis: { disabled: true },
+            },
+            ...(vals.length ? { visualMap: visual(vals, { dimension: 2, seriesIndex: 0 }) } : {}),
+            series: [
+                {
+                    type: "scatter",
+                    coordinateSystem: "geo",
+                    // all points in one frame: progressive rendering would be captured half drawn
+                    progressive: 0,
+                    data: pts.map((p) => ({ name: p.name, value: [p.lon, p.lat, p.v ?? 1], row: p.row })),
+                    // every selected column of the point's row, coordinates last
+                    tooltip: {
+                        formatter: (x: any) =>
+                            `<b>${x.name || "Location"}</b><br>` +
+                            rowLines(head, x.data?.row, [labelCol, latCol, lonCol]) +
+                            `<br><small>${(+x.value[1]).toFixed(4)}, ${(+x.value[0]).toFixed(4)}</small>`,
+                    },
+                    symbolSize: (v: Array<number>) => (vals.length ? 6 + 22 * Math.sqrt(Math.abs(v[2]!) / top) : 8),
+                    itemStyle: { color: "#2f6cc4", opacity: 0.8, borderColor: "#fff", borderWidth: 1 },
+                    label:
+                        pts.length <= 15
+                            ? { show: true, formatter: "{b}", position: "right", fontSize: 10, color: "#333" }
+                            : { show: false },
+                },
+            ],
+        };
+    }
+    // filled: the place column is the text column whose values match the most outlines; the value is the first number column
+    const idLike = (h: string) => /(^|[ _])(id|code|key|zip|fips|cds|year)s?$|^(id|code)/i.test(h.trim());
+    const valCol =
+        [head.findIndex((h, i) => numeric(i) && !idLike(h)), head.findIndex((_, i) => numeric(i))].find(
+            (i) => i >= 0,
+        ) ?? -1;
+    if (valCol < 0) throw new Error("A filled map needs a value column (numbers) next to the places.");
+    let place: Awaited<ReturnType<typeof regionsOf>> | null = null,
+        placeCol = -1;
+    for (let i = 0; i < head.length; i++) {
+        if (i == valCol) continue;
+        const r = await regionsOf(body.map((x) => x[i]));
+        if (r.hits > 0 && (!place || r.hits > place.hits)) ((place = r), (placeCol = i));
+    }
+    if (!place || placeCol < 0)
+        throw new Error("No column matches countries, US states, provinces, US counties or ZIPs.");
+    // rows per place are added up (school-level rows make a county total)
+    const byPlace = new Map<string, { f: Feature; v: number; label: string; rows: Array<Array<unknown>> }>();
+    let dropped = 0;
+    for (const r of body) {
+        const f = place.find.get(key(r[placeCol])),
+            v = num(r[valCol]);
+        if (!f || v == null) {
+            dropped++;
+            continue;
+        }
+        const was = byPlace.get(f.properties.code);
+        byPlace.set(f.properties.code, {
+            f,
+            v: (was?.v ?? 0) + v,
+            label: String(r[placeCol]),
+            rows: [...(was?.rows ?? []), r],
+        });
+    }
+    const matched = [...byPlace.values()];
+    if (!matched.length) throw new Error("None of the rows matches a place on the map.");
+    // provinces and counties: only the countries / states that appear, so the map zooms to them
+    const countries = new Set(matched.map((x) => x.f!.properties.country ?? x.f!.properties.code.slice(0, 2)));
+    const states = new Set(matched.map((x) => x.f!.properties.name.split(", ").at(-1)));
+    const shown =
+        place.file == "provinces"
+            ? place.geo.features.filter((f) => countries.has(f.properties.country!))
+            : place.file == "us-counties"
+              ? place.geo.features.filter((f) => states.has(f.properties.name.split(", ").at(-1)))
+              : place.file == "countries"
+                ? (() => {
+                      // around the countries in the data (two neighbours in Europe show Europe, not the world)
+                      const world = place.geo.features.filter((f) => f.properties.code != "AQ");
+                      let box: [number, number, number, number] = [180, 90, -180, -90];
+                      for (const x of matched) {
+                          const b = bboxOf(x.f);
+                          box = [
+                              Math.min(box[0], b[0]),
+                              Math.min(box[1], b[1]),
+                              Math.max(box[2], b[2]),
+                              Math.max(box[3], b[3]),
+                          ];
+                      }
+                      return box[2] - box[0] > 200
+                          ? world
+                          : near(world, box, Math.max(6, 0.3 * Math.max(box[2] - box[0], box[3] - box[1])));
+                  })()
+                : place.geo.features.filter((f) => !["PR"].includes(f.properties.code));
+    const mapName = `vp-${place.file}-${[...countries, ...states].join("-").slice(0, 60)}`;
+    register(mapName, place.geo, shown);
+    const vals = matched.map((x) => x.v!);
+    return {
+        ...base,
+        title: { ...base.title, text: `${label}: ${head[valCol]} by ${head[placeCol]}` },
+        visualMap: visual(vals),
+        series: [
+            {
+                type: "map",
+                map: mapName,
+                roam: live,
+                top: 50,
+                bottom: 20,
+                itemStyle: { areaColor: "#f1f3f6", borderColor: "#fff", borderWidth: 0.6 },
+                emphasis: { disabled: true },
+                label: {
+                    show: matched.length <= 12,
+                    fontSize: 9,
+                    color: "#1f2937",
+                    formatter: (p: any) =>
+                        matched.find((x) => x.f!.properties.code == p.name)
+                            ? matched.find((x) => x.f!.properties.code == p.name)!.label
+                            : "",
+                },
+                data: matched.map((x) => ({ name: x.f!.properties.code, value: x.v })),
+                tooltip: {
+                    formatter: (x: any) => {
+                        const hit = byPlace.get(x.name);
+                        if (!hit) return `${x.name}<br><small>no data</small>`;
+                        // one row: all its columns; several: the total, then each column of the first rows
+                        return hit.rows.length == 1
+                            ? `<b>${hit.label}</b><br>${rowLines(head, hit.rows[0], [placeCol])}`
+                            : `<b>${hit.label}</b> <small>(${hit.rows.length} rows)</small><br>` +
+                                  head
+                                      .map((h, i) => {
+                                          if (i == placeCol) return "";
+                                          const ns = hit.rows
+                                              .map((r) => num(r[i]))
+                                              .filter((n): n is number => n != null);
+                                          return ns.length == hit.rows.length && !idLike(h)
+                                              ? `${h}: <b>${fmtNum(ns.reduce((a, b) => a + b, 0))}</b>`
+                                              : "";
+                                      })
+                                      .filter(Boolean)
+                                      .slice(0, 14)
+                                      .join("<br>");
+                    },
+                },
+            },
+        ],
+        // what didn't match is said, not silently dropped
+        graphic:
+            dropped > 0
+                ? [
+                      {
+                          type: "text",
+                          right: 16,
+                          bottom: 16,
+                          style: {
+                              text: `${dropped} of ${body.length} rows not on the map`,
+                              fill: "#6b7280",
+                              fontSize: 11,
+                          },
+                      },
+                  ]
+                : [],
+    };
+};
 
 const colLetters = (n: number) => {
     let s = "";
@@ -230,20 +629,32 @@ const parse = (range: string) => {
 const num = (v: unknown) =>
     typeof v == "number" ? v : typeof v == "string" && v.trim() !== "" && !isNaN(+v) ? +v : null;
 
-/** The selected range (or, for a single cell, the data around it). */
+/** The selected range (or, for a single cell, the data around it). Several selected columns (Ctrl/⌘-click) are read side
+ * by side, so a map or visual can take "County" and "Enrollment" without them being next to each other. */
 const selectedRange = async (ed: Sheet) => {
-    let sel = String((await ed.execute("document.inspect", {}))?.selection ?? "A1").split(",")[0]!;
-    if (!sel.includes(":")) {
+    let areas = String((await ed.execute("document.inspect", {}))?.selection ?? "A1")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+    if (areas.length == 1 && !areas[0]!.includes(":")) {
         await ed.execute("selection.currentRegion", {}).catch(() => undefined);
-        sel = String((await ed.execute("document.inspect", {}))?.selection ?? sel).split(",")[0]!;
+        areas = [String((await ed.execute("document.inspect", {}))?.selection ?? areas[0]).split(",")[0]!];
     }
-    const read = await ed.execute("sheet.read", { range: sel });
-    return {
-        range: sel,
-        rows: ((read?.values ?? read ?? []) as Array<Array<unknown>>).filter((r) =>
-            r.some((v) => v !== null && v !== ""),
-        ),
-    };
+    return { range: areas[0]!, ranges: areas, rows: await readAreas(ed, areas) };
+};
+
+/** Areas of the active sheet read side by side (one block of columns each), empty rows dropped. */
+const readAreas = async (ed: Sheet, areas: Array<string>) => {
+    const blocks: Array<Array<Array<unknown>>> = [];
+    for (const area of areas.slice(0, 6)) {
+        const read = await ed.execute("sheet.read", { range: area });
+        blocks.push((read?.values ?? read ?? []) as Array<Array<unknown>>);
+    }
+    const height = Math.max(0, ...blocks.map((b) => b.length));
+    const rows = Array.from({ length: height }, (_, i) =>
+        blocks.flatMap((b) => b[i] ?? Array(b[0]?.length ?? 1).fill(null)),
+    );
+    return rows.filter((r) => r.some((v) => v !== null && v !== ""));
 };
 
 /** ECharts option for the PulseBI visuals a spreadsheet can't draw itself. */
@@ -256,6 +667,7 @@ const visualOption = (id: string, rows: Array<Array<unknown>>, title: string): a
         animation: false,
         backgroundColor: "#fff",
         title: { text: title, left: "center", textStyle: { fontSize: 16 } },
+        tooltip: { trigger: "item", confine: true },
     };
     if (id == "gauge") {
         const v = num(body[0]?.[numCol >= 0 ? numCol : 1]) ?? num(head.find((x) => num(x) !== null)) ?? 0;
@@ -400,15 +812,26 @@ const renderPng = async (option: any) => {
 
 /** Adds the chart for the selected range. Returns a short description of what was added. */
 export const insertChart = async (ed: Sheet, c: Chart) => {
-    const { range, rows } = await selectedRange(ed);
+    const { range, ranges, rows } = await selectedRange(ed);
     if (rows.length < 2) throw new Error($L.l2487);
     const b = parse(range);
     const title = String(rows[0]?.[rows[0].length - 1] ?? c.label);
     // next to the data, below the charts and pictures already on the sheet (about 18 rows each)
     const ins = await ed.execute("document.inspect", {}).catch(() => null);
-    const sheet = (ins?.sheets ?? []).find((x: any) => x.name == ins?.activeSheet) ?? ins?.sheets?.[0];
-    const objects = (sheet?.charts?.length ?? 0) + (typeof sheet?.images == "number" ? sheet.images : (sheet?.images?.length ?? 0));
-    const at = `${colLetters(b.c2 + 2)}${b.r1 + objects * 18}`;
+    // activeSheet is the sheet's index (older builds gave its name)
+    const sheet =
+        (typeof ins?.activeSheet == "number" ? ins.sheets?.[ins.activeSheet] : null) ??
+        (ins?.sheets ?? []).find((x: any) => x.name == ins?.activeSheet) ??
+        ins?.sheets?.[0];
+    const objects =
+        (sheet?.charts?.length ?? 0) + (typeof sheet?.images == "number" ? sheet.images : (sheet?.images?.length ?? 0));
+    // beside the whole table, not over it (a selection of two columns in a wide table would otherwise cover the rest)
+    const used =
+        typeof sheet?.usedRange == "string" && /[A-Z]+\d+:[A-Z]+\d+/.test(sheet.usedRange)
+            ? parse(sheet.usedRange)
+            : null;
+    const right = Math.max(b.c2, ...(ranges ?? []).map((r) => parse(r).c2), used && used.r1 <= b.r1 + 1 ? used.c2 : -1);
+    const at = `${colLetters(right + 2)}${b.r1 + objects * 18}`;
     if (c.how == "native") {
         await ed.execute("insert.chart", {
             range,
@@ -417,6 +840,7 @@ export const insertChart = async (ed: Sheet, c: Chart) => {
             title: `${c.label}: ${title}`,
             at,
         });
+        await ed.execute("selection.set", { range: at }).catch(() => undefined); // the view goes to the new chart
         return `${c.label} · ${range}`;
     }
     if (c.how == "format") {
@@ -428,7 +852,10 @@ export const insertChart = async (ed: Sheet, c: Chart) => {
         });
         return `${c.label} · ${values}`;
     }
-    const png = await renderPng(visualOption(c.id, rows, `${c.label}: ${title}`));
+    const option = c.id.startsWith("map")
+        ? await mapOption(c.id, rows, c.label)
+        : visualOption(c.id, rows, `${c.label}: ${title}`);
+    const png = await renderPng(option);
     await ed.execute("insert.picture", {
         base64: png,
         mime: "image/png",
@@ -437,7 +864,153 @@ export const insertChart = async (ed: Sheet, c: Chart) => {
         height: 300,
         alt: `${c.label} (PulseBI) of ${range}`,
     });
+    // the picture is static; the workbook remembers what it shows, so the live version (hover, zoom) can be opened
+    await register(ed, {
+        t: c.id,
+        s: sheet?.name ?? "",
+        r: ranges,
+        at,
+        title: option?.title?.text ?? `${c.label}: ${title}`,
+    }).catch(() => undefined);
+    await ed.execute("selection.set", { range: at }).catch(() => undefined); // the view goes to the new chart
     return `${c.label} · ${range}`;
+};
+
+// ---- live PulseBI visuals: pictures in the sheet, interactive in a viewer
+
+/** What a PulseBI picture shows, kept in the workbook as a hidden defined name (saved with the file, like an add-in's
+ * metadata): its type, sheet, the cell areas it reads and where the picture sits. */
+export type VisualSpec = { t: string; s: string; r: Array<string>; at: string; title?: string; name?: string };
+const PREFIX = "_PulseBI_";
+
+const register = async (ed: Sheet, spec: VisualSpec) => {
+    const names: Array<{ name: string }> = (await ed.execute("document.inspect", {}))?.names ?? [];
+    const n =
+        1 +
+        Math.max(0, ...names.filter((x) => x.name.startsWith(PREFIX)).map((x) => +x.name.slice(PREFIX.length) || 0));
+    const json = JSON.stringify(spec).replace(/"/g, '""');
+    await ed.execute("formulas.defineName", { name: `${PREFIX}${n}`, refersTo: `="${json}"` });
+};
+
+/** The PulseBI visuals the workbook knows about (newest first). */
+export const visualsOf = async (ed: Sheet): Promise<Array<VisualSpec>> => {
+    const names: Array<{ name: string; refersTo: string }> = (await ed.execute("document.inspect", {}))?.names ?? [];
+    return names
+        .filter((x) => x.name.startsWith(PREFIX))
+        .map((x) => {
+            try {
+                const json = x.refersTo.replace(/^="/, "").replace(/"$/, "").replace(/""/g, '"');
+                return { ...(JSON.parse(json) as VisualSpec), name: x.name } as VisualSpec | null;
+            } catch {
+                return null as VisualSpec | null;
+            }
+        })
+        .filter((x: VisualSpec | null): x is VisualSpec => !!x)
+        .reverse();
+};
+
+/** The visuals of the workbook, and those on the sheet that's open (for the "Interactive visuals" button). */
+export const visualsHere = async (ed: Sheet) => {
+    const ins = await ed.execute("document.inspect", {});
+    const active = typeof ins?.activeSheet == "number" ? ins.sheets?.[ins.activeSheet]?.name : ins?.activeSheet;
+    const all = await visualsOf(ed);
+    return { all, here: all.filter((v) => v.s == active) };
+};
+
+/** A visual's ECharts option from the cells as they are now (the picture may be older). */
+const liveOption = async (ed: Sheet, v: VisualSpec) => {
+    const ins = await ed.execute("document.inspect", {});
+    const i = (ins?.sheets ?? []).findIndex((x: any) => x.name == v.s);
+    if (i >= 0) await ed.execute("sheet.activate", { sheet: i });
+    const rows = await readAreas(ed, v.r);
+    if (rows.length < 2) throw new Error($L.l2487);
+    const c = CHARTS.find((x) => x.id == v.t);
+    const label = c?.label ?? v.t;
+    return v.t.startsWith("map") ? await mapOption(v.t, rows, label, true) : visualOption(v.t, rows, v.title ?? label);
+};
+
+interface WorkIqVisualViewer extends VPTypeApp.DialogAttributes {
+    editor: () => Sheet | undefined;
+    visuals: Array<VisualSpec>;
+    pick?: VisualSpec;
+}
+
+/** The PulseBI visuals of this workbook, live: hover for values, scroll to zoom, drag to pan; drawn from the cells now. */
+export const WorkIqVisualViewer: m.ClosureComponent<WorkIqVisualViewer> = ({ attrs }) => {
+    (attrs as Required<VPTypeApp.DialogAttributes>)._screen.size = "large";
+    let current = attrs.pick ?? attrs.visuals[0],
+        chart: any = null,
+        host: HTMLElement | null = null,
+        busy = false,
+        error = "";
+    const show = async (v: VisualSpec) => {
+        current = v;
+        busy = true;
+        error = "";
+        m.redraw();
+        try {
+            const ed = attrs.editor();
+            if (!ed || !host) return;
+            const option = await liveOption(ed, v);
+            const echarts = await import("echarts");
+            if (!chart) {
+                chart = echarts.init(host, null, { renderer: "canvas" });
+                // the dialog settles its size after opening: follow it, so the map isn't cut off
+                new ResizeObserver(() => chart?.resize()).observe(host);
+            }
+            chart.clear();
+            chart.setOption({ ...option, animation: true });
+        } catch (e: any) {
+            error = e?.message ?? $L.l104;
+        } finally {
+            busy = false;
+            m.redraw();
+        }
+    };
+    const resize = () => chart?.resize();
+    return {
+        oncreate: () => window.addEventListener("resize", resize),
+        onremove: () => (window.removeEventListener("resize", resize), chart?.dispose()),
+        view: () => (
+            <article data-visual-viewer>
+                <header>
+                    <h3 class="vp:sh-text-gradient-linear vp:text-xl">{$L.l3046}</h3>
+                    {m(DialogControls, { dialog: attrs })}
+                </header>
+                <div>
+                    <nav>
+                        {attrs.visuals.map((v) => (
+                            <button type="button" data-active={v === current} onclick={() => show(v)}>
+                                <i
+                                    class={
+                                        CHARTS.find((c) => c.id == v.t)?.icon ?? "vp:i-[solar--chart-2-bold-duotone]"
+                                    }
+                                />
+                                <span>
+                                    <b>{v.title ?? v.t}</b>
+                                    <small>
+                                        {v.s} · {v.r.join(", ")}
+                                    </small>
+                                </span>
+                            </button>
+                        ))}
+                    </nav>
+                    <section data-busy={busy}>
+                        <div
+                            data-visual-canvas
+                            oncreate={({ dom }) => {
+                                // drawn once the element is in the page (the dialog mounts its content itself)
+                                host = dom as HTMLElement;
+                                if (current) requestAnimationFrame(() => show(current!));
+                            }}
+                        />
+                        {error && <p data-visual-error>{error}</p>}
+                        <small>{$L.l3048}</small>
+                    </section>
+                </div>
+            </article>
+        ),
+    };
 };
 
 interface WorkIqChartGallery extends VPTypeApp.DialogAttributes {

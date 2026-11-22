@@ -39,6 +39,24 @@ public sealed class StorageConnectionDto
     public string? Status { get; set; }
 }
 
+/// <summary>Where a file's current version is stored: the cloud and its full path (file information panel).</summary>
+public sealed class WorkIqStorageLocationDto
+{
+    /// <summary>gcs | s3 | adls | local</summary>
+    public string Kind { get; set; } = "local";
+    /// <summary>"Google Cloud Storage", "Amazon S3", "Azure Data Lake Storage", "ValuePulse server"</summary>
+    public string Label { get; set; } = "";
+    /// <summary>The storage connection's name (Connections page), when it is one.</summary>
+    public string? Connection { get; set; }
+    /// <summary>gs://bucket/prefix/key, s3://…, abfss://container@account.dfs.core.windows.net/…, or the key on the server</summary>
+    public string Path { get; set; } = "";
+    /// <summary>The object in the cloud's own console (GCS, S3); none for ADLS or the server.</summary>
+    public string? Url { get; set; }
+    public int Version { get; set; }
+    /// <summary>Local files with a scheduled cloud copy: where that copy is (once this version is synced).</summary>
+    public WorkIqStorageLocationDto? CloudCopy { get; set; }
+}
+
 public sealed class WorkIqFileDto
 {
     public Guid Id { get; set; }
@@ -110,7 +128,7 @@ public sealed class WorkIqService
             Status = row?.Status ?? "default", LastError = row?.LastError, LastTestedAt = row?.LastTestedAt,
         };
         dto.Connections = await _db.Connections.AsNoTracking()
-            .Where(c => c.CompanyId == companyId && (c.PlatformName == "s3" || c.PlatformName == "adls"))
+            .Where(c => c.CompanyId == companyId && (c.PlatformName == "s3" || c.PlatformName == "adls" || c.PlatformName == "gcs"))
             .OrderBy(c => c.Name).Select(c => new StorageConnectionDto { Id = c.Id, Name = c.Name, Platform = c.PlatformName, Status = c.Status }).ToListAsync(ct);
         if (dto.SyncConnectionId != null)
             dto.PendingSync = await _db.WorkIqFiles.CountAsync(f => f.CompanyId == companyId && f.StorageProvider == "local" && f.Version > f.SyncedVersion, ct);
@@ -221,6 +239,9 @@ public sealed class WorkIqService
         public NamedStore(IWorkIqBlobStore inner, string name) { _inner = inner; Provider = name; }
         public string Provider { get; }
         public Task PutAsync(string key, Stream content, string? contentType, CancellationToken ct) => _inner.PutAsync(key, content, contentType, ct);
+        // the creator's labels pass through (a wrapper that dropped them left the bucket's objects unlabelled)
+        public Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct) =>
+            _inner.PutAsync(key, content, contentType, metadata, ct);
         public Task<Stream> GetAsync(string key, CancellationToken ct) => _inner.GetAsync(key, ct);
         public Task DeleteAsync(string key, CancellationToken ct) => _inner.DeleteAsync(key, ct);
         public Task CopyAsync(string fromKey, string toKey, CancellationToken ct) => _inner.CopyAsync(fromKey, toKey, ct);
@@ -253,7 +274,8 @@ public sealed class WorkIqService
                     var key = WorkIqStorageKeys.For(companyId, f.Id, v);
                     Stream src;
                     try { src = await local.GetAsync(key, ct); } catch (FileNotFoundException) { continue; }
-                    await using (src) await cloud.PutAsync(key, src, f.ContentType, ct);
+                    var by = await _db.WorkIqFileVersions.Where(x => x.FileId == f.Id && x.Version == v).Select(x => x.CreatedBy).FirstOrDefaultAsync(ct);
+                    await using (src) await cloud.PutAsync(key, src, f.ContentType, await CreatorLabelsAsync(f, v, by, ct), ct);
                     versions++;
                 }
                 f.SyncedVersion = f.Version; files++;
@@ -456,6 +478,67 @@ public sealed class WorkIqService
         return path;
     }
 
+    /// <summary>
+    /// The current version's location: the storage it was written to (a connection, or the server) resolved to the
+    /// bucket / container path and a link to it in that cloud's console. Anyone who can open the file can see it.
+    /// </summary>
+    public async Task<WorkIqStorageLocationDto> StorageLocationAsync(long companyId, long userId, Guid id, CancellationToken ct)
+    {
+        var (f, _) = await AccessAsync(companyId, userId, id, Viewer, ct);
+        var key = string.IsNullOrWhiteSpace(f.StorageKey) ? WorkIqStorageKeys.For(companyId, f.Id, f.Version) : f.StorageKey;
+        var here = await LocateAsync(companyId, f.StorageProvider ?? "local", key, ct);
+        here.Version = f.Version;
+        if (here.Kind == "local")
+        {
+            // local drive with a scheduled copy: the copy keeps the same key in the sync connection
+            var row = await _db.WorkIqStorageSettings.AsNoTracking().FirstOrDefaultAsync(x => x.CompanyId == companyId, ct);
+            if (row != null && Long(row.Settings, "syncConnectionId") is { } sync && f.SyncedVersion >= f.Version)
+            {
+                here.CloudCopy = await LocateAsync(companyId, $"conn:{sync}", key, ct);
+                here.CloudCopy.Version = f.Version;
+            }
+        }
+        return here;
+    }
+
+    private async Task<WorkIqStorageLocationDto> LocateAsync(long companyId, string provider, string key, CancellationToken ct)
+    {
+        if (!(provider.StartsWith("conn:") && long.TryParse(provider[5..], out var id)))
+            return new WorkIqStorageLocationDto { Kind = "local", Label = "ValuePulse server", Path = key };
+        var c = await _db.Connections.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct);
+        if (c == null) return new WorkIqStorageLocationDto { Kind = "unknown", Label = "Storage connection (removed)", Path = key };
+        var r = c.Resource;
+        var obj = WorkIqStorageKeys.NormalizePrefix(r?.Prefix) + key;
+        var loc = new WorkIqStorageLocationDto { Kind = c.PlatformName ?? "", Connection = c.Name };
+        switch (c.PlatformName)
+        {
+            case "gcs":
+                loc.Label = "Google Cloud Storage";
+                loc.Path = $"gs://{r?.Bucket}/{obj}";
+                loc.Url = string.IsNullOrWhiteSpace(r?.Endpoint)
+                    ? $"https://console.cloud.google.com/storage/browser/_details/{r?.Bucket}/{obj}" + (string.IsNullOrWhiteSpace(r?.Project) ? "" : $"?project={r!.Project}")
+                    : null;
+                break;
+            case "s3":
+                loc.Label = "Amazon S3";
+                loc.Path = string.IsNullOrWhiteSpace(r?.Endpoint) ? $"s3://{r?.Bucket}/{obj}" : $"{r!.Endpoint!.TrimEnd('/')}/{r.Bucket}/{obj}";
+                loc.Url = string.IsNullOrWhiteSpace(r?.Endpoint)
+                    ? $"https://s3.console.aws.amazon.com/s3/object/{r?.Bucket}?region={r?.Region}&prefix={Uri.EscapeDataString(obj)}"
+                    : null;
+                break;
+            case "adls":
+                loc.Label = "Azure Data Lake Storage";
+                loc.Path = $"abfss://{r?.Container}@{r?.Account}.dfs.core.windows.net/{obj}";
+                // no link: the blob is private (its URL answers "access denied"), and the portal link needs the subscription
+                break;
+            default:
+                loc.Label = c.PlatformName ?? "Storage";
+                loc.Path = obj;
+                break;
+        }
+        return loc;
+    }
+
     public async Task<WorkIqFileDto> GetAsync(long companyId, long userId, Guid id, CancellationToken ct)
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Viewer, ct);
@@ -504,6 +587,29 @@ public sealed class WorkIqService
         return ToDto(f, userId);
     }
 
+    /// <summary>
+    /// Who made this version, as object metadata in the bucket (keys are ids, so the bucket alone wouldn't say): the
+    /// company, file, version, the person who wrote it, the file's owner and its name. The database stays the record;
+    /// these labels make the bucket readable and auditable on its own.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, string>> CreatorLabelsAsync(WorkIqFileDb f, int version, long? by, CancellationToken ct)
+    {
+        var ids = new[] { by ?? 0, f.OwnerUserId }.Where(x => x > 0).Distinct().ToList();
+        var people = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Email }).ToListAsync(ct);
+        string Email(long? id) => people.FirstOrDefault(p => p.Id == id)?.Email ?? "";
+        return new Dictionary<string, string>
+        {
+            ["valuepulse-company"] = f.CompanyId.ToString(),
+            ["valuepulse-file"] = f.Id.ToString(),
+            ["valuepulse-version"] = version.ToString(),
+            ["valuepulse-file-name"] = f.Name,
+            ["valuepulse-owner-id"] = f.OwnerUserId.ToString(),
+            ["valuepulse-owner-email"] = Email(f.OwnerUserId),
+            ["valuepulse-created-by-id"] = by?.ToString() ?? "public-link",
+            ["valuepulse-created-by-email"] = by == null ? "" : Email(by),
+        };
+    }
+
     private async Task WriteAsync(WorkIqFileDb f, Stream content, CancellationToken ct, long? by = null, string note = "saved")
     {
         var buffered = new MemoryStream();
@@ -514,7 +620,7 @@ public sealed class WorkIqService
         {
             var version = f.Version + 1;
             var key = WorkIqStorageKeys.For(f.CompanyId, f.Id, version);
-            await store.PutAsync(key, buffered, f.ContentType, ct);
+            await store.PutAsync(key, buffered, f.ContentType, await CreatorLabelsAsync(f, version, by, ct), ct);
             f.Version = version; f.StorageKey = key; f.StorageProvider = store.Provider; f.Size = buffered.Length; f.UpdatedDate = DateTime.UtcNow;
             _db.WorkIqFileVersions.Add(new WorkIqFileVersionDb
             {

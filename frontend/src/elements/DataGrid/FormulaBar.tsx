@@ -1,4 +1,5 @@
 import m from "mithril";
+import { VoiceMic } from "@elements/VoiceMic";
 import { $L } from "@core/locales";
 
 import { CATEGORIES, FUNCTIONS, functionInfo, type FnCategory } from "@elements/DataGrid/formula";
@@ -71,7 +72,13 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
         result: { type: string; values: Array<string> } | { error: string } | null = null,
         saving = false,
         browse: FnCategory | null = null,
-        describe = { open: !!attrs.ai && !attrs.text && !attrs.editing, prompt: "", busy: false, note: null as null | { explanation?: string; definition?: string }, format: undefined as string | undefined },
+        describe = {
+            open: !!attrs.ai && !attrs.text && !attrs.editing,
+            prompt: "",
+            busy: false,
+            note: null as null | { explanation?: string; definition?: string },
+            format: undefined as string | undefined,
+        },
         timer = 0,
         input: HTMLInputElement;
 
@@ -96,7 +103,9 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                 .map((c) => ({ label: c, insert: `${c}]`, kind: "col" }));
         else if (p.length >= 1)
             suggestions = FUNCTIONS.filter((f) => f.name.toLowerCase().includes(p))
-                .sort((a, b) => Number(!a.name.toLowerCase().startsWith(p)) - Number(!b.name.toLowerCase().startsWith(p)))
+                .sort(
+                    (a, b) => Number(!a.name.toLowerCase().startsWith(p)) - Number(!b.name.toLowerCase().startsWith(p)),
+                )
                 .slice(0, 8)
                 .map((f) => ({ label: f.name, insert: `${f.name}(`, hint: f.desc, kind: "fn" }));
         else suggestions = [];
@@ -185,7 +194,17 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                                     if (e.key == "Escape") describe.open = false;
                                 }}
                             />
-                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={describe.busy || !describe.prompt.trim()} onclick={write}>
+                            {m(VoiceMic, {
+                                disabled: describe.busy,
+                                onText: (text) =>
+                                    (describe.prompt = [describe.prompt.trim(), text].filter(Boolean).join(" ")),
+                            })}
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                disabled={describe.busy || !describe.prompt.trim()}
+                                onclick={write}
+                            >
                                 {describe.busy ? $L.l2779 : $L.l2780}
                             </button>
                         </div>
@@ -215,17 +234,25 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                                     suggest();
                                     run();
                                 }}
-                                onclick={(e: Event) => ((caret = (e.target as HTMLInputElement).selectionStart ?? caret), suggest())}
+                                onclick={(e: Event) => (
+                                    (caret = (e.target as HTMLInputElement).selectionStart ?? caret),
+                                    suggest()
+                                )}
                                 onkeyup={(e: KeyboardEvent) => {
                                     if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
                                         ((caret = (e.target as HTMLInputElement).selectionStart ?? caret), suggest());
                                 }}
                                 onkeydown={(e: KeyboardEvent) => {
                                     if (suggestions.length) {
-                                        if (e.key == "ArrowDown") return (e.preventDefault(), (active = (active + 1) % suggestions.length));
+                                        if (e.key == "ArrowDown")
+                                            return (e.preventDefault(), (active = (active + 1) % suggestions.length));
                                         if (e.key == "ArrowUp")
-                                            return (e.preventDefault(), (active = (active + suggestions.length - 1) % suggestions.length));
-                                        if (e.key == "Enter" || e.key == "Tab") return (e.preventDefault(), insert(suggestions[active]!));
+                                            return (
+                                                e.preventDefault(),
+                                                (active = (active + suggestions.length - 1) % suggestions.length)
+                                            );
+                                        if (e.key == "Enter" || e.key == "Tab")
+                                            return (e.preventDefault(), insert(suggestions[active]!));
                                         if (e.key == "Escape") return (e.preventDefault(), (suggestions = []));
                                     }
                                     if (e.key == "Enter") return (e.preventDefault(), save());
@@ -239,7 +266,13 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                                             data-active={i == active}
                                             onmousedown={(e: Event) => (e.preventDefault(), insert(s))}
                                         >
-                                            <i class={s.kind == "col" ? "vp:i-[solar--column-linear]" : "vp:i-[solar--function-linear]"} />
+                                            <i
+                                                class={
+                                                    s.kind == "col"
+                                                        ? "vp:i-[solar--column-linear]"
+                                                        : "vp:i-[solar--function-linear]"
+                                                }
+                                            />
                                             <b>{s.label}</b>
                                             {s.hint && <small>{s.hint}</small>}
                                         </li>
@@ -258,10 +291,21 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                                 ✨
                             </button>
                         )}
-                        <button type="button" data-formula-fx title={$L.l2730} data-active={!!browse} onclick={() => (browse = browse ? null : "Aggregate")}>
+                        <button
+                            type="button"
+                            data-formula-fx
+                            title={$L.l2730}
+                            data-active={!!browse}
+                            onclick={() => (browse = browse ? null : "Aggregate")}
+                        >
                             ƒx
                         </button>
-                        <button type="button" class="vp:btn vp:btn-primary vp:btn-xs" disabled={saving || !text.trim()} onclick={save}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-xs"
+                            disabled={saving || !text.trim()}
+                            onclick={save}
+                        >
                             {attrs.editing ? $L.l2731 : $L.l2732}
                         </button>
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => attrs.cancel()}>
@@ -276,7 +320,8 @@ export const FormulaBar: m.ClosureComponent<FormulaBar> = ({ attrs }) => {
                             </span>
                         ) : (
                             <span>
-                                {$L.l2735} <code>[ ]</code>, {$L.l2736} <code>" "</code> · {$L.l2737} <code>+ - * / ^ % &amp; = != &lt; &gt; AND OR NOT</code>
+                                {$L.l2735} <code>[ ]</code>, {$L.l2736} <code>" "</code> · {$L.l2737}{" "}
+                                <code>+ - * / ^ % &amp; = != &lt; &gt; AND OR NOT</code>
                             </span>
                         )}
                         <span data-formula-result>

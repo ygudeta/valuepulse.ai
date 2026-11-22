@@ -200,7 +200,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IEfficiencyCheckLogic, EfficiencyCheckLogic>();
 
             builder.Services.AddOpenApi();
-            builder.Services.AddSignalR();
+            // development: a hub call that fails says why (in the browser and the log), not just "an error on the server"
+            builder.Services.AddSignalR(o => o.EnableDetailedErrors = builder.Environment.IsDevelopment());
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {

@@ -62,6 +62,31 @@ public sealed class WorkChart
     public string? Title { get; set; }
     public List<string> Categories { get; set; } = new();
     public List<WorkSeries> Series { get; set; } = new();
+    /// <summary>built from a data table (query results) instead of typed values: the table, its category column, its number columns</summary>
+    public string? FromTable { get; set; }
+    public string? X { get; set; }
+    public List<string> Y { get; set; } = new();
+    /// <summary>only the largest N rows (rankings)</summary>
+    public int? Top { get; set; }
+}
+
+/// <summary>
+/// Data shown in a report section, after its text: KPI tiles ("figures"), a chart, or a compact table. Charts and tables
+/// come from the data product's query results (fromTable), filled in on the server, never typed by the writer.
+/// </summary>
+public sealed class WorkVisual
+{
+    /// <summary>figures | chart | table</summary>
+    public string Kind { get; set; } = "chart";
+    public string? Title { get; set; }
+    /// <summary>"Based on: …" what was measured, from where, for which period</summary>
+    public string? Note { get; set; }
+    public List<WorkStat> Figures { get; set; } = new();
+    public WorkChart? Chart { get; set; }
+    public string? FromTable { get; set; }
+    public List<string> Columns { get; set; } = new();
+    public List<List<string>> Rows { get; set; } = new();
+    public int? Top { get; set; }
 }
 public sealed class WorkSeries { public string Name { get; set; } = ""; public List<double?> Values { get; set; } = new(); }
 
@@ -69,7 +94,13 @@ public sealed class WorkStat { public string Value { get; set; } = ""; public st
 public sealed class WorkColumn { public string Heading { get; set; } = ""; public List<string> Bullets { get; set; } = new(); }
 public sealed class WorkStep { public string Title { get; set; } = ""; public string? Text { get; set; } }
 public sealed class WorkTable { public List<string> Columns { get; set; } = new(); public List<List<string>> Rows { get; set; } = new(); }
-public sealed class WorkSection { public string Heading { get; set; } = ""; public string Markdown { get; set; } = ""; }
+public sealed class WorkSection
+{
+    public string Heading { get; set; } = "";
+    public string Markdown { get; set; } = "";
+    /// <summary>KPI tiles, charts and tables shown after the section's text</summary>
+    public List<WorkVisual> Visuals { get; set; } = new();
+}
 /// <summary>a workbook tab: a table (from a data product's query result, or written from the research) with an optional chart</summary>
 public sealed class WorkSheet
 {
@@ -292,6 +323,8 @@ public sealed class WorkAgent
         p.AppendLine("If the request asks for a length (pages, slides, words, 'short', 'one-pager'), that wins over the defaults below: a page is about 450 words; a one-pager is 3 short sections.");
         p.AppendLine(WorkStyle.Writing);
         p.AppendLine(deck ? WorkStyle.Deck : book ? WorkStyle.Workbook : WorkStyle.Document);
+        // a data product's query results: the document analyses them (figures, charts, a table), not just quotes them
+        if (tables.Count > 0 && !book) p.AppendLine(WorkStyle.DataAnalysis);
         p.AppendLine();
         if (deck)
         {
@@ -311,6 +344,8 @@ public sealed class WorkAgent
             p.AppendLine("- statement: \"quote\":\"<the one point the audience must remember, at most 20 words>\" on an accent slide. Use exactly once, at the turn of the story. title = a 2-4 word label.");
             p.AppendLine("- closing: the last slide. title like \"Recommendations\" or \"Next steps\"; \"bullets\" = 3-5 actions, each starting with what changes, who decides and when if known.");
             p.AppendLine("Mix the layouts: at least one chart or table when the notes have numbers; never two of the same layout in a row; at most 3 bullets slides. Do not add a sources slide (it is added for you).");
+            if (tables.Count > 0)
+                p.AppendLine("With the data tables below, a chart slide's chart may instead be {\"type\":\"column|bar|line\",\"title\":\"...\",\"unit\":\"%\",\"fromTable\":\"T1\",\"x\":\"<category column>\",\"y\":[\"<1-3 number columns>\"],\"top\":10} (top only for rankings): the values come from the table. Use the data tables for at least 2 chart slides and the stats slide.");
         }
         else if (book)
         {
@@ -321,16 +356,6 @@ public sealed class WorkAgent
             p.AppendLine("   EITHER \"fromTable\":\"T1\" (a data table below, used exactly as it is) OR \"columns\":[{\"name\":\"...\",\"type\":\"text|integer|number|percent|currency|date\",\"unit\":\"$M\",\"formula\":\"=D{r}-C{r}\"}],\"rows\":[[...]],");
             p.AppendLine("   \"total\":true|false, \"chart\":{\"type\":\"column|bar|line\",\"title\":\"Revenue by region ($M)\",\"category\":\"<column name>\",\"values\":[\"<number column names>\"]}}]}");
             p.AppendLine("Sheets: 1-4 data tabs (a Summary tab and a Sources tab are added for you). Prefer the data tables (fromTable) for company figures; build other tables only from numbers in the notes. Table columns sit from column B: the first column is B, the second C, and so on, so a formula like \"=D{r}/C{r}\" divides the third column by the second on the same row (formula columns get null in rows) {first} and {last} are the first and last data rows, so a share of the total is \"=C{r}/SUM(C{first}:C{last})\". Use formulas for derived values (differences, shares, growth), never typed results. Numbers are plain numbers in the column's unit (31.4% -> 31.4 with type percent; $4.2B -> 4.2 with unit $B); dates as YYYY-MM-DD. Up to 60 rows per written table. A chart only where it shows a comparison or trend, with 2-12 categories. total only where adding the rows means something.");
-            if (tables.Count > 0)
-            {
-                p.AppendLine();
-                p.AppendLine("Data tables from the company's data product (query results):");
-                foreach (var t in tables)
-                {
-                    p.AppendLine($"{t.Id}: {t.Title} ({t.Rows.Count} rows) columns: {string.Join(" | ", t.Columns)}");
-                    foreach (var r in t.Rows.Take(6)) p.AppendLine("   " + string.Join(" | ", r));
-                }
-            }
         }
         else
         {
@@ -341,6 +366,25 @@ public sealed class WorkAgent
                 ? $"LENGTH IS FIXED: {pg} page{(pg == 1 ? "" : "s")}, so at most {Math.Max(250, pg * 400 - 150)} words in total including the summary, in {Math.Clamp(pg + 1, 2, 7)} sections. Count your words."
                 : len.Short ? "Write 3-5 sections (about 600-900 words in total)." : "Write 5-8 sections (about 1,200-2,000 words in total).")
                 + " Go from context to findings to recommendations. Section markdown may use paragraphs, '### ' subheadings, '- ' bullets with **bold lead-ins**, and at most two small markdown tables in the whole report. Do not add a sources section (it is added for you). The last section is \"Recommendations\" or \"Next steps\".");
+            if (tables.Count > 0)
+            {
+                p.AppendLine("A section may end with \"visuals\":[...] shown after its text, each one of:");
+                p.AppendLine(" {\"kind\":\"figures\",\"figures\":[{\"value\":\"9.4%\",\"label\":\"Pooled thrombosis rate\",\"note\":\"75 of 796 examinations\"}]} 3-4 key figures, each computed from a data table (sum, share, change, peak) or stated in the notes; value at most 8 characters.");
+                p.AppendLine(" {\"kind\":\"chart\",\"title\":\"<what it shows, with unit>\",\"note\":\"Based on: <what was measured, from which records, which period>\",\"chart\":{\"type\":\"column|bar|line\",\"unit\":\"%\",\"fromTable\":\"T1\",\"x\":\"<category column>\",\"y\":[\"<1-3 number columns>\"],\"top\":10}} the values come from the table; top only for rankings.");
+                p.AppendLine(" {\"kind\":\"table\",\"title\":\"...\",\"note\":\"Based on: ...\",\"fromTable\":\"T2\",\"columns\":[\"<2-6 column names>\"],\"top\":12} a compact table of the rows that matter.");
+                p.AppendLine("Column names must be exactly as listed for the table. Put the figures in the first section, then 2-4 charts and 1 table across the sections where the text discusses them; the text interprets each one (what it shows, why it matters), it does not repeat every number.");
+            }
+        }
+        if (tables.Count > 0)
+        {
+            p.AppendLine();
+            p.AppendLine("Data tables from the company's data product (query results: the authoritative company figures):");
+            foreach (var t in tables)
+            {
+                p.AppendLine($"{t.Id}: {t.Title} ({t.Rows.Count} rows) columns: {string.Join(" | ", t.Columns)}");
+                foreach (var r in t.Rows.Take(book ? 6 : 14)) p.AppendLine("   " + string.Join(" | ", r));
+                if (t.Rows.Count > (book ? 6 : 14)) p.AppendLine($"   … {t.Rows.Count - (book ? 6 : 14)} more rows");
+            }
         }
         p.AppendLine();
         p.AppendLine($"Request: {query}");
@@ -375,6 +419,7 @@ public sealed class WorkAgent
                 Polish(doc);
                 if (deck) Tidy(doc);
                 if (book) WorkFiles.Resolve(doc, tables);
+                else WorkFiles.ResolveVisuals(doc, tables);
                 return doc;
             }
             // out of credit, rate limited, provider down: asking again won't help, the person should hear why

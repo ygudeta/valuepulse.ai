@@ -12,10 +12,6 @@ import { RepositoryPick } from "@modules/repositories/RepositoryPick";
 import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
 import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Connectors";
 
-
-
-
-
 interface ChatInput {
     hub: VPTypeApp.HubInstance;
     transient: VPTypeAIChats.Transient;
@@ -46,7 +42,9 @@ const CloseModeSource: m.Component<{ action: () => void }> = {
         }),
 };
 
-export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMount, onAnnex, onTalk, transient: attrsTransient } }) => {
+export const ChatInput: m.ClosureComponent<ChatInput> = ({
+    attrs: { action, onMount, onAnnex, onTalk, transient: attrsTransient },
+}) => {
     let textarea: HTMLInputElement,
         maxHeight = 0;
     const stores = { products: {}, connections: {}, biboards: {} },
@@ -153,14 +151,40 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                       : voice.interim || (voice.mode == "talk" ? $L.l2816 : $L.l2817)}
                             </span>
                             {voice.phase == "listening" && voice.mode == "dictate" && (
-                                <button type="button" class="vp:btn vp:btn-sm vp:btn-circle vp:btn-primary" title={$L.l2049} onclick={() => voiceFinish()}>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-circle vp:btn-primary vp:btn-sm"
+                                    title={$L.l2049}
+                                    onclick={() => voiceFinish()}
+                                >
                                     <i class="vp:i-[solar--check-read-linear]" />
                                 </button>
                             )}
-                            <button type="button" class="vp:btn vp:btn-sm vp:btn-circle vp:btn-ghost" title={voice.talking ? $L.l2818 : $L.l2733} onclick={() => voiceStop()}>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
+                                title={voice.talking ? $L.l2818 : $L.l2733}
+                                onclick={() => voiceStop()}
+                            >
                                 <i class={$A.icons.ui.cancelX} />
                             </button>
                         </div>
+                    )}
+                    {/** Voice without the other controls (PulseBI's prompt): the microphone alone, in the box's corner */}
+                    {!controls && withVoice && canVoice() && (
+                        <span data-voice-buttons data-voice-solo>
+                            <button
+                                type="button"
+                                data-voice-mic
+                                data-active={listening && voice.mode == "dictate"}
+                                disabled={isAsking}
+                                class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
+                                title={listening && voice.mode == "dictate" ? $L.l2820 : $L.l2821}
+                                onclick={dictate}
+                            >
+                                <i class="vp:i-[solar--microphone-3-linear]" />
+                            </button>
+                        </span>
                     )}
                     {controls && (
                         <div>
@@ -193,14 +217,19 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                 <button
                                                                     data-menu-toggle
                                                                     onclick={() => {
-                                                                        annex.mode = isEnterprise ? undefined : "enterprise";
+                                                                        annex.mode = isEnterprise
+                                                                            ? undefined
+                                                                            : "enterprise";
                                                                         delete annex.source;
                                                                         onAnnex?.();
                                                                     }}
                                                                 >
                                                                     <i class={$A.icons.ui.building} />
                                                                     <span>{$L.l424}</span>
-                                                                    <span data-switch data-on={isEnterprise ? "" : undefined} />
+                                                                    <span
+                                                                        data-switch
+                                                                        data-on={isEnterprise ? "" : undefined}
+                                                                    />
                                                                 </button>
                                                             </li>
                                                         )}
@@ -209,13 +238,18 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                 <button
                                                                     data-menu-toggle
                                                                     onclick={() => {
-                                                                        annex.mode = isWebsearch ? undefined : "websearch";
+                                                                        annex.mode = isWebsearch
+                                                                            ? undefined
+                                                                            : "websearch";
                                                                         onAnnex?.();
                                                                     }}
                                                                 >
                                                                     <i class={$A.icons.ui.globe} />
                                                                     <span>{$L.l423}</span>
-                                                                    <span data-switch data-on={isWebsearch ? "" : undefined} />
+                                                                    <span
+                                                                        data-switch
+                                                                        data-on={isWebsearch ? "" : undefined}
+                                                                    />
                                                                 </button>
                                                             </li>
                                                         )}
@@ -231,7 +265,10 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                 >
                                                                     <i class="vp:i-[hugeicons--search-visual]" />
                                                                     <span>{$L.l1792}</span>
-                                                                    <span data-switch data-on={isResearch ? "" : undefined} />
+                                                                    <span
+                                                                        data-switch
+                                                                        data-on={isResearch ? "" : undefined}
+                                                                    />
                                                                 </button>
                                                             </li>
                                                         )}
@@ -247,30 +284,65 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                             <span>{$L.l2876}</span>
                                                                             <span data-app-stack>
                                                                                 {connectors.connected
-                                                                                    .filter((c) => c.status == "connected")
+                                                                                    .filter(
+                                                                                        (c) => c.status == "connected",
+                                                                                    )
                                                                                     .slice(0, 3)
                                                                                     .map((c) => (
-                                                                                        <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
+                                                                                        <i
+                                                                                            class={
+                                                                                                connectorIcon[
+                                                                                                    c.provider
+                                                                                                ] ??
+                                                                                                connectorIcon.custom
+                                                                                            }
+                                                                                        />
                                                                                     ))}
                                                                             </span>
-                                                                            <i data-flyout-chevron class="vp:i-[solar--alt-arrow-right-linear]" />
+                                                                            <i
+                                                                                data-flyout-chevron
+                                                                                class="vp:i-[solar--alt-arrow-right-linear]"
+                                                                            />
                                                                         </button>
                                                                     ),
                                                                     content: (closeFlyout) => {
-                                                                        const apps = connectors.connected.filter((c) => c.status == "connected");
+                                                                        const apps = connectors.connected.filter(
+                                                                            (c) => c.status == "connected",
+                                                                        );
                                                                         return (
                                                                             <div data-connectors-flyout>
                                                                                 <ul class="vp:sh-menu">
                                                                                     {apps.map((c) => (
-                                                                                        <li data-app-status title={c.account ? `${c.name} · ${c.account}` : c.name}>
+                                                                                        <li
+                                                                                            data-app-status
+                                                                                            title={
+                                                                                                c.account
+                                                                                                    ? `${c.name} · ${c.account}`
+                                                                                                    : c.name
+                                                                                            }
+                                                                                        >
                                                                                             <span data-app-tile>
-                                                                                                <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
+                                                                                                <i
+                                                                                                    class={
+                                                                                                        connectorIcon[
+                                                                                                            c.provider
+                                                                                                        ] ??
+                                                                                                        connectorIcon.custom
+                                                                                                    }
+                                                                                                />
                                                                                             </span>
                                                                                             <span data-app-name>
                                                                                                 <b>{c.name}</b>
-                                                                                                {c.account && <small>{c.account}</small>}
+                                                                                                {c.account && (
+                                                                                                    <small>
+                                                                                                        {c.account}
+                                                                                                    </small>
+                                                                                                )}
                                                                                             </span>
-                                                                                            <span data-app-ok aria-label={$L.l1073} />
+                                                                                            <span
+                                                                                                data-app-ok
+                                                                                                aria-label={$L.l1073}
+                                                                                            />
                                                                                         </li>
                                                                                     ))}
                                                                                     {!!apps.length && (
@@ -281,8 +353,21 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                                     {!apps.length && (
                                                                                         <li data-flyout-empty>
                                                                                             <span data-logo-row>
-                                                                                                {["gmail", "google-drive", "google-calendar", "microsoft-365", "atlassian", "notion"].map((k) => (
-                                                                                                    <i class={connectorIcon[k]} />
+                                                                                                {[
+                                                                                                    "gmail",
+                                                                                                    "google-drive",
+                                                                                                    "google-calendar",
+                                                                                                    "microsoft-365",
+                                                                                                    "atlassian",
+                                                                                                    "notion",
+                                                                                                ].map((k) => (
+                                                                                                    <i
+                                                                                                        class={
+                                                                                                            connectorIcon[
+                                                                                                                k
+                                                                                                            ]
+                                                                                                        }
+                                                                                                    />
                                                                                                 ))}
                                                                                             </span>
                                                                                             <small>{$L.l2896}</small>
@@ -290,9 +375,22 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                                                                     )}
                                                                                     <li data-menu-divider />
                                                                                     <li>
-                                                                                        <button onclick={() => (closeFlyout(), close(), $U.dialog.open(ConnectorsDialog, {}))}>
+                                                                                        <button
+                                                                                            onclick={() => (
+                                                                                                closeFlyout(),
+                                                                                                close(),
+                                                                                                $U.dialog.open(
+                                                                                                    ConnectorsDialog,
+                                                                                                    {},
+                                                                                                )
+                                                                                            )}
+                                                                                        >
                                                                                             <i class="vp:i-[solar--add-circle-linear]" />
-                                                                                            <span>{apps.length ? $L.l2894 : $L.l2897}</span>
+                                                                                            <span>
+                                                                                                {apps.length
+                                                                                                    ? $L.l2894
+                                                                                                    : $L.l2897}
+                                                                                            </span>
                                                                                         </button>
                                                                                     </li>
                                                                                 </ul>
@@ -537,7 +635,13 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({ attrs: { action, onMo
                                             title={voice.talking ? $L.l2818 : $L.l2822}
                                             onclick={() => (voice.talking ? voiceStop() : talk())}
                                         >
-                                            <i class={voice.talking ? "vp:i-[solar--stop-circle-linear]" : "vp:i-[solar--soundwave-linear]"} />
+                                            <i
+                                                class={
+                                                    voice.talking
+                                                        ? "vp:i-[solar--stop-circle-linear]"
+                                                        : "vp:i-[solar--soundwave-linear]"
+                                                }
+                                            />
                                         </button>
                                     )}
                                 </span>

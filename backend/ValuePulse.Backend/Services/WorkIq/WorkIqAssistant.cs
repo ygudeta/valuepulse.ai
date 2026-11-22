@@ -14,7 +14,70 @@ public sealed class WorkIqAssistant
     private const int MaxDocChars = 40_000;
     private readonly OpenAIService _ai;
     private readonly ValuePulse.Backend.API.Service.InternalSearchService _search;
-    public WorkIqAssistant(OpenAIService ai, ValuePulse.Backend.API.Service.InternalSearchService search) { _ai = ai; _search = search; }
+    private readonly IServiceProvider _services;
+    public WorkIqAssistant(OpenAIService ai, ValuePulse.Backend.API.Service.InternalSearchService search, IServiceProvider services) { _ai = ai; _search = search; _services = services; }
+
+    /// <summary>a request only about the open file (summarize, outline, proofread …): no outside research</summary>
+    private static readonly System.Text.RegularExpressions.Regex AboutTheFile = new(
+        @"\b(this|the|my)\s+(document|doc|file|deck|presentation|slides?|sheet|spreadsheet|workbook|pdf|text|draft|section|paragraph)\b|\b(summari[sz]e|outline|proofread|fix grammar|rewrite|shorten|translate|explain the selected)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Research for a writing request (PulseIQ's sources, as in its + menu): "auto" both, "enterprise" the company's files
+    /// and catalog the person can open, "web" the web. Numbered passages plus the source list, or nothing.
+    /// </summary>
+    private async Task<(string Notes, List<(int N, string Title, string Where)> Sources)> ResearchAsync(long companyId, long? userId, string research, string prompt, CancellationToken ct, string? openFile = null)
+    {
+        var notes = new StringBuilder();
+        var sources = new List<(int N, string Title, string Where)>();
+        var company = Task.FromResult(new List<ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument>());
+        if (research is "auto" or "enterprise")
+            company = Task.Run(async () =>
+            {
+                try
+                {
+                    return (await _search.ExecuteInternalSearchAsync(new ValuePulse.Backend.API.Service.RouterDecision
+                    {
+                        SearchQuery = prompt, Intent = ValuePulse.Backend.API.Service.SearchIntent.ContextualSearch,
+                        FocusEntities = new() { "Document", "Spreadsheet", "Presentation", "PDF", "Wiki", "Product", "Table" },
+                    }, companyId, userId, passagesPerFile: 2)).Take(5).ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return new(); }
+            }, ct);
+        var web = Task.FromResult(new List<ValuePulse.Backend.Models.API.Search.SourceReference>());
+        if (research is "auto" or "web")
+            web = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _services.CreateScope();
+                    return (await scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.ClaudeWebSearch>().SearchAsync(prompt)).Take(5).ToList();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; return new(); }
+            }, ct);
+        await Task.WhenAll(company, web);
+        // one number per file (its passages together), so the Sources line names each file once
+        // the open file isn't research: PulseIQ already reads it (as "File content")
+        foreach (var g in company.Result.Where(d => openFile == null || !string.Equals(d.Name, openFile, StringComparison.OrdinalIgnoreCase)).GroupBy(d => d.Name))
+        {
+            var text = string.Join("\n…\n", g.Select(d => d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("text", out var t) ? t?.ToString() ?? "" : d.Description ?? "")
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            var d = g.First();
+            var n = sources.Count + 1;
+            sources.Add((n, d.Name, d.Type ?? "company"));
+            notes.AppendLine($"[{n}] {d.Type} \"{d.Name}\" (the company's own):\n{(text.Length > 2400 ? text[..2400] : text)}\n");
+        }
+        foreach (var w in web.Result)
+        {
+            if (string.IsNullOrWhiteSpace(w.Snippet)) continue;
+            var n = sources.Count + 1;
+            var host = Uri.TryCreate(w.Url, UriKind.Absolute, out var u) ? u.Host.Replace("www.", "") : "web";
+            sources.Add((n, w.Title, host));
+            notes.AppendLine($"[{n}] web, {host} \"{w.Title}\":\n{(w.Snippet.Length > 1200 ? w.Snippet[..1200] : w.Snippet)}\n");
+        }
+        return (notes.ToString(), sources);
+    }
 
     /// <summary>What PulseIQ should do with a request in WorkIQ.</summary>
     public sealed record Route(string Name, string Query, string Why);
@@ -122,7 +185,36 @@ Request: {{q}}
             d.Id?.Split('/') is { Length: > 1 } parts ? parts[1] : d.Id, d.Owner)).Take(10).ToList();
     }
 
-    public async Task<string> AskAsync(long companyId, string kind, string fileName, string prompt, string? document, string? selection, CancellationToken ct)
+    /// <summary>
+    /// A name for an "Untitled …" file from what's in it: 3–8 words, specific, its own heading when that's a good one.
+    /// Safe as a file name (no extension, no characters a file system rejects).
+    /// </summary>
+    public async Task<string> TitleAsync(long companyId, string kind, string text, CancellationToken ct)
+    {
+        var body = (text ?? "").Trim();
+        if (body.Length < 20) return "";
+        if (body.Length > 6000) body = body[..6000];
+        var raw = await _ai.GetChatCompletionAsync($"""
+            Suggest the file name for this {kind}: a clear, specific title of 3 to 8 words in title case, the way a person
+            would name it (e.g. "Q1 Fuel Hedging Review", "Airline Loyalty Trends 2027"). Use its own heading if that is a
+            good title. No quotes, no file extension, no date unless it is the point of the file. Reply with the title only.
+
+            Content:
+            {body}
+            """, new AiModelRequestContext
+        {
+            CompanyId = companyId > 0 ? companyId : null, ComponentId = "workiq-title", ComponentName = "WorkIQ File Title", TierKey = "tier3",
+        }, ct);
+        var title = System.Text.RegularExpressions.Regex.Replace((raw ?? "").Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "", @"[\\/:*?""<>|#%\u0000-\u001f]+", " ");
+        title = System.Text.RegularExpressions.Regex.Replace(title.Trim().Trim('"', '\'', '“', '”', '*', '#', '.', ' '), @"\s+", " ");
+        if (title.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) title = title[6..].Trim();
+        return title.Length > 80 ? title[..80].TrimEnd() : title;
+    }
+
+    /// <param name="mode">"replace": the reply replaces the selected text (only the new text, same structure); else a fragment to insert or show</param>
+    /// <param name="onDelta">the reply as it is written (for writing live into the document)</param>
+    public async Task<string> AskAsync(long companyId, string kind, string fileName, string prompt, string? document, string? selection, CancellationToken ct,
+        string? mode = null, Func<string, Task>? onDelta = null, string? research = null, long? userId = null)
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new WorkIqException(400, "Ask something.");
         var doc = document ?? "";
@@ -137,11 +229,30 @@ Request: {{q}}
         sb.AppendLine("Keep it concise and well structured. When the person asks to edit or rewrite, change only what they asked for and keep the file's own voice.");
         sb.AppendLine(ValuePulse.Backend.API.Service.WorkStyle.Writing);
         sb.AppendLine(kind == "presentation" ? ValuePulse.Backend.API.Service.WorkStyle.Deck : ValuePulse.Backend.API.Service.WorkStyle.Document);
+        if (mode == "replace")
+        {
+            sb.AppendLine("The reply REPLACES the selected text in the document: give only the new version of that text, with the same");
+            sb.AppendLine("structure (a sentence stays a sentence inside one <p>; a list stays a list). No title, no commentary, no quotes around it.");
+        }
         if (!string.IsNullOrWhiteSpace(selection))
         {
             sb.AppendLine();
             sb.AppendLine("Selected text (the request is about this):");
             sb.AppendLine(selection.Length > 8000 ? selection[..8000] : selection);
+        }
+        // outside research for new writing (not for rewrites or requests about the file itself)
+        if (research is "auto" or "enterprise" or "web" && mode != "replace" && !AboutTheFile.IsMatch(prompt))
+        {
+            var (notes, found) = await ResearchAsync(companyId, userId, research, prompt, ct, fileName);
+            if (found.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("Research for this request (numbered). Use it where it helps and cite each fact taken from it as [n] right after it.");
+                sb.AppendLine("The company's own sources come first and win over the web for the company's figures. Don't cite what you don't use.");
+                sb.AppendLine("End with one line <p><small>Sources: [n] title (where); …</small></p> listing only the sources you cited.");
+                sb.AppendLine(notes);
+                sb.AppendLine("Source list: " + string.Join("; ", found.Select(f => $"[{f.N}] {f.Title} ({f.Where})")));
+            }
         }
         sb.AppendLine();
         sb.AppendLine("File content:");
@@ -151,7 +262,7 @@ Request: {{q}}
         var raw = await _ai.GetChatCompletionAsync(sb.ToString(), new AiModelRequestContext
         {
             CompanyId = companyId > 0 ? companyId : null, ComponentId = "workiq-assistant", ComponentName = "WorkIQ Assistant", TierKey = "tier2",
-        }, ct);
+        }, ct, onDelta);
         var html = ValuePulse.Backend.API.Service.WorkStyle.Clean((raw ?? "").Trim()) ?? "";
         if (html.StartsWith("```")) html = html.Trim('`').Replace("html\n", "", StringComparison.OrdinalIgnoreCase).Trim();
         return html;

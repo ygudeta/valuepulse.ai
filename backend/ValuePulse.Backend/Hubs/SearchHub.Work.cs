@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using System.Text;
 using System.Text.Json;
@@ -55,6 +56,18 @@ namespace ValuePulse.Backend.API.Hubs
             await Task.WhenAll(planTask, routeTask);
             var plan = planTask.Result;
             var route = routeTask.Result;
+            // a data product the person named with @ (Ask WorkIQ): that one is researched, whatever the router guessed
+            if (request.Source?.From == "product" && long.TryParse(request.Source.Entity, out var mentioned))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                var name = await db.Products.Where(x => x.Id == mentioned && x.CompanyId == _currentUser.CompanyId).Select(x => x.Name).FirstOrDefaultAsync(ct);
+                if (name != null)
+                {
+                    route.ProductId = mentioned;
+                    route.ProductName = name;
+                    if (!route.Targets.Contains(PulseSupervisor.Product)) route.Targets.Add(PulseSupervisor.Product);
+                }
+            }
             var deck = plan.Kind == "deck";
 
             var targets = route.Targets.ToHashSet();

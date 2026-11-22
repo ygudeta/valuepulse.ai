@@ -71,7 +71,13 @@ export const WorkIqStorageSettings: m.ClosureComponent<{ addConnection: () => vo
             await load();
         });
     const icon = (platform: string) =>
-        platform == "s3" ? "/images/platforms/amazon_s3.png" : "/images/platforms/azure_storage.png";
+        platform == "s3"
+            ? "/images/platforms/amazon_s3.png"
+            : platform == "gcs"
+              ? "/images/platforms/google_cloud_storage.png"
+              : "/images/platforms/azure_storage.png";
+    const platformName = (platform: string) =>
+        platform == "s3" ? "Amazon S3" : platform == "gcs" ? "Google Cloud Storage" : "Azure Data Lake Storage";
     const summary = (s: WorkIq.Storage) => {
         const name = (id?: number | null) => s.connections.find((c) => c.id == id)?.name ?? "—";
         return s.provider == "connection"
@@ -128,8 +134,7 @@ export const WorkIqStorageSettings: m.ClosureComponent<{ addConnection: () => vo
                                                 </option>
                                                 {conns.map((c) => (
                                                     <option value={c.id} selected={state.connectionId == c.id}>
-                                                        {c.name} ·{" "}
-                                                        {c.platform == "s3" ? "Amazon S3" : "Azure Data Lake Storage"}
+                                                        {c.name} · {platformName(c.platform)}
                                                     </option>
                                                 ))}
                                             </select>
@@ -141,6 +146,7 @@ export const WorkIqStorageSettings: m.ClosureComponent<{ addConnection: () => vo
                                             >
                                                 <img src={icon("s3")} class="vp:size-4" />
                                                 <img src={icon("adls")} class="vp:size-4" />
+                                                <img src={icon("gcs")} class="vp:size-4" />
                                                 {$L.l2130}
                                             </button>
                                         ))}

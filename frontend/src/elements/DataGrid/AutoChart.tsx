@@ -141,7 +141,9 @@ export const chartSql = (sql: string, s: ChartSpec, platform?: string) => {
             ? inner.replace(/\border\s+by\s+[^()]*$/i, "")
             : inner;
     const ms = s.measures.map((m) => `${aggOf(m)}(${q(m)}) AS ${q(m)}`),
-        outer = `SELECT ${[...g, ...ms].join(", ")}\nFROM chart_source` + (g.length ? `\nGROUP BY ${g.join(", ")}\nORDER BY ${g[0]}` : "");
+        outer =
+            `SELECT ${[...g, ...ms].join(", ")}\nFROM chart_source` +
+            (g.length ? `\nGROUP BY ${g.join(", ")}\nORDER BY ${g[0]}` : "");
     // SQL Server can't nest a WITH query in a derived table: the query's final SELECT becomes one more step of its
     // WITH list (CTE bodies sit in parentheses, so the first SELECT at depth 0 is the final one)
     if (/mssql|sqlserver/i.test(platform ?? "") && /^\s*with\b/i.test(body)) {
@@ -1196,6 +1198,8 @@ interface AutoChart {
     ask?: string;
     /** told the chart on screen each time it is drawn */
     onChart?: (spec: ChartSpec) => void;
+    /** changes when the rows change (a filter or calculated column in Results): redraw, keeping the chart picked */
+    rowsKey?: string;
 }
 
 export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
@@ -1242,6 +1246,16 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
 
     return {
         onbeforeupdate: ({ attrs: next }) => {
+            if (next.run == run && next.rowsKey != attrs.rowsKey) {
+                // same result, other rows (filtered in Results): profile them again, keep the chart type and fields
+                attrs = next;
+                prof = null;
+                const keep = spec;
+                profile(attrs.table, attrs.columns)
+                    .then((p) => ((prof = p), (spec = keep), load()))
+                    .catch(() => load());
+                return true;
+            }
             if (next.run != run || next.table != attrs.table) {
                 run = next.run;
                 attrs = next;

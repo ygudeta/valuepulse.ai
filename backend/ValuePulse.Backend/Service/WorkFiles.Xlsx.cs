@@ -367,8 +367,17 @@ public static partial class WorkFiles
             sum.Set(row++, 2, sentence, "body");
         var figures = (d.KeyFigures ?? new()).Select(k =>
         {
-            var t = data.FirstOrDefault(x => x.Spec.Name.Equals(k.Sheet, StringComparison.OrdinalIgnoreCase) || (x.Spec.Title ?? "").Equals(k.Sheet, StringComparison.OrdinalIgnoreCase));
-            if (t.Sheet == null || !t.Cols.TryGetValue(k.Column, out var col) || !t.Styles.TryGetValue(col, out var st) || st == "date") return default;
+            // names are matched loosely: the writer refers to raw columns (total_revenue) and sheets by name or title, the sheet shows them prettified
+            static string Key(string? x) => Regex.Replace((x ?? "").ToLowerInvariant(), "[^a-z0-9%]", "");
+            var t = data.FirstOrDefault(x => Key(x.Spec.Name) == Key(k.Sheet) || Key(x.Spec.Title) == Key(k.Sheet));
+            if (t.Sheet == null && data.Count(x => x.Cols.Keys.Any(c => Key(c) == Key(k.Column))) == 1)
+                t = data.First(x => x.Cols.Keys.Any(c => Key(c) == Key(k.Column)));
+            var colName = t.Sheet == null ? null : t.Cols.Keys.FirstOrDefault(c => Key(c) == Key(k.Column));
+            if (t.Sheet == null || colName == null || !t.Cols.TryGetValue(colName, out var col) || !t.Styles.TryGetValue(col, out var st) || st == "date")
+            {
+                Console.Error.WriteLine($"Work workbook: key figure \"{k.Label}\" ({k.Sheet}.{k.Column}) matches no number column; sheets: {string.Join("; ", data.Select(x => $"{x.Spec.Name} [{string.Join(", ", x.Cols.Keys)}]"))}");
+                return default;
+            }
             var range = $"{SheetRef(t.Sheet.Name)}!${ColName(col)}${t.First}:${ColName(col)}${t.Last}";
             var vals = Enumerable.Range(t.First, t.Last - t.First + 1).Select(r => t.Sheet.Get(r, col)?.V as double?).Where(v => v != null).Select(v => v!.Value).ToList();
             var (f, v) = k.Agg?.ToLowerInvariant() switch

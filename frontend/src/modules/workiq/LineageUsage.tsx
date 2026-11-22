@@ -84,6 +84,16 @@ export const LineageUsage: m.ClosureComponent<{ kind: "product" | "table"; id: s
     };
 };
 
+/** Opens the lineage view of a source: a warehouse table (Explorer's "Save to WorkIQ"), or a data product. */
+export const openSourceLineage = async (s: WorkIq.SourceItem) => {
+    if (s.kind != "table") return openProductLineage(s.id);
+    const [{ RepositoryLineage }, r] = await Promise.all([
+        import("@modules/repositories/RepositoryLineage"),
+        $U.http.query<any>({ method: "GET", url: "/repository/:id", params: { id: s.id } }),
+    ]);
+    $U.dialog.open(RepositoryLineage, { source: { from: "repository", entity: r?.data ?? r } } as any);
+};
+
 /** Opens the lineage view of a data product (a 360 lets you choose its asset there). */
 export const openProductLineage = async (productId: string) => {
     const [{ RepositoryLineage }, r] = await Promise.all([
@@ -113,16 +123,22 @@ export const LineageSourcePicker: m.ClosureComponent<LineageSourcePicker> = ({ a
                 <div>
                     <p>{$L.l2472}</p>
                     {sorted.map((s) => (
-                        <button type="button" onclick={() => ($U.dialog.close(attrs), openProductLineage(s.id))}>
-                            <i
-                                class={
-                                    s.kind == "360"
-                                        ? "vp:i-[solar--box-bold-duotone]"
-                                        : "vp:i-[solar--database-bold-duotone]"
-                                }
-                            />
+                        <button type="button" onclick={() => ($U.dialog.close(attrs), openSourceLineage(s))}>
+                            {s.kind == "table" && s.platformImage ? (
+                                <img src={s.platformImage} class="vp:size-5 vp:object-contain" />
+                            ) : (
+                                <i
+                                    class={
+                                        s.kind == "360"
+                                            ? "vp:i-[solar--box-bold-duotone]"
+                                            : "vp:i-[solar--database-bold-duotone]"
+                                    }
+                                />
+                            )}
                             <span class="vp:grow vp:text-left">{s.name}</span>
-                            <small>{s.kind == "360" ? "360" : $L.l2473}</small>
+                            <small>
+                                {s.kind == "360" ? "360" : s.kind == "table" ? (s.platformLabel ?? "table") : $L.l2473}
+                            </small>
                         </button>
                     ))}
                 </div>

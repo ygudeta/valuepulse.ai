@@ -51,6 +51,13 @@ namespace ValuePulse.Backend.Models.API.BI.Input
         [JsonPropertyName("palette")]
         public string? Palette { get; set; }
 
+        /// <summary>What-if parameters (sliders) used by widgets in the browser.</summary>
+        [JsonPropertyName("parameters")]
+        public List<System.Text.Json.JsonElement>? Parameters { get; set; }
+
+        [JsonPropertyName("dataMode")]
+        public string? DataMode { get; set; }
+
         [JsonPropertyName("globalFilterCandidates")]
         public List<GlobalFilterDefinition>? GlobalFilterCandidates { get; set; }
 

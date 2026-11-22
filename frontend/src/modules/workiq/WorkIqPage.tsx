@@ -6,6 +6,7 @@ import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
+import { WorkIqAsk, WorkIqBuildPage, workiqAsk } from "@modules/workiq/WorkIqAsk";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -29,6 +30,7 @@ const initials = (name: string) =>
  * click to select (⌘/Shift for more), double-click to open, selection toolbar, hover actions, right-click menus with
  * submenus, sortable columns, details panel and keyboard shortcuts (Ctrl+C then F/U/I/T/S/P, Delete, Enter, F2).
  */
+
 export const WorkIqPage: m.ClosureComponent = () => {
     const state = {
         items: [] as Array<WorkIq.File>,
@@ -51,6 +53,8 @@ export const WorkIqPage: m.ClosureComponent = () => {
         access: { id: "", list: [] as Array<WorkIq.AccessEntry> },
         /** Lineage of the selected file: the data products / assets it was built from */
         builtFrom: { id: "", list: [] as Array<WorkIq.SourceItem> },
+        /** where the selected file's current version is stored (bucket path), for File information */
+        storage: { id: "", loc: null as WorkIq.StorageLocation | null },
         chordAt: 0,
         home: null as WorkIq.Home | null,
         counts: null as WorkIq.Counts | null,
@@ -165,7 +169,8 @@ export const WorkIqPage: m.ClosureComponent = () => {
     };
     const create = async (kind: WorkIq.Kind, template?: string | null) => {
         const f = await WorkIq.api.newFile(kind, currentFolder(), template);
-        m.route.set($V.routes.list.workiqfile, { id: f.id });
+        // a new file opens with PulseIQ beside it, ready to help write it
+        m.route.set($V.routes.list.workiqfile, { id: f.id, ai: "1" });
     };
     const fromTemplate = (kind: WorkIq.Kind) =>
         $U.dialog.open(WorkIqTemplatePicker, { kind, pick: (t: string | null) => create(kind, t) });
@@ -827,6 +832,51 @@ export const WorkIqPage: m.ClosureComponent = () => {
             .catch(() => undefined)
             .finally(() => m.redraw());
     };
+    const loadStorage = (f: WorkIq.File) => {
+        if (state.storage.id == f.id + ":" + f.version || f.kind == "folder") return;
+        state.storage = { id: f.id + ":" + f.version, loc: null };
+        WorkIq.api
+            .fileStorage(f.id)
+            .then((loc) => {
+                if (state.storage.id == f.id + ":" + f.version) state.storage.loc = loc;
+            })
+            .catch(() => undefined)
+            .finally(() => m.redraw());
+    };
+    /** a storage location: the cloud, its connection, the full path (copy) and a link to it in the cloud's console */
+    const storageBlock = (loc: WorkIq.StorageLocation, title: string) => (
+        <div data-storage-loc>
+            <span data-storage-head>
+                {loc.kind != "local" && loc.kind != "unknown" ? (
+                    <img src={WorkIq.storageIcon(loc.kind)} class="vp:size-4" />
+                ) : (
+                    <i class="vp:i-[solar--server-square-linear]" />
+                )}
+                <b>{title || loc.label}</b>
+                {loc.connection && <small>{loc.connection}</small>}
+            </span>
+            <code title={loc.path}>{loc.path}</code>
+            <span data-storage-actions>
+                <button
+                    type="button"
+                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                    onclick={async () => {
+                        await navigator.clipboard.writeText(loc.path).catch(() => undefined);
+                        $U.toast.open({ type: "success", message: $L.l3100 });
+                    }}
+                >
+                    <i class="vp:i-[solar--copy-linear]" />
+                    {$L.l3101}
+                </button>
+                {loc.url && (
+                    <a class="vp:btn vp:btn-ghost vp:btn-xs" href={loc.url} target="_blank" rel="noopener">
+                        <i class="vp:i-[solar--square-arrow-right-up-linear]" />
+                        {loc.kind == "adls" ? $L.l3102 : $L.l3103}
+                    </a>
+                )}
+            </span>
+        </div>
+    );
     const loadAccess = (f: WorkIq.File) => {
         if (state.access.id == f.id) return;
         state.access = { id: f.id, list: [] };
@@ -850,7 +900,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
     const detailsPanel = () => {
         const sel = selectedFiles();
         const f = sel.length == 1 ? sel[0]! : !sel.length ? state.path[state.path.length - 1] : undefined;
-        if (f) (loadAccess(f), loadSources(f));
+        if (f) (loadAccess(f), loadSources(f), loadStorage(f));
         const row = (label: string, value: m.Children) => (
             <div>
                 <dt>{label}</dt>
@@ -901,15 +951,31 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <section data-built-from>
                                 <h4>{$L.l2450}</h4>
                                 {state.builtFrom.list.map((s) => (
-                                    <a onclick={() => WorkIq.openRoute(s.route)}>
-                                        <i
-                                            class={
-                                                s.kind == "360"
-                                                    ? "vp:i-[solar--box-bold-duotone]"
-                                                    : "vp:i-[solar--database-bold-duotone]"
-                                            }
-                                        />
-                                        <span class="vp:grow vp:truncate">{s.name}</span>
+                                    <a
+                                        onclick={() => WorkIq.openRoute(s.route)}
+                                        title={s.path ? `${s.platformLabel ?? ""} · ${s.path}` : s.name}
+                                    >
+                                        {s.kind == "table" && s.platformImage ? (
+                                            <img src={s.platformImage} class="vp:size-5 vp:object-contain" />
+                                        ) : (
+                                            <i
+                                                class={
+                                                    s.kind == "360"
+                                                        ? "vp:i-[solar--box-bold-duotone]"
+                                                        : "vp:i-[solar--database-bold-duotone]"
+                                                }
+                                            />
+                                        )}
+                                        <span class="vp:min-w-0 vp:grow">
+                                            <span class="vp:block vp:truncate">{s.name}</span>
+                                            {/** a source table: the warehouse and its full name there (catalog.schema.table) */}
+                                            {s.kind == "table" && (
+                                                <span data-source-path class="vp:block vp:break-all vp:whitespace-normal">
+                                                    {s.platformLabel ? `${s.platformLabel} · ` : ""}
+                                                    {s.path}
+                                                </span>
+                                            )}
+                                        </span>
                                         <small>
                                             {s.how == "research" ? $L.l2451 : s.how == "dataset" ? $L.l2452 : $L.l2453}
                                         </small>
@@ -932,6 +998,18 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                 {f.kind != "folder" && row($L.l2087, String(f.version))}
                             </dl>
                         </section>
+                        {/** Storage: the bucket / container path of the current version (S3, ADLS, Google Cloud Storage) */}
+                        {f.kind != "folder" && state.storage.id == f.id + ":" + f.version && state.storage.loc && (
+                            <section data-storage>
+                                <h4>{$L.l2271}</h4>
+                                {storageBlock(state.storage.loc, state.storage.loc.label)}
+                                {state.storage.loc.cloudCopy &&
+                                    storageBlock(
+                                        state.storage.loc.cloudCopy,
+                                        $L.l3104 + " · " + state.storage.loc.cloudCopy.label,
+                                    )}
+                            </section>
+                        )}
                     </>
                 ) : (
                     <p class="vp:p-4 vp:text-sm vp:opacity-60">{$L.l2079}</p>
@@ -981,6 +1059,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                 <section
                     data-workiq
                     data-details={state.details}
+                    data-ask={workiqAsk.open}
                     data-dragging={state.dragging}
                     ondragover={(e: DragEvent) => (
                         e.preventDefault(),
@@ -1138,38 +1217,48 @@ export const WorkIqPage: m.ClosureComponent = () => {
                         oncontextmenu={(e: MouseEvent) => openCtx(e, null)}
                         onclick={() => state.selected.clear()}
                     >
-                        <label data-workiq-search onclick={(e: Event) => e.stopPropagation()}>
-                            <i class="vp:i-[solar--magnifer-linear]" />
-                            <input
-                                type="search"
-                                placeholder={$L.l1961}
-                                value={q}
-                                onkeydown={(e: KeyboardEvent) => {
-                                    if (e.key != "Enter") return;
-                                    const v = (e.target as HTMLInputElement).value.trim();
-                                    go({ q: v || null });
-                                    if (v && isQuestion(v)) askFiles(v);
-                                    else state.answer = null;
-                                }}
-                            />
+                        {/** while PulseIQ makes a file, the page takes shape here (the thinking is in the Ask panel) */}
+                        {workiqAsk.building && m(WorkIqBuildPage)}
+                        <div data-workiq-topbar>
+                            <label data-workiq-search onclick={(e: Event) => e.stopPropagation()}>
+                                <i class="vp:i-[solar--magnifer-linear]" />
+                                <input
+                                    type="search"
+                                    placeholder={$L.l1961}
+                                    value={q}
+                                    onkeydown={(e: KeyboardEvent) => {
+                                        if (e.key != "Enter") return;
+                                        const v = (e.target as HTMLInputElement).value.trim();
+                                        go({ q: v || null });
+                                        if (v && isQuestion(v)) askFiles(v);
+                                        else state.answer = null;
+                                    }}
+                                />
+                            </label>
                             <button
                                 type="button"
-                                data-ask
+                                data-ask-toggle
+                                data-active={workiqAsk.open}
                                 title={$L.l2283}
                                 onclick={(e: Event) => {
-                                    const v = (
-                                        (e.currentTarget as HTMLElement).parentElement!.querySelector(
-                                            "input",
-                                        ) as HTMLInputElement
-                                    ).value.trim();
-                                    if (v) askFiles(v);
+                                    e.stopPropagation();
+                                    // the Ask PulseIQ (in WorkIQ) panel opens beside the files, with whatever was typed in the search
+                                    const field = (e.currentTarget as HTMLElement).parentElement!.querySelector(
+                                        "[data-workiq-search] input",
+                                    ) as HTMLInputElement | null;
+                                    const typed = field?.value.trim() ?? "";
+                                    if (workiqAsk.open && !typed) return ((workiqAsk.open = false), m.redraw());
+                                    workiqAsk.seed = typed;
+                                    workiqAsk.n++;
+                                    workiqAsk.open = true;
+                                    state.answer = null;
                                 }}
                             >
                                 <i class="vp:i-[octicon--sparkle-fill-24]" />
                                 {$L.l2283}
                             </button>
-                        </label>
-                        {/** Ask WorkIQ answer (from files you can open, cited) */}
+                        </div>
+                        {/** Ask PulseIQ (in WorkIQ) answer (from files you can open, cited) */}
                         {(state.asking || state.answer) && (
                             <div data-workiq-answer onclick={(e: Event) => e.stopPropagation()}>
                                 <header>
@@ -1590,7 +1679,16 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             </table>
                         )}
                     </div>
-                    {state.details && detailsPanel()}
+                    {workiqAsk.open
+                        ? m(WorkIqAsk, {
+                              folder: currentFolder,
+                              folderName: () =>
+                                  currentFolder()
+                                      ? (state.path[state.path.length - 1]?.name ?? "this folder")
+                                      : "My files",
+                              saved: () => load(),
+                          })
+                        : state.details && detailsPanel()}
                     {/** Right-click menu */}
                     {ctx.open && (
                         <div

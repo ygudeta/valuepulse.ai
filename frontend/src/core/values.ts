@@ -55,24 +55,60 @@ export const $V = {
             light: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
                 labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-                options: { maxZoom: 16, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 16,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors',
+                },
             },
             dark: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
                 labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-                options: { maxZoom: 16, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 16,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors',
+                },
             },
             /** roads and places, Tableau's "Streets" */
             streets: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
                 labels: undefined as string | undefined,
-                options: { maxZoom: 19, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors',
+                },
+            },
+            /** aerial imagery with borders and place names on top, Tableau's "Satellite" */
+            satellite: {
+                url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, Maxar, Earthstar Geographics',
+                },
+            },
+            /** sea floor and coasts, for maritime and coastal data */
+            ocean: {
+                url: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
+                labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}",
+                options: {
+                    maxZoom: 13,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, GEBCO, NOAA, Garmin',
+                },
             },
             /** relief and terrain, Tableau's "Outdoors" */
             terrain: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
                 labels: undefined as string | undefined,
-                options: { maxZoom: 19, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors',
+                },
             },
         },
     },

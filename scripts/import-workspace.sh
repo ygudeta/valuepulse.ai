@@ -32,6 +32,12 @@ mkdir -p "$REPO/local-dev"
 for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
   [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"
 done
+# project skills (how PulseIQ / Work should build things, e.g. data-rich-work)
+if [ -d "$WS/.claude/skills" ]; then
+  mkdir -p "$REPO/.claude/skills"
+  rsync -a --delete "${COMMON[@]}" "$WS/.claude/skills/" "$REPO/.claude/skills/"
+fi
+
 # patches to vendored editors (their built bundles under public/workiq/ stay out of git; these record our changes)
 if [ -d "$WS/local-dev/patches" ]; then
   mkdir -p "$REPO/local-dev/patches"

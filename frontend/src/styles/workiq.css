@@ -1242,3 +1242,423 @@
         }
     }
 }
+
+/* ---------------------------------------------------------------- Ask WorkIQ: the panel beside the files (like Gemini in Drive) */
+[data-workiq][data-ask] {
+    @apply vp:md:grid-cols-[15rem_1fr_24rem];
+}
+[data-workiq][data-ask]:has([data-workiq-askpanel][data-wide]) {
+    @apply vp:md:grid-cols-[15rem_minmax(0,1fr)_minmax(34rem,48%)];
+}
+[data-workiq-askpanel] {
+    @apply vp:sticky vp:top-4 vp:flex vp:h-[calc(100vh-7.5rem)] vp:min-w-0 vp:flex-col vp:self-start vp:overflow-hidden vp:rounded-2xl vp:border vp:border-base-300 vp:bg-base-100;
+    animation: work-panel-in 0.25s ease-out;
+    & > header {
+        @apply vp:flex vp:items-center vp:gap-2 vp:border-b vp:border-base-content/8 vp:px-4 vp:py-3;
+        b {
+            @apply vp:text-[15px];
+        }
+    }
+    &[data-wide] [data-work-panel] {
+        @apply vp:border-l-0;
+    }
+}
+[data-ask-body] {
+    @apply vp:flex vp:min-h-0 vp:flex-1 vp:flex-col vp:gap-3 vp:overflow-y-auto vp:px-4 vp:py-4;
+    [data-msg-user] {
+        @apply vp:ml-auto vp:max-w-[85%] vp:rounded-2xl vp:rounded-br-md vp:bg-base-200 vp:px-3.5 vp:py-2 vp:text-sm;
+    }
+    [data-msg-assistant] {
+        @apply vp:grid vp:gap-2 vp:text-sm vp:leading-relaxed;
+        [data-answer] {
+            @apply vp:grid vp:gap-2;
+            ul, ol {
+                @apply vp:list-disc vp:pl-5;
+            }
+        }
+    }
+    [data-thinking] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:text-base-content/60;
+    }
+}
+[data-ask-intro] {
+    @apply vp:mt-auto vp:grid vp:gap-1.5;
+    & > b {
+        @apply vp:mb-1 vp:text-2xl vp:leading-tight vp:font-semibold;
+    }
+    & > p {
+        @apply vp:mb-2 vp:text-[13px] vp:text-base-content/60;
+    }
+    & > button {
+        @apply vp:flex vp:items-center vp:gap-2.5 vp:rounded-xl vp:px-2.5 vp:py-2 vp:text-left vp:text-[13px] vp:hover:bg-base-200;
+        i {
+            @apply vp:size-4.5 vp:shrink-0;
+        }
+    }
+}
+[data-created] {
+    @apply vp:flex vp:items-center vp:gap-3 vp:rounded-xl vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-3 vp:py-2.5 vp:text-left vp:transition-colors vp:hover:border-primary/40 vp:hover:bg-primary/5;
+    & > i:first-child {
+        @apply vp:size-7 vp:shrink-0;
+    }
+    span {
+        @apply vp:grid vp:min-w-0 vp:flex-1;
+    }
+    b {
+        @apply vp:truncate vp:text-sm;
+    }
+    small {
+        @apply vp:text-xs vp:text-primary;
+    }
+}
+[data-ask-sources] {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
+    small {
+        @apply vp:w-full vp:text-[11px] vp:font-medium vp:text-base-content/55;
+    }
+    a {
+        @apply vp:flex vp:max-w-full vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs vp:hover:bg-base-300;
+        b {
+            @apply vp:text-primary;
+        }
+        span {
+            @apply vp:truncate;
+        }
+    }
+}
+[data-ask-input] {
+    @apply vp:grid vp:gap-2 vp:border-t vp:border-base-content/8 vp:p-3;
+    textarea {
+        @apply vp:w-full vp:resize-none vp:rounded-xl vp:border vp:border-base-content/12 vp:bg-base-100 vp:px-3 vp:py-2 vp:text-sm vp:outline-none vp:focus:border-primary/50;
+    }
+    [data-ask-actions] {
+        @apply vp:flex vp:items-center vp:gap-1;
+        & > button:not(.vp\:btn) {
+            @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-base-content/10 vp:px-2 vp:py-0.5 vp:text-xs vp:text-base-content/70 vp:hover:bg-base-200;
+            &[data-active="true"] {
+                @apply vp:border-primary/40 vp:bg-primary/10 vp:text-primary;
+            }
+            i {
+                @apply vp:size-3.5;
+            }
+        }
+    }
+    [data-ask-note] {
+        @apply vp:text-center vp:text-[10.5px] vp:text-base-content/50;
+    }
+}
+
+/* ---------------------------------------------------------------- the editor's PulseIQ panel: live writing, selection, review */
+[data-workiq-assistant] {
+    [data-selection-bar] {
+        @apply vp:mx-3 vp:mb-1 vp:grid vp:gap-2 vp:rounded-xl vp:border vp:border-primary/25 vp:bg-primary/5 vp:p-2.5;
+        & > p {
+            @apply vp:flex vp:items-start vp:gap-1.5 vp:text-xs vp:text-base-content/70;
+            i {
+                @apply vp:mt-0.5 vp:shrink-0 vp:text-primary;
+            }
+            span {
+                @apply vp:line-clamp-2 vp:italic;
+            }
+        }
+        & > div {
+            @apply vp:flex vp:flex-wrap vp:gap-1;
+        }
+        button {
+            @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs vp:hover:border-primary/40 vp:hover:text-primary;
+        }
+    }
+    small[data-live] {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:font-medium vp:text-primary;
+        &[data-done] {
+            @apply vp:text-base-content/60;
+        }
+    }
+    article[data-live="writing"] {
+        @apply vp:max-h-40 vp:overflow-hidden vp:opacity-70;
+        mask-image: linear-gradient(to bottom, black 60%, transparent);
+    }
+    [data-review] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1.5 vp:rounded-xl vp:bg-base-200/70 vp:px-3 vp:py-2.5;
+        span {
+            @apply vp:w-full vp:text-xs vp:font-medium vp:text-base-content/70;
+        }
+        button {
+            @apply vp:whitespace-nowrap;
+        }
+    }
+    [data-assistant-tip] {
+        @apply vp:mt-2 vp:block vp:text-[11.5px] vp:text-base-content/50;
+    }
+}
+/* the editor's "Ask PulseIQ" button: a pill with its label (the other header buttons are icon circles) */
+[data-doc-actions] > button[data-ask-pulseiq] {
+    @apply vp:w-auto vp:gap-1.5 vp:rounded-full vp:px-3.5 vp:text-sm vp:font-medium vp:whitespace-nowrap;
+    & i {
+        @apply vp:text-lg;
+    }
+    &[data-active] {
+        @apply vp:bg-primary/12 vp:text-primary;
+    }
+}
+/* answers fit the panel: long lines wrap, nothing wider than the column */
+[data-ask-body] {
+    [data-msg-assistant],
+    [data-answer] {
+        @apply vp:min-w-0 vp:max-w-full;
+        overflow-wrap: anywhere;
+    }
+    [data-answer] * {
+        max-width: 100%;
+    }
+    [data-answer] table {
+        @apply vp:block vp:overflow-x-auto;
+    }
+}
+
+/* ---------------------------------------------------------------- Ask WorkIQ, Gemini-style: button at the top right, the page in the middle, the thinking on the right */
+[data-workiq-topbar] {
+    @apply vp:flex vp:items-center vp:gap-3;
+    [data-workiq-search] {
+        @apply vp:min-w-0 vp:flex-1;
+    }
+}
+[data-ask-toggle] {
+    @apply vp:ml-auto vp:flex vp:shrink-0 vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-primary/25 vp:bg-base-100 vp:px-4 vp:py-2 vp:text-sm vp:font-medium vp:text-primary vp:shadow-sm vp:transition-colors vp:hover:bg-primary/8;
+    &[data-active] {
+        @apply vp:border-primary/40 vp:bg-primary/12;
+    }
+}
+[data-workiq-main] {
+    @apply vp:relative;
+}
+/* the document taking shape, over the file list */
+[data-workiq-buildpage] {
+    /* solid: it replaces the file list (and the search bar) while the file is made */
+    @apply vp:absolute vp:-inset-1 vp:z-10 vp:flex vp:flex-col vp:gap-4 vp:rounded-2xl vp:bg-base-200 vp:p-6;
+    animation: work-panel-in 0.25s ease-out;
+    & > header {
+        @apply vp:flex vp:items-center vp:gap-3;
+        & > i {
+            @apply vp:size-8 vp:shrink-0;
+        }
+        span {
+            @apply vp:grid;
+        }
+        b {
+            @apply vp:text-lg vp:font-semibold;
+        }
+        small {
+            @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:text-primary;
+        }
+    }
+}
+[data-workiq-buildpage-body] {
+    @apply vp:sticky vp:top-4 vp:mx-auto vp:w-full vp:max-w-4xl;
+}
+/* the thinking in the panel: a header line that opens the plan, research and sources */
+[data-ask-think] {
+    @apply vp:grid vp:gap-2;
+    & > button {
+        @apply vp:flex vp:items-center vp:gap-2 vp:rounded-lg vp:py-1 vp:text-left vp:text-[13px];
+        & > i:first-child {
+            @apply vp:shrink-0 vp:text-primary;
+        }
+        b {
+            @apply vp:flex-1 vp:font-semibold;
+        }
+        & > i:last-child {
+            @apply vp:shrink-0 vp:text-base-content/50;
+        }
+    }
+    [data-build-steps] {
+        @apply vp:flex vp:flex-col vp:rounded-xl vp:border vp:border-base-content/8 vp:bg-base-200/40 vp:px-3 vp:pt-3;
+        font-size: 12.5px;
+    }
+}
+
+/* a file just made from Ask WorkIQ: what PulseIQ did, sources referenced, Undo, what next (as Gemini ends a run) */
+[data-workiq-assistant] [data-made] {
+    @apply vp:grid vp:gap-2.5;
+    [data-made-what] {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:text-base-content/60;
+    }
+    [data-made-sources] {
+        @apply vp:grid vp:gap-1 vp:border-t vp:border-base-content/8 vp:pt-2;
+        & > small {
+            @apply vp:text-[11px] vp:font-semibold vp:text-base-content/60;
+        }
+        ul {
+            @apply vp:grid vp:gap-0.5;
+        }
+        a {
+            @apply vp:flex vp:items-center vp:gap-2 vp:rounded-md vp:px-1 vp:py-0.5 vp:text-xs vp:hover:bg-base-200;
+            img {
+                @apply vp:size-3.5;
+            }
+        }
+    }
+    & > button {
+        @apply vp:w-fit;
+    }
+    [data-made-next] {
+        @apply vp:grid vp:gap-0.5;
+        button {
+            @apply vp:flex vp:items-center vp:gap-2 vp:rounded-lg vp:px-1.5 vp:py-1 vp:text-left vp:text-xs vp:text-base-content/80 vp:hover:bg-base-200;
+            i {
+                @apply vp:shrink-0 vp:text-base-content/50;
+            }
+        }
+    }
+}
+
+/* Ask WorkIQ: "@" suggestions, the chips of what's referenced, voice */
+[data-ask-input] {
+    @apply vp:relative;
+}
+[data-mention-list] {
+    @apply vp:absolute vp:right-3 vp:bottom-[calc(100%-0.25rem)] vp:left-3 vp:z-20 vp:grid vp:max-h-72 vp:gap-0.5 vp:overflow-y-auto vp:rounded-xl vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-1.5 vp:shadow-xl;
+    & > small {
+        @apply vp:px-2 vp:py-1.5 vp:text-xs vp:text-base-content/55;
+    }
+    button {
+        @apply vp:flex vp:items-center vp:gap-2.5 vp:rounded-lg vp:px-2 vp:py-1.5 vp:text-left;
+        &[data-active], &:hover {
+            @apply vp:bg-primary/8;
+        }
+        & > i {
+            @apply vp:size-5 vp:shrink-0;
+        }
+        span {
+            @apply vp:grid vp:min-w-0;
+        }
+        b {
+            @apply vp:truncate vp:text-[13px] vp:font-medium;
+        }
+        small {
+            @apply vp:truncate vp:text-[11px] vp:text-base-content/55;
+        }
+    }
+}
+[data-ask-refs] {
+    @apply vp:flex vp:flex-wrap vp:gap-1;
+    & > span {
+        @apply vp:flex vp:max-w-full vp:items-center vp:gap-1 vp:rounded-full vp:bg-primary/8 vp:py-0.5 vp:pr-1 vp:pl-2 vp:text-xs vp:font-medium;
+    }
+    button {
+        @apply vp:grid vp:size-4 vp:place-items-center vp:rounded-full vp:hover:bg-base-content/10;
+    }
+}
+[data-ask-voice] {
+    @apply vp:flex vp:items-center vp:gap-2 vp:rounded-xl vp:bg-primary/6 vp:px-3 vp:py-2 vp:text-xs vp:text-base-content/75;
+    & > span:nth-child(2) {
+        @apply vp:min-w-0 vp:flex-1 vp:truncate;
+    }
+    [data-voice-meter] {
+        @apply vp:flex vp:h-4 vp:items-center vp:gap-0.5;
+        i {
+            @apply vp:w-0.5 vp:rounded-full vp:bg-primary;
+            height: calc(var(--h) * 100%);
+        }
+    }
+}
+[data-ask-actions] {
+    [data-ask-mic][data-active], [data-ask-talk][data-active] {
+        @apply vp:bg-primary vp:text-primary-content;
+    }
+    [data-ask-talk] {
+        @apply vp:bg-base-200;
+    }
+}
+
+/* the editor's PulseIQ panel: the same voice bar and buttons as Ask WorkIQ */
+[data-workiq-assistant] [data-ask-voice] {
+    @apply vp:mb-2;
+}
+[data-workiq-assistant] [data-ask-actions] {
+    [data-ask-mic][data-active], [data-ask-talk][data-active] {
+        @apply vp:bg-primary vp:text-primary-content;
+    }
+    [data-ask-talk] {
+        @apply vp:bg-base-200;
+    }
+}
+
+/* PulseIQ panel titles: the assistant's name, and where it's working */
+[data-ask-title] {
+    @apply vp:grid vp:leading-tight;
+    b {
+        @apply vp:text-[15px] vp:font-semibold;
+    }
+    small {
+        @apply vp:text-[11px] vp:font-normal vp:text-base-content/55;
+    }
+}
+
+/* PulseIQ's + menu in WorkIQ, and the mode pill beside it (as in PulseIQ) */
+[data-sources-pill] {
+    @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-primary/8 vp:px-2.5 vp:py-1 vp:text-xs vp:font-medium vp:text-primary;
+    &[data-mode="auto"] {
+        @apply vp:cursor-default vp:bg-primary/6;
+    }
+    i:last-child:not(:first-child) {
+        @apply vp:size-3 vp:opacity-70;
+    }
+}
+[data-ask-actions] [data-ask-sep] {
+    @apply vp:mx-0.5 vp:h-4 vp:w-px vp:bg-base-content/12;
+}
+[data-sources-menu] {
+    @apply vp:min-w-60;
+}
+
+/* Ask PulseIQ (WorkIQ): "Create" doc / slides / sheet above the box; + , mode, voice and send below */
+[data-ask-create] {
+    @apply vp:flex vp:items-center vp:gap-1;
+    & > small {
+        @apply vp:mr-0.5 vp:text-[11px] vp:font-medium vp:text-base-content/50;
+    }
+    & > button {
+        @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-base-content/10 vp:px-2 vp:py-0.5 vp:text-xs vp:text-base-content/70 vp:hover:bg-base-200;
+        &[data-active="true"] {
+            @apply vp:border-primary/40 vp:bg-primary/10 vp:text-primary;
+        }
+        i {
+            @apply vp:size-3.5;
+        }
+    }
+}
+
+/* the editor's PulseIQ panel: the "@" list sits above its box */
+[data-workiq-assistant] [data-assistant-input] {
+    @apply vp:relative;
+}
+[data-workiq-assistant] [data-ask-refs] {
+    @apply vp:mb-1.5;
+}
+
+/* PulseIQ's reasoning steps for a question (live, then "Thought for Ns") */
+[data-ask-steps] {
+    @apply vp:grid vp:gap-1.5 vp:rounded-xl vp:border vp:border-base-content/8 vp:bg-base-200/40 vp:px-3 vp:py-2.5;
+    li {
+        @apply vp:flex vp:items-start vp:gap-2 vp:text-[12.5px] vp:leading-snug vp:text-base-content/75;
+        animation: build-in 0.3s ease-out;
+        i {
+            @apply vp:mt-0.5 vp:size-3.5 vp:shrink-0 vp:text-primary;
+        }
+        &[data-done] i {
+            @apply vp:text-success;
+        }
+    }
+}
+
+/* File information: where the file is stored (bucket path) */
+[data-workiq-details] [data-storage] {
+    [data-storage-loc] { @apply vp:flex vp:flex-col vp:gap-1 vp:rounded-box vp:border vp:border-base-300 vp:p-2.5 vp:mb-2; }
+    [data-storage-head] { @apply vp:flex vp:items-center vp:gap-1.5 vp:text-sm; small { @apply vp:ml-auto vp:truncate vp:text-base-content/60; } }
+    code { @apply vp:block vp:break-all vp:rounded vp:bg-base-200 vp:px-2 vp:py-1.5 vp:font-mono vp:text-[11.5px] vp:leading-snug; }
+    [data-storage-actions] { @apply vp:flex vp:gap-1; }
+}
+
+/* Built from: a source table's warehouse and full name */
+[data-workiq-details] [data-built-from] [data-source-path] { @apply vp:font-mono vp:text-[11px] vp:text-base-content/60; }

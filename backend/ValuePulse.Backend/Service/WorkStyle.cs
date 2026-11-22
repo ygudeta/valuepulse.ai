@@ -41,6 +41,18 @@ Report rules:
 - Use "we" for the organization's view and state recommendations directly. Keep facts, interpretation, recommendations and uncertainty distinct; say plainly what the evidence cannot show, once, where it matters.
 """;
 
+    /// <summary>
+    /// With a data product: the document analyses its data. The same playbook as the "data-rich-work" skill
+    /// (.claude/skills/data-rich-work/SKILL.md): keep the two in step.
+    /// </summary>
+    public const string DataAnalysis = """
+Data analysis rules (the company's data product was queried; its tables are below):
+- The document analyses the data, it does not just mention it. Lead with what the data says: the headline numbers, the trend, the biggest differences, what changed and when.
+- Show it: 3-4 key figures as KPI tiles near the start, then 2-4 charts and one compact table where the text discusses them. Every chart answers one question in its title ("Thrombosis rate by year, %") and has a "Based on:" line saying what was measured, from which records and which period.
+- Pick the chart for the question: line or column for change over time, bar (horizontal, largest first, top 10) for rankings and categories, column with 2-3 series for comparisons. Never a chart of one number.
+- Every figure comes from the tables or the notes. Say what the data cannot show (small samples, missing years, old records) once, where it matters, and keep company data apart from outside sources.
+""";
+
     public const string Workbook = """
 Workbook rules:
 - A workbook is for numbers people will check and reuse: every number traces to a data table or a cited source. Never invent values; leave a cell empty rather than guess.

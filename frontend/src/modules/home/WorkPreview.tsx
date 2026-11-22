@@ -10,6 +10,17 @@ import { pdfOfJpegs, bytesOf } from "@modules/aichats/ResearchSlides";
 
 
 /** A deck or report written in Work mode (the backend's WorkDoc) */
+/** a report's data visual: KPI tiles, a chart or a table (from the data product's query results) */
+export type WorkVisual = {
+    kind: "figures" | "chart" | "table";
+    title?: string;
+    note?: string;
+    figures?: Array<{ value: string; label: string; note?: string }>;
+    chart?: WorkChart;
+    columns?: Array<string>;
+    rows?: Array<Array<string>>;
+};
+
 export type WorkDoc = {
     kind: "deck" | "document" | "workbook";
     format: "pptx" | "docx" | "pdf" | "xlsx";
@@ -18,7 +29,7 @@ export type WorkDoc = {
     date?: string;
     summary?: string;
     slides: Array<WorkSlide>;
-    sections: Array<{ heading: string; markdown: string }>;
+    sections: Array<{ heading: string; markdown: string; visuals?: Array<WorkVisual> }>;
     sources: Array<{ n: number; title: string; url?: string; site?: string }>;
     /** workbooks: every tab laid out by the server, the same layout the .xlsx is written from */
     grid?: Array<GridSheet>;
@@ -59,7 +70,7 @@ const W = 1280,
 
 /* ---------------------------------------------------------------- the open document (one at a time, beside the chat) */
 
-const keyOf = (d: WorkDoc) => `${d.title}|${d.date}|${d.slides?.length ?? 0}|${d.sections?.length ?? 0}`;
+export const keyOf = (d: WorkDoc) => `${d.title}|${d.date}|${d.slides?.length ?? 0}|${d.sections?.length ?? 0}`;
 
 /** the work as it happens (the backend's WorkProgress), shown in the panel until the file is ready */
 export type WorkProgress = {
@@ -559,13 +570,37 @@ const Scaled: m.ClosureComponent<{ slide: WorkSlide; doc: WorkDoc; n: number; wi
 
 /* ---------------------------------------------------------------- a report, laid out on letter pages */
 
+/** a chart as HTML (the same chart view as slides and workbooks), for the paged report */
+const chartHtml = (c: WorkChart) => {
+    const el = document.createElement("div");
+    m.render(el, m(ChartView, { chart: c }));
+    return el.innerHTML;
+};
+/** a report visual: title, the tiles / chart / table, then its "Based on" line */
+const visualHtml = (v: WorkVisual) => {
+    const title = v.title ? `<p data-visual-title>${esc(v.title)}</p>` : "",
+        note = v.note ? `<p data-visual-note>${esc(strip(v.note))}</p>` : "";
+    if (v.kind == "figures" && v.figures?.length)
+        return `<div data-doc-visual data-kind="figures">${title}<div data-doc-figures>${v.figures
+            .slice(0, 4)
+            .map((f) => `<div><b>${esc(f.value)}</b><span>${esc(f.label)}</span>${f.note ? `<small>${esc(strip(f.note))}</small>` : ""}</div>`)
+            .join("")}</div>${note}</div>`;
+    if (v.kind == "chart" && v.chart?.categories?.length)
+        return `<div data-doc-visual data-kind="chart">${title}<div data-doc-chart data-type="${esc(v.chart.type)}">${chartHtml(v.chart)}</div>${note}</div>`;
+    if (v.kind == "table" && v.rows?.length)
+        return `<div data-doc-visual data-kind="table">${title}<table><thead><tr>${(v.columns ?? []).map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${v.rows
+            .map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`)
+            .join("")}</tbody></table>${note}</div>`;
+    return "";
+};
+
 const docHtml = (d: WorkDoc) => {
     const parts = [
         `<h1 data-doc-title>${esc(d.title)}</h1>`,
         d.subtitle ? `<p data-doc-subtitle>${esc(strip(d.subtitle))}</p>` : "",
         `<p data-doc-meta>${esc(d.date ?? "")} · ${$L.l2901}${d.researched?.length ? ` · ${$L.l2903}: ${esc(d.researched.join(", "))}` : ""}</p>`,
         d.summary ? `<h2>${$L.l2904}</h2><div data-doc-summary>${md(d.summary)}</div>` : "",
-        ...d.sections.map((s) => `<h2>${esc(s.heading)}</h2>${md(s.markdown)}`),
+        ...d.sections.map((s) => `<h2>${esc(s.heading)}</h2>${md(s.markdown)}${(s.visuals ?? []).map(visualHtml).join("")}`),
         d.sources.length
             ? `<h2>${$L.l2286}</h2><ol data-doc-sources>${d.sources
                   .map((s) => `<li><b>${esc(s.site ?? "")}</b>, ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`)
@@ -904,12 +939,92 @@ const BuildSkeleton: m.Component<{ b: WorkProgress }> = {
     },
 };
 
+/** The build's steps (plan, research with its questions and sources, write, build): the "thinking" of a Work request. */
+export const BuildSteps: m.Component<{ b: WorkProgress; live?: string }> = {
+    view: ({ attrs: { b, live } }) => {
+        const at = PHASES.findIndex(([p]) => p == b.phase),
+            done = b.questions.filter((q) => q.done).length;
+        return (
+            <ol data-build-steps>
+                {PHASES.map(([phase, text], i) => (
+                    <li data-state={i < at ? "done" : i == at ? "active" : "todo"}>
+                        <i data-step-dot>{i < at ? <i class="vp:i-[hugeicons--tick-02]" /> : i == at ? <i class="vp:i-[svg-spinners--ring-resize]" /> : null}</i>
+                        <div>
+                            <b>{text}</b>
+                            {phase == "plan" && i < at && b.researched.length > 0 && <small>{`${$L.l2932}: ${b.researched.join(", ")}`}</small>}
+                            {phase == "research" && i <= at && b.questions.length > 0 && (
+                                <div data-build-research>
+                                    <small>
+                                        {done} / {b.questions.length} {$L.l2933}
+                                        {b.sources.length > 0 && ` · ${b.sources.length} ${$L.l2934}`}
+                                        {b.tables.length > 0 && ` · ${b.tables.length} ${$L.l2935}`}
+                                    </small>
+                                    <ul>
+                                        {b.questions.map((q) => (
+                                            <li data-done={!!q.done}>
+                                                <i class={q.done ? "vp:i-[hugeicons--checkmark-circle-02]" : q.data ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[svg-spinners--ring-resize]"} />
+                                                <span>
+                                                    {q.text}
+                                                    {q.data && !q.done && (q.step || live) && <small data-build-step>{q.step || live}</small>}
+                                                </span>
+                                                {q.done && !q.data && <em>{q.found ?? 0}</em>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {b.sources.length > 0 && (
+                                        <div data-build-sources>
+                                            {b.sources
+                                                .filter((s, i, all) => all.findIndex((x) => x.site == s.site) == i)
+                                                .slice(-18)
+                                                .map((s) => (
+                                                <a href={s.url} target="_blank" rel="noopener" title={s.title}>
+                                                    {favicon(s.url) && <img src={favicon(s.url)} alt="" />}
+                                                    {s.site}
+                                                </a>
+                                            ))}
+                                        </div>
+                                    )}
+                                    {b.tables.length > 0 && (
+                                        <ul data-build-tables>
+                                            {b.tables.map((t) => (
+                                                <li>
+                                                    <i class="vp:i-[hugeicons--table-02]" />
+                                                    {t}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            )}
+                            {i == at && phase != "research" && live && <small data-build-step>{live}</small>}
+                            {phase == "write" && i == at && (
+                                <small>
+                                    {b.kind == "deck" ? $L.l2936 : b.kind == "workbook" ? $L.l2937 : $L.l2938}
+                                </small>
+                            )}
+                            {phase == "build" && i == at && b.outline.length > 0 && (
+                                <small>
+                                    {b.outline.length} {b.kind == "deck" ? $L.l2908 : b.kind == "workbook" ? $L.l1271 : $L.l2939}
+                                </small>
+                            )}
+                        </div>
+                    </li>
+                ))}
+            </ol>
+        );
+    },
+};
+
+/** The document as it is written (the draft), or its skeleton before writing starts. */
+export const BuildPage: m.Component<{ b: WorkProgress }> = {
+    view: ({ attrs: { b } }) => (b.draft ? m(DraftView, { b }) : m(BuildSkeleton, { b })),
+};
+
 const BuildView: m.Component<{ b: WorkProgress; live?: string }> = {
     view: ({ attrs: { b, live } }) => {
         const fmt: Format = b.format ?? (b.kind == "deck" ? "pptx" : b.kind == "workbook" ? "xlsx" : "docx"),
             at = PHASES.findIndex(([p]) => p == b.phase),
-            label = PHASES[Math.max(0, at)][1],
-            done = b.questions.filter((q) => q.done).length;
+            label = PHASES[Math.max(0, at)][1];
         return (
             <aside data-work-panel data-building>
                 <header data-work-head>
@@ -935,72 +1050,7 @@ const BuildView: m.Component<{ b: WorkProgress; live?: string }> = {
                         if (b.phase == "write" && b.kind != "deck" && b.draft) (dom as HTMLElement).scrollTop = (dom as HTMLElement).scrollHeight;
                     }}
                 >
-                    <ol data-build-steps>
-                        {PHASES.map(([phase, text], i) => (
-                            <li data-state={i < at ? "done" : i == at ? "active" : "todo"}>
-                                <i data-step-dot>{i < at ? <i class="vp:i-[hugeicons--tick-02]" /> : i == at ? <i class="vp:i-[svg-spinners--ring-resize]" /> : null}</i>
-                                <div>
-                                    <b>{text}</b>
-                                    {phase == "plan" && i < at && b.researched.length > 0 && <small>{`${$L.l2932}: ${b.researched.join(", ")}`}</small>}
-                                    {phase == "research" && i <= at && b.questions.length > 0 && (
-                                        <div data-build-research>
-                                            <small>
-                                                {done} / {b.questions.length} {$L.l2933}
-                                                {b.sources.length > 0 && ` · ${b.sources.length} ${$L.l2934}`}
-                                                {b.tables.length > 0 && ` · ${b.tables.length} ${$L.l2935}`}
-                                            </small>
-                                            <ul>
-                                                {b.questions.map((q) => (
-                                                    <li data-done={!!q.done}>
-                                                        <i class={q.done ? "vp:i-[hugeicons--checkmark-circle-02]" : q.data ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[svg-spinners--ring-resize]"} />
-                                                        <span>
-                                                            {q.text}
-                                                            {q.data && !q.done && (q.step || live) && <small data-build-step>{q.step || live}</small>}
-                                                        </span>
-                                                        {q.done && !q.data && <em>{q.found ?? 0}</em>}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                            {b.sources.length > 0 && (
-                                                <div data-build-sources>
-                                                    {b.sources
-                                                        .filter((s, i, all) => all.findIndex((x) => x.site == s.site) == i)
-                                                        .slice(-18)
-                                                        .map((s) => (
-                                                        <a href={s.url} target="_blank" rel="noopener" title={s.title}>
-                                                            {favicon(s.url) && <img src={favicon(s.url)} alt="" />}
-                                                            {s.site}
-                                                        </a>
-                                                    ))}
-                                                </div>
-                                            )}
-                                            {b.tables.length > 0 && (
-                                                <ul data-build-tables>
-                                                    {b.tables.map((t) => (
-                                                        <li>
-                                                            <i class="vp:i-[hugeicons--table-02]" />
-                                                            {t}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}
-                                        </div>
-                                    )}
-                                    {i == at && phase != "research" && live && <small data-build-step>{live}</small>}
-                                    {phase == "write" && i == at && (
-                                        <small>
-                                            {b.kind == "deck" ? $L.l2936 : b.kind == "workbook" ? $L.l2937 : $L.l2938}
-                                        </small>
-                                    )}
-                                    {phase == "build" && i == at && b.outline.length > 0 && (
-                                        <small>
-                                            {b.outline.length} {b.kind == "deck" ? $L.l2908 : b.kind == "workbook" ? $L.l1271 : $L.l2939}
-                                        </small>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ol>
+                    {m(BuildSteps, { b, live })}
                     {b.draft ? m(DraftView, { b }) : m(BuildSkeleton, { b })}
                 </div>
             </aside>
@@ -1372,7 +1422,7 @@ export const WorkPanel: m.ClosureComponent<{ live?: string }> = () => {
                                         {formats.map((f) => (
                                             <li>
                                                 {saved[f] ? (
-                                                    <a href={`/workiq/file/${saved[f]!.id}`} onclick={(e: Event) => (e.preventDefault(), (menu = null), m.route.set(`/workiq/file/${saved[f]!.id}`))}>
+                                                    <a href={`/workiq/file/${saved[f]!.id}`} onclick={(e: Event) => (e.preventDefault(), (menu = null), m.route.set(`/workiq/file/${saved[f]!.id}?ai=1`))}>
                                                         <i data-format={f} class={iconOf(f)} />
                                                         {kindLabel(d, f)} <small>{$L.l2917}</small>
                                                     </a>

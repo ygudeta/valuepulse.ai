@@ -19,7 +19,7 @@ import {
     restoreIncoming,
     stashOutgoing,
 } from "@modules/bi/BIWidgetTools";
-import { chartFit, isTimeAxis } from "@core/chartDisplay";
+import { boardParams, chartFit, isTimeAxis } from "@core/chartDisplay";
 import { pageOf } from "@modules/bi/BIBoardPages";
 
 const boardTypes = Object.entries($A.labels.dashboards).map(([id, name]) => ({
@@ -364,7 +364,20 @@ const MAP_TILES: Array<{ layer: "points" | "regions" | "flows"; name: string; ic
 type ChartTile = (typeof boardTypes)[number] & { layer?: "points" | "regions" | "flows" };
 
 /** Chart types whose marks can be styled, and the names of the point shapes. */
-const MARK_TYPES = ["bar", "line", "area", "combo", "scatter", "bubble", "radar", "pie", "donut", "heatmap", "treemap", "sunburst"];
+const MARK_TYPES = [
+    "bar",
+    "line",
+    "area",
+    "combo",
+    "scatter",
+    "bubble",
+    "radar",
+    "pie",
+    "donut",
+    "heatmap",
+    "treemap",
+    "sunburst",
+];
 const MARK_SHAPE_LABELS: Record<string, string> = {
     auto: "Automatic",
     circle: "Circle",
@@ -925,6 +938,335 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     </div>
                                 </div>
                             )}
+                            {/** Quick table calculation, analytics pane, click action and what-if (Tableau's) */}
+                            {["bar", "line", "area", "combo"].includes(type) && [
+                                <div data-field>
+                                    <span>{$L.l3053}</span>
+                                    <select
+                                        class="vp:select vp:select-xs"
+                                        onchange={(e: Event) =>
+                                            set("calc", (e.target as HTMLSelectElement).value as any)
+                                        }
+                                    >
+                                        {(
+                                            [
+                                                ["none", $L.l2676],
+                                                ["running", $L.l2680],
+                                                ["pctTotal", $L.l3054],
+                                                ["diff", $L.l3055],
+                                                ["pctDiff", $L.l3056],
+                                                ["movingAvg", $L.l3057],
+                                                ["rank", $L.l2681],
+                                                ["index", $L.l3058],
+                                            ] as const
+                                        ).map(([id, label]) => (
+                                            <option value={id} selected={(display.calc ?? "none") == id}>
+                                                {label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>,
+                                <div data-field data-analytics>
+                                    <span>{$L.l3059}</span>
+                                    <div>
+                                        {(
+                                            [
+                                                ["average", $L.l1799],
+                                                ["median", $L.l2659],
+                                                ["quartiles", $L.l3060],
+                                                ["minmax", $L.l3061],
+                                            ] as const
+                                        ).map(([k, label]) => (
+                                            <label>
+                                                <input
+                                                    type="checkbox"
+                                                    class="vp:checkbox vp:checkbox-xs"
+                                                    checked={!!(display.analytics as any)?.[k]}
+                                                    onchange={(e: Event) =>
+                                                        set("analytics", {
+                                                            ...(display.analytics ?? {}),
+                                                            [k]: (e.target as HTMLInputElement).checked,
+                                                        })
+                                                    }
+                                                />
+                                                {label}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>,
+                                <div data-field>
+                                    <span>{$L.l3062}</span>
+                                    {Segmented(
+                                        display.analytics?.trend ?? "none",
+                                        [
+                                            { id: "none", label: $L.l2676 },
+                                            { id: "linear", label: $L.l3063 },
+                                            { id: "exponential", label: $L.l3064 },
+                                        ],
+                                        (id) => set("analytics", { ...(display.analytics ?? {}), trend: id as any }),
+                                    )}
+                                </div>,
+                                timeAxis && (
+                                    <div data-field>
+                                        <span>{$L.l3080}</span>
+                                        <select
+                                            class="vp:select vp:select-xs"
+                                            onchange={(e: Event) =>
+                                                set("grain", (e.target as HTMLSelectElement).value as any)
+                                            }
+                                        >
+                                            {(
+                                                [
+                                                    ["auto", $L.l3081],
+                                                    ["day", $L.l1718],
+                                                    ["week", $L.l3082],
+                                                    ["month", $L.l3083],
+                                                    ["quarter", $L.l3084],
+                                                    ["year", $L.l3085],
+                                                ] as const
+                                            ).map(([id, label]) => (
+                                                <option value={id} selected={(display.grain ?? "auto") == id}>
+                                                    {label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ),
+                                timeAxis && (
+                                    <div data-field>
+                                        <span>{$L.l3065}</span>
+                                        <select
+                                            class="vp:select vp:select-xs"
+                                            onchange={(e: Event) =>
+                                                set("analytics", {
+                                                    ...(display.analytics ?? {}),
+                                                    forecast: Number((e.target as HTMLSelectElement).value),
+                                                })
+                                            }
+                                        >
+                                            {[0, 3, 6, 12].map((n) => (
+                                                <option value={n} selected={(display.analytics?.forecast ?? 0) == n}>
+                                                    {n ? `${n} ${$L.l3066}` : $L.l2676}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ),
+                                <div data-field>
+                                    <span>{$L.l3067}</span>
+                                    <div>
+                                        <select
+                                            class="vp:select vp:select-xs"
+                                            onchange={(e: Event) => {
+                                                const v = (e.target as HTMLSelectElement).value;
+                                                set("analytics", {
+                                                    ...(display.analytics ?? {}),
+                                                    constantParam: v == "" ? null : v,
+                                                });
+                                            }}
+                                        >
+                                            <option value="" selected={!display.analytics?.constantParam}>
+                                                {$L.l3068}
+                                            </option>
+                                            {(board.parameters ?? []).map((p) => (
+                                                <option
+                                                    value={p.id}
+                                                    selected={display.analytics?.constantParam == p.id}
+                                                >
+                                                    {$L.l3069}: {p.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {!display.analytics?.constantParam && (
+                                            <input
+                                                type="number"
+                                                class="vp:input vp:input-xs"
+                                                placeholder="—"
+                                                value={display.analytics?.constant ?? ""}
+                                                onchange={(e: Event) => {
+                                                    const v = (e.target as HTMLInputElement).value;
+                                                    set("analytics", {
+                                                        ...(display.analytics ?? {}),
+                                                        constant: v === "" ? null : Number(v),
+                                                    });
+                                                }}
+                                            />
+                                        )}
+                                        <input
+                                            type="text"
+                                            class="vp:input vp:input-xs"
+                                            placeholder={$L.l1942}
+                                            value={display.analytics?.constantLabel ?? ""}
+                                            onchange={(e: Event) =>
+                                                set("analytics", {
+                                                    ...(display.analytics ?? {}),
+                                                    constantLabel: (e.target as HTMLInputElement).value,
+                                                })
+                                            }
+                                        />
+                                    </div>
+                                </div>,
+                                <div data-field data-whatif>
+                                    <span>{$L.l3070}</span>
+                                    <div>
+                                        <select
+                                            class="vp:select vp:select-xs"
+                                            onchange={(e: Event) => {
+                                                const v = (e.target as HTMLSelectElement).value;
+                                                if (v == "__new") {
+                                                    const p: VPTypeBI.BoardParameter = {
+                                                        id: `p${Date.now().toString(36)}`,
+                                                        name: $L.l3071,
+                                                        value: 10,
+                                                        min: -50,
+                                                        max: 50,
+                                                        step: 5,
+                                                        format: "percent",
+                                                    };
+                                                    (board.parameters ??= []).push(p);
+                                                    boardParams[p.id] = { name: p.name, value: p.value };
+                                                    set("whatIf", { param: p.id, mode: "percent" });
+                                                } else
+                                                    set(
+                                                        "whatIf",
+                                                        v
+                                                            ? { param: v, mode: display.whatIf?.mode ?? "percent" }
+                                                            : null,
+                                                    );
+                                            }}
+                                        >
+                                            <option value="" selected={!display.whatIf}>
+                                                {$L.l2676}
+                                            </option>
+                                            {(board.parameters ?? []).map((p) => (
+                                                <option value={p.id} selected={display.whatIf?.param == p.id}>
+                                                    {p.name}
+                                                </option>
+                                            ))}
+                                            <option value="__new">{$L.l3072}</option>
+                                        </select>
+                                        {display.whatIf &&
+                                            Segmented(
+                                                display.whatIf.mode,
+                                                [
+                                                    { id: "percent", label: "+%" },
+                                                    { id: "multiply", label: "×" },
+                                                    { id: "add", label: "+" },
+                                                ],
+                                                (id) => set("whatIf", { ...display.whatIf!, mode: id as any }),
+                                            )}
+                                    </div>
+                                    {/** the chosen parameter: its name, range and starting value (the viewer moves it with a slider) */}
+                                    {(() => {
+                                        const p = (board.parameters ?? []).find((x) => x.id == display.whatIf?.param);
+                                        if (!p) return null;
+                                        const field = (k: "name" | "min" | "max" | "step" | "value", label: string) => (
+                                            <label>
+                                                <small>{label}</small>
+                                                <input
+                                                    type={k == "name" ? "text" : "number"}
+                                                    class="vp:input vp:input-xs"
+                                                    value={(p as any)[k]}
+                                                    onchange={(e: Event) => {
+                                                        const raw = (e.target as HTMLInputElement).value;
+                                                        (p as any)[k] = k == "name" ? raw : Number(raw);
+                                                        boardParams[p.id] = { name: p.name, value: p.value };
+                                                        tryChartUpdate(widget);
+                                                    }}
+                                                />
+                                            </label>
+                                        );
+                                        return (
+                                            <div data-param-edit>
+                                                {field("name", $L.l1964)}
+                                                {field("value", $L.l3073)}
+                                                {field("min", $L.l2655)}
+                                                {field("max", $L.l2656)}
+                                                {field("step", $L.l1309)}
+                                            </div>
+                                        );
+                                    })()}
+                                </div>,
+                            ]}
+                            {/** On click: filter the board (default), open a page, or a link with the clicked value */}
+                            {isChart && !isPolar && (
+                                <div data-field data-action>
+                                    <span>{$L.l3074}</span>
+                                    <div>
+                                        <select
+                                            class="vp:select vp:select-xs"
+                                            onchange={(e: Event) => {
+                                                const v = (e.target as HTMLSelectElement).value;
+                                                set(
+                                                    "action",
+                                                    v == "page"
+                                                        ? { type: "page", page: board.pages?.[0]?.id ?? "" }
+                                                        : v == "url"
+                                                          ? {
+                                                                type: "url",
+                                                                url: "https://www.google.com/search?q={value}",
+                                                            }
+                                                          : v == "none"
+                                                            ? { type: "none" }
+                                                            : null,
+                                                );
+                                            }}
+                                        >
+                                            <option
+                                                value=""
+                                                selected={!display.action || display.action.type == "filter"}
+                                            >
+                                                {$L.l3075}
+                                            </option>
+                                            {(board.pages?.length ?? 0) > 1 && (
+                                                <option value="page" selected={display.action?.type == "page"}>
+                                                    {$L.l3076}
+                                                </option>
+                                            )}
+                                            <option value="url" selected={display.action?.type == "url"}>
+                                                {$L.l3077}
+                                            </option>
+                                            <option value="none" selected={display.action?.type == "none"}>
+                                                {$L.l3078}
+                                            </option>
+                                        </select>
+                                        {display.action?.type == "page" && (
+                                            <select
+                                                class="vp:select vp:select-xs"
+                                                onchange={(e: Event) =>
+                                                    set("action", {
+                                                        type: "page",
+                                                        page: (e.target as HTMLSelectElement).value,
+                                                    })
+                                                }
+                                            >
+                                                {(board.pages ?? []).map((pg) => (
+                                                    <option
+                                                        value={pg.id}
+                                                        selected={(display.action as any).page == pg.id}
+                                                    >
+                                                        {pg.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+                                        {display.action?.type == "url" && (
+                                            <input
+                                                type="text"
+                                                class="vp:input vp:input-xs"
+                                                title={$L.l3079}
+                                                value={(display.action as any).url}
+                                                onchange={(e: Event) =>
+                                                    set("action", {
+                                                        type: "url",
+                                                        url: (e.target as HTMLInputElement).value,
+                                                    })
+                                                }
+                                            />
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                             {isKPI && [
                                 <label data-toggle-row>
                                     <span>{$L.l1145}</span>
@@ -970,7 +1312,10 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                     MARK_TYPES.includes(type) &&
                     (() => {
                         const marks = (display.marks ??= {}),
-                            setMark = <K extends keyof VPTypeBI.MarksDisplay>(key: K, value: VPTypeBI.MarksDisplay[K]) => {
+                            setMark = <K extends keyof VPTypeBI.MarksDisplay>(
+                                key: K,
+                                value: VPTypeBI.MarksDisplay[K],
+                            ) => {
                                 marks[key] = value;
                                 tryChartUpdate(widget);
                             },
@@ -1002,35 +1347,46 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     <div data-field>
                                         <span>{$L.l1205}</span>
                                         <div data-map-shapes>
-                                            {(["auto", "circle", "square", "diamond", "triangle", ...(lined ? ["none"] : [])] as const).map(
-                                                (shape) => (
-                                                    <button
-                                                        type="button"
-                                                        title={MARK_SHAPE_LABELS[shape]}
-                                                        aria-label={MARK_SHAPE_LABELS[shape]}
-                                                        aria-pressed={(marks.shape ?? "auto") == shape ? "true" : "false"}
-                                                        onclick={() => setMark("shape", shape as VPTypeBI.MarksDisplay["shape"])}
-                                                    >
-                                                        {shape == "auto" ? (
-                                                            <small>A</small>
-                                                        ) : shape == "none" ? (
-                                                            <i class="vp:i-[tabler--line]" />
-                                                        ) : (
-                                                            m.trust(
-                                                                shapeSvg(
-                                                                    { square: "square", diamond: "diamond", triangle: "triangle" }[
-                                                                        shape as string
-                                                                    ] ?? ("circle" as any),
-                                                                    7,
-                                                                    "currentColor",
-                                                                    "currentColor",
-                                                                    1,
-                                                                ),
-                                                            )
-                                                        )}
-                                                    </button>
-                                                ),
-                                            )}
+                                            {(
+                                                [
+                                                    "auto",
+                                                    "circle",
+                                                    "square",
+                                                    "diamond",
+                                                    "triangle",
+                                                    ...(lined ? ["none"] : []),
+                                                ] as const
+                                            ).map((shape) => (
+                                                <button
+                                                    type="button"
+                                                    title={MARK_SHAPE_LABELS[shape]}
+                                                    aria-label={MARK_SHAPE_LABELS[shape]}
+                                                    aria-pressed={(marks.shape ?? "auto") == shape ? "true" : "false"}
+                                                    onclick={() =>
+                                                        setMark("shape", shape as VPTypeBI.MarksDisplay["shape"])
+                                                    }
+                                                >
+                                                    {shape == "auto" ? (
+                                                        <small>A</small>
+                                                    ) : shape == "none" ? (
+                                                        <i class="vp:i-[tabler--line]" />
+                                                    ) : (
+                                                        m.trust(
+                                                            shapeSvg(
+                                                                {
+                                                                    square: "square",
+                                                                    diamond: "diamond",
+                                                                    triangle: "triangle",
+                                                                }[shape as string] ?? ("circle" as any),
+                                                                7,
+                                                                "currentColor",
+                                                                "currentColor",
+                                                                1,
+                                                            ),
+                                                        )
+                                                    )}
+                                                </button>
+                                            ))}
                                         </div>
                                     </div>
                                 )}
@@ -1079,7 +1435,7 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                 {Object.keys(marks).length > 0 && (
                                     <button
                                         type="button"
-                                        class="vp:btn vp:btn-ghost vp:btn-xs vp:justify-self-start"
+                                        class="vp:btn vp:justify-self-start vp:btn-ghost vp:btn-xs"
                                         onclick={() => {
                                             display.marks = {};
                                             tryChartUpdate(widget);
@@ -1306,12 +1662,55 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                                         navy: $L.l1220,
                                                         streets: $L.l1215,
                                                         terrain: $L.l1221,
+                                                        satellite: $L.l3094,
+                                                        ocean: $L.l3095,
+                                                        none: $L.l3096,
                                                     }[id]
                                                 }
                                             </option>
                                         ))}
                                     </select>
                                 </div>
+                                {/** Washout (Tableau's map washout): fades the background so the data reads first */}
+                                <label data-field>
+                                    <span>{$L.l3097}</span>
+                                    <input
+                                        type="range"
+                                        class="vp:range vp:range-xs"
+                                        min="0"
+                                        max="0.9"
+                                        step="0.1"
+                                        value={style.washout}
+                                        onchange={(e: Event) =>
+                                            setMap("washout", Number((e.target as HTMLInputElement).value))
+                                        }
+                                    />
+                                </label>
+                                <label data-toggle-row>
+                                    <span>{$L.l3098}</span>
+                                    <input
+                                        type="checkbox"
+                                        class="vp:toggle vp:toggle-primary vp:toggle-sm"
+                                        checked={style.placeNames}
+                                        onchange={(e: Event) =>
+                                            setMap("placeNames", (e.target as HTMLInputElement).checked)
+                                        }
+                                    />
+                                </label>
+                                {/** Density (heat) instead of marks: points layers only */}
+                                {mapLayer == "points" && (
+                                    <label data-toggle-row>
+                                        <span>{$L.l3099}</span>
+                                        <input
+                                            type="checkbox"
+                                            class="vp:toggle vp:toggle-primary vp:toggle-sm"
+                                            checked={style.density}
+                                            onchange={(e: Event) =>
+                                                setMap("density", (e.target as HTMLInputElement).checked)
+                                            }
+                                        />
+                                    </label>
+                                )}
                             </div>,
                         );
                     })()}

@@ -2615,7 +2615,7 @@ FOR db IN Database
         /// <summary>
         /// Counts thread documents for a tenant after optional Arango-side name search.
         /// </summary>
-        public async Task<long> CountThreadsAsync(long? companyId, string? search, long? ownerId = null, long? sharedWith = null)
+        public async Task<long> CountThreadsAsync(long? companyId, string? search, long? ownerId = null, long? sharedWith = null, bool? work = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
@@ -2627,6 +2627,7 @@ FOR db IN Database
                         FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
                         FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
                         FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
+                        FILTER (@work == null OR (CONTAINS(TO_STRING(t.conversations || t.Conversations || []), '""type"":""document""') == @work))
                         RETURN 1
                 )";
 
@@ -2639,7 +2640,8 @@ FOR db IN Database
                 ["hasOwner"] = ownerId.HasValue,
                 ["ownerId"] = ownerId ?? 0L,
                 ["hasShared"] = sharedWith.HasValue,
-                ["sharedWith"] = sharedWith ?? 0L
+                ["sharedWith"] = sharedWith ?? 0L,
+                ["work"] = work!
             };
 
             var response = await _client.Cursor.PostCursorAsync<long>(new PostCursorBody
@@ -2664,7 +2666,8 @@ FOR db IN Database
             bool descending,
             long? ownerId = null,
             long? sharedWith = null,
-            bool pinnedOnly = false)
+            bool pinnedOnly = false,
+            bool? work = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
@@ -2683,6 +2686,7 @@ FOR db IN Database
                     FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
                     FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
                     FILTER (@pinnedOnly == false OR (t.pinned || t.Pinned) == true)
+                    FILTER (@work == null OR (CONTAINS(TO_STRING(t.conversations || t.Conversations || []), '""type"":""document""') == @work))
 
                     LET sName = t.name || t.Name
                     LET sCreated = t.created || t.Created
@@ -2695,6 +2699,15 @@ FOR db IN Database
                     LET total = LENGTH(convs)
                     LET prompts = LENGTH(FOR c IN convs FILTER c.type == 'prompt' OR c.Type == 'prompt' RETURN 1)
                     LET answers = LENGTH(FOR c IN convs FILTER c.type == 'response' OR c.Type == 'response' RETURN 1)
+                    // Work threads (PulseIQ made a document, deck or workbook): the latest file's kind and the data
+                    // product it was built from (a source linking to /products/ID); the sidebar files them by product
+                    LET docs = (FOR c IN convs FOR k IN (c.chunks || c.Chunks || []) FILTER (k.type || k.Type) == 'document'
+                                LET d = IS_STRING(k.data || k.Data) ? JSON_PARSE(k.data || k.Data) : (k.data || k.Data) RETURN d)
+                    LET lastDoc = LAST(docs)
+                    LET product = FIRST(FOR d IN REVERSE(docs) FOR s IN (d.sources || [])
+                                  LET m = REGEX_MATCHES(s.url || '', '/products/([0-9]+)')
+                                  FILTER LENGTH(m) > 1
+                                  RETURN {{ id: m[1], name: REGEX_REPLACE(s.title || '', '\\s*\\([^)]*\\)\\s*$', '') }})
 
                     RETURN {{
                         Key: t._key,
@@ -2707,7 +2720,11 @@ FOR db IN Database
                         OwnerId: t.ownerId || t.OwnerId,
                         ConversationCount: total,
                         PromptCount: prompts,
-                        AnswerCount: answers
+                        AnswerCount: answers,
+                        IsWork: LENGTH(docs) > 0,
+                        WorkKind: lastDoc.kind,
+                        WorkProductId: product.id,
+                        WorkProduct: product.name
                     }}";
 
             var bindVars = new Dictionary<string, object>
@@ -2721,6 +2738,7 @@ FOR db IN Database
                 ["hasShared"] = sharedWith.HasValue,
                 ["sharedWith"] = sharedWith ?? 0L,
                 ["pinnedOnly"] = pinnedOnly,
+                ["work"] = work!,
                 ["skip"] = skip,
                 ["limit"] = limit
             };

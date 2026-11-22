@@ -10,9 +10,12 @@ import { AutoChart } from "@elements/DataGrid/AutoChart";
 export const ResultView: m.ClosureComponent<DataGrid> = () => {
     let tab: "results" | "chart" = "results",
         seen: number | undefined,
-        shown: number | undefined,
+        showChartSeen: number | undefined,
         /** the result fills the browser window (wide grids, big charts); Esc returns */
-        full = false;
+        full = false,
+        /** the rows the grid shows (filters, search, calculated columns): the chart draws those */
+        shown: { table: string; columns: Array<{ name: string; type: string }>; key: string } | null = null,
+        shownFor = "";
     const onKey = (e: KeyboardEvent) => {
         // Esc in a field (formula bar, filter, a menu) closes that first; elsewhere it leaves full screen
         const t = e.target as HTMLElement | null;
@@ -30,14 +33,21 @@ export const ResultView: m.ClosureComponent<DataGrid> = () => {
                 seen = attrs.run;
                 if (attrs.ask) tab = "chart";
             }
-            if (attrs.showChart != shown) {
-                shown = attrs.showChart;
-                if (shown) tab = "chart";
+            if (attrs.showChart != showChartSeen) {
+                showChartSeen = attrs.showChart;
+                if (showChartSeen) tab = "chart";
             }
+            // a new result: the grid publishes its view of it again
+            if (shownFor != attrs.table) ((shownFor = attrs.table), (shown = null));
             return (
                 <div data-result-view data-full={full}>
                     <nav data-result-tabs role="tablist">
-                        <button type="button" role="tab" data-active={tab == "results"} onclick={() => (tab = "results")}>
+                        <button
+                            type="button"
+                            role="tab"
+                            data-active={tab == "results"}
+                            onclick={() => (tab = "results")}
+                        >
                             <i class="vp:i-[solar--widget-linear]" /> {$L.l2552}
                         </button>
                         <button
@@ -57,19 +67,26 @@ export const ResultView: m.ClosureComponent<DataGrid> = () => {
                             aria-pressed={full ? "true" : "false"}
                             onclick={() => (full = !full)}
                         >
-                            <i class={full ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--maximize-square-linear]"} />
+                            <i
+                                class={
+                                    full
+                                        ? "vp:i-[solar--minimize-square-linear]"
+                                        : "vp:i-[solar--maximize-square-linear]"
+                                }
+                            />
                             {full ? $L.l2783 : ""}
                         </button>
                     </nav>
                     <div data-result-body>
                         <div data-result-pane hidden={tab != "results"}>
-                            {m(DataGrid, attrs)}
+                            {m(DataGrid, { ...attrs, onShown: (v) => ((shown = v), m.redraw()) })}
                         </div>
                         {tab == "chart" && !attrs.loading && (
                             <div data-result-pane>
                                 {m(AutoChart, {
-                                    table: attrs.table,
-                                    columns: attrs.columns,
+                                    table: shown?.table ?? attrs.table,
+                                    columns: shown?.columns ?? attrs.columns,
+                                    rowsKey: shown?.key,
                                     run: attrs.run,
                                     ask: attrs.ask,
                                     onChart: attrs.onChart,

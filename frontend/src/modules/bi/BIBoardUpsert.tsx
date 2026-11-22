@@ -214,7 +214,6 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                         // SignalR prefixes server messages with "An unexpected error occurred invoking ... HubException: ".
                         const text = String(error?.message ?? error ?? "").replace(/^.*HubException:\s*/s, "");
                         buildTrace.error = text || $L.l104;
-                        $U.toast.open({ type: "error", message: text || $L.l104 });
                     })
                     .finally(() => {
                         transient.asking = false;
@@ -334,6 +333,113 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         attrs.prompt = undefined;
     }
     $V.api.isProto && initializeData();
+
+    /** Starter prompts on an empty board: a click puts the prompt in the composer, ready to edit or send. */
+    const starters = (source: string) =>
+        [
+            {
+                icon: "vp:i-[solar--chart-square-bold-duotone]",
+                title: $L.l3106,
+                text: $L.l3107,
+            },
+            {
+                icon: "vp:i-[solar--graph-up-bold-duotone]",
+                title: $L.l3108,
+                text: $L.l3109,
+            },
+            {
+                icon: "vp:i-[solar--documents-bold-duotone]",
+                title: $L.l3110,
+                text: $L.l3111,
+            },
+            {
+                icon: "vp:i-[solar--ranking-bold-duotone]",
+                title: $L.l3112,
+                text: $L.l3113,
+            },
+        ].map((s) => ({ ...s, text: s.text.replace("%s", source) }));
+    const usePrompt = (text: string) => {
+        transient.html = text;
+        // the composer reads a handed-over prompt only when it is created: type it in, as if the person had
+        const box = document.querySelector<HTMLTextAreaElement>("[data-aside-chat] textarea");
+        if (box) {
+            box.value = text;
+            box.dispatchEvent(new Event("input", { bubbles: true }));
+            box.focus();
+            box.setSelectionRange(text.length, text.length);
+        }
+        m.redraw();
+    };
+    const stageOrder = ["request", "data", "definitions", "model", "plan", "analysis", "results"] as const;
+    /** The board's canvas before it has widgets: what to ask (with the sources), or the dashboard taking shape. */
+    const canvasEmpty = (asking: boolean): m.Children => {
+        const names = (board.sources ?? []).map((s: any) => s?.entity?.name).filter(Boolean) as Array<string>;
+        if (asking) {
+            const now = stageOrder
+                .map((n) => (buildTrace.stages as any)[n]?.title)
+                .filter(Boolean)
+                .pop();
+            return (
+                <div data-canvas-building>
+                    <p>
+                        <i class={$A.icons.ui.spinnerRing} />
+                        <span>{now ?? $L.l3114}</span>
+                    </p>
+                    <div data-ghost-kpis>
+                        {[0, 1, 2, 3].map(() => (
+                            <span data-ghost />
+                        ))}
+                    </div>
+                    <div data-ghost-charts>
+                        <span data-ghost data-ghost-wide />
+                        <span data-ghost />
+                    </div>
+                    <span data-ghost data-ghost-table />
+                </div>
+            );
+        }
+        return (
+            <div data-canvas-start>
+                <i data-start-mark class="vp:i-[solar--widget-5-bold-duotone]" />
+                <h2>{$L.l3115}</h2>
+                {names.length ? (
+                    <p>
+                        {$L.l2450}{" "}
+                        {names.map((n, i) => (
+                            <>
+                                {i > 0 && ", "}
+                                <b>{n}</b>
+                            </>
+                        ))}
+                        {". "}
+                        {$L.l3116}
+                    </p>
+                ) : (
+                    <p>{$L.l3117}</p>
+                )}
+                {!!names.length && (
+                    <div data-starters>
+                        {starters(names.join(" and ")).map((s) => (
+                            <button type="button" onclick={() => usePrompt(s.text)}>
+                                <i class={s.icon} />
+                                <b>{s.title}</b>
+                                <small>{s.text}</small>
+                            </button>
+                        ))}
+                    </div>
+                )}
+                {buildTrace.error && (
+                    <p data-start-error>
+                        <i class="vp:i-[hugeicons--alert-02]" />
+                        <span>{buildTrace.error}</span>
+                    </p>
+                )}
+                <small data-start-manual>
+                    {$L.l3118} <b>{$L.l280}</b> {$L.l3119}
+                </small>
+            </div>
+        );
+    };
     return {
         onremove: () => {
             $U.socket.disconnect(hub);
@@ -435,7 +541,18 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                 size: "small",
                                                 asking: transient.asking,
                                             })}
-                                            {m(BIBuildTrace, { trace: buildTrace, working: transient.asking })}
+                                            {m(BIBuildTrace, {
+                                                trace: buildTrace,
+                                                working: transient.asking,
+                                                onRetry: () => {
+                                                    const last = [...conversations]
+                                                        .reverse()
+                                                        .find((c) => c.type == "prompt");
+                                                    if (!last?.html) return;
+                                                    transient.html = last.html as string;
+                                                    generateBoardStateful?.();
+                                                },
+                                            })}
                                         </div>
                                     )}
                                     {/** Chat Input */}
@@ -444,6 +561,8 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                         transient,
                                         size: "small",
                                         controls: false,
+                                        // speak the dashboard you want: dictation into the prompt
+                                        voice: true,
                                         disabled: isBusy,
                                         action: generateBoard,
                                         className: "vp:bg-secondary/3 vp:[&_textarea]:min-h-16!",
@@ -525,20 +644,22 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     </aside>
                     <article>
                         <header>
-                            {/* Semantics */}
-                            {m(FloatingPopper, {
-                                options: { placement: "bottom-start", arrow: true },
-                                anchor: (
-                                    <button class="vp:btn vp:btn-sm">
-                                        <i class={$A.icons.repository.schema} />
-                                        {$L.l441}
-                                        <i class={$A.icons.ui.chevronDown} />
-                                    </button>
-                                ),
-                                content: m(BIBoardSemantics, { board }),
-                            })}
-                            {/** Chart palette */}
-                            {m(BIPalettePicker, { board, onChange: reloadWidgetsGrid })}
+                            {/* Semantics and the chart palette: one quiet toolbar group */}
+                            <div data-canvas-tools>
+                                {m(FloatingPopper, {
+                                    options: { placement: "bottom-start", arrow: true },
+                                    anchor: (
+                                        <button class="vp:btn vp:btn-sm">
+                                            <i class={$A.icons.repository.schema} />
+                                            {$L.l441}
+                                            <i class={$A.icons.ui.chevronDown} />
+                                        </button>
+                                    ),
+                                    content: m(BIBoardSemantics, { board }),
+                                })}
+                                {/** Chart palette */}
+                                {m(BIPalettePicker, { board, onChange: reloadWidgetsGrid })}
+                            </div>
                             {/** Name (Title) */}
                             <h3 class="vp:m-auto vp:text-lg vp:font-medium vp:font-stretch-ultra-condensed">
                                 {board.name}
@@ -595,6 +716,32 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                 placement: "left",
                                                 className: "vp:[&_button]:btn-sm",
                                             })}
+                                            {/** Data: live queries on open, or the data saved at the last refresh (Tableau's extract) */}
+                                            <label data-board-datamode>
+                                                <span>{$L.l1349}</span>
+                                                <select
+                                                    class="vp:select vp:select-sm"
+                                                    onchange={(e: Event) =>
+                                                        ((board as any).dataMode =
+                                                            (e.target as HTMLSelectElement).value == "extract"
+                                                                ? "extract"
+                                                                : null)
+                                                    }
+                                                >
+                                                    <option
+                                                        value="live"
+                                                        selected={(board as any).dataMode != "extract"}
+                                                    >
+                                                        {$L.l3089}
+                                                    </option>
+                                                    <option
+                                                        value="extract"
+                                                        selected={(board as any).dataMode == "extract"}
+                                                    >
+                                                        {$L.l3090}
+                                                    </option>
+                                                </select>
+                                            </label>
                                             {/** Save */}
                                             <button class="vp:btn vp:btn-primary vp:btn-sm" onclick={saveBoard}>
                                                 <i class={isSaving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
@@ -689,6 +836,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                     hub,
                                                     session,
                                                     page: current.page,
+                                                    empty: canvasEmpty(!!isAsking),
                                                     mode: "edit",
                                                     disabled: isBusy,
                                                     active: isVibe ? $V.separator : current.widget?.id,

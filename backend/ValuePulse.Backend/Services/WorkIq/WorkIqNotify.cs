@@ -128,4 +128,46 @@ public sealed class WorkIqNotify
             return "The notification couldn't be sent.";
         }
     }
+
+    /// <summary>A comment email (Docs style): who, what they said, the text it's about, and Open (to the comment).
+    /// <paramref name="why"/>: mentioned | assigned | commented | replied.</summary>
+    public async Task<string?> CommentAsync(long companyId, long fromUserId, long toUserId, Guid fileId, Guid threadId, string why,
+        string? quote, string? threadText, string text, CancellationToken ct)
+    {
+        try
+        {
+            var f = await _db.WorkIqFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == fileId && x.CompanyId == companyId, ct);
+            var from = await _db.Users.AsNoTracking().Where(u => u.Id == fromUserId).Select(u => new { u.Name }).FirstOrDefaultAsync(ct);
+            if (f == null || from == null) return "The file or person wasn't found.";
+            var fromAddress = await MailboxOfAsync(companyId, fromUserId, ct);
+            var toAddress = await MailboxOfAsync(companyId, toUserId, ct);
+            if (fromAddress == null || toAddress == null) return "CollabIQ mail isn't set up.";
+            var noun = Noun(f.Kind, f.Name);
+            var (headline, subject) = why switch
+            {
+                "assigned" => ($"{E(from.Name)} assigned you an action item", $"Action item assigned to you in \"{f.Name}\""),
+                "mentioned" => ($"{E(from.Name)} mentioned you in a comment", $"You were mentioned in \"{f.Name}\""),
+                "replied" => ($"{E(from.Name)} replied to a comment", $"New reply in \"{f.Name}\""),
+                _ => ($"{E(from.Name)} commented on your {noun}", $"New comment in \"{f.Name}\""),
+            };
+            var body = new System.Text.StringBuilder();
+            body.Append("<div style=\"font-family:Arial,Helvetica,sans-serif;color:#202124;max-width:560px;margin:0 auto;border:1px solid #dadce0;border-radius:8px;padding:28px 32px\">");
+            body.Append($"<h2 style=\"font-weight:400;font-size:22px;margin:0 0 18px\">{headline}</h2>");
+            body.Append($"<div style=\"border:1px solid #dadce0;border-radius:6px;padding:12px 14px;margin:0 0 16px;font-size:14px\">{Icon(f.Kind, f.Name)} <span style=\"vertical-align:middle;margin-left:6px\">{E(f.Name)}</span></div>");
+            if (!string.IsNullOrWhiteSpace(quote))
+                body.Append($"<div style=\"border-left:3px solid #fbbc04;background:#fef7e0;padding:8px 12px;margin:0 0 14px;font-size:13px;color:#5f6368\">{E(quote.Length > 300 ? quote[..300] + "…" : quote)}</div>");
+            if (!string.IsNullOrWhiteSpace(threadText) && why == "replied")
+                body.Append($"<p style=\"font-size:13px;color:#5f6368;margin:0 0 10px;white-space:pre-wrap\">{E(threadText.Length > 400 ? threadText[..400] + "…" : threadText)}</p>");
+            body.Append($"<div style=\"background:#f1f3f4;border-radius:8px;padding:12px 14px;margin:0 0 20px\"><b style=\"font-size:13px\">{E(from.Name)}</b><p style=\"font-size:14px;line-height:20px;margin:6px 0 0;white-space:pre-wrap\">{E(text)}</p></div>");
+            body.Append($"<a href=\"{E($"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
+            body.Append("<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">You got this because of a comment in WorkIQ. Reply in the file.</p></div>");
+            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = body.ToString() }, ct);
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning("WorkIQ: comment notice for {File} not sent: {Message}", fileId, ex.Message);
+            return "The notification couldn't be sent.";
+        }
+    }
 }

@@ -47,6 +47,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkIqFileDb> WorkIqFiles { get; set; }
         public DbSet<WorkIqShareDb> WorkIqShares { get; set; }
         public DbSet<WorkIqAccessRequestDb> WorkIqAccessRequests { get; set; }
+        public DbSet<WorkIqCommentDb> WorkIqComments { get; set; }
         public DbSet<WorkIqFileVersionDb> WorkIqFileVersions { get; set; }
         public DbSet<WorkIqUserFileDb> WorkIqUserFiles { get; set; }
         public DbSet<WorkIqLabelDb> WorkIqLabels { get; set; }
@@ -247,6 +248,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.CompanyId, e.UserId });
                 entity.HasIndex(e => new { e.CompanyId, e.TeamKey });
                 entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.CreatedDate });
+                entity.HasIndex(e => new { e.CompanyId, e.AssigneeId });
             });
             modelBuilder.Entity<WorkIqAccessRequestDb>(entity =>
             {

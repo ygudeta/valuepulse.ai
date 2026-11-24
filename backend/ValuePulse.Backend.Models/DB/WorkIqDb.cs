@@ -217,3 +217,28 @@ public class WorkIqAccessRequestDb
     public long? DecidedBy { get; set; }
     public DateTime? DecidedAt { get; set; }
 }
+
+/// <summary>A comment on a WorkIQ file (Docs-style): a thread (ParentId null) or a reply, anchored to a place in the
+/// file (JSON: Word selection, sheet + cell, slide, PDF page, with the quoted text). Kept apart from the file's bytes so
+/// replies, resolve, edits and mentions work the same for every file type.</summary>
+public class WorkIqCommentDb
+{
+    public Guid Id { get; set; }
+    public long CompanyId { get; set; }
+    public Guid FileId { get; set; }
+    public Guid? ParentId { get; set; }
+    public long AuthorId { get; set; }
+    [Required, MaxLength(8000)] public string Text { get; set; } = "";
+    /// <summary>Where it points (threads only): {"kind":"word|cell|slide|page","label":"…","quote":"…",…}</summary>
+    [MaxLength(4000)] public string? Anchor { get; set; }
+    /// <summary>People @mentioned (comma-separated ids).</summary>
+    [MaxLength(1000)] public string? Mentions { get; set; }
+    /// <summary>Assigned to (threads): a person who must act on it.</summary>
+    public long? AssigneeId { get; set; }
+    public bool Resolved { get; set; }
+    public long? ResolvedBy { get; set; }
+    public DateTime? ResolvedAt { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime? EditedAt { get; set; }
+    public DateTime? DeletedAt { get; set; }
+}

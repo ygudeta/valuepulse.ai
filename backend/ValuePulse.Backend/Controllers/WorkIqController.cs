@@ -569,6 +569,31 @@ public class WorkIqController : ControllerBase
         Run(() => _svc.AddCommentAsync(_user.CompanyId, _user.UserId, id, p.Text,
             new WorkIqCommentAnchor { Block = p.Block, Sheet = p.Sheet, Cell = p.Cell, Slide = p.Slide }, ct));
 
+    // ---- comments (Docs style; commenters and up) ----
+
+    [HttpGet("files/{id:guid}/threads")]
+    public Task<ActionResult> Threads(Guid id, [FromServices] WorkIqComments comments, CancellationToken ct) =>
+        Run(() => comments.ListAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    [HttpPost("files/{id:guid}/threads")]
+    public Task<ActionResult> NewComment(Guid id, [FromBody] WorkIqComments.CreateInput p, [FromServices] WorkIqComments comments, CancellationToken ct) =>
+        Run(() => comments.CreateAsync(_user.CompanyId, _user.UserId, id, p, ct));
+
+    public sealed class WorkIqCommentEdit { public string Text { get; set; } = ""; }
+    public sealed class WorkIqResolve { public bool Resolved { get; set; } = true; }
+
+    [HttpPatch("files/{id:guid}/threads/{cid:guid}")]
+    public Task<ActionResult> EditComment(Guid id, Guid cid, [FromBody] WorkIqCommentEdit p, [FromServices] WorkIqComments comments, CancellationToken ct) =>
+        Run(async () => { await comments.EditAsync(_user.CompanyId, _user.UserId, id, cid, p.Text, ct); return new { ok = true }; });
+
+    [HttpDelete("files/{id:guid}/threads/{cid:guid}")]
+    public Task<ActionResult> DeleteComment(Guid id, Guid cid, [FromServices] WorkIqComments comments, CancellationToken ct) =>
+        Run(async () => { await comments.DeleteAsync(_user.CompanyId, _user.UserId, id, cid, ct); return new { ok = true }; });
+
+    [HttpPost("files/{id:guid}/threads/{cid:guid}/resolve")]
+    public Task<ActionResult> ResolveComment(Guid id, Guid cid, [FromBody] WorkIqResolve p, [FromServices] WorkIqComments comments, CancellationToken ct) =>
+        Run(async () => { await comments.ResolveAsync(_user.CompanyId, _user.UserId, id, cid, p.Resolved, ct); return new { ok = true }; });
+
     /// <summary>Teams to share with (Access Management), with head counts.</summary>
     [HttpGet("teams")]
     public Task<ActionResult> Teams(CancellationToken ct) => Run(() => _svc.TeamsAsync(_user.CompanyId, ct));

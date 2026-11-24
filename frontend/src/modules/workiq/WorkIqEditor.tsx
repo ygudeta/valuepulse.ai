@@ -6,6 +6,7 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -18,7 +19,7 @@ import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
 import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
 import { WorkIqChartGallery, WorkIqVisualViewer, visualsHere, type VisualSpec } from "@modules/workiq/WorkIqCharts";
 
-type Panel = "" | "ai" | "versions";
+type Panel = "" | "ai" | "versions" | "comments";
 
 /**
  * A WorkIQ file in its editor, with a Google Docs-style header: name (click to rename), star, move and save state;
@@ -46,7 +47,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         saveError: "",
         renaming: false,
         renameValue: "",
-        panel: (m.route.param("ai") == "1" || stored ? "ai" : "") as Panel,
+        panel: (m.route.param("comment") ? "comments" : m.route.param("ai") == "1" || stored ? "ai" : "") as Panel,
+        /** open comment threads (the header badge) and a counter that starts a new comment in the panel */
+        openComments: 0,
+        compose: 0,
         seed: { text: "", n: 0 },
         frameKey: 0,
         downloadNext: "" as "" | "pdf",
@@ -95,6 +99,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const who = Number(m.route.param("share"));
         if (who && WorkIq.rank(f.role) >= 4)
             $U.dialog.open(WorkIqShare, { entity: f, callback: reload, prefill: { userId: who, role: m.route.param("role") } });
+        // the Comments badge (open threads), for anyone who can comment
+        if (WorkIq.rank(f.role) >= 2)
+            $U.http
+                .query<Array<{ resolved: boolean }>>({ method: "GET", url: "/workiq/files/:id/threads", params: { id: f.id }, background: true })
+                .then((t) => ((state.openComments = t.filter((x) => !x.resolved).length), m.redraw()))
+                .catch(() => undefined);
         // PDFs for viewers: the browser's reader, not the editor
         if (WorkIq.rank(f.role) < 2 && /\.pdf$/i.test(f.name))
             WorkIq.api
@@ -124,27 +134,42 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 if (e?.code == 404) ((state.noAccess = true), m.redraw());
             });
     }, 20000);
-    /** commenters: the document is read-only; comments go through the editor's own comment command */
-    const addComment = async () => {
+    /** where the selection is, for a comment: Word text (quote + exact range), sheet + cell, slide */
+    const commentAnchor = async (): Promise<CommentAnchor | null> => {
         const app = WorkIq.editorFor(state.file?.name ?? "");
-        // where: the selection the editor reports (Word paragraph, sheet + cell, slide)
         const ed = (frame?.contentWindow as any)?.[app ?? ""];
         const doc: any = await ed?.docInspect?.({}).catch(() => null);
-        const at =
-            app == "wordcraft"
-                ? { block: doc?.selection?.anchor?.story == "body" ? doc?.selection?.anchor?.path?.[0] : undefined }
-                : app == "gridcraft"
-                  ? { sheet: doc?.activeSheet != null ? String(doc.activeSheet) : undefined, cell: doc?.activeCell ?? doc?.selection }
-                  : { slide: doc?.selection?.slide };
-        const t = await WorkIqDialog.ask({ title: $L.l4497, message: $L.l4495, value: "", multiline: true, ok: $L.l4496 });
-        if (!t) return;
-        try {
-            state.file = { ...(await WorkIq.api.addComment(state.file!.id, { text: t, ...at })), role: state.file!.role };
-            state.frameKey++;   // the editor reopens with the comment in place
-            $U.toast.open({ type: "success", message: $L.l4506 });
-        } catch (e: any) {
-            $U.toast.open({ type: "warning", message: e?.response?.message ?? $L.l104 });
+        if (!doc) return { kind: "file", label: "" };
+        if (app == "wordcraft") {
+            const sel = doc.selection;
+            const block = sel?.anchor?.story == "body" ? sel?.anchor?.path?.[0] : undefined;
+            const text: string = (sel?.text || doc.blocks?.find((b: any) => b.index == block)?.text || "").trim();
+            const quote = text.length > 160 ? text.slice(0, 160) + "…" : text;
+            return { kind: "word", label: quote ? `"${quote}"` : "", quote: text.slice(0, 1000), sel: { anchor: sel?.anchor, focus: sel?.focus } };
         }
+        if (app == "gridcraft") {
+            const sheets: Array<any> = doc.sheets ?? [];
+            const sh = sheets[doc.activeSheet]?.name ?? sheets.find((x: any) => x.name == doc.activeSheet)?.name ?? String(doc.activeSheet ?? "");
+            const range = String(doc.selection ?? doc.activeCell ?? "A1");
+            return { kind: "cell", label: `${sh ? sh + "!" : ""}${range}`, sheet: sh, range };
+        }
+        if (app == "deckcraft") {
+            const n = Number(doc.selection?.slide ?? 0);
+            const title = doc.slides?.[n]?.title;
+            return { kind: "slide", label: $L.l4536.replace("%n%", String(n + 1)) + (title ? ` · ${title}` : ""), slide: n };
+        }
+        return { kind: "file", label: "" };
+    };
+    /** select what a comment points at */
+    const commentJump = (a: CommentAnchor) => {
+        if (a.kind == "word" && (a.sel as any)?.anchor) exec("select.range", a.sel);
+        else if (a.kind == "cell" && a.range) exec("selection.set", { range: a.range, sheet: a.sheet || undefined });
+        else if (a.kind == "slide" && a.slide != null) exec("slide.go", { index: a.slide });
+    };
+    /** commenters (and everyone else who can comment): the Comments panel with a new comment started */
+    const addComment = () => {
+        state.panel = "comments";
+        state.compose++;
         m.redraw();
     };
     const blockedNudge = () => {
@@ -637,9 +662,16 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     <i class="vp:i-[solar--history-linear]" />
                                 </button>
                             )}
-                            {f && app == "wordcraft" && (
-                                <button type="button" title={$L.l2153} onclick={() => exec("view.commentsPane")}>
-                                    <i class="vp:i-[solar--chat-line-linear]" />
+                            {f && app && rank >= 2 && (
+                                <button
+                                    type="button"
+                                    data-comments-toggle
+                                    data-active={state.panel == "comments"}
+                                    title={$L.l4507}
+                                    onclick={() => setPanel("comments")}
+                                >
+                                    <i class="vp:i-[solar--chat-round-line-linear]" />
+                                    {state.openComments > 0 && <b data-count>{state.openComments}</b>}
                                 </button>
                             )}
                             {f && app && WorkIq.can("workiqAIAssist") && (
@@ -876,6 +908,18 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         m.redraw();
                                     },
                                     seed: state.seed,
+                                })}
+                            {state.panel == "comments" &&
+                                f &&
+                                rank >= 2 &&
+                                m(WorkIqComments, {
+                                    file: f,
+                                    anchor: commentAnchor,
+                                    jump: commentJump,
+                                    focus: m.route.param("comment"),
+                                    compose: state.compose,
+                                    close: () => setPanel("comments"),
+                                    count: (n) => ((state.openComments = n), m.redraw()),
                                 })}
                             {state.panel == "versions" &&
                                 m(WorkIqVersions, {

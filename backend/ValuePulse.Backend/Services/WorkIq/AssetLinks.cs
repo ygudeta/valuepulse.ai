@@ -110,7 +110,21 @@ public sealed class AssetLinksService
         var keys = direct.Select(d => d.Kind + ":" + d.Id).ToList();
         // views and tables saved back to the source from Explorer's grid (Sigma-style write-back)
         var tableIds = direct.Where(d => d.Kind == "table").Select(d => d.Id).ToList();
-        var saved = await _db.WriteBacks.AsNoTracking().Where(w => w.CompanyId == companyId && tableIds.Contains(w.SourceRepositoryId)).OrderByDescending(w => w.CreatedDate).ToListAsync(ct);
+        var saved = await _db.WriteBacks.AsNoTracking().Where(w => w.CompanyId == companyId && tableIds.Contains(w.SourceRepositoryId) && w.Kind != "plan")
+            .OrderByDescending(w => w.CreatedDate).ToListAsync(ct);
+        // saves (and DecisionIQ plans, left out above) recorded as lineage already appear as real lineage nodes; the rest once per target
+        if (saved.Count > 0)
+        {
+            HashSet<string> inLineage;
+            try
+            {
+                var ids = saved.Select(w => "writeback-" + w.Id).ToList();
+                inLineage = (await _graph.QueryAsync<string>($"FOR d IN {ValuePulse.Backend.API.Services.Data.PublishedLineageService.Collection} FILTER d.companyId == @co AND d.producerId IN @ids RETURN d.producerId",
+                    new Dictionary<string, object> { { "co", companyId }, { "ids", ids } })).ToHashSet();
+            }
+            catch { inLineage = new(); }
+            saved = saved.Where(w => !inLineage.Contains("writeback-" + w.Id)).GroupBy(w => w.Target.ToLowerInvariant()).Select(g => g.First()).ToList();
+        }
         var links = await _db.AssetLinks.AsNoTracking().Where(x => x.CompanyId == companyId && keys.Contains(x.SourceKind + ":" + x.SourceId)).ToListAsync(ct);
         var via = direct.ToDictionary(d => d.Kind + ":" + d.Id, d => d.Via);
         var savedItems = saved.Select(w => new UsageItem("saved_" + w.Kind, w.Id.ToString(), w.Target, "", "saved as " + w.Kind, via.GetValueOrDefault("table:" + w.SourceRepositoryId), null, w.CreatedDate)).ToList();

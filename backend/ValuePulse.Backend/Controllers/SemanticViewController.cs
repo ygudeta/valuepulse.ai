@@ -361,6 +361,46 @@ namespace ValuePulse.Backend.API.Controllers
         public Task<IActionResult> SaveOntology(long id, [FromBody] OntologySaveRequest request, [FromServices] OntologyEditService edits, CancellationToken ct) =>
             RunOntologyEdit("productUpdate", () => edits.SaveAsync(id, request, ct));
 
+        /// <summary>Replace the ontology's decision rules (crew duty limits, driver hours, labor rules).</summary>
+        [HttpPut("/products/{id}/ontology/rules")]
+        public Task<IActionResult> SaveOntologyRules(long id, [FromBody] OntologyRulesSaveRequest request, [FromServices] OntologyEditService edits, CancellationToken ct) =>
+            RunOntologyEdit("productUpdate", () => edits.SaveRulesAsync(id, request, ct));
+
+        /// <summary>Draft decision rules from a company policy document (WorkIQ file or uploaded PDF / Word); nothing is saved.</summary>
+        [HttpPost("/products/{id}/ontology/rules/extract")]
+        [RequestSizeLimit(40 * 1024 * 1024)]
+        public async Task<IActionResult> ExtractPolicyRules(long id, [FromBody] PolicyExtractRequest request, [FromServices] PolicyRuleExtractor extractor, CancellationToken ct)
+        {
+            if (!ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "products", "productUpdate"))
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "You don't have permission to do this." });
+            try { return Ok(await extractor.ExtractAsync(id, request, ct)); }
+            catch (OntologyEditException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+            catch (ValuePulse.Backend.API.Services.WorkIq.WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+        }
+
+        /// <summary>Rule shapes the DecisionIQ solver enforces and the rule packs (FAA Part 117, FMCSA Hours of Service).</summary>
+        [HttpGet("/ontology/rule-catalog")]
+        public async Task<IActionResult> RuleCatalog([FromServices] ValuePulse.Backend.API.Services.DecisionIq.DecisionIqClient diq, CancellationToken ct)
+        {
+            try { return Ok(await diq.GetRuleCatalogAsync(ct)); }
+            catch (Exception ex) { return StatusCode(StatusCodes.Status502BadGateway, new { message = "The DecisionIQ service is not reachable: " + ex.Message }); }
+        }
+
+        /// <summary>Preview building this product's ontology from an ontology file (ValuePulse JSON, Turtle, OWL, JSON-LD).</summary>
+        [HttpPost("/products/{id}/ontology/template/preview")]
+        public async Task<IActionResult> PreviewOntologyTemplate(long id, [FromBody] OntologyTemplateRequest request, [FromServices] OntologyEditService edits, CancellationToken ct)
+        {
+            if (!ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "products", "productUpdate"))
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "You don't have permission to do this." });
+            try { return Ok(await edits.PreviewTemplateAsync(id, request, ct)); }
+            catch (OntologyEditException ex) { return StatusCode(ex.Status, new { message = ex.Message, details = ex.Details }); }
+        }
+
+        /// <summary>Build this product's ontology from an ontology file on its tables (saved as a draft to review and certify).</summary>
+        [HttpPost("/products/{id}/ontology/template/apply")]
+        public Task<IActionResult> ApplyOntologyTemplate(long id, [FromBody] OntologyTemplateRequest request, [FromServices] OntologyEditService edits, CancellationToken ct) =>
+            RunOntologyEdit("productUpdate", () => edits.ApplyTemplateAsync(id, request, ct));
+
         /// <summary>Mark entities as reviewed (or not reviewed).</summary>
         [HttpPost("/products/{id}/ontology/review")]
         public Task<IActionResult> ReviewOntology(long id, [FromBody] OntologyReviewRequest request, [FromServices] OntologyEditService edits, CancellationToken ct) =>
@@ -786,7 +826,8 @@ Use human values only: flight numbers, routes, airport names, dates written like
             var contentType = format?.ToLowerInvariant() switch
             {
                 "owl" or "rdfxml" => "application/rdf+xml",
-                "jsonld" => "application/ld+json",
+                "jsonld" or "json-ld" => "application/ld+json",
+                "vp" or "json" or "valuepulse" => "application/json",
                 _ => "text/turtle"
             };
 

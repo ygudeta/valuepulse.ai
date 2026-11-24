@@ -833,7 +833,8 @@ export const WorkIqPage: m.ClosureComponent = () => {
             .finally(() => m.redraw());
     };
     const loadStorage = (f: WorkIq.File) => {
-        if (state.storage.id == f.id + ":" + f.version || f.kind == "folder") return;
+        // where it's stored is shown to the file's owners only
+        if (state.storage.id == f.id + ":" + f.version || f.kind == "folder" || WorkIq.rank(f.role) < 4) return;
         state.storage = { id: f.id + ":" + f.version, loc: null };
         WorkIq.api
             .fileStorage(f.id)

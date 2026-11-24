@@ -1,4 +1,5 @@
 import m from "mithril";
+import { BIBoardShare } from "@modules/bi/BIBoardShare";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -163,7 +164,12 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                 /** Share */
                 !$U.auth.can($A.permissions.biBoardShare, $A.scopes.bi, entity) ? undefined : (
                     <li>
-                        <button onclick={() => {}}>
+                        <button
+                            onclick={() => {
+                                document.body.click();
+                                $U.dialog.open(BIBoardShare, { entity });
+                            }}
+                        >
                             <i class={$A.icons.ui.share} />
                             {$L.l281}
                         </button>

@@ -189,7 +189,12 @@ namespace ValuePulse.Backend.API.Controllers
         {
             // objects can be "targets", "sources", or null (for both)
             var result = await _repositoryService.GetRepositoryLineageAsync(id, objects);
-            return result == null ? NotFound() : Ok(result);
+            if (result == null) return NotFound();
+            // what ValuePulse wrote from or into this table (Explorer saves, DecisionIQ plans, WorkIQ workbooks)
+            var user = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+            await _repositoryService.MergePublishedLineageAsync(result,
+                HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.PublishedLineageService>(), user.CompanyId, objects);
+            return Ok(result);
         }
 
         [HttpGet("lineage/job/{jobId}")]
@@ -259,7 +264,15 @@ namespace ValuePulse.Backend.API.Controllers
             var user = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
             try
             {
-                if (preview) { var p = await svc.PrepareAsync(id, payload, ct); return Ok(new { statement = p.Statement, target = p.Target }); }
+                if (preview)
+                {
+                    var p = await svc.PrepareAsync(id, payload, ct);
+                    return Ok(new
+                    {
+                        statement = p.Statement, target = p.Target, platform = p.Connection.PlatformName, connection = p.Connection.Name,
+                        schemas = await svc.SchemasAsync(id), exists = await svc.ExistsAsync(id, p.Target),
+                    });
+                }
                 return Ok(await svc.SaveAsync(id, payload, user.CompanyId, user.UserId, ct));
             }
             catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
@@ -333,7 +346,18 @@ namespace ValuePulse.Backend.API.Controllers
             var maxRows = Math.Clamp(payload.Limit is > 0 ? payload.Limit.Value : cap, 1, cap);
             try
             {
-                await _repositoryService.StreamQueryAsync(id, payload.Input, maxRows, Response, ct);
+                if (!string.IsNullOrWhiteSpace(payload.Engine))
+                    // composable engine: the statement runs on Trino / Spark / DuckDB over the table's Iceberg REST catalog
+                    await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>()
+                        .StreamSqlAsync(payload.Engine, id, payload.Input, maxRows, Response,
+                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>(), ct);
+                else
+                    await _repositoryService.StreamQueryAsync(id, payload.Input, maxRows, Response, ct);
+            }
+            catch (ValuePulse.Backend.API.Services.Engines.EngineException ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex.Status;
+                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
             }
             catch (Exception ex) when (!Response.HasStarted)
             {
@@ -345,6 +369,30 @@ namespace ValuePulse.Backend.API.Controllers
                         .WhyBlockedAsync(payload.Input ?? "", await DialectForTableAsync(id), ct);
                 await Response.WriteAsJsonAsync(new { message }, ct);
             }
+        }
+
+        /// <summary>Composable engines that can run queries on this table (Iceberg REST catalog of its connection).</summary>
+        [HttpGet("{id}/engines")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> AvailableEngines(string id, CancellationToken ct) =>
+            Ok(await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>().AvailableForTableAsync(id, ct));
+
+        public sealed class EstimateInput
+        {
+            public string Input { get; set; } = "";
+        }
+
+        /// <summary>Cost before you run: tables and rows the statement reads, BigQuery's dry-run bytes and price, warnings.</summary>
+        [HttpPost("{id}/query/estimate")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> EstimateQuery(string id, [FromBody] EstimateInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.QueryEstimateService>();
+                return Ok(await svc.EstimateAsync(id, payload.Input, ct));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
         }
 
         /// <summary>The SQL dialect of a table's connection (sqlglot's names), for messages about a statement.</summary>

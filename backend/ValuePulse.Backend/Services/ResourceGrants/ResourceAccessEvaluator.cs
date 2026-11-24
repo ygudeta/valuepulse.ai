@@ -56,13 +56,61 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         !string.Equals(g.Status, "revoked", StringComparison.OrdinalIgnoreCase);
 
     private readonly AccessEventLog? _events;
+    private readonly GovernanceSettingsService? _settings;
+    private bool? _closed;
 
-    public ResourceAccessEvaluator(AppDbContext db, ICurrentUserContext current, AccessEventLog? events = null)
+    private readonly IServiceProvider? _services;
+
+    private Dictionary<string, string>? _boardLevels;
+
+    /// <summary>Dashboards shared with the whole company give these permissions to everyone in it, whatever their role.</summary>
+    private async Task<bool> CompanyWideBoardAsync(string boardId, string key)
     {
+        if (_services == null || _current.CompanyId <= 0) return false;
+        _boardLevels ??= await _services.GetRequiredService<BoardAccessService>().LevelsAsync(_current.CompanyId).ConfigureAwait(false);
+        return _boardLevels.TryGetValue(boardId, out var level) && BoardAccessService.KeysFor(level).Contains(key);
+    }
+
+    /// <summary>Owners of dashboards (kept in the graph store as owner.id), for the ids asked about.</summary>
+    private async Task<HashSet<string>> OwnedBoardsAsync(IEnumerable<string> ids)
+    {
+        var list = ids.Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
+        if (_services == null || list.Count == 0) return new HashSet<string>();
+        try
+        {
+            var arango = _services.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+            var rows = await arango.QueryAsync<string>("FOR b IN Board FILTER b._key IN @k AND b.companyId == @co AND TO_STRING(b.owner.id) == @me RETURN b._key",
+                new Dictionary<string, object> { { "k", list }, { "co", _current.CompanyId }, { "me", _current.UserId.ToString() } }).ConfigureAwait(false);
+            return rows.ToHashSet();
+        }
+        catch { return new HashSet<string>(); }
+    }
+
+    public ResourceAccessEvaluator(AppDbContext db, ICurrentUserContext current, AccessEventLog? events = null, GovernanceSettingsService? settings = null, IServiceProvider? services = null)
+    {
+        _services = services;
         _db = db;
         _current = current;
         _events = events;
+        _settings = settings;
     }
+
+    /// <summary>The company chose "closed by default": a resource nobody has restricted yet is not open to every role.</summary>
+    private async Task<bool> ClosedAsync()
+    {
+        if (_closed is { } c) return c;
+        _closed = _settings != null && _current.CompanyId > 0 && (await _settings.GetAsync(_current.CompanyId).ConfigureAwait(false)).AccessDefault == "closed";
+        return _closed.Value;
+    }
+
+    /// <summary>
+    /// With no grant on a resource: open to every role holding the area's permission, unless the company is closed by
+    /// default — then only the people who manage access for that kind of resource (stewards, admins) keep it, so they
+    /// can still find it and grant it.
+    /// </summary>
+    private static bool OpenWithoutGrants(string kind, ClaimsPrincipal user, bool closed) =>
+        !closed || (ResourceGrantManageAuthorization.TryGetJwtRequirement(kind, ResourceGrantManageAuthorization.Operation.Create, out var sk, out var pk)
+                    && JwtScopeClaims.HasScope(user, sk, pk));
 
     /// <summary>Kinds whose single-resource accesses are recorded for the Audit tab.</summary>
     private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection;
@@ -140,6 +188,7 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             me = await MeAsync(ct).ConfigureAwait(false);
 
         // 4. Evaluate every (id, key) in memory.
+        var closed = await ClosedAsync().ConfigureAwait(false);
         foreach (var id in ids)
         {
             var ctx = _accessContextCache[(resourceKind, id)];
@@ -154,7 +203,8 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     continue;
                 }
 
-                var flag = ComputeFlag(scopeKey, ctx, grants, key, user, me);
+                var flag = (resourceKind == ResourceGrantKinds.BiBoard && ctx.Exists && await CompanyWideBoardAsync(id, key).ConfigureAwait(false))
+                           || ComputeFlag(scopeKey, ctx, grants, key, user, me, OpenWithoutGrants(resourceKind, user, closed));
                 _flagCache[ck] = flag;
                 perKey[key] = flag;
             }
@@ -177,7 +227,12 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         bool flag;
         string? via = null;
         Guid? viaGrant = null;
-        if (!JwtScopeClaims.HasScope(user, scopeKey, key))
+        if (kind == ResourceGrantKinds.BiBoard && ctx.Exists && await CompanyWideBoardAsync(resourceId, key).ConfigureAwait(false))
+        {
+            flag = true;
+            via = "company";
+        }
+        else if (!JwtScopeClaims.HasScope(user, scopeKey, key))
         {
             flag = false;
             via = "no-role-permission";
@@ -194,8 +249,9 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             var grants = await LoadGrantsCachedAsync(kind, resourceId, ct).ConfigureAwait(false);
             if (grants.Count == 0)
             {
-                flag = true; // open by default only when NO grant (live or expired) restricts it
-                via = "open";
+                // open by default only when NO grant (live or expired) restricts it — and the company isn't closed by default
+                flag = OpenWithoutGrants(kind, user, await ClosedAsync().ConfigureAwait(false));
+                via = flag ? "open" : "closed-default";
             }
             else
             {
@@ -217,12 +273,12 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         return flag;
     }
 
-    private static bool ComputeFlag(string scopeKey, (bool Exists, bool IsOwner) ctx, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me)
+    private static bool ComputeFlag(string scopeKey, (bool Exists, bool IsOwner) ctx, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants)
     {
         if (!JwtScopeClaims.HasScope(user, scopeKey, key)) return false;
         if (!ctx.Exists) return false;
         if (ctx.IsOwner) return true;
-        if (grants.Count == 0) return true; // open by default only when NO grant (live or expired) restricts it
+        if (grants.Count == 0) return openWithoutGrants; // open by default only when NO grant restricts it (and the company isn't closed)
         if (me == null) return false;
         var now = DateTime.UtcNow;
         return grants.Any(g => IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
@@ -319,8 +375,10 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     return r == null ? (false, false) : (true, r.OwnerId == _current.UserId);
                 }
             case ResourceGrantKinds.Repository:
-            case ResourceGrantKinds.BiBoard:
                 return (!string.IsNullOrWhiteSpace(resourceId), false);
+            case ResourceGrantKinds.BiBoard:
+                // the dashboard's owner always keeps it, also after sharing it with named people
+                return (!string.IsNullOrWhiteSpace(resourceId), (await OwnedBoardsAsync(new[] { resourceId }).ConfigureAwait(false)).Contains(resourceId));
             default:
                 return (false, false);
         }
@@ -381,10 +439,16 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                 StoreOwnedContext(ResourceGrantKinds.RoleDelegate, missing, ownerIdById);
                 break;
             case ResourceGrantKinds.Repository:
-            case ResourceGrantKinds.BiBoard:
                 foreach (var id in missing)
                     _accessContextCache[(kind, id)] = (!string.IsNullOrWhiteSpace(id), false);
                 break;
+            case ResourceGrantKinds.BiBoard:
+            {
+                var owned = await OwnedBoardsAsync(missing).ConfigureAwait(false);
+                foreach (var id in missing)
+                    _accessContextCache[(kind, id)] = (!string.IsNullOrWhiteSpace(id), owned.Contains(id));
+                break;
+            }
         }
     }
 

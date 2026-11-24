@@ -65,6 +65,15 @@ type Starter = { text: string; route: "product" | "enterprise" | "web" | "broadc
  * Every chat is saved and listed in the left menu; questions can be typed, dictated or asked in a voice chat.
  */
 export const HomePage: m.ClosureComponent = () => {
+    // without PulseIQ (AI chat on data products) the start page is the product catalog (checked once the person is loaded)
+    let routedAway = false;
+    const awayIfNoPulseIq = () => {
+        if (routedAway || !($V.user.me as any)?.effective) return;
+        if (!$U.auth.can($A.permissions.pulseiqAccess, $A.scopes.pulseiq) && $U.auth.can($A.permissions.productsList, $A.scopes.products)) {
+            routedAway = true;
+            queueMicrotask(() => m.route.set($V.routes.list.products, {}, { replace: true }));
+        }
+    };
     let session = $U.random.id(),
         threadId: string | null = null,
         /** the open chat: its name, and whether it is mine (a shared one is read-only until asked further) */
@@ -317,6 +326,7 @@ export const HomePage: m.ClosureComponent = () => {
             $U.socket.disconnect(hub);
         },
         view: () => {
+            awayIfNoPulseIq();
             const lastConversation = conversations.at(-1),
                 empty = !conversations.length;
             return m(
@@ -505,10 +515,25 @@ export const HomePage: m.ClosureComponent = () => {
                                                         ? "vp:i-[solar--danger-triangle-linear]"
                                                         : it.source == "shared"
                                                           ? "vp:i-[solar--users-group-rounded-linear]"
-                                                          : connectorIcon.custom;
+                                                          : it.source == "collabiq-mail"
+                                                            ? "vp:i-[solar--letter-bold-duotone]"
+                                                            : it.source == "collabiq-chat"
+                                                              ? "vp:i-[solar--chat-round-dots-bold-duotone]"
+                                                              : it.source == "collabiq-invite"
+                                                                ? "vp:i-[solar--calendar-add-bold-duotone]"
+                                                                : it.source == "collabiq-meeting"
+                                                                  ? "vp:i-[solar--videocamera-record-bold-duotone]"
+                                                                  : it.source == "collabiq-notes"
+                                                                    ? "vp:i-[solar--pen-new-round-bold-duotone]"
+                                                                    : connectorIcon.custom;
                                             const when = it.when ? new Date(it.when) : null;
                                             const open = async () => {
                                                 if (it.openKind == "thread") return openThread({ id: it.openId } as any);
+                                                // CollabIQ: straight to the email, conversation, invite, meeting or notes
+                                                if (it.openKind == "collab" && it.openId)
+                                                    return String(it.openId).startsWith("/collab/meet")
+                                                        ? window.open(it.openId, "_blank", "noopener")
+                                                        : m.route.set(it.openId);
                                                 if (it.openKind == "connectors") return $U.dialog.open(ConnectorsDialog, {});
                                                 if (it.openKind == "table" && it.openId) {
                                                     const { RepositoryRecords } = await import("@modules/repositories/RepositoryRecords");

@@ -682,7 +682,7 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                 {(["grid", "list"] as const).map((v) => (
                                     <button
                                         type="button"
-                                        class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
+                                        class="vp:join-item vp:btn vp:btn-sm"
                                         aria-pressed={ui.view == v ? "true" : "false"}
                                         title={v == "grid" ? $L.l1284 : $L.l1285}
                                         onclick={() => {
@@ -691,6 +691,7 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                         }}
                                     >
                                         <i class={v == "grid" ? "vp:i-[tabler--layout-grid]" : "vp:i-[tabler--list]"} />
+                                    <span data-view-label>{v == "grid" ? $L.l4029 : $L.l4030}</span>
                                     </button>
                                 ))}
                             </div>
@@ -802,15 +803,12 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                                 board,
                                                 <>
                                                     <span data-cell-name>
-                                                        <span data-board-thumb>{preview(board)}</span>
-                                                        <span>
-                                                            <b>{board.name}</b>
-                                                            <small>
-                                                                {(board.tabs?.length || 1) > 1 &&
-                                                                    `${board.tabs.length} ${$L.l1271} · `}
-                                                                {board.counts?.widgets || 0} {$L.l279}
-                                                            </small>
-                                                        </span>
+                                                        <i data-board-icon class={$A.icons.ui.chartDT} />
+                                                        <b>{board.name}</b>
+                                                        <small>
+                                                            {(board.tabs?.length || 1) > 1 && `${board.tabs.length} ${$L.l1271} · `}
+                                                            {board.counts?.widgets || 0} {$L.l279}
+                                                        </small>
                                                     </span>
                                                     <span>{m(Headline, { headline: board.headline })}</span>
                                                     <span>{m(Trust, { board })}</span>

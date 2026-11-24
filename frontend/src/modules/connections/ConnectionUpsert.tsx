@@ -159,8 +159,6 @@ export const ConnectionUpsert: m.ClosureComponent<ConnectionUpsert> = ({ attrs }
                                     title: $L.l333,
                                     target: payload,
                                     field: "schedule",
-                                    arrow: false,
-                                    placement: "bottom-end",
                                 })}
                                 {/** Platform */}
                                 {m(EntityPick, {

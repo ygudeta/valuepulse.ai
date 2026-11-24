@@ -17,6 +17,8 @@ import {
     OntologyReviewChip,
     type OntologyReviewContext,
 } from "@modules/products/OntologyReview";
+import { OntologyExportButton, OntologyRules, OntologyRulesButton } from "@modules/products/OntologyRules";
+import { OntologyImportButton } from "@modules/products/OntologyImport";
 
 type TypeMode = "simple" | "details";
 type TypePreviewTab = "entity" | "data" | "graph";
@@ -41,6 +43,27 @@ const buildEntityLinks = (
         entity && map.set(neighborKey, { id: `${source}${$V.separator}${target}`, edge, entity });
     }
     return Array.from(map.values());
+};
+
+/** GOVERNS edges: policy entity → rule subject, one per pair, naming the rules that read the policy. */
+const ruleEdges = (ontology: VPTypeProducts.OntologyEntitiesGraph): Array<VPTypeProducts.OntologyEdge> => {
+    const byPair = new Map<string, { source: string; target: string; names: Array<string> }>();
+    for (const r of ontology.rules ?? []) {
+        const from = (r.params as any)?.limitFrom?.entity as string | undefined;
+        if (!r.enabled || !from || from == r.appliesTo) continue;
+        if (!ontology.entities.some((e) => e.key == from) || !ontology.entities.some((e) => e.key == r.appliesTo)) continue;
+        const k = `${from}|${r.appliesTo}`;
+        const x = byPair.get(k) ?? { source: from, target: r.appliesTo, names: [] };
+        x.names.push(r.name);
+        byPair.set(k, x);
+    }
+    return [...byPair.values()].map((x) => ({
+        source: x.source,
+        target: x.target,
+        label: `GOVERNS (${x.names.length} rule${x.names.length == 1 ? "" : "s"})`,
+        description: x.names.join(" · "),
+        _rule: true,
+    })) as Array<VPTypeProducts.OntologyEdge>;
 };
 
 export const SkeletonOntology: m.Component<{ mini?: boolean }> = {
@@ -216,6 +239,9 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                 params: { id: product.id },
             }),
         setOntology = (ontology: VPTypeProducts.OntologyEntitiesGraph) => {
+            // Decision rules that read a policy value (Labor Policy · Min Rest Hours) are drawn as GOVERNS edges from the
+            // policy to the entity the rules apply to. Drawing only: they are not relationships and are never saved.
+            ontology = { ...ontology, edges: [...ontology.edges, ...ruleEdges(ontology)] };
             /** Clear (initialize) */
             types.clear();
             nodes.clear();
@@ -266,7 +292,7 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                 const { label, source, target } = edge,
                     link = links.get(label),
                     id = `${source}${$V.separator}${target}`;
-                counts.edges += 1;
+                if (!(edge as any)._rule) counts.edges += 1; // drawn GOVERNS edges are not relationships
                 connectedNodes.add(source);
                 connectedNodes.add(target);
                 edges.set(id, { id, active: true, edge });
@@ -365,6 +391,14 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                     data-ontology-free={free}
                     data-ontology-mini={mini}
                 >
+                    {/** Small preview (product details): the ontology's actions, without the full header */}
+                    {mini && !attrs.readonly && (
+                        <div data-mini-tools>
+                            {review.canEdit() && m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
+                            {!noOntology && m(OntologyExportButton, { ctx: review, productName: product?.name })}
+                            {!noOntology && m(OntologyRulesButton, { ctx: review })}
+                        </div>
+                    )}
                     {mini || (
                         <header class="vp:items-center">
                             {/** Title */}
@@ -387,6 +421,11 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                             </small>
                             {/** Review & certification */}
                             {!noOntology && !attrs.readonly && m(OntologyReviewBar, { ctx: review })}
+                            {/** Decision rules */}
+                            {!noOntology && !attrs.readonly && m(OntologyRulesButton, { ctx: review })}
+                            {/** Import (build from a file) & Export */}
+                            {!attrs.readonly && review.canEdit() && m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
+                            {!noOntology && m(OntologyExportButton, { ctx: review, productName: product?.name })}
                             {/** View Mode, Filter & Choose Product */}
                             <fieldset disabled={noOntology} class="vp:join">
                                 {/** View Mode */}
@@ -642,6 +681,12 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                     <div data-preview-body>
                                         {attrs.readonly || m(OntologyReviewChip, { ctx: review, entity: nodePreview })}
                                         <span>{nodePreview.description}</span>
+                                        {nodePreview.table && (
+                                            <span data-entity-source title={$L.l3811}>
+                                                <i class="vp:i-[hugeicons--database-01]" />
+                                                <code>{nodePreview.table}</code>
+                                            </span>
+                                        )}
                                         {/** Attributes */}
                                         <strong>
                                             {$L.l683}
@@ -669,9 +714,37 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                                                         ),
                                                                     })}
                                                             </b>
-                                                            {attribute.column && <code>{attribute.column}</code>}
+                                                            {attribute.column && (
+                                                                <code title={nodePreview?.table ? `${nodePreview.table}.${attribute.column}` : undefined}>
+                                                                    {nodePreview?.table ? `${nodePreview.table.split(".").pop()}.${attribute.column}` : attribute.column}
+                                                                </code>
+                                                            )}
                                                             <small>{attribute.description}</small>
                                                         </div>
+                                                        {!attrs.readonly &&
+                                                            review.canEdit() &&
+                                                            ["number", "integer", "decimal", "float", "double"].includes((attribute.type ?? "").toLowerCase()) &&
+                                                            !/(^|[\s_])id$/i.test(attribute.name) &&
+                                                            !/penalty|cost|price|wage|fee|amount|rate per/i.test(attribute.name) &&
+                                                            // a limit: a policy-type entity's value, or a name that reads as one (min/max/limit/cap)
+                                                            (/polic|rule|setting|guideline|limit/i.test(nodePreview?.name ?? "") ||
+                                                                /\b(min|max|minimum|maximum|limit|cap)\b/i.test(attribute.name)) && (
+                                                                <button
+                                                                    type="button"
+                                                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                                    data-make-rule
+                                                                    title={$L.l4002}
+                                                                    onclick={() =>
+                                                                        $U.dialog.open(OntologyRules, {
+                                                                            ctx: review,
+                                                                            seed: { entity: nodePreview!.key, attribute: attribute.name },
+                                                                        })
+                                                                    }
+                                                                >
+                                                                    <i class="vp:i-[hugeicons--shield-key]" />
+                                                                    {$L.l4001}
+                                                                </button>
+                                                            )}
                                                     </li>
                                                 ))}
                                             </ol>

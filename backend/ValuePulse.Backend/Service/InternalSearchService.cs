@@ -167,6 +167,20 @@ namespace ValuePulse.Backend.API.Service
                     return perPage[pid.Value] <= passagesPerFile;
                 }).OrderByDescending(d => PageId(d) != null && d.CertificationLevel == "Verified").ToList();
             }
+            // CollabIQ chat messages: only from conversations the asker can read (member, or a public channel)
+            static Guid? ChatChannel(UniversalSearchDocument d) =>
+                d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("collab_channel_id", out var v) && Guid.TryParse(v?.ToString(), out var g) ? g : null;
+            if (docs.Any(d => ChatChannel(d) != null))
+            {
+                HashSet<Guid> channels = new();
+                if (userId != null)
+                {
+                    using var cs = _scopes.CreateScope();
+                    channels = await cs.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabChatService>()
+                        .VisibleChannelIdsAsync(companyId, userId.Value, CancellationToken.None);
+                }
+                docs = docs.Where(d => ChatChannel(d) is not Guid ch || channels.Contains(ch)).ToList();
+            }
             var ids = docs.Select(FileId).Where(x => x != null).Select(x => Guid.TryParse(x, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
             if (ids.Count == 0) return docs;
             HashSet<Guid> visible = new();

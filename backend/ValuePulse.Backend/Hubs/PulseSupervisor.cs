@@ -19,7 +19,7 @@ namespace ValuePulse.Backend.API.Hubs;
 /// </summary>
 public sealed class PulseSupervisor
 {
-    public const string Product = "product", Enterprise = "enterprise", Web = "web", Connectors = "connectors";
+    public const string Product = "product", Enterprise = "enterprise", Web = "web", Connectors = "connectors", Decisions = "decisions";
 
     /// <summary>Per chat (session id): its saved thread, and the turns the supervisor reads to keep follow-ups on the same route.</summary>
     public sealed class AutoSession
@@ -73,19 +73,29 @@ public sealed class PulseSupervisor
         Enterprise => "Enterprise search",
         Web => "Web",
         Connectors => "Your apps",
+        Decisions => "DecisionIQ",
         _ => target,
     };
 
     /// <summary>Decides where the question goes. Never throws: when the model can't be reached it falls back to enterprise search.</summary>
     /// <param name="apps">the person's connected apps ("Gmail (them@x.com)", ...): the connectors agent can read them</param>
-    public async Task<Plan> PlanAsync(string question, AutoSession session, CancellationToken ct, IReadOnlyList<string>? apps = null)
+    /// <param name="decisions">DecisionIQ scenarios the person can open (one line each): the decisions agent explains them</param>
+    /// <param name="canUse">products the person may ask about (their grants / the company default); others are never offered</param>
+    public async Task<Plan> PlanAsync(string question, AutoSession session, CancellationToken ct, IReadOnlyList<string>? apps = null, IReadOnlyList<string>? decisions = null,
+        Func<long, Task<bool>>? canUse = null)
     {
-        var products = await _db.Products.AsNoTracking()
+        var all = await _db.Products.AsNoTracking()
             .Where(p => p.CompanyId == _user.CompanyId && (p.Status == null || p.Status.ToLower() != "archived"))
             .OrderByDescending(p => p.Kit == "360").ThenBy(p => p.Name)
             .Select(p => new { p.Id, p.Name, p.Kit, p.Note, p.ChatContext, p.Department })
-            .Take(60)
+            .Take(200)
             .ToListAsync(ct);
+        var products = all.Take(0).ToList();
+        foreach (var p in all)
+        {
+            if (products.Count >= 60) break;
+            if (canUse == null || await canUse(p.Id)) products.Add(p);
+        }
 
         var sb = new StringBuilder();
         sb.AppendLine("You are the supervisor of PulseIQ, a company's AI analyst. Decide which agents answer the user's question.");
@@ -96,6 +106,8 @@ public sealed class PulseSupervisor
         sb.AppendLine("- web: searches the public internet. Use it for news, competitors, markets, regulations, industry benchmarks, public facts and anything outside the company.");
         if (apps?.Count > 0)
             sb.AppendLine($"- connectors: reads the person's OWN connected apps: {string.Join(", ", apps)}. Use it for questions about their email, inbox, messages, files and documents in those apps, meetings and calendar, tickets, issues or pages there (\"what did Abel send me about the budget\", \"what meetings do I have tomorrow\", \"find the Q3 deck in my Drive\"). ALSO add it to a broadcast whenever the question is about a person, customer, partner, deal, project or topic that their email or files may mention (\"what's going on with Delta?\", \"anything new on the budget?\", \"what do we know about SkyWest?\"), so nothing they already have is missed.");
+        if (decisions?.Count > 0)
+            sb.AppendLine($"- decisions: DecisionIQ, the company's optimisation scenarios and their solver runs ({string.Join("; ", decisions.Take(12))}). Use it for questions about an optimised PLAN or schedule: what a scenario/run saved vs the baseline, which decision rules or limits bound, why someone/something was planned a certain way in the optimized roster or recovery plan, where a plan was published, and what-ifs (\"what if demand rises 10%\", \"rerun with 12h rest\"). Not for plain historical metrics (that is product).");
         sb.AppendLine();
         sb.AppendLine("Broadcast (two or three agents) only when one agent can't answer alone, e.g. \"how does our on-time rate compare with the industry average\" = product + web; \"what do we know about customer churn\" = product + enterprise. Otherwise route to exactly one agent.");
         sb.AppendLine("A follow-up (short, uses \"it\", \"that\", \"those\", \"which ones\", \"why\", \"by month\", \"the worst\", ...) keeps the previous route AND the same productId unless it clearly asks about something that product doesn't cover. Keeping the conversation with the same data product matters more than finding a slightly better-named one.");
@@ -120,7 +132,7 @@ public sealed class PulseSupervisor
         sb.AppendLine();
         sb.AppendLine($"Question: {Clip(question, 2000)}");
         sb.AppendLine();
-        sb.AppendLine("Answer with JSON only: {\"targets\": [\"product\"|\"enterprise\"|\"web\"" + (apps?.Count > 0 ? "|\"connectors\"" : "") + ", ...], \"productId\": <id of the best data product, or null>, \"reason\": \"why, in at most 12 plain words a business user understands\", \"title\": \"a 3-6 word title for this chat\"}");
+        sb.AppendLine("Answer with JSON only: {\"targets\": [\"product\"|\"enterprise\"|\"web\"" + (apps?.Count > 0 ? "|\"connectors\"" : "") + (decisions?.Count > 0 ? "|\"decisions\"" : "") + ", ...], \"productId\": <id of the best data product, or null>, \"reason\": \"why, in at most 12 plain words a business user understands\", \"title\": \"a 3-6 word title for this chat\"}");
 
         var plan = new Plan();
         try
@@ -143,7 +155,7 @@ public sealed class PulseSupervisor
                     foreach (var t in targets.EnumerateArray())
                     {
                         var v = t.GetString()?.Trim().ToLowerInvariant();
-                        if ((v == Product || v == Enterprise || v == Web || (v == Connectors && apps?.Count > 0)) && !plan.Targets.Contains(v)) plan.Targets.Add(v);
+                        if ((v == Product || v == Enterprise || v == Web || (v == Connectors && apps?.Count > 0) || (v == Decisions && decisions?.Count > 0)) && !plan.Targets.Contains(v)) plan.Targets.Add(v);
                     }
                 if (root.TryGetProperty("productId", out var pid))
                 {
@@ -170,7 +182,7 @@ public sealed class PulseSupervisor
         if (!plan.Targets.Contains(Product)) plan.ProductId = null;
         if (plan.Targets.Count == 0) plan.Targets.Add(Enterprise);
         // product answers first, then internal knowledge, then the web
-        plan.Targets = plan.Targets.OrderBy(t => t == Product ? 0 : t == Connectors ? 1 : t == Enterprise ? 2 : 3).ToList();
+        plan.Targets = plan.Targets.OrderBy(t => t == Decisions ? 0 : t == Product ? 1 : t == Connectors ? 2 : t == Enterprise ? 3 : 4).ToList();
         if (string.IsNullOrWhiteSpace(plan.Title)) plan.Title = Clip(question, 60);
         return plan;
     }

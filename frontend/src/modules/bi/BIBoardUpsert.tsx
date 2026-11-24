@@ -7,7 +7,10 @@ import { FormInput } from "@elements/FormInput";
 import { ScrollThumb } from "@elements/ScrollThumb";
 import { FormTextarea } from "@elements/FormTextarea";
 import { FormSchedule } from "@elements/FormSchedule";
-import { ChatInput } from "@modules/aichats/ChatInput";
+import { ChatInput, type ChatAttachment } from "@modules/aichats/ChatInput";
+import { speak, canSpeak } from "@modules/aichats/voice";
+
+const tx = (s: string) => s;
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
@@ -37,6 +40,10 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         widgetsDOM = null as null | HTMLElement,
         conversationsDOM = null as null | HTMLElement,
         generateBoardStateful = () => {},
+        /** attached dashboards to rebuild, a voice-chat turn, and the input's "listen again" */
+        references = [] as Array<ChatAttachment & { id?: string }>,
+        spoken = false,
+        talkAgain = undefined as undefined | (() => void),
         board = {
             name: $L.l457 + " " + $U.date.local(new Date()),
             note: "",
@@ -171,8 +178,57 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     status.isSaved = true;
                 });
         },
+        /** dashboards to rebuild (Power BI, Tableau, a screenshot or PDF): read on attach, sent with the prompt */
+        attachReferences = (files: Array<File>) => {
+            for (const file of files) {
+                const item: ChatAttachment & { id?: string } = { name: file.name, status: "reading", detail: tx("Reading the dashboard…") };
+                references.push(item);
+                const form = new FormData();
+                form.append("file", file);
+                fetch(`${$V.api.endpoints.root}/bi/reference`, { method: "POST", body: form, credentials: "include" })
+                    .then(async (res) => {
+                        const out = await res.json().catch(() => null);
+                        if (!res.ok) throw new Error(out?.message ?? tx("This file couldn't be read as a dashboard."));
+                        item.id = out.id;
+                        item.status = "ready";
+                        const kind =
+                            out.kind == "powerbi" ? "Power BI" : out.kind == "tableau" ? "Tableau" : out.kind == "pdf" ? "PDF" : tx("Screenshot");
+                        item.icon =
+                            out.kind == "powerbi"
+                                ? "vp:i-[solar--chart-square-bold-duotone]"
+                                : out.kind == "tableau"
+                                  ? "vp:i-[solar--widget-5-bold-duotone]"
+                                  : "vp:i-[solar--gallery-bold-duotone]";
+                        const pages = out.pages?.length ?? 0;
+                        item.detail = [
+                            kind,
+                            pages > 1 ? `${pages} ${tx("pages")}` : null,
+                            `${out.visuals} ${tx("visuals")}`,
+                            out.measures ? `${out.measures} ${tx("formulas")}` : null,
+                        ]
+                            .filter(Boolean)
+                            .join(" · ");
+                        // a file's caveat (e.g. DAX isn't readable in a .pbix); a picture's style notes stay in the plan
+                        if ((out.kind == "powerbi" || out.kind == "tableau") && (out.notes ?? []).length) item.detail += ` — ${out.notes[0]}`;
+                    })
+                    .catch((e) => {
+                        item.status = "error";
+                        item.detail = String(e?.message ?? e);
+                    })
+                    .finally(() => m.redraw());
+            }
+            m.redraw();
+        },
         generateBoard = () => {
-            const message = transient.html?.trim() || attrs.prompt;
+            if (references.some((r) => r.status == "reading")) {
+                $U.toast.open({ type: "info", message: tx("Still reading the attached dashboard: one moment.") } as any);
+                return;
+            }
+            const ready = references.filter((r) => r.status == "ready" && r.id);
+            const message =
+                transient.html?.trim() ||
+                attrs.prompt ||
+                (ready.length ? tx("Rebuild the attached dashboard on this data, page by page.") : undefined);
             // no data source: the agent would have nothing to build from; say so before spending a run
             if (message && !board.sources?.length) {
                 $U.toast.open({ type: "warning", message: $L.l1270 });
@@ -183,7 +239,10 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 conversations.length = 0;
                 Object.assign(buildTrace, newBuildTrace());
                 m.redraw();
-                conversations.push({ type: "prompt", html: message }, { type: "thought", steps: [] });
+                conversations.push(
+                    { type: "prompt", html: ready.length ? `${message}\n\n📎 ${ready.map((r) => r.name).join(", ")}` : message },
+                    { type: "thought", steps: [] },
+                );
                 transient.asking = true;
                 console.log("generate_dashboard_invoke", $V.api.hub.methods.dashboardCreate, {
                     userPrompt: message,
@@ -202,10 +261,19 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                         activePage: current.page,
                         // filter scope changes and removed filters (so the next turn doesn't bring them back)
                         filters: board.filters,
+                        // a Power BI / Tableau dashboard or a screenshot to rebuild
+                        references: ready.map((r) => r.id),
                     })
                     .then((response) => {
                         // A failed run throws; only a real board may replace the one on screen.
                         response && Array.isArray(response.widgets) && setBoard(response);
+                        // rebuilt: the files are done with
+                        if (ready.length) references.splice(0, references.length, ...references.filter((r) => !ready.includes(r)));
+                        // a spoken request gets a spoken answer, then listens again (hands-free)
+                        if (spoken && canSpeak() && response?.widgets) {
+                            const n = response.widgets.filter((w: any) => w.type != "html").length;
+                            speak(`${tx("Your dashboard is ready")}: ${response.name ?? ""}, ${n} ${tx("views")}.`, () => talkAgain?.());
+                        }
                         console.log("generate board response", response);
                         transient.shadow = undefined;
                     })
@@ -217,6 +285,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     })
                     .finally(() => {
                         transient.asking = false;
+                        spoken = false;
                         m.redraw();
                     });
             }
@@ -560,9 +629,17 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                         hub,
                                         transient,
                                         size: "small",
-                                        controls: false,
-                                        // speak the dashboard you want: dictation into the prompt
+                                        // PulseIQ's controls: attach, dictate, voice chat, send
+                                        controls: true,
                                         voice: true,
+                                        onTalk: () => (spoken = true),
+                                        attachments: {
+                                            items: references,
+                                            accept: ".pbix,.pbit,.zip,.twb,.twbx,.png,.jpg,.jpeg,.webp,.gif,.pdf",
+                                            title: tx("Attach a dashboard to rebuild: Power BI (.pbix, .pbit), Tableau (.twb, .twbx), a screenshot or a PDF"),
+                                            onAdd: attachReferences,
+                                            onRemove: (i: number) => references.splice(i, 1),
+                                        },
                                         disabled: isBusy,
                                         action: generateBoard,
                                         className: "vp:bg-secondary/3 vp:[&_textarea]:min-h-16!",
@@ -572,8 +649,8 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                               ? $L.l596 //Not connected
                                               : transient.asking
                                                 ? $L.l595 //Working
-                                                : $L.l440, //Describe the dashboard,
-                                        onMount: (ask) => (generateBoardStateful = ask),
+                                                : tx("Describe the dashboard, or attach a Power BI, Tableau file or screenshot to rebuild"),
+                                        onMount: (ask, talk) => ((generateBoardStateful = ask), (talkAgain = talk)),
                                     })}
                                     {/** Generate button */}
                                     <button
@@ -691,7 +768,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                         </button>
                                     ),
                                     content: (
-                                        <fieldset class="vp:grid vp:max-w-64 vp:gap-4 vp:p-4" disabled={isBusy}>
+                                        <fieldset class="vp:grid vp:w-72 vp:gap-4 vp:p-4" disabled={isBusy}>
                                             {/** Name */}
                                             {m(FormInput, {
                                                 title: $L.l064,
@@ -713,8 +790,6 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                 field: "schedule",
                                                 title: $L.l333,
                                                 required: true,
-                                                placement: "left",
-                                                className: "vp:[&_button]:btn-sm",
                                             })}
                                             {/** Data: live queries on open, or the data saved at the last refresh (Tableau's extract) */}
                                             <label data-board-datamode>

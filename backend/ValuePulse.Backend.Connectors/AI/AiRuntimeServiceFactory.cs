@@ -40,9 +40,13 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
                 Temperature = request.Temperature,
                 TopP = request.TopP,
                 Seed = request.Seed,
+                OnDelta = request.OnDelta,
+                Attachments = request.Attachments,
             };
         }
 
+        if (request.Attachments is { Count: > 0 } && runtime.Kind is not (AiProviderKind.Anthropic or AiProviderKind.OpenAi or AiProviderKind.OpenAiCompatible))
+            throw new InvalidOperationException("The model picked for this feature can't read images or PDFs. Pick a Claude or OpenAI model for it on the AI Models page.");
         var (text, usage) = runtime.Kind switch
         {
             AiProviderKind.OpenAi or AiProviderKind.OpenAiCompatible => await CompleteOpenAiCompatibleAsync(request, context, runtime, cancellationToken),
@@ -213,19 +217,26 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         if (gate != null) await gate.WaitAsync(cancellationToken);
         try
         {
+        // images go as data URLs in a content array (OpenAI vision); PDFs aren't read by this API
+        if (request.Attachments?.Any(a => a.IsPdf) == true)
+            throw new InvalidOperationException("This model can't read PDF files. Pick a Claude model for dashboards on the AI Models page, or attach images instead.");
+        object userContent = request.Attachments is { Count: > 0 }
+            ? request.Attachments.Select(a => (object)new { type = "image_url", image_url = new { url = $"data:{a.MediaType};base64,{a.Base64}" } })
+                .Append(new { type = "text", text = request.Prompt }).ToArray()
+            : request.Prompt;
         // OpenAI reasoning models (o-series, gpt-5, gpt-6...) reject max_tokens and any non-default sampling
         object body = runtime.Kind == AiProviderKind.OpenAi && IsOpenAiReasoningModel(modelId)
             ? new
             {
                 model = modelId,
-                messages = new[] { new { role = "user", content = request.Prompt } },
+                messages = new[] { new { role = "user", content = userContent } },
                 max_completion_tokens = request.MaxTokens,
                 seed = request.Seed
             }
             : new
             {
                 model = modelId,
-                messages = new[] { new { role = "user", content = request.Prompt } },
+                messages = new[] { new { role = "user", content = userContent } },
                 max_tokens = request.MaxTokens,
                 temperature = request.Temperature,
                 // Claude models (on Databricks, Bedrock gateways...) reject temperature and top_p together
@@ -313,7 +324,7 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
             Model = model,
             MaxTokens = request.MaxTokens is > 0 ? Math.Max(request.MaxTokens.Value, 1024) : _options.AnthropicDefaultMaxTokens,
             OutputConfig = new AnthropicBeta.BetaOutputConfig { Effort = ParseEffort(_options.AnthropicEffort) },
-            Messages = [new AnthropicBeta.BetaUserMessageParam { Content = request.Prompt }],
+            Messages = [new AnthropicBeta.BetaUserMessageParam { Content = AnthropicContent(request) }],
         };
         // Optional fields are only assigned when used: assigning null would send an explicit JSON null.
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
@@ -363,6 +374,35 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
             IsEstimated = false,
         };
         return (text, usage);
+    }
+
+    /// <summary>The prompt, with any images and PDFs before it (Claude reads files best placed first).</summary>
+    private static AnthropicBeta.BetaMessageContentParam AnthropicContent(AiChatCompletionRequest request)
+    {
+        if (request.Attachments is not { Count: > 0 }) return request.Prompt;
+        var blocks = new List<AnthropicBeta.BetaContentBlockParam>();
+        foreach (var a in request.Attachments)
+        {
+            if (a.IsPdf)
+                blocks.Add(new AnthropicBeta.BetaRequestDocumentBlock { Source = new AnthropicBeta.BetaBase64PdfSource { Data = a.Base64 }, Title = a.Name });
+            else
+                blocks.Add(new AnthropicBeta.BetaImageBlockParam
+                {
+                    Source = new AnthropicBeta.BetaBase64ImageSource
+                    {
+                        Data = a.Base64,
+                        MediaType = a.MediaType.ToLowerInvariant() switch
+                        {
+                            "image/jpeg" or "image/jpg" => AnthropicBeta.MediaType.ImageJpeg,
+                            "image/gif" => AnthropicBeta.MediaType.ImageGif,
+                            "image/webp" => AnthropicBeta.MediaType.ImageWebP,
+                            _ => AnthropicBeta.MediaType.ImagePng,
+                        },
+                    },
+                });
+        }
+        blocks.Add(new AnthropicBeta.BetaTextBlockParam { Text = request.Prompt });
+        return blocks;
     }
 
     // One SDK client per (key, base URL), reused across requests so HTTP connections are pooled

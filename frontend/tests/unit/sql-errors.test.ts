@@ -125,3 +125,11 @@ describe("describeSqlError: syntax and read-only", () => {
         });
     });
 });
+
+describe("describeSqlError: a stale app, not the database", () => {
+    it("a module that fails to load asks for a reload", () => {
+        const e = describeSqlError("Failed to fetch dynamically imported module: https://localhost:7771/node_modules/.vite/deps/apache-arrow.js?v=1");
+        expect(e.kind).toBe("reload");
+        expect(e.title).toBe("ValuePulse was updated");
+    });
+});

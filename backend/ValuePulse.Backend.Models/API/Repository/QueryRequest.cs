@@ -12,6 +12,10 @@ namespace ValuePulse.Backend.Models.API.Repository
 
         [JsonPropertyName("limit")]
         public int? Limit { get; set; }
+
+        /// <summary>Composable engine key: run on that engine (Iceberg REST catalog) instead of the source (compute pushdown).</summary>
+        [JsonPropertyName("engine")]
+        public string? Engine { get; set; }
     }
     // --- Concrete Implementations ---
 

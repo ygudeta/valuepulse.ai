@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.Models.DB;
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
@@ -14,7 +16,7 @@ namespace ValuePulse.Backend.API.Services.Connectors;
 
 public sealed class AttentionItem
 {
-    /// <summary>gmail | microsoft-365 | calendar | quality | shared</summary>
+    /// <summary>gmail | microsoft-365 | calendar | quality | shared | collabiq-mail | collabiq-chat | collabiq-invite | collabiq-meeting | collabiq-notes</summary>
     public string Source { get; set; } = "";
     public string Title { get; set; } = "";
     public string? Detail { get; set; }
@@ -55,7 +57,10 @@ public sealed class AttentionService
     public async Task<List<AttentionItem>> ListAsync(bool refresh, CancellationToken ct)
     {
         var uid = _user.UserId;
-        if (!refresh && Cache.TryGetValue(uid, out var hit) && hit.At > DateTime.UtcNow.AddMinutes(-5)) return hit.Items;
+        // CollabIQ is ValuePulse's own data: always fresh (answer an email or an invite and it's gone at once);
+        // the connected apps (AI triage, slower) are cached for five minutes
+        var collab = await Safe(() => CollabAsync(ct));
+        if (!refresh && Cache.TryGetValue(uid, out var hit) && hit.At > DateTime.UtcNow.AddMinutes(-5)) return Merge(hit.Items, collab);
         var items = new List<AttentionItem>();
         var apps = (await _connectors.MineAsync(_user.CompanyId, uid, ct)).Where(c => c.Status == "connected").ToList();
 
@@ -86,10 +91,13 @@ public sealed class AttentionService
         items.AddRange(await Safe(QualityAsync));
         items.AddRange(await Safe(SharedAsync));
 
-        var list = items.OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(6).ToList();
+        var list = items.OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(8).ToList();
         Cache[uid] = (DateTime.UtcNow, list);
-        return list;
+        return Merge(list, collab);
     }
+
+    private static List<AttentionItem> Merge(List<AttentionItem> apps, List<AttentionItem> collab) =>
+        apps.Concat(collab).OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(8).ToList();
 
     private async Task<List<AttentionItem>> Safe(Func<Task<List<AttentionItem>>> run)
     {
@@ -347,6 +355,114 @@ public sealed class AttentionService
                 Url = parts.LastOrDefault(p => p.Trim().StartsWith("http"))?.Trim(),
                 Prompt = $"Help me prepare for my meeting \"{title}\" today: who is attending, what it's about, and any related emails or documents.",
                 Priority = start != null && start < now.AddHours(2) ? 80 : 50,
+            });
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// What waits on the person in CollabIQ (no AI call: fast and free): a meeting starting soon, invitations to
+    /// answer, chat mentions and direct messages, unread email from people, and meeting notes with action items.
+    /// Each opens the right place in CollabIQ (OpenKind "collab", OpenId = the route).
+    /// </summary>
+    private async Task<List<AttentionItem>> CollabAsync(CancellationToken ct)
+    {
+        long companyId = _user.CompanyId, userId = _user.UserId;
+        var now = DateTime.UtcNow;
+        var items = new List<AttentionItem>();
+        var box = await _db.CollabMailboxes.Where(x => x.UserId == userId && x.CompanyId == companyId).Select(x => x.Address).FirstOrDefaultAsync(ct);
+        var login = await _db.Users.Where(u => u.Id == userId).Select(u => u.Email).FirstOrDefaultAsync(ct);
+        var mine = new[] { box, login?.ToLowerInvariant() }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+        var names = new Dictionary<long, string>();
+        async Task<string> Name(long id) => names.TryGetValue(id, out var n) ? n : names[id] = await _db.Users.Where(u => u.Id == id).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "Someone";
+
+        // meetings: starting within two hours, and invitations not answered yet
+        var soon = now.AddHours(2);
+        var meetings = await _db.CollabMeetings.Where(m => m.CompanyId == companyId && m.Status != "cancelled" && m.EndsAt > now && m.StartsAt < now.AddDays(14)).ToListAsync(ct);
+        meetings = meetings.Where(m => m.OrganizerUserId == userId || m.Attendees.Any(a => mine.Contains(a.Email))).OrderBy(m => m.StartsAt).ToList();
+        foreach (var m in meetings.Where(m => m.StartsAt < soon).Take(1))
+        {
+            var mins = (int)(m.StartsAt - now).TotalMinutes;
+            items.Add(new AttentionItem
+            {
+                Source = "collabiq-meeting", Title = m.Title,
+                Detail = mins <= 0 ? "Happening now" : $"Starts in {mins} min · {m.Attendees.Count + 1} people",
+                Action = "Join", When = DateTime.SpecifyKind(m.StartsAt, DateTimeKind.Utc),
+                OpenKind = "collab", OpenId = $"/collab/meet?room={m.Room}", Priority = mins <= 15 ? 92 : 82,
+            });
+        }
+        var pending = meetings.Where(m => m.OrganizerUserId != userId && m.Attendees.Any(a => mine.Contains(a.Email) && a.Status == "needs-action"))
+            .GroupBy(m => m.SeriesId ?? m.Id).Select(g => g.First()).Take(2);
+        foreach (var m in pending)
+            items.Add(new AttentionItem
+            {
+                Source = "collabiq-invite", Title = $"Answer {(await Name(m.OrganizerUserId)).Split(' ')[0]}'s invite: {m.Title}",
+                Detail = $"{DateTime.SpecifyKind(m.StartsAt, DateTimeKind.Utc):ddd MMM d}{(m.SeriesRule != null ? " · repeating" : "")}",
+                Action = "Answer", When = DateTime.SpecifyKind(m.StartsAt, DateTimeKind.Utc),
+                OpenKind = "collab", OpenId = $"/collab/calendar?event={m.Id}", Priority = m.StartsAt < now.AddDays(1) ? 74 : 64,
+            });
+
+        // chat: unread @mentions and direct messages
+        var memberships = await _db.CollabChannelMembers.Where(x => x.UserId == userId).ToListAsync(ct);
+        var channelIds = memberships.Select(x => x.ChannelId).ToList();
+        var channels = await _db.CollabChannels.Where(c => channelIds.Contains(c.Id) && c.CompanyId == companyId).ToDictionaryAsync(c => c.Id, ct);
+        var tag = $",{userId},";
+        var waiting = new List<(CollabMessageDb Msg, CollabChannelDb Ch, bool Dm)>();
+        foreach (var mb in memberships)
+        {
+            if (!channels.TryGetValue(mb.ChannelId, out var ch) || ch.LastMessageAt <= mb.LastReadAt) continue;
+            var dm = ch.Kind == "dm";
+            var msg = await _db.CollabMessages.Where(x => x.ChannelId == ch.Id && !x.Deleted && x.UserId != userId && x.CreatedAt > mb.LastReadAt
+                    && (dm || (x.MentionIds != null && x.MentionIds.Contains(tag)) || x.MentionsAll))
+                .OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+            if (msg != null) waiting.Add((msg, ch, dm));
+        }
+        foreach (var (msg, ch, dm) in waiting.OrderByDescending(w => w.Msg.CreatedAt).Take(2))
+        {
+            var who = await Name(msg.UserId);
+            var body = System.Text.RegularExpressions.Regex.Replace(msg.Body, @"@\[([^\]]+)\]\((user|product):\d+\)", "@$1");
+            items.Add(new AttentionItem
+            {
+                Source = "collabiq-chat",
+                Title = dm ? $"{who} messaged you" : $"{who} mentioned you in {(ch.Kind == "meeting" ? ch.Name : "#" + ch.Name)}",
+                Detail = body.Length > 120 ? body[..120] + "…" : body,
+                Action = "Reply", When = DateTime.SpecifyKind(msg.CreatedAt, DateTimeKind.Utc),
+                OpenKind = "collab", OpenId = $"/collab/chat?c={ch.Id}{(msg.ParentId is long p ? $"&t={p}" : "")}", Priority = 76,
+            });
+        }
+
+        // unread email from people
+        try
+        {
+            var mail = _services.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
+            foreach (var e in (await mail.UnreadFromPeopleAsync(companyId, userId, ct)).Take(3))
+            {
+                var urgent = System.Text.RegularExpressions.Regex.IsMatch(e.Subject + " " + e.Preview, @"\b(today|asap|urgent|by (monday|tuesday|wednesday|thursday|friday|eod|tomorrow|noon))\b|\?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                items.Add(new AttentionItem
+                {
+                    Source = "collabiq-mail", Title = $"{e.From.Split(' ')[0]}: {e.Subject}",
+                    Detail = e.Preview.Length > 120 ? e.Preview[..120] + "…" : e.Preview,
+                    Action = "Reply", When = e.Date,
+                    OpenKind = "collab", OpenId = $"/collab/mail?uid={e.Uid}", Priority = urgent ? 73 : 62,
+                });
+            }
+        }
+        catch (Exception ex) { _log.LogInformation("Attention: CollabIQ mail not read ({Message})", ex.Message); }
+
+        // meeting notes from the last day with action items
+        var since = now.AddDays(-1);
+        var notes = await _db.CollabRecordings.Where(r => r.UserId == userId && r.Status == "ready" && r.CreatedDate > since && r.NotesJson != null && r.MeetingId != null)
+            .OrderByDescending(r => r.CreatedDate).Take(1).ToListAsync(ct);
+        foreach (var r in notes)
+        {
+            var count = System.Text.RegularExpressions.Regex.Matches(r.NotesJson!, "\"task\"").Count;
+            if (count == 0) continue;
+            items.Add(new AttentionItem
+            {
+                Source = "collabiq-notes", Title = $"Notes ready: {r.Title}",
+                Detail = $"{count} action item{(count == 1 ? "" : "s")} from the meeting", Action = "Review",
+                When = DateTime.SpecifyKind(r.CreatedDate, DateTimeKind.Utc),
+                OpenKind = "collab", OpenId = $"/collab/recordings?r={r.Id}", Priority = 58,
             });
         }
         return items;

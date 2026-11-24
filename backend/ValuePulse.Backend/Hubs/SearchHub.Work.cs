@@ -53,6 +53,7 @@ namespace ValuePulse.Backend.API.Hubs
             var apps = await _connectorAgent.ConnectedAsync(null, ct);
             var planTask = work.PlanAsync(request.Query, request.Work == "auto" ? null : request.Work, session.Turns.Select(t => t.Question).ToList(), ct);
             var routeTask = _supervisor.PlanAsync(request.Query, session, ct, apps.Select(a => a.Account != null ? $"{a.Name} ({a.Account})" : a.Name).ToList());
+            // (Work mode doesn't route to DecisionIQ yet: its research branches are product / enterprise / web / apps)
             await Task.WhenAll(planTask, routeTask);
             var plan = planTask.Result;
             var route = routeTask.Result;

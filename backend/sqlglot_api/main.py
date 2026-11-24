@@ -230,3 +230,54 @@ def add_filter_and_dimension(request: AddFilterAndDimensionRequest):
     if result.get("error"):
         return result
     return result
+
+# ---------------------------------------------------------------- access control
+from pydantic import BaseModel as _BM
+
+
+class TablesRequest(_BM):
+    sql: str
+    dialect: str | None = None
+
+
+_WRITE_NODES = ("Insert", "Update", "Delete", "Merge", "Create", "Drop", "Alter", "TruncateTable", "Copy")
+
+
+@app.post("/tables")
+def tables(request: TablesRequest):
+    """Every real table a script touches (all statements), fully qualified as written, with CTE names left out and
+    whether each is read or written. Used to check access on each table, not just the one a query was opened on."""
+    import sqlglot
+    from sqlglot import exp
+
+    try:
+        statements = [s for s in sqlglot.parse(request.sql, read=request.dialect or None) if s is not None]
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=f"Could not parse the SQL: {e}")
+    out: dict[str, dict] = {}
+    kinds: list[str] = []
+    for st in statements:
+        kinds.append(type(st).__name__.lower())
+        ctes = {c.alias_or_name.lower() for c in st.find_all(exp.CTE)}
+        written = set()
+        if type(st).__name__ in _WRITE_NODES:
+            target = st.this if isinstance(st.this, exp.Table) else st.find(exp.Table)
+            if isinstance(target, exp.Schema):
+                target = target.this
+            if isinstance(target, exp.Table):
+                written.add(id(target))
+        for t in st.find_all(exp.Table):
+            name = t.name
+            if not name:
+                continue
+            if not t.args.get("db") and not t.args.get("catalog") and name.lower() in ctes:
+                continue  # a CTE, not a table
+            parts = [p for p in (t.catalog, t.db, name) if p]
+            full = ".".join(parts)
+            key = full.lower()
+            row = out.setdefault(key, {"catalog": t.catalog or None, "db": t.db or None, "name": name, "full": full, "read": False, "write": False})
+            if id(t) in written:
+                row["write"] = True
+            else:
+                row["read"] = True
+    return {"tables": list(out.values()), "statements": kinds}

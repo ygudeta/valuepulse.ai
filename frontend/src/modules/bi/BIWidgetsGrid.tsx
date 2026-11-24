@@ -17,7 +17,7 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetProfile } from "@modules/bi/BIWidgetProfile";
 import { BIWidgetOptions } from "@modules/bi/BIWidgetOptions";
-import { prepareChartView, widgetHtmlMarkup } from "@modules/bi/BIWidgetTools";
+import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/BIWidgetTools";
 
 const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
     view: ({
@@ -651,7 +651,11 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                     : undefined
                                                                             }
                                                                         >
-                                                                            {cell}
+                                                                            {tableCellText(
+                                                                                cell,
+                                                                                option?.columns?.[c] ?? "",
+                                                                                (option?.rows ?? []).map((r) => r[c]),
+                                                                            )}
                                                                         </td>
                                                                     ))}
                                                                 </tr>
@@ -741,7 +745,10 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                         if (
                                                                             value === undefined ||
                                                                             value === null ||
-                                                                            value === ""
+                                                                            value === "" ||
+                                                                            // a donut's folded "Other (9)" slice isn't a value to filter by
+                                                                            (/^(pie|donut)$/.test(widget.type) &&
+                                                                                String(value).startsWith(`${$L.l341} (`))
                                                                         )
                                                                             return;
                                                                         onPick(widget, {

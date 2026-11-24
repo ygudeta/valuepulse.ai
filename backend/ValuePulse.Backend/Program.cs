@@ -128,6 +128,14 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantEmbedService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantEmbedService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator, ValuePulse.Backend.API.Services.ResourceGrants.ResourceAccessEvaluator>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.TableAccessGuard>();
+            // Phase 0 governance: every table a query touches; directory rules (no escalation / lock-out); company access default
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IQueryAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.QueryAccessGuard>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DirectoryGuard>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.BoardAccessService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.EffectiveAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IEffectivePermissionsService, ValuePulse.Backend.API.Services.ResourceGrants.EffectivePermissionsService>();
 
             builder.Services.Configure<WorkflowSampleSeedOptions>(builder.Configuration.GetSection(WorkflowSampleSeedOptions.SectionName));
@@ -419,6 +427,18 @@ namespace ValuePulse.Backend
             });
 
 
+            // DecisionIQ: optimisation scenarios on certified ontologies; solver service = decisioniq_api (PuLP + HiGHS)
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqClient>(client =>
+            {
+                client.BaseAddress = new Uri((builder.Configuration["DecisionIq:BaseUrl"] ?? "http://localhost:8001").TrimEnd('/') + "/");
+                // a run can include a serverless GPU job (cuOpt on Databricks) that takes minutes to start
+                client.Timeout = TimeSpan.FromMinutes(30);
+            });
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqService>();
+            // Composable engines (Trino / Dremio / DuckDB) reading Iceberg REST catalogs with vended credentials
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Engines.CatalogTokenBroker>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>();
+
             builder.Services.AddScoped<KpiGeneratorAgent>();
             builder.Services.AddScoped<ColumnClassifierAgent>();
             builder.Services.AddScoped<GlossaryGeneratorAgent>();
@@ -470,6 +490,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<OntologyPersistService>();
             builder.Services.AddScoped<OntologyGrounding>();
             builder.Services.AddScoped<OntologyEditService>();
+            builder.Services.AddScoped<PolicyRuleExtractor>();
             builder.Services.AddScoped<IOntologyIriService, OntologyIriService>();
             builder.Services.AddScoped<IOntologySerializationService, OntologySerializationService>();
             builder.Services.AddScoped<IOntologySparqlService, OntologySparqlService>();
@@ -514,29 +535,26 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ClaudeWebSearch>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Company.IndustryDomainGenerator>();
 
-            // search and NLP
-            builder.Services.AddHttpClient<NlpServiceClient>(client =>
-            {
-                client.BaseAddress = new Uri("http://localhost:8200/");
-                client.DefaultRequestHeaders.Add("Accept", "application/json");
-            });
-            //Register HttpClient for the Python NLP Service
-            builder.Services.AddHttpClient<NlpServiceClient>(client =>
-            {
-                client.BaseAddress = new Uri(builder.Configuration["NlpService:BaseUrl"]); // e.g., "http://localhost:8000/"
-            });
-
             // Register Configuration Options
             builder.Services.Configure<QdrantOptions>(builder.Configuration.GetSection("Qdrant"));
-            builder.Services.AddSingleton<OpenSearchQueryBuilder>();
-            builder.Services.AddScoped<ISearchClient, MockOpenSearchClient>();
-            builder.Services.AddSingleton<IOpenSearchService, OpenSearchService>();
             builder.Services.AddScoped<DataQualityRuleGeneratorService>();
             builder.Services.AddScoped<IDqRuleSuggestionOrchestrator>(sp => sp.GetRequiredService<DataQualityRuleGeneratorService>());
             builder.Services.AddScoped<DataQualityService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Service.ValueDictionaryService>();
             builder.Services.AddScoped<RepositoryService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.PublishedLineageService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqPublisher>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqAgent>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqSolvers>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Platform.PlatformServicesService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.QueryEstimateService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.SheetToTableService>();
             builder.Services.AddScoped<RepositoryQualityLoader>();
             builder.Services.AddScoped<BoardFilteringService>();
@@ -647,6 +665,37 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // Governance: CollabIQ became its own permission area. Roles that had it through WorkIQ Access keep it
+            // (added once per role: a role that already has a "collabiq" entry, even empty, is left as the admin set it).
+            try
+            {
+                using var startupScope = app.Services.CreateScope();
+                var startupDb = startupScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                var changed = 0;
+                foreach (var role in startupDb.Roles.ToList())
+                {
+                    var sc = role.Scopes ?? new Dictionary<string, List<string>>();
+                    if (sc.ContainsKey("collabiq") || !(sc.TryGetValue("workiq", out var wq) && wq.Contains("workiqAccess"))) continue;
+                    role.Scopes = new Dictionary<string, List<string>>(sc) { ["collabiq"] = new() { "collabAccess", "collabCompanion" } };
+                    changed++;
+                }
+                // PulseIQ became its own area too: roles that could chat with products keep PulseIQ, web search and apps
+                var pulse = 0;
+                foreach (var role in startupDb.Roles.ToList())
+                {
+                    var sc = role.Scopes ?? new Dictionary<string, List<string>>();
+                    if (sc.ContainsKey("pulseiq") || !(sc.TryGetValue("products", out var pr) && pr.Contains("productAIChat"))) continue;
+                    role.Scopes = new Dictionary<string, List<string>>(sc) { ["pulseiq"] = new() { "pulseiqAccess", "pulseiqWeb", "pulseiqConnectors" } };
+                    pulse++;
+                }
+                if (changed + pulse > 0) startupDb.SaveChanges();
+                Console.WriteLine($"Governance: CollabIQ permissions added to {changed} role(s) that had WorkIQ access; PulseIQ to {pulse} with product AI chat.");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Governance: CollabIQ backfill skipped: {ex.Message}");
+            }
+
             // Use security headers
             app.Use(async (context, next) =>
             {
@@ -745,6 +794,7 @@ namespace ValuePulse.Backend
             app.MapHub<AgentHub>("/hub/AgentHub");
             app.MapHub<DashboardHub>("/hub/DashboardHub");
             app.MapHub<SearchHub>("/hubs/search");
+            app.MapHub<ValuePulse.Backend.API.Services.Collab.CollabHub>("/hubs/collab");
 
             //app.UseHttpsRedirection();
 

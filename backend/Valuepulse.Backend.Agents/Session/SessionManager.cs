@@ -225,13 +225,13 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
                                     product = await _dbContext.Products
                                         .Include(p => p.Connection)
-                                        .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId);
+                                        .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                                 }
                                 else if (long.TryParse(entityStr, out var productId))
                                 {
                                     product = await _dbContext.Products
                                         .Include(p => p.Connection)
-                                        .FirstOrDefaultAsync(p => p.Id == productId);
+                                        .FirstOrDefaultAsync(p => p.Id == productId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                                 }
 
                                 // a table outside any data product (an Explorer chart added to a dashboard): its own
@@ -292,7 +292,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                     }
 
                     var primaryProduct = await _dbContext.Products
-                        .FirstOrDefaultAsync(p => p.Id == request.ProductId);
+                        .FirstOrDefaultAsync(p => p.Id == request.ProductId && (request.TenantId <= 0 || p.CompanyId == request.TenantId)); // never another company's product
 
                     bool is360Product = primaryProduct != null &&
                                         string.Equals(primaryProduct.Kit, "360", StringComparison.OrdinalIgnoreCase);
@@ -356,7 +356,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                     {
                         product = await _dbContext.Products
                             .Include(p => p.Connection)
-                            .FirstOrDefaultAsync(p => p.Id == request.ProductId);
+                            .FirstOrDefaultAsync(p => p.Id == request.ProductId && (request.TenantId <= 0 || p.CompanyId == request.TenantId)); // never another company's product
 
                         if (product != null)
                         {
@@ -377,13 +377,13 @@ namespace Valuepulse.Backend.Agents.Pipeline
                                 var cleanRepoId = entityStr.Contains("/") ? entityStr.Split('/')[1] : entityStr;
                                 product = await _dbContext.Products
                                     .Include(p => p.Connection)
-                                    .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId);
+                                    .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                             }
                             else if (long.TryParse(entityStr, out var pid))
                             {
                                 product = await _dbContext.Products
                                     .Include(p => p.Connection)
-                                    .FirstOrDefaultAsync(p => p.Id == pid);
+                                    .FirstOrDefaultAsync(p => p.Id == pid && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                             }
 
                             if (product != null)

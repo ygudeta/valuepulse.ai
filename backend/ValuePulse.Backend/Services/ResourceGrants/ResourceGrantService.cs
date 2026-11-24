@@ -29,6 +29,33 @@ public sealed class ResourceGrantService : IResourceGrantService
     private readonly ResourceGrantBootstrapOptions _bootstrap;
     private readonly TimeBoundAccessPolicy _policy;
     private readonly AccessEventLog _events;
+    private readonly IServiceProvider _services;
+    /// <summary>
+    /// Set when the caller manages a board's access only through "BI Board Share" (not the board's owner, no
+    /// permission-management rights): they may share at view / AI / edit / share level, and change only their own grants.
+    /// </summary>
+    private bool _shareOnly;
+
+    /// <summary>What someone who can only share a board may hand out (never managing access, never delete).</summary>
+    public static readonly HashSet<string> BoardShareable = new(StringComparer.Ordinal)
+        { "biBoardDetailsRead", "biBoardAIChat", "biWidgetAIChat", "biBoardUpdate", "biBoardShare" };
+
+    private async Task<string?> BoardOwnerAsync(string boardId, CancellationToken ct)
+    {
+        var arango = _services.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+        var rows = await arango.QueryAsync<Dictionary<string, object?>>("FOR b IN Board FILTER b._key == @k AND b.companyId == @co LIMIT 1 RETURN { owner: TO_STRING(b.owner.id) }",
+            new Dictionary<string, object> { { "k", boardId }, { "co", _current.CompanyId } }).ConfigureAwait(false);
+        return rows.FirstOrDefault()?["owner"]?.ToString();
+    }
+
+    private void EnsureShareable(string resourceKind, IEnumerable<string> permissions, ResourceGrantDb? existing)
+    {
+        if (!_shareOnly || resourceKind != ResourceGrantKinds.BiBoard) return;
+        if (existing != null && existing.OwnerUserId != _current.UserId)
+            throw new UnauthorizedAccessException("You can change only the sharing you added. Ask the dashboard's owner.");
+        if (permissions.Any(p => !BoardShareable.Contains(p)))
+            throw new UnauthorizedAccessException("You can share up to Can edit. Only the owner or an admin can let others manage access.");
+    }
 
     public ResourceGrantService(
         AppDbContext db,
@@ -36,8 +63,10 @@ public sealed class ResourceGrantService : IResourceGrantService
         ResourceGrantDtoMapper mapper,
         IOptions<ResourceGrantBootstrapOptions> bootstrap,
         TimeBoundAccessPolicy policy,
-        AccessEventLog events)
+        AccessEventLog events,
+        IServiceProvider services)
     {
+        _services = services;
         _policy = policy;
         _events = events;
         _db = db;
@@ -83,6 +112,7 @@ public sealed class ResourceGrantService : IResourceGrantService
     public async Task<ResourceGrantDto> CreateAsync(string resourceKind, string resourceId, ResourceGrantWritePayload payload, ClaimsPrincipal user, CancellationToken ct = default)
     {
         await EnsureCanManageAsync(resourceKind, resourceId, user, ResourceGrantManageAuthorization.Operation.Create, ct).ConfigureAwait(false);
+        EnsureShareable(resourceKind, payload.Permissions, null);
         await EnsureResourceExistsAsync(resourceKind, resourceId, ct).ConfigureAwait(false);
         ResourceGrantGovernanceRules.ValidatePayloadKeys(resourceKind, payload.Permissions);
 
@@ -132,6 +162,7 @@ public sealed class ResourceGrantService : IResourceGrantService
             .FirstOrDefaultAsync(x => x.Id == grantId && x.CompanyId == _current.CompanyId && x.ResourceKind == resourceKind && x.ResourceId == resourceId, ct)
             .ConfigureAwait(false);
         if (grant == null) return null;
+        EnsureShareable(resourceKind, payload.Permissions, grant);
 
         grant.Name = payload.Name;
         grant.Note = payload.Note;
@@ -169,6 +200,7 @@ public sealed class ResourceGrantService : IResourceGrantService
             .FirstOrDefaultAsync(x => x.Id == grantId && x.CompanyId == _current.CompanyId && x.ResourceKind == resourceKind && x.ResourceId == resourceId, ct)
             .ConfigureAwait(false);
         if (grant == null) return false;
+        EnsureShareable(resourceKind, Array.Empty<string>(), grant);
         var name = grant.Name;
         _db.ResourceGrants.Remove(grant);
         await _db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -321,8 +353,21 @@ public sealed class ResourceGrantService : IResourceGrantService
                 if (JwtAllowsGrantManage(user, resourceKind, operation)) return;
                 throw new UnauthorizedAccessException();
             case ResourceGrantKinds.BiBoard:
+            {
+                _shareOnly = false;
                 if (JwtAllowsGrantManage(user, resourceKind, operation)) return;
+                var owner = await BoardOwnerAsync(resourceId, ct).ConfigureAwait(false);
+                if (owner == null) throw new KeyNotFoundException();
+                if (owner == _current.UserId.ToString()) return;   // the owner decides who sees their dashboard
+                // people who may share dashboards can share the ones they can open (limited levels, their own grants)
+                if (JwtScopeClaims.HasScope(user, "bi", "biBoardShare")
+                    && await _services.GetRequiredService<IResourceAccessEvaluator>().HasBiBoardPermissionAsync(resourceId, "biBoardDetailsRead", user, ct).ConfigureAwait(false))
+                {
+                    _shareOnly = true;
+                    return;
+                }
                 throw new UnauthorizedAccessException();
+            }
             case ResourceGrantKinds.UserDelegate:
                 if (!long.TryParse(resourceId, out var uid))
                     throw new UnauthorizedAccessException();

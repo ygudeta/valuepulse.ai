@@ -1,0 +1,132 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.Models.Graph.Base;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+
+namespace ValuePulse.Backend.API.Services.ResourceGrants;
+
+/// <summary>
+/// Company-wide governance switches, kept in the graph store (no schema migration): today only whether resources
+/// nobody has restricted yet are open to every role that has the area's permission ("open", the historical
+/// behaviour) or closed to all but their owner and the people who manage access ("closed").
+/// </summary>
+public sealed class GovernanceSettingsDoc : ArangoVertex
+{
+    [JsonPropertyName("companyId")] public long CompanyId { get; set; }
+    /// <summary>open | closed</summary>
+    [JsonPropertyName("accessDefault")] public string AccessDefault { get; set; } = "open";
+    [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
+    [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class GovernanceSettingsService
+{
+    public const string Collection = "GovernanceSettings";
+    private static readonly ConcurrentDictionary<long, (GovernanceSettingsDoc Doc, DateTime At)> Cache = new();
+    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
+    private static bool _ready;
+    private readonly ArangoGraphService _arango;
+    private readonly ILogger<GovernanceSettingsService> _log;
+
+    public GovernanceSettingsService(ArangoGraphService arango, ILogger<GovernanceSettingsService> log) { _arango = arango; _log = log; }
+
+    private async Task EnsureAsync()
+    {
+        if (_ready) return;
+        try { await _arango.CreateCollectionAsync(Collection); }
+        catch (ArangoDBNetStandard.ApiErrorException ex) when (ex.ApiError?.ErrorNum == 1207) { }
+        _ready = true;
+    }
+
+    public async Task<GovernanceSettingsDoc> GetAsync(long companyId)
+    {
+        if (Cache.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Doc;
+        GovernanceSettingsDoc doc;
+        try
+        {
+            await EnsureAsync();
+            doc = (await _arango.QueryAsync<GovernanceSettingsDoc>("FOR d IN @@c FILTER d._key == @k RETURN d",
+                       new Dictionary<string, object> { { "@c", Collection }, { "k", $"c{companyId}" } })).FirstOrDefault()
+                  ?? new GovernanceSettingsDoc { CompanyId = companyId };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // fail closed only when the company already chose closed (cached); otherwise keep the historical default
+            _log.LogWarning(ex, "Governance settings unavailable for company {Company}", companyId);
+            return hit.Doc ?? new GovernanceSettingsDoc { CompanyId = companyId };
+        }
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    public async Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by)
+    {
+        await EnsureAsync();
+        var doc = new GovernanceSettingsDoc { Key = $"c{companyId}", CompanyId = companyId, AccessDefault = accessDefault == "closed" ? "closed" : "open", UpdatedBy = by, UpdatedAt = DateTime.UtcNow };
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+}
+
+/// <summary>
+/// Rules for the people directory (users and roles), so nobody can give themselves or others more than they hold:
+/// 1. changing users and roles needs the matching users:/roles: permission;
+/// 2. no escalation: a role can only be given permissions the caller holds, and a person can only be put in a role
+///    whose permissions the caller holds;
+/// 3. no lock-out: a change that would leave the company without an active person able to manage roles is refused.
+/// </summary>
+public sealed class DirectoryGuard
+{
+    /// <summary>What it takes to administer access: edit roles, assign people to them, edit users.</summary>
+    private static readonly (string Scope, string Perm)[] AdminCore =
+    {
+        ("roles", "roleUpdate"), ("roles", "roleMemberCreate"), ("users", "userUpdate"),
+    };
+
+    private readonly AppDbContext _db;
+    private readonly EffectiveAccessService _access;
+    public DirectoryGuard(AppDbContext db, EffectiveAccessService access) { _db = db; _access = access; }
+
+    public static bool Has(ClaimsPrincipal user, string scope, string perm) => JwtScopeClaims.HasScope(user, scope, perm);
+
+    /// <summary>The permissions in <paramref name="scopes"/> the caller doesn't hold (empty = fine).</summary>
+    public static List<string> Missing(ClaimsPrincipal user, IDictionary<string, List<string>>? scopes) =>
+        (scopes ?? new Dictionary<string, List<string>>())
+        .SelectMany(kv => (kv.Value ?? new()).Select(p => (kv.Key, p)))
+        .Where(x => !Has(user, x.Key, x.p))
+        .Select(x => $"{x.Key}:{x.p}")
+        .Distinct().ToList();
+
+    public static string EscalationMessage(List<string> missing) =>
+        $"You can't hand out permissions you don't have yourself ({string.Join(", ", missing.Take(4))}{(missing.Count > 4 ? $" and {missing.Count - 4} more" : "")}).";
+
+    /// <returns>null when the caller may put people in this role; otherwise why not.</returns>
+    public async Task<string?> CanAssignRoleAsync(ClaimsPrincipal user, long companyId, long roleId)
+    {
+        var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roleId && r.CompanyId == companyId);
+        if (role == null) return "That role doesn't exist in your company.";
+        var missing = Missing(user, role.Scopes);
+        return missing.Count == 0 ? null : $"You can't put people in the \"{role.Name}\" role: it has permissions you don't hold ({string.Join(", ", missing.Take(4))}{(missing.Count > 4 ? "…" : "")}).";
+    }
+
+    /// <summary>
+    /// After the proposed change, is there still an active person who can administer access — counting every source
+    /// (roles, teams and what they inherit, permissions added)?
+    /// </summary>
+    public async Task<string?> LockoutReasonAsync(long companyId,
+        Func<long, (long RoleId, string? Status), (long RoleId, string? Status)?>? userChange = null,
+        Func<long, Dictionary<string, List<string>>, Dictionary<string, List<string>>?>? roleChange = null,
+        Func<long, List<long>, List<long>>? extraRoles = null,
+        Func<List<AccessTeamDoc>, List<AccessTeamDoc>>? teams = null)
+    {
+        var all = await _access.ForCompanyAsync(companyId, null,
+            new EffectiveAccessService.Overrides { User = userChange, Role = roleChange, ExtraRoles = extraRoles, Teams = teams }, activeOnly: true);
+        return all.Values.Any(ea => AdminCore.All(x => ea.Has(x.Scope, x.Perm)))
+            ? null
+            : "This change would leave nobody able to manage users and roles. Give another active person an administrator role first.";
+    }
+}

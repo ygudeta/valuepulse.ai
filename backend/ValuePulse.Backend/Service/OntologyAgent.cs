@@ -179,7 +179,7 @@ namespace ValuePulse.Backend.API.Service
                         Id = v.TableId,
                         Name = v.Label ?? v.Provenance?.SourceTable ?? v.TableId,
                         Description = v.Description,
-                        Attributes = v.Dimensions?.Take(80).Select(d => new SchemaAttr { Name = d.Name, DataType = d.DataType, Label = d.Label }).ToList() ?? new(),
+                        Attributes = v.Dimensions?.Take(80).Select(d => new SchemaAttr { Name = d.Name, DataType = NormalizeColumnType(d.DataType), Label = d.Label }).ToList() ?? new(),
                         ColumnNameSample = v.Dimensions?.Select(d => d.Name.ToLower()).Take(30).ToList() ?? new(),
                         JoinTargetTableIds = v.Relationships
                             ?.Where(r => !string.IsNullOrWhiteSpace(r.TargetTableId))
@@ -337,9 +337,32 @@ namespace ValuePulse.Backend.API.Service
                 })
                 .ToList();
 
-        private static string NormalizeColumnType(string t)
+        internal static string NormalizeColumnType(string t)
         {
-            t = (t ?? "").ToLowerInvariant();
+            t = (t ?? "").Trim();
+            // Snowflake stores the column type as JSON: {"type":"FIXED","precision":10,"scale":0,...}
+            if (t.StartsWith("{"))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(t);
+                    var root = doc.RootElement;
+                    var sfType = root.TryGetProperty("type", out var tp) ? (tp.GetString() ?? "") : "";
+                    var scale = root.TryGetProperty("scale", out var sc) && sc.ValueKind == System.Text.Json.JsonValueKind.Number ? sc.GetInt32() : 0;
+                    switch (sfType.ToUpperInvariant())
+                    {
+                        case "FIXED": return scale == 0 ? "integer" : "decimal";
+                        case "REAL": case "FLOAT": case "DOUBLE": return "decimal";
+                        case "TEXT": case "VARCHAR": case "STRING": return "string";
+                        case "BOOLEAN": return "boolean";
+                        case "DATE": return "date";
+                    }
+                    if (sfType.StartsWith("TIMESTAMP", StringComparison.OrdinalIgnoreCase)) return "datetime";
+                    t = sfType;
+                }
+                catch (System.Text.Json.JsonException) { /* fall through to the name rules */ }
+            }
+            t = t.ToLowerInvariant();
             if (t.Contains("int") || t == "long" || t == "short") return "integer";
             if (t.Contains("dec") || t.Contains("num") || t.Contains("float") || t.Contains("double") || t.Contains("real")) return "decimal";
             if (t.Contains("timestamp") || t.Contains("datetime")) return "datetime";

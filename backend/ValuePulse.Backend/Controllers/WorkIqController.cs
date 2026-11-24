@@ -83,6 +83,7 @@ public class WorkIqController : ControllerBase
 
     // ---- storage destination (company admin) ----
 
+    [WorkIqScope("workiqStorageManage")]
     [HttpGet("storage")]
     public Task<ActionResult> GetStorage(CancellationToken ct) =>
         Run(() => _svc.GetSettingsAsync(_user.CompanyId, ct));
@@ -104,6 +105,10 @@ public class WorkIqController : ControllerBase
     }
 
     // ---- files ----
+
+    /// <summary>Move PulseIQ-made files at the top of My files into the PulseIQ folder.</summary>
+    [HttpPost("organize")]
+    public Task<ActionResult> Organize(CancellationToken ct) => Run(async () => new { moved = await _svc.OrganizePulseIqAsync(_user.CompanyId, _user.UserId, ct, true) });
 
     [HttpGet("files")]
     public Task<ActionResult> List([FromQuery] string? view, [FromQuery] Guid? parentId, [FromQuery] string? q, CancellationToken ct) =>
@@ -561,8 +566,22 @@ public class WorkIqController : ControllerBase
     /// <summary>The desktop client claims a pairing code (no sign-in: the code is the proof).</summary>
     [AllowAnonymous]
     [HttpPost("sync/claim")]
-    public Task<ActionResult> Claim([FromBody] WorkIqClaimPayload p, CancellationToken ct) =>
-        Run(async () => { var (token, device) = await _sync.ClaimAsync(p.Code, p.Name, p.Platform, p.LocalPath, ct); return new { token, device }; });
+    public Task<ActionResult> Claim([FromBody] WorkIqClaimPayload p, CancellationToken ct)
+    {
+        // the code is the only proof: at most 10 tries per address per 10 minutes, so it can't be guessed
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "?";
+        var now = DateTime.UtcNow;
+        var tries = ClaimTries.GetOrAdd(ip, _ => new Queue<DateTime>());
+        lock (tries)
+        {
+            while (tries.Count > 0 && now - tries.Peek() > TimeSpan.FromMinutes(10)) tries.Dequeue();
+            if (tries.Count >= 10) return Task.FromResult<ActionResult>(StatusCode(429, new { message = "Too many pairing attempts. Wait a few minutes and try again." }));
+            tries.Enqueue(now);
+        }
+        return Run(async () => { var (token, device) = await _sync.ClaimAsync(p.Code, p.Name, p.Platform, p.LocalPath, ct); return new { token, device }; });
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Queue<DateTime>> ClaimTries = new();
 
     private Task<Models.DB.WorkIqDeviceDb> DeviceAsync(CancellationToken ct) => _sync.AuthAsync(Request.Headers["X-WorkIQ-Device"].FirstOrDefault(), ct);
 

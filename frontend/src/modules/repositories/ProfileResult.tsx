@@ -1,5 +1,5 @@
 import m from "mithril";
-import cronstrue from "cronstrue";
+import { describeSchedule } from "@core/schedule";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -77,7 +77,7 @@ export const ProfileResult: m.ClosureComponent<ProfileResult> = ({ attrs }) => {
                                     {/** Schedule */}
                                     <tr>
                                         <th>{$L.l333}</th>
-                                        <td>{profile.schedule && cronstrue.toString(profile.schedule.cron)}</td>
+                                        <td>{profile.schedule && describeSchedule(profile.schedule)}</td>
                                     </tr>
                                 </tbody>
                             </table>

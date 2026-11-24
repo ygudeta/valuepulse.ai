@@ -1205,42 +1205,68 @@ export const $U = {
                                 )
                             );
                         isDonut || (commonOptions.legend.icon = "circle");
+                        /**
+                         * At most 7 slices plus a grey "Other": more slices cycle the palette (two categories the same
+                         * colour) and become slivers no one can read. Solid colours, a 2px gap in the card's colour
+                         * between slices (dataviz rules: no gradients, thin spacers).
+                         */
+                        const PIE_MAX = 7,
+                            pieRows = [...(dataset.source as Array<Array<any>>)].sort(
+                                (a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0),
+                            ),
+                            folded =
+                                pieRows.length > PIE_MAX + 1 && additive
+                                    ? [
+                                          ...pieRows.slice(0, PIE_MAX),
+                                          [
+                                              `${$L.l341} (${pieRows.length - PIE_MAX})`,
+                                              pieRows.slice(PIE_MAX).reduce((sum, r) => sum + (Number(r[1]) || 0), 0),
+                                              ...pieRows[0]!.slice(2).map(() => null),
+                                          ],
+                                      ]
+                                    : (dataset.source as Array<Array<any>>),
+                            otherName = folded !== dataset.source ? String(folded[folded.length - 1]![0]) : null,
+                            surface = $U.color.isDark() ? "#1d232a" : "#ffffff";
                         return {
                             ...commonOptions,
-                            color: dataset.source.map(([name]) => {
-                                const rgb = $U.chart.getSetSeriesItemRGB(
-                                    name as string,
-                                    $U.color.getRGB(colorStore, true, name as string),
-                                    widget,
-                                );
-                                return $U.chart.colorGradient([
-                                    [0, `rgba(${rgb},${0.6})`],
-                                    [0.5, `rgba(${rgb},${1})`],
-                                    [1, `rgba(${rgb},${0.6})`],
-                                ]);
-                            }),
+                            dataset: { ...dataset, source: folded },
+                            color: folded.map(([name]) =>
+                                name === otherName
+                                    ? "rgb(156,163,175)"
+                                    : `rgb(${$U.chart.getSetSeriesItemRGB(
+                                          name as string,
+                                          $U.color.getRGB(colorStore, true, name as string),
+                                          widget,
+                                      )})`,
+                            ),
                             title:
                                 isDonut && additive
                                     ? {
                                           text: $U.number.humanized(
-                                              dataset.source.reduce((prev, curr) => prev + Number(curr[1]) || 0, 0),
+                                              folded.reduce((prev, curr) => prev + (Number(curr[1]) || 0), 0),
                                           ),
-                                          top: "43%",
+                                          top: "45%",
                                           left: "center",
                                           textVerticalAlign: "middle",
+                                          textStyle: { fontSize: 20, fontWeight: 600, color: $U.chart.ink().legend },
                                       }
                                     : undefined,
                             series: [
                                 {
                                     type: "pie",
-                                    center: ["50%", "45%"],
-                                    radius: [isDonut ? "55%" : "0%", "75%"],
+                                    center: ["50%", "54%"],
+                                    radius: [isDonut ? "52%" : "0%", "72%"],
                                     encode,
-                                    padAngle: isDonut ? 2 : 3,
-                                    itemStyle: { borderRadius: 4 },
-                                    bottom: 10,
+                                    itemStyle: { borderRadius: 3, borderColor: surface, borderWidth: 2 },
                                     avoidLabelOverlap: true,
-                                    labelLine: { smooth: 0.3, length: 10, length2: 20 },
+                                    minShowLabelAngle: 4,
+                                    label: {
+                                        color: $U.chart.ink().label,
+                                        fontSize: $U.chart.ink().size.label,
+                                        formatter: (p: any) => String($U.chart.valueLabel(p.name)),
+                                    },
+                                    labelLine: { smooth: 0.2, length: 8, length2: 12 },
+                                    emphasis: { scaleSize: 4 },
                                 } as PieSeriesOption,
                             ],
                         } as EChartsInitOpts;
@@ -1810,13 +1836,14 @@ export const $U = {
         },
         swap: () => $U.theme.set($V.storage.theme_dark ? "light" : "dark"),
         monaco: () => {
+            /** token colours meet WCAG AA (4.5:1) on the editor background in both themes */
             const vpMonacoLight = {
                     base: "vs",
                     inherit: true,
                     rules: [
                         {
                             token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "bcc1c9",
+                            foreground: "6b7280",
                             fontStyle: "italic",
                         },
                         {
@@ -1825,16 +1852,16 @@ export const $U = {
                             fontStyle: "bold",
                         },
                         { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "093248" }, //         Dark Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "0068ff" }, //            Blue
-                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "31a16e" }, //   Green
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "6a8506" }, //      Lemon Dark
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "ba40df" }, //         Purple
-                        { token: "number", foreground: "e31515" }, //                                               Red
-                        { token: "string.sql", foreground: "ff7c00" }, //                                           Orange
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "005ce6" }, //            Blue
+                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "1f7a50" }, //   Green
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "5a6f00" }, //      Lemon Dark
+                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "9a2fc0" }, //         Purple
+                        { token: "number", foreground: "c81010" }, //                                               Red
+                        { token: "string.sql", foreground: "b45309" }, //                                           Orange
                     ],
                     colors: {
                         "editor.background": "#fbfbfb00", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#9da9c5",
+                        "editorLineNumber.foreground": "#7c8699",
                         "editorLineNumber.activeForeground": "#000000",
                     },
                 } as monaco.editor.IStandaloneThemeData,
@@ -1844,7 +1871,7 @@ export const $U = {
                     rules: [
                         {
                             token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "505a6d",
+                            foreground: "8b95a8",
                             fontStyle: "italic",
                         },
                         {
@@ -1853,16 +1880,16 @@ export const $U = {
                             fontStyle: "bold",
                         },
                         { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "b7e6ff" }, //         Light Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "3a9cf1" }, //            Blue
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "4aa8f5" }, //            Blue
                         { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "2ab589" }, //   Green
                         { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "aab32d" }, //      Lemon Light
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "bc6ad5" }, //         Purple
-                        { token: "number", foreground: "e14343" }, //                                               Red
+                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "c77fe0" }, //         Purple
+                        { token: "number", foreground: "ef6b6b" }, //                                               Red
                         { token: "string.sql", foreground: "ffb637" }, //                                           Orange
                     ],
                     colors: {
                         "editor.background": "#1b202600", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#4b5263",
+                        "editorLineNumber.foreground": "#7a8396",
                         "editorLineNumber.activeForeground": "#ffffff",
                     },
                 } as monaco.editor.IStandaloneThemeData;
@@ -1985,7 +2012,18 @@ export const $U = {
                             : typeof reason == "string" && reason
                               ? reason
                               : $L.l104;
+                    // no access: a calm notice with the reason (no technical details), shown once a minute, not an error
+                    const quiet = e.code == 403 && !options.error;
+                    if (quiet && !options.background) {
+                        const seen = (($U as any)._noAccessSeen ??= new Map<string, number>()) as Map<string, number>,
+                            text = typeof reason == "string" && reason ? reason : $L.l4462;
+                        if (Date.now() - (seen.get(text) ?? 0) > 60_000) {
+                            seen.set(text, Date.now());
+                            $U.toast.open({ type: "warning", message: text });
+                        }
+                    }
                     e.code == 401 ||
+                        quiet ||
                         options.background ||
                         $U.toast.open({
                             type: "error",
@@ -2217,14 +2255,17 @@ export const $U = {
             scopeKey?: string,
             entity?: VPTypeEntities.Basic | VPTypeWorkflows.WorkflowLight,
         ) => {
-            /** Proto case */
-            if ($V.api.isProto || location.href.toLowerCase().includes("localhost")) return true;
+            /** Proto case (localhost no longer bypasses: what you see follows your role, as in production) */
+            if ($V.api.isProto) return true;
             /** Params missing case */
             if (!permissionKey || !(scopeKey || entity)) return false;
             /** Permission case */
             const role = $V.user.role,
                 allowedKeys = new Set<string>(),
                 entityPermissions = entity?.permissions;
+            // Everything the person holds now (role + permissions added for them), as the server sees it
+            const effective = ($V.user.me as any)?.effective as Array<string> | undefined;
+            if (scopeKey && effective?.includes(`${scopeKey}:${permissionKey}`)) return true;
             // From role
             if (role) {
                 let scopeInRole = undefined,

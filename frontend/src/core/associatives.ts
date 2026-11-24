@@ -1753,10 +1753,17 @@ const Associative = {
         governance: "governance",
         repositories: "repositories",
         workiq: "workiq",
+        collabiq: "collabiq",
+        pulseiq: "pulseiq",
     },
     permissions: {
         /** WorkIQ */
         workiqAccess: "workiqAccess",
+        collabAccess: "collabAccess",
+        pulseiqAccess: "pulseiqAccess",
+        pulseiqWeb: "pulseiqWeb",
+        pulseiqConnectors: "pulseiqConnectors",
+        collabCompanion: "collabCompanion",
         workiqFileCreate: "workiqFileCreate",
         workiqFileUpload: "workiqFileUpload",
         workiqFileShare: "workiqFileShare",

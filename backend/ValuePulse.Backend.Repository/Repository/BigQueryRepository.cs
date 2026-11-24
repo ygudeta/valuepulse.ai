@@ -41,22 +41,19 @@ namespace ValuePulse.Backend.Repository.Repository
         public ArangoGraphService _graphService { get; set; }
 
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
 
         public BigQueryRepository(
             AppDbContext context,
             IServiceProvider serviceProvider,
             ArangoGraphService graphService,
             ILogger<BigQueryRepository> logger,
-            SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService)
+            SqlGlotClient sqlGlotClient)
         {
             _context = context;
             _serviceProvider = serviceProvider;
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
         }
 
         private string GenerateDeterministicKey(string canonicalString)
@@ -121,6 +118,15 @@ namespace ValuePulse.Backend.Repository.Repository
             if (string.IsNullOrEmpty(base64)) return key;
 
             return "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n";
+        }
+
+        /// <summary>Bytes a query would scan (BigQuery dry run, after the same identifier quoting as a run); nothing runs.</summary>
+        public Task<long?> DryRunBytesAsync(ConnectionDB authConnection, string sql, CancellationToken ct)
+        {
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.BigQuery);
+            var quoted = SqlIdentifierQuoter.QuoteIdentifiers(sql, dialect);
+            return new BigQuerySqlExecutor(authConnection.Resource.Project, BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource))
+                .DryRunBytesAsync(quoted, ct);
         }
 
         public async Task<string> SaveMetadataAsync(long connectionId, ConnectionDB authConnection, CancellationToken cancellationToken)

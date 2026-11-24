@@ -104,10 +104,26 @@ public sealed class WorkIqService
     private readonly IConfiguration _config;
     private readonly IWebHostEnvironment _env;
     private readonly WorkIqIndexer _indexer;
+    private readonly IServiceProvider? _services;
 
-    public WorkIqService(AppDbContext db, IConfiguration config, IWebHostEnvironment env, WorkIqIndexer indexer)
+    public WorkIqService(AppDbContext db, IConfiguration config, IWebHostEnvironment env, WorkIqIndexer indexer, IServiceProvider? services = null)
     {
-        _db = db; _config = config; _env = env; _indexer = indexer;
+        _db = db; _config = config; _env = env; _indexer = indexer; _services = services;
+    }
+
+    /// <summary>The file, or a folder above it, is in the trash.</summary>
+    private async Task<bool> InTrashAsync(WorkIqFileDb f, CancellationToken ct)
+    {
+        if (f.TrashedAt != null) return true;
+        var seen = new HashSet<Guid> { f.Id };
+        for (var p = f.ParentId; p != null && seen.Add(p.Value);)
+        {
+            var parent = await _db.WorkIqFiles.AsNoTracking().Where(x => x.Id == p.Value).Select(x => new { x.TrashedAt, x.ParentId }).FirstOrDefaultAsync(ct);
+            if (parent == null) return false;
+            if (parent.TrashedAt != null) return true;
+            p = parent.ParentId;
+        }
+        return false;
     }
 
     // ---------------- storage settings (company admin) ----------------
@@ -350,12 +366,17 @@ public sealed class WorkIqService
     }
 
     /// <summary>The file and the caller's rank on it; 404 when the caller has no access (its existence isn't revealed).</summary>
+    /// <summary>Throws unless the person holds at least <paramref name="need"/> on the file.</summary>
+    public async Task RequireAsync(long companyId, long userId, Guid id, int need, CancellationToken ct) => await AccessAsync(companyId, userId, id, need, ct);
+
     private async Task<(WorkIqFileDb File, int Rank)> AccessAsync(long companyId, long userId, Guid id, int need, CancellationToken ct)
     {
         var f = await _db.WorkIqFiles.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct)
                 ?? throw new WorkIqException(404, "File not found.");
         var rank = await RankOnAsync(companyId, userId, f, ct);
         if (rank == 0) throw new WorkIqException(404, "File not found.");
+        // in the trash (or under a trashed folder) it's only its owner's, to restore or delete
+        if (f.OwnerUserId != userId && await InTrashAsync(f, ct)) throw new WorkIqException(404, "File not found.");
         if (rank < need) throw new WorkIqException(403, need >= Owner ? "Only an owner can do that." : need >= Editor ? "You need edit access." : "You don't have access.");
         return (f, rank);
     }
@@ -484,7 +505,8 @@ public sealed class WorkIqService
     /// </summary>
     public async Task<WorkIqStorageLocationDto> StorageLocationAsync(long companyId, long userId, Guid id, CancellationToken ct)
     {
-        var (f, _) = await AccessAsync(companyId, userId, id, Viewer, ct);
+        // where it's stored (bucket, prefix, console link) is for the file's owners, not everyone it's shared with
+        var (f, _) = await AccessAsync(companyId, userId, id, Owner, ct);
         var key = string.IsNullOrWhiteSpace(f.StorageKey) ? WorkIqStorageKeys.For(companyId, f.Id, f.Version) : f.StorageKey;
         var here = await LocateAsync(companyId, f.StorageProvider ?? "local", key, ct);
         here.Version = f.Version;
@@ -574,13 +596,69 @@ public sealed class WorkIqService
     }
 
     /// <summary>Uploads a file, or creates a new one from bytes (a blank template for New).</summary>
-    public async Task<WorkIqFileDto> CreateFileAsync(long companyId, long userId, Guid? parentId, string name, Stream content, CancellationToken ct)
+    /// <summary>
+    /// The folder at this path in the person's My files ("CollabIQ" / "Recordings"), creating what's missing. Apps that
+    /// save files (PulseIQ, CollabIQ) keep them in one main folder each, organized in subfolders.
+    /// </summary>
+    public async Task<Guid> FolderPathAsync(long companyId, long userId, IReadOnlyList<string> path, CancellationToken ct)
+    {
+        Guid? parent = null;
+        foreach (var raw in path)
+        {
+            var name = CleanName(raw);
+            var id = await _db.WorkIqFiles.Where(f => f.CompanyId == companyId && f.OwnerUserId == userId && f.ParentId == parent && f.Kind == "folder" && f.Name == name && f.TrashedAt == null)
+                .OrderBy(f => f.CreatedDate).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(ct);
+            parent = id ?? (await CreateFolderAsync(companyId, userId, parent, name, ct)).Id;
+        }
+        return parent ?? throw new WorkIqException(400, "A folder path is needed.");
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> Organized = new();
+
+    /// <summary>
+    /// Documents, decks and workbooks PulseIQ made (their Creator property is "PulseIQ") that sit at the top of My
+    /// files move into PulseIQ / Documents, Presentations or Spreadsheets. Once per person per server start; returns
+    /// how many moved.
+    /// </summary>
+    public async Task<int> OrganizePulseIqAsync(long companyId, long userId, CancellationToken ct, bool force = false)
+    {
+        if (!force && !Organized.TryAdd(userId, true)) return 0;
+        var roots = await _db.WorkIqFiles.Where(f => f.CompanyId == companyId && f.OwnerUserId == userId && f.ParentId == null && f.TrashedAt == null && f.StorageKey != null
+                && (f.Kind == "document" || f.Kind == "presentation" || f.Kind == "spreadsheet")).ToListAsync(ct);
+        var moved = 0;
+        foreach (var f in roots)
+        {
+            string? creator = null;
+            try
+            {
+                await using var content = await OpenForIndexAsync(f, ct);
+                var ms = new MemoryStream();
+                await content.CopyToAsync(ms, ct);
+                ms.Position = 0;
+                var ext = Path.GetExtension(f.Name).ToLowerInvariant();
+                if (ext == ".docx") { using var d = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(ms, false); creator = d.PackageProperties.Creator; }
+                else if (ext == ".pptx") { using var d = DocumentFormat.OpenXml.Packaging.PresentationDocument.Open(ms, false); creator = d.PackageProperties.Creator; }
+                else if (ext == ".xlsx") { using var d = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(ms, false); creator = d.PackageProperties.Creator; }
+            }
+            catch { continue; }
+            if (creator != "PulseIQ") continue;
+            var sub = f.Kind == "document" ? "Documents" : f.Kind == "spreadsheet" ? "Spreadsheets" : "Presentations";
+            f.ParentId = await FolderPathAsync(companyId, userId, new[] { "PulseIQ", sub }, ct);
+            moved++;
+        }
+        if (moved > 0) await _db.SaveChangesAsync(ct);
+        return moved;
+    }
+
+    /// <param name="maxBytes">a larger limit for callers that need one (meeting recordings); default MaxUploadBytes</param>
+    public async Task<WorkIqFileDto> CreateFileAsync(long companyId, long userId, Guid? parentId, string name, Stream content, CancellationToken ct,
+        long? maxBytes = null, string? contentType = null)
     {
         await CheckFolderAsync(companyId, userId, parentId, ct);
         name = CleanName(name);
-        var f = new WorkIqFileDb { Id = Guid.NewGuid(), CompanyId = companyId, OwnerUserId = userId, ParentId = parentId, Name = name, Kind = KindOf(name), ContentType = ContentTypeOf(name), UpdatedBy = userId };
+        var f = new WorkIqFileDb { Id = Guid.NewGuid(), CompanyId = companyId, OwnerUserId = userId, ParentId = parentId, Name = name, Kind = KindOf(name), ContentType = contentType ?? ContentTypeOf(name), UpdatedBy = userId };
         _db.WorkIqFiles.Add(f);
-        await WriteAsync(f, content, ct, userId);
+        await WriteAsync(f, content, ct, userId, maxBytes: maxBytes);
         await TouchAsync(f.Id, userId, true, true, ct);
         await _db.SaveChangesAsync(ct);
         _indexer.Queue(f.Id);
@@ -610,10 +688,10 @@ public sealed class WorkIqService
         };
     }
 
-    private async Task WriteAsync(WorkIqFileDb f, Stream content, CancellationToken ct, long? by = null, string note = "saved")
+    private async Task WriteAsync(WorkIqFileDb f, Stream content, CancellationToken ct, long? by = null, string note = "saved", long? maxBytes = null)
     {
         var buffered = new MemoryStream();
-        await CopyLimitedAsync(content, buffered, ct);
+        await CopyLimitedAsync(content, buffered, ct, maxBytes ?? MaxUploadBytes);
         buffered.Position = 0;
         var store = await StoreAsync(f.CompanyId, null, ct);
         try
@@ -631,13 +709,13 @@ public sealed class WorkIqService
         finally { (store as IDisposable)?.Dispose(); }
     }
 
-    private static async Task CopyLimitedAsync(Stream from, Stream to, CancellationToken ct)
+    private static async Task CopyLimitedAsync(Stream from, Stream to, CancellationToken ct, long max = MaxUploadBytes)
     {
         var buf = new byte[81920]; long total = 0; int n;
         while ((n = await from.ReadAsync(buf, ct)) > 0)
         {
             total += n;
-            if (total > MaxUploadBytes) throw new WorkIqException(413, $"Files are limited to {MaxUploadBytes / 1024 / 1024} MB.");
+            if (total > max) throw new WorkIqException(413, $"Files are limited to {max / 1024 / 1024} MB.");
             await to.WriteAsync(buf.AsMemory(0, n), ct);
         }
     }
@@ -701,7 +779,11 @@ public sealed class WorkIqService
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Commenter, ct);
         if (f.Kind == "folder") throw new WorkIqException(400, "Not a file.");
-        if (rank < Editor) content = await CommentsOnlyAsync(f, content, ct);
+        if (rank < Editor)
+        {
+            var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
+            content = await CommentsOnlyAsync(f, content, ct, name ?? "");
+        }
         await WriteAsync(f, content, ct, userId); f.UpdatedBy = userId;
         await TouchAsync(f.Id, userId, false, true, ct);
         await _db.SaveChangesAsync(ct);
@@ -782,10 +864,13 @@ public sealed class WorkIqService
         await AccessAsync(companyId, userId, id, Owner, ct);
         // read fresh rows (not tracked copies): a save from another request may have added versions since
         var root = await _db.WorkIqFiles.AsNoTracking().FirstAsync(x => x.Id == id, ct);
+        if (root.TrashedAt == null) throw new WorkIqException(409, "Move it to the trash first.");
         var all = new List<WorkIqFileDb> { root };
         for (var i = 0; i < all.Count; i++)
             if (all[i].Kind == "folder")
                 all.AddRange(await _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.ParentId == all[i].Id).ToListAsync(ct));
+        if (all.Any(x => x.OwnerUserId != userId))
+            throw new WorkIqException(409, "This folder holds files other people own. They can delete their own files, or move them out first.");
         foreach (var f in all.Where(x => x.StorageKey != null))
         {
             var store = await StoreAsync(companyId, f.StorageProvider, ct);
@@ -923,7 +1008,7 @@ public sealed class WorkIqService
     /// <summary>Every saved version, newest first (files saved before history was kept show their known versions only).</summary>
     public async Task<List<VersionDto>> VersionsAsync(long companyId, long userId, Guid id, CancellationToken ct)
     {
-        var (f, _) = await AccessAsync(companyId, userId, id, Viewer, ct);
+        var (f, _) = await AccessAsync(companyId, userId, id, Editor, ct);
         var rows = await _db.WorkIqFileVersions.AsNoTracking().Where(v => v.FileId == f.Id).OrderByDescending(v => v.Version).ToListAsync(ct);
         var names = await NamesAsync(rows.Where(r => r.CreatedBy != null).Select(r => r.CreatedBy!.Value), ct);
         var list = rows.Select(r => new VersionDto
@@ -952,7 +1037,7 @@ public sealed class WorkIqService
 
     public async Task<(Stream Content, string Name, string ContentType)> ReadVersionAsync(long companyId, long userId, Guid id, int version, CancellationToken ct)
     {
-        var (s, f) = await VersionStreamAsync(companyId, userId, id, version, Viewer, ct);
+        var (s, f) = await VersionStreamAsync(companyId, userId, id, version, Editor, ct);
         var ext = Path.GetExtension(f.Name);
         return (s, $"{Path.GetFileNameWithoutExtension(f.Name)} (version {version}){ext}", f.ContentType ?? ContentTypeOf(f.Name));
     }
@@ -1079,14 +1164,24 @@ public sealed class WorkIqService
     private async Task<WorkIqFileDb> PublicAsync(string token, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(token) || token.Length < 20) throw new WorkIqException(404, "Link not found.");
-        return await _db.WorkIqFiles.FirstOrDefaultAsync(x => x.PublicToken == token && x.TrashedAt == null, ct)
-               ?? throw new WorkIqException(404, "This link was turned off or the file was removed.");
+        var f = await _db.WorkIqFiles.FirstOrDefaultAsync(x => x.PublicToken == token && x.TrashedAt == null, ct)
+                ?? throw new WorkIqException(404, "This link was turned off or the file was removed.");
+        // a link lives only while its owner is active and may still publish links, and the file isn't in a trashed folder
+        var owner = await _db.Users.AsNoTracking().Where(u => u.Id == f.OwnerUserId).Select(u => new { u.Status }).FirstOrDefaultAsync(ct);
+        if (owner == null || !string.Equals(owner.Status, "active", StringComparison.OrdinalIgnoreCase) || await InTrashAsync(f, ct))
+            throw new WorkIqException(404, "This link was turned off or the file was removed.");
+        if (_services != null)
+        {
+            var access = await _services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.EffectiveAccessService>().ForUserAsync(f.OwnerUserId);
+            if (access == null || !access.Has("workiq", "workiqPublicLink")) throw new WorkIqException(404, "This link was turned off or the file was removed.");
+        }
+        return f;
     }
 
     public async Task<WorkIqFileDto> GetPublicAsync(string token, CancellationToken ct)
     {
         var f = await PublicAsync(token, ct);
-        var dto = ToDto(f, -1, Rank(f.PublicRole)); dto.Owner = ""; dto.ParentId = null; return dto;
+        var dto = ToDto(f, -1, Rank(f.PublicRole)); dto.Owner = ""; dto.ParentId = null; dto.OwnerId = 0; dto.LastOpenedAt = null; return dto;
     }
 
     public async Task<(Stream, string, string)> ReadPublicAsync(string token, CancellationToken ct) => await OpenAsync(await PublicAsync(token, ct), ct);
@@ -1095,39 +1190,47 @@ public sealed class WorkIqService
     /// A commenter's save: refused unless the file's content (text, cells, slides, PDF pages) is the same as the current
     /// version, so only comments and annotations change. Returns the buffered new content.
     /// </summary>
-    private async Task<Stream> CommentsOnlyAsync(WorkIqFileDb f, Stream content, CancellationToken ct)
+    private async Task<Stream> CommentsOnlyAsync(WorkIqFileDb f, Stream content, CancellationToken ct, string? commenterName = null)
     {
         const string Refused = "You can comment on this file, but not change its content. Ask the owner for edit access.";
         var next = new MemoryStream();
         await CopyLimitedAsync(content, next, ct);
-        string Text(Stream s)
-        {
-            try { return System.Text.RegularExpressions.Regex.Replace(WorkIqIndexer.Extract(f.Name, s, full: true), @"\s+", " ").Trim(); }
-            catch { throw new WorkIqException(400, "That file can't be read."); }
-        }
         var ext = Path.GetExtension(f.Name).ToLowerInvariant();
         if (ext is not (".docx" or ".xlsx" or ".pptx" or ".pdf")) throw new WorkIqException(403, Refused);
         var store = await StoreAsync(f.CompanyId, f.StorageProvider, ct);
         var current = new MemoryStream();
         try { await using (var s = await store.GetAsync(f.StorageKey, ct)) await s.CopyToAsync(current, ct); }
         finally { (store as IDisposable)?.Dispose(); }
-        current.Position = 0; next.Position = 0;
-        var before = Text(current);
-        next.Position = 0;
-        var after = Text(next);
-        if (before != after) throw new WorkIqException(403, Refused);
+        // structural, fail-closed: everything but comments must be identical (see WorkIqCommentGuard)
+        var why = WorkIqCommentGuard.Check(f.Name, current.ToArray(), next.ToArray(), commenterName);
+        if (why != null) throw new WorkIqException(403, why);
         next.Position = 0;
         return next;
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Queue<DateTime>> PublicSaves = new();
 
     public async Task<WorkIqFileDto> SavePublicAsync(string token, Stream content, CancellationToken ct)
     {
         var f = await PublicAsync(token, ct);
         if (f.PublicRole == "viewer") throw new WorkIqException(403, "This link can only view.");
+        // anonymous writes: at most 30 saves a minute per link, 50 MB each
+        var now = DateTime.UtcNow;
+        var times = PublicSaves.GetOrAdd(token, _ => new Queue<DateTime>());
+        lock (times)
+        {
+            while (times.Count > 0 && now - times.Peek() > TimeSpan.FromMinutes(1)) times.Dequeue();
+            if (times.Count >= 30) throw new WorkIqException(429, "Too many saves through this link. Wait a minute and try again.");
+            times.Enqueue(now);
+        }
+        var limited = new MemoryStream();
+        await CopyLimitedAsync(content, limited, ct, 50L * 1024 * 1024);
+        limited.Position = 0;
+        content = limited;
         if (f.PublicRole == "commenter") content = await CommentsOnlyAsync(f, content, ct);
         await WriteAsync(f, content, ct); f.UpdatedBy = null;
         await _db.SaveChangesAsync(ct);
         _indexer.Queue(f.Id);
-        var dto = ToDto(f, -1, Rank(f.PublicRole)); dto.Owner = ""; dto.ParentId = null; return dto;
+        var dto = ToDto(f, -1, Rank(f.PublicRole)); dto.Owner = ""; dto.ParentId = null; dto.OwnerId = 0; dto.LastOpenedAt = null; return dto;
     }
 }

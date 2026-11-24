@@ -40,45 +40,38 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                         </div>
                     </div>
                 );
-            const operationsOptions = $U.menuOptions([
-                    [
-                        /** Workflows */
-                        !$U.auth.can($A.permissions.workflowsList, $A.scopes.workflows) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.workflows,
-                                        "data-menu-active": isLinkActive(["workflows"]),
-                                    },
-                                    <i class={$A.icons.ui.checklistDT} />,
-                                    <span>
-                                        <b>{$L.l014}</b>
-                                        <small>{$L.l015}</small>
-                                    </span>,
-                                )}
-                            </li>
-                        ),
-                        /** Threads moved to the PulseIQ page's left menu (with "All company threads" for admins) */
-                        /** Efficiency */
-                        !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.efficiency,
-                                        "data-menu-active": isLinkActive(["efficiency"]),
-                                    },
-                                    <i class={$A.icons.ui.chargeDT} />,
-                                    <span>
-                                        <b>{$L.l611}</b>
-                                        <small>{$L.l612}</small>
-                                    </span>,
-                                )}
-                            </li>
-                        ),
-                    ],
-                ]),
+            /** Operations (workflows, efficiency): a section of the settings menu (was a tab in the top bar) */
+            const operationsItems = [
+                    /** Workflows */
+                    !$U.auth.can($A.permissions.workflowsList, $A.scopes.workflows) ? undefined : (
+                        <li>
+                            {m(
+                                m.route.Link,
+                                {
+                                    href: $V.routes.list.workflows,
+                                    "data-menu-active": isLinkActive(["workflows"]),
+                                },
+                                <i class={$A.icons.ui.checklistDT} />,
+                                $L.l014,
+                            )}
+                        </li>
+                    ),
+                    /** Threads moved to the PulseIQ page's left menu (with "All company threads" for admins) */
+                    /** Efficiency */
+                    !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
+                        <li>
+                            {m(
+                                m.route.Link,
+                                {
+                                    href: $V.routes.list.efficiency,
+                                    "data-menu-active": isLinkActive(["efficiency"]),
+                                },
+                                <i class={$A.icons.ui.chargeDT} />,
+                                $L.l611,
+                            )}
+                        </li>
+                    ),
+                ].filter(Boolean),
                 settingsOptions = $U.menuOptions([
                     /** Administration: access & audit, background runs (moved from Operations) */
                     [
@@ -156,31 +149,21 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 )}
                             </li>
                         ),
-                        /** Roles */
-                        !$U.auth.can($A.permissions.rolesList, $A.scopes.roles) ? undefined : (
+                        /** Access Management: users, teams, roles (one place, after MuleSoft's) */
+                        !(
+                            $U.auth.can($A.permissions.rolesList, $A.scopes.roles) ||
+                            $U.auth.can($A.permissions.usersList, $A.scopes.users) ||
+                            $U.auth.can($A.permissions.governancePage, $A.scopes.governance)
+                        ) ? undefined : (
                             <li>
                                 {m(
                                     m.route.Link,
                                     {
-                                        href: $V.routes.list.roles,
-                                        "data-menu-active": isLinkActive(["roles"]),
+                                        href: $V.routes.list.access,
+                                        "data-menu-active": isLinkActive(["access", "accesssection", "accessitem", "roles", "users"]),
                                     },
-                                    <i class={$A.icons.ui.validation} />,
-                                    $L.l036,
-                                )}
-                            </li>
-                        ),
-                        /** Users */
-                        !$U.auth.can($A.permissions.usersList, $A.scopes.users) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.users,
-                                        "data-menu-active": isLinkActive(["users"]),
-                                    },
-                                    <i class={$A.icons.ui.users} />,
-                                    $L.l037,
+                                    <i class="vp:i-[hugeicons--shield-key]" />,
+                                    $L.l4395,
                                 )}
                             </li>
                         ),
@@ -210,6 +193,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                             </li>
                         ),
                     ],
+                    /** Operations (workflows, efficiency), last: it was a tab in the top bar */
+                    operationsItems.length ? [<li data-menu-title>{$L.l166}</li>, ...operationsItems] : [],
                 ]);
             /** "Wrapper after auth" */
             return (
@@ -230,8 +215,9 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                             )}
                             {/** Main Menu */}
                             <nav>
-                                {/** Home (Search/Assistant) */}
-                                {m(FloatingPopper, {
+                                {/** Home (PulseIQ): its own permission; answers from a product's data still need that product's AI chat */}
+                                {$U.auth.can($A.permissions.pulseiqAccess, $A.scopes.pulseiq) &&
+                                    m(FloatingPopper, {
                                     options: { mode: "tooltip" },
                                     anchor: m(
                                         m.route.Link,
@@ -263,6 +249,21 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                             $L.l1947,
                                         ),
                                         content: $L.l1948,
+                                    })}
+                                {/** CollabIQ (mail, calendar, chat, meetings): its own permission (Access Management › CollabIQ) */}
+                                {$U.auth.can($A.permissions.collabAccess, $A.scopes.collabiq) &&
+                                    m(FloatingPopper, {
+                                        options: { mode: "tooltip" },
+                                        anchor: m(
+                                            m.route.Link,
+                                            {
+                                                href: $V.routes.list.collab,
+                                                "data-link-active": isLinkActive(["collab", "collabapp"]),
+                                            },
+                                            <i class="vp:i-[solar--users-group-two-rounded-bold-duotone]" />,
+                                            "CollabIQ",
+                                        ),
+                                        content: $L.l3230,
                                     })}
                                 {/** Agentic BI */}
                                 {$U.auth.can($A.permissions.biBoardsList, $A.scopes.bi) &&
@@ -309,25 +310,20 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                         ),
                                         content: $L.l011,
                                     })}
-                                {/** Operations */}
-                                {!!operationsOptions.length &&
+                                {/** DecisionIQ: scenarios run on a product's certified ontology, so it needs ontology access */}
+                                {$U.auth.can($A.permissions.productOntologyRead, $A.scopes.products) &&
                                     m(FloatingPopper, {
-                                        options: { trigger: "hover", placement: "bottom-start" },
-                                        anchor: (
-                                            <a
-                                                class="vp:cursor-default"
-                                                data-link-active={isLinkActive(["threads", "workflows", "efficiency"])}
-                                            >
-                                                <i class={$A.icons.ui.hammerDT} />
-                                                {$L.l166}
-                                                <i class={$A.icons.ui.chevronDown} />
-                                            </a>
+                                        options: { mode: "tooltip" },
+                                        anchor: m(
+                                            m.route.Link,
+                                            {
+                                                href: $V.routes.list.decisioniq,
+                                                "data-link-active": isLinkActive(["decisioniq", "decisioniqproduct"]),
+                                            },
+                                            <i class="vp:i-[hugeicons--chart-relationship]" />,
+                                            $L.l3723,
                                         ),
-                                        content: (
-                                            <ul class="vp:sh-menu" data-popover-mainmenu>
-                                                {operationsOptions}
-                                            </ul>
-                                        ),
+                                        content: $L.l3812,
                                     })}
                             </nav>
                             {/** Search: wide in the middle (Ctrl/⌘ K opens it from anywhere) */}
@@ -396,6 +392,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                             <button
                                                 class={$A.icons.ui.settings}
                                                 data-option-active={isLinkActive([
+                                                    "workflows",
+                                                    "efficiency",
                                                     "governance",
                                                     "jobs",
                                                     "boCompanies",

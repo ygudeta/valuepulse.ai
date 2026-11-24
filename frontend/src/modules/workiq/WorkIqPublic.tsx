@@ -1,5 +1,6 @@
 import m from "mithril";
 import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
 import { WorkIq } from "@modules/workiq/workiq";
 
 /** A file opened through a public link: no sign-in. Viewers can't save; commenters and editors save back. */
@@ -52,6 +53,7 @@ export const WorkIqPublic: m.ClosureComponent = () => {
                             title={f.name}
                             src={WorkIq.editorSrc(app)}
                             allow="fullscreen; clipboard-read; clipboard-write"
+                            onload={(e: Event) => !canSave && WorkIq.guardViewOnly(e.target as HTMLIFrameElement, () => $U.toast.open({ type: "warning", message: $L.l4465 }))}
                             oncreate={({ dom }) => {
                                 link = WorkIq.connect({
                                     frame: dom as HTMLIFrameElement,

@@ -563,6 +563,99 @@ namespace ValuePulse.Backend.Services
             };
         }
 
+        /// <summary>
+        /// Adds what ValuePulse itself wrote (Explorer saves, DecisionIQ published plans, WorkIQ workbooks) to a table's
+        /// lineage: the producer (a DecisionIQ run, an Explorer query) and its source tables upstream, the objects written
+        /// from this table downstream, and their column flows. Kept outside the platform lineage, so it is never lost on refresh.
+        /// </summary>
+        public async Task MergePublishedLineageAsync(Lineage lineage, ValuePulse.Backend.API.Services.Data.PublishedLineageService published, long companyId, string? filter = null)
+        {
+            var basePath = lineage.Base?.Path;
+            if (string.IsNullOrWhiteSpace(basePath)) return;
+            bool includeSources = !string.Equals(filter, "targets", StringComparison.OrdinalIgnoreCase);
+            bool includeTargets = !string.Equals(filter, "sources", StringComparison.OrdinalIgnoreCase);
+            var (into, from) = await published.ForAsync(companyId, basePath);
+            if (into.Count == 0 && from.Count == 0) return;
+            lineage.Sources ??= new List<RepositoryBase>();
+            lineage.Targets ??= new List<RepositoryBase>();
+            lineage.Columns ??= new List<ColumnFlow>();
+            static string Key(string? x) => (x ?? "").Replace("`", "").Replace("\"", "").Trim().ToLowerInvariant();
+            var paths = new Dictionary<string, string>(); // full name (lower) → the node's path, so column flows match nodes
+
+            async Task<RepositoryBase> TableNode(string fullName, string? note, IEnumerable<string>? columns = null)
+            {
+                var vertex = await _arangoService.GetTableByFullNameAsync(fullName);
+                if (vertex != null)
+                {
+                    var dto = await _arangoService.GetTableWithColumnsByIdAsync(vertex.Id);
+                    if (MapTableDtoToRepo(dto) is RepositoryTable t) return t;
+                }
+                // not catalogued yet: its columns from the recorded flows, so column wires can draw
+                var defs = (columns ?? Enumerable.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(c => MapColumnVertexToDefinition(new ColumnVertex { Name = c })).ToList();
+                return new RepositoryTable
+                {
+                    Id = fullName, Name = fullName.Split('.').Last(), Path = fullName, Type = RepositoryType.Table,
+                    Note = note ?? "Not in the catalog yet", Definitions = defs, Figure = new Figure { Label = FigureType.Columns, Value = defs.Count },
+                };
+            }
+            // an uncatalogued base (opened from such a node): its columns from what was written into it
+            if (lineage.Base is RepositoryTable bt && (bt.Definitions == null || bt.Definitions.Count == 0) && into.Count > 0)
+            {
+                bt.Definitions = into.SelectMany(d => d.Columns.Select(c => c.TargetColumn)).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(c => MapColumnVertexToDefinition(new ColumnVertex { Name = c })).ToList();
+                bt.Note = $"Written by {into[0].ProducerName} · not in the catalog yet";
+            }
+            string PathOf(string fullName) => paths.TryGetValue(Key(fullName), out var p) ? p : fullName;
+            string Entity(ValuePulse.Backend.API.Services.Data.PublishedLineageDoc d, bool derived) =>
+                d.ProducerKind == "decisioniq" ? (derived ? "DECISIONIQ_SOLVER" : "DECISIONIQ") : d.ProducerKind == "explorer" ? (derived ? "EXPLORER_EXPRESSION" : "EXPLORER_SAVE") : d.ProducerKind.ToUpperInvariant();
+
+            if (includeSources)
+                foreach (var d in into)
+                {
+                    if (!lineage.Sources.Any(x => x.Id == "vp:" + d.Key))
+                        lineage.Sources.Add(new RepositoryJob
+                        {
+                            Id = "vp:" + d.Key, Name = d.ProducerName, Path = d.ProducerUrl ?? d.ProducerId, JobId = "vp:" + d.Key, Url = d.ProducerUrl ?? "",
+                            Note = $"{d.Detail}{(string.IsNullOrEmpty(d.By) ? "" : $" · by {d.By}")} · {d.At:yyyy-MM-dd HH:mm} UTC", Type = RepositoryType.Job,
+                            Figure = new Figure { Label = FigureType.Tables, Value = d.Sources.Count },
+                        });
+                    foreach (var src in d.Sources)
+                    {
+                        if (paths.ContainsKey(Key(src))) continue;
+                        var existing = lineage.Sources.FirstOrDefault(x => Key(x.Path) == Key(src));
+                        var node = existing ?? await TableNode(src, null);
+                        if (existing == null) lineage.Sources.Add(node);
+                        paths[Key(src)] = node.Path ?? src;
+                    }
+                    foreach (var c in d.Columns)
+                        lineage.Columns.Add(new ColumnFlow
+                        {
+                            Direction = "upstream", SourceTable = PathOf(c.SourceTable), SourceColumn = c.SourceColumn, TargetTable = basePath,
+                            TargetColumn = c.TargetColumn, EntityType = Entity(d, c.Derived), LastSeen = d.At.ToString("o"),
+                        });
+                }
+            if (includeTargets)
+                foreach (var d in from)
+                {
+                    RepositoryBase node;
+                    if (d.TargetKind == "file")
+                        node = new RepositoryFile
+                        {
+                            Id = d.TargetUrl ?? d.Target, Name = d.Target.Split('/').Last(), Path = d.TargetUrl ?? d.Target,
+                            Note = $"{d.ProducerName} · {d.Detail}", Figure = new Figure { Label = FigureType.Size, Value = 0 },
+                        };
+                    else node = await TableNode(d.Target, $"Written by {d.ProducerName}", d.Columns.Select(c => c.TargetColumn));
+                    if (!lineage.Targets.Any(x => Key(x.Path) == Key(node.Path))) lineage.Targets.Add(node);
+                    foreach (var c in d.Columns.Where(c => Key(c.SourceTable) == Key(basePath)))
+                        lineage.Columns.Add(new ColumnFlow
+                        {
+                            Direction = "downstream", SourceTable = basePath, SourceColumn = c.SourceColumn, TargetTable = node.Path ?? d.Target,
+                            TargetColumn = c.TargetColumn, EntityType = Entity(d, c.Derived), LastSeen = d.At.ToString("o"),
+                        });
+                }
+        }
+
         public async Task<Lineage> GetLineageByJobIdAsync(string jobId, string? filter = null)
         {
             // Normalize filter

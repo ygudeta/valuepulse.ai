@@ -100,6 +100,10 @@ namespace Valuepulse.Backend.Agents.Tools
                     viewsWithProfiles, context.Datasets, dialect, context.ScopedMetadata);
             }
 
+            // a dashboard to rebuild (Power BI, Tableau, a picture) goes with the brief: it overrides count and layout
+            if (context.References?.Count > 0)
+                analyticBriefJson += "\n\n" + global::Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.PlannerBlock(context.References);
+
             // 4. Build prompt & execute
             var prompt = GenerateStrategyPrompt(semanticModelYaml, analyticBriefJson, caps, existingWidgetsSummary, context.BusinessContext, PagesBlock(context, !string.IsNullOrWhiteSpace(existingWidgetsSummary)) + "\n" + Helpers.MetricViews.PlannerBlock(context) + "\n" + Helpers.AnalysisOpportunities.PlannerBlock(context) + "\n" + Helpers.MetricViewService.EmptyBlock(context));
             string rawResponse = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext

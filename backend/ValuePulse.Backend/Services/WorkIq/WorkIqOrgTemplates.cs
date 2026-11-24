@@ -91,6 +91,7 @@ public sealed class WorkIqOrgTemplates
     /// <summary>Saves an existing WorkIQ file (that the admin can open) as an organization template.</summary>
     public async Task<TemplateDto> FromFileAsync(long companyId, long userId, Guid fileId, string? name, string? description, CancellationToken ct)
     {
+        await _files.RequireAsync(companyId, userId, fileId, WorkIqService.Editor, ct);   // publishing a file needs edit rights on it
         var (stream, fileName, _) = await _files.ReadAsync(companyId, userId, fileId, ct);
         await using (stream)
             return await CreateAsync(companyId, userId, fileName, stream, string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(fileName) : name, description, ct);

@@ -44,7 +44,6 @@ namespace ValuePulse.Backend.Repository.Repository
         public AppDbContext _context { get; set; }
         public ArangoGraphService _graphService { get; set; }
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
         private readonly ITableJobScheduler _tableJobScheduler;
 
         public SnowflakeRepository(
@@ -53,7 +52,6 @@ namespace ValuePulse.Backend.Repository.Repository
             ArangoGraphService graphService,
             ILogger<SnowflakeRepository> logger,
             SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService,
             ITableJobScheduler tableJobScheduler)
         {
             _context = context;
@@ -61,7 +59,6 @@ namespace ValuePulse.Backend.Repository.Repository
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
             _tableJobScheduler = tableJobScheduler;
         }
 
@@ -296,7 +293,7 @@ namespace ValuePulse.Backend.Repository.Repository
             try
             {
                 await using var snowflakeDbConnection = new SnowflakeDbConnection(snowflakeConnectionString);
-                await snowflakeDbConnection.OpenAsync(cancellationToken);
+                await OpenResilientAsync(snowflakeDbConnection, cancellationToken);
                 return true;
             }
             catch (Exception ex)
@@ -316,7 +313,7 @@ namespace ValuePulse.Backend.Repository.Repository
             try
             {
                 await using var conn = new SnowflakeDbConnection(connectionString);
-                await conn.OpenAsync();
+                await OpenResilientAsync(conn, CancellationToken.None);
                 var full = $"\"{db}\".\"{schema}\".\"{table}\"";
                 try
                 {
@@ -428,13 +425,28 @@ namespace ValuePulse.Backend.Repository.Repository
         }.BuildConnectionString();
 
         /// <summary>An unopened connection to the source (bulk loading a WorkIQ sheet as a table).</summary>
+        /// <summary>
+        /// Opens a connection; when the driver answers "Unable to connect" (270001) from a stuck pooled session (the account
+        /// and network are fine: it lasts until the pool is dropped), the pool is cleared and the open tried once more.
+        /// </summary>
+        internal static async Task OpenResilientAsync(SnowflakeDbConnection connection, CancellationToken ct)
+        {
+            try { await connection.OpenAsync(ct); }
+            catch (Exception ex) when (ex.Message.Contains("Unable to connect", StringComparison.OrdinalIgnoreCase) ||
+                                       (ex is Snowflake.Data.Client.SnowflakeDbException sf && sf.ErrorCode == 270001))
+            {
+                Snowflake.Data.Client.SnowflakeDbConnectionPool.ClearAllPools();
+                await connection.OpenAsync(ct);
+            }
+        }
+
         public System.Data.Common.DbConnection CreateConnection(ConnectionDB authConnection) => new SnowflakeDbConnection(ConnectionStringOf(authConnection));
 
         /// <summary>Runs one statement that returns no rows (write-back DDL). The caller validates it.</summary>
         public async Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken)
         {
             await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
-            await connection.OpenAsync(cancellationToken);
+            await OpenResilientAsync(connection, cancellationToken);
             await using var command = connection.CreateCommand();
             command.CommandText = sql;
             command.CommandTimeout = 600;
@@ -452,7 +464,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 throw new InvalidOperationException("Unsafe SQL query detected.");
             var stopwatch = Stopwatch.StartNew();
             var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
-            await connection.OpenAsync(cancellationToken);
+            await OpenResilientAsync(connection, cancellationToken);
             var command = connection.CreateCommand();
             command.CommandText = paged.PaginatedSql;
             command.CommandTimeout = 600;
@@ -539,7 +551,7 @@ namespace ValuePulse.Backend.Repository.Repository
                     // key-pair service users: the SQL REST API wants a bearer token; the driver signs its own JWT
                     // (as streaming and write-back do), so dashboards and the JSON query path work too
                     await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
-                    await connection.OpenAsync(cancellationToken);
+                    await OpenResilientAsync(connection, cancellationToken);
                     await using var command = connection.CreateCommand();
                     command.CommandText = finalQuery.PaginatedSql;
                     command.CommandTimeout = 600;

@@ -1,0 +1,1869 @@
+import m from "mithril";
+import { OntologyRules } from "@modules/products/OntologyRules";
+import type { OntologyReviewContext } from "@modules/products/OntologyReview";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { $A } from "@core/associatives";
+import { NoData } from "@elements/NoData";
+import { ChartBoard } from "@elements/ChartBoard";
+import { SkeletonRecord } from "@elements/SkeletonRecord";
+import { PublishPlan } from "@elements/SaveToSource";
+import { ShareScenario } from "@modules/decisioniq/ShareScenario";
+import { RunModel, type ModelInfo } from "@modules/decisioniq/RunModel";
+import { SolverSettings } from "@modules/decisioniq/SolverSettings";
+
+/**
+ * DecisionIQ: optimisation scenarios (LP/MIP solved with HiGHS) on the product's certified ontology.
+ * A scenario binds each dataset of a template to an ontology entity and each field to a column of that entity's table,
+ * so every number in a result traces back to a table and column. Runs need a certified ontology (enforced server-side).
+ */
+
+type Column = { name: string; type?: string; property?: string; description?: string };
+type Entity = { key: string; name: string; type?: string; color?: string; tableId?: string; table?: string; platform?: string; connection?: string; reviewed: boolean; columns: Array<Column> };
+type FieldSpec = { name: string; label: string; type: string; required: boolean; description?: string };
+type DatasetSpec = { name: string; label: string; description: string; required: boolean; fields: Array<FieldSpec> };
+type ParamSpec = { name: string; label: string; type: string; default: any; unit?: string; description?: string; min?: number; max?: number; source?: string; group: string };
+type ObjectiveSpec = { name: string; label: string; sense: "min" | "max"; unit?: string; description?: string };
+type Spec = { id: string; name: string; category: string; problem: string; description: string; icon?: string; datasets: Array<DatasetSpec>; params: Array<ParamSpec>; objectives: Array<ObjectiveSpec> };
+type ObjectiveCfg = {
+    mode: "weighted" | "single" | "priority";
+    kpi?: string;
+    steps?: Array<{ kpi: string; tolerance: number }>;
+    targets?: Array<{ kpi: string; op: "<=" | ">="; value: number | null }>;
+};
+type ObjectiveReport = {
+    mode: string;
+    steps: Array<{ kpi: string; label: string; unit?: string; sense: string; value: number | null; tolerance: number; tieBreak: boolean; status: string; note?: string }>;
+    targets: Array<{ kpi: string; label: string; unit?: string; op: string; value: number; achieved: number | null; met: boolean | null }>;
+};
+type Binding = { dataset: string; entityKey?: string; entityName?: string; tableId?: string; table?: string; fields: Record<string, string> };
+type Options = { timeLimit: number; gapRel: number; engine: string; solver: string };
+type RunSummary = { runKey: string; at: string; by?: string; status: string; baseline?: number; optimized?: number; unit?: string; label?: string; seconds?: number };
+type RunningInfo = { runKey: string; at: string; by?: string; phase: string; solver?: string; step: number; steps: number };
+type Scenario = { _key: string; running?: RunningInfo | null; name: string; description?: string; createdBy?: string; template: string; bindings: Array<Binding>; params: Record<string, any>; options: Options; objective?: ObjectiveCfg | null; updatedAt: string; updatedBy?: string; lastRun?: RunSummary };
+type CatalogItem = { id: string; label: string; description: string; available: boolean };
+type Workspace = {
+    ontology?: { version: number; certified: boolean; certifiedBy?: string; certifiedAt?: string; certifiedVersion?: number; entities: Array<Entity> };
+    templates: Array<{ spec: Spec; suggested: Array<Binding>; requiredDatasets: number; boundRequiredDatasets: number; fit: number }>;
+    scenarios: Array<Scenario>;
+    engines: Array<CatalogItem>;
+    /** Why no composable engine is offered (operational source: compute pushdown only) */
+    engineNote?: string | null;
+    solvers: Array<CatalogItem>;
+    service?: string;
+};
+type Step = { kind: string; label: string; detail?: string; status: string; ms?: number; rows?: number; sql?: string; platform?: string; connection?: string; table?: string; entity?: string; columns?: Array<{ field: string; column: string; property?: string }> };
+type Kpi = { key: string; label: string; baseline?: number; optimized?: number; unit?: string; better: "lower" | "higher" | "neutral"; format: string };
+type Table = { key: string; title: string; note?: string; columns: Array<{ key: string; label: string; type: string }>; rows: Array<Record<string, any>> };
+type Run = {
+    _key: string;
+    solver?: string;
+    engine?: string;
+    published?: Array<{ table: string; target: string; connection: string; rows: number; at: string; by?: string }>;
+    scenarioName: string;
+    startedAt: string;
+    finishedAt: string;
+    by?: string;
+    status: string;
+    error?: string;
+    ontology: { version: number; certifiedBy?: string; certifiedAt?: string };
+    steps: Array<Step>;
+    result?: {
+        status: string;
+        kpis?: Array<Kpi>;
+        tables?: Array<Table>;
+        charts?: Array<any>;
+        insights?: Array<string>;
+        warnings?: Array<string>;
+        params?: Array<{ name: string; label: string; value: any; unit?: string; source: string; group: string }>;
+        dataChecks?: Array<{ label: string; check: string; status: string; detail: string }>;
+        objective?: { baseline: number; optimized: number; unit: string; label: string };
+        objectiveReport?: ObjectiveReport;
+        context?: Record<string, any>;
+        model?: ModelInfo;
+        stats?: { comparison?: Array<any>; [k: string]: any };
+    };
+};
+type RunItem = { key: string; startedAt: string; by?: string; status: string; baseline?: number; optimized?: number; unit?: string };
+
+interface ProductDecisions {
+    entity: VPTypeProducts.CompoundLight;
+    state: VPTypeApp.ArchetypeState<Workspace>;
+    /** Heading shown above the workspace (the DecisionIQ page passes the product name). */
+    title?: string;
+    /** DecisionIQ page: one scenario (or the template gallery) full width, no scenario sidebar. */
+    focus?: boolean;
+    /** Scenario to open, or "new" for the template gallery. */
+    scenario?: string;
+    /** Focus mode: the page routes when a scenario is created, deleted, or the user goes back. */
+    onNavigate?: (to: { scenario?: string; back?: boolean }) => void;
+}
+
+const ep = () => $V.api.endpoints.products;
+
+const fmt = {
+    num: (v: any, digits = 0) =>
+        v === null || v === undefined || Number.isNaN(+v) ? "–" : (+v).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 }),
+    money: (v: any) => (v === null || v === undefined ? "–" : (+v).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 })),
+    value: (v: any, format?: string, unit?: string) =>
+        format == "currency" || unit == "$" ? fmt.money(v) : format == "percent" ? `${fmt.num(v, 1)}%` : `${fmt.num(v, Math.abs(+v) < 10 ? 1 : 0)}${unit && unit != "$" ? " " + unit : ""}`,
+    time: (iso?: string) => (iso ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–"),
+    cell: (v: any, type: string) => {
+        if (v === null || v === undefined || v === "") return "–";
+        if (type == "currency") return fmt.money(v);
+        if (type == "datetime") return new Date(v).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+        if (type == "date") return String(v).slice(0, 10);
+        if (type == "number" || type == "integer") return fmt.num(v, type == "number" ? 2 : 0);
+        return String(v);
+    },
+};
+
+const platformLabel = (p?: string) =>
+    ({ mssql: "SQL Server", sqlserver: "SQL Server", oracledb: "Oracle", mysql: "MySQL", postgresql: "PostgreSQL", snowflake: "Snowflake", bigquery: "BigQuery", databricks: "Databricks" })[
+        (p || "").toLowerCase()
+    ] ?? p;
+
+const api = <T,>(url: string, method: "GET" | "POST" | "PUT" | "DELETE", params: Record<string, any>, body?: object) =>
+    $U.http.query<T>({ url, method, params, body, background: true }).then((r: any) => r as T);
+
+export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }) => {
+    const { entity, state } = attrs,
+        productId = entity.id;
+    let selected: string | null = null,
+        creating = false,
+        draft: Scenario | null = null,
+        dirty = false,
+        busy: "" | "save" | "run" | "delete" | "create" = "",
+        runs: Array<RunItem> = [],
+        run: Run | null = null,
+        view: "setup" | "results" = "setup",
+        tableTab = "",
+        showSql: Record<number, boolean> = {};
+    if (attrs.scenario == "new") creating = true;
+    let opened = false;
+    const openRequested = () => {
+        if (opened || !attrs.scenario || attrs.scenario == "new" || !state.touched) return;
+        opened = true;
+        open(attrs.scenario);
+    };
+    state.touched ? setTimeout(openRequested) : state.get().then(() => openRequested());
+
+    const ws = () => state.data as Workspace | null,
+        spec = (id?: string) => ws()?.templates.find((t) => t.spec.id == id)?.spec,
+        entityOf = (key?: string) => ws()?.ontology?.entities.find((e) => e.key == key);
+
+    let whatIf: { label: string; changes: string } | null = null;
+    /** the ?run= the page was opened with: a different one later (another Recent runs icon) loads that run */
+    let routedRun: string | null = null;
+    /** the run in progress on the open scenario (this page's, a colleague's, PulseIQ's…), polled until it ends */
+    let running: RunningInfo | null = null,
+        pollTimer: any = 0,
+        tick: any = 0;
+    const stopPolling = () => {
+        clearInterval(pollTimer);
+        clearInterval(tick);
+        pollTimer = tick = 0;
+    };
+    const watchRun = () => {
+        if (pollTimer) return;
+        tick = setInterval(m.redraw, 1000); // elapsed time
+        pollTimer = setInterval(() => {
+            const key = draft?._key;
+            if (!key) return stopPolling();
+            api<{ scenario: Scenario; runs: Array<RunItem> }>(ep().decisionScenario, "GET", { id: productId, key })
+                .then((d) => {
+                    if (draft?._key != key) return;
+                    if (d.scenario.running) {
+                        running = d.scenario.running;
+                        return;
+                    }
+                    // finished: show it (when this page didn't start it, its own request shows it)
+                    const was = running?.runKey;
+                    running = null;
+                    stopPolling();
+                    runs = d.runs ?? runs;
+                    draft.lastRun = d.scenario.lastRun;
+                    if (was && busy != "run" && d.runs?.[0]?.key == was) loadRun(was);
+                })
+                .catch(() => undefined)
+                .finally(m.redraw);
+        }, 3000);
+    };
+    const elapsed = (from: string) => {
+        const s = Math.max(0, Math.round((Date.now() - new Date(from).getTime()) / 1000));
+        return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+    };
+    /** the caller's access to the open scenario (view | run | owner); sharedCount = people it is shared with */
+    let access: "view" | "run" | "owner" = "owner",
+        sharedCount = 0;
+    const canRun = () => access != "view";
+    const open = (key: string) => {
+        selected = key;
+        creating = false;
+        run = null;
+        view = "setup";
+        dirty = false;
+        const s = ws()?.scenarios.find((x) => x._key == key);
+        draft = s ? $U.object.clone(s) : null;
+        access = "owner";
+        api<{ scenario: Scenario; runs: Array<RunItem>; myAccess?: "view" | "run" | "owner"; sharedCount?: number }>(ep().decisionScenario, "GET", { id: productId, key })
+            .then((d) => {
+                access = d.myAccess ?? "owner";
+                sharedCount = d.sharedCount ?? 0;
+                draft = d.scenario;
+                stopPolling();
+                running = d.scenario.running ?? null;
+                if (running) watchRun();
+                runs = d.runs ?? [];
+                // a what-if proposed by PulseIQ (?whatif={"lever": value}): filled in, unsaved, for a person to review and run
+                const wi = m.route.param("whatif");
+                whatIf = null;
+                if (wi && draft)
+                    try {
+                        const changes = JSON.parse(wi) as Record<string, number>;
+                        Object.assign((draft.params ??= {}), changes);
+                        dirty = true;
+                        whatIf = { label: m.route.param("whatifLabel") || $L.l4145, changes: Object.entries(changes).map(([k, v]) => `${k} = ${v}`).join(", ") };
+                    } catch {
+                        whatIf = null;
+                    }
+                // a link to one run (?run=…, from the Runs list or Recent runs) opens that run; otherwise the last one
+                const wanted = m.route.param("run");
+                routedRun = wanted ?? null;
+                const first = wanted && (d.runs ?? []).some((x) => x.key == wanted) ? wanted : d.scenario.lastRun?.runKey;
+                if (first) loadRun(first, true).then(() => whatIf && ((view = "setup"), m.redraw()));
+            })
+            .catch(() => undefined)
+            .finally(m.redraw);
+    };
+
+    const loadRun = (runKey: string, quiet = false) =>
+        api<Run>(ep().decisionRun, "GET", { id: productId, run: runKey })
+            .then((r) => {
+                run = r;
+                tableTab = r.result?.tables?.[0]?.key ?? "";
+                quiet || (view = "results");
+                if (quiet && r) view = "results";
+            })
+            .catch(() => undefined)
+            .finally(m.redraw);
+
+    const create = (tpl: Workspace["templates"][number]) => {
+        busy = "create";
+        api<Scenario>(ep().decisionScenarios, "POST", { id: productId }, { template: tpl.spec.id, name: tpl.spec.name, bindings: tpl.suggested, params: {} })
+            .then((s) => {
+                ws()?.scenarios.unshift(s);
+                if (attrs.focus && attrs.onNavigate) attrs.onNavigate({ scenario: s._key });
+                else open(s._key);
+            })
+            .catch((e) => $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
+    const save = () => {
+        if (!draft) return Promise.resolve(null);
+        busy = "save";
+        return api<Scenario>(ep().decisionScenario, "PUT", { id: productId, key: draft._key }, {
+            name: draft.name,
+            description: draft.description,
+            bindings: draft.bindings,
+            params: draft.params,
+            options: draft.options,
+            objective: draft.objective
+                ? { ...draft.objective, targets: (draft.objective.targets ?? []).filter((t) => t.kpi && t.value !== null && t.value !== undefined && !Number.isNaN(t.value)) }
+                : { mode: "weighted" },
+        })
+            .then((s) => {
+                const list = ws()?.scenarios ?? [],
+                    i = list.findIndex((x) => x._key == s._key);
+                i >= 0 ? (list[i] = s) : list.unshift(s);
+                draft = { ...s, lastRun: draft?.lastRun };
+                dirty = false;
+                return s;
+            })
+            .catch((e) => {
+                $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });
+                return Promise.reject(e);
+            })
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
+    let fillTargets = false; // after a "measure" run: fill empty targets from what the run measured
+    const execute = (measure = false) => {
+        if (!draft) return;
+        const key = draft._key,
+            pending = measure ? (draft.objective?.targets ?? []).map((t) => ({ ...t })) : null; // save drops targets without a value
+        (dirty ? save() : Promise.resolve(null))
+            .then(() => {
+                busy = "run";
+                running = { runKey: "", at: new Date().toISOString(), by: $L.l4254, phase: $L.l4255, step: 0, steps: 4 };
+                watchRun();
+                m.redraw();
+                return api<Run>(ep().decisionRunScenario, "POST", { id: productId, key });
+            })
+            .then((r) => {
+                run = r;
+                newer = null;
+                running = null;
+                stopPolling();
+                if (pending && draft?.objective) {
+                    draft.objective.targets = pending;
+                    fillTargets = true;
+                } else view = "results";
+                tableTab = r.result?.tables?.[0]?.key ?? "";
+                runs.unshift({ key: r._key, startedAt: r.startedAt, by: r.by, status: r.status, baseline: r.result?.objective?.baseline, optimized: r.result?.objective?.optimized, unit: r.result?.objective?.unit });
+                const s = ws()?.scenarios.find((x) => x._key == key);
+                s && (s.lastRun = { runKey: r._key, at: r.startedAt, by: r.by, status: r.status, baseline: r.result?.objective?.baseline, optimized: r.result?.objective?.optimized, unit: r.result?.objective?.unit });
+                r.status == "failed" && $U.toast.open({ type: "error", message: r.error || $L.l104 });
+            })
+            .catch((e) => e && $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
+    /** Columns the scenario binds that are not ontology properties yet. */
+    const unpromoted = () =>
+        (draft?.bindings ?? []).flatMap((b) => {
+            const e = entityOf(b.entityKey);
+            return Object.values(b.fields).filter((col) => e?.columns.some((c) => c.name == col && !c.property));
+        });
+
+    const promote = () => {
+        if (!draft || !confirm($L.l3807)) return;
+        const key = draft._key;
+        (dirty ? save() : Promise.resolve(null))
+            .then(() => {
+                busy = "save";
+                m.redraw();
+                return api<{ added: Array<string>; version: number }>(ep().decisionPromote, "POST", { id: productId, key });
+            })
+            .then((r) => {
+                $U.toast.open({ type: "success", message: $L.l3808.replace("%n%", String(r.added.length)) });
+                return state.get({ options: { background: true } });
+            })
+            .catch((e) => e && $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
+    const remove = () => {
+        if (!draft || !confirm($L.l3760)) return;
+        busy = "delete";
+        const key = draft._key;
+        api(ep().decisionScenario, "DELETE", { id: productId, key })
+            .then(() => {
+                const list = ws()?.scenarios ?? [];
+                list.splice(
+                    list.findIndex((x) => x._key == key),
+                    1,
+                );
+                selected = null;
+                draft = null;
+                run = null;
+                if (attrs.focus) attrs.onNavigate?.({ back: true });
+            })
+            .catch((e) => $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
+    // ------------------------------------------------------------------ views
+
+    /** Decision rules drawer (the ontology's rules), opened from the certification bar. */
+    const openRules = () => {
+        let graph: VPTypeProducts.OntologyEntitiesGraph | undefined;
+        const fetchGraph = () =>
+            $U.http
+                .query<any>({ url: $V.api.endpoints.products.ontology, method: "GET", params: { id: productId }, background: true })
+                .then((r: any) => (graph = r?.data ?? r));
+        const ctx: OntologyReviewContext = {
+            get data() {
+                return graph as any;
+            },
+            productId: () => productId,
+            assets: () => [],
+            canEdit: () => $U.auth.can($A.permissions.productUpdate, $A.scopes.products, entity),
+            canCertify: () => $U.auth.can($A.permissions.productCertify, $A.scopes.products, entity),
+            editing: null,
+            apply: (g) => {
+                graph = g;
+                state.get(); // certification may have changed
+                m.redraw();
+            },
+            reload: () => fetchGraph().then(() => m.redraw()),
+        };
+        fetchGraph()
+            .then(() => $U.dialog.open(OntologyRules, { ctx }))
+            .catch((e: any) => $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }));
+    };
+
+    const certificationBar = (w: Workspace) => {
+        const o = w.ontology;
+        if (!o) return <div class="vp:alert vp:alert-warning vp:text-sm">{$L.l3724}</div>;
+        return o.certified ? (
+            <div data-certification="certified">
+                <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                <span>
+                    {$L.l3725.replace("%v%", String(o.certifiedVersion ?? o.version)).replace("%by%", o.certifiedBy || "").replace("%date%", fmt.time(o.certifiedAt))}
+                </span>
+            </div>
+        ) : (
+            <div data-certification="draft">
+                <i class="vp:i-[hugeicons--alert-02]" />
+                <span>{$L.l3726}</span>
+            </div>
+        );
+    };
+
+    const sidebar = (w: Workspace) => (
+        <aside>
+            <button
+                type="button"
+                class={`vp:btn vp:btn-sm vp:w-full ${creating ? "vp:btn-primary" : ""}`}
+                onclick={() => {
+                    creating = true;
+                    selected = null;
+                    draft = null;
+                    run = null;
+                }}
+            >
+                <i class="vp:i-[hugeicons--add-01]" />
+                {$L.l3727}
+            </button>
+            <small data-heading>{$L.l3728}</small>
+            {w.scenarios.length == 0 && <small data-empty>{$L.l3729}</small>}
+            <ul>
+                {w.scenarios.map((s) => {
+                    const t = spec(s.template),
+                        r = s.lastRun;
+                    return (
+                        <li>
+                            <button type="button" aria-current={String(selected == s._key)} onclick={() => open(s._key)}>
+                                <b>{s.name}</b>
+                                <small>{t?.name ?? s.template}</small>
+                                {r && r.optimized !== undefined && r.optimized !== null && (
+                                    <small data-run={r.status}>
+                                        {fmt.value(r.optimized, undefined, r.unit)} · {fmt.time(r.at)}
+                                    </small>
+                                )}
+                            </button>
+                        </li>
+                    );
+                })}
+            </ul>
+        </aside>
+    );
+
+    const gallery = (w: Workspace) => (
+        <section data-gallery>
+            <header>
+                <h3>{$L.l3730}</h3>
+                <p>{$L.l3731}</p>
+            </header>
+            <div data-cards>
+                {w.templates.map((t) => (
+                    <article data-fit={t.fit >= 1 ? "full" : t.fit > 0 ? "partial" : "none"}>
+                        <div>
+                            <span class="vp:badge vp:badge-sm vp:badge-ghost">{t.spec.category}</span>
+                            <span class="vp:badge vp:badge-sm vp:badge-outline" title={t.spec.problem == "LP" ? $L.l3732 : $L.l3733}>
+                                {t.spec.problem}
+                            </span>
+                        </div>
+                        <h4>{t.spec.name}</h4>
+                        <p>{t.spec.description}</p>
+                        <small data-fit-label>
+                            <i class={t.fit >= 1 ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--information-circle]"} />
+                            {$L.l3734.replace("%n%", String(t.boundRequiredDatasets)).replace("%of%", String(t.requiredDatasets))}
+                        </small>
+                        <button type="button" class={`vp:btn vp:btn-sm ${t.fit >= 1 ? "vp:btn-primary" : ""}`} disabled={!!busy} onclick={() => create(t)}>
+                            {busy == "create" ? <i class={$A.icons.ui.spinnerRing} /> : <i class="vp:i-[hugeicons--add-01]" />}
+                            {$L.l3735}
+                        </button>
+                    </article>
+                ))}
+            </div>
+        </section>
+    );
+
+    const columnOption = (c: Column) => (
+        <option value={c.name}>
+            {c.property ? `${c.property} · ${c.name}` : c.name}
+            {c.type ? ` (${c.type})` : ""}
+        </option>
+    );
+
+    const bindingCard = (w: Workspace, d: DatasetSpec) => {
+        const b = draft!.bindings.find((x) => x.dataset == d.name),
+            e = entityOf(b?.entityKey),
+            props = e?.columns.filter((c) => c.property) ?? [],
+            others = e?.columns.filter((c) => !c.property) ?? [];
+        const setEntity = (key: string) => {
+            const ent = entityOf(key);
+            const nb: Binding = { dataset: d.name, entityKey: ent?.key, entityName: ent?.name, tableId: ent?.tableId, table: ent?.table, fields: {} };
+            // keep a field when the new entity has a column with the same name
+            for (const f of d.fields) {
+                const prev = b?.fields[f.name];
+                if (prev && ent?.columns.some((c) => c.name == prev)) nb.fields[f.name] = prev;
+            }
+            draft!.bindings = [...draft!.bindings.filter((x) => x.dataset != d.name), ...(key ? [nb] : [])];
+            dirty = true;
+        };
+        const missing = d.fields.filter((f) => f.required && !b?.fields[f.name]).length;
+        return (
+            <article data-binding data-complete={String(!!e && missing == 0)}>
+                <header>
+                    <div>
+                        <h5>
+                            {d.label}
+                            {!d.required && <small>{$L.l3736}</small>}
+                        </h5>
+                        <p>{d.description}</p>
+                    </div>
+                    <label>
+                        <span>{$L.l3737}</span>
+                        <select class="vp:select vp:select-sm" value={b?.entityKey ?? ""} onchange={(ev: Event) => setEntity((ev.target as HTMLSelectElement).value)}>
+                            <option value="">{d.required ? $L.l3738 : $L.l3739}</option>
+                            {w.ontology?.entities
+                                .filter((x) => x.tableId)
+                                .map((x) => (
+                                    <option value={x.key}>
+                                        {x.name}
+                                        {x.table ? ` — ${x.table}` : ""}
+                                    </option>
+                                ))}
+                        </select>
+                    </label>
+                </header>
+                {e && (
+                    <div data-source>
+                        <i class="vp:i-[hugeicons--database-01]" />
+                        <span>
+                            <b>{e.table}</b> · {platformLabel(e.platform)}
+                            {e.connection ? ` · ${e.connection}` : ""}
+                        </span>
+                        {!e.reviewed && <span class="vp:badge vp:badge-xs vp:badge-warning">{$L.l3740}</span>}
+                    </div>
+                )}
+                {e && (
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>{$L.l3741}</th>
+                                <th>{$L.l3742}</th>
+                                <th>{$L.l3743}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {d.fields.map((f) => {
+                                const col = b?.fields[f.name] ?? "",
+                                    c = e.columns.find((x) => x.name == col);
+                                return (
+                                    <tr data-missing={String(f.required && !col)}>
+                                        <td>
+                                            <b>{f.label}</b>
+                                            <small>
+                                                {f.type}
+                                                {f.required ? "" : ` · ${$L.l3736}`}
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <select
+                                                class={`vp:select vp:select-xs vp:w-full ${f.required && !col ? "vp:select-warning" : ""}`}
+                                                value={col}
+                                                onchange={(ev: Event) => {
+                                                    const v = (ev.target as HTMLSelectElement).value;
+                                                    v ? (b!.fields[f.name] = v) : delete b!.fields[f.name];
+                                                    dirty = true;
+                                                }}
+                                            >
+                                                <option value="">{f.required ? $L.l3744 : $L.l3745}</option>
+                                                {props.length > 0 && <optgroup label={$L.l3746}>{props.map(columnOption)}</optgroup>}
+                                                {others.length > 0 && <optgroup label={$L.l3747}>{others.map(columnOption)}</optgroup>}
+                                            </select>
+                                        </td>
+                                        <td>
+                                            {c ? (
+                                                <span data-lineage title={c.description || ""}>
+                                                    <code>
+                                                        {(e.table || "").split(".").pop()}.{c.name}
+                                                    </code>
+                                                    {c.property ? (
+                                                        <span data-kind="property">
+                                                            <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                                                            {c.property}
+                                                        </span>
+                                                    ) : (
+                                                        <span data-kind="column" title={$L.l3749}>
+                                                            {$L.l3748}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            ) : (
+                                                <small class="vp:opacity-50">–</small>
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                )}
+            </article>
+        );
+    };
+
+    const paramSourceText = (p: ParamSpec) => {
+        if (!p.source) return null;
+        const [ds, field] = p.source.split("."),
+            b = draft!.bindings.find((x) => x.dataset == ds),
+            col = b?.fields[field];
+        return col && b?.table ? `${(b.table || "").split(".").pop()}.${col}` : null;
+    };
+
+    const paramsSection = (s: Spec) => {
+        const groups: Array<[string, string]> = [
+            ["costs", $L.l3750],
+            ["levers", $L.l3751],
+        ];
+        return groups.map(([g, title]) => {
+            const ps = s.params.filter((p) => (p.group || "costs") == g);
+            if (!ps.length) return null;
+            return (
+                <section data-params>
+                    <h4>{title}</h4>
+                    <div>
+                        {ps.map((p) => {
+                            const fromData = paramSourceText(p),
+                                v = draft!.params[p.name],
+                                overridden = v !== undefined && v !== null && v !== "";
+                            return (
+                                <label title={p.description || ""}>
+                                    <span>
+                                        {p.label}
+                                        {p.unit ? <small> ({p.unit})</small> : null}
+                                    </span>
+                                    <div class="vp:join vp:w-full">
+                                        <input
+                                            class="vp:input vp:input-sm vp:join-item vp:w-full"
+                                            type={p.type == "date" ? "date" : "number"}
+                                            step="any"
+                                            min={p.min ?? undefined}
+                                            max={p.max ?? undefined}
+                                            placeholder={fromData ? $L.l3752 : p.default === null || p.default === undefined ? $L.l3753 : String(p.default)}
+                                            value={overridden ? v : ""}
+                                            oninput={(ev: Event) => {
+                                                const raw = (ev.target as HTMLInputElement).value;
+                                                raw === "" ? delete draft!.params[p.name] : (draft!.params[p.name] = p.type == "date" ? raw : +raw);
+                                                dirty = true;
+                                            }}
+                                        />
+                                        {overridden && (
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:btn-sm vp:join-item"
+                                                title={$L.l3754}
+                                                onclick={() => {
+                                                    delete draft!.params[p.name];
+                                                    dirty = true;
+                                                }}
+                                            >
+                                                <i class="vp:i-[hugeicons--cancel-01]" />
+                                            </button>
+                                        )}
+                                    </div>
+                                    <small data-param-source>
+                                        {overridden ? $L.l3755 : fromData ? $L.l3756.replace("%col%", fromData) : p.default === null || p.default === undefined ? $L.l3757 : $L.l3758}
+                                    </small>
+                                </label>
+                            );
+                        })}
+                    </div>
+                </section>
+            );
+        });
+    };
+
+    const objectiveSection = (s: Spec) => {
+        const objs = s.objectives ?? [];
+        if (!objs.length) return null;
+        const cfg: ObjectiveCfg = (draft!.objective ??= { mode: "weighted" }),
+            byName = (k?: string) => objs.find((o) => o.name == k),
+            dir = (o?: ObjectiveSpec) => (o?.sense == "max" ? $L.l3826 : $L.l3827),
+            touch = () => (dirty = true),
+            // what the last run measured for an objective: the baseline and the optimized plan (KPI keys can differ, e.g. coverage vs coverage_pct)
+            measured = (name?: string) => {
+                const o = byName(name),
+                    ks = run?.result?.kpis ?? [];
+                return o ? ks.find((k) => k.key == o.name) ?? ks.find((k) => k.label == o.label) ?? ks.find((k) => o.name.startsWith(k.key + "_")) : undefined;
+            },
+            // a round number near the last plan's value, on the side that keeps that plan feasible
+            nice = (v: number, op: string) => {
+                const a = Math.abs(v),
+                    step = a >= 10000 ? 1000 : a >= 1000 ? 100 : a >= 100 ? 10 : a >= 10 ? 1 : 0.1;
+                return +((op == "<=" ? Math.ceil(v / step) : Math.floor(v / step)) * step).toFixed(2);
+            },
+            suggest = (t: { kpi: string; op: string; value: number | null }) => {
+                const k = measured(t.kpi),
+                    v = k?.optimized ?? k?.baseline;
+                return v === null || v === undefined ? null : nice(v, t.op);
+            },
+            fmtT = (v: number | null | undefined, unit?: string) =>
+                v === null || v === undefined ? "–" : fmt.value(v, unit == "%" ? "percent" : unit == "$" ? "currency" : "number", unit == "%" || unit == "$" ? undefined : unit),
+            kpiSelect = (value: string | undefined, onchange: (v: string) => void, exclude: Array<string> = []) => (
+                <select class="vp:select vp:select-sm" value={value ?? ""} onchange={(e: Event) => (onchange((e.target as HTMLSelectElement).value), touch())}>
+                    <option value="" disabled>
+                        {$L.l3828}
+                    </option>
+                    {objs
+                        .filter((o) => o.name == value || !exclude.includes(o.name))
+                        .map((o) => (
+                            <option value={o.name}>
+                                {o.label}
+                                {o.unit ? ` (${o.unit})` : ""}
+                            </option>
+                        ))}
+                </select>
+            ),
+            modes: Array<[ObjectiveCfg["mode"], string, string]> = [
+                ["weighted", $L.l3823.replace("%kpi%", objs[0].label.toLowerCase()), $L.l3824],
+                ["single", $L.l3825, $L.l3829],
+                ["priority", $L.l3830, $L.l3831],
+            ];
+        if (fillTargets && run?.result) {
+            fillTargets = false;
+            (cfg.targets ?? []).forEach((t) => (t.value === null || t.value === undefined) && (t.value = suggest(t)));
+            dirty = true;
+        }
+        return (
+            <section data-params data-objective>
+                <h4>{$L.l3822}</h4>
+                <div data-modes role="radiogroup">
+                    {modes.map(([mode, label, help]) => (
+                        <label data-mode aria-checked={String(cfg.mode == mode)}>
+                            <input
+                                type="radio"
+                                class="vp:radio vp:radio-sm vp:radio-primary"
+                                name="objective-mode"
+                                checked={cfg.mode == mode}
+                                onchange={() => {
+                                    cfg.mode = mode;
+                                    if (mode == "single" && !cfg.kpi) cfg.kpi = objs[1]?.name ?? objs[0].name;
+                                    if (mode == "priority" && !cfg.steps?.length) cfg.steps = [{ kpi: objs[1]?.name ?? objs[0].name, tolerance: 0 }];
+                                    touch();
+                                }}
+                            />
+                            <span>
+                                <b>{label}</b>
+                                <small>{help}</small>
+                            </span>
+                        </label>
+                    ))}
+                </div>
+                {cfg.mode == "single" && (
+                    <div data-objective-row>
+                        <span>{dir(byName(cfg.kpi))}</span>
+                        {kpiSelect(cfg.kpi, (v) => (cfg.kpi = v))}
+                        <small>{byName(cfg.kpi)?.description}</small>
+                    </div>
+                )}
+                {cfg.mode == "priority" && (
+                    <ol data-steps>
+                        {(cfg.steps ?? []).map((st, i, all) => (
+                            <li>
+                                <b>{i + 1}.</b>
+                                <span>{dir(byName(st.kpi))}</span>
+                                {kpiSelect(st.kpi, (v) => (st.kpi = v), all.map((x) => x.kpi))}
+                                {i < all.length - 1 && (
+                                    <label title={$L.l3833}>
+                                        <span>{$L.l3832}</span>
+                                        <input
+                                            class="vp:input vp:input-sm vp:w-20"
+                                            type="number"
+                                            min="0"
+                                            max="100"
+                                            step="1"
+                                            value={st.tolerance}
+                                            oninput={(e: Event) => ((st.tolerance = +(e.target as HTMLInputElement).value || 0), touch())}
+                                        />
+                                        <span>%</span>
+                                    </label>
+                                )}
+                                <span data-step-actions>
+                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" disabled={i == 0} title={$L.l3834} onclick={() => (all.splice(i - 1, 0, all.splice(i, 1)[0]), touch())}>
+                                        <i class="vp:i-[hugeicons--arrow-up-01]" />
+                                    </button>
+                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" disabled={all.length == 1} title={$L.l3835} onclick={() => (all.splice(i, 1), touch())}>
+                                        <i class="vp:i-[hugeicons--cancel-01]" />
+                                    </button>
+                                </span>
+                            </li>
+                        ))}
+                        {(cfg.steps ?? []).length < objs.length && (
+                            <li>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-xs"
+                                    onclick={() => {
+                                        const used = (cfg.steps ?? []).map((x) => x.kpi),
+                                            next = objs.find((o) => !used.includes(o.name));
+                                        next && (cfg.steps ??= []).push({ kpi: next.name, tolerance: 0 });
+                                        touch();
+                                    }}
+                                >
+                                    <i class="vp:i-[hugeicons--add-01]" />
+                                    {$L.l3836}
+                                </button>
+                            </li>
+                        )}
+                    </ol>
+                )}
+                {cfg.mode != "weighted" && <small data-param-source>{$L.l3837.replace("%kpi%", objs[0].label.toLowerCase())}</small>}
+                <h5>{$L.l3838}</h5>
+                <small data-param-source>{$L.l3839}</small>
+                <ul data-targets>
+                    {(cfg.targets ?? []).map((t, i, all) => {
+                        const k = measured(t.kpi),
+                            unit = byName(t.kpi)?.unit,
+                            sug = suggest(t),
+                            set = (v: number) => ((t.value = v), touch());
+                        return (
+                            <li>
+                                <div data-target-row>
+                                    {kpiSelect(t.kpi, (v) => {
+                                        t.kpi = v;
+                                        const o = byName(v);
+                                        t.op = o?.sense == "max" ? ">=" : "<=";
+                                        t.value = suggest(t);
+                                    })}
+                                    <select class="vp:select vp:select-sm vp:w-20" value={t.op} onchange={(e: Event) => ((t.op = (e.target as HTMLSelectElement).value as "<=" | ">="), touch())}>
+                                        <option value="<=">≤</option>
+                                        <option value=">=">≥</option>
+                                    </select>
+                                    <input
+                                        class={`vp:input vp:input-sm vp:w-32 ${t.value === null || t.value === undefined || Number.isNaN(t.value) ? "vp:input-warning" : ""}`}
+                                        type="number"
+                                        step="any"
+                                        placeholder={sug === null ? "" : String(sug)}
+                                        value={t.value ?? ""}
+                                        oninput={(e: Event) => {
+                                            const raw = (e.target as HTMLInputElement).value;
+                                            t.value = raw === "" ? null : +raw;
+                                            touch();
+                                        }}
+                                    />
+                                    <small>{unit}</small>
+                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l3835} onclick={() => (all.splice(i, 1), touch())}>
+                                        <i class="vp:i-[hugeicons--cancel-01]" />
+                                    </button>
+                                </div>
+                                {k ? (
+                                    <div data-target-hints>
+                                        <small>{$L.l4099}</small>
+                                        {k.baseline !== null && k.baseline !== undefined && (
+                                            <button type="button" data-hint onclick={() => set(nice(k.baseline!, t.op))} title={$L.l4103}>
+                                                {$L.l4100} {fmtT(k.baseline, unit)}
+                                            </button>
+                                        )}
+                                        {k.optimized !== null && k.optimized !== undefined && (
+                                            <button type="button" data-hint="plan" onclick={() => set(nice(k.optimized!, t.op))} title={$L.l4103}>
+                                                {$L.l4101} {fmtT(k.optimized, unit)}
+                                            </button>
+                                        )}
+                                        {k.optimized !== null && k.optimized !== undefined && unit != "%" && (
+                                            <button type="button" data-hint="stretch" onclick={() => set(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op))} title={$L.l4104}>
+                                                {$L.l4102} {fmtT(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op), unit)}
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div data-target-hints>
+                                        <small>{$L.l4105}</small>
+                                        <button type="button" data-hint="plan" disabled={!!busy} onclick={() => execute(true)} title={$L.l4107}>
+                                            <i class={busy == "run" ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--play]"} />
+                                            {$L.l4106}
+                                        </button>
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+                <div>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-xs vp:self-start"
+                        onclick={() => {
+                            const used = (cfg.targets ?? []).map((x) => x.kpi),
+                                o = objs.slice(1).find((x) => !used.includes(x.name)) ?? objs[0],
+                                t = { kpi: o.name, op: (o.sense == "max" ? ">=" : "<=") as "<=" | ">=", value: null as number | null };
+                            t.value = suggest(t);
+                            (cfg.targets ??= []).push(t);
+                            touch();
+                        }}
+                    >
+                        <i class="vp:i-[hugeicons--add-01]" />
+                        {$L.l3840}
+                    </button>
+                </div>
+            </section>
+        );
+    };
+
+    const objectiveReport = (rep: ObjectiveReport, kpis: Array<Kpi>) => {
+        const fmtK = (v: number | null | undefined, unit?: string) => (v === null || v === undefined ? "–" : fmt.value(v, unit == "%" ? "percent" : unit == "$" ? "currency" : "number", unit == "%" || unit == "$" ? undefined : unit));
+        void kpis;
+        return (
+            <section data-objective-report>
+                <h4>{$L.l3841}</h4>
+                <p>{rep.mode == "weighted" ? $L.l3842 : rep.mode == "single" ? $L.l3843 : $L.l3844}</p>
+                <ol>
+                    {rep.steps.map((st) => (
+                        <li data-status={st.status}>
+                            <span>{st.tieBreak ? $L.l3845 : st.sense == "max" ? $L.l3826 : $L.l3827}</span>
+                            <b>{st.label}</b>
+                            <span data-value>{st.status == "Skipped" ? $L.l3846 : fmtK(st.value, st.unit)}</span>
+                            {!st.tieBreak && st.tolerance > 0 && <small>{$L.l3847.replace("%n%", String(st.tolerance))}</small>}
+                            {st.note && <small>{st.note}</small>}
+                        </li>
+                    ))}
+                </ol>
+                {rep.targets.length > 0 && (
+                    <ul data-target-results>
+                        {rep.targets.map((t) => (
+                            <li data-met={String(t.met)}>
+                                <i class={t.met ? "vp:i-[hugeicons--checkmark-circle-02]" : t.met === false ? "vp:i-[hugeicons--cancel-circle]" : "vp:i-[hugeicons--help-circle]"} />
+                                <span>
+                                    {t.label} {t.op == "<=" ? "≤" : "≥"} {fmtK(t.value, t.unit)}
+                                </span>
+                                <small>{t.met === null ? $L.l3848 : `${$L.l3849} ${fmtK(t.achieved, t.unit)}`}</small>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+        );
+    };
+
+    const solverSection = (w: Workspace) => (
+        <section data-params>
+            <h4>{$L.l3759}</h4>
+            <div>
+                <label>
+                    <span>{$L.l3761}</span>
+                    <select
+                        class="vp:select vp:select-sm vp:w-full"
+                        value={w.engines.some((x) => x.id == draft!.options.engine) ? draft!.options.engine : w.engines[0]?.id}
+                        onchange={(ev: Event) => {
+                            draft!.options.engine = (ev.target as HTMLSelectElement).value;
+                            dirty = true;
+                        }}
+                    >
+                        {w.engines.map((x) => (
+                            <option value={x.id} disabled={!x.available}>
+                                {x.label}
+                                {x.available ? "" : ` — ${$L.l3762}`}
+                            </option>
+                        ))}
+                    </select>
+                    <small data-param-source>{w.engines.find((x) => x.id == draft!.options.engine)?.description ?? w.engines[0]?.description}</small>
+                    {w.engineNote && (
+                        <small data-param-source>
+                            <i class="vp:i-[hugeicons--information-circle]" /> {w.engineNote}
+                        </small>
+                    )}
+                </label>
+                <label>
+                    <span>{$L.l3763}</span>
+                    <select
+                        class="vp:select vp:select-sm vp:w-full"
+                        value={draft!.options.solver}
+                        onchange={(ev: Event) => {
+                            draft!.options.solver = (ev.target as HTMLSelectElement).value;
+                            dirty = true;
+                        }}
+                    >
+                        {w.solvers.map((x) => (
+                            <option value={x.id} disabled={!x.available}>
+                                {x.label}
+                                {x.available ? "" : ` — ${$L.l4221}`}
+                            </option>
+                        ))}
+                    </select>
+                    <small data-param-source>
+                        {w.solvers.find((x) => x.id == draft!.options.solver)?.description}{" "}
+                        <a
+                            href="#"
+                            onclick={(e: Event) => (
+                                e.preventDefault(),
+                                $U.dialog.open(SolverSettings, { onChange: () => state.get({ options: { background: true } }).then(m.redraw) })
+                            )}
+                        >
+                            {$L.l4222}
+                        </a>
+                    </small>
+                </label>
+                <label>
+                    <span>
+                        {$L.l3764} <small>(s)</small>
+                    </span>
+                    <input
+                        class="vp:input vp:input-sm vp:w-full"
+                        type="number"
+                        min="1"
+                        max="300"
+                        value={draft!.options.timeLimit}
+                        oninput={(ev: Event) => {
+                            draft!.options.timeLimit = +(ev.target as HTMLInputElement).value || 30;
+                            dirty = true;
+                        }}
+                    />
+                </label>
+                <label>
+                    <span>
+                        {$L.l3765} <small>(%)</small>
+                    </span>
+                    <input
+                        class="vp:input vp:input-sm vp:w-full"
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.1"
+                        value={Math.round(draft!.options.gapRel * 1000) / 10}
+                        oninput={(ev: Event) => {
+                            draft!.options.gapRel = (+(ev.target as HTMLInputElement).value || 0) / 100;
+                            dirty = true;
+                        }}
+                    />
+                    <small data-param-source>{$L.l3766}</small>
+                </label>
+            </div>
+        </section>
+    );
+
+    const setup = (w: Workspace, s: Spec) => (
+        <div data-setup>
+            {whatIf && (
+                <div data-whatif-banner>
+                    <i class="vp:i-[hugeicons--test-tube-01]" />
+                    <div>
+                        <b>
+                            {$L.l4145}: {whatIf.label}
+                        </b>
+                        <small>
+                            {whatIf.changes} · {$L.l4146}
+                        </small>
+                    </div>
+                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square" onclick={() => (whatIf = null)}>
+                        <i class={$A.icons.ui.cancelX} />
+                    </button>
+                </div>
+            )}
+            <section data-intro>
+                <p>{s.description}</p>
+            </section>
+            <h4 data-section-title>{$L.l3767}</h4>
+            <p data-section-note>{$L.l3768}</p>
+            {unpromoted().length > 0 && (
+                <div data-promote>
+                    <i class="vp:i-[hugeicons--information-circle]" />
+                    <span>{$L.l3809.replace("%n%", String(unpromoted().length))}</span>
+                    <button type="button" class="vp:btn vp:btn-xs" disabled={!!busy} onclick={promote}>
+                        {$L.l3810}
+                    </button>
+                </div>
+            )}
+            {s.datasets.map((d) => bindingCard(w, d))}
+            {objectiveSection(s)}
+            {paramsSection(s)}
+            {solverSection(w)}
+        </div>
+    );
+
+    const kpiTiles = (kpis: Array<Kpi>) => (
+        <div data-kpis>
+            {kpis.map((k) => {
+                const b = k.baseline,
+                    o = k.optimized,
+                    has = b !== null && b !== undefined && o !== null && o !== undefined,
+                    delta = has ? +o! - +b! : 0,
+                    same = has && Math.abs(delta) < 1e-6,
+                    good = k.better == "neutral" || same ? null : k.better == "lower" ? delta < 0 : delta > 0;
+                return (
+                    <div data-kpi>
+                        <small>{k.label}</small>
+                        <b>{fmt.value(o, k.format, k.unit)}</b>
+                        {has && k.key != "no_disruption_cost" && (
+                            <span data-delta={good === null ? "neutral" : good ? "better" : "worse"}>
+                                {!same && <i class={delta < 0 ? "vp:i-[hugeicons--arrow-down-right-01]" : "vp:i-[hugeicons--arrow-up-right-01]"} />}
+                                {same ? $L.l3769 : `${delta > 0 ? "+" : "−"}${fmt.value(Math.abs(delta), k.format == "percent" ? "number" : k.format, k.format == "percent" ? "pts" : k.unit)}`}
+                                {good !== null && <em>{good ? $L.l3770 : $L.l3771}</em>}
+                            </span>
+                        )}
+                        {has && k.key != "no_disruption_cost" && (
+                            <small data-baseline>
+                                {$L.l3772} {fmt.value(b, k.format, k.unit)}
+                            </small>
+                        )}
+                    </div>
+                );
+            })}
+        </div>
+    );
+
+    const gantt = (chart: any) => {
+        const rows: Array<any> = chart.rows.filter((r: any) => r.legs.length || r.aog),
+            times = rows.flatMap((r: any) => [...r.legs.flatMap((l: any) => [l.dep, l.arr]), ...(r.aog ? [r.aog.start, r.aog.end] : [])]).map((t: string) => +new Date(t)),
+            legTimes = rows.flatMap((r: any) => r.legs.flatMap((l: any) => [+new Date(l.dep), +new Date(l.arr)]));
+        if (!legTimes.length) return null;
+        const start = Math.min(...legTimes) - 30 * 60000,
+            end = Math.max(...legTimes) + 30 * 60000,
+            span = end - start,
+            pct = (t: number) => `${Math.max(0, Math.min(100, ((t - start) / span) * 100))}%`,
+            width = (a: number, b: number) => `${Math.max(0.3, ((Math.min(b, end) - Math.max(a, start)) / span) * 100)}%`,
+            hours: Array<number> = [];
+        void times;
+        for (let h = Math.ceil(start / 3600000) * 3600000; h <= end; h += 2 * 3600000) hours.push(h);
+        const hm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }),
+            palette = $U.color.palette();
+        return (
+            <figure data-gantt style={`--vp-planned:${palette[0]};--vp-swapped:${palette[1]};--vp-other:${$U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light}`}>
+                <figcaption>
+                    <b>{chart.title}</b>
+                    <span data-legend>
+                        <span>
+                            <i data-swatch="planned" />
+                            {$L.l3773}
+                        </span>
+                        <span>
+                            <i data-swatch="swapped" />
+                            {$L.l3774}
+                        </span>
+                        <span>
+                            <i data-swatch="delayed" />
+                            {$L.l3775}
+                        </span>
+                        <span>
+                            <i data-swatch="aog" />
+                            {$L.l3776}
+                        </span>
+                    </span>
+                </figcaption>
+                <div data-axis>
+                    <span />
+                    <div>
+                        {hours.map((h) => (
+                            <small style={`left:${pct(h)}`}>{hm(h)}</small>
+                        ))}
+                    </div>
+                </div>
+                <div data-rows>
+                    {rows.map((r: any) => (
+                        <div data-row>
+                            <span>
+                                <b>{r.tail}</b>
+                                <small>{r.type}</small>
+                            </span>
+                            <div data-track>
+                                {hours.map((h) => (
+                                    <i data-tick style={`left:${pct(h)}`} />
+                                ))}
+                                {r.aog && (
+                                    <span
+                                        data-aog
+                                        style={`left:${pct(+new Date(r.aog.start))};width:${width(+new Date(r.aog.start), +new Date(r.aog.end))}`}
+                                        title={`${r.aog.label}: ${hm(+new Date(r.aog.start))}–${hm(+new Date(r.aog.end))}`}
+                                    />
+                                )}
+                                {r.legs.map((l: any) => {
+                                    const a = +new Date(l.dep),
+                                        b = +new Date(l.arr);
+                                    return (
+                                        <span
+                                            data-leg={l.swapped ? "swapped" : "planned"}
+                                            data-delayed={String(l.delay > 0)}
+                                            style={`left:${pct(a)};width:${width(a, b)}`}
+                                            title={`${l.flight} ${l.from}→${l.to} · ${hm(a)}–${hm(b)}${l.delay ? ` · ${$L.l3777.replace("%n%", l.delay)}` : ""}${l.swapped ? ` · ${$L.l3774}` : ""}`}
+                                        >
+                                            <small>{l.flight}</small>
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </figure>
+        );
+    };
+
+    const bars = (chart: any) => {
+        const palette = $U.color.palette(),
+            grey = $U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light,
+            color = (role: string) => (role == "optimized" ? palette[0] : role == "baseline" ? palette[1] : grey);
+        const option = {
+            grid: { left: 56, right: 16, top: 40, bottom: chart.categories.length > 8 ? 70 : 32 },
+            legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 12, icon: "roundRect" },
+            tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v: number) => `${fmt.num(v)} ${chart.unit ?? ""}` },
+            xAxis: { type: "category", data: chart.categories, axisLabel: { rotate: chart.categories.length > 8 ? 40 : 0, interval: 0 } },
+            yAxis: { type: "value", splitNumber: 4 },
+            series: chart.series.map((s: any) => ({
+                name: s.name,
+                type: "bar",
+                data: s.values,
+                barMaxWidth: 18,
+                barGap: "15%",
+                itemStyle: { color: color(s.role), borderRadius: [4, 4, 0, 0], borderColor: "transparent" },
+                emphasis: { focus: "series" },
+            })),
+        };
+        return (
+            <figure data-bars>
+                <figcaption>
+                    <b>{chart.title}</b>
+                    {chart.unit && <small class="vp:opacity-60">{chart.unit}</small>}
+                </figcaption>
+                <div>{m(ChartBoard, { option: option as any })}</div>
+            </figure>
+        );
+    };
+
+    const tableView = (t: Table) => {
+        const rows = t.rows.slice(0, 500);
+        return (
+            <div data-table>
+                {t.note && <p>{t.note}</p>}
+                <div>
+                    <table>
+                        <thead>
+                            <tr>
+                                {t.columns.map((c) => (
+                                    <th data-type={c.type}>{c.label}</th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((r) => (
+                                <tr>
+                                    {t.columns.map((c) => (
+                                        <td data-type={c.type} data-action={c.key == "action" ? String(r[c.key] ?? "").split(" ")[0] : undefined}>
+                                            {fmt.cell(r[c.key], c.type)}
+                                        </td>
+                                    ))}
+                                </tr>
+                            ))}
+                            {rows.length == 0 && (
+                                <tr>
+                                    <td colspan={t.columns.length}>{$L.l3778}</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                {t.rows.length > rows.length && <small>{$L.l3779.replace("%n%", String(rows.length)).replace("%of%", String(t.rows.length))}</small>}
+            </div>
+        );
+    };
+
+    /** Where the run's time went: reading the inputs, building the model, HiGHS, and what came out. */
+    const timeline = (r: Run) => {
+        const ms = (x?: number) => (x === undefined || x === null ? "–" : x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toFixed(2)} s`);
+        const reads = r.steps.filter((x) => x.kind == "read"),
+            solve = r.steps.find((x) => x.kind == "solve"),
+            readMs = reads.reduce((a, x) => a + (x.ms ?? 0), 0),
+            readRows = reads.reduce((a, x) => a + (x.rows ?? 0), 0),
+            detail = solve?.detail ?? "",
+            highs = Number(/·\s*([\d.]+)\s*s\s*(?:·|$)/.exec(detail)?.[1] ?? NaN) * 1000,
+            solveMs = Number.isFinite(highs) ? highs : (solve?.ms ?? 0),
+            buildMs = Math.max(0, (solve?.ms ?? 0) - solveMs),
+            vars = /([\d,]+) variables/.exec(detail)?.[1],
+            cons = /([\d,]+) constraints/.exec(detail)?.[1],
+            ints = /\(([\d,]+) integer\)/.exec(detail)?.[1],
+            gap = /gap ([\d.]+%)/.exec(detail)?.[1],
+            totalMs = new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime(),
+            otherMs = Math.max(0, totalMs - readMs - (solve?.ms ?? 0)),
+            out = r.result?.tables ?? [],
+            outRows = out.filter((t) => t.key != "rules").reduce((a, t) => a + t.rows.length, 0),
+            via = reads[0] ? `${reads[0].connection ?? ""}${reads[0].platform ? ` · ${reads[0].platform}` : ""}` : "",
+            pct = (x: number) => `${Math.max(totalMs > 0 ? (x / totalMs) * 100 : 0, x > 0 ? 1.5 : 0)}%`;
+        if (!solve && !reads.length) return null;
+        return (
+            <section data-timeline>
+                <header>
+                    <h4>{$L.l4180}</h4>
+                    <small>
+                        {$L.l4181} <b>{ms(totalMs)}</b>
+                    </small>
+                </header>
+                <div data-bar title={$L.l4182}>
+                    <span data-seg="read" style={{ width: pct(readMs) }} />
+                    <span data-seg="build" style={{ width: pct(buildMs) }} />
+                    <span data-seg="solve" style={{ width: pct(solveMs) }} />
+                    <span data-seg="other" style={{ width: pct(otherMs) }} />
+                </div>
+                <ol data-phases>
+                    <li data-seg="read">
+                        <i class="vp:i-[hugeicons--database-01]" />
+                        <b>{$L.l4183}</b>
+                        <em>{ms(readMs)}</em>
+                        <small>{$L.l4184.replace("%t%", String(reads.length)).replace("%r%", readRows.toLocaleString())}</small>
+                        <small>{via}</small>
+                    </li>
+                    <li data-seg="build">
+                        <i class="vp:i-[hugeicons--structure-03]" />
+                        <b>{$L.l4185}</b>
+                        <em>{ms(buildMs)}</em>
+                        <small>{vars ? $L.l4186.replace("%v%", vars).replace("%c%", cons ?? "?") : ""}</small>
+                        <small>{ints ? $L.l4187.replace("%i%", ints) : $L.l4188}</small>
+                    </li>
+                    <li data-seg="solve">
+                        <i class="vp:i-[hugeicons--calculator-01]" />
+                        <b>{$L.l4189}</b>
+                        <em>{ms(solveMs)}</em>
+                        <small>
+                            {r.result?.stats?.comparison
+                                ? $L.l4234
+                                      .replace("%n%", String(r.result.stats.comparison.filter((x: any) => x.objective !== null && x.objective !== undefined).length))
+                                      .replace("%s%", r.result.stats.comparison.find((x: any) => x.chosen)?.solver ?? "–")
+                                : `${r.result?.stats?.solver ?? "HiGHS"} · ${r.status}${gap ? ` · gap ${gap}` : ""}`}
+                        </small>
+                        <small>{$L.l4190}</small>
+                    </li>
+                    <li data-seg="out">
+                        <i class="vp:i-[hugeicons--table-02]" />
+                        <b>{$L.l4191}</b>
+                        <em>{outRows.toLocaleString()}</em>
+                        <small>{out.filter((t) => t.key != "rules").map((t) => `${t.title} ${t.rows.length.toLocaleString()}`).join(" · ")}</small>
+                        <small>{r.published?.length ? $L.l4192.replace("%t%", r.published.map((x) => x.target).join(", ")) : $L.l4193}</small>
+                    </li>
+                </ol>
+            </section>
+        );
+    };
+
+    /** Every solver's result on the same model (Compare all solvers): the kept plan first, then the rest. */
+    const comparison = (r: Run) => {
+        const rows = (r.result?.stats?.comparison ?? []) as Array<{
+            solver: string;
+            solverId: string;
+            version?: string;
+            status: string;
+            objective: number | null;
+            seconds: number;
+            gap: number | null;
+            note?: string;
+            chosen?: boolean;
+            url?: string;
+            wall?: number;
+        }>;
+        if (!rows.length) return null;
+        const unit = r.result?.objective?.unit,
+            ran = rows.filter((x) => x.objective !== null && x.objective !== undefined),
+            best = rows.find((x) => x.chosen),
+            maxSec = Math.max(...rows.map((x) => x.seconds), 0.001),
+            sorted = [...rows].sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.objective === null ? 1 : 0) - (b.objective === null ? 1 : 0) || a.seconds - b.seconds);
+        return (
+            <section data-solver-compare>
+                <header>
+                    <h4>{$L.l4223}</h4>
+                    <small>{$L.l4224.replace("%n%", String(ran.length)).replace("%s%", best?.solver ?? "–")}</small>
+                </header>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>{$L.l4225}</th>
+                            <th>{$L.l4226}</th>
+                            <th>{$L.l4227}</th>
+                            <th>{$L.l4228}</th>
+                            <th>{$L.l4229}</th>
+                            <th>{$L.l4230}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {sorted.map((x) => {
+                            const diff = best && x.objective !== null && best.objective !== null ? x.objective - best.objective : null;
+                            return (
+                                <tr data-chosen={x.chosen ? "" : undefined} data-ran={x.objective !== null ? "" : undefined}>
+                                    <td>
+                                        <b>{x.solver}</b>
+                                        {x.chosen && <span data-kept>{$L.l4231}</span>}
+                                        <small>{x.version}</small>
+                                    </td>
+                                    <td>
+                                        <span data-status={x.status}>{x.status}</span>
+                                    </td>
+                                    <td data-num>{x.objective === null ? "–" : fmt.value(x.objective, undefined, unit)}</td>
+                                    <td data-num>{diff === null ? "" : Math.abs(diff) < 0.005 ? <em data-same>{$L.l4232}</em> : <em>+{fmt.value(diff, undefined, unit)}</em>}</td>
+                                    <td>
+                                        {x.objective !== null && (
+                                            <div data-time>
+                                                <span style={{ width: `${Math.max(2, (x.seconds / maxSec) * 100)}%` }} />
+                                                <b>{x.seconds < 1 ? `${Math.round(x.seconds * 1000)} ms` : `${x.seconds.toFixed(2)} s`}</b>
+                                            </div>
+                                        )}
+                                    </td>
+                                    <td>
+                                        <small>
+                                            {x.gap !== null && x.gap !== undefined ? `gap ${(x.gap * 100).toFixed(2)}%` : ""}
+                                            {x.gap !== null && x.gap !== undefined && x.note ? " · " : ""}
+                                            {x.note}
+                                        </small>
+                                        {x.url && (
+                                            <a data-run-link href={x.url} target="_blank" rel="noopener">
+                                                {$L.l4250} <i class={$A.icons.ui.external} />
+                                            </a>
+                                        )}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+                <p data-compare-note>{$L.l4233}</p>
+            </section>
+        );
+    };
+
+    const trace = (r: Run) => (
+        <section data-trace>
+            <h4>{$L.l3780}</h4>
+            <ol>
+                {r.steps.map((s, i) => (
+                    <li data-status={s.status} data-kind={s.kind}>
+                        <i
+                            class={
+                                s.kind == "read"
+                                    ? "vp:i-[hugeicons--database-01]"
+                                    : s.kind == "solve"
+                                      ? "vp:i-[hugeicons--calculator-01]"
+                                      : s.status == "error"
+                                        ? "vp:i-[hugeicons--alert-02]"
+                                        : "vp:i-[hugeicons--checkmark-badge-01]"
+                            }
+                        />
+                        <div>
+                            <b>{s.label}</b>
+                            {s.detail && <small>{s.detail}</small>}
+                            {s.columns && (
+                                <div data-columns>
+                                    {s.columns.map((c) => (
+                                        <span>
+                                            {c.field} ← <code>{c.column}</code>
+                                            {c.property ? <em data-kind="property">{c.property}</em> : <em data-kind="column">{$L.l3748}</em>}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                            {s.sql && (
+                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => (showSql[i] = !showSql[i])}>
+                                    {showSql[i] ? $L.l3781 : $L.l3782}
+                                </button>
+                            )}
+                            {s.sql && showSql[i] && <pre>{s.sql}</pre>}
+                        </div>
+                        {s.rows !== undefined && s.rows !== null && <small data-ms>{s.rows.toLocaleString()} rows</small>}
+                        {s.ms !== undefined && s.ms !== null && <small data-ms>{s.ms < 1000 ? `${Math.round(s.ms)} ms` : `${(s.ms / 1000).toFixed(1)} s`}</small>}
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+
+    const results = (r: Run) => {
+        const res = r.result,
+            tables = res?.tables ?? [],
+            current = tables.find((t) => t.key == tableTab) ?? tables[0];
+        return (
+            <div data-results>
+                <header data-run-head data-status={r.status}>
+                    <div>
+                        <b>{r.scenarioName}</b>
+                        <small>
+                            {$L.l3783.replace("%date%", fmt.time(r.startedAt)).replace("%by%", r.by || "")} · {$L.l3784.replace("%v%", String(r.ontology?.version ?? ""))}
+                        </small>
+                    </div>
+                    <span class={`vp:badge ${r.status == "optimal" ? "vp:badge-success" : r.status == "feasible" ? "vp:badge-warning" : "vp:badge-error"}`}>
+                        {r.status == "optimal" ? $L.l3785 : r.status == "feasible" ? $L.l3786 : r.status == "failed" ? $L.l3787 : r.status}
+                    </span>
+                    {(r.status == "optimal" || r.status == "feasible") && canRun() && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            data-publish
+                            onclick={() =>
+                                $U.dialog.open(PublishPlan, {
+                                    productId,
+                                    runKey: r._key,
+                                    scenario: r.scenarioName,
+                                    onPublished: () => loadRun(r._key, true),
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--upload-square-02]" />
+                            {$L.l4143}
+                        </button>
+                    )}
+                </header>
+                {!!r.published?.length && (
+                    <p data-published>
+                        <i class="vp:i-[hugeicons--checkmark-circle-02]" />
+                        {r.published.map((p) => (
+                            <span title={`${p.connection} · ${new Date(p.at).toLocaleString()}${p.by ? " · " + p.by : ""}`}>
+                                {$L.l4144.replace("%t%", p.target)} · {p.rows.toLocaleString()} {$L.l4139}
+                            </span>
+                        ))}
+                    </p>
+                )}
+                {r.error && <div class="vp:alert vp:alert-error vp:text-sm">{r.error}</div>}
+                {timeline(r)}
+                {comparison(r)}
+                {res?.objective && (
+                    <div data-headline>
+                        <small>{res.objective.label}</small>
+                        <div>
+                            <b>{fmt.value(res.objective.optimized, undefined, res.objective.unit)}</b>
+                            <span>
+                                {$L.l3788} {fmt.value(res.objective.baseline, undefined, res.objective.unit)}
+                            </span>
+                            {res.objective.baseline > res.objective.optimized && (
+                                <em>
+                                    {$L.l3789.replace("%v%", fmt.value(res.objective.baseline - res.objective.optimized, undefined, res.objective.unit)).replace(
+                                        "%p%",
+                                        fmt.num(((res.objective.baseline - res.objective.optimized) / Math.max(1, res.objective.baseline)) * 100, 0),
+                                    )}
+                                </em>
+                            )}
+                        </div>
+                    </div>
+                )}
+                {res?.objectiveReport && objectiveReport(res.objectiveReport, res.kpis ?? [])}
+                {res?.kpis && kpiTiles(res.objective ? res.kpis.filter((k) => k.key != "total_cost") : res.kpis)}
+                {!!res?.insights?.length && (
+                    <section data-insights>
+                        <h4>{$L.l3790}</h4>
+                        <ul>
+                            {res.insights.map((i) => (
+                                <li>{i}</li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {!!res?.warnings?.length && (
+                    <div class="vp:alert vp:alert-warning vp:text-sm">
+                        <ul>
+                            {res.warnings.map((wn) => (
+                                <li>{wn}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+                {(res?.charts ?? []).map((c) => (c.kind == "gantt" ? gantt(c) : c.kind == "bars" ? bars(c) : null))}
+                {tables.length > 0 && (
+                    <section data-tables>
+                        <div role="tablist" class="vp:tabs vp:tabs-border">
+                            {tables.map((t) => (
+                                <button type="button" role="tab" class={`vp:tab ${current?.key == t.key ? "vp:tab-active" : ""}`} onclick={() => (tableTab = t.key)}>
+                                    {t.title}
+                                    <small>{t.rows.length}</small>
+                                </button>
+                            ))}
+                        </div>
+                        {current && tableView(current)}
+                    </section>
+                )}
+                {trace(r)}
+                {m(RunModel, { productId, runKey: r._key, template: draft?.template ?? "", templateName: spec(draft?.template)?.name ?? "", model: r.result?.model })}
+                {!!res?.params?.length && (
+                    <section data-used-params>
+                        <h4>{$L.l3791}</h4>
+                        <ul>
+                            {res.params.map((p) => (
+                                <li>
+                                    <span>{p.label}</span>
+                                    <b>
+                                        {p.value === null || p.value === undefined ? "–" : typeof p.value == "number" ? fmt.num(p.value, 2) : String(p.value)}
+                                        {p.unit ? ` ${p.unit}` : ""}
+                                    </b>
+                                    <small>{p.source == "user" ? $L.l3755 : p.source.startsWith("data:") ? $L.l3792 : $L.l3758}</small>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+                {!!res?.dataChecks?.length && (
+                    <section data-checks>
+                        <h4>{$L.l3793}</h4>
+                        <ul>
+                            {res.dataChecks.map((c) => (
+                                <li data-status={c.status}>
+                                    <i class={c.status == "ok" ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--alert-02]"} />
+                                    <span>
+                                        <b>{c.label}</b> · {c.check}
+                                    </span>
+                                    <small>{c.detail}</small>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+            </div>
+        );
+    };
+
+    const editor = (w: Workspace) => {
+        const s = spec(draft!.template);
+        if (!s) return <div class="vp:alert vp:alert-warning">{$L.l3794}</div>;
+        const certified = !!w.ontology?.certified,
+            incomplete = s.datasets.some((d) => {
+                const b = draft!.bindings.find((x) => x.dataset == d.name);
+                return d.required && (!b?.entityKey || d.fields.some((f) => f.required && !b.fields[f.name]));
+            });
+        return (
+            <section data-editor>
+                <header>
+                    <input
+                        class="vp:input vp:input-sm vp:font-semibold"
+                        value={draft!.name}
+                        maxlength={120}
+                        aria-label={$L.l3795}
+                        oninput={(ev: Event) => {
+                            draft!.name = (ev.target as HTMLInputElement).value;
+                            dirty = true;
+                        }}
+                    />
+                    <span class="vp:badge vp:badge-sm vp:badge-ghost">
+                        {s.name} · {s.problem}
+                    </span>
+                    <div class="vp:join" data-views>
+                        <button type="button" class={`vp:btn vp:btn-sm vp:join-item ${view == "setup" ? "vp:btn-active" : ""}`} onclick={() => (view = "setup")}>
+                            {$L.l3796}
+                        </button>
+                        <button type="button" class={`vp:btn vp:btn-sm vp:join-item ${view == "results" ? "vp:btn-active" : ""}`} disabled={!run} onclick={() => (view = "results")}>
+                            {$L.l3797}
+                        </button>
+                    </div>
+                    <div data-actions>
+                        {draft!._key && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-sm"
+                                data-share-button
+                                title={$L.l4159}
+                                onclick={() =>
+                                    $U.dialog.open(ShareScenario, {
+                                        productId,
+                                        scenarioKey: draft!._key,
+                                        name: draft!.name,
+                                        onShared: (n: number) => ((sharedCount = n), m.redraw()),
+                                    })
+                                }
+                            >
+                                <i class="vp:i-[solar--share-linear]" />
+                                {$L.l4177}
+                                {sharedCount > 0 && <span class="vp:badge vp:badge-xs vp:badge-primary">{sharedCount}</span>}
+                            </button>
+                        )}
+                        {access == "owner" && (
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={!!busy} onclick={remove} title={$L.l3798}>
+                                <i class="vp:i-[hugeicons--delete-02]" />
+                            </button>
+                        )}
+                        <button type="button" class="vp:btn vp:btn-sm" disabled={!!busy || !dirty || !canRun()} onclick={() => save().catch(() => undefined)}>
+                            {busy == "save" && <i class={$A.icons.ui.spinnerRing} />}
+                            {$L.l3799}
+                        </button>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            disabled={!!busy || !!running || !certified || incomplete || !canRun()}
+                            title={!canRun() ? $L.l4174 : !certified ? $L.l3726 : incomplete ? $L.l3800 : ""}
+                            onclick={() => execute()}
+                        >
+                            {busy == "run" || running ? <i class={$A.icons.ui.spinnerRing} /> : <i class="vp:i-[hugeicons--play]" />}
+                            {busy == "run" || running ? $L.l3801 : $L.l3802}
+                        </button>
+                    </div>
+                </header>
+                {newer && (
+                    <div data-newer-run>
+                        <i class="vp:i-[hugeicons--notification-01]" />
+                        <span>
+                            <b>{$L.l4251}</b> {$L.l4252.replace("%by%", newer.by ?? "").replace("%at%", fmt.time(newer.startedAt))}
+                        </span>
+                        <button type="button" class="vp:btn vp:btn-xs vp:btn-primary" onclick={() => (loadRun(newer!.key), (newer = null))}>
+                            {$L.l4253}
+                        </button>
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square" onclick={() => (newer = null)}>
+                            <i class={$A.icons.ui.cancelX} />
+                        </button>
+                    </div>
+                )}
+                {!canRun() && (
+                    <div data-view-only>
+                        <i class="vp:i-[solar--eye-linear]" />
+                        <span>
+                            <b>{$L.l4178}</b> {$L.l4179.replace("%o%", draft!.createdBy ?? "the owner")}
+                        </span>
+                    </div>
+                )}
+                {(running || busy == "run") && (
+                    <div data-running>
+                        <i class={$A.icons.ui.spinnerRing} />
+                        <div>
+                            <b>
+                                {$L.l4256} · {elapsed(running?.at ?? new Date().toISOString())}
+                            </b>
+                            <small>
+                                {running?.phase || $L.l3803}
+                                {running?.by && busy != "run" ? ` · ${$L.l4257.replace("%by%", running.by)}` : ""}
+                            </small>
+                            <span data-progress>
+                                {[1, 2, 3, 4].map((i) => (
+                                    <i data-done={(running?.step ?? 0) > i ? "" : undefined} data-now={(running?.step ?? 0) == i ? "" : undefined} />
+                                ))}
+                            </span>
+                        </div>
+                    </div>
+                )}
+                {view == "setup" ? setup(w, s) : run ? results(run) : null}
+                {runs.length > 0 && (
+                    <section data-history>
+                        <h4>{$L.l3804}</h4>
+                        <ul>
+                            {running && !runs.some((x) => x.key == running!.runKey) && (
+                                <li>
+                                    <button type="button" disabled data-running-row>
+                                        <span>{fmt.time(running.at)}</span>
+                                        <span>{running.by}</span>
+                                        <span data-run="running">
+                                            <i class={$A.icons.ui.spinnerRing} /> {$L.l4256}
+                                        </span>
+                                        <b>{elapsed(running.at)}</b>
+                                    </button>
+                                </li>
+                            )}
+                            {runs.map((x) => (
+                                <li>
+                                    <button type="button" aria-current={String(run?._key == x.key)} onclick={() => loadRun(x.key)}>
+                                        <span>{fmt.time(x.startedAt)}</span>
+                                        <span>{x.by}</span>
+                                        <span data-run={x.status}>{x.status}</span>
+                                        <b>{x.optimized !== undefined && x.optimized !== null ? fmt.value(x.optimized, undefined, x.unit) : "–"}</b>
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
+            </section>
+        );
+    };
+
+    // A run started elsewhere (another tab, a colleague, PulseIQ, the API) shows up when the page is looked at again:
+    // on returning to the tab, the open scenario is re-read and a newer run is offered.
+    let newer: RunItem | null = null;
+    const checkForNewRuns = () => {
+        if (document.visibilityState != "visible" || !selected || !draft?._key || busy) return;
+        const key = draft._key;
+        api<{ scenario: Scenario; runs: Array<RunItem> }>(ep().decisionScenario, "GET", { id: productId, key })
+            .then((d) => {
+                if (draft?._key != key) return;
+                const latest = d.runs?.[0];
+                if (latest && !runs.some((x) => x.key == latest.key)) {
+                    runs = d.runs;
+                    draft.lastRun = d.scenario.lastRun;
+                    if (run?._key != latest.key) newer = latest;
+                    m.redraw();
+                }
+            })
+            .catch(() => undefined);
+    };
+    const onFocus = () => checkForNewRuns();
+
+    return {
+        oncreate: () => {
+            document.addEventListener("visibilitychange", onFocus);
+            window.addEventListener("focus", onFocus);
+        },
+        onremove: () => {
+            stopPolling();
+            document.removeEventListener("visibilitychange", onFocus);
+            window.removeEventListener("focus", onFocus);
+        },
+        view: () => {
+            const wanted = m.route.param("run");
+            if (wanted && wanted != routedRun && draft?._key) {
+                routedRun = wanted;
+                if (run?._key != wanted) loadRun(wanted);
+            }
+            if (!state.touched) return m(SkeletonRecord);
+            const w = ws();
+            if (!w) return m(NoData, { state });
+            if (attrs.focus) {
+                const name = draft?.name ?? (creating ? $L.l4009 : "…");
+                return (
+                    <div class="ProductDecisions" data-focus>
+                        <header data-top>
+                            <nav data-crumbs>
+                                <button type="button" onclick={() => attrs.onNavigate?.({ back: true })}>
+                                    <i class="vp:i-[hugeicons--arrow-left-01]" />
+                                    {$L.l3723}
+                                </button>
+                                <i class="vp:i-[hugeicons--arrow-right-01] vp:opacity-40" />
+                                <span>{attrs.title}</span>
+                                <i class="vp:i-[hugeicons--arrow-right-01] vp:opacity-40" />
+                                <b>{name}</b>
+                            </nav>
+                            {certificationBar(w)}
+                            {w.ontology && (
+                                <button type="button" class="vp:btn vp:btn-sm" data-rules-button onclick={openRules} title={$L.l3955}>
+                                    <i class="vp:i-[hugeicons--shield-key]" />
+                                    {$L.l3954}
+                                </button>
+                            )}
+                        </header>
+                        {w.service && <div class="vp:alert vp:alert-error vp:text-sm">{w.service}</div>}
+                        <main>{draft ? editor(w) : creating ? gallery(w) : m(SkeletonRecord)}</main>
+                    </div>
+                );
+            }
+            return (
+                <div class="ProductDecisions">
+                    <header data-top>
+                        <div>
+                            <h3>
+                                <i class={attrs.title ? $A.icons.ui.widgetDT : "vp:i-[hugeicons--chart-relationship]"} />
+                                {attrs.title ?? $L.l3723}
+                            </h3>
+                            <p>{$L.l3805}</p>
+                        </div>
+                        {certificationBar(w)}
+                        {w.ontology && (
+                            <button type="button" class="vp:btn vp:btn-sm" data-rules-button onclick={openRules} title={$L.l3955}>
+                                <i class="vp:i-[hugeicons--shield-key]" />
+                                {$L.l3954}
+                            </button>
+                        )}
+                    </header>
+                    {w.service && <div class="vp:alert vp:alert-error vp:text-sm">{w.service}</div>}
+                    <div data-layout>
+                        {sidebar(w)}
+                        <main>{draft ? editor(w) : creating || !w.scenarios.length ? gallery(w) : <p data-empty>{$L.l3806}</p>}</main>
+                    </div>
+                </div>
+            );
+        },
+    };
+};

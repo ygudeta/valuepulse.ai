@@ -33,6 +33,7 @@ const profiles = {
     query: QueryProfile,
     thread: ThreadProfile,
     biboard: BIBoardProfile,
+    board: BIBoardProfile, // jobs report dashboards as "board"
     company: CompanyProfile,
     product: ProductProfile,
     aimodel: AIModelProfile,
@@ -53,8 +54,15 @@ export const EntityProfile: m.Component<EntityProfile> = {
             source: { from, entity },
         },
     }) =>
-        from in profiles ? (
+        (from as string) == "deleted" && entity ? (
+            <div class="vp:grid vp:text-sm" data-deleted-source>
+                <span class="vp:line-through vp:opacity-70">{(entity as any).name}</span>
+                <small class="vp:text-xs vp:opacity-55">{$L.l4067.replace("%k%", (entity as any).kind ?? "")}</small>
+            </div>
+        ) : from in profiles && entity ? (
             m((profiles as any)[from], { profile, entity })
+        ) : !entity || (from as string) == "unknown" ? (
+            <div class="vp:text-sm vp:opacity-55">{$L.l4066}</div>
         ) : (
             <div>{$U.text.supplant($L.l646, { from })}</div>
         ),

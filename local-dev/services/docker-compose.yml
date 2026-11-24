@@ -26,6 +26,25 @@ services:
     container_name: vp-sqlglot
     restart: unless-stopped
     ports: ["127.0.0.1:8000:8000"]
+  decisioniq:
+    build:
+      context: ../../ValuePulse.Backend-master/decisioniq_api
+    container_name: vp-decisioniq
+    restart: unless-stopped
+    ports: ["127.0.0.1:8001:8001"]
+  trino:
+    # Composable engine: reads Iceberg REST catalogs (Unity Catalog, Snowflake Horizon, BigLake) with vended credentials
+    build: ./trino
+    container_name: vp-trino
+    restart: unless-stopped
+    ports: ["127.0.0.1:8088:8080"]
+    volumes: ["trino-catalogs:/etc/trino/catalog"]
+  spark:
+    # Composable engine: Apache Spark 4 + Spark Connect, Iceberg REST catalogs with vended credentials
+    build: ./spark
+    container_name: vp-spark
+    restart: unless-stopped
+    ports: ["127.0.0.1:15002:15002", "127.0.0.1:4040:4040"]
   airflow:
     image: apache/airflow:2.10.5-python3.11
     container_name: vp-airflow
@@ -41,6 +60,7 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["airflow-home:/opt/airflow"]
 volumes:
+  trino-catalogs:
   arango-data:
   arango-apps:
   qdrant-data:

@@ -73,10 +73,12 @@ public sealed class WriteBackService
     private readonly BigQueryRepository _bigquery;
     private readonly SnowflakeRepository _snowflake;
     private readonly ILogger<WriteBackService> _log;
+    private readonly PublishedLineageService _lineage;
 
     public WriteBackService(AppDbContext db, ArangoGraphService arango, SqlGlotClient glot, PostgresRepository pg, MySQLRepository mysql,
-        SQLServerRepository mssql, OracleRepository oracle, DatabricksRepository databricks, BigQueryRepository bigquery, SnowflakeRepository snowflake, ILogger<WriteBackService> log)
-    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; }
+        SQLServerRepository mssql, OracleRepository oracle, DatabricksRepository databricks, BigQueryRepository bigquery, SnowflakeRepository snowflake, ILogger<WriteBackService> log,
+        PublishedLineageService lineage)
+    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; _lineage = lineage; }
 
     private static string? DialectOf(string? platform) => platform?.ToLowerInvariant() switch
     {
@@ -129,7 +131,9 @@ public sealed class WriteBackService
     {
         var source = (sourceSql ?? "").Trim().TrimEnd(';').Trim();
         var transform = (transformSql ?? "").Trim();
-        if (source.Length == 0 || source.Contains(';')) throw new InvalidOperationException("The query must be a single SELECT.");
+        // one statement: a semicolon inside a comment or a string ("…in order; it stops…", 'a;b') doesn't make two
+        var code = Regex.Replace(source, @"--[^\n]*|/\*[\s\S]*?\*/|'(?:[^']|'')*'|""(?:[^""]|"""")*""|`[^`]*`", " ");
+        if (source.Length == 0 || code.Contains(';')) throw new InvalidOperationException("The query must be a single SELECT.");
         if (Regex.Matches(transform, Placeholder).Count < 1) throw new InvalidOperationException("The grid steps are not valid.");
 
         // the grid's DuckDB SQL in the source's dialect, then the user's query in place of the placeholder
@@ -151,7 +155,15 @@ public sealed class WriteBackService
             body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", Placeholder);
             body = source[..at].TrimEnd() + ",\n" + Placeholder + " AS (\n" + final + "\n)\n" + body;
         }
-        else body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
+        else
+        {
+            // a derived table needs an alias in MySQL and SQL Server (Oracle takes one without AS); one the steps already
+            // give it (FROM __vp_source__ t) is kept
+            var alias = dialect == "oracle" ? " vp_source" : " AS vp_source";
+            const string next = @"(?!\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|HAVING|WINDOW|QUALIFY|OFFSET|FETCH|EXCEPT|INTERSECT|MINUS|PIVOT|UNPIVOT|SAMPLE|TABLESAMPLE)\b)[A-Za-z_])";
+            body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?{next}", "(\n" + source + "\n)" + alias, RegexOptions.IgnoreCase);
+            body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
+        }
 
         bool safe;
         try { safe = await _glot.QuerySafeAsync(body, dialect, ct); }
@@ -173,22 +185,119 @@ public sealed class WriteBackService
         return await BuildSelectAsync(connection, dialect, sourceSql, transform, ct);
     }
 
+    /// <summary>Runs one statement on a connection with its own driver (DDL or DML; callers build and check it).</summary>
+    public async Task ExecuteAsync(ConnectionDB connection, string statement, CancellationToken ct)
+    {
+        switch (connection.PlatformName?.ToLowerInvariant())
+        {
+            case "postgresql": await _pg.ExecuteStatementAsync(connection, statement, ct); break;
+            case "mysql": await _mysql.ExecuteStatementAsync(connection, statement, ct); break;
+            case "mssql": await _mssql.ExecuteStatementAsync(connection, statement, ct); break;
+            case "oracledb": await _oracle.ExecuteStatementAsync(connection, statement, ct); break;
+            case "databricks": await _databricks.ExecuteStatementAsync(connection, statement, ct); break;
+            case "bigquery": await _bigquery.ExecuteStatementAsync(connection, statement, ct); break;
+            case "snowflake": await _snowflake.ExecuteStatementAsync(connection, statement, ct); break;
+            default: throw new InvalidOperationException($"Writing to {connection.PlatformName} is not available yet.");
+        }
+    }
+
+    /// <summary>Schemas of the table's database (from the catalog), for choosing where to save.</summary>
+    public async Task<List<string>> SchemasAsync(string tableKey)
+    {
+        var list = await _arango.GetSiblingTablesAsync(tableKey.Split('/').Last());
+        return list.Select(t => t.Schema).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+    }
+
+    /// <summary>Whether a table or view with this full name is already in the catalog next to the table.</summary>
+    public async Task<bool> ExistsAsync(string tableKey, string target)
+    {
+        var list = await _arango.GetSiblingTablesAsync(tableKey.Split('/').Last());
+        return list.Any(t => t.FullName != null && (t.FullName.Equals(target, StringComparison.OrdinalIgnoreCase)
+            || t.FullName.EndsWith("." + target, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>
+    /// Lineage of a saved view/table: the tables its statement reads (the Explorer table and any joined ones), and the
+    /// column flows SQLGlot finds in the statement, recorded under the name the catalog will give the new object.
+    /// </summary>
+    private async Task RecordLineageAsync(string repositoryId, ConnectionDB connection, string target, string kind, string statement, long writeBackId,
+        long companyId, long userId, CancellationToken ct, WriteBackRequest? req = null)
+    {
+        try
+        {
+            var table = await _arango.GetVertexByKeyAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table", repositoryId.Split('/').Last());
+            var srcFull = table?.FullName ?? table?.Name ?? "";
+            var src = srcFull.Split('.');
+            var t = target.Split('.');
+            var platform = connection.PlatformName?.ToLowerInvariant();
+            var full = platform == "bigquery" ? (src.Length >= 3 ? src[0] + "." : "") + target
+                : string.Join(".", (src.Length > t.Length ? src[..(src.Length - t.Length)] : Array.Empty<string>()).Concat(t));
+            if (platform is "snowflake" or "oracledb") full = full.ToUpperInvariant();
+            var f = full.Split('.');
+            var dialect = DialectOf(platform) ?? "";
+            var entries = await ValuePulse.Backend.Repository.Helper.SqlColumnLineage.ForTableAsync(_glot, new[] { statement }, dialect,
+                f.Length >= 3 ? string.Join(".", f[..^2]) : "", f.Length >= 2 ? f[^2] : "", f[^1], null, ct);
+            string Name(ValuePulse.Backend.Models.Graph.DTO.ColumnInfo? c)
+            {
+                var parts = new[] { c?.TableInfo?.CatalogName, c?.TableInfo?.SchemaName, c?.TableInfo?.Name }.Where(x => !string.IsNullOrEmpty(x)).ToArray();
+                var n = string.Join(".", parts);
+                // the Explorer table under its catalog name when the statement names it shorter
+                return srcFull.Length > 0 && (srcFull.Equals(n, StringComparison.OrdinalIgnoreCase) || srcFull.EndsWith("." + n, StringComparison.OrdinalIgnoreCase)) ? srcFull : n;
+            }
+            var columns = entries.Where(e => e.SourceColumn?.Name != null && e.TargetColumn?.Name != null)
+                .Select(e => new PublishedColumnFlow { SourceTable = Name(e.SourceColumn), SourceColumn = e.SourceColumn.Name, TargetColumn = e.TargetColumn.Name })
+                .Where(c => c.SourceTable.Length > 0).ToList();
+            // The combined statement hides the query behind SELECT * (columns trace to "*"): trace the grid's steps over
+            // __vp_source__ and the query separately, then join them (step column ← query column ← table column)
+            if (req != null && (columns.Count == 0 || columns.Any(c => c.SourceColumn == "*")))
+            {
+                var steps = await ValuePulse.Backend.Repository.Helper.SqlColumnLineage.ForTableAsync(_glot,
+                    new[] { $"CREATE VIEW vp_target AS {req.Transform}" }, "duckdb", "", "", "vp_target", null, ct);
+                var query = await ValuePulse.Backend.Repository.Helper.SqlColumnLineage.ForTableAsync(_glot,
+                    new[] { $"CREATE VIEW vp_source AS {req.SourceSql.Trim().TrimEnd(';')}" }, dialect, "", "", "vp_source", null, ct);
+                var composed = new List<PublishedColumnFlow>();
+                foreach (var e in steps.Where(e => e.SourceColumn?.Name != null && e.TargetColumn?.Name != null))
+                {
+                    var via = e.SourceColumn.Name;
+                    // the query's column of that name, or a SELECT * passing the table's column through
+                    var origins = query.Where(q => string.Equals(q.TargetColumn?.Name, via, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (origins.Count == 0) origins = query.Where(q => q.TargetColumn?.Name == "*" || q.SourceColumn?.Name == "*")
+                        .Select(q => new ValuePulse.Backend.Models.Graph.DTO.ColumnLineageEntry { SourceColumn = new ValuePulse.Backend.Models.Graph.DTO.ColumnInfo { TableInfo = q.SourceColumn?.TableInfo, Name = via } }).ToList();
+                    if (origins.Count == 0 && query.Count == 0)
+                        origins = new() { new ValuePulse.Backend.Models.Graph.DTO.ColumnLineageEntry { SourceColumn = new ValuePulse.Backend.Models.Graph.DTO.ColumnInfo { Name = via } } };
+                    foreach (var o in origins)
+                    {
+                        var tableName = o.SourceColumn?.TableInfo == null ? srcFull : Name(o.SourceColumn);
+                        composed.Add(new PublishedColumnFlow
+                        {
+                            SourceTable = string.IsNullOrEmpty(tableName) ? srcFull : tableName, SourceColumn = o.SourceColumn?.Name ?? via,
+                            TargetColumn = e.TargetColumn.Name,
+                            Derived = !string.Equals(e.TargetColumn.Name, via, StringComparison.OrdinalIgnoreCase),
+                        });
+                    }
+                }
+                if (composed.Count > 0) columns = composed.GroupBy(c => (c.SourceTable.ToLowerInvariant(), c.SourceColumn.ToLowerInvariant(), c.TargetColumn.ToLowerInvariant())).Select(g => g.First()).ToList();
+            }
+            var by = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
+            await _lineage.RecordAsync(new PublishedLineageDoc
+            {
+                CompanyId = companyId, TargetKind = kind, Target = full, ConnectionId = connection.Id,
+                ProducerKind = "explorer", ProducerId = $"writeback-{writeBackId}", ProducerName = $"Explorer · saved {kind}",
+                Detail = $"{(kind == "view" ? "CREATE VIEW" : "CREATE TABLE AS")} on {connection.Name}",
+                Sources = new[] { srcFull }.Concat(columns.Select(c => c.SourceTable)).ToList(), Columns = columns, By = by,
+            });
+            await _lineage.RefreshCatalogAsync(connection.Id, companyId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Lineage for saved {Target} not recorded", target);
+        }
+    }
+
     public async Task<WriteBackResult> SaveAsync(string repositoryId, WriteBackRequest req, long companyId, long userId, CancellationToken ct)
     {
         var (statement, target, connection) = await PrepareAsync(repositoryId, req, ct);
-        try
-        {
-            switch (connection.PlatformName?.ToLowerInvariant())
-            {
-                case "postgresql": await _pg.ExecuteStatementAsync(connection, statement, ct); break;
-                case "mysql": await _mysql.ExecuteStatementAsync(connection, statement, ct); break;
-                case "mssql": await _mssql.ExecuteStatementAsync(connection, statement, ct); break;
-                case "oracledb": await _oracle.ExecuteStatementAsync(connection, statement, ct); break;
-                case "databricks": await _databricks.ExecuteStatementAsync(connection, statement, ct); break;
-                case "bigquery": await _bigquery.ExecuteStatementAsync(connection, statement, ct); break;
-                case "snowflake": await _snowflake.ExecuteStatementAsync(connection, statement, ct); break;
-            }
-        }
+        try { await ExecuteAsync(connection, statement, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogWarning("Write-back to {Target} on connection {Connection} failed: {Error}", target, connection.Id, ex.Message);
@@ -201,6 +310,7 @@ public sealed class WriteBackService
         };
         _db.WriteBacks.Add(row);
         await _db.SaveChangesAsync(ct);
+        await RecordLineageAsync(repositoryId, connection, target, req.Kind.ToLowerInvariant(), statement, row.Id, companyId, userId, ct, req);
         _log.LogInformation("Write-back: user {User} created {Kind} {Target} on connection {Connection}", userId, row.Kind, target, connection.Id);
         return new WriteBackResult(row.Id, row.Kind, target, statement);
     }

@@ -122,7 +122,7 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 return new Conversation { Type = "error", Modalities = new List<Modality> { new Modality { Type = "html", Data = "Session ID is missing." } } };
             }
-            request.UserId ??= ResolveCurrentUserId();
+            if (await GuardAsync(request) is { } denied) return Refusal(denied);
 
             // =========================================================================
             // 🚀 FAST-LANE: PRE-COMPUTED KPI INTERCEPT
@@ -190,6 +190,60 @@ namespace ValuePulse.Backend.API.Hubs
             return result.Output as Conversation;
         }
 
+        /// <summary>
+        /// Every entry point: the tenant and user come from the sign-in (never from the browser), and the product must be
+        /// in the caller's company and allow <paramref name="permission"/> (its grants, or the company default).
+        /// </summary>
+        private async Task<string?> GuardAsync(UserMessageRequest request, string permission = "productAIChat")
+        {
+            if (!long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId) || companyId <= 0) return "Sign in again to use PulseIQ.";
+            request.TenantId = companyId;
+            request.UserId = ResolveCurrentUserId();
+            var productIds = new List<long>();
+            if (request.ProductId > 0) productIds.Add(request.ProductId);
+            foreach (var src in request.Sources ?? new List<SourceRequest>())
+                if (string.Equals(src.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(src.Entity, out var pid) && pid > 0) productIds.Add(pid);
+            if (productIds.Count == 0) return null;
+            using var scope = Context.GetHttpContext()!.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            var access = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+            foreach (var pid in productIds.Distinct())
+            {
+                if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == pid && p.CompanyId == companyId)) return "That data product doesn't exist.";
+                if (!await access.HasProductPermissionAsync(pid, permission, Context.User!)) return "You don't have access to this data product. Ask its owner for access.";
+            }
+            return null;
+        }
+
+        /// <summary>A table opened in Explorer: the same check as the table's own endpoints.</summary>
+        private async Task<string?> GuardTableAsync(string? repoId, string permission)
+        {
+            var key = (repoId ?? "").Replace("Table/", "", StringComparison.OrdinalIgnoreCase);
+            if (key.Length == 0) return null;
+            using var scope = Context.GetHttpContext()!.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateScope();
+            var guard = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+            return await guard.DenyReasonAsync(key, permission, Context.User!);
+        }
+
+        /// <summary>SQL sent by the browser only runs when it can't change anything (fail closed).</summary>
+        private async Task<string?> ReadOnlyAsync(string? sql, string? platform)
+        {
+            if (string.IsNullOrWhiteSpace(sql)) return null;
+            try
+            {
+                var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform ?? "") ?? "";
+                return await _sqlGlotClient.QuerySafeAsync(sql, dialect) ? null : "Only read-only queries can run here.";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Read-only check unavailable");
+                return "The query couldn't be checked, so it wasn't run.";
+            }
+        }
+
+        private static Conversation Refusal(string message) =>
+            new() { Type = "error", Modalities = new List<Modality> { new Modality { Type = "html", Data = System.Net.WebUtility.HtmlEncode(message) } },
+                    Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(message) } } };
+
         private long? ResolveCurrentUserId()
         {
             var value = Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -240,6 +294,7 @@ namespace ValuePulse.Backend.API.Hubs
                 ParentContextId = drilldownRequest.ParentContextId, // Correctly branches from the chart's context.
                 Message = $"Drill down into the value '{drilldownRequest.DrilldownValue}' from the chart titled '{drilldownRequest.ChartTitle}'."
             };
+            if (await GuardAsync(userMessageRequest) is { } denied) return Refusal(denied);
 
             var context = await _sessionManager.GetActiveContextForRequestAsync(userMessageRequest, Context.ConnectionId);
             context.DrilldownInfo = new DrilldownContext
@@ -286,6 +341,9 @@ namespace ValuePulse.Backend.API.Hubs
                 Message = $"Run KPI: {title}",
                 ParentContextId = null
             };
+            if (await GuardAsync(request, "productQuery") is { } denied) return Refusal(denied);
+            var platform = await _context.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => p.Connection != null ? p.Connection.PlatformName : null).FirstOrDefaultAsync();
+            if (await ReadOnlyAsync(kpiSql, platform) is { } notReadOnly) return Refusal(notReadOnly);
 
             var context = await _sessionManager.GetActiveContextForRequestAsync(request, Context.ConnectionId);
             context.Message = request.Message;
@@ -322,6 +380,8 @@ namespace ValuePulse.Backend.API.Hubs
         {
             if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.RepoId))
                 return new Conversation { Type = "error", Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = "Missing SessionId or RepoId" } } };
+            if (await GuardTableAsync(request.RepoId, "repositoryQuery") is { } deniedTable) return Refusal(deniedTable);
+            if (request.Source != null && await GuardAsync(new UserMessageRequest { Sources = new List<SourceRequest> { request.Source } }) is { } deniedSource) return Refusal(deniedSource);
             try
             {
                 var context = await _sessionManager.InitializeRepoContextAsync(request.SessionId, request.RepoId, request.Sql, Context.ConnectionId, request.Source);
@@ -388,6 +448,8 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 return new Conversation { Type = "error", Modalities = new List<Modality> { new Modality { Type = "html", Data = "Missing SessionId or RepoId" } } };
             }
+            if (await GuardTableAsync(request.RepoId, "repositoryDetailsRead") is { } deniedTable) return Refusal(deniedTable);
+            if (request.Source != null && await GuardAsync(new UserMessageRequest { Sources = new List<SourceRequest> { request.Source } }) is { } deniedSource) return Refusal(deniedSource);
 
             try
             {
@@ -1237,6 +1299,7 @@ namespace ValuePulse.Backend.API.Hubs
                 return new List<string>();
             }
 
+            if (await ReadOnlyAsync(baseSql, context.Connection.PlatformName) is not null) return new List<string>();
             var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection.PlatformName);
 
             if (string.IsNullOrEmpty(dialect))

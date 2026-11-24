@@ -18,6 +18,8 @@ import { WorkIqStorageSettings } from "@modules/workiq/WorkIqStorageSettings";
 import { ConnectionOptions } from "@modules/connections/ConnectionOptions";
 import { ConnectionProfile } from "@modules/connections/ConnectionProfile";
 import { ConnectionRecords } from "@modules/connections/ConnectionRecords";
+import { ComposableEngines } from "@modules/connections/ComposableEngines";
+import { PlatformServices } from "@modules/connections/PlatformServices";
 
 export const ConnectionsList: m.ClosureComponent = () => {
     const authenticationsList: Array<{ id: string; name: string }> = [],
@@ -229,6 +231,10 @@ export const ConnectionsList: m.ClosureComponent = () => {
                     )}
                     {/** Page Footer */}
                     {m(ListPaginate, { state: connectionsState })}
+                    {/** Composable engines (Trino, Spark, DuckDB) reading Iceberg REST catalogs of these connections */}
+                    {m(ComposableEngines)}
+                    {/** The servers the platform itself runs on, by module (solver service, mail, video, storage, AI) */}
+                    {m(PlatformServices)}
                 </section>,
             );
         },

@@ -179,7 +179,12 @@ public class WorkController : ControllerBase
         {
             var (bytes, _, ext) = Build(input.Doc, input.Format);
             using var ms = new MemoryStream(bytes);
-            return Ok(await _workiq.CreateFileAsync(_user.CompanyId, _user.UserId, input.ParentId, WorkFiles.FileName(input.Doc, ext).Replace('_', ' '), ms, ct));
+            // older PulseIQ files at the top of My files join them (once)
+            try { await _workiq.OrganizePulseIqAsync(_user.CompanyId, _user.UserId, ct); } catch { /* tidying never blocks a save */ }
+            // no folder given: PulseIQ's own folder, by kind (PulseIQ / Documents, Presentations, Spreadsheets)
+            var parent = input.ParentId ?? await _workiq.FolderPathAsync(_user.CompanyId, _user.UserId,
+                new[] { "PulseIQ", ext switch { "docx" => "Documents", "xlsx" => "Spreadsheets", _ => "Presentations" } }, ct);
+            return Ok(await _workiq.CreateFileAsync(_user.CompanyId, _user.UserId, parent, WorkFiles.FileName(input.Doc, ext).Replace('_', ' '), ms, ct));
         }
         catch (WorkIqException ex)
         {

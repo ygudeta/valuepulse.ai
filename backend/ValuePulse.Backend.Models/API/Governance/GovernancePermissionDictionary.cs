@@ -116,6 +116,15 @@ public static class GovernancePermissionDictionary
             Perm("workiqTemplateManage", "WorkIQ Template Manage"),
             Perm("workiqStorageManage", "WorkIQ Storage Manage"));
 
+        yield return Scope("pulseiq", "PulseIQ",
+            Perm("pulseiqAccess", "PulseIQ Access"),
+            Perm("pulseiqWeb", "PulseIQ Web Search"),
+            Perm("pulseiqConnectors", "PulseIQ Connected Apps"));
+
+        yield return Scope("collabiq", "CollabIQ",
+            Perm("collabAccess", "CollabIQ Access"),
+            Perm("collabCompanion", "CollabIQ Companion"));
+
         yield return Scope("workflows", "Workflows",
             PermList("workflowsList", "Workflows List"),
             Perm("workflowDetailsRead", "Workflow Details Read"),

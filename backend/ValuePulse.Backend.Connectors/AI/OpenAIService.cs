@@ -103,6 +103,30 @@ namespace ValuePulse.Backend.Connectors.AI
             }
         }
 
+        /// <summary>A completion that also reads files (dashboard screenshots, PDFs): images and PDFs go with the prompt.</summary>
+        public async Task<string> GetChatCompletionWithAttachmentsAsync(string prompt, List<AiAttachment> attachments, AiModelRequestContext context, CancellationToken cancellationToken = default)
+        {
+            var resolvedContext = await _selectionResolver.ResolveChatAsync(ForCaller(context), cancellationToken);
+            try
+            {
+                var result = await _chatCompletionClient.CompleteAsync(new AiChatCompletionRequest
+                {
+                    Prompt = prompt,
+                    MaxTokens = resolvedContext.MaxTokens ?? _defaults.MaxTokens,
+                    Temperature = _defaults.Temperature,
+                    TopP = _defaults.TopP,
+                    Attachments = attachments,
+                }, resolvedContext, cancellationToken);
+                await _usageLogger.LogAsync(new AiUsageLogEntry { Context = resolvedContext, Usage = result.Usage, LatencyMs = result.LatencyMs, Succeeded = true }, cancellationToken);
+                return result.Text;
+            }
+            catch (Exception ex)
+            {
+                await _usageLogger.LogAsync(new AiUsageLogEntry { Context = resolvedContext, Succeeded = false, ErrorCode = ex.GetType().Name }, cancellationToken);
+                throw;
+            }
+        }
+
         public async Task<string> GetChatCompletionDeterministicAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default)
         {
             const long deterministicSeed = 42;

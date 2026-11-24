@@ -38,6 +38,13 @@ namespace ValuePulse.Backend.Connectors.SQLRunner
         /// valid Arrow IPC stream, written to <paramref name="output"/> as it arrives (no rows held in memory).
         /// One read stream keeps it simple and ordered enough for the grid (DuckDB sorts in the browser).
         /// </summary>
+        /// <summary>A dry run: the bytes the query would scan, without running it (BigQuery bills by bytes scanned).</summary>
+        public async Task<long?> DryRunBytesAsync(string sql, CancellationToken ct)
+        {
+            var job = await _client.CreateQueryJobAsync(sql, null, new QueryOptions { UseLegacySql = false, DryRun = true }, ct);
+            return job.Resource?.Statistics?.TotalBytesProcessed ?? job.Resource?.Statistics?.Query?.TotalBytesProcessed;
+        }
+
         /// <summary>Runs one statement (write-back DDL) and waits for it; throws with BigQuery's message on failure.</summary>
         public async Task ExecuteStatementAsync(string sql, CancellationToken ct)
         {

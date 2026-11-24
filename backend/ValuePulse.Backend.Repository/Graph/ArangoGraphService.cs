@@ -595,6 +595,30 @@ FOR db IN Database
             return (await TraverseGraphAsync(traversal)).ToList();
         }
 
+        /// <summary>A table found by name under a database (estimates): its key, full name and row count.</summary>
+        public sealed class TableSizeDto
+        {
+            public string Key { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string? FullName { get; set; }
+            public long? RowCount { get; set; }
+        }
+
+        /// <summary>Tables of a database (through its schemas) whose name is one of these, case-insensitive.</summary>
+        public async Task<List<TableSizeDto>> TablesNamedInDatabaseAsync(string databaseId, IEnumerable<string> names)
+        {
+            var lower = names.Select(n => n.ToLowerInvariant()).Distinct().ToList();
+            if (lower.Count == 0) return new();
+            var response = await _client.Cursor.PostCursorAsync<TableSizeDto>(new PostCursorBody
+            {
+                Query = @"FOR v IN 2..2 OUTBOUND @db HasSchema, HasTable
+                            FILTER IS_SAME_COLLECTION('Table', v) AND v.removedAt == null AND LOWER(v.name) IN @names
+                            RETURN { Key: v._key, Name: v.name, FullName: v.fullName, RowCount: v.rowCount }",
+                BindVars = new Dictionary<string, object> { ["db"] = databaseId, ["names"] = lower },
+            });
+            return response.Result?.ToList() ?? new();
+        }
+
         public async Task<List<TableVertex>> GetTablesForSchema(string schemaId)
         {
             var traversal = new GraphTraversal<TableVertex>

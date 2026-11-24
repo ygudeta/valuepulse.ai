@@ -1,4 +1,6 @@
 import m from "mithril";
+import { FormSchedule } from "@elements/FormSchedule";
+import { browserZone } from "@core/schedule";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -224,9 +226,8 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
         name = `${entity.name} ${$L.l1700}`,
         purpose = "",
         audience = "",
-        cadence: "daily" | "weekly" | "monthly" = "daily",
-        time = "06:00",
-        weekday = 1,
+        /** when the report runs: the same picker as every other schedule */
+        schedule: { cron: string; timezone: string; mode: string } = { cron: "0 6 * * *", timezone: browserZone(), mode: "simple" },
         summaryDays = 395,
         detailDays = 90,
         checks: Check[] = [],
@@ -279,10 +280,6 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                 .catch((e: any) => (error = e?.response?.message ?? $L.l1514))
                 .finally(() => ((testing = false), m.redraw()));
         },
-        cron = () => {
-            const [h, mi] = time.split(":").map((x) => Number(x) || 0);
-            return cadence == "weekly" ? `${mi} ${h} * * ${weekday}` : cadence == "monthly" ? `${mi} ${h} 1 * *` : `${mi} ${h} * * *`;
-        },
         save = () => {
             if (saving) return;
             saving = true;
@@ -300,7 +297,7 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                         note: "",
                         purpose: purpose.trim() || null,
                         audience: audience || null,
-                        schedule: { cron: cron(), mode: "simple", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+                        schedule,
                         retention: { summaryDays, detailDays, rawDays: 30 },
                         reportColumns: plan.map((c) => ({ name: c.name, skip: !c.report, distribution: c.distribution, shape: c.shape })),
                         checks: Array.from(byColumn, ([id, list]) => ({
@@ -356,13 +353,12 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                     audience = saved.audience ?? "";
                     summaryDays = saved.retention?.summaryDays ?? summaryDays;
                     detailDays = saved.retention?.detailDays ?? detailDays;
-                    const c = String(saved.schedule?.cron ?? "").trim(),
-                        parts = c.split(/\s+/);
-                    if (parts.length == 5 && /^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1])) {
-                        time = `${parts[1].padStart(2, "0")}:${parts[0].padStart(2, "0")}`;
-                        cadence = parts[2] != "*" ? "monthly" : parts[4] != "*" ? "weekly" : "daily";
-                        if (parts[4] != "*") weekday = Number(parts[4]) || 1;
-                    } else cadence = c.includes("week") ? "weekly" : c.includes("month") ? "monthly" : "daily";
+                    if (saved.schedule?.cron)
+                        schedule = {
+                            cron: String(saved.schedule.cron),
+                            timezone: saved.schedule.timezone || "UTC",
+                            mode: saved.schedule.mode || "simple",
+                        };
                     (saved.reportColumns ?? []).forEach((rc: any) => {
                         const p = plan.find((x) => x.name == rc.name);
                         p && Object.assign(p, { report: !rc.skip, distribution: rc.distribution, shape: rc.shape });
@@ -555,38 +551,7 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                         {/** 3. when it runs, and how long reports are kept */}
                         {step == 3 && (
                             <div data-wizard-form>
-                                <div>
-                                    <span>{$L.l1518}</span>
-                                    <div data-chips>
-                                        {(["daily", "weekly", "monthly"] as const).map((v) => (
-                                            <button type="button" aria-pressed={cadence == v ? "true" : "false"} onclick={() => (cadence = v)}>
-                                                {{ daily: $L.l1519, weekly: $L.l1520, monthly: $L.l1521 }[v]}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                                <div data-wizard-row>
-                                    {cadence == "weekly" && (
-                                        <label>
-                                            <span>{$L.l1718}</span>
-                                            <select class="vp:select vp:select-sm" onchange={(e: Event) => (weekday = Number((e.target as HTMLSelectElement).value))}>
-                                                {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                                                    <option value={d} selected={weekday == d}>
-                                                        {new Date(2026, 10, 15 + d).toLocaleDateString(undefined, { weekday: "long" })}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </label>
-                                    )}
-                                    <label>
-                                        <span>{$L.l1719}</span>
-                                        <input type="time" class="vp:input vp:input-sm vp:w-36" value={time} oninput={(e: Event) => (time = (e.target as HTMLInputElement).value || time)} />
-                                    </label>
-                                    <label>
-                                        <span>{$L.l1720}</span>
-                                        <input class="vp:input vp:input-sm" disabled value={Intl.DateTimeFormat().resolvedOptions().timeZone} />
-                                    </label>
-                                </div>
+                                {m(FormSchedule, { title: $L.l1518, target: { schedule }, field: "schedule" })}
                                 <div data-wizard-row>
                                     <label>
                                         <span>{$L.l1721}</span>

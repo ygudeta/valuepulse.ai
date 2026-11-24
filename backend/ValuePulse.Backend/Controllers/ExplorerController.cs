@@ -59,16 +59,25 @@ namespace ValuePulse.Backend.API.Controllers
             _effectivePermissions = effectivePermissions;
         }
 
-        // GET: /explorer?pinned=true&limit=10&skip=0&from=product&entity=123
+        // GET: /explorer?pinned=true&limit=10&skip=0&from=product&entity=123&search=load factor
         [HttpGet]
         public async Task<ActionResult<CollectionApiResponse<ExplorerQueryModel>>> List(
             [FromQuery] bool? pinned,
             [FromQuery] string? from,
             [FromQuery] string? entity,
             [FromQuery] int? limit,
-            [FromQuery] int? skip)
+            [FromQuery] int? skip,
+            [FromQuery] string? search)
         {
             var query = _context.Explorers.Where(e => e.CompanyId == _currentUser.CompanyId);
+
+            // Search: every word must appear in the name, the note or the SQL (case-insensitive)
+            if (!string.IsNullOrWhiteSpace(search))
+                foreach (var word in search.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(6))
+                {
+                    var like = "%" + word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+                    query = query.Where(e => EF.Functions.ILike(e.Name, like) || EF.Functions.ILike(e.Note ?? "", like) || EF.Functions.ILike(e.Input, like));
+                }
 
             // Filters
             if (pinned.HasValue)
@@ -98,6 +107,7 @@ namespace ValuePulse.Backend.API.Controllers
                     e.Input,
                     e.SourceFrom,
                     e.SourceEntity,
+                    e.Engine,
                     e.Semantic,
                     Product = e.SourceFrom == "product"
                         ? _context.Products.Where(p => p.Id.ToString() == e.SourceEntity)
@@ -263,7 +273,7 @@ namespace ValuePulse.Backend.API.Controllers
                     if (repository != null)
                     {
                         repository.Definitions = null;
-                        repository.Platform = GetPlatformProfile(repository.Platform?.Key ?? "");
+                        repository.Platform = GetPlatformProfile(await TablePlatformKeyAsync(d.SourceEntity, repository.Platform?.Key));
 
                         sourceEntity = repository;
                     }
@@ -277,6 +287,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Note = d.Note,
                     Pinned = d.Pinned,
                     Input = d.Input,
+                    Engine = d.Engine,
                     Semantic = d.Semantic,
                     Source = new ExplorerSourceModel
                     {
@@ -318,6 +329,7 @@ namespace ValuePulse.Backend.API.Controllers
                     e.Input,
                     e.SourceFrom,
                     e.SourceEntity,
+                    e.Engine,
                     e.Semantic, // <--- Select Semantic Data
                     Product = e.SourceFrom == "product"
                         ? _context.Products.Where(p => p.Id.ToString() == e.SourceEntity)
@@ -492,7 +504,7 @@ namespace ValuePulse.Backend.API.Controllers
                 if (repository != null)
                 {
                     repository.Definitions = null;
-                    repository.Platform = GetPlatformProfile(repository.Platform?.Key ?? "");
+                    repository.Platform = GetPlatformProfile(await TablePlatformKeyAsync(intermediateData.SourceEntity, repository.Platform?.Key));
 
                     entity = repository;
                 }
@@ -508,6 +520,7 @@ namespace ValuePulse.Backend.API.Controllers
                 intermediateData.Input,
                 intermediateData.SourceFrom,
                 intermediateData.SourceEntity,
+                intermediateData.Engine,
                 intermediateData.Semantic, // <--- Pass Semantic
                 Entity = entity
             });
@@ -529,6 +542,7 @@ namespace ValuePulse.Backend.API.Controllers
                 Note = payload.Note,
                 Pinned = payload.Pinned ?? false,
                 Input = payload.Input,
+                Engine = string.IsNullOrWhiteSpace(payload.Engine) ? null : payload.Engine,
                 SourceFrom = payload.Source.From,
                 SourceEntity = payload.Source.Entity.ToString(),
                 OwnerId = _currentUser.UserId,
@@ -566,6 +580,7 @@ namespace ValuePulse.Backend.API.Controllers
             entity.Note = payload.Note;
             entity.Pinned = payload.Pinned ?? entity.Pinned;
             entity.Input = payload.Input;
+            entity.Engine = string.IsNullOrWhiteSpace(payload.Engine) ? null : payload.Engine;
             entity.SourceFrom = payload.Source.From;
             entity.SourceEntity = payload.Source.Entity.ToString();
 
@@ -725,6 +740,27 @@ namespace ValuePulse.Backend.API.Controllers
         // PRIVATE HELPER
         // ==================
 
+        /// <summary>
+        /// A table's platform (snowflake, databricks, …): the table record doesn't carry it, so it comes from the table's
+        /// database connection. Remembered per connection for the request (a list of queries shares a few connections).
+        /// </summary>
+        private readonly Dictionary<string, string> _platformByConnection = new();
+        private async Task<string> TablePlatformKeyAsync(string? tableKey, string? known)
+        {
+            if (!string.IsNullOrWhiteSpace(known) || string.IsNullOrWhiteSpace(tableKey)) return known ?? "";
+            try
+            {
+                var db = await _arangoService.GetDatabaseByTableIdAsync("Table/" + tableKey);
+                if (db?.ConnectionId == null) return "";
+                if (_platformByConnection.TryGetValue(db.ConnectionId, out var hit)) return hit;
+                var platform = long.TryParse(db.ConnectionId, out var cid)
+                    ? (await _context.Connections.AsNoTracking().Where(c => c.Id == cid).Select(c => c.PlatformName).FirstOrDefaultAsync())?.ToLowerInvariant() ?? ""
+                    : "";
+                return _platformByConnection[db.ConnectionId] = platform;
+            }
+            catch { return ""; }
+        }
+
         private PlatformProfile GetPlatformProfile(string platformKey)
         {
             var platformMap = PlatformProvider.GetPlatforms();
@@ -779,6 +815,7 @@ namespace ValuePulse.Backend.API.Controllers
             Note = data.Note,
             Pinned = data.Pinned,
             Input = data.Input,
+            Engine = (string?)data.Engine,
             Semantic = semanticData,
             Source = new ExplorerSourceModel
             {

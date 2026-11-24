@@ -614,8 +614,41 @@ namespace ValuePulse.Backend.API.Controllers
                 return NotFound("One or more products not found.");
             }
 
+            // the products' jobs go with them (discovery, relationships, ontology, glossary runs and their child runs);
+            // otherwise they stay in the Jobs list pointing at nothing
+            var jobIds = await _context.JobExecutions.Where(j => j.ProductId != null && productIds.Contains(j.ProductId.Value)).Select(j => j.Id).ToListAsync();
+            for (var frontier = jobIds.ToList(); frontier.Count > 0;)
+            {
+                var children = await _context.JobExecutions.Where(j => j.ParentJobId != null && frontier.Contains(j.ParentJobId.Value) && !jobIds.Contains(j.Id))
+                    .Select(j => j.Id).ToListAsync();
+                jobIds.AddRange(children);
+                frontier = children;
+            }
+            if (jobIds.Count > 0)
+            {
+                // a job outside the set that names one of them as parent just loses that link
+                await _context.JobExecutions.Where(j => j.ParentJobId != null && jobIds.Contains(j.ParentJobId.Value) && !jobIds.Contains(j.Id))
+                    .ExecuteUpdateAsync(u => u.SetProperty(j => j.ParentJobId, (long?)null));
+                await _context.JobExecutions.Where(j => jobIds.Contains(j.Id)).ExecuteUpdateAsync(u => u.SetProperty(j => j.ParentJobId, (long?)null));
+                await _context.JobExecutions.Where(j => jobIds.Contains(j.Id)).ExecuteDeleteAsync();
+            }
+
             _context.Products.RemoveRange(productsToDelete);
             await _context.SaveChangesAsync();
+
+            // and their ontologies (document + concept/property records), so nothing keeps pointing at their tables
+            foreach (var pid in productIds.Select(x => x.ToString()))
+            {
+                try
+                {
+                    await _arangoService.QueryAsync<object>("REMOVE CONCAT('ontology_', @p) IN Ontology OPTIONS { ignoreErrors: true } RETURN 1",
+                        new Dictionary<string, object> { { "p", pid } });
+                    foreach (var coll in new[] { "OntologyConcept", "OntologyProperty" })
+                        await _arangoService.QueryAsync<object>($"FOR c IN {coll} FILTER c.productId == @p REMOVE c IN {coll} RETURN 1",
+                            new Dictionary<string, object> { { "p", pid } });
+                }
+                catch (Exception) { /* best effort: the product is already deleted */ }
+            }
             return NoContent();
         }
 
@@ -815,11 +848,14 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpGet("{id}/insights")]
         public async Task<ActionResult<DocumentApiResponse<Insights>>> GetInsights(long id)
         {
-            var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
             if (product == null)
             {
                 return NotFound();
             }
+            // insights are computed from the data (quality, profiles): reading them is reading the data
+            if (!await _resourceAccess.HasProductPermissionAsync(id, "productInsightsRead", User))
+                return StatusCode(403, new { message = "You can see this product's description, but not insights from its data. Request access to the product." });
 
             string? repositoryTableKey = null;
             if (string.Equals(product.Kit, "asset", StringComparison.OrdinalIgnoreCase))

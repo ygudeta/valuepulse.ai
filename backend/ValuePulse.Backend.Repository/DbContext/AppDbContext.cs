@@ -61,6 +61,17 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
+        public DbSet<CollabMeetingDb> CollabMeetings { get; set; }
+        public DbSet<CollabMailboxDb> CollabMailboxes { get; set; }
+        public DbSet<CollabSnoozeDb> CollabSnoozes { get; set; }
+        public DbSet<CollabChannelDb> CollabChannels { get; set; }
+        public DbSet<CollabChannelMemberDb> CollabChannelMembers { get; set; }
+        public DbSet<CollabMessageDb> CollabMessages { get; set; }
+        public DbSet<CollabReactionDb> CollabReactions { get; set; }
+        public DbSet<CollabRecordingDb> CollabRecordings { get; set; }
+        public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
+        public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
+        public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -130,6 +141,32 @@ namespace ValuePulse.Backend.Repository
                     .HasConversion(
                         v => JsonSerializer.Serialize(v, jsonOptions),
                         v => JsonSerializer.Deserialize<Dictionary<string, string?>>(v, jsonOptions) ?? new Dictionary<string, string?>())
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CollabSnoozeDb>(e => { e.HasIndex(x => new { x.DoneAt, x.Until }); });
+            modelBuilder.Entity<CollabMeetingDb>().HasIndex(x => x.SeriesId);
+            modelBuilder.Entity<CollabMailboxDb>(e => { e.HasIndex(x => x.Address).IsUnique(); e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabChannelDb>(e => { e.HasIndex(x => new { x.CompanyId, x.Kind }); e.HasIndex(x => x.MeetingId); });
+            modelBuilder.Entity<CollabChannelMemberDb>(e => { e.HasIndex(x => new { x.ChannelId, x.UserId }).IsUnique(); e.HasIndex(x => x.UserId); });
+            modelBuilder.Entity<CollabMessageDb>(e => { e.HasIndex(x => new { x.ChannelId, x.Id }); e.HasIndex(x => x.ParentId); });
+            modelBuilder.Entity<CollabReactionDb>(e => { e.HasIndex(x => new { x.MessageId, x.UserId, x.Emoji }).IsUnique(); });
+            modelBuilder.Entity<CollabRecordingDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId, x.StartedAt }); });
+            modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
+            modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabMeetingDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.StartsAt });
+                entity.HasIndex(e => e.Uid).IsUnique();
+                entity.Property(e => e.Attendees)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabAttendee>>(v, jsonOptions) ?? new List<CollabAttendee>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabAttendee>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
             modelBuilder.Entity<WorkIqFileDb>(entity =>

@@ -31,7 +31,26 @@ interface ChatInput {
     onTalk?: () => void;
     /** the person's connected apps in the + menu (Gmail, Drive, Calendar, Microsoft 365, MCP servers) */
     connectors?: boolean;
+    /** files to work from (PulseBI: a Power BI / Tableau dashboard or a screenshot to rebuild): a paperclip and chips */
+    attachments?: ChatAttachments;
 }
+
+export type ChatAttachment = {
+    name: string;
+    /** reading | ready | error */
+    status: "reading" | "ready" | "error";
+    /** what was found ("Power BI · 2 pages · 8 visuals"), or why it couldn't be read */
+    detail?: string;
+    icon?: string;
+};
+export type ChatAttachments = {
+    items: Array<ChatAttachment>;
+    /** the file picker's accept list */
+    accept: string;
+    title?: string;
+    onAdd: (files: Array<File>) => void;
+    onRemove: (index: number) => void;
+};
 
 const CloseModeSource: m.Component<{ action: () => void }> = {
     view: ({ attrs: { action } }) =>
@@ -94,6 +113,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                 voice: withVoice = false,
                 connectors: withConnectors = false,
                 onTalk: canTalk,
+                attachments,
             },
         }) => {
             const isAsking = transient.asking,
@@ -111,6 +131,13 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                     data-chat-size={size}
                     class={`ChatInput ${isBusy ? "vp:skeleton" : "vp:bg-base-100"} ${className}`.trim()}
                     disabled={isInactive}
+                    data-droppable={!!attachments}
+                    ondragover={(e: DragEvent) => attachments && e.dataTransfer?.types.includes("Files") && (e.preventDefault(), true)}
+                    ondrop={(e: DragEvent) => {
+                        if (!attachments || !e.dataTransfer?.files.length) return;
+                        e.preventDefault();
+                        attachments.onAdd(Array.from(e.dataTransfer.files));
+                    }}
                 >
                     <textarea
                         disabled={isAsking}
@@ -186,8 +213,49 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                             </button>
                         </span>
                     )}
+                    {attachments && attachments.items.length > 0 && (
+                        <ul data-chat-attachments>
+                            {attachments.items.map((a, i) => (
+                                <li data-status={a.status} title={a.detail ?? a.name}>
+                                    <i
+                                        class={
+                                            a.status == "reading"
+                                                ? $A.icons.ui.spinnerRing
+                                                : a.status == "error"
+                                                  ? "vp:i-[solar--danger-triangle-linear]"
+                                                  : (a.icon ?? "vp:i-[solar--file-check-linear]")
+                                        }
+                                    />
+                                    <span>
+                                        <b>{a.name}</b>
+                                        {a.detail && <small>{a.detail}</small>}
+                                    </span>
+                                    <button type="button" aria-label={$L.l2918} onclick={() => attachments.onRemove(i)}>
+                                        <i class={$A.icons.ui.cancelX} />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                     {controls && (
                         <div>
+                            {/** Attach: files to work from */}
+                            {attachments && (
+                                <label data-chat-attach class="vp:btn vp:btn-circle vp:btn-ghost vp:text-lg" title={attachments.title}>
+                                    <i class="vp:i-[solar--paperclip-linear]" />
+                                    <input
+                                        type="file"
+                                        multiple
+                                        accept={attachments.accept}
+                                        hidden
+                                        onchange={(e: Event) => {
+                                            const el = e.target as HTMLInputElement;
+                                            attachments.onAdd(Array.from(el.files ?? []));
+                                            el.value = "";
+                                        }}
+                                    />
+                                </label>
+                            )}
                             {/** Annex (Modes & Sources) */}
                             {annex && (
                                 <>

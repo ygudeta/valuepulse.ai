@@ -211,6 +211,22 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                 type = c.Type,
                 summary = Summarize((ChartView)c.View),
             }).ToList();
+            // tables and maps have data too: their first rows / largest points (without these the analyst wrote
+            // "no figures are supplied" under a full table)
+            foreach (var c in components.Where(c => c?.View is ValuePulse.Backend.Models.API.BI.TableView tv && tv.Rows?.Count > 0))
+            {
+                var tv = (ValuePulse.Backend.Models.API.BI.TableView)c.View;
+                summaries.Add(new { widget = c.Title, type = "table", summary = (object)new { columns = tv.Columns, firstRows = tv.Rows.Take(6).Select(r => string.Join(" | ", r)), rows = tv.Rows.Count } });
+            }
+            foreach (var c in components.Where(c => c?.View is ValuePulse.Backend.Models.API.BI.MapView mv && mv.Static?.Count > 0))
+            {
+                var mv = (ValuePulse.Backend.Models.API.BI.MapView)c.View;
+                summaries.Add(new
+                {
+                    widget = c.Title, type = "map",
+                    summary = (object)new { points = mv.Static!.Count, largest = mv.Static.OrderByDescending(x => x.Scale ?? 0).Take(6).Select(x => $"{x.Name}{(x.Extra?.Count > 0 ? " (" + string.Join(", ", x.Extra.Take(2)) + ")" : "")}") },
+                });
+            }
 
             var prompt = BuildPrompt(context, kpis, summaries, signals, probe);
             DashboardAnalysis analysis;
@@ -428,7 +444,7 @@ Work only from the numbers below. Never invent numbers, causes or comparisons th
    - at: the x value of the shift from SIGNALS. widgets: affected widget titles.
 2. findings: 2-4 short bullet facts a manager would act on (use the summaries; formatted numbers).
 3. headline: one sentence bottom line for the whole dashboard; mention the warning if there is one.
-4. insights: for EVERY widget title above, one short sentence (max 22 words) saying what its data shows, with numbers.
+4. insights: for every widget listed with data above, one short sentence (max 22 words) saying what its data shows, with numbers. Leave out a widget you have no data for; never write that figures are missing.
 Formats: ""percent"" values are 0-1 ratios (write 0.779 as 77.9%); ""percent100"" are already percentages.
 
 Return ONLY JSON:

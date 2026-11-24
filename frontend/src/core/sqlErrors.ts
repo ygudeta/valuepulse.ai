@@ -4,7 +4,7 @@
  * details (SQLSTATE, query and job ids, a docs link) kept aside for "Details". Built from the real messages of
  * Databricks, PostgreSQL, MySQL, SQL Server, Oracle, BigQuery and Snowflake.
  */
-export type SqlErrorKind = "column" | "table" | "syntax" | "readonly" | "permission" | "other";
+export type SqlErrorKind = "column" | "table" | "syntax" | "readonly" | "permission" | "reload" | "other";
 
 export type SqlError = {
     kind: SqlErrorKind;
@@ -29,6 +29,7 @@ const TITLES: Record<SqlErrorKind, string> = {
     table: "Table not found",
     syntax: "Syntax error",
     readonly: "Read-only",
+    reload: "ValuePulse was updated",
     permission: "No access",
     other: "Query failed",
 };
@@ -40,6 +41,20 @@ const lineCol = (sql: string, pos: number) => {
 };
 
 export const describeSqlError = (raw: string, sql = ""): SqlError => {
+    // not the database: this browser tab still has the previous version of the app (a part of it failed to load)
+    if (
+        /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|ChunkLoadError|Loading chunk \S+ failed/i.test(
+            String(raw),
+        )
+    )
+        return {
+            kind: "reload",
+            title: TITLES.reload,
+            message:
+                "This tab is running an older version of ValuePulse and couldn't load part of it. Reload the page; your query is kept.",
+            details: [],
+            raw: String(raw ?? ""),
+        };
     const details: Array<[string, string]> = [];
     let m = String(raw ?? "").trim(),
         code: string | undefined,

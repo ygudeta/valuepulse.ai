@@ -55,22 +55,19 @@ namespace ValuePulse.Backend.Repository.Repository
         // REMOVED: OpenAiConnector, QdrantVectorService (Moved to Pipeline Service)
 
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
 
         public DatabricksRepository(
             AppDbContext context,
             IServiceProvider serviceProvider,
             ArangoGraphService graphService,
             ILogger<DatabricksRepository> logger,
-            SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService)
+            SqlGlotClient sqlGlotClient)
         {
             _context = context;
             _serviceProvider = serviceProvider;
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
         }
 
         private string GenerateDeterministicKey(string canonicalString)

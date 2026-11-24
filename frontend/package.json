@@ -51,7 +51,8 @@
         "mithril": "^2.3.8",
         "monaco-editor": "^0.55.1",
         "monaco-sql-languages": "^1.2.0",
-        "pptxgenjs": "^3.12.0"
+        "pptxgenjs": "^3.12.0",
+        "sql-formatter": "15.9.0"
     },
     "scripts": {
         "dev": "vite",

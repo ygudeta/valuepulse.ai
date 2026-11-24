@@ -81,6 +81,21 @@ public sealed class TableAccessAttribute : Attribute, Microsoft.AspNetCore.Mvc.F
         var id = context.RouteData.Values.TryGetValue("id", out var v) ? v?.ToString() : null;
         var guard = context.HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>();
         var reason = await guard.DenyReasonAsync(id ?? "", _permission, context.HttpContext.User, context.HttpContext.RequestAborted);
+        // the SQL itself: every table it touches is checked too, not just the one the query was opened on
+        if (reason == null && _permission is "repositoryQuery" or "repositoryWriteBack")
+        {
+            foreach (var arg in context.ActionArguments.Values)
+            {
+                if (arg == null) continue;
+                var t = arg.GetType();
+                var sql = (t.GetProperty("SourceSql")?.GetValue(arg) ?? t.GetProperty("Input")?.GetValue(arg)) as string;
+                if (string.IsNullOrWhiteSpace(sql)) continue;
+                var engine = t.GetProperty("Engine")?.GetValue(arg) as string;
+                var queryGuard = context.HttpContext.RequestServices.GetRequiredService<IQueryAccessGuard>();
+                reason = await queryGuard.DenyReasonAsync(id ?? "", sql, engine, context.HttpContext.User, context.HttpContext.RequestAborted);
+                break;
+            }
+        }
         if (reason != null)
         {
             context.Result = new Microsoft.AspNetCore.Mvc.ObjectResult(new { message = reason, error = reason }) { StatusCode = 403 };

@@ -29,20 +29,26 @@ export const runArrowQuery = async (
     maxRows: number,
     table = "explorer_result",
     onProgress?: (grid: DataGrid) => void,
+    /** a composable engine's key: run on that engine over the table's Iceberg REST catalog instead of the source */
+    engine?: string,
 ) => {
     const t0 = performance.now();
     const res = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(repositoryId)}/query/arrow`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json", Accept: "application/vnd.apache.arrow.stream" },
-        body: JSON.stringify({ input, limit: maxRows }),
+        body: JSON.stringify({ input, limit: maxRows, ...(engine ? { engine } : {}) }),
     });
     if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null);
         throw Object.assign(new Error(body?.message ?? res.statusText), { code: res.status, response: body });
     }
     const capped = res.headers.get("X-VP-Capped") == "1",
-        platform = res.headers.get("X-VP-Platform") || undefined;
+        platform = res.headers.get("X-VP-Platform") || undefined,
+        engineName = res.headers.get("X-VP-Engine") ? decodeURIComponent(res.headers.get("X-VP-Engine")!) : undefined,
+        engineSql = res.headers.get("X-VP-Engine-Sql")
+            ? new TextDecoder().decode(Uint8Array.from(atob(res.headers.get("X-VP-Engine-Sql")!), (ch) => ch.charCodeAt(0)))
+            : undefined;
     const [{ RecordBatchReader, Table, tableToIPC }, duck] = await Promise.all([
         import("apache-arrow"),
         import("@elements/DataGrid/duck"),
@@ -66,6 +72,8 @@ export const runArrowQuery = async (
         loading,
         run: t0,
         platform,
+        engine: engineName,
+        engineSql,
     });
     const flush = async () => {
         if (!pending.length) return;

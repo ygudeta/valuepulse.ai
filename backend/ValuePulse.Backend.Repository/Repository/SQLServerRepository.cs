@@ -39,7 +39,6 @@ namespace ValuePulse.Backend.Repository.Repository
         public AppDbContext _context { get; set; }
         public ArangoGraphService _graphService { get; set; }
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
         private readonly ITableJobScheduler _tableJobScheduler;
 
         public SQLServerRepository(
@@ -48,7 +47,6 @@ namespace ValuePulse.Backend.Repository.Repository
             ArangoGraphService graphService,
             ILogger<SQLServerRepository> logger,
             SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService,
             ITableJobScheduler tableJobScheduler)
         {
             _context = context;
@@ -56,7 +54,6 @@ namespace ValuePulse.Backend.Repository.Repository
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
             _tableJobScheduler = tableJobScheduler;
         }
 

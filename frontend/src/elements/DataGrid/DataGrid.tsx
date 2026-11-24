@@ -29,6 +29,9 @@ export interface DataGrid {
     ask?: string;
     /** the source's SQL dialect (postgresql, mysql, mssql, oracledb, snowflake, bigquery, databricks) */
     platform?: string;
+    /** the composable engine that ran the query (instead of the source), and the statement it ran */
+    engine?: string;
+    engineSql?: string;
     /** changed to open the Visualization tab (the chart in a PulseIQ answer was clicked) */
     showChart?: number;
     /** the chart on the Visualization tab, each time it changes (Explorer adds it to a dashboard) */
@@ -170,7 +173,9 @@ const AI_MAX = 2000,
 const money = (x: number) => (x <= 0 ? "$0" : x < 0.001 ? "< $0.001" : x < 1 ? `$${x.toFixed(3)}` : `$${x.toFixed(2)}`);
 
 const ROW = 26,
-    HEAD = 30,
+    /** the header row; the column profiles (histograms, top values) add a band under it */
+    HEAD_BASE = 30,
+    PROF_H = 50,
     BLOCK = 500,
     PAD = 8,
     MAX_SCROLL = 30_000_000, // browsers cap element height (~33.5M px): taller results scroll proportionally
@@ -330,8 +335,24 @@ const filterLabel = (f: Filter) =>
 const hasFilter = (f: Filter | undefined) =>
     f !== undefined && (typeof f == "string" ? !!f.trim() : "in" in f || "expr" in f || !!(f.from || f.to));
 
+/** a column's profile for the band under the header */
+type ColumnProfile = {
+    kind: "number" | "date" | "text";
+    min?: number;
+    max?: number;
+    bins?: Array<number>;
+    top?: Array<{ v: string; share: number }>;
+    distinct?: number;
+    /** every value different (an id) */
+    unique?: boolean;
+    nulls: number;
+};
+
 export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     let a = attrs;
+    /** the header's height: names, plus the profile band when it is on */
+    let HEAD = HEAD_BASE;
+    const PROFILE_KEY = "vp.grid.profiles";
     const state = {
         sorts: [] as Array<{ col: string; dir: "ASC" | "DESC" }>,
         filters: {} as Record<string, Filter>,
@@ -341,6 +362,19 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         lookups: [] as Array<Lookup>,
         /** the view runs in the warehouse (all rows) instead of on the rows loaded into the browser */
         remote: false,
+        /**
+         * Column profiles, as Snowflake shows above each column, computed in the browser on the rows shown (no
+         * warehouse cost): numbers and dates as a histogram with min and max, text as its top values and distinct count.
+         */
+        profileOn: (() => {
+            try {
+                return localStorage.getItem("vp.grid.profiles") != "off";
+            } catch {
+                return true;
+            }
+        })(),
+        profiles: new Map<string, ColumnProfile>(),
+        profileKey: "",
         /** a count is being read (in warehouse mode it takes a moment) */
         counting: false,
         aiCols: [] as Array<AiCol>,
@@ -644,6 +678,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     };
     const refresh = async () => {
         const v = ++state.version;
+        setTimeout(() => void computeProfiles(), 0);
         publishShown().catch(() => undefined);
         blocks.clear();
         const t0 = performance.now();
@@ -707,7 +742,72 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         }
     };
 
+    /** the profile band shows on the plain grid, on the rows in the browser (not grouped, not in warehouse mode) */
+    const profilesShown = () => state.profileOn && !grouped().length && !state.remote;
+    const syncHead = () => (HEAD = HEAD_BASE + (profilesShown() ? PROF_H : 0));
+    /** profile each shown column once the rows change (filters, search, formulas): one small query per column */
+    const computeProfiles = async () => {
+        if (!profilesShown()) return;
+        const src = `(SELECT * FROM ${detail("local")} AS d${where(false)})`;
+        const cols = visibleCols().slice(0, 60);
+        // the same table name serves every run of the query: the run and its row count say the rows changed
+        const key = `${a.run}|${a.loaded}|${src}|${cols.map((c) => c.name).join(",")}`;
+        if (key == state.profileKey) return;
+        state.profileKey = key;
+        const next = new Map<string, ColumnProfile>();
+        for (const c of cols) {
+            if (state.profileKey != key) return; // the rows changed again: that run takes over
+            const q = ident(c.name);
+            try {
+                if (isNum(c.type) || isDate(c.type)) {
+                    const v = isDate(c.type) ? `epoch_ms(CAST(${q} AS TIMESTAMP))::DOUBLE` : `CAST(${q} AS DOUBLE)`;
+                    const [s] = await sqlRows(
+                        `SELECT min(${v}) AS mn, max(${v}) AS mx, count(*)::BIGINT AS n, count(${q})::BIGINT AS nn FROM ${src}`,
+                    );
+                    const mn = Number(s?.mn),
+                        mx = Number(s?.mx),
+                        n = Number(s?.n ?? 0),
+                        nn = Number(s?.nn ?? 0);
+                    const bins = new Array(12).fill(0);
+                    if (Number.isFinite(mn) && Number.isFinite(mx) && mx > mn) {
+                        const rows = await sqlRows(
+                            `SELECT least(11, floor((${v} - ${mn}) / ${(mx - mn) / 12}))::INT AS k, count(*)::BIGINT AS c FROM ${src} WHERE ${q} IS NOT NULL GROUP BY 1`,
+                        );
+                        for (const r of rows) bins[Number(r.k)] = Number(r.c);
+                    } else if (nn) bins[0] = nn;
+                    next.set(c.name, {
+                        kind: isDate(c.type) ? "date" : "number",
+                        min: mn,
+                        max: mx,
+                        bins,
+                        nulls: n ? (n - nn) / n : 0,
+                    });
+                } else {
+                    const top = await sqlRows(
+                        `SELECT CAST(${q} AS VARCHAR) AS v, count(*)::BIGINT AS c FROM ${src} WHERE ${q} IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 2`,
+                    );
+                    const [s] = await sqlRows(
+                        `SELECT count(*)::BIGINT AS n, count(${q})::BIGINT AS nn, count(DISTINCT ${q})::BIGINT AS d FROM ${src}`,
+                    );
+                    const n = Number(s?.n ?? 0),
+                        nn = Number(s?.nn ?? 0);
+                    next.set(c.name, {
+                        kind: "text",
+                        top: top.map((r) => ({ v: String(r.v), share: n ? Number(r.c) / n : 0 })),
+                        distinct: Number(s?.d ?? 0),
+                        unique: nn > 1 && Number(s?.d ?? 0) == nn,
+                        nulls: n ? (n - nn) / n : 0,
+                    });
+                }
+            } catch {
+                /* a column the profile can't read is left blank */
+            }
+            state.profiles = new Map(next);
+            draw();
+        }
+    };
     const layout = () => {
+        syncHead();
         if (!scroller) return;
         spacer.style.width = `${totalWidth()}px`;
         spacer.style.height = `${Math.min(contentHeight(), MAX_SCROLL)}px`;
@@ -760,6 +860,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
 
     const paint = () => {
         if (!canvas) return;
+        syncHead();
         const ctx = canvas.getContext("2d")!;
         const dpr = window.devicePixelRatio || 1;
         const W = canvas.width / dpr,
@@ -917,15 +1018,96 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             ctx.fillText(
                 clipText(calc + labelOf(c.name) + sorted + (filtered ? " ⏷" : ""), w - PAD * 2 - 14),
                 x + PAD,
-                HEAD / 2,
+                HEAD_BASE / 2,
             );
             ctx.fillStyle = theme.muted;
             ctx.textAlign = "right";
-            ctx.fillText("▾", x + w - 6, HEAD / 2);
+            ctx.fillText("▾", x + w - 6, HEAD_BASE / 2);
             ctx.strokeStyle = theme.line;
             ctx.beginPath();
             ctx.moveTo(x + w - 0.5, 0);
             ctx.lineTo(x + w - 0.5, HEAD);
+            ctx.stroke();
+        }
+        // column profiles: a histogram for numbers and dates, the top values for text
+        if (HEAD > HEAD_BASE) {
+            const small = "10.5px ui-sans-serif, system-ui, -apple-system, sans-serif";
+            const y0 = HEAD_BASE + 4,
+                barH = 24;
+            const short = (v: number, date: boolean) =>
+                !Number.isFinite(v)
+                    ? ""
+                    : date
+                      ? new Date(v).toLocaleDateString(undefined, { year: "2-digit", month: "short", day: "numeric" })
+                      : Math.abs(v) >= 1000
+                        ? Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(v)
+                        : nf.format(Math.round(v * 100) / 100);
+            for (const { c, x, w } of xs) {
+                const p = state.profiles.get(c.name);
+                ctx.font = small;
+                if (!p) {
+                    ctx.fillStyle = theme.muted;
+                    ctx.textAlign = "left";
+                    ctx.fillText("…", x + PAD, y0 + barH / 2);
+                    continue;
+                }
+                if (p.kind != "text") {
+                    const top = Math.max(1, ...p.bins!),
+                        inner = w - PAD * 2,
+                        bw = inner / p.bins!.length;
+                    ctx.fillStyle = theme.accent;
+                    ctx.globalAlpha = 0.5;
+                    p.bins!.forEach((b, i) => {
+                        const h = b ? Math.max(2, (b / top) * barH) : 0;
+                        h && ctx.fillRect(x + PAD + i * bw + 0.5, y0 + barH - h, Math.max(1, bw - 1.5), h);
+                    });
+                    ctx.globalAlpha = 1;
+                    ctx.fillStyle = theme.muted;
+                    ctx.textAlign = "left";
+                    ctx.fillText(clipText(short(p.min!, p.kind == "date"), inner / 2 - 2), x + PAD, y0 + barH + 10);
+                    ctx.textAlign = "right";
+                    ctx.fillText(
+                        clipText(
+                            p.nulls
+                                ? `${short(p.max!, p.kind == "date")} · ${Math.round(p.nulls * 100)}% null`
+                                : short(p.max!, p.kind == "date"),
+                            inner / 2 - 2,
+                        ),
+                        x + w - PAD,
+                        y0 + barH + 10,
+                    );
+                } else {
+                    const inner = w - PAD * 2;
+                    p.top!.forEach((t, i) => {
+                        const pct = `${Math.round(t.share * 100)}%`;
+                        ctx.textAlign = "right";
+                        ctx.fillStyle = theme.muted;
+                        ctx.fillText(pct, x + w - PAD, y0 + 6 + i * 14);
+                        ctx.textAlign = "left";
+                        ctx.fillStyle = i == 0 ? theme.text : theme.muted;
+                        ctx.fillText(clipText(t.v, inner - ctx.measureText(pct).width - 6), x + PAD, y0 + 6 + i * 14);
+                    });
+                    ctx.fillStyle = theme.muted;
+                    ctx.textAlign = "left";
+                    ctx.fillText(
+                        clipText(
+                            `${p.unique ? $L.l3174 : `${p.distinct!.toLocaleString()} ${$L.l3171}`}${p.nulls ? ` · ${Math.round(p.nulls * 100)}% ${$L.l3172}` : ""}`,
+                            inner,
+                        ),
+                        x + PAD,
+                        y0 + barH + 10,
+                    );
+                }
+                ctx.strokeStyle = theme.line;
+                ctx.beginPath();
+                ctx.moveTo(x + w - 0.5, HEAD_BASE);
+                ctx.lineTo(x + w - 0.5, HEAD);
+                ctx.stroke();
+            }
+            ctx.strokeStyle = theme.line;
+            ctx.beginPath();
+            ctx.moveTo(nw, HEAD_BASE - 0.5);
+            ctx.lineTo(W, HEAD_BASE - 0.5);
             ctx.stroke();
         }
         ctx.fillStyle = theme.head;
@@ -939,6 +1121,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
 
     /** Cell under the pointer (row -1 = header, col -1 = row numbers). */
     const hit = (ev: MouseEvent) => {
+        syncHead();
         const rect = scroller.getBoundingClientRect();
         const px = ev.clientX - rect.left,
             py = ev.clientY - rect.top;
@@ -2688,7 +2871,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             emitSteps();
             const filters = Object.entries(state.filters).filter(([, v]) => hasFilter(v));
             return (
-                <div data-data-grid class="vp:border-base-300 vp:bg-base-100 vp:text-base-content">
+                <div data-data-grid style="container-type:inline-size" class="vp:border-base-300 vp:bg-base-100 vp:text-base-content">
                     <span data-grid-probe class="vp:border-base-content/40 vp:bg-base-200 vp:text-primary" />
                     <div data-grid-toolbar>
                         <label>
@@ -2832,6 +3015,12 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 : ""}{" "}
                             {grouped().length ? $L.l2727 : $L.l2492}
                             {a.elapsedMs ? ` · ${(a.elapsedMs / 1000).toFixed(1)}s` : ""}
+                            {a.engine && (
+                                <span data-grid-engine title={a.engineSql ? `${$L.l3942}\n${a.engineSql}` : undefined}>
+                                    <i class="vp:i-[hugeicons--cpu]" />
+                                    {a.engine.replace(/ \((trino|spark|duckdb)\)$/, "")}
+                                </span>
+                            )}
                             {state.countMs ? ` · ${$L.l2493} ${state.countMs} ms` : ""}
                             {state.remote
                                 ? ` · ${$L.l2790}`
@@ -2844,11 +3033,33 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <button
                             type="button"
                             class="vp:btn vp:btn-ghost vp:btn-xs"
+                            data-grid-profile
+                            data-active={state.profileOn}
+                            title={$L.l3173}
+                            onclick={() => {
+                                state.profileOn = !state.profileOn;
+                                try {
+                                    localStorage.setItem(PROFILE_KEY, state.profileOn ? "on" : "off");
+                                } catch {
+                                    /* still toggles */
+                                }
+                                state.profileKey = "";
+                                layout();
+                                draw();
+                                void computeProfiles();
+                            }}
+                        >
+                            <i class="vp:i-[solar--chart-square-linear]" /> <span data-grid-label>{$L.l2501}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-ghost vp:btn-xs"
                             data-grid-group
+                            title={$L.l2728}
                             data-active={grouped().length > 0}
                             onclick={() => (state.groupPanel = !state.groupPanel)}
                         >
-                            <i class="vp:i-[solar--layers-minimalistic-linear]" /> {$L.l2728}
+                            <i class="vp:i-[solar--layers-minimalistic-linear]" /> <span data-grid-label>{$L.l2728}</span>
                         </button>
                         <button
                             type="button"
@@ -2857,9 +3068,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                             data-grid-add-column
                             onclick={() => (state.bar = { name: `Column ${state.computed.length + 1}`, text: "" })}
                         >
-                            <i class="vp:i-[solar--calculator-minimalistic-linear]" /> {$L.l2506}
+                            <i class="vp:i-[solar--calculator-minimalistic-linear]" /> <span data-grid-label>{$L.l2506}</span>
                         </button>
-                        {a.onToSql && (
+                        {a.onToSql && !!stepsSummary() && !state.remote && (
                             <button
                                 type="button"
                                 class="vp:btn vp:btn-ghost vp:btn-xs"
@@ -2873,7 +3084,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                     }
                                 }}
                             >
-                                <i class="vp:i-[solar--code-square-linear]" /> {$L.l3127}
+                                <i class="vp:i-[solar--code-square-linear]" /> <span data-grid-label>{$L.l3127}</span>
                             </button>
                         )}
                         {a.onSave && (
@@ -2881,10 +3092,11 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 type="button"
                                 class="vp:btn vp:btn-ghost vp:btn-xs"
                                 data-grid-save
+                                title={$L.l2509}
                                 disabled={a.loading}
                                 onclick={() => a.onSave!(transformSql(), stepsSummary())}
                             >
-                                <i class="vp:i-[solar--database-linear]" /> {$L.l2509}
+                                <i class="vp:i-[solar--database-linear]" /> <span data-grid-label>{$L.l2509}</span>
                             </button>
                         )}
                         {a.onSaveWorkbook && (
@@ -2892,14 +3104,15 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 type="button"
                                 class="vp:btn vp:btn-ghost vp:btn-xs"
                                 data-grid-workbook
+                                title={$L.l2523}
                                 disabled={a.loading}
                                 onclick={() => a.onSaveWorkbook!(exportArrow, stepsSummary())}
                             >
-                                <i class="vp:i-[solar--document-add-linear]" /> {$L.l2523}
+                                <i class="vp:i-[solar--document-add-linear]" /> <span data-grid-label>{$L.l2523}</span>
                             </button>
                         )}
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title="CSV" onclick={exportCsv}>
-                            <i class="vp:i-[solar--download-minimalistic-linear]" /> CSV
+                            <i class="vp:i-[solar--download-minimalistic-linear]" /> <span data-grid-label>CSV</span>
                         </button>
                     </div>
                     {state.groupPanel && groupPanelView()}

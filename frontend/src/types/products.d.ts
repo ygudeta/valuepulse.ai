@@ -96,6 +96,8 @@ declare global {
             }>;
             /** Columns of the entity's mapped table; absent when the entity isn't mapped to a table */
             columns?: Array<{ name: string; type?: string; label?: string | null }> | null;
+            /** Source table the entity reads (catalog full name), when it is mapped. */
+            table?: string | null;
             color?: string;
             symbol?: string;
             description?: string;
@@ -139,6 +141,28 @@ declare global {
             description: string;
             entities: Array<VPTypeProducts.OntologyEntityNode>;
             edges: Array<VPTypeProducts.OntologyEdge>;
+            /** Decision rules (crew duty limits, driver hours, labor rules) certified with the ontology */
+            rules?: Array<VPTypeProducts.OntologyRule>;
+        };
+
+        /** A decision rule DecisionIQ enforces when it plans (see OntologyRules). */
+        type OntologyRule = {
+            id: string;
+            name: string;
+            description?: string | null;
+            /** Rule shape the solver knows: qualification, max_duty_span, min_rest_before_duty, max_work_rolling, ... */
+            kind: string;
+            /** Entity key the rule applies to */
+            appliesTo: string;
+            severity: "hard" | "soft";
+            penalty?: number | null;
+            enabled: boolean;
+            pack?: string | null;
+            citation?: string | null;
+            source?: string | null;
+            params?: Record<string, any> | null;
+            updatedBy?: string | null;
+            updatedAt?: VPTypeApp.DateTime | null;
         };
 
         /** A question answered as a path through the ontology (see OntologyInvestigation). */

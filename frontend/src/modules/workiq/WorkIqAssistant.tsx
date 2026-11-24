@@ -274,7 +274,7 @@ export const WorkIqAssistant: m.ClosureComponent<{
     const editor = () =>
         (attrs.frame()?.contentWindow as any)?.[attrs.app] as
             undefined | { execute: (c: string, p?: any) => Promise<any>; docInspect: (p?: any) => Promise<any> };
-    const canEdit = () => WorkIq.rank(attrs.file.role) >= 2;
+    const canEdit = () => WorkIq.rank(attrs.file.role) >= 3;   // writing into the document is for editors (commenters only comment)
     const scroll = () =>
         requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" }));
 

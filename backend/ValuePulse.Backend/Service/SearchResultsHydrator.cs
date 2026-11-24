@@ -235,6 +235,20 @@ namespace ValuePulse.Backend.API.Service
                 responseChunks.Add(new FormatHtmlDto { Data = sb.Append("</ul></section>").ToString() });
             }
 
+            // CollabIQ chat messages (already filtered to conversations the asker can read)
+            var chats = unhydratableDocs.Where(d => d.SubType == "CollabIQ").ToList();
+            unhydratableDocs = unhydratableDocs.Where(d => d.SubType != "CollabIQ").ToList();
+            if (chats.Any())
+            {
+                var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+                var sb = new System.Text.StringBuilder($"<section data-search-group><h4 data-search-heading>Messages <span>{chats.Count}</span></h4><ul data-result-cards>");
+                foreach (var d in chats)
+                    sb.Append($"<li data-kind=\"chat\"><a href=\"{e(d.Route)}\"><span data-result-icon></span><span data-result-body>" +
+                              $"<b>{e(d.Name)}</b><small data-result-meta>Chat · {e(d.Owner)}</small>" +
+                              $"<span data-result-snippet>{Snippet(d.Description, terms)}</span></span></a></li>");
+                responseChunks.Add(new FormatHtmlDto { Data = sb.Append("</ul></section>").ToString() });
+            }
+
             if (unhydratableDocs.Any())
             {
                 responseChunks.Add(new FormatHtmlDto { Data = "<b>Other Results</b>" });

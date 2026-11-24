@@ -71,8 +71,25 @@ namespace ValuePulse.Backend.API.Service
         public async Task<OntologyEntitiesGraph> DecorateAsync(OntologyEntitiesGraph graph, OntologyVertex ontology)
         {
             var columns = await ColumnsByEntityAsync(ontology?.Content?.Entities ?? new());
+            var byKey = (ontology?.Content?.Entities ?? new()).Where(e => e.Id != null).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First());
             foreach (var node in graph.Entities)
             {
+                if (node.Key != null && byKey.TryGetValue(node.Key, out var be))
+                {
+                    var tid = be.MappedTableIds?.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+                    if (tid != null)
+                    {
+                        try
+                        {
+                            var t = await _arango.GetVertexByKeyAsync<TableVertex>("Table", tid.Contains('/') ? tid.Split('/').Last() : tid);
+                            node.Table = t?.FullName ?? t?.Name;
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogDebug(ex, "Could not load table {TableId} for ontology entity {Entity}.", tid, node.Name);
+                        }
+                    }
+                }
                 if (node.Key == null || !columns.TryGetValue(node.Key, out var cols)) continue;
                 node.Columns = cols
                     .Where(c => !string.IsNullOrEmpty(c.Name))

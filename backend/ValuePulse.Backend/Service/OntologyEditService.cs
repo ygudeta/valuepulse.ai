@@ -39,6 +39,12 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("description")] public string? Description { get; set; }
     }
 
+    public sealed class OntologyRulesSaveRequest
+    {
+        [JsonPropertyName("version")] public int Version { get; set; }
+        [JsonPropertyName("rules")] public List<OntologyRuleDto> Rules { get; set; } = new();
+    }
+
     public sealed class OntologyReviewRequest
     {
         [JsonPropertyName("version")] public int Version { get; set; }
@@ -63,7 +69,7 @@ namespace ValuePulse.Backend.API.Service
     /// The ontology document (<c>Ontology/ontology_{productId}</c>) is the source of truth; after every content
     /// change the normalized concept/property records are rebuilt from it so validation and SPARQL stay in sync.
     /// </summary>
-    public sealed class OntologyEditService
+    public sealed partial class OntologyEditService
     {
         private const int HistoryLimit = 200;
         private static readonly Regex VerbRx = new("[^A-Z0-9]+", RegexOptions.Compiled);
@@ -144,7 +150,13 @@ namespace ValuePulse.Backend.API.Service
                     Target = r.TargetEntityId,
                     Label = r.RelationshipVerb,
                     Description = r.Description
-                }).ToList() ?? new List<OntologyEdge>()
+                }).ToList() ?? new List<OntologyEdge>(),
+                Rules = (content.Rules ?? new()).Select(r => new OntologyRuleDto
+                {
+                    Id = r.Id, Name = r.Name, Description = r.Description, Kind = r.Kind, AppliesTo = r.AppliesTo,
+                    Severity = r.Severity, Penalty = r.Penalty, Enabled = r.Enabled, Pack = r.Pack, Citation = r.Citation,
+                    Source = r.Source, Params = r.Params, UpdatedBy = r.UpdatedBy, UpdatedAt = r.UpdatedAt,
+                }).ToList(),
             };
         }
 
@@ -319,6 +331,115 @@ namespace ValuePulse.Backend.API.Service
             return await ToGroundedGraphAsync(ontology);
         }
 
+        // ---------------------------------------------------------------- decision rules
+
+        /// <summary>Replaces the ontology's decision rules (whole list + the version it was based on).</summary>
+        public async Task<OntologyEntitiesGraph> SaveRulesAsync(long productId, OntologyRulesSaveRequest request, CancellationToken ct = default)
+        {
+            var (ontology, who) = await LoadForChangeAsync(productId, request.Version, ct);
+            var content = ontology.Content;
+            content.Rules ??= new();
+            var entityIds = content.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            var problems = new List<string>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var incoming = request.Rules ?? new();
+            foreach (var r in incoming)
+            {
+                var name = Clean(r.Name);
+                if (name.Length == 0) problems.Add("Every rule needs a name.");
+                if (string.IsNullOrWhiteSpace(r.Kind)) problems.Add($"Rule \"{name}\" needs a kind.");
+                if (!entityIds.Contains(r.AppliesTo ?? "")) problems.Add($"Rule \"{name}\" must apply to an entity of this ontology.");
+                if (r.Severity is not ("hard" or "soft")) problems.Add($"Rule \"{name}\" must be hard or soft.");
+                if (r.Severity == "soft" && (r.Penalty ?? -1) < 0) problems.Add($"Soft rule \"{name}\" needs a penalty of 0 or more.");
+                if (r.Params is { ValueKind: JsonValueKind.Object } p)
+                    foreach (var k in new[] { "limit", "windowHours" })
+                        if (p.TryGetProperty(k, out var v) && v.ValueKind != JsonValueKind.Null && (v.ValueKind != JsonValueKind.Number || v.GetDouble() < 0))
+                            problems.Add($"Rule \"{name}\": {k} must be a number of 0 or more.");
+                if (r.Params is { ValueKind: JsonValueKind.Object } pf && pf.TryGetProperty("limitFrom", out var lf) && lf.ValueKind == JsonValueKind.Object)
+                {
+                    var ek = lf.TryGetProperty("entity", out var ev) ? ev.GetString() : null;
+                    var an = lf.TryGetProperty("attribute", out var av) ? av.GetString() : null;
+                    var src = content.Entities.FirstOrDefault(e => e.Id == ek);
+                    if (src == null) problems.Add($"Rule \"{name}\" takes its limit from an entity that is not in this ontology.");
+                    else if (!(src.KeyAttributes ?? new()).Any(a => string.Equals(a.Name, an, StringComparison.OrdinalIgnoreCase)))
+                        problems.Add($"Rule \"{name}\" takes its limit from \"{an}\", which is not an attribute of {src.Name}.");
+                }
+                if (r.Params is { ValueKind: JsonValueKind.Object } pw && pw.TryGetProperty("when", out var when) && when.ValueKind == JsonValueKind.Array)
+                {
+                    var subj = content.Entities.FirstOrDefault(e => e.Id == r.AppliesTo);
+                    foreach (var c in when.EnumerateArray())
+                    {
+                        var an = c.TryGetProperty("attribute", out var av) ? av.GetString() : null;
+                        var op = c.TryGetProperty("op", out var ov) ? ov.GetString() : "=";
+                        if (subj != null && !(subj.KeyAttributes ?? new()).Any(a => string.Equals(a.Name, an, StringComparison.OrdinalIgnoreCase)))
+                            problems.Add($"Rule \"{name}\" has a condition on \"{an}\", which is not an attribute of {subj.Name}.");
+                        if (op is not ("=" or "!=" or ">" or ">=" or "<" or "<=" or "in"))
+                            problems.Add($"Rule \"{name}\": condition operator \"{op}\" is not supported.");
+                        if (!c.TryGetProperty("value", out var cv) || cv.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined || (cv.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(cv.GetString())))
+                            problems.Add($"Rule \"{name}\": every condition needs a value.");
+                    }
+                }
+                if (string.IsNullOrWhiteSpace(r.Id)) r.Id = $"custom.{Kebab(name)}";
+                if (!ids.Add(r.Id)) problems.Add($"Two rules have the id {r.Id}.");
+            }
+            if (problems.Count > 0)
+                throw new OntologyEditException(StatusCodes.Status400BadRequest, problems.Distinct().First(), problems.Distinct().ToList());
+
+            var now = DateTime.UtcNow;
+            var before = content.Rules.ToDictionary(r => r.Id, StringComparer.Ordinal);
+            string Fp(DecisionRule r) => System.Text.Json.JsonSerializer.Serialize(new { r.Name, r.Description, r.Kind, r.AppliesTo, r.Severity, r.Penalty, r.Enabled, r.Citation, P = r.Params?.GetRawText() });
+            var added = new List<string>();
+            var changed = new List<string>();
+            var rules = incoming.Select(r =>
+            {
+                before.TryGetValue(r.Id, out var old);
+                var rule = new DecisionRule
+                {
+                    Id = r.Id, Name = Clean(r.Name), Description = string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim(),
+                    Kind = r.Kind.Trim(), AppliesTo = r.AppliesTo, Severity = r.Severity, Penalty = r.Severity == "soft" ? r.Penalty : null,
+                    Enabled = r.Enabled, Pack = r.Pack, Citation = r.Citation, Source = r.Source,
+                    Params = r.Params is { ValueKind: JsonValueKind.Object } pp ? WithoutTypedLimitWhenLinked(pp) : null,
+                    UpdatedBy = old?.UpdatedBy, UpdatedAt = old?.UpdatedAt,
+                };
+                if (old == null || Fp(old) != Fp(rule))
+                {
+                    rule.UpdatedBy = who.Name;
+                    rule.UpdatedAt = now;
+                    (old == null ? added : changed).Add(rule.Name);
+                }
+                return rule;
+            }).ToList();
+            var removed = before.Values.Where(o => !rules.Any(n => n.Id == o.Id)).Select(o => o.Name).ToList();
+            if (added.Count == 0 && changed.Count == 0 && removed.Count == 0)
+                return await ToGroundedGraphAsync(ontology);
+
+            content.Rules = rules;
+            var parts = new List<string>();
+            if (added.Count > 0) parts.Add($"added {added.Count} rule(s): {List(added)}");
+            if (changed.Count > 0) parts.Add($"changed {List(changed)}");
+            if (removed.Count > 0) parts.Add($"removed {List(removed)}");
+            var summary = "Decision rules: " + string.Join("; ", parts) + ".";
+            Record(ontology, who, "edit", summary, now);
+            if (ontology.Certification?.Status == "certified")
+            {
+                ontology.Certification.Status = "draft";
+                Record(ontology, who, "uncertify", "Certification removed because the decision rules changed.", now);
+            }
+            ontology.Version = Math.Max(1, ontology.Version) + 1;
+            await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
+            _logger.LogInformation("Ontology rules for product {ProductId} edited by user {UserId}: {Summary}", productId, who.Id, summary);
+            return await ToGroundedGraphAsync(ontology);
+        }
+
+        /// <summary>A limit linked to data keeps no typed number (it would only confuse: the run reads the data).</summary>
+        private static JsonElement WithoutTypedLimitWhenLinked(JsonElement p)
+        {
+            if (!p.TryGetProperty("limitFrom", out var lf) || lf.ValueKind != JsonValueKind.Object) return p.Clone();
+            var node = System.Text.Json.Nodes.JsonNode.Parse(p.GetRawText())!.AsObject();
+            node.Remove("limit");
+            return JsonDocument.Parse(node.ToJsonString()).RootElement.Clone();
+        }
+
         // ---------------------------------------------------------------- review
 
         public async Task<OntologyEntitiesGraph> ReviewAsync(long productId, OntologyReviewRequest request, CancellationToken ct = default)
@@ -379,6 +500,13 @@ namespace ValuePulse.Backend.API.Service
                 throw new OntologyEditException(StatusCodes.Status409Conflict,
                     $"Review every entity before certifying. {pending.Count} still need review: {List(pending)}.",
                     new { pending });
+
+            var entityIds = ontology.Content.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            var orphaned = (ontology.Content.Rules ?? new()).Where(r => !entityIds.Contains(r.AppliesTo)).Select(r => r.Name).ToList();
+            if (orphaned.Count > 0)
+                throw new OntologyEditException(StatusCodes.Status422UnprocessableEntity,
+                    $"{List(orphaned)} {(orphaned.Count == 1 ? "applies" : "apply")} to an entity that was removed. Point the rule(s) at an entity or delete them before certifying.",
+                    new { orphaned });
 
             var ungrounded = new List<string>();
             foreach (var e in ontology.Content.Entities)

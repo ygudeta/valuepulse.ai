@@ -136,8 +136,7 @@ public sealed class WikiService
     {
         var p = await _db.WikiPages.FirstOrDefaultAsync(x => x.Id == pageId && x.TrashedAt == null, ct) ?? throw new WorkIqException(404, "Page not found.");
         var (s, r) = await SpaceAsync(companyId, userId, admin, p.SpaceId, Viewer, ct);
-        // a page's owner can always edit it
-        if (p.OwnerUserId == userId) r = Math.Max(r, Editor);
+        // edit rights come from the space only: a page's author who was made a viewer can no longer change pages
         if (r < need) throw new WorkIqException(403, "You need edit access to this page.");
         return (p, s, r);
     }

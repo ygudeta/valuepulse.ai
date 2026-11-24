@@ -43,12 +43,19 @@ export interface SQLWorkspace {
         /** every statement in the editor (or the selection), one after another */
         executeAll?: () => void;
         showRun?: (index: number) => void;
+        saveQuery?: () => void;
+        formatQuery?: () => void;
+        shareQuery?: () => void;
         revealFailure?: () => void;
         fixFailure?: () => void;
         setHistory?: (item: VPTypeExplorer.SQLHistory[0]) => void;
         onPlaceholder?: () => void;
     };
     elements?: {
+        /** open queries, above the editor */
+        tabs?: m.Children;
+        /** what the statement would read, before it runs */
+        estimate?: m.Children;
         profile?: m.Children;
         controls?: m.Children;
         fix?: m.Children | boolean;
@@ -102,20 +109,28 @@ const SqlErrorPanel: m.ClosureComponent<{
                 )}
                 <pre data-error-sql>{f.sql}</pre>
                 <div data-error-actions>
-                    {f.editorLine && (
+                    {f.kind == "reload" && (
+                        <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" onclick={() => location.reload()}>
+                            <i class="vp:i-[solar--restart-linear]" />
+                            {$L.l3187}
+                        </button>
+                    )}
+                    {f.kind != "reload" && f.editorLine && (
                         <button type="button" class="vp:btn vp:btn-sm" onclick={() => actions?.revealFailure?.()}>
                             <i class="vp:i-[solar--arrow-to-down-left-linear]" />
                             {$L.l3151} {f.editorLine}
                         </button>
                     )}
-                    <button
-                        type="button"
-                        class="vp:btn vp:btn-soft vp:btn-primary vp:btn-sm"
-                        onclick={() => actions?.fixFailure?.()}
-                    >
-                        <i class="vp:i-[solar--magic-stick-3-linear]" />
-                        {$L.l3152}
-                    </button>
+                    {f.kind != "reload" && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-soft vp:btn-primary vp:btn-sm"
+                            onclick={() => actions?.fixFailure?.()}
+                        >
+                            <i class="vp:i-[solar--magic-stick-3-linear]" />
+                            {$L.l3152}
+                        </button>
+                    )}
                     <button
                         type="button"
                         class="vp:btn vp:btn-ghost vp:btn-sm"
@@ -164,8 +179,35 @@ const SqlErrorPanel: m.ClosureComponent<{
     };
 };
 
-export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
+/** the editor's height once the person drags the divider (kept for every tab) */
+const EDITOR_KEY = "vp.explorer.editorHeight";
+const LINE = 18;
+
+export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = ({ attrs: first }) => {
+    let editorBox: HTMLElement | null = null,
+        contentWatch: { dispose: () => void } | undefined;
+    /**
+     * The editor's height: what the person dragged it to, else the query's lines (8 at least, about half the room at
+     * most), so a short query leaves the space to its results (Snowflake and Databricks size it by hand only).
+     */
+    const fitEditor = () => {
+        if (!editorBox) return;
+        let kept = NaN;
+        try {
+            kept = Number(localStorage.getItem(EDITOR_KEY));
+        } catch {
+            /* no kept size */
+        }
+        const room = editorBox.parentElement?.getBoundingClientRect().height ?? 0;
+        if (room < 200) return; // a tab not on screen: fitted when it is shown
+        const lines = first.editor.model.getLineCount();
+        const height =
+            kept > 0 ? Math.min(kept, room - 120) : Math.min(Math.max(8, lines + 2) * LINE + 12, room * 0.55);
+        editorBox.style.flex = "0 0 auto";
+        editorBox.style.height = `${Math.round(height)}px`;
+    };
     return {
+        onremove: () => contentWatch?.dispose(),
         view: ({
             attrs: {
                 editor,
@@ -182,6 +224,7 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
             },
         }) => (
             <div class={`SQLWorkspace ${className}`.trim()}>
+                {elements?.tabs}
                 {/** Top Bar */}
                 <fieldset data-sql-top disabled={status?.disabled}>
                     {elements?.profile}
@@ -195,6 +238,7 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                                 anchor: (
                                     <button class="vp:join-item vp:btn" onclick={() => {}}>
                                         <i class={$A.icons.ui.history} />
+                                        <span data-tool-label>{$L.l258}</span>
                                     </button>
                                 ),
                                 items: [
@@ -276,6 +320,13 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                             })}
                             {/** Export */}
                             {m(EntityExport, {
+                                // labelled, not a bare download icon
+                                anchor: (
+                                    <button class="vp:join-item vp:btn">
+                                        <i class={$A.icons.ui.download} />
+                                        <span data-tool-label>{$L.l3166}</span>
+                                    </button>
+                                ),
                                 title: "query",
                                 input: editor.model.getValue().trim(),
                                 output: result?.table,
@@ -285,14 +336,51 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                                         ?.querySelector("[data-sql-result] table"),
                             })}
                         </div>
+                        {/** Save, Format, Share */}
+                        {actions?.saveQuery && (
+                            <div class="vp:join" data-edit-tools>
+                                <button
+                                    type="button"
+                                    class="vp:join-item vp:btn vp:btn-sm"
+                                    title={$L.l3183}
+                                    onclick={actions.saveQuery}
+                                >
+                                    <i class={$A.icons.ui.save} />
+                                    <span data-tool-label>{$L.l2841}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="vp:join-item vp:btn vp:btn-sm"
+                                    title={$L.l3184}
+                                    onclick={actions.formatQuery}
+                                >
+                                    <i class="vp:i-[solar--text-field-linear]" />
+                                    <span data-tool-label>{$L.l2686}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="vp:join-item vp:btn vp:btn-sm"
+                                    title={$L.l3185}
+                                    onclick={actions.shareQuery}
+                                >
+                                    <i class="vp:i-[solar--share-linear]" />
+                                    <span data-tool-label>{$L.l1976}</span>
+                                </button>
+                            </div>
+                        )}
+                        {elements?.estimate}
                         {/** Limits, Run & FIx */}
                         <div class="vp:join">
                             {/** Limits */}
                             {m(FloatingPopper, {
                                 options: { trigger: "hover", placement: "bottom-start" },
                                 anchor: (
-                                    <button class="vp:join-item vp:btn vp:text-smx vp:font-normal vp:btn-sm">
-                                        {limits.current}
+                                    <button
+                                        class="vp:join-item vp:btn vp:text-smx vp:font-normal vp:btn-sm"
+                                        title={$L.l3167}
+                                    >
+                                        <span class="vp:opacity-60">{$L.l3168}</span>
+                                        {$U.number.humanized(limits.current ?? 0)}
                                         <i class={$A.icons.ui.chevronDown} />
                                     </button>
                                 ),
@@ -359,9 +447,15 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = () => {
                     oncreate={({ dom }) => {
                         editor.placeholder = dom;
                         actions?.onPlaceholder?.();
+                        editorBox = dom as HTMLElement;
+                        fitEditor();
+                        // the editor grows with the query (a one-liner leaves the room to the results)
+                        contentWatch = editor.model.onDidChangeContent(() => fitEditor());
                     }}
+                    onupdate={() => fitEditor()}
+                    onremove={() => contentWatch?.dispose()}
                 ></div>
-                {m(ResizePanels, { orientation: "vertical" })}
+                {m(ResizePanels, { orientation: "vertical", persist: EDITOR_KEY, onReset: () => fitEditor() })}
                 {/** Query Result */}
                 <div
                     data-sql-result

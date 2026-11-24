@@ -89,6 +89,17 @@ public sealed class AiChatCompletionRequest
     public long? Seed { get; set; }
     /// <summary>When set, providers that can stream call it with each piece of text as it is generated (the full text is still returned).</summary>
     public Func<string, Task>? OnDelta { get; set; }
+    /// <summary>Images (PNG, JPEG, GIF, WebP) and PDFs the model reads with the prompt (a dashboard screenshot to rebuild).</summary>
+    public List<AiAttachment>? Attachments { get; set; }
+}
+
+/// <summary>A file sent to the model with the prompt: base64 data and its media type.</summary>
+public sealed class AiAttachment
+{
+    public string MediaType { get; set; } = "image/png";
+    public string Base64 { get; set; } = "";
+    public string? Name { get; set; }
+    public bool IsPdf => MediaType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class AiTokenUsage

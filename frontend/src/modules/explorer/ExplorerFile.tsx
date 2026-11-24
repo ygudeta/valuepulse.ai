@@ -124,7 +124,7 @@ export const ExplorerFile: m.ClosureComponent<ExplorerFile> = () => {
                             </small>
                             <div class="vp:flex vp:gap-2">
                                 {/** Search */}
-                                <label class="ListSearch vp:input vp:input-sm vp:join-item">
+                                <label class="ListSearch vp:join-item vp:input vp:input-sm">
                                     <i class="vp:i-[hugeicons--search-02]" />
                                     <input type="text" placeholder={$L.l097} />
                                 </label>
@@ -133,7 +133,7 @@ export const ExplorerFile: m.ClosureComponent<ExplorerFile> = () => {
                                     {m(FloatingPopper, {
                                         options: { trigger: "hover" },
                                         anchor: (
-                                            <button class="vp:btn vp:join-item vp:btn-square vp:btn-sm">
+                                            <button class="vp:join-item vp:btn vp:btn-square vp:btn-sm">
                                                 <i class="vp:i-[hugeicons--sorting-04]" />
                                             </button>
                                         ),
@@ -167,7 +167,7 @@ export const ExplorerFile: m.ClosureComponent<ExplorerFile> = () => {
                                     {m(FloatingPopper, {
                                         options: { trigger: "hover" },
                                         anchor: (
-                                            <button class="vp:btn vp:join-item vp:btn-square vp:btn-sm">
+                                            <button class="vp:join-item vp:btn vp:btn-square vp:btn-sm">
                                                 <i class="vp:i-[hugeicons--menu-square]" />
                                             </button>
                                         ),

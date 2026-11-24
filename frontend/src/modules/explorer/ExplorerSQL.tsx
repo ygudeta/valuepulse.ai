@@ -1,6 +1,6 @@
 import m from "mithril";
 import * as monaco from "monaco-editor";
-import { splitStatements, statementAt } from "@core/sqlStatements";
+import { splitStatements, statementAt, withoutLeadingComments } from "@core/sqlStatements";
 import { describeSqlError } from "@core/sqlErrors";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -17,45 +17,18 @@ import type { ChartSpec } from "@elements/DataGrid/AutoChart";
 
 /**
  * Save to source (Sigma-style write-back): the query plus the grid's steps become a new view or table in the table's
- * own database. The name defaults next to the source table; the backend translates, checks and creates it.
+ * own database. The dialog shows the destination, a schema picker and the exact statement; the backend translates,
+ * checks and creates it.
  */
 const saveToSource =
-    (repositoryId: string, sourceSql: string, path: string) => async (transform: string, summary: string) => {
-        const parts = path.split(".");
-        const base = (parts.at(-1) || "result").replace(/\W/g, "_").toLowerCase();
-        const prefix = parts.slice(0, -1).join(".");
-        const target = await WorkIqDialog.ask({
-            title: $L.l2510,
-            message: `${$L.l2511}${summary ? ` (${summary})` : ""}. ${$L.l2512}:`,
-            value: `${prefix ? prefix + "." : ""}${base}_saved`,
-            ok: $L.l2510,
-        });
-        if (!target) return;
-        // no text field: OK = view, the left button = table
-        const choice = await WorkIqDialog.ask({
-            title: target,
-            message: $L.l2515,
-            value: undefined!,
-            ok: $L.l2513,
-            alt: $L.l2514,
-        });
-        if (choice === null) return;
-        const kind = choice === WorkIqDialog.ALT ? "table" : "view";
-        const res = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(repositoryId)}/writeback`, {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sourceSql, transform, target, kind }),
-        });
-        const body = await res.json().catch(() => null);
-        if (!res.ok) return $U.toast.open({ type: "error", message: body?.message ?? res.statusText });
-        $U.toast.open({ type: "success", message: `${$L.l2516} ${body.kind} ${body.target}` });
-    };
+    (repositoryId: string, sourceSql: string, path: string) => async (transform: string, summary: string) =>
+        $U.dialog.open(SaveToSource, { repositoryId, sourceSql, transform, summary, path });
 import { ChatInput } from "@modules/aichats/ChatInput";
+import { SaveToSource } from "@elements/SaveToSource";
 import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
-import { updateSQLModelRepos, createSQLModel } from "@core/sql";
+import { updateSQLModelRepos, createSQLModel, setSQLModelMeasures, type BusinessMeasure } from "@core/sql";
 import { ConversationList } from "@modules/aichats/ConversationList";
 import { RepositoriesTree } from "@modules/repositories/RepositoriesTree";
 
@@ -71,6 +44,15 @@ interface ExplorerSQL {
     callbacks?: {
         update?: () => void;
         delete?: () => void;
+    };
+    /** the page's chrome: the tab strip (above the editor), the saved queries, and the left panel's switch */
+    chrome?: {
+        tabs: () => m.Children;
+        queries: () => m.Children;
+        left: "schema" | "queries";
+        setLeft: (v: "schema" | "queries") => void;
+        newQuery: () => m.Children;
+        saveNew: (query: VPTypeExplorer.Query) => void;
     };
 }
 
@@ -111,6 +93,27 @@ const saveToWorkIq =
         }
     };
 
+/** what a statement would read, before it runs (POST query/estimate) */
+type QueryEstimate = {
+    platform: string;
+    tables: Array<{ name: string; fullName?: string; rows?: number }>;
+    rows?: number;
+    bytes?: number;
+    costUsd?: number;
+    warnings: Array<string>;
+    exact: boolean;
+};
+
+/** 13215676 -> "13.2 MB" */
+const bytesLabel = (b: number) => {
+    const u = ["B", "KB", "MB", "GB", "TB", "PB"];
+    let i = 0,
+        v = b;
+    while (v >= 1000 && i < u.length - 1) ((v /= 1000), i++);
+    return `${v >= 100 || i == 0 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+};
+const usd = (x: number) => (x <= 0 ? "$0" : x < 0.0001 ? "< $0.0001" : x < 1 ? `$${x.toFixed(4)}` : `$${x.toFixed(2)}`);
+
 /** A failed run: the error in words (sqlErrors) and where it is in the editor */
 type RunFailure = import("@core/sqlErrors").SqlError & {
     sql: string;
@@ -148,6 +151,55 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         // whichever tab is on screen
         const shared = instance as any;
         shared.__vpRun = () => run();
+        shared.__vpSave = () => saveQuery();
+        shared.__vpFormat = () => formatQuery();
+        // drops from the schema tree (a table's path, a column's name): inserted as typed text where the pointer is
+        // (Monaco's own drop handling reads it as a snippet and leaves "$0" behind)
+        if (!shared.__vpDrop) {
+            shared.__vpDrop = true;
+            instance.updateOptions({ dropIntoEditor: { enabled: false } });
+            const host = instance.getDomNode();
+            host?.addEventListener("dragover", (e) => e.preventDefault());
+            host?.addEventListener("drop", (e) => {
+                const text = e.dataTransfer?.getData("text/plain");
+                if (!text) return;
+                e.preventDefault();
+                const target = instance.getTargetAtClientPoint(e.clientX, e.clientY);
+                const pos = target?.position ?? instance.getPosition();
+                const model = instance.getModel();
+                if (!pos || !model) return;
+                // a space on either side unless one is there already
+                const line = model.getLineContent(pos.lineNumber);
+                const before = line[pos.column - 2] ?? " ",
+                    after = line[pos.column - 1] ?? " ";
+                const insert = `${/\s|\(|,/.test(before) ? "" : " "}${text}${/\s|\)|,/.test(after) ? "" : " "}`;
+                instance.executeEdits("vp-drop", [
+                    {
+                        range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column),
+                        text: insert,
+                        forceMoveMarkers: true,
+                    },
+                ]);
+                instance.focus();
+            });
+        }
+        if (!shared.__vpEditKeys) {
+            shared.__vpEditKeys = true;
+            // ⌘/Ctrl+S saves, ⇧⌥F formats (as in VS Code)
+            instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => shared.__vpSave?.());
+            instance.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () =>
+                shared.__vpFormat?.(),
+            );
+        }
+        // the estimate follows the statement under the cursor (one editor serves every tab)
+        shared.__vpCursor = () => scheduleEstimate();
+        if (!shared.__vpCursorWatch) {
+            shared.__vpCursorWatch = true;
+            instance.onDidChangeCursorSelection(() => shared.__vpCursor?.());
+        }
+        scheduleEstimate();
+        // the tab's business measures for autocomplete (once; again when its table changes)
+        measuresLoaded || ((measuresLoaded = true), loadMeasures());
         shared.__vpRunAll = () => executeAll();
         if (!shared.__vpKeys) {
             shared.__vpKeys = true;
@@ -163,6 +215,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         editorState = instance.saveViewState();
     };
 
+    let measuresLoaded = false;
+    /** the page's chrome (save dialog for a new query), kept from the last view */
+    let chromeRef: ExplorerSQL["chrome"] | undefined;
     let wrapper = null as null | Element, //Assistant wrapper
         editorState = null as null | monaco.editor.ICodeEditorViewState,
         currentRepositoryID = query.repository?.id;
@@ -392,7 +447,11 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         method: "POST",
                         credentials: "include",
                         headers: { "Content-Type": "application/json", Accept: "application/vnd.apache.arrow.stream" },
-                        body: JSON.stringify({ sourceSql: shown.sql || getQueryInput(), transform, limit }),
+                        body: JSON.stringify({
+                            sourceSql: withoutLeadingComments(shown.sql || getQueryInput()),
+                            transform,
+                            limit,
+                        }),
                     },
                 );
                 if (!res.ok) {
@@ -574,8 +633,32 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         },
         setRepository = (repository?: VPTypeRepositories.RepositoryCompound) => {
             if (!repository) return;
+            const changed = currentRepositoryID != repository.id;
             currentRepositoryID = repository.id; //Mandatory
             query.repository = repository; //Just to sync
+            changed && loadMeasures();
+        },
+        /**
+         * The business measures autocomplete offers (semantic layer): the data product's when the query is on one, else
+         * the table's. Neither warehouse editor can suggest "Revenue" as defined by the business, across warehouses.
+         */
+        loadMeasures = async () => {
+            const productId = query.source?.from == "product" ? (query.source.entity as any)?.id : null;
+            const url = productId
+                ? `${$V.api.endpoints.root}/products/${productId}/semantics`
+                : currentRepositoryID
+                  ? `${$V.api.endpoints.root}/semantic-views/tables/${encodeURIComponent(String(currentRepositoryID))}/latest`
+                  : "";
+            if (!url) return;
+            try {
+                const res = await fetch(url, { credentials: "include" });
+                if (!res.ok) return;
+                const body = await res.json();
+                const view = body?.data ?? body;
+                setSQLModelMeasures(editor.model, (view?.measures ?? []) as Array<BusinessMeasure>);
+            } catch {
+                /* columns and tables still complete */
+            }
         },
         selectAllFrom = (repository: VPTypeRepositories.RepositoryCompound) =>
             `SELECT * from ${repository.path || ""};`,
@@ -658,6 +741,125 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 ?.trim();
             if (selected && splitStatements(selected).length > 1) return void executeAll();
             void executeQuery();
+        },
+        /**
+         * Cost before you run: what the statement at the cursor (or the selection) would read — tables and rows from the
+         * catalog, BigQuery's exact bytes and price — and warnings about shapes that read far more than needed.
+         */
+        estimate = { sql: "", data: null as null | QueryEstimate, timer: 0 },
+        scheduleEstimate = () => {
+            clearTimeout(estimate.timer);
+            estimate.timer = window.setTimeout(async () => {
+                if (!currentRepositoryID) return;
+                const text = getQueryInput();
+                const sql = splitStatements(text).length > 1 ? (splitStatements(text)[0]?.sql ?? "") : text;
+                if (!sql.trim() || sql == estimate.sql) return;
+                estimate.sql = sql;
+                try {
+                    const res = await fetch(
+                        `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID)}/query/estimate`,
+                        {
+                            method: "POST",
+                            credentials: "include",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ input: sql }),
+                        },
+                    );
+                    if (estimate.sql != sql) return;
+                    estimate.data = res.ok ? await res.json() : null;
+                } catch {
+                    estimate.data = null;
+                }
+                m.redraw();
+            }, 600);
+        },
+        /** a query on screen that is saved (has an id on the server) */
+        isSavedQuery = () => query._saved !== false && /^\d+$/.test(String(query.id)),
+        /** ⌘S: a saved query saves its SQL at once; a new one asks for a name first */
+        saveQuery = async () => {
+            query.input = editor.model.getValue();
+            if (!isSavedQuery()) return chromeRef?.saveNew(query);
+            try {
+                const res = await fetch(`${$V.api.endpoints.root}/explorer/${query.id}`, {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: query.name,
+                        note: query.note ?? "",
+                        input: query.input,
+                        pinned: !!query.pinned,
+                        engine: (query as any).engine || null,
+                        repository: currentRepositoryID ?? null,
+                        source: {
+                            from: query.source?.from,
+                            entity: (query.source?.entity as any)?.id ?? query.source?.entity,
+                        },
+                    }),
+                });
+                if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+                $U.toast.open({ type: "success", message: `${query.name} · ${$L.l1989}` });
+            } catch (e) {
+                $U.toast.open({ type: "error", message: String((e as Error)?.message ?? e) });
+            }
+        },
+        /** the platform's SQL dialect for the formatter */
+        formatterLanguage = () => {
+            const key = String(
+                (query.repository as any)?.platform?.key ||
+                    (query.source?.entity as any)?.platform?.key ||
+                    estimate.data?.platform ||
+                    "",
+            ).toLowerCase();
+            return (
+                (
+                    {
+                        snowflake: "snowflake",
+                        bigquery: "bigquery",
+                        databricks: "spark",
+                        postgresql: "postgresql",
+                        mysql: "mysql",
+                        mssql: "transactsql",
+                        oracledb: "plsql",
+                        redshift: "redshift",
+                    } as Record<string, string>
+                )[key] ?? "sql"
+            );
+        },
+        /** ⇧⌥F: the selection, or the whole query, laid out (keywords upper case); undo puts it back */
+        formatQuery = async () => {
+            const { format } = await import("sql-formatter");
+            const selection = instance.getSelection();
+            const range = selection && !selection.isEmpty() ? selection : editor.model.getFullModelRange();
+            const text = editor.model.getValueInRange(range);
+            try {
+                const out = format(text, {
+                    language: formatterLanguage() as any,
+                    keywordCase: "upper",
+                    functionCase: "upper",
+                    dataTypeCase: "upper",
+                    tabWidth: 2,
+                    linesBetweenQueries: 1,
+                });
+                instance.pushUndoStop();
+                instance.executeEdits("vp-format", [{ range, text: out, forceMoveMarkers: true }]);
+                instance.pushUndoStop();
+            } catch (e) {
+                $U.toast.open({
+                    type: "warning",
+                    message: `${$L.l3180}: ${String((e as Error)?.message ?? e).split("\n")[0]}`,
+                });
+            }
+        },
+        /** a link that opens this saved query (in Explorer, with its SQL and grid steps) */
+        shareQuery = async () => {
+            if (!isSavedQuery()) {
+                $U.toast.open({ type: "info", message: $L.l3181 });
+                return chromeRef?.saveNew(query);
+            }
+            const url = `${location.origin}${$V.routes.list.explorer}?from=query&entity=${query.id}`;
+            await navigator.clipboard.writeText(url).catch(() => undefined);
+            $U.toast.open({ type: "success", message: $L.l3182 });
         },
         /** show one statement's result from the last Run all */
         showRun = (i: number) => {
@@ -838,9 +1040,13 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             // the grid keeps its key across runs: a run with the same columns keeps calculated columns, filters, grouping
             // and formats (the grid starts over itself when the columns change)
             m.redraw();
-            const save = saveToSource(currentRepositoryID!, runSql, query.repository?.path ?? "");
+            const save = saveToSource(
+                currentRepositoryID!,
+                withoutLeadingComments(runSql),
+                query.repository?.path ?? "",
+            );
             /** Apply to query: the grid's steps written into this query (the source's SQL), shown in the editor and run */
-            const sourceSql = runSql;
+            const sourceSql = withoutLeadingComments(runSql);
             const toSql = async (transform: string, summary: string) => {
                 try {
                     const res = await fetch(
@@ -854,10 +1060,45 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     );
                     const out = await res.json().catch(() => null);
                     if (!res.ok || !out?.sql) throw new Error(out?.message ?? res.statusText);
-                    setQueryValue(String(out.sql).trim() + ";");
+                    // only the statement that ran is replaced (its comments stay above it); the editor's other
+                    // statements are left as they are. One undo puts the old statement back.
+                    const applied = String(out.sql).trim();
+                    const body = withoutLeadingComments(runSql).replace(/;\s*$/, "");
+                    const text = editor.model.getValue();
+                    let at = text.indexOf(body);
+                    let range: monaco.IRange;
+                    if (at >= 0) {
+                        const start = editor.model.getPositionAt(at),
+                            end = editor.model.getPositionAt(at + body.length);
+                        range = {
+                            startLineNumber: start.lineNumber,
+                            startColumn: start.column,
+                            endLineNumber: end.lineNumber,
+                            endColumn: end.column,
+                        };
+                    } else {
+                        // the statement was edited since it ran: add the new one after the editor's text, keep the rest
+                        const last = editor.model.getFullModelRange();
+                        range = {
+                            startLineNumber: last.endLineNumber,
+                            startColumn: last.endColumn,
+                            endLineNumber: last.endLineNumber,
+                            endColumn: last.endColumn,
+                        };
+                        at = text.length;
+                    }
+                    const insert = at == text.length && text.trim() ? `\n\n${applied};` : applied;
+                    instance.pushUndoStop();
+                    editor.model.pushEditOperations([], [{ range, text: insert, forceMoveMarkers: true }], () => null);
+                    instance.pushUndoStop();
+                    query.input = editor.model.getValue();
+                    // the cursor in the new statement: Run (below) runs it alone, not the whole editor
+                    const startAt = editor.model.getPositionAt(at == text.length && text.trim() ? at + 2 : at);
+                    instance.setPosition(startAt);
+                    instance.revealLineInCenter(startAt.lineNumber);
                     $U.toast.open({ type: "success", message: `${$L.l3128}${summary ? ` · ${summary}` : ""}` });
-                    // the grid clears its steps first (they are in the SQL now), then the query runs with them
-                    setTimeout(() => executeQuery(), 0);
+                    // the grid clears its steps first (they are in the SQL now), then the statement runs with them
+                    setTimeout(() => executeQuery(undefined, undefined, { sql: applied }), 0);
                     return true;
                 } catch (e) {
                     $U.toast.open({ type: "error", message: String((e as Error)?.message ?? e) });
@@ -894,6 +1135,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     };
                     m.redraw();
                 },
+                // a saved query's engine applies from its first run, before the engine list has loaded
+                (engines.forId == currentRepositoryID ? engines.chosen : (query as any).engine) || undefined,
             )
                 .then(({ grid, plain }) => {
                     status.query.error = null;
@@ -937,6 +1180,9 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             executeQuery: () => run(),
             executeAll,
             showRun,
+            saveQuery,
+            formatQuery,
+            shareQuery,
             revealFailure,
             fixFailure,
             setHistory: ({ input, repository, limit }: VPTypeExplorer.SQLHistory[0]) => {
@@ -966,6 +1212,123 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         conversations,
         transform: (response) => ({ title: response }),
     });
+    /**
+     * Where the query runs: on the source (compute pushdown) or on a composable engine (Trino, Spark, DuckDB) reading the
+     * table's Iceberg REST catalog. Offered only for tables an engine's catalog serves; remembered per table.
+     */
+    const engines = { forId: "" as string | undefined, list: [] as Array<{ key: string; name: string; type: string; catalog: string; warehouse: string }>, chosen: "" };
+    const engineMemoKey = (id?: string) => `vp.explorer.engine.${id ?? ""}`;
+    const loadEngines = () => {
+        const id = currentRepositoryID;
+        if (!id || engines.forId == id) return;
+        engines.forId = id;
+        engines.list = [];
+        try {
+            engines.chosen = (query as any).engine || localStorage.getItem(engineMemoKey(id)) || "";
+        } catch {
+            engines.chosen = (query as any).engine || "";
+        }
+        fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(id)}/engines`, { credentials: "include" })
+            .then((r) => (r.ok ? r.json() : []))
+            .catch(() => [])
+            .then((list: typeof engines.list) => {
+                if (engines.forId != id) return;
+                engines.list = Array.isArray(list) ? list : [];
+                if (engines.chosen && !engines.list.some((e) => e.key == engines.chosen)) engines.chosen = "";
+                (query as any).engine = engines.chosen || null;
+                m.redraw();
+            });
+    };
+    const engineLogo = (t?: string) =>
+        t == "trino" ? "/images/platforms/engine_trino.svg" : t == "spark" ? "/images/platforms/engine_spark.svg" : t == "duckdb" ? "/images/platforms/engine_duckdb.svg" : undefined;
+    const engineChip = () => {
+        loadEngines();
+        if (!engines.list.length) return null;
+        const cur = engines.list.find((e) => e.key == engines.chosen),
+            pick = (key: string) => {
+                engines.chosen = key;
+                (query as any).engine = key || null;
+                try {
+                    localStorage.setItem(engineMemoKey(currentRepositoryID), key);
+                } catch {
+                    /* private mode */
+                }
+            };
+        return m(FloatingPopper, {
+            options: { placement: "bottom-end", arrow: true, trigger: "click" },
+            anchor: (
+                <button type="button" class="vp:btn vp:btn-sm" data-engine-chip data-engine={cur ? cur.type : "pushdown"} title={$L.l3943}>
+                    {cur ? <img src={engineLogo(cur.type)} alt="" /> : <i class="vp:i-[solar--server-square-cloud-linear]" />}
+                    <span>{cur ? cur.name : $L.l3944}</span>
+                    <i class={`${$A.icons.ui.chevronDown} vp:opacity-50`} />
+                </button>
+            ),
+            content: (
+                <div data-engine-menu>
+                    <small>{$L.l3945}</small>
+                    <button type="button" aria-checked={String(!cur)} onclick={() => pick("")}>
+                        <i class="vp:i-[solar--server-square-cloud-linear]" />
+                        <span>
+                            <b>{$L.l3944}</b>
+                            <small>{$L.l3946}</small>
+                        </span>
+                    </button>
+                    {engines.list.map((e) => (
+                        <button type="button" aria-checked={String(cur?.key == e.key)} onclick={() => pick(e.key)}>
+                            <img src={engineLogo(e.type)} alt="" />
+                            <span>
+                                <b>{e.name}</b>
+                                <small>{$L.l3947.replace("%catalog%", e.catalog)}</small>
+                            </span>
+                        </button>
+                    ))}
+                </div>
+            ),
+        });
+    };
+    /** the estimate in the toolbar: "Reads up to 150K rows" (or BigQuery's "Scans 13.2 MB · $0.0001"), and its warnings */
+    const estimateChip = () => {
+        const e = estimate.data;
+        if (!e || (!e.rows && e.bytes == null && !e.warnings.length)) return null;
+        const text =
+            e.bytes != null
+                ? `${$L.l3175} ${bytesLabel(e.bytes)}${e.costUsd != null ? ` · ${usd(e.costUsd)}` : ""}`
+                : e.rows != null
+                  ? `${$L.l3176} ${$U.number.humanized(e.rows)} ${$L.l2719}`
+                  : $L.l3177;
+        return m(FloatingPopper, {
+            options: { placement: "bottom-end", arrow: true, trigger: "hover" },
+            anchor: (
+                <span data-estimate data-warn={e.warnings.length > 0}>
+                    <i
+                        class={
+                            e.warnings.length ? "vp:i-[solar--danger-triangle-linear]" : "vp:i-[solar--database-linear]"
+                        }
+                    />
+                    <span title={text}>{text}</span>
+                </span>
+            ),
+            content: (
+                <div data-estimate-detail>
+                    <b>{e.exact ? $L.l3178 : $L.l3179}</b>
+                    <ul>
+                        {e.tables.map((t) => (
+                            <li>
+                                <span>{t.fullName ?? t.name}</span>
+                                <small>{t.rows != null ? `${$U.number.humanized(t.rows)} ${$L.l2719}` : "?"}</small>
+                            </li>
+                        ))}
+                    </ul>
+                    {e.warnings.map((w) => (
+                        <p data-estimate-warning>
+                            <i class="vp:i-[solar--danger-triangle-linear]" />
+                            {w}
+                        </p>
+                    ))}
+                </div>
+            ),
+        });
+    };
     /** what to ask first, about the table in use (and the last error, when there is one) */
     const assistantStarters = () => {
         const t = query.repository?.name ?? "this table";
@@ -996,22 +1359,39 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             await $U.dom.nextFrame();
             isActive && workbench.enter?.();
         },
-        view: ({ attrs: { isActive } }) => {
+        view: ({ attrs: { isActive, chrome } }) => {
+            const left = chrome?.left ?? "schema";
+            chromeRef = chrome;
             const isQuerying = status.query.busy,
                 queryError = status.query.error;
             return (
                 <div class="ExplorerSQL" data-workbench-active={isActive}>
                     {/** Left - Repositories */}
-                    <div data-sql-repository onbeforeupdate={() => isActive}>
-                        <header data-panel-head>
-                            <i class="vp:i-[solar--database-bold-duotone]" />
-                            <b>{$L.l3143}</b>
-                            {!!tables.length && (
-                                <small>
-                                    {tables.length} {$L.l3036}
-                                </small>
-                            )}
+                    <div data-sql-repository data-left={left} onbeforeupdate={() => isActive}>
+                        {/** Schema (the source's tables) | Queries (saved), as Snowflake's Databases / Workspaces */}
+                        <header data-panel-switch>
+                            <button
+                                type="button"
+                                data-active={left == "schema"}
+                                onclick={() => chrome?.setLeft("schema")}
+                            >
+                                <i class="vp:i-[solar--database-bold-duotone]" />
+                                {$L.l3143}
+                                {!!tables.length && (
+                                    <small title={`${tables.length} ${$L.l3036}`}>{tables.length}</small>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                data-active={left == "queries"}
+                                onclick={() => chrome?.setLeft("queries")}
+                            >
+                                <i class="vp:i-[solar--code-file-bold-duotone]" />
+                                {$L.l3158}
+                            </button>
+                            {isActive && chrome?.newQuery()}
                         </header>
+                        {left == "queries" && isActive && <div data-queries-pane>{chrome?.queries()}</div>}
                         {m(RepositoriesTree, {
                             state: respositoriesState,
                             omit: ["explorer"],
@@ -1062,7 +1442,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             },
                         })}
                     </div>
-                    {m(ResizePanels, { orientation: "horizontal", target: "previous", minimum: 100 })}
+                    {m(ResizePanels, { orientation: "horizontal", target: "previous", minimum: 220, persist: "vp.explorer.schemaWidth" })}
                     {/** Middle - Editor & Result */}
                     {m(SQLWorkspace, {
                         editor,
@@ -1083,7 +1463,60 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         },
                         elements: {
                             /** Source Entity */
-                            profile: m(EntityProfile, { source: query.source, profile: { callbacks } }),
+                            /** where this tab's query runs: platform › database › schema › table (Databricks, Snowflake) */
+                            profile: m(FloatingPopper, {
+                                options: { placement: "bottom-start", arrow: true },
+                                anchor: (() => {
+                                    const e: any = query.source?.entity,
+                                        repo: any = query.repository,
+                                        platform = repo?.platform?.key
+                                            ? repo.platform
+                                            : (e?.platform ?? e?.repository?.platform),
+                                        path = String(repo?.path ?? e?.path ?? "")
+                                            .split(".")
+                                            .filter(Boolean),
+                                        figure = repo?.figure?.value != null ? repo.figure : e?.figure;
+                                    return (
+                                        <button type="button" data-source-crumb title={$L.l3159}>
+                                            {platform?.image ? (
+                                                <img src={platform.image} alt="" />
+                                            ) : (
+                                                <i class={$A.icons.ui.databaseDT} />
+                                            )}
+                                            {query.source?.from == "product" && (
+                                                <>
+                                                    <b>{e?.name}</b>
+                                                    <i class={$A.icons.ui.chevronRight} />
+                                                </>
+                                            )}
+                                            {platform?.label && <span data-crumb-platform>{platform.label}</span>}
+                                            {path.map((p, i) => (
+                                                <>
+                                                    <i class={$A.icons.ui.chevronRight} />
+                                                    {i == path.length - 1 ? <b>{p}</b> : <span>{p}</span>}
+                                                </>
+                                            ))}
+                                            {/* the table's own figure (rows, or columns), with its label */}
+                                            {figure?.value != null && (
+                                                <small>
+                                                    {$U.number.humanized(figure.value)}{" "}
+                                                    {$A.safe.label("figure", figure.label)}
+                                                </small>
+                                            )}
+                                            <i class={`${$A.icons.ui.chevronDown} vp:opacity-50`} />
+                                        </button>
+                                    );
+                                })(),
+                                content: (
+                                    <div class="vp:p-3">
+                                        {m(EntityProfile, { source: query.source, profile: { callbacks } })}
+                                        <small class="vp:mt-2 vp:block vp:max-w-72 vp:opacity-60">{$L.l3160}</small>
+                                    </div>
+                                ),
+                            }),
+                            tabs: isActive ? chrome?.tabs() : null,
+                            /** cost before you run */
+                            estimate: [engineChip(), estimateChip()],
                             /** AI BI */
                             controls: !$U.auth.can($A.permissions.biBoardCreate, $A.scopes.bi)
                                 ? undefined
@@ -1093,7 +1526,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                           <button class="vp:btn vp:btn-sm">
                                               {/* PulseBI: same name and icon as in the top navigation (builds a dashboard from this query) */}
                                               <i class={`vp:text-sm ${$A.icons.ui.chartDT}`} />
-                                              <span class="vp:pt-0.5 vp:text-smx vp:font-normal">{$L.l008}</span>
+                                              <span data-tool-label class="vp:pt-0.5 vp:text-smx vp:font-normal">{$L.l2460}</span>
                                               <i class={`vp:text-smx ${$A.icons.ui.chevronDown}`} />
                                           </button>
                                       ),

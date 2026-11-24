@@ -1,0 +1,1567 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $A } from "@core/associatives";
+import { PageWrapper } from "@elements/PageWrapper";
+import { AddPermissions, permKey, scopesToKeys, keysToScopes } from "@modules/access/AddPermissions";
+import type { PermissionArea } from "@modules/access/AddPermissions";
+
+/**
+ * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
+ * A person's permissions = their roles (primary + additional) + their teams and what those inherit (Everyone
+ * included) + permissions added for them. Every permission on a person's page says where it comes from.
+ */
+
+type Source = { kind: "role" | "team" | "added"; id: string; name: string; via?: string; primary?: boolean; expiresAt?: string; by?: string; reason?: string };
+type UserRow = {
+    id: string; name: string; email: string; status: string; image?: string; you?: boolean;
+    roles?: Array<{ id: string; name: string; primary: boolean }>;
+    teams?: Array<{ key: string; name: string; type: string }>;
+    permissions: number; added: number;
+};
+type UserDetail = {
+    user: { id: string; name: string; email: string; status: string; image?: string; you?: boolean };
+    roles: Array<{ id: string; name: string; description?: string; primary: boolean; permissions: number }>;
+    teams: Array<{ key: string; name: string; type: string; direct: boolean; everyone: boolean; permissions: number }>;
+    areas: Array<{ key: string; label: string; permissions: Array<{ key: string; label: string; description: string; sources: Array<Source>; canGrant: boolean }> }>;
+    total: number;
+    canEditRoles: boolean; canEditPermissions: boolean; canEditTeams: boolean; whyNot?: string;
+    grants: Array<{ id: string; kind: string; resource: string; via: string; permissions: Array<string>; expiry?: string; live: boolean }>;
+};
+type TeamRow = { key: string; name: string; description?: string; parentKey?: string; everyone: boolean; members: number; maintainers: number; permissions: number; children: number; mine: boolean };
+type TeamDetail = {
+    team: { key: string; name: string; description?: string; parentKey?: string; everyone: boolean; createdBy?: string };
+    path: Array<{ key: string; name: string }>;
+    children: Array<{ key: string; name: string; members: number }>;
+    members: Array<{ id: string; name: string; email: string; status: string; type: "member" | "maintainer"; addedBy?: string }>;
+    permissions: Record<string, Array<string>>;
+    inherited: Array<{ key: string; from: string; fromKey: string }>;
+    catalog: Array<PermissionArea>;
+    canEdit: boolean; canManageMembers: boolean; canDelete: boolean; whyNot?: string;
+};
+type RoleRow = { id: string; name: string; description?: string; members: number; permissions: number; technical: boolean };
+type RoleDetail = {
+    role: { id: string; name: string; description?: string; status: string; technical: boolean };
+    members: Array<{ id: string; name: string; email: string; status: string; primary: boolean }>;
+    permissions: Record<string, Array<string>>;
+    catalog: Array<PermissionArea>;
+    canEdit: boolean; canManageMembers: boolean; canDelete: boolean; whyNot?: string;
+};
+
+const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
+    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any).then((r: any) => (r?.data !== undefined && !Array.isArray(r) && Object.keys(r).length <= 2 ? r.data : r) as T);
+const errorOf = (e: any) => e?.response?.message || e?.response?.title || e?.message || $L.l104;
+const go = (path: string) => m.route.set(path);
+const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("");
+const Avatar: m.Component<{ name: string }> = { view: ({ attrs }) => <span data-avatar>{initials(attrs.name)}</span> };
+
+/** The one modal shell of Access Management: icon tile + title + subtitle, scrolling body, footer (primary action right) */
+export const Modal: m.Component<{ title: string; subtitle?: string; icon?: string; tone?: "danger"; onclose: () => void; wide?: boolean; footer?: m.Children }> = {
+    oncreate: ({ attrs, dom }) => {
+        const esc = (e: KeyboardEvent) => e.key == "Escape" && attrs.onclose();
+        (dom as any)._esc = esc;
+        document.addEventListener("keydown", esc);
+        (dom.querySelector("input:not([type=checkbox]):not([type=radio]), textarea") as HTMLElement | null)?.focus();
+    },
+    onremove: ({ dom }) => document.removeEventListener("keydown", (dom as any)._esc),
+    view: ({ attrs, children }) => (
+        <div data-am-modal onclick={(e: Event) => e.target == e.currentTarget && attrs.onclose()}>
+            <section data-wide={attrs.wide ? "" : undefined} data-tone={attrs.tone} role="dialog" aria-modal="true">
+                <header>
+                    {attrs.icon && (
+                        <span data-modal-icon>
+                            <i class={attrs.icon} />
+                        </span>
+                    )}
+                    <div>
+                        <h3>{attrs.title}</h3>
+                        {attrs.subtitle && <p>{attrs.subtitle}</p>}
+                    </div>
+                    <button type="button" data-modal-close title={$L.l4312} onclick={attrs.onclose}>
+                        <i class={$A.icons.ui.cancelX} />
+                    </button>
+                </header>
+                <div data-body>{children}</div>
+                {attrs.footer && <footer>{attrs.footer}</footer>}
+            </section>
+        </div>
+    ),
+};
+
+/** A search field for modal bodies */
+const ModalSearch: m.Component<{ value: string; placeholder: string; oninput: (v: string) => void }> = {
+    view: ({ attrs }) => (
+        <label data-modal-search>
+            <i class={$A.icons.ui.searchBold} />
+            <input type="search" placeholder={attrs.placeholder} value={attrs.value} oninput={(e: Event) => attrs.oninput((e.target as HTMLInputElement).value)} />
+        </label>
+    ),
+};
+
+/** Choose a role to add to a person: search, role cards (business / technical, counts), already-held marked, optional "make primary" */
+const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: string, primary: boolean) => Promise<unknown>; onclose: () => void }> = () => {
+    let roles: Array<RoleRow> | null = null,
+        q = "",
+        picked = "",
+        primary = false,
+        busy = false,
+        error = "";
+    api<Array<RoleRow>>("/access/roles").then((r) => (roles = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    return {
+        view: ({ attrs }) => {
+            const list = (roles ?? []).filter((r) => !q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+            return m(
+                Modal,
+                {
+                    title: $L.l4345,
+                    subtitle: $L.l4441,
+                    icon: "vp:i-[hugeicons--user-shield-01]",
+                    onclose: attrs.onclose,
+                    footer: [
+                        <label data-footer-check>
+                            <input type="checkbox" class="vp:checkbox vp:checkbox-sm vp:checkbox-primary" checked={primary} onchange={() => (primary = !primary)} />
+                            {$L.l4442}
+                        </label>,
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            disabled={!picked || busy}
+                            onclick={() => {
+                                busy = true;
+                                error = "";
+                                attrs
+                                    .onpick(picked, primary)
+                                    .then(attrs.onclose)
+                                    .catch((e) => (error = errorOf(e)))
+                                    .finally(() => ((busy = false), m.redraw()));
+                            }}
+                        >
+                            {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class={$A.icons.ui.plus} />} {$L.l4345}
+                        </button>,
+                    ],
+                },
+                <div data-pick>
+                    {m(ModalSearch, { value: q, placeholder: $L.l4443, oninput: (v) => (q = v) })}
+                    {error && <p data-error>{error}</p>}
+                    {!roles ? (
+                        <div data-pick-skeleton>
+                            {[1, 2, 3].map(() => (
+                                <p class="vp:skeleton vp:h-14 vp:rounded-box" />
+                            ))}
+                        </div>
+                    ) : (
+                        <ul data-pick-list>
+                            {list.map((r) => {
+                                const has = attrs.held.has(r.id);
+                                return (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            data-pick-card
+                                            aria-pressed={picked == r.id ? "true" : "false"}
+                                            disabled={has}
+                                            onclick={() => (picked = picked == r.id ? "" : r.id)}
+                                        >
+                                            <span data-pick-icon data-kind={r.technical ? "technical" : "business"}>
+                                                <i class={r.technical ? "vp:i-[hugeicons--database-02]" : "vp:i-[hugeicons--user-shield-01]"} />
+                                            </span>
+                                            <span data-pick-text>
+                                                <b>
+                                                    {r.name}
+                                                    <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                                                </b>
+                                                <small>{r.description || $L.l4444}</small>
+                                                <span data-pick-meta>
+                                                    <span>
+                                                        <i class="vp:i-[hugeicons--key-01]" /> {r.permissions} {$L.l4346}
+                                                    </span>
+                                                    <span>
+                                                        <i class="vp:i-[hugeicons--user-multiple]" /> {r.members} {r.members == 1 ? $L.l4445 : $L.l4355}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            {has ? <em data-has>{$L.l4446}</em> : <i data-check class={picked == r.id ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--circle]"} />}
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                            {list.length == 0 && <li data-none>{$L.l4325}</li>}
+                        </ul>
+                    )}
+                </div>,
+            );
+        },
+    };
+};
+
+/** Pick people (for team and role members) */
+const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; withType?: boolean; onpick: (ids: Array<string>, type: string) => Promise<unknown>; onclose: () => void }> = () => {
+    let people: Array<UserRow> | null = null,
+        q = "",
+        picked = new Set<string>(),
+        type = "member",
+        busy = false,
+        error = "";
+    api<Array<UserRow>>("/access/users").then((r) => (people = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    return {
+        view: ({ attrs }) => {
+            const list = (people ?? []).filter((p) => !attrs.exclude.has(p.id) && (!q || `${p.name} ${p.email}`.toLowerCase().includes(q.toLowerCase())));
+            return m(
+                Modal,
+                {
+                    title: attrs.title,
+                    subtitle: attrs.withType ? $L.l4447 : $L.l4448,
+                    icon: "vp:i-[hugeicons--user-add-01]",
+                    onclose: attrs.onclose,
+                    footer: [
+                        <span data-footer-note>{picked.size ? $L.l4449.replace("%n%", String(picked.size)) : ""}</span>,
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            disabled={!picked.size || busy}
+                            onclick={() => {
+                                busy = true;
+                                error = "";
+                                attrs
+                                    .onpick([...picked], type)
+                                    .then(attrs.onclose)
+                                    .catch((e) => (error = errorOf(e)))
+                                    .finally(() => ((busy = false), m.redraw()));
+                            }}
+                        >
+                            {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class={$A.icons.ui.plus} />} {$L.l4323.replace("%n%", String(picked.size || ""))}
+                        </button>,
+                    ],
+                },
+                <div data-pick>
+                    {m(ModalSearch, { value: q, placeholder: $L.l4324, oninput: (v) => (q = v) })}
+                    {attrs.withType && (
+                        <div data-segment role="radiogroup">
+                            {(["member", "maintainer"] as const).map((t) => (
+                                <button type="button" role="radio" aria-checked={type == t ? "true" : "false"} onclick={() => (type = t)}>
+                                    <b>{t == "member" ? $L.l4321 : $L.l4322}</b>
+                                    <small>{t == "member" ? $L.l4450 : $L.l4451}</small>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {error && <p data-error>{error}</p>}
+                    {!people ? (
+                        <div data-pick-skeleton>
+                            {[1, 2, 3].map(() => (
+                                <p class="vp:skeleton vp:h-12 vp:rounded-box" />
+                            ))}
+                        </div>
+                    ) : (
+                        <ul data-pick-list>
+                            {list.map((p) => (
+                                <li>
+                                    <button
+                                        type="button"
+                                        data-pick-card
+                                        aria-pressed={picked.has(p.id) ? "true" : "false"}
+                                        onclick={() => (picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id))}
+                                    >
+                                        {m(Avatar, { name: p.name })}
+                                        <span data-pick-text>
+                                            <b>{p.name}</b>
+                                            <small>{p.email}</small>
+                                        </span>
+                                        {p.roles?.find((r) => r.primary) && <em data-role>{p.roles.find((r) => r.primary)!.name}</em>}
+                                        <i data-check class={picked.has(p.id) ? "vp:i-[hugeicons--checkmark-square-02]" : "vp:i-[hugeicons--square]"} />
+                                    </button>
+                                </li>
+                            ))}
+                            {list.length == 0 && <li data-none>{$L.l4325}</li>}
+                        </ul>
+                    )}
+                </div>,
+            );
+        },
+    };
+};
+
+/** Type-the-name confirmation for destructive actions */
+const ConfirmDelete: m.ClosureComponent<{ what: string; name: string; onconfirm: () => Promise<unknown>; onclose: () => void }> = () => {
+    let typed = "",
+        busy = false,
+        error = "";
+    return {
+        view: ({ attrs }) =>
+            m(
+                Modal,
+                {
+                    title: $L.l4326.replace("%what%", attrs.what),
+                    subtitle: $L.l4452,
+                    icon: "vp:i-[hugeicons--delete-02]",
+                    tone: "danger",
+                    onclose: attrs.onclose,
+                    footer: [
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-error"
+                            disabled={typed.trim() != attrs.name || busy}
+                            onclick={() => {
+                                busy = true;
+                                attrs.onconfirm().catch((e) => ((error = errorOf(e)), (busy = false), m.redraw()));
+                            }}
+                        >
+                            {$L.l4327}
+                        </button>,
+                    ],
+                },
+                <div data-confirm>
+                    <p>
+                        {$L.l4328.split("%name%")[0]}
+                        <code>{attrs.name}</code>
+                        {$L.l4328.split("%name%")[1]}
+                    </p>
+                    <input class="vp:input vp:input-sm vp:w-full" value={typed} oninput={(e: Event) => (typed = (e.target as HTMLInputElement).value)} placeholder={attrs.name} />
+                    {error && <p data-error>{error}</p>}
+                </div>,
+            ),
+    };
+};
+
+/** Permissions held by a role or team, grouped by area, with remove buttons (and inherited ones, read-only) */
+const PermissionsTable: m.ClosureComponent<{
+    catalog: Array<PermissionArea>;
+    own: Record<string, Array<string>>;
+    inherited?: Array<{ key: string; from: string }>;
+    canEdit: boolean;
+    onremove: (key: string) => void;
+}> = () => {
+    let q = "",
+        showInherited = true;
+    return {
+        view: ({ attrs }) => {
+            const own = new Set(scopesToKeys(attrs.own)),
+                inh = new Map((attrs.inherited ?? []).map((x) => [x.key, x.from]));
+            const rows = attrs.catalog
+                .map((a) => ({
+                    area: a,
+                    perms: a.permissions.filter((p) => {
+                        const k = permKey(a.key, p.key);
+                        if (!own.has(k) && !(showInherited && inh.has(k))) return false;
+                        return !q || `${a.label} ${p.label}`.toLowerCase().includes(q.toLowerCase());
+                    }),
+                }))
+                .filter((r) => r.perms.length);
+            return (
+                <div data-perm-table>
+                    <div data-tools>
+                        <label class="vp:input vp:input-sm">
+                            <i class={$A.icons.ui.searchBold} />
+                            <input type="search" placeholder={$L.l4299} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                        </label>
+                        {attrs.inherited && (
+                            <label data-toggle>
+                                <input type="checkbox" class="vp:toggle vp:toggle-sm vp:toggle-primary" checked={showInherited} onchange={() => (showInherited = !showInherited)} />
+                                {$L.l4329}
+                            </label>
+                        )}
+                    </div>
+                    {rows.length == 0 ? (
+                        <p data-none>{$L.l4330}</p>
+                    ) : (
+                        rows.map((r) => (
+                            <section>
+                                <h5>
+                                    {r.area.label}
+                                    <small>{r.perms.length}</small>
+                                </h5>
+                                <ul>
+                                    {r.perms.map((p) => {
+                                        const k = permKey(r.area.key, p.key),
+                                            from = !own.has(k) ? inh.get(k) : undefined;
+                                        return (
+                                            <li data-inherited={from ? "" : undefined}>
+                                                <span title={p.description}>
+                                                    {p.label}
+                                                    <i class="vp:i-[hugeicons--information-circle]" />
+                                                </span>
+                                                {from ? (
+                                                    <em>{$L.l4331.replace("%team%", from)}</em>
+                                                ) : (
+                                                    attrs.canEdit && (
+                                                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l4332} onclick={() => attrs.onremove(k)}>
+                                                            <i class={$A.icons.ui.cancelX} />
+                                                        </button>
+                                                    )
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </section>
+                        ))
+                    )}
+                </div>
+            );
+        },
+    };
+};
+
+// =============================================================== Users
+
+const UsersSection: m.ClosureComponent = () => {
+    let rows: Array<UserRow> | null = null,
+        q = "",
+        error = "";
+    api<Array<UserRow>>("/access/users").then((r) => (rows = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    return {
+        view: () => {
+            const list = (rows ?? []).filter((u) => !q || `${u.name} ${u.email} ${u.roles?.map((r) => r.name).join(" ")}`.toLowerCase().includes(q.toLowerCase()));
+            return (
+                <div data-section>
+                    <header data-section-head>
+                        <h2>{$L.l037}</h2>
+                        <label class="vp:input vp:input-sm">
+                            <i class={$A.icons.ui.searchBold} />
+                            <input type="search" placeholder={$L.l4333} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                        </label>
+                    </header>
+                    {error && <p data-error>{error}</p>}
+                    <table data-am-table>
+                        <thead>
+                            <tr>
+                                <th>{$L.l064}</th>
+                                <th>{$L.l036}</th>
+                                <th>{$L.l4334}</th>
+                                <th>{$L.l4291}</th>
+                                <th>{$L.l4335}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {!rows
+                                ? [1, 2, 3, 4].map(() => (
+                                      <tr>
+                                          <td colspan="5"><p class="vp:skeleton vp:h-6" /></td>
+                                      </tr>
+                                  ))
+                                : list.map((u) => (
+                                      <tr onclick={() => go(`/access/users/${u.id}`)}>
+                                          <td>
+                                              <span data-who>
+                                                  {m(Avatar, { name: u.name })}
+                                                  <span>
+                                                      <b>
+                                                          {u.name} {u.you && <small data-you>{$L.l4336}</small>}
+                                                      </b>
+                                                      <small>{u.email}</small>
+                                                  </span>
+                                              </span>
+                                          </td>
+                                          <td>
+                                              <span data-chips>
+                                                  {(u.roles ?? []).map((r) => (
+                                                      <em data-primary={r.primary ? "" : undefined}>{r.name}</em>
+                                                  ))}
+                                              </span>
+                                          </td>
+                                          <td>
+                                              <span data-chips>
+                                                  {(u.teams ?? []).map((t) => (
+                                                      <em>{t.name}</em>
+                                                  ))}
+                                              </span>
+                                          </td>
+                                          <td>
+                                              <b>{u.permissions}</b>
+                                              {u.added > 0 && <small data-added>+{u.added} {$L.l4337}</small>}
+                                          </td>
+                                          <td>
+                                              <span data-status={u.status}>{u.status}</span>
+                                          </td>
+                                      </tr>
+                                  ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+        },
+    };
+};
+
+const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
+    let d: UserDetail | null = null,
+        error = "",
+        tab = (m.route.param("tab") as string) || "permissions",
+        filter: "all" | "has" | "missing" = "has",
+        q = "",
+        open = new Set<string>(),
+        wizard = false,
+        rolePicker = false;
+    const load = () => api<UserDetail>(`/access/users/${attrs.id}`).then((r) => (d = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    load();
+    const addedKeys = () => d!.areas.flatMap((a) => a.permissions.filter((p) => p.sources.some((s) => s.kind == "added")).map((p) => permKey(a.key, p.key)));
+    const setAdded = (keys: Array<string>, expiresAt?: string | null, reason?: string | null) =>
+        api<UserDetail>(`/access/users/${attrs.id}/permissions`, "PUT", { added: keys, expiresAt, reason }).then((r) => ((d = r), m.redraw()));
+    const setRoles = (primary: string, extra: Array<string>) =>
+        api<UserDetail>(`/access/users/${attrs.id}/roles`, "PUT", { primaryRoleId: primary, roleIds: extra })
+            .then((r) => ((d = r), (error = "")))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    const sourceChip = (s: Source) =>
+        s.kind == "role" ? (
+            <em data-src="role" title={$L.l4338}>
+                <i class="vp:i-[hugeicons--user-shield-01]" />
+                {s.name}
+            </em>
+        ) : s.kind == "team" ? (
+            <em data-src="team" title={s.via ? $L.l4339.replace("%team%", s.via) : $L.l4340}>
+                <i class="vp:i-[hugeicons--user-group]" />
+                {s.name}
+                {s.via ? ` ← ${s.via}` : ""}
+            </em>
+        ) : (
+            <em data-src="added" title={[s.by && `${$L.l4301} ${s.by}`, s.reason].filter(Boolean).join(" · ")}>
+                <i class="vp:i-[hugeicons--key-01]" />
+                {$L.l4302}
+                {s.expiresAt ? ` · ${$L.l4303} ${fmtDate(s.expiresAt)}` : ""}
+            </em>
+        );
+    return {
+        view: () => {
+            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            const u = d.user,
+                held = (a: UserDetail["areas"][0]) => a.permissions.filter((p) => p.sources.length).length;
+            return (
+                <div data-section>
+                    <nav data-crumbs>
+                        <a onclick={() => go("/access/users")}>{$L.l037}</a> / <b>{u.name}</b>
+                    </nav>
+                    <header data-entity-head>
+                        {m(Avatar, { name: u.name })}
+                        <div>
+                            <h2>
+                                {u.name} {u.you && <small data-you>{$L.l4336}</small>}
+                            </h2>
+                            <small>
+                                {u.email} · <span data-status={u.status}>{u.status}</span>
+                            </small>
+                        </div>
+                        <dl>
+                            <div>
+                                <dt>{$L.l036}</dt>
+                                <dd>{d.roles.length}</dd>
+                            </div>
+                            <div>
+                                <dt>{$L.l4334}</dt>
+                                <dd>{d.teams.length}</dd>
+                            </div>
+                            <div>
+                                <dt>{$L.l4291}</dt>
+                                <dd>{d.total}</dd>
+                            </div>
+                        </dl>
+                    </header>
+                    <nav data-tabs>
+                        {[
+                            ["permissions", $L.l092],
+                            ["roles", $L.l036],
+                            ["teams", $L.l4334],
+                            ["data", $L.l4306],
+                        ].map(([k, l]) => (
+                            <button type="button" aria-selected={tab == k ? "true" : "false"} onclick={() => (tab = k)}>
+                                {l}
+                            </button>
+                        ))}
+                    </nav>
+                    {error && <p data-error>{error}</p>}
+                    {!d.canEditRoles && d.whyNot && (
+                        <p data-hint>
+                            <i class="vp:i-[hugeicons--lock]" /> {d.whyNot}
+                        </p>
+                    )}
+
+                    {tab == "permissions" && (
+                        <div data-tab-body>
+                            <p data-explain>{$L.l4341}</p>
+                            <div data-tools>
+                                <div role="tablist">
+                                    {(["has", "missing", "all"] as const).map((f) => (
+                                        <button type="button" role="tab" aria-selected={filter == f ? "true" : "false"} onclick={() => (filter = f)}>
+                                            {{ all: $L.l4018, has: $L.l4297, missing: $L.l4298 }[f]}
+                                        </button>
+                                    ))}
+                                </div>
+                                <label class="vp:input vp:input-sm">
+                                    <i class={$A.icons.ui.searchBold} />
+                                    <input type="search" placeholder={$L.l4299} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                                </label>
+                                {d.canEditPermissions && (
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                        <i class={$A.icons.ui.plus} /> {$L.l4342}
+                                    </button>
+                                )}
+                            </div>
+                            <ul data-areas>
+                                {d.areas.map((a) => {
+                                    const perms = a.permissions.filter((p) => {
+                                        const on = p.sources.length > 0;
+                                        if (filter == "has" && !on) return false;
+                                        if (filter == "missing" && on) return false;
+                                        return !q || `${a.label} ${p.label}`.toLowerCase().includes(q.toLowerCase());
+                                    });
+                                    if (!perms.length) return null;
+                                    const expanded = open.has(a.key) || !!q || filter == "has";
+                                    return (
+                                        <li data-area>
+                                            <button type="button" data-area-head onclick={() => (open.has(a.key) ? open.delete(a.key) : open.add(a.key))}>
+                                                <i class={expanded ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight} />
+                                                <b>{a.label}</b>
+                                                <span data-meter>
+                                                    <span style={`width:${(held(a) / a.permissions.length) * 100}%`} />
+                                                </span>
+                                                <small>
+                                                    {held(a)}/{a.permissions.length}
+                                                </small>
+                                            </button>
+                                            {expanded && (
+                                                <ul data-perm-rows>
+                                                    {perms.map((p) => {
+                                                        const k = permKey(a.key, p.key),
+                                                            added = p.sources.some((s) => s.kind == "added");
+                                                        return (
+                                                            <li data-on={p.sources.length ? "" : undefined}>
+                                                                <i data-tick class={p.sources.length ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--circle]"} />
+                                                                <span title={p.description}>{p.label}</span>
+                                                                <span data-sources>
+                                                                    {p.sources.map(sourceChip)}
+                                                                    {added && d!.canEditPermissions && (
+                                                                        <button
+                                                                            type="button"
+                                                                            class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                                            title={$L.l4343}
+                                                                            onclick={() => setAdded(addedKeys().filter((x) => x != k)).catch((e) => ((error = errorOf(e)), m.redraw()))}
+                                                                        >
+                                                                            <i class={$A.icons.ui.cancelX} />
+                                                                        </button>
+                                                                    )}
+                                                                </span>
+                                                            </li>
+                                                        );
+                                                    })}
+                                                </ul>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    )}
+
+                    {tab == "roles" && (
+                        <div data-tab-body>
+                            <div data-tools>
+                                <p data-explain>{$L.l4344}</p>
+                                {d.canEditRoles && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-sm vp:btn-primary"
+                                        onclick={() => (rolePicker = true)}
+                                    >
+                                        <i class={$A.icons.ui.plus} /> {$L.l4345}
+                                    </button>
+                                )}
+                            </div>
+                            <ul data-cards>
+                                {d.roles.map((r) => (
+                                    <li>
+                                        <i class="vp:i-[hugeicons--user-shield-01]" />
+                                        <div>
+                                            <a onclick={() => go(`/access/roles/${r.id}`)}>
+                                                <b>{r.name}</b>
+                                            </a>
+                                            <small>
+                                                {r.permissions} {$L.l4346}
+                                                {r.description ? ` · ${r.description}` : ""}
+                                            </small>
+                                        </div>
+                                        {r.primary ? (
+                                            <em data-badge>{$L.l4347}</em>
+                                        ) : (
+                                            d!.canEditRoles && [
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                    onclick={() => {
+                                                        const prim = d!.roles.find((x) => x.primary)!;
+                                                        setRoles(r.id, [...d!.roles.filter((x) => !x.primary && x.id != r.id).map((x) => x.id), prim.id]);
+                                                    }}
+                                                >
+                                                    {$L.l4348}
+                                                </button>,
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                    title={$L.l4349}
+                                                    onclick={() => setRoles(d!.roles.find((x) => x.primary)!.id, d!.roles.filter((x) => !x.primary && x.id != r.id).map((x) => x.id))}
+                                                >
+                                                    <i class={$A.icons.ui.cancelX} />
+                                                </button>,
+                                            ]
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    {tab == "teams" && (
+                        <div data-tab-body>
+                            <p data-explain>{$L.l4350}</p>
+                            <ul data-cards>
+                                {d.teams.map((t) => (
+                                    <li data-dim={t.direct ? undefined : ""}>
+                                        <i class="vp:i-[hugeicons--user-group]" />
+                                        <div>
+                                            <a onclick={() => go(`/access/teams/${t.key}`)}>
+                                                <b>{t.name}</b>
+                                            </a>
+                                            <small>
+                                                {t.permissions} {$L.l4346}
+                                            </small>
+                                        </div>
+                                        <em data-badge data-type={t.type}>
+                                            {{ member: $L.l4321, maintainer: $L.l4322, inherited: $L.l4351 }[t.type] ?? t.type}
+                                        </em>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    {tab == "data" && (
+                        <div data-tab-body>
+                            <p data-explain>{$L.l4352}</p>
+                            {d.grants.length == 0 ? (
+                                <p data-none>{$L.l4307}</p>
+                            ) : (
+                                <ul data-cards>
+                                    {d.grants.map((g) => (
+                                        <li data-dim={g.live ? undefined : ""}>
+                                            <i class="vp:i-[hugeicons--package]" />
+                                            <div>
+                                                <b>{g.resource}</b>
+                                                <small>
+                                                    {g.kind} · {g.via == "role" ? $L.l4353 : $L.l4309}
+                                                    {g.expiry ? ` · ${$L.l4303} ${fmtDate(g.expiry)}` : ""}
+                                                </small>
+                                            </div>
+                                            <span data-chips>
+                                                {g.permissions.slice(0, 4).map((p) => (
+                                                    <em>{p}</em>
+                                                ))}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+
+                    {wizard &&
+                        m(AddPermissions, {
+                            title: $L.l4354.replace("%name%", u.name),
+                            catalog: d.areas.map((a) => ({ key: a.key, label: a.label, permissions: a.permissions.map((p) => ({ key: p.key, label: p.label, description: p.description })) })),
+                            held: new Set(d.areas.flatMap((a) => a.permissions.filter((p) => p.sources.length).map((p) => permKey(a.key, p.key)))),
+                            withExpiry: true,
+                            onclose: () => (wizard = false),
+                            onsubmit: (keys, expiresAt, reason) => setAdded([...addedKeys(), ...keys], expiresAt, reason),
+                        })}
+                    {rolePicker &&
+                        m(RolePicker, {
+                            held: new Set(d.roles.map((x) => x.id)),
+                            onclose: () => (rolePicker = false),
+                            onpick: (id, makePrimary) => {
+                                const prim = d!.roles.find((x) => x.primary)?.id ?? id,
+                                    extras = d!.roles.filter((x) => !x.primary).map((x) => x.id);
+                                return api<UserDetail>(
+                                    `/access/users/${attrs.id}/roles`,
+                                    "PUT",
+                                    makePrimary ? { primaryRoleId: id, roleIds: [...extras, prim].filter((x) => x != id) } : { primaryRoleId: prim, roleIds: [...extras, id] },
+                                ).then((r) => ((d = r), (error = ""), m.redraw()));
+                            },
+                        })}
+                </div>
+            );
+        },
+    };
+};
+
+// =============================================================== Teams
+
+const TeamsSection: m.ClosureComponent = () => {
+    let data: { teams: Array<TeamRow>; canCreate: boolean } | null = null,
+        error = "",
+        creating = false,
+        form = { name: "", description: "", parentKey: "" };
+    const load = () => api<{ teams: Array<TeamRow>; canCreate: boolean }>("/access/teams").then((r) => (data = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    load();
+    const tree = (teams: Array<TeamRow>) => {
+        const out: Array<{ t: TeamRow; depth: number }> = [];
+        const walk = (parent: string | undefined, depth: number) =>
+            teams.filter((t) => (t.parentKey ?? undefined) == parent).forEach((t) => (out.push({ t, depth }), walk(t.key, depth + 1)));
+        walk(undefined, 0);
+        return out;
+    };
+    return {
+        view: () => (
+            <div data-section>
+                <header data-section-head>
+                    <h2>{$L.l4334}</h2>
+                    {data?.canCreate && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            onclick={() => ((creating = true), (form = { name: "", description: "", parentKey: data!.teams.find((t) => t.everyone)?.key ?? "" }))}
+                        >
+                            <i class={$A.icons.ui.plus} /> {$L.l4356}
+                        </button>
+                    )}
+                </header>
+                <p data-explain>{$L.l4357}</p>
+                {error && <p data-error>{error}</p>}
+                <table data-am-table>
+                    <thead>
+                        <tr>
+                            <th>{$L.l064}</th>
+                            <th>{$L.l4358}</th>
+                            <th>{$L.l092}</th>
+                            <th>{$L.l4359}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {!data
+                            ? [1, 2, 3].map(() => (
+                                  <tr>
+                                      <td colspan="4"><p class="vp:skeleton vp:h-6" /></td>
+                                  </tr>
+                              ))
+                            : tree(data.teams).map(({ t, depth }) => (
+                                  <tr onclick={() => go(`/access/teams/${t.key}`)}>
+                                      <td>
+                                          <span data-tree style={`padding-left:${depth * 22}px`}>
+                                              {depth > 0 && <i data-branch class="vp:i-[hugeicons--arrow-move-down-right]" />}
+                                              <i class={t.everyone ? "vp:i-[hugeicons--building-03]" : "vp:i-[hugeicons--user-group]"} />
+                                              <span>
+                                                  <b>{t.name}</b>
+                                                  {t.description && <small>{t.description}</small>}
+                                              </span>
+                                          </span>
+                                      </td>
+                                      <td>
+                                          {t.members}
+                                          {t.maintainers > 0 && <small> · {t.maintainers} {$L.l4360}</small>}
+                                      </td>
+                                      <td>{t.permissions}</td>
+                                      <td>{t.children}</td>
+                                  </tr>
+                              ))}
+                    </tbody>
+                </table>
+                {creating &&
+                    data &&
+                    m(
+                        Modal,
+                        {
+                            title: $L.l4356,
+                            subtitle: $L.l4453,
+                            icon: "vp:i-[hugeicons--user-group]",
+                            onclose: () => (creating = false),
+                            footer: [
+                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (creating = false)}>{$L.l4312}</button>,
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm vp:btn-primary"
+                                    disabled={form.name.trim().length < 2}
+                                    onclick={() =>
+                                        api<TeamDetail>("/access/teams", "POST", form)
+                                            .then((r) => go(`/access/teams/${r.team.key}`))
+                                            .catch((e) => ((error = errorOf(e)), (creating = false), m.redraw()))
+                                    }
+                                >
+                                    {$L.l4361}
+                                </button>,
+                            ],
+                        },
+                        <div data-form>
+                            <label>
+                                <span>{$L.l064}</span>
+                                <input class="vp:input vp:input-sm vp:w-full" value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} placeholder={$L.l4362} />
+                            </label>
+                            <label>
+                                <span>{$L.l4363}</span>
+                                <input class="vp:input vp:input-sm vp:w-full" value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                            </label>
+                            <label>
+                                <span>{$L.l4364}</span>
+                                <select class="vp:select vp:select-sm vp:w-full" value={form.parentKey} onchange={(e: Event) => (form.parentKey = (e.target as HTMLSelectElement).value)}>
+                                    {tree(data.teams).map(({ t, depth }) => (
+                                        <option value={t.key}>{`${"  ".repeat(depth)}${t.name}`}</option>
+                                    ))}
+                                </select>
+                                <small>{$L.l4365}</small>
+                            </label>
+                        </div>,
+                    )}
+            </div>
+        ),
+    };
+};
+
+const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
+    let d: TeamDetail | null = null,
+        all: Array<TeamRow> = [],
+        error = "",
+        tab = "members",
+        wizard = false,
+        picker = false,
+        confirm = false,
+        form = { name: "", description: "", parentKey: "" };
+    const load = () =>
+        api<TeamDetail>(`/access/teams/${attrs.id}`)
+            .then((r) => ((d = r), (form = { name: r.team.name, description: r.team.description ?? "", parentKey: r.team.parentKey ?? "" })))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    load();
+    api<{ teams: Array<TeamRow> }>("/access/teams").then((r) => ((all = r.teams), m.redraw())).catch(() => undefined);
+    const save = (p: Promise<TeamDetail>) =>
+        p.then((r) => ((d = r), (error = ""))).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    const setMembers = (members: Array<{ userId: string; type: string }>) => save(api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", { members }));
+    const current = () => d!.members.map((x) => ({ userId: x.id, type: x.type }));
+    return {
+        view: () => {
+            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            const t = d.team;
+            return (
+                <div data-section>
+                    <nav data-crumbs>
+                        <a onclick={() => go("/access/teams")}>{$L.l4334}</a>
+                        {d.path.map((p, i) =>
+                            i == d!.path.length - 1 ? (
+                                <>
+                                    {" / "}
+                                    <b>{p.name}</b>
+                                </>
+                            ) : (
+                                <>
+                                    {" / "}
+                                    <a onclick={() => go(`/access/teams/${p.key}`)}>{p.name}</a>
+                                </>
+                            ),
+                        )}
+                    </nav>
+                    <header data-entity-head>
+                        <span data-avatar>
+                            <i class={t.everyone ? "vp:i-[hugeicons--building-03]" : "vp:i-[hugeicons--user-group]"} />
+                        </span>
+                        <div>
+                            <h2>{t.name}</h2>
+                            <small>{t.description}</small>
+                        </div>
+                        <dl>
+                            <div>
+                                <dt>{$L.l4358}</dt>
+                                <dd>{d.members.length}</dd>
+                            </div>
+                            <div>
+                                <dt>{$L.l092}</dt>
+                                <dd>{scopesToKeys(d.permissions).length}</dd>
+                            </div>
+                            <div>
+                                <dt>{$L.l4366}</dt>
+                                <dd>{d.inherited.length}</dd>
+                            </div>
+                        </dl>
+                    </header>
+                    <nav data-tabs>
+                        {[
+                            ["members", $L.l4358],
+                            ["permissions", $L.l092],
+                            ["children", $L.l4359],
+                            ["settings", $L.l4367],
+                        ].map(([k, l]) => (
+                            <button type="button" aria-selected={tab == k ? "true" : "false"} onclick={() => (tab = k)}>
+                                {l}
+                            </button>
+                        ))}
+                    </nav>
+                    {error && <p data-error>{error}</p>}
+                    {d.whyNot && (
+                        <p data-hint>
+                            <i class="vp:i-[hugeicons--information-circle]" /> {d.whyNot}
+                        </p>
+                    )}
+
+                    {tab == "members" && (
+                        <div data-tab-body>
+                            <div data-tools>
+                                <p data-explain>{$L.l4368}</p>
+                                {d.canManageMembers && (
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (picker = true)}>
+                                        <i class={$A.icons.ui.plus} /> {$L.l4369}
+                                    </button>
+                                )}
+                            </div>
+                            <table data-am-table>
+                                <thead>
+                                    <tr>
+                                        <th>{$L.l064}</th>
+                                        <th>{$L.l4370}</th>
+                                        <th />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {d.members.map((x) => (
+                                        <tr>
+                                            <td>
+                                                <span data-who>
+                                                    {m(Avatar, { name: x.name })}
+                                                    <span>
+                                                        <a onclick={() => go(`/access/users/${x.id}`)}>
+                                                            <b>{x.name}</b>
+                                                        </a>
+                                                        <small>{x.email}</small>
+                                                    </span>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                {d!.canManageMembers ? (
+                                                    <select
+                                                        class="vp:select vp:select-xs vp:w-auto"
+                                                        value={x.type}
+                                                        onchange={(e: Event) =>
+                                                            setMembers(current().map((c) => (c.userId == x.id ? { ...c, type: (e.target as HTMLSelectElement).value } : c)))
+                                                        }
+                                                    >
+                                                        <option value="member">{$L.l4321}</option>
+                                                        <option value="maintainer">{$L.l4322}</option>
+                                                    </select>
+                                                ) : (
+                                                    <em data-badge data-type={x.type}>
+                                                        {x.type == "maintainer" ? $L.l4322 : $L.l4321}
+                                                    </em>
+                                                )}
+                                            </td>
+                                            <td>
+                                                {d!.canManageMembers && (
+                                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l4371} onclick={() => setMembers(current().filter((c) => c.userId != x.id))}>
+                                                        <i class={$A.icons.ui.cancelX} />
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {d.members.length == 0 && (
+                                        <tr>
+                                            <td colspan="3" data-none>
+                                                {$L.l4372}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {tab == "permissions" && (
+                        <div data-tab-body>
+                            <div data-tools>
+                                <p data-explain>{t.everyone ? $L.l4373 : $L.l4374}</p>
+                                {d.canEdit && (
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                        <i class={$A.icons.ui.plus} /> {$L.l4342}
+                                    </button>
+                                )}
+                            </div>
+                            {m(PermissionsTable, {
+                                catalog: d.catalog,
+                                own: d.permissions,
+                                inherited: d.inherited,
+                                canEdit: d.canEdit,
+                                onremove: (k) =>
+                                    save(api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes(scopesToKeys(d!.permissions).filter((x) => x != k)) })),
+                            })}
+                        </div>
+                    )}
+
+                    {tab == "children" && (
+                        <div data-tab-body>
+                            <p data-explain>{$L.l4375}</p>
+                            <ul data-cards>
+                                {d.children.map((c) => (
+                                    <li>
+                                        <i class="vp:i-[hugeicons--user-group]" />
+                                        <div>
+                                            <a onclick={() => go(`/access/teams/${c.key}`)}>
+                                                <b>{c.name}</b>
+                                            </a>
+                                            <small>
+                                                {c.members} {c.members == 1 ? $L.l4445 : $L.l4355}
+                                            </small>
+                                        </div>
+                                    </li>
+                                ))}
+                                {d.children.length == 0 && <p data-none>{$L.l4376}</p>}
+                            </ul>
+                        </div>
+                    )}
+
+                    {tab == "settings" && (
+                        <div data-tab-body>
+                            <div data-form>
+                                <label>
+                                    <span>{$L.l064}</span>
+                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                                </label>
+                                <label>
+                                    <span>{$L.l4363}</span>
+                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                </label>
+                                {!t.everyone && (
+                                    <label>
+                                        <span>{$L.l4364}</span>
+                                        <select class="vp:select vp:select-sm vp:w-full" disabled={!d.canEdit} value={form.parentKey} onchange={(e: Event) => (form.parentKey = (e.target as HTMLSelectElement).value)}>
+                                            {all
+                                                .filter((x) => x.key != t.key)
+                                                .map((x) => (
+                                                    <option value={x.key}>{x.name}</option>
+                                                ))}
+                                        </select>
+                                        <small>{$L.l4377}</small>
+                                    </label>
+                                )}
+                                {d.canEdit && (
+                                    <div>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:btn-primary"
+                                            onclick={() => save(api<TeamDetail>(`/access/teams/${attrs.id}`, "PUT", form))}
+                                        >
+                                            {$L.l4378}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            {d.canDelete && (
+                                <div data-danger>
+                                    <div>
+                                        <b>{$L.l4379}</b>
+                                        <small>{$L.l4380}</small>
+                                    </div>
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-error vp:btn-outline" onclick={() => (confirm = true)}>
+                                        {$L.l4379}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {wizard &&
+                        m(AddPermissions, {
+                            title: $L.l4381.replace("%name%", t.name),
+                            catalog: d.catalog,
+                            held: new Set([...scopesToKeys(d.permissions), ...d.inherited.map((x) => x.key)]),
+                            onclose: () => (wizard = false),
+                            onsubmit: (keys) =>
+                                api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]) }).then(
+                                    (r) => ((d = r), m.redraw()),
+                                ),
+                        })}
+                    {picker &&
+                        m(PeoplePicker, {
+                            title: $L.l4369,
+                            exclude: new Set(d.members.map((x) => x.id)),
+                            withType: true,
+                            onclose: () => (picker = false),
+                            onpick: (ids, type) =>
+                                api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", { members: [...current(), ...ids.map((id) => ({ userId: id, type }))] }).then(
+                                    (r) => ((d = r), m.redraw()),
+                                ),
+                        })}
+                    {confirm &&
+                        m(ConfirmDelete, {
+                            what: $L.l4382,
+                            name: t.name,
+                            onclose: () => (confirm = false),
+                            onconfirm: () => api(`/access/teams/${attrs.id}`, "DELETE").then(() => go("/access/teams")),
+                        })}
+                </div>
+            );
+        },
+    };
+};
+
+// =============================================================== Roles
+
+const RolesSection: m.ClosureComponent = () => {
+    let rows: Array<RoleRow> | null = null,
+        error = "",
+        creating = false,
+        form = { name: "", description: "" };
+    api<Array<RoleRow>>("/access/roles").then((r) => (rows = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    return {
+        view: () => (
+            <div data-section>
+                <header data-section-head>
+                    <h2>{$L.l036}</h2>
+                    {$U.auth.can($A.permissions.roleCreate, $A.scopes.roles) && (
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => ((creating = true), (form = { name: "", description: "" }))}>
+                            <i class={$A.icons.ui.plus} /> {$L.l4383}
+                        </button>
+                    )}
+                </header>
+                <p data-explain>{$L.l4384}</p>
+                {error && <p data-error>{error}</p>}
+                <table data-am-table>
+                    <thead>
+                        <tr>
+                            <th>{$L.l064}</th>
+                            <th>{$L.l4358}</th>
+                            <th>{$L.l092}</th>
+                            <th>{$L.l4363}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {!rows
+                            ? [1, 2, 3].map(() => (
+                                  <tr>
+                                      <td colspan="4"><p class="vp:skeleton vp:h-6" /></td>
+                                  </tr>
+                              ))
+                            : rows.map((r) => (
+                                  <tr onclick={() => go(`/access/roles/${r.id}`)}>
+                                      <td>
+                                          <span data-who>
+                                              <i class="vp:i-[hugeicons--user-shield-01]" />
+                                              <b>{r.name}</b>
+                                              <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                                          </span>
+                                      </td>
+                                      <td>{r.members}</td>
+                                      <td>{r.permissions}</td>
+                                      <td>
+                                          <small>{r.description}</small>
+                                      </td>
+                                  </tr>
+                              ))}
+                    </tbody>
+                </table>
+                {creating &&
+                    m(
+                        Modal,
+                        {
+                            title: $L.l4383,
+                            subtitle: $L.l4454,
+                            icon: "vp:i-[hugeicons--user-shield-01]",
+                            onclose: () => (creating = false),
+                            footer: [
+                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (creating = false)}>{$L.l4312}</button>,
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm vp:btn-primary"
+                                    disabled={form.name.trim().length < 2}
+                                    onclick={() =>
+                                        api<any>("/roles", "POST", { name: form.name.trim(), note: form.description.trim(), status: "active", scopes: {} })
+                                            .then((r) => go(`/access/roles/${r?.id ?? r?.data?.id}?tab=permissions`))
+                                            .catch((e) => ((error = errorOf(e)), (creating = false), m.redraw()))
+                                    }
+                                >
+                                    {$L.l4361}
+                                </button>,
+                            ],
+                        },
+                        <div data-form>
+                            <label>
+                                <span>{$L.l064}</span>
+                                <input class="vp:input vp:input-sm vp:w-full" value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} placeholder={$L.l4387} />
+                            </label>
+                            <label>
+                                <span>{$L.l4363}</span>
+                                <input class="vp:input vp:input-sm vp:w-full" value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                            </label>
+                        </div>,
+                    )}
+            </div>
+        ),
+    };
+};
+
+const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
+    let d: RoleDetail | null = null,
+        error = "",
+        tab = (m.route.param("tab") as string) || "members",
+        wizard = false,
+        picker = false,
+        confirm = false,
+        form = { name: "", description: "" };
+    const load = () =>
+        api<RoleDetail>(`/access/roles/${attrs.id}`)
+            .then((r) => ((d = r), (form = { name: r.role.name, description: r.role.description ?? "" })))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    load();
+    const save = (p: Promise<RoleDetail>) =>
+        p.then((r) => ((d = r), (error = ""))).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    const setScopes = (keys: Array<string>) => save(api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes(keys) }));
+    return {
+        view: () => {
+            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            const r = d.role;
+            return (
+                <div data-section>
+                    <nav data-crumbs>
+                        <a onclick={() => go("/access/roles")}>{$L.l036}</a> / <b>{r.name}</b>
+                    </nav>
+                    <header data-entity-head>
+                        <span data-avatar>
+                            <i class="vp:i-[hugeicons--user-shield-01]" />
+                        </span>
+                        <div>
+                            <h2>
+                                {r.name} <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                            </h2>
+                            <small>{r.description}</small>
+                        </div>
+                        <dl>
+                            <div>
+                                <dt>{$L.l4358}</dt>
+                                <dd>{d.members.length}</dd>
+                            </div>
+                            <div>
+                                <dt>{$L.l092}</dt>
+                                <dd>{scopesToKeys(d.permissions).length}</dd>
+                            </div>
+                        </dl>
+                    </header>
+                    <nav data-tabs>
+                        {[
+                            ["members", $L.l4358],
+                            ["permissions", $L.l092],
+                            ["settings", $L.l4367],
+                        ].map(([k, l]) => (
+                            <button type="button" aria-selected={tab == k ? "true" : "false"} onclick={() => (tab = k)}>
+                                {l}
+                            </button>
+                        ))}
+                    </nav>
+                    {error && <p data-error>{error}</p>}
+                    {d.whyNot && (
+                        <p data-hint>
+                            <i class="vp:i-[hugeicons--lock]" /> {d.whyNot}
+                        </p>
+                    )}
+
+                    {tab == "members" && (
+                        <div data-tab-body>
+                            <div data-tools>
+                                <p data-explain>{$L.l4388}</p>
+                                {d.canManageMembers && (
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (picker = true)}>
+                                        <i class={$A.icons.ui.plus} /> {$L.l4369}
+                                    </button>
+                                )}
+                            </div>
+                            <table data-am-table>
+                                <thead>
+                                    <tr>
+                                        <th>{$L.l064}</th>
+                                        <th>{$L.l4370}</th>
+                                        <th />
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {d.members.map((x) => (
+                                        <tr>
+                                            <td>
+                                                <span data-who>
+                                                    {m(Avatar, { name: x.name })}
+                                                    <span>
+                                                        <a onclick={() => go(`/access/users/${x.id}`)}>
+                                                            <b>{x.name}</b>
+                                                        </a>
+                                                        <small>{x.email}</small>
+                                                    </span>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <em data-badge>{x.primary ? $L.l4347 : $L.l4389}</em>
+                                            </td>
+                                            <td>
+                                                {d!.canManageMembers && (
+                                                    <button
+                                                        type="button"
+                                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                        title={$L.l4371}
+                                                        onclick={() => save(api<RoleDetail>(`/access/roles/${attrs.id}/members/${x.id}`, "DELETE"))}
+                                                    >
+                                                        <i class={$A.icons.ui.cancelX} />
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {d.members.length == 0 && (
+                                        <tr>
+                                            <td colspan="3" data-none>
+                                                {$L.l4372}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+
+                    {tab == "permissions" && (
+                        <div data-tab-body>
+                            <div data-tools>
+                                <p data-explain>{$L.l4390}</p>
+                                {d.canEdit && (
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                        <i class={$A.icons.ui.plus} /> {$L.l4342}
+                                    </button>
+                                )}
+                            </div>
+                            {m(PermissionsTable, {
+                                catalog: d.catalog,
+                                own: d.permissions,
+                                canEdit: d.canEdit,
+                                onremove: (k) => setScopes(scopesToKeys(d!.permissions).filter((x) => x != k)),
+                            })}
+                        </div>
+                    )}
+
+                    {tab == "settings" && (
+                        <div data-tab-body>
+                            <div data-form>
+                                <label>
+                                    <span>{$L.l064}</span>
+                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                                </label>
+                                <label>
+                                    <span>{$L.l4363}</span>
+                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                </label>
+                                {d.canEdit && (
+                                    <div>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:btn-primary"
+                                            onclick={() =>
+                                                api(`/roles/${attrs.id}`, "PUT", { name: form.name.trim(), note: form.description.trim(), status: d!.role.status || "active", scopes: d!.permissions })
+                                                    .then(load)
+                                                    .catch((e) => ((error = errorOf(e)), m.redraw()))
+                                            }
+                                        >
+                                            {$L.l4378}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            {d.canDelete && (
+                                <div data-danger>
+                                    <div>
+                                        <b>{$L.l4391}</b>
+                                        <small>{d.members.length ? $L.l4392 : $L.l4393}</small>
+                                    </div>
+                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-error vp:btn-outline" disabled={d.members.length > 0} onclick={() => (confirm = true)}>
+                                        {$L.l4391}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {wizard &&
+                        m(AddPermissions, {
+                            title: $L.l4381.replace("%name%", r.name),
+                            catalog: d.catalog,
+                            held: new Set(scopesToKeys(d.permissions)),
+                            onclose: () => (wizard = false),
+                            onsubmit: (keys) =>
+                                api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]) }).then(
+                                    (x) => ((d = x), m.redraw()),
+                                ),
+                        })}
+                    {picker &&
+                        m(PeoplePicker, {
+                            title: $L.l4369,
+                            exclude: new Set(d.members.map((x) => x.id)),
+                            onclose: () => (picker = false),
+                            onpick: (ids) => api<RoleDetail>(`/access/roles/${attrs.id}/members`, "POST", { userIds: ids }).then((x) => ((d = x), m.redraw())),
+                        })}
+                    {confirm &&
+                        m(ConfirmDelete, {
+                            what: $L.l4394,
+                            name: r.name,
+                            onclose: () => (confirm = false),
+                            onconfirm: () => api("/roles", "DELETE", { roles: [r.id] }).then(() => go("/access/roles")),
+                        })}
+                </div>
+            );
+        },
+    };
+};
+
+// =============================================================== page
+
+export const AccessManagementPage: m.Component = {
+    view: () => {
+        const section = (m.route.param("section") as string) || "users",
+            id = m.route.param("id") as string | undefined;
+        const nav: Array<[string, string, string]> = [
+            ["users", $L.l037, "vp:i-[hugeicons--user-multiple]"],
+            ["teams", $L.l4334, "vp:i-[hugeicons--user-group]"],
+            ["roles", $L.l036, "vp:i-[hugeicons--user-shield-01]"],
+        ];
+        return m(
+            PageWrapper,
+            { className: "AccessManagementPage" },
+            <section class="AccessManagement" data-scroll-content>
+                <aside>
+                    <h1>
+                        <i class="vp:i-[hugeicons--shield-key]" /> {$L.l4395}
+                    </h1>
+                    <ul>
+                        {nav.map(([k, l, icon]) => (
+                            <li>
+                                <a aria-current={section == k ? "page" : undefined} onclick={() => go(`/access/${k}`)}>
+                                    <i class={icon} /> {l}
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                    <h6>{$L.l4396}</h6>
+                    <ul data-soon>
+                        {[$L.l4397, $L.l4398, $L.l4399, $L.l4400].map((l) => (
+                            <li>
+                                <span>{l}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </aside>
+                <main>
+                    {section == "users"
+                        ? id
+                            ? m(UserPage, { id, key: `u${id}` })
+                            : m(UsersSection, { key: "users" })
+                        : section == "teams"
+                          ? id
+                              ? m(TeamPage, { id, key: `t${id}` })
+                              : m(TeamsSection, { key: "teams" })
+                          : id
+                            ? m(RolePage, { id, key: `r${id}` })
+                            : m(RolesSection, { key: "roles" })}
+                </main>
+            </section>,
+        );
+    },
+};

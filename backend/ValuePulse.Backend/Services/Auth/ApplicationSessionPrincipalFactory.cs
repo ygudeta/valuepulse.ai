@@ -7,7 +7,8 @@ namespace ValuePulse.Backend.API.Services.Auth;
 
 public static class ApplicationSessionPrincipalFactory
 {
-    public static ClaimsPrincipal Create(UserDB user, RoleDB? role)
+    /// <param name="extras">permissions added to this person on top of the role (live ones only)</param>
+    public static ClaimsPrincipal Create(UserDB user, RoleDB? role, IDictionary<string, List<string>>? extras = null)
     {
         var claims = new List<Claim>
         {
@@ -29,6 +30,14 @@ public static class ApplicationSessionPrincipalFactory
                         claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
                 }
             }
+        }
+
+        if (extras != null)
+        {
+            var have = new HashSet<string>(claims.Where(c => c.Type == "scope").Select(c => c.Value));
+            foreach (var kv in extras)
+                foreach (var v in kv.Value)
+                    if (have.Add($"{kv.Key}:{v}")) claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
         }
 
         var id = new ClaimsIdentity(

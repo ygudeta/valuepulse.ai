@@ -407,6 +407,35 @@ export const WorkIq = {
     /** A WorkIQ permission from the person's role (Roles page › WorkIQ). */
     can: (permission: string) => $U.auth.can(permission, "workiq"),
     rank: (role?: string | null) => ({ viewer: 1, commenter: 2, editor: 3, owner: 4 })[role ?? ""] ?? 0,
+    /**
+     * View-only: the Craft editors have no read-only mode, so the host stops edits reaching them (the frame is on our
+     * origin): typing, paste, cut, drop and text input are blocked before the app sees them; moving around, selecting,
+     * copying and finding still work. Nothing a viewer does is saved anyway (the server refuses it).
+     */
+    guardViewOnly: (frame: HTMLIFrameElement, onBlocked: () => void) => {
+        const win = frame.contentWindow;
+        if (!win || (win as any).__vpViewOnly) return;
+        (win as any).__vpViewOnly = true;
+        let last = 0;
+        const blocked = (e: Event) => {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (Date.now() - last > 4000) ((last = Date.now()), onBlocked());
+        };
+        const NAV = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab", "Escape", "Shift", "Control", "Alt", "Meta", "CapsLock", "F1", "F5", "F11", "F12"]);
+        const SAFE_COMBOS = new Set(["c", "a", "f", "p", "+", "-", "=", "0"]); // copy, select all, find, print, zoom
+        win.addEventListener(
+            "keydown",
+            (e: KeyboardEvent) => {
+                if (NAV.has(e.key)) return;
+                if ((e.ctrlKey || e.metaKey) && SAFE_COMBOS.has(e.key.toLowerCase())) return;
+                blocked(e);
+            },
+            true,
+        );
+        for (const type of ["paste", "cut", "drop", "beforeinput", "keypress", "contextmenu", "compositionstart"]) win.addEventListener(type, blocked, true);
+        win.addEventListener("dragover", (e) => e.preventDefault(), true);
+    },
 
     /** Which embedded editor opens a file. */
     editorFor: (name: string): "wordcraft" | "gridcraft" | "deckcraft" | "pdfcraft" | null => {

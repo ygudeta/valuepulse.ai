@@ -2396,3 +2396,45 @@ fieldset:has(> .ChatInput) {
 [data-pulse-sidebar] [data-work-folders] [data-thread-name] {
     @apply vp:min-w-0 vp:flex-1 vp:truncate;
 }
+
+/* CollabIQ items in "Needs your attention": each in its app's colour (as on the CollabIQ rail) */
+[data-attention-item][data-source="collabiq-mail"] [data-attention-icon] { color: #2563eb; }
+[data-attention-item][data-source="collabiq-chat"] [data-attention-icon] { color: #7c3aed; }
+[data-attention-item][data-source="collabiq-invite"] [data-attention-icon] { color: #0d9488; }
+[data-attention-item][data-source="collabiq-meeting"] [data-attention-icon] { color: #db2777; }
+[data-attention-item][data-source="collabiq-notes"] [data-attention-icon] { color: #ea580c; }
+
+/** attached files (PulseBI: a Power BI / Tableau dashboard or a screenshot to rebuild) */
+.ChatInput [data-chat-attachments] {
+    @apply vp:mx-3 vp:mb-1 vp:flex vp:flex-wrap vp:gap-2;
+    li {
+        @apply vp:flex vp:max-w-full vp:items-center vp:gap-2 vp:rounded-field vp:border vp:border-base-content/12 vp:bg-base-200/60 vp:py-1.5 vp:pr-1 vp:pl-2.5 vp:text-[12.5px];
+        > i {
+            @apply vp:shrink-0 vp:text-base vp:text-primary;
+        }
+        span {
+            @apply vp:flex vp:min-w-0 vp:flex-col vp:leading-tight;
+            b {
+                @apply vp:truncate vp:font-medium;
+            }
+            small {
+                @apply vp:truncate vp:text-[11px] vp:text-base-content/65;
+            }
+        }
+        button {
+            @apply vp:btn vp:btn-circle vp:btn-ghost vp:btn-xs;
+        }
+        &[data-status="error"] {
+            @apply vp:border-error/40 vp:bg-error/8;
+            > i {
+                @apply vp:text-error;
+            }
+        }
+        &[data-status="reading"] > i {
+            @apply vp:text-base-content/60;
+        }
+    }
+}
+.ChatInput[data-droppable="true"]:has(:focus) {
+    @apply vp:outline-primary/30;
+}

@@ -3,6 +3,8 @@ import { $L } from "@core/locales";
 import { $A } from "@core/associatives";
 import { BIOntologyGraph, BIOntologyModel } from "@modules/bi/BIOntologyGraph";
 
+const tx = (s: string) => s;
+
 /**
  * "How this dashboard was built" — the business-user view of dashboard generation. The backend sends one
  * structured stage at a time (ReceiveFlowState, status "trace"): request -> data -> definitions -> model -> plan
@@ -12,7 +14,7 @@ import { BIOntologyGraph, BIOntologyModel } from "@modules/bi/BIOntologyGraph";
  * The model's own step-by-step notes stay available under "AI notes".
  */
 
-export type TraceStageName = "request" | "data" | "definitions" | "model" | "plan" | "analysis" | "results";
+export type TraceStageName = "request" | "data" | "definitions" | "model" | "plan" | "analysis" | "results" | "migration";
 
 type Stage = { stage: TraceStageName; summary?: string; title?: string } & Record<string, any>;
 
@@ -37,7 +39,7 @@ export const recordTrace = (trace: BuildTrace, response: any) => {
     return false;
 };
 
-const order: Array<TraceStageName> = ["request", "data", "definitions", "model", "plan", "analysis", "results"];
+const order: Array<TraceStageName> = ["request", "data", "definitions", "model", "plan", "analysis", "results", "migration"];
 const working: Record<TraceStageName, () => string> = {
     request: () => $L.l1042,
     data: () => $L.l1043,
@@ -46,6 +48,7 @@ const working: Record<TraceStageName, () => string> = {
     plan: () => $L.l1046,
     analysis: () => $L.l1090,
     results: () => $L.l1047,
+    migration: () => tx("Checking the rebuild against your dashboard…"),
 };
 const icons: Record<TraceStageName, string> = {
     request: "vp:i-[hugeicons--target-02]",
@@ -55,6 +58,7 @@ const icons: Record<TraceStageName, string> = {
     plan: "vp:i-[hugeicons--dashboard-square-02]",
     analysis: "vp:i-[hugeicons--analytics-01]",
     results: "vp:i-[hugeicons--chart-line-data-02]",
+    migration: "vp:i-[hugeicons--arrow-data-transfer-horizontal]",
 };
 
 const plural = (n: number, one: string, many: string) => (n == 1 ? one : many.replace("%n%", String(n)));
@@ -327,6 +331,67 @@ const AnalysisDetail = (s: Stage) => (
     </div>
 );
 
+/** Migration: each visual of the attached dashboard, the widget that rebuilds it, and how its fields map. */
+const MigrationDetail = (s: Stage) => (
+    <div data-migration>
+        <p data-goal>
+            <b>
+                {s.built} / {s.visuals}
+            </b>{" "}
+            {tx("visuals rebuilt from")} <b>{s.source}</b>
+            {s.formulas ? ` · ${s.formulas} ${tx("formulas translated to SQL")}` : ""}
+        </p>
+        <ul data-mig-rows>
+            {(s.rows ?? []).map((r: any) => (
+                <li data-status={r.status}>
+                    <div data-mig-head>
+                        <i
+                            data-mig-icon={r.status}
+                            class={
+                                r.status == "built"
+                                    ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                    : r.status == "empty"
+                                      ? "vp:i-[hugeicons--alert-circle]"
+                                      : "vp:i-[hugeicons--cancel-circle]"
+                            }
+                        />
+                        <span>
+                            <b>{r.sourceTitle}</b>
+                            <small>
+                                {r.sourceType}
+                                {r.page ? ` · ${r.page}` : ""}
+                            </small>
+                        </span>
+                    </div>
+                    <p data-mig-built>
+                        → {r.widget ?? tx("Not rebuilt")}
+                        {r.reason && <small>{r.reason}</small>}
+                    </p>
+                    {!!r.fields?.length && (
+                        <ul data-mig-fields>
+                            {r.fields.map((f: any) => (
+                                <li title={f.note ?? ""}>
+                                    <span>{f.from}</span> <i class="vp:i-[hugeicons--arrow-right-02]" /> <code>{f.to}</code>
+                                    {f.note && !/^exact/i.test(f.note) && <em>{f.note.split(/[:(]/)[0].trim()}</em>}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </li>
+            ))}
+        </ul>
+        {!!s.notes?.length && (
+            <div data-rules>
+                <ul>
+                    {s.notes.map((n: string) => (
+                        <li>{n}</li>
+                    ))}
+                </ul>
+            </div>
+        )}
+    </div>
+);
+
 const details: Record<TraceStageName, (s: Stage) => any> = {
     request: RequestDetail,
     data: DataDetail,
@@ -335,6 +400,7 @@ const details: Record<TraceStageName, (s: Stage) => any> = {
     plan: PlanDetail,
     analysis: AnalysisDetail,
     results: ResultsDetail,
+    migration: MigrationDetail,
 };
 
 /* ---------------------------------------------------------------- component */

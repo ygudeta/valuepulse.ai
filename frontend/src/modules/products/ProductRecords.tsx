@@ -13,10 +13,11 @@ import { ProductDetails } from "@modules/products/ProductDetails";
 import { ProductGlossary } from "@modules/products/ProductGlossary";
 import { ProductInsights } from "@modules/products/ProductInsights";
 import { ProductSemantics } from "@modules/products/ProductSemantics";
+import { ProductDecisions } from "@modules/products/ProductDecisions";
 
 interface ProductRecords extends VPTypeApp.DialogAttributes {
     entity: VPTypeProducts.CompoundLight;
-    tab?: "details" | "glossary" | "insights" | "semantics" | "permissions" | "audit";
+    tab?: "details" | "glossary" | "insights" | "semantics" | "decisions" | "permissions" | "audit";
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -84,6 +85,18 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                     params: { id: entity.id },
                 }),
                 allowed: $U.auth.can($A.permissions.productSemanticsRead, $A.scopes.products, entity),
+                size: "mega",
+            },
+            decisions: {
+                label: $L.l3723,
+                icon: "vp:i-[hugeicons--chart-relationship]",
+                component: ProductDecisions,
+                state: $U.http.document({
+                    status,
+                    path: $V.api.endpoints.products.decisions,
+                    params: { id: entity.id },
+                }),
+                allowed: entity.kit == "360" && $U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity),
                 size: "mega",
             },
             permissions: {

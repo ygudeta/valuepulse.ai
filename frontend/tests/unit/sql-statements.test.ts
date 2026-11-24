@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitStatements, statementAt } from "@core/sqlStatements";
+import { splitStatements, statementAt, withoutLeadingComments } from "@core/sqlStatements";
 
 const sqls = (t: string) => splitStatements(t).map((s) => s.sql);
 
@@ -53,5 +53,12 @@ describe("statementAt", () => {
     });
     it("nothing to run in empty text", () => {
         expect(statementAt("  -- only a comment", 3)).toBeNull();
+    });
+});
+
+describe("withoutLeadingComments", () => {
+    it("drops the comment lines above a statement, keeps the SQL", () => {
+        expect(withoutLeadingComments("-- in order; it stops\n-- 1. A few rows\nSELECT 1;")).toBe("SELECT 1;");
+        expect(withoutLeadingComments("/* a; b */\n  SELECT 'x;y' -- trailing\n")).toBe("SELECT 'x;y' -- trailing");
     });
 });

@@ -39,3 +39,20 @@ public sealed class WorkIqScopeAttribute : Attribute, IAsyncAuthorizationFilter
         _ => p,
     };
 }
+
+
+/// <summary>Requires a CollabIQ permission (Access Management › CollabIQ): mail, calendar, chat, meetings and recordings.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class CollabScopeAttribute : Attribute, IAsyncAuthorizationFilter
+{
+    public string Permission { get; }
+    public CollabScopeAttribute(string permission) => Permission = permission;
+
+    public Task OnAuthorizationAsync(AuthorizationFilterContext context)
+    {
+        if (context.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any()) return Task.CompletedTask;
+        if (!JwtScopeClaims.HasScope(context.HttpContext.User, "collabiq", Permission))
+            context.Result = new ObjectResult(new { message = "You don't have access to CollabIQ. Ask an admin to add it to your role or team." }) { StatusCode = 403 };
+        return Task.CompletedTask;
+    }
+}

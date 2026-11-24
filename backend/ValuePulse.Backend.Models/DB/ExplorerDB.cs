@@ -45,6 +45,10 @@ namespace ValuePulse.Backend.Models.DB
         [Column(TypeName = "jsonb")]
         public string? Grid { get; set; }
 
+        /// <summary>Composable engine key the query runs on (Trino / Spark / DuckDB over an Iceberg REST catalog); null = compute pushdown.</summary>
+        [MaxLength(64)]
+        public string? Engine { get; set; }
+
         // Source Information
         [Required]
         [MaxLength(50)]

@@ -80,3 +80,7 @@ export const statementAt = (text: string, offset: number): SqlStatement | null =
     const before = [...list].reverse().find((s) => s.end < offset);
     return before ?? list[0]!;
 };
+
+/** the statement without the comment lines above it (they describe it; they never reach the database's result) */
+export const withoutLeadingComments = (sql: string) =>
+    sql.replace(/^(?:\s+|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/, "").trim();

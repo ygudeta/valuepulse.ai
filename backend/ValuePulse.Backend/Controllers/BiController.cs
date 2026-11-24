@@ -84,7 +84,16 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetBoards([FromQuery] bool widgets = false)
         {
+            // PulseBI needs "BI Boards List"; and a board private to others (shared with named people) isn't listed
+            if (!ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "bi", "biBoardsList"))
+                return StatusCode(403, new { message = "You don't have access to PulseBI. Ask an admin to add it to your role or team." });
             var fullBoards = (await _graphService.GetBoardsAsync(_currentUser.CompanyId)).ToList();
+            {
+                var visibleKeys = fullBoards.Select(b => b.Key).Where(k => !string.IsNullOrEmpty(k)).Select(k => k!).ToList();
+                var evaluator = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                var flags = await evaluator.EvaluatePermissionsForManyAsync(ResourceGrantKinds.BiBoard, visibleKeys, new[] { "biBoardDetailsRead" }, User);
+                fullBoards = fullBoards.Where(b => b.Key != null && flags.TryGetValue(b.Key, out var f) && f.GetValueOrDefault("biBoardDetailsRead")).ToList();
+            }
 
             if (widgets)
             {
@@ -650,9 +659,112 @@ namespace ValuePulse.Backend.API.Controllers
 
         /// <summary>One widget's data as an Arrow stream, with the board's filters applied in the database (pushdown): the
         /// dashboard loads it into DuckDB-WASM and redraws the widget on the canvas, like Explorer's grid.</summary>
+        /// <summary>
+        /// A dashboard to rebuild (migrate): a Power BI report (.pbix, .pbit, a zipped PBIP folder), a Tableau workbook
+        /// (.twb, .twbx), or a picture of one (PNG/JPEG/WebP screenshot, PDF). Read now; the builder sends its id with the
+        /// prompt and the planner rebuilds it on the board's data.
+        /// </summary>
+        [HttpPost("reference")]
+        [RequestSizeLimit(Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.MaxBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.MaxBytes)]
+        public async Task<IActionResult> ReadReference(IFormFile file, [FromServices] ValuePulse.Backend.Connectors.AI.OpenAIService ai, CancellationToken ct)
+        {
+            if (file == null || file.Length == 0) return BadRequest(new { message = "The file is empty." });
+            var name = Path.GetFileName(file.FileName);
+            var kind = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.KindOf(name, file.ContentType);
+            try
+            {
+                Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReference reference;
+                await using var buffer = new MemoryStream();
+                await file.CopyToAsync(buffer, ct);
+                buffer.Position = 0;
+                if (kind == "zip")
+                {
+                    // a zip is a PBIP folder (Power BI project) or a packaged Tableau workbook
+                    using var peek = new System.IO.Compression.ZipArchive(buffer, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
+                    kind = peek.Entries.Any(e => e.FullName.EndsWith(".twb", StringComparison.OrdinalIgnoreCase)) ? "tableau-zip" : "powerbi";
+                    buffer.Position = 0;
+                }
+                if (kind == "powerbi")
+                    reference = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.ReadPowerBi(name, buffer);
+                else if (kind is "tableau" or "tableau-zip")
+                    reference = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.ReadTableau(kind == "tableau-zip" ? Path.ChangeExtension(name, ".twbx") : name, buffer);
+                else if (kind is "image" or "pdf")
+                {
+                    if (file.Length > 20 * 1024 * 1024) return BadRequest(new { message = "Pictures and PDFs up to 20 MB, please." });
+                    var text = await ai.GetChatCompletionWithAttachmentsAsync(
+                        Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.VisionPrompt,
+                        new List<ValuePulse.Backend.Connectors.AI.AiAttachment>
+                        {
+                            new() { MediaType = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.MediaType(name), Base64 = Convert.ToBase64String(buffer.ToArray()), Name = name },
+                        },
+                        new ValuePulse.Backend.Connectors.AI.AiModelRequestContext
+                        {
+                            CompanyId = _currentUser.CompanyId, UserId = _currentUser.UserId,
+                            ComponentId = "bi-reference", ComponentName = "Dashboard Reference Reader", TierKey = "tier1", MaxTokens = 6000,
+                        }, ct);
+                    reference = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.FromVision(name, kind, text);
+                }
+                else return BadRequest(new { message = "PulseBI reads Power BI (.pbix, .pbit, PBIP .zip), Tableau (.twb, .twbx), pictures (PNG, JPEG, WebP) and PDFs." });
+
+                reference.CompanyId = _currentUser.CompanyId;
+                reference.UserId = _currentUser.UserId;
+                Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.Keep(reference);
+                return Ok(new
+                {
+                    id = reference.Id, fileName = reference.FileName, kind = reference.Kind, title = reference.Title,
+                    pages = reference.Pages.Select(pg => new { name = pg.Name, visuals = pg.Visuals.Count(v => v.IsData) }),
+                    visuals = reference.DataVisuals.Count(), measures = reference.Measures.Count, filters = reference.Filters.Distinct().Count(),
+                    notes = reference.Notes,
+                });
+            }
+            catch (InvalidDataException ex) { return BadRequest(new { message = ex.Message.Contains("End of Central Directory", StringComparison.OrdinalIgnoreCase) ? "This file isn't a readable Power BI / Tableau package." : ex.Message }); }
+            catch (System.Xml.XmlException) { return BadRequest(new { message = "This Tableau workbook couldn't be read (the XML is damaged)." }); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Reference {Name} not read", name);
+                return BadRequest(new { message = ex is InvalidOperationException ? ex.Message : "This file couldn't be read as a dashboard." });
+            }
+        }
+
+        /// <summary>What was read from an attached dashboard (the person's own): pages, visuals, formulas, filters.</summary>
+        [HttpGet("reference/{refId}")]
+        public IActionResult GetReference(string refId)
+        {
+            var r = Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.Get(new[] { refId }, _currentUser.CompanyId, _currentUser.UserId).FirstOrDefault();
+            return r == null ? NotFound(new { message = "That file has expired. Attach it again." }) : Ok(r);
+        }
+
+        public sealed record GeneralAccessPayload(string Level);
+
+        /// <summary>The dashboard's general access: restricted, or shared with everyone in the company (view / view & ask AI).</summary>
+        [HttpGet("{id}/general-access")]
+        public async Task<IActionResult> GetGeneralAccess(string id, [FromServices] ValuePulse.Backend.API.Services.ResourceGrants.BoardAccessService boards)
+        {
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User)) return StatusCode(403, new { message = "You can't open this dashboard." });
+            var owner = await boards.OwnerAsync(_currentUser.CompanyId, id);
+            var canChange = owner == _currentUser.UserId.ToString() || ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "bi", "biBoardPermissionCreate");
+            return Ok(new { level = await boards.LevelAsync(_currentUser.CompanyId, id), canChange });
+        }
+
+        [HttpPut("{id}/general-access")]
+        public async Task<IActionResult> SetGeneralAccess(string id, [FromBody] GeneralAccessPayload body, [FromServices] ValuePulse.Backend.API.Services.ResourceGrants.BoardAccessService boards)
+        {
+            var owner = await boards.OwnerAsync(_currentUser.CompanyId, id);
+            if (owner == null) return NotFound();
+            // the owner decides; so do people who manage dashboard access
+            if (owner != _currentUser.UserId.ToString() && !ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "bi", "biBoardPermissionCreate"))
+                return StatusCode(403, new { message = "Only the dashboard's owner or an admin can share it with the whole company." });
+            if (body.Level is not ("restricted" or "view" or "ai")) return BadRequest(new { message = "Level is restricted, view or ai." });
+            await boards.SetAsync(_currentUser.CompanyId, id, body.Level, User.Identity?.Name);
+            return Ok(new { level = body.Level, canChange = true });
+        }
+
         [HttpPost("{id}/widgets/{widgetId}/arrow")]
         public async Task WidgetArrow(string id, string widgetId, [FromBody] WidgetArrowRequest? body, CancellationToken ct)
         {
+            // a widget's data is part of the dashboard: whoever may open the dashboard sees it (and nobody else)
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User)) { Response.StatusCode = 403; return; }
             var prepared = await _boardFilteringService.PrepareWidgetQueryAsync(id, widgetId, body?.Filters);
             if (prepared == null) { Response.StatusCode = 404; return; }
             var (board, sql, connection) = prepared.Value;
@@ -679,6 +791,7 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpPost("{id}/widgets/{widgetId}/view")]
         public async Task<IActionResult> WidgetView(string id, string widgetId, [FromBody] WidgetArrowRequest? body)
         {
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User)) return StatusCode(403, new { message = "You can't open this dashboard." });
             var board = await _boardFilteringService.ApplyFiltersAndGetBoardAsync(id, body?.Filters ?? new(), widgetId);
             if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
             var widget = board.Widgets?.FirstOrDefault(w => w.Id == widgetId);

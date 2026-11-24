@@ -154,3 +154,31 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         public List<TraceSkipped> Skipped { get; set; } = new();
     }
 }
+
+namespace Valuepulse.Backend.Agents.Agents.Dashboard
+{
+    /// <summary>"Rebuilt from your Power BI report": each source visual, the widget that rebuilds it and how its fields map.</summary>
+    public class TraceMigration : TraceStage
+    {
+        public string Source { get; set; }
+        public string Kind { get; set; }
+        public int Visuals { get; set; }
+        public int Built { get; set; }
+        public int Formulas { get; set; }
+        public List<TraceMigrationRow> Rows { get; set; } = new();
+        public List<string> Notes { get; set; } = new();
+    }
+
+    public class TraceMigrationRow
+    {
+        public string Id { get; set; }
+        public string Page { get; set; }
+        public string SourceType { get; set; }
+        public string SourceTitle { get; set; }
+        public string Widget { get; set; }
+        /// <summary>built | empty | failed | skipped</summary>
+        public string Status { get; set; }
+        public string Reason { get; set; }
+        public List<ReferenceFieldMap> Fields { get; set; } = new();
+    }
+}

@@ -585,11 +585,20 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
+                            {rank < 2 && (
+                                <div data-view-only-bar>
+                                    <i class="vp:i-[hugeicons--view]" />
+                                    <span>
+                                        <b>{$L.l4463}</b> {$L.l4464}
+                                    </span>
+                                </div>
+                            )}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
                                 {[
                                     <iframe
                                         key={state.frameKey}
                                         title={f.name}
+                                        onload={(e: Event) => rank < 2 && WorkIq.guardViewOnly(e.target as HTMLIFrameElement, () => $U.toast.open({ type: "warning", message: $L.l4465 }))}
                                         src={WorkIq.editorSrc(app, $V.user.me?.name)}
                                         allow="fullscreen; clipboard-read; clipboard-write"
                                         oncreate={({ dom }) => {

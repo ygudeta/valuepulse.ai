@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using OpenSearch.Client;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -81,12 +80,20 @@ namespace ValuePulse.Backend.API.Hubs
             _currentUser = currentUser;
         }
 
+        private bool Can(string perm) => ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(Context.User!, "pulseiq", perm);
+
         public async Task<Conversation> PerformSearch(HubSearchRequest request)
         {
             if (string.IsNullOrWhiteSpace(request.Query))
             {
                 return CreateErrorResponse("Please enter a valid search query.");
             }
+            // PulseIQ itself; web search and personal apps each have their own permission; product data stays per product
+            if (!Can("pulseiqAccess"))
+                return CreateErrorResponse("You don't have access to PulseIQ yet. Ask an admin to add it to your role or team.");
+            if (request.Mode == SearchMode.Web && !Can("pulseiqWeb"))
+                request.Mode = SearchMode.Enterprise;
+            if (!Can("pulseiqConnectors")) request.Connectors = null;
 
             try
             {
@@ -215,6 +222,21 @@ namespace ValuePulse.Backend.API.Hubs
             if (request.Source == null)
             {
                 return CreateErrorResponse("Source details are required for Source Mode.");
+            }
+
+            // the product's analyst answers only for people allowed to use PulseIQ on it (its grants / company default)
+            if (string.Equals(request.Source.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(request.Source.Entity, out var guardedProduct))
+            {
+                using var guardScope = _scopes.CreateScope();
+                var guardAccess = guardScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                if (!await guardAccess.HasProductPermissionAsync(guardedProduct, "productAIChat", Context.User!))
+                    return CreateErrorResponse("You don't have access to PulseIQ on this data product. Ask its owner for access.");
+            }
+            else if (string.Equals(request.Source.From, "repository", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(request.Source.Entity))
+            {
+                using var guardScope = _scopes.CreateScope();
+                var tables = guardScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+                if (await tables.DenyReasonAsync(request.Source.Entity, "repositoryQuery", Context.User!) is { } why) return CreateErrorResponse(why);
             }
 
             long introProductId = 0;
@@ -410,12 +432,25 @@ namespace ValuePulse.Backend.API.Hubs
 
             await SendReasoningStep("Choosing where to look...");
             // the person's connected apps; picking apps in the chat sends the question straight to them
-            var apps = await _connectorAgent.ConnectedAsync(request.Connectors, ct);
+            var apps = Can("pulseiqConnectors") ? await _connectorAgent.ConnectedAsync(request.Connectors, ct) : new List<UserConnectorDB>();
             PulseSupervisor.Plan plan;
             if (request.Connectors?.Count > 0 && apps.Count > 0)
                 plan = new PulseSupervisor.Plan { Targets = new() { PulseSupervisor.Connectors }, Reason = "you chose " + string.Join(", ", apps.Select(a => a.Name)), Title = PulseSupervisor.Clip(request.Query, 60) };
             else
-                plan = await _supervisor.PlanAsync(request.Query, session, ct, apps.Select(a => a.Account != null ? $"{a.Name} ({a.Account})" : a.Name).ToList());
+            {
+                // only products the person may ask PulseIQ about are offered to the router
+                using var accessScope = _scopes.CreateScope();
+                var access = accessScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                var user = Context.User!;
+                plan = await _supervisor.PlanAsync(request.Query, session, ct, apps.Select(a => a.Account != null ? $"{a.Name} ({a.Account})" : a.Name).ToList(),
+                    await DecisionCatalogAsync(ct), id => access.HasProductPermissionAsync(id, "productAIChat", user, ct));
+            }
+            // no web search permission: the web never answers (company search instead)
+            if (!Can("pulseiqWeb") && plan.Targets.Contains(PulseSupervisor.Web))
+            {
+                plan.Targets.Remove(PulseSupervisor.Web);
+                if (plan.Targets.Count == 0) plan.Targets.Add(PulseSupervisor.Enterprise);
+            }
             var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
             await SendReasoningStep(plan.Broadcast
                 ? $"Asking {string.Join(" + ", labels)} at the same time{(string.IsNullOrWhiteSpace(plan.Reason) ? "" : $": {plan.Reason}")}"
@@ -446,15 +481,109 @@ namespace ValuePulse.Backend.API.Hubs
 
             if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Connectors)
                 answer = await ExecuteConnectorsAsync(request.Query, session, apps, ct);
+            else if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Decisions)
+                answer = new Conversation { Type = "response", Chunks = (await DecisionsAnswerAsync(request.Query, session.Turns.Select(t => t.Question).ToList(), ct)).Chunks };
             else if (!plan.Broadcast)
                 answer = plan.Targets[0] == PulseSupervisor.Web ? await ExecuteWebSearch(request) : await ExecuteEnterpriseSearch(request);
             else
                 answer = await BroadcastAsync(request, plan, ct);
 
+            // a product the person can see in the catalog but whose data they can't use yet: say so, and how to get it
+            var locked = await LockedProductsNamedAsync(request.Query, ct);
+            if (locked.Count > 0)
+            {
+                answer.Chunks ??= new List<FormatCompoundBaseDto>();
+                var html = string.Join("", locked.Select(p =>
+                    $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You can see {System.Net.WebUtility.HtmlEncode(p.Name)}, but not its data yet</b>"
+                    + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
+                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/products/{p.Id}\">Request access</a></div>"));
+                answer.Chunks.Insert(Math.Min(1, answer.Chunks.Count), new FormatHtmlDto { Data = html });
+            }
+
             answer.Route = route;
             session.Turns.Add((request.Query, routeText));
             await SaveTurnAsync(session, request.Query, answer, plan.Title);
             return answer;
+        }
+
+        /// <summary>Products named in the question that the person can see (catalog) but can't ask about (no AI chat on their data).</summary>
+        private async Task<List<(long Id, string Name)>> LockedProductsNamedAsync(string query, CancellationToken ct)
+        {
+            try
+            {
+                var q = (query ?? "").ToLowerInvariant();
+                var named = (await _context.Products.AsNoTracking()
+                        .Where(p => p.CompanyId == _currentUser.CompanyId && (p.Status == null || p.Status.ToLower() != "archived"))
+                        .Select(p => new { p.Id, p.Name }).ToListAsync(ct))
+                    .Where(p => !string.IsNullOrWhiteSpace(p.Name) && p.Name.Length >= 4 && q.Contains(p.Name.ToLowerInvariant()))
+                    .OrderByDescending(p => p.Name.Length).Take(3).ToList();
+                if (named.Count == 0) return new();
+                using var scope = _scopes.CreateScope();
+                var access = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                var result = new List<(long, string)>();
+                foreach (var p in named)
+                    if (await access.HasProductPermissionAsync(p.Id, "productDetailsRead", Context.User!, ct) && !await access.HasProductPermissionAsync(p.Id, "productAIChat", Context.User!, ct))
+                        result.Add((p.Id, p.Name));
+                return result;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: access hint skipped: {ex.Message}");
+                return new();
+            }
+        }
+
+        /// <summary>DecisionIQ scenarios the caller can open, one line each, for the supervisor (empty when there are none).</summary>
+        private async Task<List<string>> DecisionCatalogAsync(CancellationToken ct)
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var agent = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqAgent>();
+                var access = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                var user = Context.User!;
+                return await agent.CatalogAsync(id => access.HasProductPermissionAsync(id, "productOntologyRead", user, ct), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: DecisionIQ catalog unavailable: {ex.Message}");
+                return new List<string>();
+            }
+        }
+
+        /// <summary>DecisionIQ answers: scenario runs explained from their stored results; what-ifs open in DecisionIQ to review and run.</summary>
+        private async Task<(List<FormatCompoundBaseDto> Chunks, string Summary)> DecisionsAnswerAsync(string query, List<string> history, CancellationToken ct)
+        {
+            var started = DateTime.UtcNow;
+            using var scope = _scopes.CreateScope();
+            var agent = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqAgent>();
+            var access = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+            var user = Context.User!;
+            var a = await agent.AnswerAsync(query, history, id => access.HasProductPermissionAsync(id, "productOntologyRead", user, ct), m => SendReasoningStep(m), ct);
+            var chunks = new List<FormatCompoundBaseDto>
+            {
+                new FormatHtmlDto { Data = AnswerComposer.Header(a.Title, new List<AnswerSource>(), "DecisionIQ" + (a.Used.Count > 0 ? " · " + string.Join(", ", a.Used) : ""), (DateTime.UtcNow - started).TotalSeconds) },
+                new FormatMarkdownDto { Data = AnswerComposer.Render(a.Markdown, new List<AnswerSource>()) },
+            };
+            if (a.WhatIf is { } wi)
+                chunks.Add(new FormatHtmlDto
+                {
+                    Data = $"<div data-whatif><i class=\"vp:i-[hugeicons--test-tube-01]\"></i><div><b>What-if ready to review</b><small>{System.Net.WebUtility.HtmlEncode(wi.Changes)} · nothing runs until you press Run in DecisionIQ</small></div>"
+                        + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"{System.Net.WebUtility.HtmlEncode(wi.Url)}\">{System.Net.WebUtility.HtmlEncode(wi.Label)}</a></div>",
+                });
+            if (a.Links.Count > 0)
+                chunks.Add(new FormatButtonsDto
+                {
+                    Justify = "left",
+                    Data = a.Links.DistinctBy(l => l.Label).Select(l => new FormatButtonsDto.ButtonItem { Html = l.Label, Action = new ResponseActionDto { Type = "navigate", Value = l.Url, Reference = l.Url } }).ToList(),
+                });
+            if (a.Next.Count > 0)
+                chunks.Add(new FormatButtonsDto
+                {
+                    Justify = "left",
+                    Data = a.Next.Select(q => new FormatButtonsDto.ButtonItem { Html = q, Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q } }).ToList(),
+                });
+            return (chunks, a.Markdown);
         }
 
         /// <summary>The person's connected apps answer (Gmail, Drive, Calendar, Microsoft 365, MCP servers).</summary>
@@ -527,6 +656,11 @@ namespace ValuePulse.Backend.API.Hubs
                         var startedApps = DateTime.UtcNow;
                         var a = await agent.AnswerAsync(request.Query, new List<string>(), apps, s => SendReasoningStep(s), ct);
                         return (Target: target, Label: label, Summary: a.Markdown, Chunks: ConnectorChunks(a, startedApps), Note: (string?)null);
+                    }
+                    if (target == PulseSupervisor.Decisions)
+                    {
+                        var d = await DecisionsAnswerAsync(request.Query, new List<string>(), ct);
+                        return (Target: target, Label: label, Summary: d.Summary, Chunks: d.Chunks, Note: (string?)null);
                     }
                     if (target == PulseSupervisor.Product)
                     {

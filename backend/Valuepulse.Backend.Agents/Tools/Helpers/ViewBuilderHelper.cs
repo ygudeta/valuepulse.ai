@@ -203,7 +203,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     { "symbol", ctx.Directive?.Icon },
                     { "color", randomColor },
                     { "format", ValueFormat(selectedCol, rows, idx, displayTitle) },
-                    { "compare", AlignComparison(ctx.Comparison, val) }
+                    { "compare", ComparableTo(AlignComparison(ctx.Comparison, val), ValueFormat(selectedCol, rows, idx, displayTitle)) }
                 }
             };
         }
@@ -725,6 +725,17 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         /// scaled it (x100 for a percentage). Put the comparison on the headline value's scale so "Last 30 days"
         /// and the change are read in the same units as the number above them.
         /// </summary>
+        /// <summary>
+        /// A rate's "vs previous 30 days" must be a rate too: a comparison outside the headline's scale (a count of
+        /// 4,532 under a 0.95 share) measures something else and is dropped rather than shown as "453200%".
+        /// </summary>
+        public static KpiComparison? ComparableTo(KpiComparison? cmp, string format)
+        {
+            if (cmp?.Current == null || cmp.Previous == null) return cmp;
+            var limit = format == "percent" ? 1.5 : format == "percent100" ? 150 : double.MaxValue;
+            return Math.Abs(cmp.Current.Value) > limit || Math.Abs(cmp.Previous.Value) > limit ? null : cmp;
+        }
+
         public static KpiComparison AlignComparison(KpiComparison cmp, double headline)
         {
             if (cmp?.Current == null || cmp.Previous == null || double.IsNaN(headline)) return cmp;

@@ -1,0 +1,945 @@
+{
+  "id": "R2",
+  "kind": "research",
+  "product": 195,
+  "prompt": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+  "repeat": 1,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 72.2,
+  "error": null,
+  "startedUtc": "2026-11-14T06:15:44.55303Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6871,
+      "input": 1744,
+      "output": 1406,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5841,
+      "input": 13852,
+      "output": 1056,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6099,
+      "input": 13825,
+      "output": 1185,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8280,
+      "input": 13829,
+      "output": 1610,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 16583,
+      "input": 13845,
+      "output": 4196,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12469,
+      "input": 14446,
+      "output": 3213,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6751,
+      "input": 8950,
+      "output": 1513,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6511,
+      "input": 8990,
+      "output": 1307,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 4593,
+      "input": 2365,
+      "output": 1025,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6641,
+      "input": 13835,
+      "output": 1432,
+      "cacheRead": 0
+    },
+    {
+      "component": "research-report",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10387,
+      "input": 2403,
+      "output": 2332,
+      "cacheRead": 0
+    },
+    {
+      "component": "summary-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 947,
+      "input": 653,
+      "output": 123,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Gas consumption by customer segment and payment currency\n\n\u003Cul data-key-figures\u003E\u003Cli data-accent=\u0022true\u0022\u003E\u003Csmall\u003ETotal customers\u003C/small\u003E\u003Cb\u003E32,461\u003C/b\u003E\u003Cspan\u003ESME, LAM and KAM combined\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ESME CZK share\u003C/small\u003E\u003Cb\u003E93.9%\u003C/b\u003E\u003Cspan\u003E25,134 of 26,763 customers\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ELAM EUR share\u003C/small\u003E\u003Cb\u003E8.3%\u003C/b\u003E\u003Cspan\u003E302 of 3,658 customers, highest EUR share\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003EKAM EUR share\u003C/small\u003E\u003Cb\u003E3.5%\u003C/b\u003E\u003Cspan\u003E71 of 2,040 customers, lowest EUR share\u003C/span\u003E\u003C/li\u003E\u003C/ul\u003E\n\nThe data cannot show how gas consumption changed over time for SME, LAM or KAM. The consumption queries failed, and the consumption table has no declared join to the customer segments. The customer records do show that most accounts in every segment pay in CZK: 96.5% of KAM, 91.7% of LAM and 93.9% of SME customers, out of 32,461 customers in total.",
+        "id": "fe57ebd1-3c69-42d9-8ee1-9e3de03c1c3b",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Consumption trend over time\n\nNo trend, growth rate or per-customer average could be computed for any segment. Both the monthly consumption query and the trend query failed, and the coverage check that would show missing data also failed.\n\n- Monthly consumption by segment could not be retrieved because the query against the data failed. \u003Csup data-cite\u003E1\u003C/sup\u003E\n- Year-over-year change and average consumption per active customer per month could not be computed, so it is unknown whether each segment is rising, flat or falling. \u003Csup data-cite\u003E2\u003C/sup\u003E\n- The closest available measure is the Consumption field in the monthly debit card spending summary. It was not used because it has no link to segment, and the question asks about gas. \u003Csup data-cite\u003E5\u003C/sup\u003E\n",
+        "id": "b527bac5-d2b2-4e47-8b65-45db5c6a41b2",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Payment currency by segment\n\nCZK is the dominant payment currency in all three segments. EUR is a small minority, and it is proportionally largest in LAM, at 8.3% of its customers. These are customer counts only, not consumption shares.\n\n- KAM: 1,969 CZK customers and 71 EUR customers out of 2,040, so EUR is 3.5% and CZK is 96.5%. \u003Csup data-cite\u003E3\u003C/sup\u003E\n- LAM: 3,356 CZK customers and 302 EUR customers out of 3,658, so EUR is 8.3% and CZK is 91.7%. \u003Csup data-cite\u003E3\u003C/sup\u003E\n- SME: 25,134 CZK customers and 1,629 EUR customers out of 26,763, so EUR is 6.1% and CZK is 93.9%. SME holds 82.4% of all customers in the three segments. \u003Csup data-cite\u003E3\u003C/sup\u003E\n",
+        "id": "d27f508b-0d05-4048-950d-af97b32cba3f",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "radar",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "Segment",
+                      "type": "ordinal",
+                      "displayName": "Segment"
+                    },
+                    {
+                      "name": "total_customers",
+                      "type": "number",
+                      "displayName": "Total customers",
+                      "format": "number"
+                    },
+                    {
+                      "name": "distinct_currency_count",
+                      "type": "number",
+                      "displayName": "Distinct currency count",
+                      "format": "number"
+                    },
+                    {
+                      "name": "eur_customers",
+                      "type": "number",
+                      "displayName": "eur_customers",
+                      "format": "number"
+                    },
+                    {
+                      "name": "czk_customers",
+                      "type": "number",
+                      "displayName": "czk_customers",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      "KAM",
+                      2040,
+                      2,
+                      71,
+                      1969
+                    ],
+                    [
+                      "LAM",
+                      3658,
+                      2,
+                      302,
+                      3356
+                    ],
+                    [
+                      "SME",
+                      26763,
+                      2,
+                      1629,
+                      25134
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": null
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "c824f2c9-2326-4f74-a742-1f93c15abb22",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "Segment",
+                "total_customers",
+                "distinct_currency_count",
+                "eur_customers",
+                "czk_customers"
+              ],
+              "rows": [
+                [
+                  "KAM",
+                  "2040",
+                  "2",
+                  "71",
+                  "1969"
+                ],
+                [
+                  "LAM",
+                  "3658",
+                  "2",
+                  "302",
+                  "3356"
+                ],
+                [
+                  "SME",
+                  "26763",
+                  "2",
+                  "1629",
+                  "25134"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (\n  SELECT t1.\u0060Segment\u0060, t1.\u0060Currency\u0060, t1.\u0060CustomerID\u0060\n  FROM \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS t1\n  WHERE t1.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n    AND t1.\u0060CustomerID\u0060 IS NOT NULL\n),\ncte_aggregation AS (\n  SELECT\n    t1.\u0060Segment\u0060,\n    COUNT(DISTINCT t1.\u0060CustomerID\u0060) AS total_customers,\n    COUNT(DISTINCT t1.\u0060Currency\u0060) AS distinct_currency_count,\n    COUNT(DISTINCT CASE WHEN t1.\u0060Currency\u0060 = \u0027EUR\u0027 THEN t1.\u0060CustomerID\u0060 END) AS eur_customers,\n    COUNT(DISTINCT CASE WHEN t1.\u0060Currency\u0060 = \u0027CZK\u0027 THEN t1.\u0060CustomerID\u0060 END) AS czk_customers\n  FROM cte_cleaning AS t1\n  GROUP BY t1.\u0060Segment\u0060\n)\nSELECT\n  t1.\u0060Segment\u0060,\n  t1.total_customers,\n  t1.distinct_currency_count,\n  t1.eur_customers,\n  t1.czk_customers\nFROM cte_aggregation AS t1\nORDER BY t1.\u0060Segment\u0060"
+            },
+            "chunks": null,
+            "id": "c9107380-e615-499f-82d1-9d5f169f1c72",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    \u0060t1\u0060.\u0060Segment\u0060,\n    \u0060t1\u0060.\u0060Currency\u0060,\n    \u0060t1\u0060.\u0060CustomerID\u0060\n  FROM\n    \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060t1\u0060\n  WHERE\n    \u0060t1\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027)\n    AND NOT \u0060t1\u0060.\u0060CustomerID\u0060 IS NULL\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060t1\u0060.\u0060Segment\u0060,\n    COUNT(DISTINCT \u0060t1\u0060.\u0060CustomerID\u0060) AS \u0060total_customers\u0060,\n    COUNT(DISTINCT \u0060t1\u0060.\u0060Currency\u0060) AS \u0060distinct_currency_count\u0060,\n    COUNT(\n      DISTINCT CASE\n        WHEN \u0060t1\u0060.\u0060Currency\u0060 = \u0027EUR\u0027 THEN \u0060t1\u0060.\u0060CustomerID\u0060\n      END\n    ) AS \u0060eur_customers\u0060,\n    COUNT(\n      DISTINCT CASE\n        WHEN \u0060t1\u0060.\u0060Currency\u0060 = \u0027CZK\u0027 THEN \u0060t1\u0060.\u0060CustomerID\u0060\n      END\n    ) AS \u0060czk_customers\u0060\n  FROM\n    \u0060cte_cleaning\u0060 AS \u0060t1\u0060\n  GROUP BY\n    \u0060t1\u0060.\u0060Segment\u0060\n)\nSELECT\n  \u0060t1\u0060.\u0060Segment\u0060,\n  \u0060t1\u0060.\u0060total_customers\u0060,\n  \u0060t1\u0060.\u0060distinct_currency_count\u0060,\n  \u0060t1\u0060.\u0060eur_customers\u0060,\n  \u0060t1\u0060.\u0060czk_customers\u0060\nFROM\n  \u0060cte_aggregation\u0060 AS \u0060t1\u0060\nORDER BY\n  \u0060t1\u0060.\u0060Segment\u0060\nLIMIT\n  1000 OFFSET 0",
+            "chunks": null,
+            "id": "8839904f-f683-4023-8f21-96cbf2818bd7",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+              "productId": 195,
+              "productName": "Debit Card Specializing 360",
+              "ontologyProductId": 195,
+              "assets": [
+                {
+                  "id": 190,
+                  "name": "Debit Card Customer Base",
+                  "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+                  "table": "customers",
+                  "entity": "Customer",
+                  "used": true
+                },
+                {
+                  "id": 193,
+                  "name": "Debit Card Transactions Sample",
+                  "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+                  "table": "transactions_1k",
+                  "entity": "Card Transaction",
+                  "used": false
+                },
+                {
+                  "id": 191,
+                  "name": "Gas Station Network Directory",
+                  "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+                  "table": "gasstations",
+                  "entity": "Gas Station",
+                  "used": false
+                },
+                {
+                  "id": 194,
+                  "name": "Monthly Debit Card Spending Summary",
+                  "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+                  "table": "yearmonth",
+                  "entity": "Monthly Consumption",
+                  "used": false
+                },
+                {
+                  "id": 192,
+                  "name": "Product Catalog Reference Data",
+                  "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+                  "table": "products",
+                  "entity": "Product",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Debit Card Specializing 360 ontology",
+                  "stage": {
+                    "productId": 195,
+                    "productName": "Debit Card Specializing 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Fuel Card Payments",
+                    "entities": [
+                      {
+                        "name": "Customer",
+                        "description": "Card-holding customer account classified by segment and billing currency.",
+                        "table": "Debit Card Customer Base",
+                        "used": true
+                      },
+                      {
+                        "name": "Card Transaction",
+                        "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Monthly Consumption",
+                        "description": "Monthly consumption record per customer with period and consumption banding.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Customer",
+                        "verb": "makes",
+                        "to": "Card Transaction",
+                        "cardinality": "1:N",
+                        "description": "A customer makes zero or more card transactions using their card."
+                      },
+                      {
+                        "from": "Customer",
+                        "verb": "has consumption",
+                        "to": "Monthly Consumption",
+                        "cardinality": "1:N",
+                        "description": "A customer has one monthly consumption record for each period in which they consumed."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Customer \u00B7 linked to Card Transaction and Monthly Consumption"
+                  }
+                }
+              ]
+            },
+            "id": "9deaf3e7-b69b-434a-9273-1044539ce9d2",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--account-credit-card]",
+              "color": "#10B981",
+              "friendlyName": "Debit Card Customer Profiles",
+              "type": "Table",
+              "path": "debit_card_specializing.customers",
+              "figure": {
+                "label": "Rows",
+                "value": 31518
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.currency_code",
+                      "label": "ISO 4217 currency code"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.99,
+                    "evidence": "100% of 20 sampled values are ISO currency codes",
+                    "method": "pattern",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "EUR"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "YFXmXg0DUNOjFOKD2LOAn6Fcu8K6B8HGxP_PN1iMcYo",
+                  "name": "Currency",
+                  "note": "The currency code or name in which a transaction or monetary amount is denominated."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "demographic",
+                      "label": "Demographic"
+                    },
+                    "attribute": {
+                      "key": "class.customer_segment",
+                      "label": "Customer classification or tier"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "confidential",
+                    "regulations": [
+                      "PII",
+                      "GDPR"
+                    ],
+                    "confidence": 0.9,
+                    "evidence": "Description describes business market or customer segments and values LAM, SME and KAM are short segment codes with 3 distinct values",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "uWFvMKGswq3CZTxOBXVHpf34NkBYyxxyq1rX-DvdbUc",
+                  "name": "Segment",
+                  "note": "The customer or market segment to which a record is assigned for grouping and analysis."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description states it is a unique system-generated identifier, with 20 distinct numeric bigint values, which fits a surrogate key",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [],
+                  "id": "NPrx4vdBWzjRkxcM4L9cidDvaKQKAFvFRSQNWwE3gdk",
+                  "name": "CustomerID",
+                  "note": "The unique identifier assigned to each customer."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "name": "customers",
+              "note": "This table holds customer records for a debit card program, with roughly 31,500 accounts represented. It supports customer base analysis such as segmentation, growth tracking, and retention or churn monitoring. Analysts can use it to connect customer profiles with card usage and transaction activity to measure engagement and lifetime value."
+            },
+            "chunks": null,
+            "id": "2f7b8e45-50e2-4206-82cc-d3388e8bc677",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Currency split by segment",
+          "description": "LAM has the highest share of EUR-paying customers at 8.3% (302 of 3,658), compared with 6.1% in SME and 3.5% in KAM. CZK dominates every segment (91.7% to 96.5%). The dataset has no consumption column, so the consumption-share calculation requested in the UserQuestion cannot be computed from this profile.",
+          "sql": "WITH \u0060cte_cleaning\u0060 AS (SELECT \u0060t1\u0060.\u0060Segment\u0060, \u0060t1\u0060.\u0060Currency\u0060, \u0060t1\u0060.\u0060CustomerID\u0060 FROM \u0060debit_card_specializing\u0060.\u0060customers\u0060 AS \u0060t1\u0060 WHERE \u0060t1\u0060.\u0060Segment\u0060 IN (\u0027SME\u0027, \u0027LAM\u0027, \u0027KAM\u0027) AND NOT \u0060t1\u0060.\u0060CustomerID\u0060 IS NULL), \u0060cte_aggregation\u0060 AS (SELECT \u0060t1\u0060.\u0060Segment\u0060, COUNT(DISTINCT \u0060t1\u0060.\u0060CustomerID\u0060) AS \u0060total_customers\u0060, COUNT(DISTINCT \u0060t1\u0060.\u0060Currency\u0060) AS \u0060distinct_currency_count\u0060, COUNT(DISTINCT CASE WHEN \u0060t1\u0060.\u0060Currency\u0060 = \u0027EUR\u0027 THEN \u0060t1\u0060.\u0060CustomerID\u0060 END) AS \u0060eur_customers\u0060, COUNT(DISTINCT CASE WHEN \u0060t1\u0060.\u0060Currency\u0060 = \u0027CZK\u0027 THEN \u0060t1\u0060.\u0060CustomerID\u0060 END) AS \u0060czk_customers\u0060 FROM \u0060cte_cleaning\u0060 AS \u0060t1\u0060 GROUP BY \u0060t1\u0060.\u0060Segment\u0060) SELECT \u0060t1\u0060.\u0060Segment\u0060, \u0060t1\u0060.\u0060total_customers\u0060, \u0060t1\u0060.\u0060distinct_currency_count\u0060, \u0060t1\u0060.\u0060eur_customers\u0060, \u0060t1\u0060.\u0060czk_customers\u0060 FROM \u0060cte_aggregation\u0060 AS \u0060t1\u0060 ORDER BY \u0060t1\u0060.\u0060Segment\u0060 LIMIT 1000 OFFSET 0",
+          "chartType": "radar",
+          "x": "Segment",
+          "y": [
+            "eur_customers",
+            "czk_customers"
+          ],
+          "series": "",
+          "size": null,
+          "columns": [
+            "Segment",
+            "total_customers",
+            "distinct_currency_count",
+            "eur_customers",
+            "czk_customers"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "5cdf450c-0830-4cec-8bab-59048a07f32c",
+        "title": "[3] Currency split by segment",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "\n### Caveats\n\n- Steps 1, 2, 4 and 5 failed or returned no result, so there is no consumption figure, trend or coverage measure in this report.\n- No gas-specific field exists in the data. The request could not be matched to a consumption measure.\n- The customers table has no declared join to the monthly consumption table, so segment and currency could not be linked to consumption. No join was inferred.\n- The currency split counts customer accounts, not consumption. A segment\u0027s share of customers in EUR may differ from its share of consumption in EUR.\n- Each segment\u0027s EUR and CZK counts add up to its total customers, so each customer is counted under one currency.\n",
+        "id": "459fe28b-9f40-4995-ad08-79500e858af6",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "b996a335-0bd4-4f0f-8d07-5c177378919d",
+            "title": "[1] Headline: monthly consumption by segment",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "b4f301eb-f042-49e7-9b34-433d22933959",
+            "title": "[2] Trend: segment growth over time",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "029a07cc-aeb6-4997-9a40-4f36983b40d4",
+            "title": "[4] Coverage: customers with consumption data",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "d9a6a047-b87a-42ab-adc5-ac68dff9771f",
+            "title": "[5] Direct answer",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "c74a67a1-0996-47b5-a887-a5306e5aaf22",
+        "title": "Evidence: 4 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?",
+          "productId": 195,
+          "productName": "Debit Card Specializing 360",
+          "ontologyProductId": 195,
+          "assets": [
+            {
+              "id": 190,
+              "name": "Debit Card Customer Base",
+              "tableKey": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik",
+              "table": "customers",
+              "entity": "Customer",
+              "used": true
+            },
+            {
+              "id": 193,
+              "name": "Debit Card Transactions Sample",
+              "tableKey": "KXQPYY-T4f_0yG0noXvVXY3KH2o2h1TkdB4Sf20R8gU",
+              "table": "transactions_1k",
+              "entity": "Card Transaction",
+              "used": false
+            },
+            {
+              "id": 191,
+              "name": "Gas Station Network Directory",
+              "tableKey": "MLF4XhykN7Bp766fHZ0aL6G6CmZL6-3JGXHMVfXv4tY",
+              "table": "gasstations",
+              "entity": "Gas Station",
+              "used": false
+            },
+            {
+              "id": 194,
+              "name": "Monthly Debit Card Spending Summary",
+              "tableKey": "caFYqJgT0bJq2aQGBVOuUfQKXd7Jya8B9ip18zTARSI",
+              "table": "yearmonth",
+              "entity": "Monthly Consumption",
+              "used": false
+            },
+            {
+              "id": 192,
+              "name": "Product Catalog Reference Data",
+              "tableKey": "ACAOYeT2DL9DjeUWOV3aP_3qilzyZiQxzDY22PvHIKY",
+              "table": "products",
+              "entity": "Product",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 1,
+                "available": 5,
+                "sources": [
+                  {
+                    "name": "Debit Card Customer Base",
+                    "entity": "Customer",
+                    "tableId": "mOCn0SmyXoRkf6PXiaLT29Rj1ixfJkxyIsz8odLvUik"
+                  }
+                ],
+                "businessMetrics": 22,
+                "withFormula": 3,
+                "glossaries": 2,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 1 of 5 datasets: Customer"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Headline: monthly consumption by segment (could not run)",
+                        "metrics": [],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Trend: segment growth over time (could not run)",
+                        "metrics": [],
+                        "breakdowns": [
+                          "Trend"
+                        ]
+                      },
+                      {
+                        "title": "[3] Currency split by segment",
+                        "metrics": [
+                          "Customers by currency"
+                        ],
+                        "breakdowns": [
+                          "Breakdown"
+                        ]
+                      },
+                      {
+                        "title": "[4] Coverage: customers with consumption data (could not run)",
+                        "metrics": [
+                          "Customers missing consumption or currency data"
+                        ],
+                        "breakdowns": [
+                          "Coverage"
+                        ]
+                      },
+                      {
+                        "title": "[5] Direct answer (could not run)",
+                        "metrics": [
+                          "Total consumption"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "5 steps: Headline: monthly consumption by segment \u00B7 Trend: segment growth over time \u00B7 Currency split by segment \u00B7 Coverage: customers with consumption data \u00B7 Direct answer"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Customers by Segment",
+                    "kind": "business",
+                    "source": "saved KPI (tested)",
+                    "meaning": "Distinct customer count per customer segment tier, with missing segments labeled as Unknown",
+                    "formula": "COUNT(DISTINCT \u0060CustomerID\u0060)",
+                    "table": "Debit Card Customer Base",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total Unique Customers",
+                    "kind": "business",
+                    "source": "saved KPI (tested)",
+                    "meaning": "Count of distinct customer records in the customers table",
+                    "formula": "COUNT(DISTINCT \u0060CustomerID\u0060)",
+                    "table": "Debit Card Customer Base",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Distinct Transaction Currencies",
+                    "kind": "business",
+                    "source": "saved KPI (tested)",
+                    "meaning": "Number of distinct ISO 4217 currency codes in which customers transact",
+                    "formula": "COUNT(DISTINCT \u0060Currency\u0060)",
+                    "table": "Debit Card Customer Base",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Eur customers",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.\u0060Currency\u0060 = \u0027EUR\u0027 THEN t1.\u0060CustomerID\u0060 END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Czk customers",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(DISTINCT CASE WHEN t1.\u0060Currency\u0060 = \u0027CZK\u0027 THEN t1.\u0060CustomerID\u0060 END)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Grain: One row per customer account. CustomerID must be unique, so each customer appears only once in this dataset."
+                  },
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Identifier integrity: CustomerID is a system-generated key and should never be reused or edited. Gaps in sequence numbers (as seen in the sample: 3, 5, 6, 7, 9) are expected and do not indicate missi\u2026"
+                  },
+                  {
+                    "table": "Debit Card Customer Base",
+                    "text": "Standardization: Currency values must follow the ISO 4217 three-letter standard. Segment values must come from the approved list of tier codes. Any value outside these lists should be flagged for rev\u2026"
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Customers by Segment, Total Unique Customers and Distinct Transaction Currencies (business definition); Eur customers and Czk customers (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Debit Card Specializing 360 ontology",
+              "stage": {
+                "productId": 195,
+                "productName": "Debit Card Specializing 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Fuel Card Payments",
+                "entities": [
+                  {
+                    "name": "Customer",
+                    "description": "Card-holding customer account classified by segment and billing currency.",
+                    "table": "Debit Card Customer Base",
+                    "used": true
+                  },
+                  {
+                    "name": "Card Transaction",
+                    "description": "Individual card purchase of a product by a customer at a gas station with timing, price and quantity bands.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Monthly Consumption",
+                    "description": "Monthly consumption record per customer with period and consumption banding.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Customer",
+                    "verb": "makes",
+                    "to": "Card Transaction",
+                    "cardinality": "1:N",
+                    "description": "A customer makes zero or more card transactions using their card."
+                  },
+                  {
+                    "from": "Customer",
+                    "verb": "has consumption",
+                    "to": "Monthly Consumption",
+                    "cardinality": "1:N",
+                    "description": "A customer has one monthly consumption record for each period in which they consumed."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Customer \u00B7 linked to Card Transaction and Monthly Consumption"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "The data cannot show how gas consumption changed over time for SME, LAM or KAM. The consumption queries failed, and the consumption table has no declared join to the customer segments. The customer records do show that most accounts in every segment pay in CZK: 96.5% of KAM, 91.7% of LAM and 93.9% of SME customers, out of 32,461 customers in total.",
+                "warnings": [],
+                "findings": [
+                  "Monthly consumption by segment could not be retrieved because the query against the data failed.",
+                  "Year-over-year change and average consumption per active customer per month could not be computed, so it is unknown whether each segment is rising, flat or falling.",
+                  "The closest available measure is the Consumption field in the monthly debit card spending summary. It was not used because it has no link to segment, and the question asks about gas.",
+                  "KAM: 1,969 CZK customers and 71 EUR customers out of 2,040, so EUR is 3.5% and CZK is 96.5%.",
+                  "LAM: 3,356 CZK customers and 302 EUR customers out of 3,658, so EUR is 8.3% and CZK is 91.7%.",
+                  "SME: 25,134 CZK customers and 1,629 EUR customers out of 26,763, so EUR is 6.1% and CZK is 93.9%. SME holds 82.4% of all customers in the three segments."
+                ],
+                "checks": [
+                  "Steps 1, 2, 4 and 5 failed or returned no result, so there is no consumption figure, trend or coverage measure in this report.",
+                  "No gas-specific field exists in the data. The request could not be matched to a consumption measure.",
+                  "The customers table has no declared join to the monthly consumption table, so segment and currency could not be linked to consumption. No join was inferred.",
+                  "The currency split counts customer accounts, not consumption. A segment\u0027s share of customers in EUR may differ from its share of consumption in EUR.",
+                  "Each segment\u0027s EUR and CZK counts add up to its total customers, so each customer is counted under one currency."
+                ],
+                "stage": "analysis",
+                "summary": "6 findings"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 1 of 5 research steps"
+              }
+            }
+          ]
+        },
+        "id": "416491ce-d75f-474c-b9ed-e56d567549cb",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "buttons",
+        "data": [
+          {
+            "html": "Which key links the customers table to the monthly consumption table, so segment-level consumption and trends can be rerun?",
+            "action": {
+              "type": "followup",
+              "prompt": "Which key links the customers table to the monthly consumption table, so segment-level consumption and trends can be rerun?",
+              "reference": "Which key links the customers table to the monthly consumption table, so segment-level consumption and trends can be rerun?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Is the Consumption field in the monthly spending summary the gas measure, or is there a separate gas consumption table?",
+            "action": {
+              "type": "followup",
+              "prompt": "Is the Consumption field in the monthly spending summary the gas measure, or is there a separate gas consumption table?",
+              "reference": "Is the Consumption field in the monthly spending summary the gas measure, or is there a separate gas consumption table?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Once a join exists, what share of each segment\u0027s consumption is paid in EUR versus CZK?",
+            "action": {
+              "type": "followup",
+              "prompt": "Once a join exists, what share of each segment\u0027s consumption is paid in EUR versus CZK?",
+              "reference": "Once a join exists, what share of each segment\u0027s consumption is paid in EUR versus CZK?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          }
+        ],
+        "justify": "left",
+        "id": "2d061dd1-3d3b-45aa-94a3-af6b6359ff80",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,1333 @@
+{
+  "id": "B3",
+  "kind": "board",
+  "product": 136,
+  "prompt": "Build a constructor performance dashboard for the 2010-2017 seasons: points per season for the top 5 constructors, race wins by constructor, and each constructor\u0027s share of podium finishes.",
+  "repeat": 1,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 93.6,
+  "error": null,
+  "startedUtc": "2026-11-14T11:58:32.709749Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11730,
+      "input": 36086,
+      "output": 2389,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 44539,
+      "input": 49911,
+      "output": 9633,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12876,
+      "input": 14744,
+      "output": 3318,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 23279,
+      "input": 21435,
+      "output": 6096,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 696,
+      "input": 436,
+      "output": 81,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 740,
+      "input": 402,
+      "output": 68,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1082,
+      "input": 424,
+      "output": 201,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1339,
+      "input": 4726,
+      "output": 209,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11651,
+      "input": 3032,
+      "output": 2845,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "cd1595b2-fa80-403f-a8ea-897c8794227d",
+    "name": "Constructor Performance Dashboard 2010-2017",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_ConstructorNationality",
+        "type": "select",
+        "label": "Constructor Nationality",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "American",
+            "label": "American"
+          },
+          {
+            "id": "Australian",
+            "label": "Australian"
+          },
+          {
+            "id": "Austrian",
+            "label": "Austrian"
+          },
+          {
+            "id": "Belgium",
+            "label": "Belgium"
+          },
+          {
+            "id": "Brazilian",
+            "label": "Brazilian"
+          },
+          {
+            "id": "British",
+            "label": "British"
+          },
+          {
+            "id": "Canadian",
+            "label": "Canadian"
+          },
+          {
+            "id": "Dutch",
+            "label": "Dutch"
+          },
+          {
+            "id": "East German",
+            "label": "East German"
+          },
+          {
+            "id": "French",
+            "label": "French"
+          },
+          {
+            "id": "German",
+            "label": "German"
+          },
+          {
+            "id": "Hong Kong",
+            "label": "Hong Kong"
+          },
+          {
+            "id": "Indian",
+            "label": "Indian"
+          },
+          {
+            "id": "Irish",
+            "label": "Irish"
+          },
+          {
+            "id": "Italian",
+            "label": "Italian"
+          },
+          {
+            "id": "Japanese",
+            "label": "Japanese"
+          },
+          {
+            "id": "Malaysian",
+            "label": "Malaysian"
+          },
+          {
+            "id": "Mexican",
+            "label": "Mexican"
+          },
+          {
+            "id": "New Zealand",
+            "label": "New Zealand"
+          },
+          {
+            "id": "Rhodesian",
+            "label": "Rhodesian"
+          },
+          {
+            "id": "Russian",
+            "label": "Russian"
+          },
+          {
+            "id": "South African",
+            "label": "South African"
+          },
+          {
+            "id": "Spanish",
+            "label": "Spanish"
+          },
+          {
+            "id": "Swiss",
+            "label": "Swiss"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 17,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--factory]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T12:00:06.188263Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_distinct_active_constructors",
+            "name": "kpi_distinct_active_constructors",
+            "expression": "COUNT(DISTINCT constructorid)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Distinct Active Constructors",
+            "description": "Count of unique constructors appearing in the championship standings",
+            "synonym": [
+              "Distinct Active Constructors"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_distinct_active_constructors",
+              "name": "Distinct Active Constructors",
+              "type": "number",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT constructorid)",
+              "description": "Count of unique constructors appearing in the championship standings",
+              "display": "Distinct Active Constructors",
+              "synonym": "Distinct Active Constructors",
+              "sqlAlias": "distinct_active_constructors",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT cs.constructorid AS constructorid FROM formula_1.public.constructorstandings AS cs LEFT JOIN formula_1.public.races AS r ON cs.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON cs.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND (0 = 0 OR c.nationality IN (NULL))), cte_aggregation AS (SELECT COUNT(DISTINCT cc.constructorid) AS distinct_active_constructors FROM cte_cleaning AS cc), final_select AS (SELECT ca.distinct_active_constructors FROM cte_aggregation AS ca) SELECT distinct_active_constructors FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT cs.constructorid AS constructorid FROM formula_1.public.constructorstandings AS cs LEFT JOIN formula_1.public.races AS r ON cs.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON cs.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR c.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT COUNT(DISTINCT cc.constructorid) AS distinct_active_constructors FROM cte_cleaning AS cc), final_select AS (SELECT ca.distinct_active_constructors FROM cte_aggregation AS ca) SELECT distinct_active_constructors FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "How many constructors competed in the championship standings across 2010-2017? Business metric: Distinct Active Constructors (count of unique constructors in the championship standings). Scope: 2010-2017 seasons.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "e3133696-5272-4190-a996-b42162ad95d2",
+        "name": "Distinct Active Constructors",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 150,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--trophy-award]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T12:00:06.193088Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 4,
+          "y": 4
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "win_count",
+            "name": "win_count",
+            "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Win Count",
+            "description": "Number of results where the official finishing position is 1.",
+            "synonym": [
+              "wins",
+              "race wins",
+              "victories"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "win_count",
+              "name": "Race Wins",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1.",
+              "display": "Win Count",
+              "synonym": "wins, race wins, victories",
+              "sqlAlias": "race_wins",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT res.resultid AS resultid, res.\u0022position\u0022 AS \u0022position\u0022 FROM formula_1.public.results AS res LEFT JOIN formula_1.public.races AS r ON res.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON res.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND (0 = 0 OR c.nationality IN (NULL))), cte_aggregation AS (SELECT COUNT(CASE WHEN cc.\u0022position\u0022 = 1 THEN cc.resultid END) AS race_wins FROM cte_cleaning AS cc), final_select AS (SELECT ca.race_wins FROM cte_aggregation AS ca) SELECT race_wins FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT res.resultid AS resultid, res.\u0022position\u0022 AS \u0022position\u0022 FROM formula_1.public.results AS res LEFT JOIN formula_1.public.races AS r ON res.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON res.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR c.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT COUNT(CASE WHEN cc.\u0022position\u0022 = 1 THEN cc.resultid END) AS race_wins FROM cte_cleaning AS cc), final_select AS (SELECT ca.race_wins FROM cte_aggregation AS ca) SELECT race_wins FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "How many race wins were recorded across all constructors in 2010-2017? Race wins are counted from official finishing position 1 in race results, one row per constructor per race. Scope: 2010-2017 seasons.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "6b4bcf50-953a-42f3-b200-f6a8c0f99103",
+        "name": "Race Wins",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 450,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--podium]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T12:00:06.19444Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 8,
+          "y": 4
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "podium_count",
+            "name": "podium_count",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Podium Count",
+            "description": "Number of results where the official finishing position is 1, 2, or 3.",
+            "synonym": [
+              "podiums",
+              "top three finishes",
+              "podium finishes"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "podium_count",
+              "name": "Podium Finishes",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1, 2, or 3.",
+              "display": "Podium Count",
+              "synonym": "podiums, top three finishes, podium finishes",
+              "sqlAlias": "podium_finishes",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT res.resultid AS resultid, res.\u0022position\u0022 AS \u0022position\u0022 FROM formula_1.public.results AS res LEFT JOIN formula_1.public.races AS r ON res.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON res.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND (0 = 0 OR c.nationality IN (NULL))), cte_aggregation AS (SELECT COUNT(CASE WHEN cc.\u0022position\u0022 \u003C= 3 THEN cc.resultid END) AS podium_finishes FROM cte_cleaning AS cc), final_select AS (SELECT ca.podium_finishes FROM cte_aggregation AS ca) SELECT podium_finishes FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT res.resultid AS resultid, res.\u0022position\u0022 AS \u0022position\u0022 FROM formula_1.public.results AS res LEFT JOIN formula_1.public.races AS r ON res.raceid = r.raceid LEFT JOIN formula_1.public.constructors AS c ON res.constructorid = c.constructorid WHERE r.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR c.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT COUNT(CASE WHEN cc.\u0022position\u0022 \u003C= 3 THEN cc.resultid END) AS podium_finishes FROM cte_cleaning AS cc), final_select AS (SELECT ca.podium_finishes FROM cte_aggregation AS ca) SELECT podium_finishes FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "How many podium finishes (official positions 1 to 3) were recorded across all constructors in 2010-2017? Scope: 2010-2017 seasons. Denominator for the podium share table.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "cd862b12-700d-4933-b06e-96e68d135b98",
+        "name": "Podium Finishes",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "races_season_year",
+                "type": "number",
+                "displayName": "Season",
+                "format": "number"
+              },
+              {
+                "name": "Mercedes",
+                "type": "number",
+                "displayName": "Mercedes",
+                "format": "number"
+              },
+              {
+                "name": "Red Bull",
+                "type": "number",
+                "displayName": "Red Bull",
+                "format": "number"
+              },
+              {
+                "name": "Ferrari",
+                "type": "number",
+                "displayName": "Ferrari",
+                "format": "number"
+              },
+              {
+                "name": "McLaren",
+                "type": "number",
+                "displayName": "McLaren",
+                "format": "number"
+              },
+              {
+                "name": "Williams",
+                "type": "number",
+                "displayName": "Williams",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                2010,
+                214,
+                498,
+                396,
+                454,
+                69
+              ],
+              [
+                2011,
+                165,
+                650,
+                375,
+                497,
+                5
+              ],
+              [
+                2012,
+                142,
+                460,
+                400,
+                378,
+                76
+              ],
+              [
+                2013,
+                360,
+                596,
+                354,
+                122,
+                5
+              ],
+              [
+                2014,
+                701,
+                405,
+                216,
+                181,
+                320
+              ],
+              [
+                2015,
+                703,
+                187,
+                428,
+                27,
+                257
+              ],
+              [
+                2016,
+                765,
+                468,
+                398,
+                76,
+                138
+              ],
+              [
+                2017,
+                475,
+                230,
+                373,
+                17,
+                59
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "2016",
+              "label": "Mercedes concentration across wins, podiums and 2016 points",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T12:00:06.195167Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+        "dimensions": [
+          {
+            "id": "j_races_season_year",
+            "name": "Season",
+            "type": null,
+            "flag": "dimension",
+            "label": "Season",
+            "description": "j_races.year",
+            "synonym": []
+          },
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "max_cumulative_points",
+            "name": "max_cumulative_points",
+            "expression": "MAX(points)",
+            "flag": "measure",
+            "type": "DOUBLE PRECISION",
+            "label": "Max Cumulative Points",
+            "description": "Highest cumulative championship points recorded in the selected scope, typically the season-end or latest total for a constructor.",
+            "synonym": [
+              "peak points",
+              "latest points total",
+              "season points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_races_season_year",
+              "name": "Season",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "j_races.year",
+              "sqlAlias": "races_season_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "max_cumulative_points",
+              "name": "Season Championship Points",
+              "type": "DOUBLE PRECISION",
+              "flag": "measure",
+              "expression": "MAX(points)",
+              "description": "Highest cumulative championship points recorded in the selected scope, typically the season-end or latest total for a constructor.",
+              "display": "Max Cumulative Points",
+              "synonym": "peak points, latest points total, season points",
+              "sqlAlias": "season_championship_points",
+              "format": "number"
+            }
+          ],
+          "single": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT j_races.year AS races_season_year, j_constructors.name AS constructors_constructor_name, formula_1.public.constructorstandings.points AS points FROM formula_1.public.constructorstandings LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.constructorstandings.raceid = j_races.raceid LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.constructorstandings.constructorid = j_constructors.constructorid WHERE j_races.year BETWEEN 2010 AND 2017 AND (0 = 0 OR j_constructors.nationality IN (NULL))), cte_aggregation AS (SELECT c.races_season_year, c.constructors_constructor_name, MAX(c.points) AS season_championship_points FROM cte_cleaning c GROUP BY c.races_season_year, c.constructors_constructor_name) SELECT a.races_season_year, a.constructors_constructor_name, a.season_championship_points FROM cte_aggregation a WHERE a.constructors_constructor_name IN (SELECT t.constructors_constructor_name FROM (SELECT b.constructors_constructor_name, DENSE_RANK() OVER (ORDER BY SUM(b.season_championship_points) DESC) AS points_rank FROM cte_aggregation b GROUP BY b.constructors_constructor_name) t WHERE t.points_rank \u003C= 5) ORDER BY a.races_season_year ASC, a.season_championship_points DESC",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT j_races.year AS races_season_year, j_constructors.name AS constructors_constructor_name, formula_1.public.constructorstandings.points AS points FROM formula_1.public.constructorstandings LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.constructorstandings.raceid = j_races.raceid LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.constructorstandings.constructorid = j_constructors.constructorid WHERE j_races.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR j_constructors.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT c.races_season_year, c.constructors_constructor_name, MAX(c.points) AS season_championship_points FROM cte_cleaning c GROUP BY c.races_season_year, c.constructors_constructor_name) SELECT a.races_season_year, a.constructors_constructor_name, a.season_championship_points FROM cte_aggregation a WHERE a.constructors_constructor_name IN (SELECT t.constructors_constructor_name FROM (SELECT b.constructors_constructor_name, DENSE_RANK() OVER (ORDER BY SUM(b.season_championship_points) DESC) AS points_rank FROM cte_aggregation b GROUP BY b.constructors_constructor_name) t WHERE t.points_rank \u003C= 5) ORDER BY a.races_season_year ASC, a.season_championship_points DESC",
+        "layoutRole": "Chart",
+        "insight": "Mercedes rose from 214 to a 765 peak in 2016, ending 2017 at 475; McLaren dropped to 17.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "39bf2265-dffe-4e2e-9b25-324679dafeab",
+        "name": "Championship Points by Season (Top 5 Constructors)",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "Constructor"
+              },
+              {
+                "name": "race_wins",
+                "type": "number",
+                "displayName": "Race Wins",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Mercedes",
+                64
+              ],
+              [
+                "Red Bull",
+                47
+              ],
+              [
+                "McLaren",
+                18
+              ],
+              [
+                "Ferrari",
+                18
+              ],
+              [
+                "Lotus F1",
+                2
+              ],
+              [
+                "Williams",
+                1
+              ],
+              [
+                "Renault",
+                0
+              ],
+              [
+                "Force India",
+                0
+              ],
+              [
+                "Manor Marussia",
+                0
+              ],
+              [
+                "HRT",
+                0
+              ],
+              [
+                "Lotus",
+                0
+              ],
+              [
+                "Toro Rosso",
+                0
+              ],
+              [
+                "Caterham",
+                0
+              ],
+              [
+                "Sauber",
+                0
+              ],
+              [
+                "Haas F1 Team",
+                0
+              ],
+              [
+                "Virgin",
+                0
+              ],
+              [
+                "Marussia",
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T12:00:06.197055Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 12
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "win_count",
+            "name": "win_count",
+            "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Win Count",
+            "description": "Number of results where the official finishing position is 1.",
+            "synonym": [
+              "wins",
+              "race wins",
+              "victories"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "win_count",
+              "name": "Race Wins",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1.",
+              "display": "Win Count",
+              "synonym": "wins, race wins, victories",
+              "sqlAlias": "race_wins",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT j_constructors.name AS constructors_constructor_name, formula_1.public.results.resultid AS resultid, formula_1.public.results.position AS position FROM formula_1.public.results LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid WHERE j_races.year BETWEEN 2010 AND 2017 AND (0 = 0 OR j_constructors.nationality IN (NULL))), cte_aggregation AS (SELECT c.constructors_constructor_name, COUNT(CASE WHEN c.position = 1 THEN c.resultid END) AS race_wins FROM cte_cleaning c GROUP BY c.constructors_constructor_name) SELECT a.constructors_constructor_name, a.race_wins FROM cte_aggregation a ORDER BY a.race_wins DESC LIMIT 25 OFFSET 0",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT j_constructors.name AS constructors_constructor_name, formula_1.public.results.resultid AS resultid, formula_1.public.results.position AS position FROM formula_1.public.results LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid WHERE j_races.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR j_constructors.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT c.constructors_constructor_name, COUNT(CASE WHEN c.position = 1 THEN c.resultid END) AS race_wins FROM cte_cleaning c GROUP BY c.constructors_constructor_name) SELECT a.constructors_constructor_name, a.race_wins FROM cte_aggregation a ORDER BY a.race_wins DESC LIMIT 25 OFFSET 0",
+        "layoutRole": "Chart",
+        "insight": "Mercedes leads with 64 of 150 wins (42.7%), ahead of Red Bull\u0027s 47 and McLaren\u0027s 18.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "41a415df-bb18-4526-bf28-02f0519d5058",
+        "name": "Race Wins by Constructor",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "Constructor"
+              },
+              {
+                "name": "podium_finishes",
+                "type": "number",
+                "displayName": "Podium Finishes",
+                "format": "number"
+              },
+              {
+                "name": "share_of_podium_finishes",
+                "type": "number",
+                "displayName": "Share of Podium Finishes",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "Mercedes",
+                130,
+                0.2888888888888889
+              ],
+              [
+                "Red Bull",
+                124,
+                0.27555555555555555
+              ],
+              [
+                "Ferrari",
+                93,
+                0.2066666666666667
+              ],
+              [
+                "McLaren",
+                49,
+                0.1088888888888889
+              ],
+              [
+                "Lotus F1",
+                25,
+                0.05555555555555555
+              ],
+              [
+                "Williams",
+                16,
+                0.035555555555555556
+              ],
+              [
+                "Renault",
+                5,
+                0.011111111111111112
+              ],
+              [
+                "Force India",
+                4,
+                0.008888888888888889
+              ],
+              [
+                "Sauber",
+                4,
+                0.008888888888888889
+              ],
+              [
+                "Toro Rosso",
+                0,
+                0
+              ],
+              [
+                "Caterham",
+                0,
+                0
+              ],
+              [
+                "Haas F1 Team",
+                0,
+                0
+              ],
+              [
+                "Virgin",
+                0,
+                0
+              ],
+              [
+                "Marussia",
+                0,
+                0
+              ],
+              [
+                "Manor Marussia",
+                0,
+                0
+              ],
+              [
+                "HRT",
+                0,
+                0
+              ],
+              [
+                "Lotus",
+                0,
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T12:00:06.197611Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "podium_count",
+            "name": "podium_count",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Podium Count",
+            "description": "Number of results where the official finishing position is 1, 2, or 3.",
+            "synonym": [
+              "podiums",
+              "top three finishes",
+              "podium finishes"
+            ]
+          },
+          {
+            "id": "podium_share",
+            "name": "Share of Podium Finishes",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+            "flag": "measure",
+            "type": null,
+            "label": "Share of Podium Finishes",
+            "description": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+            "synonym": []
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "podium_count",
+              "name": "Podium Finishes",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1, 2, or 3.",
+              "display": "Podium Count",
+              "synonym": "podiums, top three finishes, podium finishes",
+              "sqlAlias": "podium_finishes",
+              "format": "number"
+            },
+            {
+              "id": "podium_share",
+              "name": "Share of Podium Finishes",
+              "type": "float",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+              "sqlAlias": "share_of_podium_finishes",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT j_constructors.name AS constructors_constructor_name, formula_1.public.results.resultid AS resultid, formula_1.public.results.position AS position FROM formula_1.public.results LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid WHERE j_races.year BETWEEN 2010 AND 2017 AND (0 = 0 OR j_constructors.nationality IN (NULL))), cte_aggregation AS (SELECT c.constructors_constructor_name, COUNT(CASE WHEN c.position \u003C= 3 THEN c.resultid END) AS podium_finishes FROM cte_cleaning c GROUP BY c.constructors_constructor_name) SELECT a.constructors_constructor_name, a.podium_finishes, a.podium_finishes * 1.0 / NULLIF(SUM(a.podium_finishes) OVER (), 0) AS share_of_podium_finishes FROM cte_aggregation a ORDER BY a.podium_finishes DESC",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT j_constructors.name AS constructors_constructor_name, formula_1.public.results.resultid AS resultid, formula_1.public.results.position AS position FROM formula_1.public.results LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid WHERE j_races.year BETWEEN 2010 AND 2017 AND ({{GF_ConstructorNationality_ACTIVE}} = 0 OR j_constructors.nationality IN ({{GF_ConstructorNationality_VALUES}}))), cte_aggregation AS (SELECT c.constructors_constructor_name, COUNT(CASE WHEN c.position \u003C= 3 THEN c.resultid END) AS podium_finishes FROM cte_cleaning c GROUP BY c.constructors_constructor_name) SELECT a.constructors_constructor_name, a.podium_finishes, a.podium_finishes * 1.0 / NULLIF(SUM(a.podium_finishes) OVER (), 0) AS share_of_podium_finishes FROM cte_aggregation a ORDER BY a.podium_finishes DESC",
+        "layoutRole": "Detail",
+        "insight": "Mercedes holds 130 of 450 podiums (28.9%), Red Bull 124 (27.6%) and Ferrari 93 (20.7%).",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "4c051e73-96cf-4e86-a064-6b05b6cb1f9d",
+        "name": "Podium Share by Constructor",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003EConstructor Performance Dashboard 2010-2017\u003C/h2\u003E\u003Cp\u003ESee which constructors led on points, race wins, and podium finishes across the 2010-2017 seasons.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Formula 1 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EMercedes dominates race wins (64 of 150) and podiums (130 of 450), but the concentration signal cannot be checked against the data feed, so these shares should be treated as unverified until the feed is confirmed.\u003C/li\u003E\u003Cli\u003EMercedes rose from 214 to a 765 peak in 2016, ending 2017 at 475; McLaren dropped to 17.\u003C/li\u003E\u003Cli\u003EMercedes leads with 64 of 150 wins (42.7%), ahead of Red Bull\u0026#39;s 47 and McLaren\u0026#39;s 18.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "bdd0a178-b2e9-4101-82cf-0a42df90a1b3",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EDistinct Active Constructors\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of unique constructors appearing in the championship standings\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EWin Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of results where the official finishing position is 1.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPodium Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of results where the official finishing position is 1, 2, or 3.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EMax Cumulative Points\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EHighest cumulative championship points recorded in the selected scope, typically the season-end or latest total for a constructor.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EShare of Podium Finishes\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECalculated as \u003Ccode\u003ECOUNT(CASE WHEN position \u0026lt;= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u0026lt;= 3 THEN resultid END)) OVER (), 0)\u003C/code\u003E\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 17
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "41444fc6-1ab5-4c1a-8149-b5789da8d74a",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

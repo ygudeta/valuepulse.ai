@@ -1,0 +1,1230 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Dynamic.Core;
+using System.Linq.Expressions;
+using System.Text.Json;
+using System.Threading.Tasks;
+using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.Connectors.AI;
+using ValuePulse.Backend.Models.API.Base;
+using ValuePulse.Backend.Models.API.Enum;
+using ValuePulse.Backend.Models.API.Products;
+using ValuePulse.Backend.Models.API.Repository;
+using ValuePulse.Backend.Models.API.Resources;
+using ValuePulse.Backend.Models.API.Settings;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Services;
+using ValuePulse.Backend.Services.DataQuality;
+using PlatformProfile = ValuePulse.Backend.Models.API.Resources.PlatformProfile;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.Models.API.Governance;
+using ValuePulse.Backend.API.Services.Auth;
+using Microsoft.AspNetCore.Authorization;
+
+namespace ValuePulse.Backend.API.Controllers
+{
+    [Route("products")]
+    [ApiController]
+    public class ProductsController : ControllerBase
+    {
+        private readonly AppDbContext _context;
+        private readonly ArangoGraphService _arangoService;
+        private readonly RepositoryService _repositoryService;
+        private readonly OpenAIService _openAIService;
+        private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly IProductJobScheduler _jobScheduler;
+        private readonly RepositoryQualityLoader _repositoryQualityLoader;
+        private readonly ICurrentUserContext _currentUser;
+        private readonly IResourceGrantService _grantService;
+        private readonly IResourceGrantEmbedService _grantEmbed;
+        private readonly IResourceAccessEvaluator _resourceAccess;
+        private readonly IEffectivePermissionsService _effectivePermissions;
+
+        public ProductsController(ArangoGraphService arangoService, AppDbContext context, RepositoryService repositoryService,
+            OpenAIService openAIService, IServiceScopeFactory serviceScopeFactory,
+            IProductJobScheduler jobScheduler,
+            RepositoryQualityLoader repositoryQualityLoader,
+            ICurrentUserContext currentUser,
+            IResourceGrantService grantService,
+            IResourceGrantEmbedService grantEmbed,
+            IResourceAccessEvaluator resourceAccess,
+            IEffectivePermissionsService effectivePermissions
+            )
+        {
+            _arangoService = arangoService;
+            _context = context;
+            _repositoryService = repositoryService;
+            _openAIService = openAIService;
+            _serviceScopeFactory = serviceScopeFactory;
+            _jobScheduler = jobScheduler;
+            _repositoryQualityLoader = repositoryQualityLoader;
+            _currentUser = currentUser;
+            _grantService = grantService;
+            _grantEmbed = grantEmbed;
+            _resourceAccess = resourceAccess;
+            _effectivePermissions = effectivePermissions;
+        }
+
+        [HttpGet]
+        public async Task<ActionResult<CollectionApiResponse<ProductBaseLight>>> List([FromQuery] Query? query, [FromQuery(Name = "")] ProductFilter? filter)
+        {
+            IQueryable<ProductDB> dbQuery = _context.Products
+                .Include(p => p.Owner)
+                .Include(p => p.Connection)
+                .Include(p => p.Company)
+                .Where(p => p.CompanyId == _currentUser.CompanyId)
+                .AsQueryable();
+
+            // --- MULTI-VALUE FILTERING ---
+            if (!string.IsNullOrEmpty(query?.Search))
+            {
+                dbQuery = dbQuery.Where(p => p.Name.ToLower().Contains(query.Search.ToLower()));
+            }
+
+            if (filter?.Status?.Any() == true)
+            {
+                // Supports multiple: e.g. ?status=draft&status=archived
+                var statusList = filter.Status.Select(s => s.ToLower()).ToList();
+                dbQuery = dbQuery.Where(p => statusList.Contains(p.Status.ToLower()));
+            }
+
+            if (filter?.Kit?.Any() == true)
+            {
+                var kitList = filter.Kit.Select(k => k.ToLower()).ToList();
+                dbQuery = dbQuery.Where(p => kitList.Contains(p.Kit.ToLower()));
+            }
+
+            if (filter?.Department?.Any() == true)
+            {
+                dbQuery = dbQuery.Where(p => filter.Department.Contains(p.Department));
+            }
+
+            if (filter?.Certified.HasValue == true)
+            {
+                dbQuery = dbQuery.Where(p => (p.Certification != null && p.Certification.Status == "certified") == filter.Certified.Value);
+            }
+
+            // Existing Relationship Filters
+            if (filter?.Owner?.Any() == true)
+            {
+                var ownerIds = filter.Owner.Select(long.Parse).ToList();
+                dbQuery = dbQuery.Where(p => ownerIds.Contains(p.OwnerId));
+            }
+            if (filter?.Connection?.Any() == true)
+            {
+                var connectionIds = filter.Connection.Select(long.Parse).ToList();
+                dbQuery = dbQuery.Where(p => p.ConnectionId.HasValue && connectionIds.Contains(p.ConnectionId.Value));
+            }
+            if (filter?.Repository?.Any() == true)
+            {
+                dbQuery = dbQuery.Where(p => p.Kit == "asset" && p.RepositoryId != null && filter.Repository.Contains(p.RepositoryId));
+            }
+            if (filter?.Asset?.Any() == true)
+            {
+                var assetIds = filter.Asset.Select(long.Parse).ToList();
+                dbQuery = dbQuery.Where(p => p.Kit == "360" && p.Assets.Any(assetId => assetIds.Contains(assetId)));
+            }
+            if (filter?.Approver?.Any() == true)
+            {
+                var predicate = PredicateBuilder.New<ProductDB>(false);
+                foreach (var id in filter.Approver)
+                {
+                    string searchTerm = $"\"Signatory\":\"{id}\"";
+                    predicate = predicate.Or(p => p.ApprovalsJson.Contains(searchTerm));
+                }
+                dbQuery = dbQuery.Where(predicate);
+            }
+
+            var totalCount = await dbQuery.CountAsync();
+
+            // --- SORTING ---
+            if (!string.IsNullOrEmpty(query?.Sort))
+            {
+                var sortField = query.Sort;
+                // Map 'department' sort to the actual field if necessary
+                if (sortField.Equals("department", StringComparison.OrdinalIgnoreCase)) sortField = "Department";
+
+                var sortOrder = query.Order?.ToLower() == "descending" ? "desc" : "asc";
+                dbQuery = dbQuery.OrderBy($"{sortField} {sortOrder}");
+            }
+            else
+            {
+                // Default Sort
+                dbQuery = dbQuery.OrderByDescending(p => p.CreatedDate);
+            }
+
+            var skip = query?.Skip ?? 0;
+            var limit = query?.Limit ?? 10;
+            var productDbList = await dbQuery.Skip(skip).Take(limit).ToListAsync();
+
+            var productLightList = new List<ProductBaseLight>();
+            foreach (var p in productDbList)
+            {
+                productLightList.Add(await MapProductDbToLight(p));
+            }
+
+            var productPerms = await _effectivePermissions.GetEffectiveForManyAsync(
+                ResourceGrantKinds.Product, productDbList.Select(p => p.Id.ToString()).ToList(), User);
+            for (var i = 0; i < productLightList.Count; i++)
+            {
+                var idStr = productDbList[i].Id.ToString();
+                if (productPerms.TryGetValue(idStr, out var perms))
+                    productLightList[i].Permissions = perms.ToList();
+            }
+
+            return Ok(new CollectionApiResponse<object>
+            {
+                Meta = new MetaCollection { Total = totalCount, Limit = limit, Skip = skip },
+                Data = productLightList.ToList<object>()
+            });
+        }
+
+        [HttpGet("{id}")]
+        public async Task<ActionResult<DocumentApiResponse<ProductBaseFull>>> Get(long id)
+        {
+            var productDb = await _context.Products
+                .Include(p => p.Owner)
+                .Include(p => p.Connection)
+                .Include(p => p.Company)
+                .FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+
+            if (productDb == null) return NotFound();
+
+            if (!await _resourceAccess.HasProductPermissionAsync(id, "productDetailsRead", User))
+                return Forbid();
+
+            var productFull = await MapProductDbToFull(productDb);
+            productFull.Grants = (await _grantEmbed.GetGrantsForViewerAsync(ResourceGrantKinds.Product, id.ToString(), User)).ToList();
+            productFull.Permissions = (await _effectivePermissions.GetEffectiveAsync(ResourceGrantKinds.Product, id.ToString(), User)).ToList();
+
+            return Ok(new DocumentApiResponse<object> { Meta = new MetaDocument(), Data = productFull });
+        }
+
+        [HttpPost]
+        public async Task<ActionResult<DocumentApiResponse<ProductBaseFull>>> Create([FromQuery] string kit, [FromBody] JsonElement payload)
+        {
+            if (string.IsNullOrEmpty(kit))
+            {
+                return BadRequest("The 'kit' query parameter ('asset' or '360') is required.");
+            }
+
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+            try
+            {
+                if (kit.Equals("asset", StringComparison.OrdinalIgnoreCase))
+                {
+                    var assetPayload = payload.Deserialize<ProductAssetCreatePayload>(options);
+                    if (assetPayload?.Repository == null || !assetPayload.Repository.Any())
+                    {
+                        return BadRequest("At least one repository is required for an asset product.");
+                    }
+
+                    var createdProducts = new List<ProductDB>();
+
+                    List<UserLight> custodians = new List<UserLight>();
+                    if (assetPayload.Custodians?.Any() == true)
+                    {
+                        var custodianIds = assetPayload.Custodians.Select(long.Parse).ToList();
+                        custodians = await _context.Users.Where(u => custodianIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId)
+                            .Select(u => new UserLight { Id = u.Id.ToString(), Name = u.Name, Email = u.Email, Status = u.Status })
+                            .ToListAsync();
+                    }
+
+                    foreach (var repoId in assetPayload.Repository)
+                    {
+                        var repoDetails = await _repositoryService.GetRepositoryDetailsAsync("Table/" + repoId);
+                        var aiResult = await _openAIService.GenerateProductDescriptionAsync(repoDetails);
+
+                        long? resolvedConnectionId = assetPayload.Connection;
+                        var dbVertex = await _arangoService.GetDatabaseByTableIdAsync("Table/" + repoId);
+                        if (dbVertex != null && long.TryParse(dbVertex.ConnectionId, out var connId))
+                        {
+                            resolvedConnectionId = connId;
+                        }
+
+                        var productDb = new ProductDB
+                        {
+                            Kit = "asset",
+                            ConnectionId = resolvedConnectionId,
+                            RepositoryId = repoId,
+                            Name = BuildAutoAssetProductName(repoDetails),
+                            Note = aiResult.Description,
+                            ChatContext = aiResult.ChatContext,
+                            Status = assetPayload.Status,
+                            Department = assetPayload.Department,
+                            Approvals = assetPayload.Approvals,
+                            Custodians = custodians,
+                            OwnerId = _currentUser.UserId,
+                            CompanyId = _currentUser.CompanyId
+                        };
+
+                        _context.Products.Add(productDb);
+                        createdProducts.Add(productDb);
+                    }
+
+                    await _context.SaveChangesAsync();
+
+                    // One job for the whole batch (one step per product) instead of one Jobs row per product.
+                    await _jobScheduler.EnqueueGlossaryGenerationBatch(createdProducts.Select(p => p.Id).ToList());
+
+                    var createdIds = createdProducts.Select(p => p.Id).ToList();
+                    var createdProductDbs = await _context.Products
+                        .Include(p => p.Owner)
+                        .Include(p => p.Connection)
+                        .Include(p => p.Company)
+                        .Where(p => createdIds.Contains(p.Id))
+                        .ToListAsync();
+
+                    var responseList = new List<object>();
+                    foreach (var p in createdProductDbs)
+                    {
+                        responseList.Add(await MapProductDbToFull(p));
+                    }
+
+                    return CreatedAtAction(nameof(Get), new { id = createdProducts.First().Id },
+                        new CollectionApiResponse<object>
+                        {
+                            Meta = new MetaCollection { Total = responseList.Count, Limit = responseList.Count, Skip = 0 },
+                            Data = responseList
+                        });
+                }
+                else if (kit.Equals("360", StringComparison.OrdinalIgnoreCase))
+                {
+                    var threeSixtyPayload = payload.Deserialize<ProductThreeSixtyCreatePayload>(options);
+                    if (threeSixtyPayload?.Assets == null || !threeSixtyPayload.Assets.Any())
+                    {
+                        return BadRequest("At least one asset is required for a 360 product.");
+                    }
+
+                    List<UserLight> custodians = new List<UserLight>();
+                    if (threeSixtyPayload.Custodians?.Any() == true)
+                    {
+                        var custodianIds = threeSixtyPayload.Custodians.Select(long.Parse).ToList();
+                        custodians = await _context.Users.Where(u => custodianIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId)
+                            .Select(u => new UserLight { Id = u.Id.ToString(), Name = u.Name, Email = u.Email, Status = u.Status })
+                            .ToListAsync();
+                    }
+                    var repoDetailsList = new List<RepositoryBase>();
+                    foreach (var assetIdStr in threeSixtyPayload.Assets)
+                    {
+                        if (long.TryParse(assetIdStr, out long assetId))
+                        {
+                            var assetProduct = await _context.Products.FirstOrDefaultAsync(p => p.Id == assetId && p.CompanyId == _currentUser.CompanyId);
+                            if (assetProduct != null && !string.IsNullOrEmpty(assetProduct.RepositoryId))
+                            {
+                                var repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + assetProduct.RepositoryId);
+                                if (repo != null)
+                                {
+                                    repoDetailsList.Add(repo);
+                                }
+                            }
+                        }
+                    }
+
+                    var aiResult = repoDetailsList.Any()
+                        ? await _openAIService.GenerateProduct360DescriptionAsync(repoDetailsList)
+                        : new ProductAiGenerationResult
+                        {
+                            Description = threeSixtyPayload.Note ?? string.Empty,
+                            ChatContext = threeSixtyPayload.ChatContext ?? string.Empty
+                        };
+
+                    var productDb = new ProductDB
+                    {
+                        Kit = "360",
+                        Assets = threeSixtyPayload.Assets.Select(asset => Convert.ToInt64(asset)).ToList(),
+                        Name = threeSixtyPayload.Name,
+                        Note = aiResult.Description,
+                        ChatContext = aiResult.ChatContext,
+                        Status = threeSixtyPayload.Status,
+                        Department = threeSixtyPayload.Department,
+                        Approvals = threeSixtyPayload.Approvals,
+                        Custodians = custodians,
+                        OwnerId = _currentUser.UserId,
+                        CompanyId = _currentUser.CompanyId
+                    };
+                    _context.Products.Add(productDb);
+                    await _context.SaveChangesAsync();
+
+                    if (productDb.Kit == "360" && productDb.Assets != null && productDb.Assets.Count > 1)
+                    {
+                        _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
+                        _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+                    }
+
+                    var createdProductDb = await _context.Products
+                        .Include(p => p.Owner)
+                        .Include(p => p.Connection)
+                        .Include(p => p.Company)
+                        .FirstAsync(p => p.Id == productDb.Id);
+
+                    var responseData = await MapProductDbToFull(createdProductDb);
+                    return CreatedAtAction(nameof(Get), new { id = productDb.Id }, new DocumentApiResponse<object> { Data = responseData });
+                }
+                else
+                {
+                    return BadRequest("Invalid 'kit' value. Must be 'asset' or '360'.");
+                }
+            }
+            catch (JsonException ex)
+            {
+                return BadRequest($"Invalid payload format: {ex.Message}");
+            }
+        }
+
+        [HttpPut("{id}")]
+        public async Task<ActionResult<DocumentApiResponse<ProductBaseFull>>> Update(long id, [FromQuery] string kit, [FromBody] JsonElement payload)
+        {
+            var productDb = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (productDb == null) return NotFound();
+
+            if (!await _resourceAccess.HasProductPermissionAsync(id, "productUpdate", User))
+                return Forbid();
+
+            if (string.IsNullOrEmpty(kit))
+            {
+                return BadRequest("The 'kit' query parameter ('asset' or '360') is required.");
+            }
+
+            // --- Change Detection Logic (Optimization) ---
+            // We capture the old state to decide if we need to run the heavy discovery job later.
+            var oldKit = productDb.Kit;
+            var oldAssetIds = productDb.Assets != null ? new List<long>(productDb.Assets) : new List<long>();
+            var oldRepositoryId = productDb.RepositoryId;
+
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+            var newlyCreatedProducts = new List<ProductDB>();
+
+            try
+            {
+                List<UserLight> custodians = new List<UserLight>();
+                if (kit.Equals("asset", StringComparison.OrdinalIgnoreCase))
+                {
+                    var assetPayload = payload.Deserialize<ProductAssetUpdatePayload>(options);
+                    if (assetPayload == null)
+                    {
+                        return BadRequest("Invalid asset update payload.");
+                    }
+                    if (assetPayload.Custodians?.Any() == true)
+                    {
+                        var custodianIds = assetPayload.Custodians.Select(long.Parse).ToList();
+                        custodians = await _context.Users.Where(u => custodianIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId)
+                            .Select(u => new UserLight { Id = u.Id.ToString(), Name = u.Name, Email = u.Email, Status = u.Status })
+                            .ToListAsync();
+                    }
+
+                    var primaryRepoId = assetPayload.Repository?.FirstOrDefault() ?? productDb.RepositoryId;
+                    ProductAiGenerationResult primaryAiResult = new ProductAiGenerationResult
+                    {
+                        Description = productDb.Note ?? string.Empty,
+                        ChatContext = productDb.ChatContext ?? string.Empty
+                    };
+
+                    long? resolvedConnectionId = assetPayload.Connection;
+                    if (!string.IsNullOrEmpty(primaryRepoId))
+                    {
+                        var primaryRepoDetails = await _repositoryService.GetRepositoryDetailsAsync("Table/" + primaryRepoId);
+                        primaryAiResult = await _openAIService.GenerateProductDescriptionAsync(primaryRepoDetails);
+
+                        var dbVertex = await _arangoService.GetDatabaseByTableIdAsync("Table/" + primaryRepoId);
+                        if (dbVertex != null && long.TryParse(dbVertex.ConnectionId, out var connId))
+                        {
+                            resolvedConnectionId = connId;
+                        }
+                    }
+
+                    productDb.Kit = "asset";
+                    productDb.ConnectionId = resolvedConnectionId;
+                    productDb.RepositoryId = primaryRepoId;
+                    productDb.Name = assetPayload.Name;
+                    productDb.Note = primaryAiResult.Description;
+                    productDb.ChatContext = primaryAiResult.ChatContext;
+                    productDb.Status = assetPayload.Status;
+                    productDb.Department = assetPayload.Department;
+                    productDb.Approvals = assetPayload.Approvals;
+                    productDb.Custodians = custodians;
+
+                    if (assetPayload.Repository?.Count > 1)
+                    {
+                        foreach (var repoId in assetPayload.Repository.Skip(1))
+                        {
+                            var repoDetails = await _repositoryService.GetRepositoryDetailsAsync("Table/" + repoId);
+                            var aiResult = await _openAIService.GenerateProductDescriptionAsync(repoDetails);
+
+                            long? newConnId = assetPayload.Connection;
+                            var newDbVertex = await _arangoService.GetDatabaseByTableIdAsync("Table/" + repoId);
+                            if (newDbVertex != null && long.TryParse(newDbVertex.ConnectionId, out var cid))
+                            {
+                                newConnId = cid;
+                            }
+
+                            var newProduct = new ProductDB
+                            {
+                                Kit = "asset",
+                                ConnectionId = newConnId,
+                                RepositoryId = repoId,
+                                Name = BuildAutoAssetProductName(repoDetails),
+                                Note = aiResult.Description,
+                                ChatContext = aiResult.ChatContext,
+                                Status = assetPayload.Status,
+                                Department = assetPayload.Department,
+                                Approvals = assetPayload.Approvals,
+                                Custodians = custodians,
+                                OwnerId = productDb.OwnerId,
+                                CompanyId = productDb.CompanyId
+                            };
+
+                            _context.Products.Add(newProduct);
+                            newlyCreatedProducts.Add(newProduct);
+                        }
+                    }
+                }
+                else if (kit.Equals("360", StringComparison.OrdinalIgnoreCase))
+                {
+                    var threeSixtyPayload = payload.Deserialize<ProductThreeSixtyUpdatePayload>(options);
+                    if (threeSixtyPayload == null)
+                    {
+                        return BadRequest("Invalid 360 update payload.");
+                    }
+                    if (threeSixtyPayload.Custodians?.Any() == true)
+                    {
+                        var custodianIds = threeSixtyPayload.Custodians.Select(long.Parse).ToList();
+                        custodians = await _context.Users.Where(u => custodianIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId)
+                            .Select(u => new UserLight { Id = u.Id.ToString(), Name = u.Name, Email = u.Email, Status = u.Status })
+                            .ToListAsync();
+                    }
+
+                    var repoDetailsList = new List<RepositoryBase>();
+                    foreach (var assetIdStr in threeSixtyPayload.Assets)
+                    {
+                        if (long.TryParse(assetIdStr, out long assetId))
+                        {
+                            var assetProduct = await _context.Products.FirstOrDefaultAsync(p => p.Id == assetId && p.CompanyId == _currentUser.CompanyId);
+                            if (assetProduct != null && !string.IsNullOrEmpty(assetProduct.RepositoryId))
+                            {
+                                var repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + assetProduct.RepositoryId);
+                                if (repo != null)
+                                {
+                                    repoDetailsList.Add(repo);
+                                }
+                            }
+                        }
+                    }
+
+                    var aiResult = repoDetailsList.Any()
+                        ? await _openAIService.GenerateProduct360DescriptionAsync(repoDetailsList)
+                        : new ProductAiGenerationResult
+                        {
+                            Description = threeSixtyPayload.Note ?? string.Empty,
+                            ChatContext = threeSixtyPayload.ChatContext ?? string.Empty
+                        };
+
+                    productDb.Kit = "360";
+                    productDb.Assets = threeSixtyPayload.Assets.Select(asset => Convert.ToInt64(asset)).ToList();
+                    productDb.Name = threeSixtyPayload.Name;
+                    productDb.Note = aiResult.Description;
+                    productDb.ChatContext = aiResult.ChatContext;
+                    productDb.Status = threeSixtyPayload.Status;
+                    productDb.Department = threeSixtyPayload.Department;
+                    productDb.Approvals = threeSixtyPayload.Approvals;
+                    productDb.Custodians = custodians;
+                }
+                else
+                {
+                    return BadRequest("Invalid 'kit' value. Must be 'asset' or '360'.");
+                }
+            }
+            catch (JsonException ex)
+            {
+                return BadRequest($"Invalid payload format: {ex.Message}");
+            }
+
+            await _context.SaveChangesAsync();
+
+            // --- BACKGROUND JOBS ---
+
+            bool isNew360 = productDb.Kit == "360" && oldKit != "360";
+            // regenerate the 360 glossary only when its tables really changed (a rename or note edit must not rewrite it)
+            bool assetsChanged = !(productDb.Assets ?? new List<long>()).OrderBy(x => x).SequenceEqual(oldAssetIds.OrderBy(x => x));
+
+            if ((isNew360 || assetsChanged) && productDb.Kit == "360" && productDb.Assets != null && productDb.Assets.Count > 1)
+            {
+                _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
+                _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+            }
+
+            // a table product: only when it has no glossary yet or its table changed
+            if (productDb.Kit == "asset" && (string.IsNullOrWhiteSpace(productDb.Glossary) || oldRepositoryId != productDb.RepositoryId))
+            {
+                _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+            }
+
+            foreach (var newProduct in newlyCreatedProducts)
+            {
+                _jobScheduler.EnqueueGlossaryGeneration(newProduct.Id);
+            }
+
+            var allAffectedIds = new List<long> { id };
+            allAffectedIds.AddRange(newlyCreatedProducts.Select(p => p.Id));
+
+            var allProductDbs = await _context.Products
+                .Include(p => p.Owner)
+                .Include(p => p.Connection)
+                .Include(p => p.Company)
+                .Where(p => allAffectedIds.Contains(p.Id))
+                .ToListAsync();
+
+            var responseList = new List<object>();
+            foreach (var p in allProductDbs)
+            {
+                responseList.Add(await MapProductDbToFull(p));
+            }
+
+            if (responseList.Count == 1)
+            {
+                return Ok(new DocumentApiResponse<object> { Data = responseList.First() });
+            }
+
+            return Ok(new CollectionApiResponse<object>
+            {
+                Meta = new MetaCollection { Total = responseList.Count, Limit = responseList.Count, Skip = 0 },
+                Data = responseList
+            });
+        }
+
+        [HttpDelete]
+        public async Task<IActionResult> Delete([FromBody] ProductDeletePayload payload)
+        {
+            if (payload?.Products == null || !payload.Products.Any())
+            {
+                return BadRequest("Product list cannot be empty.");
+            }
+            var productIds = payload.Products.Select(product => Convert.ToInt64(product)).ToList();
+            var productsToDelete = await _context.Products.Where(p => productIds.Contains(p.Id) && p.CompanyId == _currentUser.CompanyId).ToListAsync();
+
+            if (productsToDelete.Count != productIds.Count)
+            {
+                return NotFound("One or more products not found.");
+            }
+
+            // the products' jobs go with them (discovery, relationships, ontology, glossary runs and their child runs);
+            // otherwise they stay in the Jobs list pointing at nothing
+            var jobIds = await _context.JobExecutions.Where(j => j.ProductId != null && productIds.Contains(j.ProductId.Value)).Select(j => j.Id).ToListAsync();
+            for (var frontier = jobIds.ToList(); frontier.Count > 0;)
+            {
+                var children = await _context.JobExecutions.Where(j => j.ParentJobId != null && frontier.Contains(j.ParentJobId.Value) && !jobIds.Contains(j.Id))
+                    .Select(j => j.Id).ToListAsync();
+                jobIds.AddRange(children);
+                frontier = children;
+            }
+            if (jobIds.Count > 0)
+            {
+                // a job outside the set that names one of them as parent just loses that link
+                await _context.JobExecutions.Where(j => j.ParentJobId != null && jobIds.Contains(j.ParentJobId.Value) && !jobIds.Contains(j.Id))
+                    .ExecuteUpdateAsync(u => u.SetProperty(j => j.ParentJobId, (long?)null));
+                await _context.JobExecutions.Where(j => jobIds.Contains(j.Id)).ExecuteUpdateAsync(u => u.SetProperty(j => j.ParentJobId, (long?)null));
+                await _context.JobExecutions.Where(j => jobIds.Contains(j.Id)).ExecuteDeleteAsync();
+            }
+
+            _context.Products.RemoveRange(productsToDelete);
+            await _context.SaveChangesAsync();
+
+            // and their ontologies (document + concept/property records), so nothing keeps pointing at their tables
+            foreach (var pid in productIds.Select(x => x.ToString()))
+            {
+                try
+                {
+                    await _arangoService.QueryAsync<object>("REMOVE CONCAT('ontology_', @p) IN Ontology OPTIONS { ignoreErrors: true } RETURN 1",
+                        new Dictionary<string, object> { { "p", pid } });
+                    foreach (var coll in new[] { "OntologyConcept", "OntologyProperty" })
+                        await _arangoService.QueryAsync<object>($"FOR c IN {coll} FILTER c.productId == @p REMOVE c IN {coll} RETURN 1",
+                            new Dictionary<string, object> { { "p", pid } });
+                }
+                catch (Exception) { /* best effort: the product is already deleted */ }
+            }
+            return NoContent();
+        }
+
+        [HttpGet("{id}/glossary")]
+        public async Task<ActionResult<DocumentApiResponse<Glossary>>> GetGlossary(long id)
+        {
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null) return NotFound();
+
+            return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
+        }
+
+        /// <summary>The glossary with its versions, certification, any held-back AI suggestion, and who can review it.</summary>
+        private async Task<Glossary> GlossaryResponse(ProductDB product)
+        {
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+                .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
+            return new Glossary { Id = product.Id.ToString(), Content = product.Glossary ?? "", Governance = product.GlossaryGovernance, Reviewers = reviewers, Me = _currentUser.UserId };
+        }
+
+        private async Task<string?> CurrentUserName() =>
+            await _context.Users.Where(u => u.Id == _currentUser.UserId).Select(u => u.Name).FirstOrDefaultAsync();
+
+        /// <summary>
+        /// Glossary certification, as for dashboards: anyone asks a named reviewer (business or technical); only that
+        /// reviewer certifies or rejects; the requester never certifies their own request. A later edit marks the
+        /// certification stale until the new version is reviewed.
+        /// </summary>
+        [HttpPost("{id}/glossary/certify")]
+        public async Task<IActionResult> CertifyGlossary(long id, [FromBody] GlossaryCertifyInput input)
+        {
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null) return NotFound();
+            var g = product.GlossaryGovernance;
+            var name = await CurrentUserName();
+            var note = string.IsNullOrWhiteSpace(input?.Note) ? null : input!.Note!.Trim();
+            if (note?.Length > 500) note = note[..500];
+            var now = DateTime.UtcNow;
+            switch ((input?.Action ?? "").Trim().ToLowerInvariant())
+            {
+                case "request":
+                    if (string.IsNullOrWhiteSpace(product.Glossary)) return BadRequest(new { error = "There is no glossary to certify yet." });
+                    if (g.Certified != null && g.Certified.Stale != true) return BadRequest(new { error = "This version is already certified." });
+                    if (input?.ReviewerId is not long reviewerId) return BadRequest(new { error = "Choose who should certify it." });
+                    if (reviewerId == _currentUser.UserId) return BadRequest(new { error = "Ask someone else: you cannot review your own request." });
+                    var reviewer = await _context.Users.Where(u => u.Id == reviewerId && u.CompanyId == _currentUser.CompanyId).Select(u => u.Name).FirstOrDefaultAsync();
+                    if (reviewer == null) return BadRequest(new { error = "That reviewer is not in your company." });
+                    var role = string.Equals(input.ReviewerRole, "technical", StringComparison.OrdinalIgnoreCase) ? "technical" : "business";
+                    if (g.Version == 0) g.Version = 1; // a glossary from before versioning: its first tracked version
+                    g.Request = new GlossarySignOff { Version = g.Version, By = name, ById = _currentUser.UserId, At = now, Note = note, ReviewerId = reviewerId, Reviewer = reviewer, ReviewerRole = role };
+                    GlossaryRules.Event(g, "requested", name, $"Assigned to {reviewer} ({role} review)" + (note != null ? $": {note}" : ""));
+                    break;
+                case "cancel":
+                    if (g.Request == null) return BadRequest(new { error = "No request to cancel." });
+                    if (g.Request.ById != _currentUser.UserId && product.OwnerId != _currentUser.UserId) return Forbid();
+                    g.Request = null;
+                    GlossaryRules.Event(g, "cancelled", name, note);
+                    break;
+                case "certify":
+                case "reject":
+                    if (g.Request == null) return BadRequest(new { error = "Ask a reviewer first: certification goes through a request." });
+                    if (g.Request.ReviewerId != _currentUser.UserId)
+                        return BadRequest(new { error = $"Only {g.Request.Reviewer ?? "the assigned reviewer"} can review this request." });
+                    if (input!.Action!.Trim().ToLowerInvariant() == "certify")
+                    {
+                        g.Certified = new GlossarySignOff { Version = g.Version, By = name, ById = _currentUser.UserId, At = now, Note = note, ReviewerRole = g.Request.ReviewerRole };
+                        GlossaryRules.Event(g, "certified", name, note);
+                    }
+                    else GlossaryRules.Event(g, "rejected", name, note);
+                    g.Request = null;
+                    break;
+                case "withdraw":
+                    if (g.Certified == null) return BadRequest(new { error = "It is not certified." });
+                    if (product.OwnerId != _currentUser.UserId && g.Certified.ById != _currentUser.UserId) return Forbid();
+                    g.Certified = null;
+                    GlossaryRules.Event(g, "withdrawn", name, note);
+                    break;
+                default:
+                    return BadRequest(new { error = "Unknown action." });
+            }
+            product.GlossaryGovernance = g;
+            await _context.SaveChangesAsync();
+            return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
+        }
+
+        /// <summary>Accept or dismiss the AI's suggested update (held back because a person owns the glossary).</summary>
+        [HttpPost("{id}/glossary/suggestion")]
+        public async Task<IActionResult> GlossarySuggestion(long id, [FromBody] GlossarySuggestionInput input)
+        {
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null) return NotFound();
+            var g = product.GlossaryGovernance;
+            if (g.Suggestion == null) return BadRequest(new { error = "There is no suggested update." });
+            var name = await CurrentUserName();
+            if (string.Equals(input?.Action, "accept", StringComparison.OrdinalIgnoreCase))
+            {
+                product.Glossary = g.Suggestion.Content;
+                g.Suggestion = null;
+                // accepted by a person: a new version of theirs (a certification of an older version goes stale)
+                GlossaryRules.PersonSaved(g, name);
+                g.History[0].Action = "accepted";
+            }
+            else
+            {
+                g.Suggestion = null;
+                GlossaryRules.Event(g, "dismissed", name);
+            }
+            product.GlossaryGovernance = g;
+            await _context.SaveChangesAsync();
+            return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
+        }
+
+        [HttpPut("{id}/glossary")]
+        public async Task<ActionResult<DocumentApiResponse<Glossary>>> UpdateGlossary(long id, [FromBody] GlossaryUpdatePayload payload)
+        {
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null) return NotFound();
+
+            // a person's version: it is theirs from now on (the AI only suggests), and a certification of an older version goes stale
+            if (!string.Equals(product.Glossary ?? "", payload.Content ?? "", StringComparison.Ordinal))
+            {
+                var g = product.GlossaryGovernance;
+                GlossaryRules.PersonSaved(g, await CurrentUserName());
+                product.GlossaryGovernance = g;
+            }
+            product.Glossary = payload.Content;
+            await _context.SaveChangesAsync();
+            return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
+        }
+
+        [HttpPost("{id}/glossary/generate")]
+        public async Task<ActionResult<DocumentApiResponse<Glossary>>> GenerateGlossary(long id)
+        {
+
+            var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null)
+            {
+                return NotFound(new { message = $"Product with ID {id} not found." });
+            }
+
+            try
+            {
+                string generatedMarkdown = null;
+
+                if (product.Kit == "asset" && !string.IsNullOrEmpty(product.RepositoryId))
+                {
+                    var tableId = $"Table/{product.RepositoryId}";
+                    generatedMarkdown = await _repositoryService.GenerateBusinessGlossaryAsync(tableId);
+                }
+                else if (product.Kit == "360" && product.Assets != null && product.Assets.Any())
+                {
+                    var assets = await _context.Products
+                        .Where(p => product.Assets.Contains(p.Id))
+                        .ToListAsync();
+
+                    var tableIds = assets
+                        .Where(a => !string.IsNullOrEmpty(a.RepositoryId))
+                        .Select(a => $"Table/{a.RepositoryId}")
+                        .ToList();
+
+                    if (!tableIds.Any())
+                    {
+                        return BadRequest(new { message = "Glossary generation for this 360 product is not possible: none of its assets are linked to a data repository." });
+                    }
+
+                    generatedMarkdown = await _repositoryService.GenerateProduct360GlossaryAsync(product.Name, tableIds);
+                }
+                else
+                {
+                    return BadRequest(new { message = "Glossary generation is only supported for 'asset' products linked to a repository, or '360' products containing linked assets." });
+                }
+
+                // a known reason (an empty table, an unreachable source) is the person's to fix: say it as the message
+                if (generatedMarkdown?.StartsWith("# Error") == true)
+                    return UnprocessableEntity(new { message = generatedMarkdown["# Error".Length..].Trim(), error = generatedMarkdown["# Error".Length..].Trim() });
+                if (string.IsNullOrWhiteSpace(generatedMarkdown))
+                {
+                    return StatusCode(500, new { message = "The AI service failed to generate the glossary. This could be due to issues fetching sample data or an API error.", details = generatedMarkdown });
+                }
+
+                // a person owns an edited or certified glossary: the regeneration is offered as a suggested update
+                var gov = product.GlossaryGovernance;
+                if (GlossaryRules.AiGenerated(gov, generatedMarkdown, string.IsNullOrWhiteSpace(product.Glossary), "Regenerate clicked"))
+                    product.Glossary = generatedMarkdown;
+                product.GlossaryGovernance = gov;
+                await _context.SaveChangesAsync();
+
+                return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
+            }
+            catch (Exception ex)
+            {
+
+                return StatusCode(500, new { message = "An unexpected error occurred during glossary generation.", details = ex.Message });
+            }
+        }
+
+        [HttpGet("{id}/insights")]
+        public async Task<ActionResult<DocumentApiResponse<Insights>>> GetInsights(long id)
+        {
+            var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
+            if (product == null)
+            {
+                return NotFound();
+            }
+            // insights are computed from the data (quality, profiles): reading them is reading the data
+            if (!await _resourceAccess.HasProductPermissionAsync(id, "productInsightsRead", User))
+                return StatusCode(403, new { message = "You can see this product's description, but not insights from its data. Request access to the product." });
+
+            string? repositoryTableKey = null;
+            if (string.Equals(product.Kit, "asset", StringComparison.OrdinalIgnoreCase))
+            {
+                repositoryTableKey = product.RepositoryId;
+            }
+            else if (string.Equals(product.Kit, "360", StringComparison.OrdinalIgnoreCase) && product.Assets?.Count > 0)
+            {
+                var firstAssetId = product.Assets[0];
+                var assetProduct = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == firstAssetId);
+                repositoryTableKey = assetProduct?.RepositoryId;
+            }
+
+            var workflows = await _context.Workflows.AsNoTracking().Where(w => w.ProductId == id).ToListAsync();
+            var insights = await ProductInsightsBuilder.BuildAsync(product, workflows, _repositoryQualityLoader, repositoryTableKey);
+
+            return Ok(new DocumentApiResponse<Insights> { Data = insights });
+        }
+
+        [HttpPost("generate")]
+        public async Task<ActionResult<DocumentApiResponse<object>>> Generate([FromBody] JsonElement payload)
+        {
+            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+
+            try
+            {
+                // 1. Detect if this is a 360 Product or an Asset Product based on payload properties
+                bool isThreeSixty = payload.TryGetProperty("assets", out _);
+
+                if (isThreeSixty)
+                {
+                    var threeSixtyPayload = payload.Deserialize<ProductThreeSixtyCreatePayload>(options);
+                    if (threeSixtyPayload == null)
+                    {
+                        return BadRequest("Invalid 360 payload.");
+                    }
+
+                    if (threeSixtyPayload.Assets?.Any() == true)
+                    {
+                        // We need to fetch the repository details for every asset included in the 360
+                        var repoDetailsList = new List<RepositoryBase>();
+
+                        foreach (var assetIdStr in threeSixtyPayload.Assets)
+                        {
+                            if (long.TryParse(assetIdStr, out long assetId))
+                            {
+                                var assetProduct = await _context.Products.FirstOrDefaultAsync(p => p.Id == assetId && p.CompanyId == _currentUser.CompanyId);
+                                if (assetProduct != null && !string.IsNullOrEmpty(assetProduct.RepositoryId))
+                                {
+                                    var repo = await _repositoryService.GetRepositoryDetailsAsync("Table/" + assetProduct.RepositoryId);
+                                    if (repo != null) repoDetailsList.Add(repo);
+                                }
+                            }
+                        }
+
+                        if (repoDetailsList.Any())
+                        {
+                            var aiResult = await _openAIService.GenerateProduct360DescriptionAsync(repoDetailsList);
+                            threeSixtyPayload.Note = aiResult.Description;
+                            threeSixtyPayload.ChatContext = aiResult.ChatContext;
+                        }
+                    }
+
+                    return Ok(new DocumentApiResponse<object> { Data = threeSixtyPayload });
+                }
+                else
+                {
+                    var assetPayload = payload.Deserialize<ProductAssetCreatePayload>(options);
+                    if (assetPayload == null)
+                    {
+                        return BadRequest("Invalid asset payload.");
+                    }
+
+                    if (assetPayload.Repository?.Any() == true)
+                    {
+                        var repositoryBase = await _repositoryService.GetRepositoryDetailsAsync("Table/" + assetPayload.Repository.FirstOrDefault());
+                        var aiResult = await _openAIService.GenerateProductDescriptionAsync(repositoryBase);
+                        assetPayload.Note = aiResult.Description;
+                        assetPayload.ChatContext = aiResult.ChatContext;
+                    }
+
+                    return Ok(new DocumentApiResponse<object> { Data = assetPayload });
+                }
+            }
+            catch (JsonException ex)
+            {
+                return BadRequest($"Invalid payload format: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"An error occurred during generation: {ex.Message}");
+            }
+        }
+
+        /// <summary>Uses <see cref="RepositoryTable.FriendlyName"/> when set; otherwise physical repository name.</summary>
+        private static string BuildAutoAssetProductName(RepositoryBase repoDetails)
+        {
+            if (repoDetails is RepositoryTable rt && !string.IsNullOrWhiteSpace(rt.FriendlyName))
+            {
+                var label = rt.FriendlyName.Trim();
+                if (label.Length > 400)
+                    label = label[..400];
+                return label;
+            }
+            return repoDetails.Name;
+        }
+
+        private async Task<ProductBaseFull> MapProductDbToFull(ProductDB product)
+        {
+            var lightPart = await MapProductDbToLight(product);
+
+            var signatoryIds = product.Approvals?.Select(a => long.Parse(a.Signatory)).Distinct().ToList() ?? new List<long>();
+            var signatoryUserMap = new Dictionary<long, UserLight>();
+            if (signatoryIds.Any())
+            {
+                var users = await _context.Users
+                    .Where(u => signatoryIds.Contains(u.Id))
+                    .Select(u => new UserLight { Id = u.Id.ToString(), Name = u.Name, Status = u.Status, Email = u.Email })
+                    .ToListAsync();
+                signatoryUserMap = users.ToDictionary(u => long.Parse(u.Id), u => u);
+            }
+
+            var owner = product.Owner != null ? new UserLight { Id = product.Owner.Id.ToString(), Name = product.Owner.Name } : null;
+
+
+            var approvals = product.Approvals?.Select(a => new ProductApprovalResponse
+            {
+                Step = a.Step,
+                Sla = a.Sla,
+                Signatory = signatoryUserMap.GetValueOrDefault(long.Parse(a.Signatory))
+            }).ToList() ?? new List<ProductApprovalResponse>();
+
+            if (lightPart is ProductAssetLight assetLight)
+            {
+                return new ProductAssetFull
+                {
+                    Id = assetLight.Id,
+                    Name = assetLight.Name,
+                    Note = assetLight.Note,
+                    ChatContext = assetLight.ChatContext,
+                    Status = assetLight.Status,
+                    Kit = assetLight.Kit,
+                    Certification = assetLight.Certification,
+                    Department = assetLight.Department,
+                    Connection = assetLight.Connection,
+                    Repository = assetLight.Repository,
+                    Sla = product.Sla,
+                    Created = product.CreatedDate,
+                    Owner = owner,
+                    Approvals = approvals,
+                    Custodians = product.Custodians
+                };
+            }
+
+            if (lightPart is ProductThreeSixtyLight threeSixtyLight)
+            {
+                return new ProductThreeSixtyFull
+                {
+                    Id = threeSixtyLight.Id,
+                    Name = threeSixtyLight.Name,
+                    Note = threeSixtyLight.Note,
+                    ChatContext = threeSixtyLight.ChatContext,
+                    Status = threeSixtyLight.Status,
+                    Kit = threeSixtyLight.Kit,
+                    Certification = threeSixtyLight.Certification,
+                    Department = threeSixtyLight.Department,
+                    Assets = threeSixtyLight.Assets,
+                    Sla = product.Sla,
+                    Created = product.CreatedDate,
+                    Owner = owner,
+                    Approvals = approvals,
+                    Custodians = product.Custodians
+                };
+            }
+
+            return new ProductBaseFull
+            {
+                Id = product.Id.ToString(),
+                Name = product.Name,
+                Note = product.Note,
+                ChatContext = product.ChatContext,
+                Status = product.Status,
+                Kit = product.Kit,
+                Certification = product.Certification ?? new Certification { Status = "pending" },
+                Sla = product.Sla,
+                Created = product.CreatedDate,
+                Owner = owner,
+                Approvals = approvals,
+                Custodians = product.Custodians
+            };
+        }
+
+        private async Task<ProductBaseLight> MapProductDbToLight(ProductDB product)
+        {
+            if (product == null) return null;
+
+            var department = product.Company?.Departments?.FirstOrDefault(d => d.Id.ToString() == product.Department);
+            if (department == null && !string.IsNullOrEmpty(product.Department))
+            {
+                department = new Department { Id = product.Department };
+            }
+            var certification = product.Certification ?? new Certification { Status = "pending" };
+
+            if (product.Kit == "asset")
+            {
+                RepositoryBase repository = null;
+                if (!string.IsNullOrEmpty(product.RepositoryId))
+                {
+                    repository = await _repositoryService.GetRepositoryLightAsync("Table/" + product.RepositoryId);
+                }
+
+                if (product.Connection != null && repository != null)
+                    repository.Platform = GetPlatformProfile(product.Connection.PlatformName);
+
+                var assetLight = new ProductAssetLight
+                {
+                    Id = product.Id.ToString(),
+                    Name = product.Name,
+                    Note = product.Note,
+                    ChatContext = product.ChatContext,
+                    Status = product.Status,
+                    Kit = product.Kit,
+                    Certification = certification,
+                    Department = department,
+                    Connection = product.Connection != null ? MapConnectionDbToLight(product.Connection) : null,
+
+                    Repository = repository
+                };
+                ProductLightMappingHelper.ApplyTableVisuals(assetLight, repository);
+                return assetLight;
+            }
+
+            List<ProductAssetLight> assetProducts = new List<ProductAssetLight>();
+            if (product.Assets?.Any() == true)
+            {
+
+                var assetDbList = await _context.Products.Where(p => product.Assets.Contains(p.Id)).Include(p=>p.Company).Include(p=>p.Connection).ToListAsync();
+
+                foreach (var p in assetDbList)
+                {
+                    assetProducts.Add((ProductAssetLight)await MapProductDbToLight(p));
+                }
+            }
+
+            return new ProductThreeSixtyLight
+            {
+                Id = product.Id.ToString(),
+                Name = product.Name,
+                Note = product.Note,
+                ChatContext = product.ChatContext,
+                Status = product.Status,
+                Kit = product.Kit,
+                Certification = certification,
+                Department = department,
+                Assets = assetProducts
+
+            };
+        }
+
+        private ConnectionLight MapConnectionDbToLight(ConnectionDB db)
+        {
+            return new ConnectionLight
+            {
+                Id = db.Id,
+                Name = db.Name,
+                Status = db.Status,
+                Note = db.Note,
+                Platform = GetPlatformProfile(db.PlatformName)
+            };
+        }
+
+        private PlatformProfile GetPlatformProfile(string platformKey)
+        {
+            var platformMap = PlatformProvider.GetPlatforms();
+            var platformInfo = platformMap.FirstOrDefault(p => p.Key == platformKey);
+
+            return new PlatformProfile
+            {
+                Key = platformKey,
+                Label = platformInfo?.Label ?? platformKey,
+                Type = platformInfo?.Type ?? "unknown",
+                Image = platformInfo?.Image
+            };
+        }
+
+        [HttpGet("{id}/permissions")]
+        public async Task<ActionResult<IReadOnlyList<ResourceGrantDto>>> ListProductGrants(long id)
+        {
+            try
+            {
+                return Ok(await _grantService.ListAsync(ResourceGrantKinds.Product, id.ToString(), User));
+            }
+            catch (KeyNotFoundException)
+            {
+                return NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+        }
+
+        [HttpPost("{id}/permissions")]
+        public async Task<ActionResult<ResourceGrantDto>> CreateProductGrant(long id, [FromBody] ResourceGrantWritePayload payload)
+        {
+            try
+            {
+                var created = await _grantService.CreateAsync(ResourceGrantKinds.Product, id.ToString(), payload, User);
+                return CreatedAtAction(nameof(ListProductGrants), new { id }, created);
+            }
+            catch (KeyNotFoundException)
+            {
+                return NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        [HttpPut("{id}/permissions/{grantId:guid}")]
+        public async Task<ActionResult<ResourceGrantDto>> UpdateProductGrant(long id, Guid grantId, [FromBody] ResourceGrantWritePayload payload)
+        {
+            try
+            {
+                var u = await _grantService.UpdateAsync(ResourceGrantKinds.Product, id.ToString(), grantId, payload, User);
+                return u == null ? NotFound() : Ok(u);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        [HttpDelete("{id}/permissions/{grantId:guid}")]
+        public async Task<IActionResult> DeleteProductGrant(long id, Guid grantId)
+        {
+            try
+            {
+                var ok = await _grantService.DeleteAsync(ResourceGrantKinds.Product, id.ToString(), grantId, User);
+                return ok ? NoContent() : NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+        }
+    }
+
+    // Helper class for building filter queries dynamically.
+    public static class PredicateBuilder
+    {
+        public static Expression<Func<T, bool>> New<T>(bool defaultExpression)
+        {
+            return f => defaultExpression;
+        }
+
+        public static Expression<Func<T, bool>> Or<T>(this Expression<Func<T, bool>> expr1, Expression<Func<T, bool>> expr2)
+        {
+            var invokedExpr = Expression.Invoke(expr2, expr1.Parameters.Cast<Expression>());
+            return Expression.Lambda<Func<T, bool>>(Expression.OrElse(expr1.Body, invokedExpr), expr1.Parameters);
+        }
+    }
+}

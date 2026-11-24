@@ -1,0 +1,386 @@
+[
+    {
+        "id": "bi.document_airlines.json",
+        "name": "Airline Operations Command Center",
+        "status": "active",
+        "created": "2025-08-20T18:54:00Z",
+        "note": "Real-time airline operations monitoring across domestic and international routes with 12-month trending and delay analysis.",
+        "images": {
+            "light": "/proto/images/bi/1_light.png",
+            "dark": "/proto/images/bi/1_dark.png"
+        },
+        "counts": {
+            "widgets": 7
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_airports.json",
+        "name": "Airport Terminal Operations Hub",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "End-to-end airport operations monitoring from landside to airside with real-time passenger flow and gate management.",
+        "images": {
+            "light": "/proto/images/bi/2_light.png",
+            "dark": "/proto/images/bi/2_dark.png"
+        },
+        "counts": {
+            "widgets": 12
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_banking.json",
+        "name": "Banking Operations Dashboard",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "Comprehensive banking operations dashboard tracking loan portfolio health, transaction volumes, account growth, inter-account fund flows, and branch performance with real-time credit and equity KPIs.",
+        "images": {
+            "light": "/proto/images/bi/3_light.png",
+            "dark": "/proto/images/bi/3_dark.png"
+        },
+        "counts": {
+            "widgets": 4
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_cybersecurity.json",
+        "name": "Security Operations Center Dashboard",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "Enterprise SOC command center providing real-time visibility into attack surface exposure, threat detection efficacy, incident triage throughput, vulnerability posture, and security control coverage across all organizational assets.",
+        "images": {
+            "light": "/proto/images/bi/4_light.png",
+            "dark": "/proto/images/bi/4_dark.png"
+        },
+        "counts": {
+            "widgets": 10
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_energy.json",
+        "name": "Energy & Utilities Command Center",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "Real-time grid operations dashboard with generation mix analytics, demand forecasting, substation monitoring, and infrastructure asset management.",
+        "images": {
+            "light": "/proto/images/bi/5_light.png",
+            "dark": "/proto/images/bi/5_dark.png"
+        },
+        "counts": {
+            "widgets": 3
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_healthcare.json",
+        "name": "Healthcare Operations Dashboard",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "Comprehensive healthcare operations dashboard tracking bed utilization, patient flow, quality metrics across facilities, departmental admissions, emergency department patterns, surgical throughput, and payer mix with real-time clinical KPIs.",
+        "images": {
+            "light": "/proto/images/bi/6_light.png",
+            "dark": "/proto/images/bi/6_dark.png"
+        },
+        "counts": {
+            "widgets": 8
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_insurance.json",
+        "name": "Insurance Operations Dashboard",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "End-to-end insurance operations dashboard covering policy lifecycle flows, claims processing, loss ratios, fraud detection heatmaps, and geographic risk distribution with real-time SLA and retention KPIs.",
+        "images": {
+            "light": "/proto/images/bi/7_light.png",
+            "dark": "/proto/images/bi/7_dark.png"
+        },
+        "counts": {
+            "widgets": 13
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_manufacturing.json",
+        "name": "Manufacturing Operations Excellence",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "End-to-end manufacturing operations dashboard tracking OEE, quality metrics, machine utilization, material flow, and production mix across all production lines.",
+        "images": {
+            "light": "/proto/images/bi/1_light.png",
+            "dark": "/proto/images/bi/1_dark.png"
+        },
+        "counts": {
+            "widgets": 9
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_retail.json",
+        "name": "Retail & CPG Intelligence",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "Omnichannel retail performance dashboard with conversion analytics, inventory management, and campaign tracking.",
+        "images": {
+            "light": "/proto/images/bi/2_light.png",
+            "dark": "/proto/images/bi/2_dark.png"
+        },
+        "counts": {
+            "widgets": 5
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_supplychain.json",
+        "name": "Supply Chain Control Tower",
+        "status": "active",
+        "created": "2026-03-07T10:00:00.000Z",
+        "note": "End-to-end supply chain visibility dashboard with global distribution tracking, shipment analytics, inventory management, and carrier performance monitoring.",
+        "images": {
+            "light": "/proto/images/bi/3_light.png",
+            "dark": "/proto/images/bi/3_dark.png"
+        },
+        "counts": {
+            "widgets": 11
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "5baa51e3-0c0a-4fa0-9d98-160d8111409e_3",
+        "name": "Analyzing ADs to Sales Conversion Rates in Detail",
+        "status": "active",
+        "created": "2025-04-22T18:00:00Z",
+        "note": "Examines the effectiveness of advertising campaigns on sales conversions.",
+        "images": {
+            "light": "/proto/images/bi/4_light.png",
+            "dark": "/proto/images/bi/4_dark.png"
+        },
+        "counts": {
+            "widgets": 16
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    },
+    {
+        "id": "bi.document_1.json",
+        "name": "Predictive Analytics for Proactive Inventory Management",
+        "status": "active",
+        "created": "2025-03-05T14:20:00Z",
+        "note": "Utilizes predictive models to forecast demand and optimize inventory.",
+        "images": {
+            "light": "/proto/images/bi/5_light.png",
+            "dark": "/proto/images/bi/5_dark.png"
+        },
+        "counts": {
+            "widgets": 10
+        },
+        "owner": {
+            "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "status": "active",
+            "created": "2025-01-04T19:04:32.993Z",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            }
+        }
+    }
+]

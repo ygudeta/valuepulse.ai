@@ -1,0 +1,322 @@
+﻿<!DOCTYPE html>
+<html lang="en" class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Databricks ValuePulse | AI-Powered Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        @import url('https://rsms.me/inter/inter.css');
+
+        .card-fade-in {
+            animation: fadeIn 0.5s ease-in-out forwards;
+            opacity: 0;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .btn-status-reconnecting {
+            background-color: #fbbf24;
+            cursor: not-allowed;
+        }
+
+        .btn-status-error {
+            background-color: #ef4444;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <header class="bg-white dark:bg-gray-800 shadow-md p-4 flex justify-between items-center z-10 shrink-0">
+        <h1 class="text-2xl font-bold">Databricks AI-Powered Dashboard</h1>
+        <div class="flex items-center space-x-4">
+            <input id="prompt-input" type="text" placeholder="Describe the dashboard you want to build..." class="w-96 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button id="generate-btn" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition-all duration-200 w-36 text-center">Generate</button>
+        </div>
+    </header>
+
+    <main class="flex-1 p-6 overflow-y-auto">
+        <!-- Main Dashboard View -->
+        <div id="main-dashboard-view">
+            <div id="dashboard-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Main dashboard content is injected here -->
+            </div>
+        </div>
+
+        <!-- Drill-Down View (Initially Hidden) -->
+        <div id="drilldown-view" class="hidden">
+            <div class="flex items-center mb-4">
+                <button id="back-to-dashboard-btn" class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 font-bold py-2 px-4 rounded-lg flex items-center transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                    Back to Main Dashboard
+                </button>
+                <h2 id="drilldown-title" class="text-xl font-semibold ml-4"></h2>
+            </div>
+            <div id="drilldown-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- Drill-down chart content is injected here -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const mainDashboardView = document.getElementById('main-dashboard-view');
+        const dashboardGrid = document.getElementById('dashboard-grid');
+        const generateBtn = document.getElementById('generate-btn');
+        const promptInput = document.getElementById('prompt-input');
+        const drilldownView = document.getElementById('drilldown-view');
+        const drilldownGrid = document.getElementById('drilldown-grid');
+        const drilldownTitle = document.getElementById('drilldown-title');
+        const backToDashboardBtn = document.getElementById('back-to-dashboard-btn');
+
+        const echartColorPalette = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c9de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc'];
+        let chartInstances = {};
+
+        // --- 1. SIGNALR CONNECTION & LIFECYCLE (Unchanged) ---
+        const connection = new signalR.HubConnectionBuilder().withUrl("/hub/agenthub").withAutomaticReconnect().configureLogging(signalR.LogLevel.Warning).build();
+        connection.onreconnecting(error => updateButtonStatus('Reconnecting...', 'btn-status-reconnecting', true));
+        connection.onreconnected(connectionId => updateButtonStatus('Generate', '', false));
+        connection.onclose(error => updateButtonStatus('Connection Lost', 'btn-status-error', true));
+
+        // --- 2. SIGNALR MESSAGE HANDLERS (Unchanged) ---
+        connection.on("ReceiveDashboard", (data) => {
+            switchToMainDashboardView();
+            Object.values(chartInstances).forEach(chart => chart.dispose());
+            chartInstances = {};
+            dashboardGrid.innerHTML = '';
+            if (!data || data.length === 0) {
+                showEmptyState("The AI couldn't generate a dashboard. Please try another prompt.", dashboardGrid);
+                return;
+            }
+            data.forEach(component => renderComponent(component, dashboardGrid));
+        });
+
+        connection.on("ReceiveSingleChartUpdate", (data) => {
+            drilldownGrid.innerHTML = ''; // Clear loading message
+            if (data && data.length > 0) {
+                renderComponent(data[0], drilldownGrid);
+            } else {
+                showEmptyState("Could not generate a drill-down view.", drilldownGrid);
+            }
+        });
+
+        // --- 3. CORE RENDERING & VIEW MANAGEMENT (Corrected) ---
+        function switchToMainDashboardView() {
+            drilldownView.classList.add('hidden');
+            mainDashboardView.classList.remove('hidden');
+        }
+
+        function switchToDrilldownView(title) {
+            mainDashboardView.classList.add('hidden');
+            drilldownView.classList.remove('hidden');
+            drilldownTitle.textContent = title;
+            showLoadingState("Drilling down for more details...", drilldownGrid);
+        }
+
+        function renderComponent(component, targetGrid) {
+            const cardId = `card-${uuidv4()}`;
+            const card = document.createElement('div');
+            const sizeClass = component.size === 'small' ? 'col-span-1' : (component.size === 'large' ? 'col-span-1 md:col-span-2 lg:col-span-4' : 'col-span-1 md:col-span-2');
+            card.className = `bg-white dark:bg-gray-800 rounded-lg shadow-md overflow-hidden flex flex-col card-fade-in ${sizeClass}`;
+            card.id = cardId;
+            card.style.animationDelay = `${targetGrid.querySelectorAll('.card-fade-in').length * 50}ms`;
+            card.dataset.componentData = JSON.stringify(component);
+
+            // A. Assemble the card's inner structure in memory
+            const cardBody = document.createElement('div');
+            cardBody.className = 'flex-grow p-4 flex flex-col';
+
+            if (component.type === 'kpi') {
+                cardBody.classList.remove('p-4', 'flex-col');
+                cardBody.innerHTML = `<div class="p-6 flex flex-col items-center justify-center h-full text-center">
+                                              <h3 class="text-lg font-semibold text-gray-500 dark:text-gray-400">${component.title}</h3>
+                                              <p class="text-4xl font-bold mt-2 tracking-tight">${component.value}</p>
+                                          </div>`;
+            } else {
+                const cardHeader = createCardHeader(cardId, component);
+                const vizContainer = document.createElement('div');
+                vizContainer.className = 'w-full h-80 mt-4 flex-grow';
+                vizContainer.id = `viz-${cardId}`;
+                cardBody.appendChild(cardHeader);
+                cardBody.appendChild(vizContainer);
+            }
+            card.appendChild(cardBody);
+
+            if (component.executedSql) {
+                card.appendChild(createSqlAccordion(component.executedSql));
+            }
+
+            // B. Add the fully assembled card to the DOM
+            targetGrid.appendChild(card);
+
+            // *** BUG FIX ***
+            // C. NOW that the card is in the DOM, populate its contents (Table or Chart)
+            const vizContainer = document.getElementById(`viz-${cardId}`);
+            if (vizContainer) { // This check is for kpi cards which don't have a vizContainer
+                if (component.type === 'table') {
+                    vizContainer.innerHTML = createTableHtml(component);
+                } else if (component.type === 'chart') {
+                    const myChart = echarts.init(vizContainer, isDarkMode() ? 'dark' : null, { renderer: 'svg' });
+                    myChart.setOption({ ...component.option, color: echartColorPalette });
+                    myChart.on('click', params => handleChartClick(params, component));
+                    chartInstances[cardId] = myChart;
+                    new ResizeObserver(() => myChart.resize()).observe(vizContainer);
+                }
+            }
+        }
+
+        // --- 4. INTERACTIVITY HANDLERS (Unchanged) ---
+        function handleChartClick(params, component) {
+            const drilldownValue = params.name;
+            if (!drilldownValue) return;
+
+            switchToDrilldownView(`Drill-down on: ${drilldownValue}`);
+
+            const payload = {
+                SessionId: getSessionId(), ProductId: 63, TenantId: 5,
+                ChartTitle: component.title, OriginalSql: component.executedSql,
+                DrilldownField: component.option?.xAxis?.name || (params.seriesName && params.seriesName !== '' ? 'series_name' : 'category'),
+                DrilldownValue: drilldownValue
+            };
+            connection.invoke("RequestDrillDown", payload).catch(err => {
+                console.error("DrillDown request failed:", err);
+                showEmptyState("An error occurred during drill-down.", drilldownGrid);
+            });
+        }
+        backToDashboardBtn.addEventListener('click', switchToMainDashboardView);
+
+        // --- 5. HELPER & UTILITY FUNCTIONS (Unchanged) ---
+        function switchChartType(cardId, newType) {
+            const card = document.getElementById(cardId);
+            const vizContainer = document.getElementById(`viz-${cardId}`);
+            if (!card || !vizContainer) return;
+            const component = JSON.parse(card.dataset.componentData);
+            let chartInstance = chartInstances[cardId];
+
+            if (chartInstance) { chartInstance.dispose(); delete chartInstances[cardId]; }
+            vizContainer.innerHTML = '';
+
+            if (newType === 'table') {
+                const tableData = {
+                    header: [component.option.xAxis.name || 'Category', component.option.yAxis.name || 'Value'],
+                    rows: component.option.series[0].data.map((val, i) => [component.option.xAxis.data[i], val])
+                };
+                vizContainer.innerHTML = createTableHtml(tableData);
+            } else {
+                const newOption = { ...component.option, series: [{ ...component.option.series[0], type: newType, smooth: newType === 'line' }] };
+                chartInstance = echarts.init(vizContainer, isDarkMode() ? 'dark' : null, { renderer: 'svg' });
+                chartInstance.setOption({ ...newOption, color: echartColorPalette });
+                chartInstance.on('click', params => handleChartClick(params, component));
+                chartInstances[cardId] = chartInstance;
+            }
+        }
+        function createCardHeader(cardId, component) {
+            const cardHeader = document.createElement('div');
+            cardHeader.className = 'flex justify-between items-center pb-2 border-b border-gray-200 dark:border-gray-700';
+            cardHeader.innerHTML = `<h3 class="font-semibold text-lg">${component.title || 'Chart'}</h3>`;
+            if (component.type === 'chart' || component.type === 'table') {
+                const selector = document.createElement('select');
+                selector.className = 'text-sm rounded border-gray-300 dark:bg-gray-700 dark:border-gray-600 focus:ring-blue-500 focus:border-blue-500';
+                ['bar', 'line', 'pie', 'table'].forEach(type => {
+                    const option = document.createElement('option');
+                    option.value = type;
+                    option.text = type.charAt(0).toUpperCase() + type.slice(1);
+                    const currentType = component.type === 'chart' ? component.option?.series[0]?.type : 'table';
+                    if (currentType === type) option.selected = true;
+                    selector.appendChild(option);
+                });
+                selector.addEventListener('change', (e) => switchChartType(cardId, e.target.value));
+                cardHeader.appendChild(selector);
+            }
+            return cardHeader;
+        }
+        function createTableHtml(component) {
+            let tableHTML = '<div class="overflow-auto h-full"><table class="w-full text-sm text-left text-gray-500 dark:text-gray-400">';
+            tableHTML += '<thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400"><tr>' + (component.header?.map(h => `<th scope="col" class="px-6 py-3">${h}</th>`).join('') || '') + '</tr></thead>';
+            tableHTML += '<tbody>' + (component.rows?.map(row => '<tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700">' + row.map(cell => `<td class="px-6 py-4">${cell === null ? 'N/A' : cell}</td>`).join('') + '</tr>').join('') || '') + '</tbody></table></div>';
+            return tableHTML;
+        }
+        function createSqlAccordion(sql) {
+            const container = document.createElement('div');
+            container.className = 'border-t border-gray-200 dark:border-gray-700 text-xs mt-auto shrink-0';
+            const button = document.createElement('button');
+            button.className = 'w-full text-left p-3 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 flex justify-between items-center transition-colors';
+            button.innerHTML = `<span>Executed SQL</span><svg class="w-3 h-3 transform transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>`;
+            const content = document.createElement('div');
+            content.className = 'p-4 bg-gray-50 dark:bg-gray-900 hidden';
+            content.innerHTML = `<pre class="whitespace-pre-wrap break-all font-mono"><code></code></pre>`;
+            content.querySelector('code').textContent = sql;
+            button.addEventListener('click', () => {
+                content.classList.toggle('hidden');
+                button.querySelector('svg').classList.toggle('rotate-180');
+            });
+            container.appendChild(button);
+            container.appendChild(content);
+            return container;
+        }
+        function showLoadingState(message, targetGrid) {
+            targetGrid.innerHTML = `<div class="col-span-full text-center p-10"><div class="flex justify-center items-center"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div><span class="text-lg font-semibold ml-4">${message}</span></div></div>`;
+        }
+        function showEmptyState(message, targetGrid) {
+            const emptyStateHTML = `<div class="col-span-full text-center p-10 bg-white dark:bg-gray-800 rounded-lg shadow-md"><h2 class="text-xl font-semibold mb-4">${message}</h2><p class="text-gray-500 dark:text-gray-400 mb-6">Try one of our suggestions or write your own prompt above.</p><div class="flex justify-center gap-4 flex-wrap"><button class="example-prompt bg-gray-200 dark:bg-gray-700 px-4 py-2 rounded-lg hover:bg-blue-500 hover:text-white transition-colors">Sales by product category over time</button><button class="example-prompt bg-gray-200 dark:bg-gray-700 px-4 py-2 rounded-lg hover:bg-blue-500 hover:text-white transition-colors">Top 10 customers by revenue</button><button class="example-prompt bg-gray-200 dark:bg-gray-700 px-4 py-2 rounded-lg hover:bg-blue-500 hover:text-white transition-colors">Monthly active users</button></div></div>`;
+            targetGrid.innerHTML = (targetGrid === dashboardGrid) ? emptyStateHTML : `<div class="col-span-full text-center p-10 bg-white dark:bg-gray-800 rounded-lg shadow-md"><h2 class="text-xl font-semibold mb-4">${message}</h2></div>`;
+            if (targetGrid === dashboardGrid) {
+                document.querySelectorAll('.example-prompt').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        promptInput.value = btn.textContent;
+                        generateDashboard();
+                    });
+                });
+            }
+        }
+        function updateButtonStatus(text, cssClass, isDisabled) {
+            generateBtn.textContent = text;
+            generateBtn.disabled = isDisabled;
+            generateBtn.className = 'bg-blue-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-blue-700 transition-all duration-200 w-36 text-center';
+            if (cssClass) { generateBtn.classList.add(cssClass); }
+        }
+        const getSessionId = () => { let s = localStorage.getItem("sqlserverdash_sessionId"); if (!s) { s = uuidv4(); localStorage.setItem("sqlserverdash_sessionId", s); } return s; };
+        const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+        const isDarkMode = () => document.documentElement.classList.contains('dark');
+
+        // --- 6. INVOCATION & INITIALIZATION (Unchanged) ---
+        async function generateDashboard() {
+            if (!promptInput.value || generateBtn.disabled) return;
+            switchToMainDashboardView();
+            showLoadingState("Generating your dashboard, please wait...", dashboardGrid);
+            try {
+                await connection.invoke("SendMessage", { Message: promptInput.value, RequestType: "DashboardSuggestion", SessionId: getSessionId(), ProductId: 59, TenantId: 5 });
+            } catch (err) {
+                console.error("Error invoking SendMessage:", err);
+                showEmptyState("Error generating dashboard. Please check the console and try again.", dashboardGrid);
+            }
+        }
+        generateBtn.addEventListener('click', generateDashboard);
+        promptInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') generateDashboard(); });
+        connection.start().then(() => {
+            console.log("SignalR Connected.");
+            showEmptyState("Describe what you want to build.", dashboardGrid);
+        }).catch(err => {
+            console.error("SignalR Connection Error: ", err);
+            showEmptyState("Could not connect to the server. Please refresh the page to try again.", dashboardGrid);
+            updateButtonStatus('Connection Error', 'btn-status-error', true);
+        });
+    </script>
+</body>
+</html>

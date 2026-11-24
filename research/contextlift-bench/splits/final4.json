@@ -1,0 +1,883 @@
+{
+ "split": "final4",
+ "seed": 20261113,
+ "source": "BIRD dev_20240627 dev.json",
+ "count": 125,
+ "questions": [
+  {
+   "question_id": 17,
+   "db_id": "california_schools",
+   "question": "Rank schools by their average score in Writing where the score is greater than 499, showing their charter numbers.",
+   "evidence": "Valid charter number means the number is not null",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 20,
+   "db_id": "california_schools",
+   "question": "How many schools in Amador which the Low Grade is 9 and the High Grade is 12?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 26,
+   "db_id": "california_schools",
+   "question": "State the names and full communication address of high schools in Monterey which has more than 800 free or reduced price meals for ages 15-17?",
+   "evidence": "Full communication address should include Street, City, State and zip code if any.",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 29,
+   "db_id": "california_schools",
+   "question": "When did the first-through-twelfth-grade school with the largest enrollment open?",
+   "evidence": "K-12 means First-through-twelfth-grade",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 34,
+   "db_id": "california_schools",
+   "question": "What is the free rate for students between the ages of 5 and 17 at the school run by Kacey Gibson?",
+   "evidence": "Eligible free rates for students aged 5-17 = `Free Meal Count (Ages 5-17)` / `Enrollment (Ages 5-17)`",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 36,
+   "db_id": "california_schools",
+   "question": "Under whose administration is the school with the highest number of students scoring 1500 or more on the SAT? Indicate their full names.",
+   "evidence": "full name means first name, last name; There are at most 3 administrators for each school; SAT Scores are greater or equal to 1500 refers to NumGE1500",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 57,
+   "db_id": "california_schools",
+   "question": "What is the phone number and extension number for the school that had the 333rd highest average writing score?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 66,
+   "db_id": "california_schools",
+   "question": "Between 1/1/2000 to 12/31/2005, how many directly funded schools opened in the county of Stanislaus?",
+   "evidence": "Directly funded schools refers to FundingType = 'Directly Funded'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 68,
+   "db_id": "california_schools",
+   "question": "Which county reported the most number of school closure in the 1980s with school wonership code belonging to Youth Authority Facilities (CEA)?",
+   "evidence": "Youth Authority Facilities (CEA) refers to SOC = 11; 1980s = years between 1980 and 1989",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 71,
+   "db_id": "california_schools",
+   "question": "What is the district code for the School that does not offer a magnet program in the city of Fresno?",
+   "evidence": "When magent is equal to 0 in the database, it means ths school doesn't offer a magnet program.",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 76,
+   "db_id": "california_schools",
+   "question": "What is the city location of the high school level school with Lunch Provision 2 whose lowest grade is 9 and the highest grade is 12 in the county of Merced?",
+   "evidence": "High school can be represented as EILCode = 'HS'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 99,
+   "db_id": "financial",
+   "question": "Among the accounts who have loan validity more than 12 months, list out the accounts that have the highest approved amount and have account opening date in 1993.",
+   "evidence": "Loan validity more than 12 months refers to duration > 12",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 117,
+   "db_id": "financial",
+   "question": "What is the percentage of loan amount that has been fully paid with no issue.",
+   "evidence": "Loan paid with no issue means contract finished, no problems; status = 'A' means contract finished, no problems; Percentage of accounts by condition = [(total(amount) & condition) / (total amount)] * 100%",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 134,
+   "db_id": "financial",
+   "question": "In the branch where the largest number of crimes were committed in 1996, how many accounts were opened?",
+   "evidence": "A16 stands for no. of committed crimes 1996",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 148,
+   "db_id": "financial",
+   "question": "Please list the accounts whose district is Tabor that are eligible for loans.",
+   "evidence": "District refers to column A2; when the account type = 'OWNER', it's eligible for loans",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 149,
+   "db_id": "financial",
+   "question": "Please list the account types that are not eligible for loans, and the average income of residents in the district where the account is located exceeds $8000 but is no more than $9000.",
+   "evidence": "A11 represents the average salary; Salary and income share the similar meanings; when the account type = 'OWNER', it's eligible for loans",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 160,
+   "db_id": "financial",
+   "question": "Among the weekly issuance accounts, how many have a loan of under 200000?",
+   "evidence": "frequency = 'POPLATEK TYDNE' stands for weekly issuance",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 170,
+   "db_id": "financial",
+   "question": "How many credit card withdrawals were recorded after 1995?",
+   "evidence": "Operation = 'VYBER KARTOU' means credit card withdrawals",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 174,
+   "db_id": "financial",
+   "question": "What year was account owner number 130 born?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 187,
+   "db_id": "financial",
+   "question": "How many clients who choose statement of weekly issuance are Owner?",
+   "evidence": "Frequency = 'POPLATEK TYDNE' refers to weekly issuance",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 188,
+   "db_id": "financial",
+   "question": "Among the accounts who have loan validity more than 24 months, list out the accounts that have the lowest approved amount and have account opening date before 1997.",
+   "evidence": "",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 191,
+   "db_id": "financial",
+   "question": "How many loan accounts are for pre-payment of duration of 24 months with weekly issuance of statement.",
+   "evidence": "Frequency = 'POPLATEK TYDNE' referes to weekly statement",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 195,
+   "db_id": "toxicology",
+   "question": "What is the most common bond type?",
+   "evidence": "most common bond type refers MAX(COUNT(bond_type))",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 217,
+   "db_id": "toxicology",
+   "question": "Identify all the atoms that are connected to the atoms of the TR181 molecule.",
+   "evidence": "TR181 molecule refers to molecule_id = 'TR181'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 239,
+   "db_id": "toxicology",
+   "question": "How many connections does the atom 19 have?",
+   "evidence": "connections refers to bond_id; atom 19 refers to atom_id like 'TR%_19';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 273,
+   "db_id": "toxicology",
+   "question": "What is the percentage of element chlorine in carcinogenic molecules?",
+   "evidence": "chlorine refers to element = 'cl'; label = '+' mean molecules are carcinogenic; percentage = DIVIDE(SUM(element = 'pb'); COUNT(molecule_id)) as percentage where label = '+'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 277,
+   "db_id": "toxicology",
+   "question": "What are the toxicology elements associated with bond ID TR000_1_2?",
+   "evidence": "TR000_1_2 is the bond id;",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 283,
+   "db_id": "toxicology",
+   "question": "Identify whether the chemical compound that contains Calcium is carcinogenic.",
+   "evidence": "calcium refers to element = 'ca'; label = '+' mean molecules are carcinogenic; label = '-' means molecules are non-carcinogenic;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 286,
+   "db_id": "toxicology",
+   "question": "Among all chemical compounds identified in the database, what percent of compounds form a triple-bond.",
+   "evidence": "triple bond refers to bond_type = '#';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 287,
+   "db_id": "toxicology",
+   "question": "Among all chemical compounds that contain molecule TR047, identify the percent that form a double-bond.",
+   "evidence": "TR047 is the molecule id; double bond refers to bond_type = ' = '; percentage = DIVIDE(SUM(bond_type = ' = '), COUNT(all bond_id)) as percent where molecule_id = 'TR047'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 304,
+   "db_id": "toxicology",
+   "question": "List all carcinogenic molecules and their elements.",
+   "evidence": "label = '+' mean molecules are carcinogenic; element = 'cl' means Chlorine; element = 'c' means Carbon; element = 'h' means Hydrogen; element = 'o' means Oxygen, element = 's' means Sulfur; element = 'n' means Nitrogen, element = 'p' means Phosphorus, element = 'na' means Sodium, element = 'br' means Bromine, element = 'f' means Fluorine; element = 'i' means Iodine; element = 'sn' means Tin; element = 'pb' means Lead; element = 'te' means Tellurium; element = 'ca' means Calcium",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 333,
+   "db_id": "toxicology",
+   "question": "In the molecule TR008, how many carbons are present?",
+   "evidence": "carbon refers to element = 'c'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 339,
+   "db_id": "toxicology",
+   "question": "List the atom ID of the carcinogenic molecule that contains oxygen?",
+   "evidence": "label = '+' mean molecules are carcinogenic; oxygen refers to element = 'o'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 349,
+   "db_id": "card_games",
+   "question": "Name the card and artist with the most ruling information. Also state if the card is a promotional printing.",
+   "evidence": "with the most ruling information refers to Max(count(rulings.uuid)); the card is the promotional printing refers to isPromo = 1;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 371,
+   "db_id": "card_games",
+   "question": "What is the percentage of cards whose language is French among the Story Spotlight cards?",
+   "evidence": "Story Spotlight card refers to isStorySpotlight = 1; French is the language; Percentage = Divide(Count(id) where language = 'French' and isStorySpotlight = 1, Count(id) where isStorySpotlight = 1)*100",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 379,
+   "db_id": "card_games",
+   "question": "What are the cards belong to duel deck a? List the ID.",
+   "evidence": "duel deck a refers to duelDeck = a;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 387,
+   "db_id": "card_games",
+   "question": "What are the cards for set OGW? State the colour for these cards.",
+   "evidence": "set OGW refers to setCode = 'OGW';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 451,
+   "db_id": "card_games",
+   "question": "How many cards available in paper have a positive starting maximum hand size?",
+   "evidence": "available in paper refers to availability like '%paper%'; have a positive starting maximum hand size refers to hand = '3'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 457,
+   "db_id": "card_games",
+   "question": "Please list the websites where I can purchase the cards that have the promotional type of \"bundle\".",
+   "evidence": "promotional type of \"bundle\" refers to promoTypes = 'bundle'; websites refers to purchaseUrls",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 459,
+   "db_id": "card_games",
+   "question": "Which card costs more converted mana, \"Serra Angel\" or \"Shrine Keeper\"?",
+   "evidence": "\"Serra Angel\" refers to name = 'Serra Angel'; \"Shrine Keeper\" refers to name = 'Shrine Keeper'; card costs more converted mana when the value of convertedManaCost is greater",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 471,
+   "db_id": "card_games",
+   "question": "What is the expansion type of the set \"Hauptset Zehnte Edition\"?",
+   "evidence": "card set \"Hauptset Zehnte Edition\" refers to translation = ' Hauptset Zehnte Edition'; expansion type refers to type",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 503,
+   "db_id": "card_games",
+   "question": "What was the expansion type for the set which card \"Samite Pilgrim\" in it?",
+   "evidence": "expansion type refers to type; card \"Samite Pilgrim\" refers to name = 'Samite Pilgrim'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 509,
+   "db_id": "card_games",
+   "question": "What is the unique id of the set that has the highest number of cards?",
+   "evidence": "the highest number of cards refers to MAX(baseSetSize); unique id refers to id",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 520,
+   "db_id": "card_games",
+   "question": "Who is the illustrator that illustrated the least amount of cards? List the format of play of the cards that he/she illustrated.",
+   "evidence": "format of the cards refers to format; illustrator refers to artist; the least amount of cards refers to MIN(artist)",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 524,
+   "db_id": "card_games",
+   "question": "List the artists who illustrated cards with black borders which are available only in arena.",
+   "evidence": "black borders refers to BorderColor = 'black'; available only in arena refers to availability = 'arena'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 532,
+   "db_id": "codebase_community",
+   "question": "Please list the display names of all the users whose accounts were created in the year 2011.",
+   "evidence": "account created in the year 2011 refers to year(CreationDate) = 2011",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 565,
+   "db_id": "codebase_community",
+   "question": "User No.23853 gave a comment to a post at 9:08:18 on 2013/7/12, was that post well-finished?",
+   "evidence": "user no. 23853 refers to UserId = '23853'; at 9:08:18 on 2013/7/12 refers to CreationDate = '2013-07-12 09:08:18.0'; not well-finished refers to ClosedDate IS NULL and vice versa",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 585,
+   "db_id": "codebase_community",
+   "question": "How much is the total bounty amount of the post titled about 'data'",
+   "evidence": "About data means the title contains 'data'; total bounty Amount refers to Sum(BountyAmount)",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 636,
+   "db_id": "codebase_community",
+   "question": "How many negative comments did Neil McGuigan get in his posts?",
+   "evidence": "Negative comment refers to score < 60; DisplayName = 'Neil McGuigan';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 654,
+   "db_id": "codebase_community",
+   "question": "Mention the display name and location of the user who owned the excerpt post with hypothesis-testing tag.",
+   "evidence": "user who owned the excerpt post with hypothesis-testing tag refers to OwnerUserId WHERE TagName = 'hypothesis-testing';",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 659,
+   "db_id": "codebase_community",
+   "question": "How many tags have post count between 5,000 to 7,000?",
+   "evidence": "post count between 5,000 to 7,000 refers to Count BETWEEN 5000 and 7000;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 666,
+   "db_id": "codebase_community",
+   "question": "Among the posts that were voted by user 1465, what is the id of the most valuable post?",
+   "evidence": "user 1465 refers to UserId = 1465; the most valuable post refers to MAX(FavoriteCount);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 680,
+   "db_id": "codebase_community",
+   "question": "What is the average score of Stephen Turner's posts?",
+   "evidence": "DisplayName = 'Stephen Turner'; average score refers to AVG(Score);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 690,
+   "db_id": "codebase_community",
+   "question": "Identify the latest badge awarded to the user with the display name Emmett.",
+   "evidence": "the latest badge refers to Name FROM badges where MAX(Date);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 695,
+   "db_id": "codebase_community",
+   "question": "How many users were awarded with 'Citizen Patrol' badge?",
+   "evidence": "Citizen Patrol' is the name of the badge;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 711,
+   "db_id": "codebase_community",
+   "question": "Among products comments with 0 score, what is the total number of users ages 40 years old?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 714,
+   "db_id": "codebase_community",
+   "question": "List the comments commented by the user with a username of Harvey Motulsky.",
+   "evidence": "comments refer to Text; username of Harvey Motulsky refers to DisplayName = 'Harvey Motulsky';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 726,
+   "db_id": "superhero",
+   "question": "Rank heroes published by Marvel Comics by their height in descending order.",
+   "evidence": "name refers to superhero_name; the tallest hero refers to MAX(height_cm); published by Marvel Comics refers to publisher_name = 'Marvel Comics'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 727,
+   "db_id": "superhero",
+   "question": "Who is the publisher of Sauron?",
+   "evidence": "the publisher refers to publisher_name; Sauron refers to superhero_name = 'Sauron'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 728,
+   "db_id": "superhero",
+   "question": "Rank superheroes from Marvel Comics by their eye color popularity, starting with the most common color.",
+   "evidence": "the superheroes from Marvel Comics refers to publisher_name = 'Marvel Comics'; most common color refers to COUNT(superhero.id) DESC;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 735,
+   "db_id": "superhero",
+   "question": "How many superheroes with blonde hair are there?",
+   "evidence": "superheroes with blonde hair refers to colour = 'Blond' where hair_colour_id = colour.id",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 736,
+   "db_id": "superhero",
+   "question": "Who is the dumbest superhero?",
+   "evidence": "the dumbest superhero refers to MIN(attribute_value) where attribute_name = 'Intelligence'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 760,
+   "db_id": "superhero",
+   "question": "In superheroes with height between 150 to 180, what is the percentage of heroes published by Marvel Comics?",
+   "evidence": "height between 150 to 180 refers to height_cm BETWEEN 150 AND 180; heroes published by Marvel Comics refers to publisher_name = 'Marvel Comics'; calculation = MULTIPLY(DIVIDE(SUM(publisher.id = 13)), COUNT(publisher.id), 100)",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 762,
+   "db_id": "superhero",
+   "question": "Which power do superheroes have the most of?",
+   "evidence": "power that superheroes have the most refers to MAX(COUNT(power_name))",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 781,
+   "db_id": "superhero",
+   "question": "Provide the heights of the heroes whose eye colours are amber.",
+   "evidence": "heights of the heroes refers to height_cm; eye colours are amber refers to colour.colour = 'Amber' WHERE eye_colour_id = colour.id;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 792,
+   "db_id": "superhero",
+   "question": "What is Abomination's superpower?",
+   "evidence": "Abomination refers to superhero_name = 'Abomination'; superpower refers to power_name;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 813,
+   "db_id": "superhero",
+   "question": "Calculate the average attribute value of all neutral superheroes.",
+   "evidence": "average = AVG(attribute_value); neutral superheroes refers to alignment_id = 3;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 837,
+   "db_id": "superhero",
+   "question": "Give the hero ID of superhero with the lowest attribute value.",
+   "evidence": "lowest attribute value refers to MIN(attribute_value);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 855,
+   "db_id": "formula_1",
+   "question": "Where can I find the information about the races held on Sepang International Circuit?",
+   "evidence": "information about races refers to url;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 871,
+   "db_id": "formula_1",
+   "question": "For the driver who had the Q2 time as 0:01:15 in race No. 347, where is he from?",
+   "evidence": "race number refers to raceId;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 882,
+   "db_id": "formula_1",
+   "question": "Which year was the first Singapore Grand Prix?",
+   "evidence": "the first race refers to race happened in min(year);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 889,
+   "db_id": "formula_1",
+   "question": "When was the last f1 season whereby Brands Hatch hosted the British Grand Prix?",
+   "evidence": "the last refers to max(year);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 897,
+   "db_id": "formula_1",
+   "question": "Name the driver with the most winning. Mention his nationality and what is his maximum point scores.",
+   "evidence": "Full name of the driver refers to drivers.forename and drivers.surname; the most winning refers to MAX(COUNT(wins)); average point scores refers to MAX(points);",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 900,
+   "db_id": "formula_1",
+   "question": "List circuits in USA which hosted f1 races in 2006. State the name and location of circuit and the name of the race it hosted.",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 904,
+   "db_id": "formula_1",
+   "question": "State the race and year of race in which Michael Schumacher had his fastest lap.",
+   "evidence": "fastest lap refers to min(milliseconds); Alex Yoong refers to the full name of the driver; Full name of the driver refers to drivers.forename and drivers.surname;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 915,
+   "db_id": "formula_1",
+   "question": "Which country is the oldest driver from?",
+   "evidence": "date of birth refers to drivers.dob; The larger the birthday value, the younger the person is, and vice versa;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 968,
+   "db_id": "formula_1",
+   "question": "What is reference name of Robert Kubica?",
+   "evidence": "reference name refers to driverRef;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 976,
+   "db_id": "formula_1",
+   "question": "List the driver's ID of the top five driver, by descending order, the fastest time during the first lap of the race.",
+   "evidence": "fastest time refers to Min(time);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 990,
+   "db_id": "formula_1",
+   "question": "What is the constructor reference name of the champion in the 2009 Singapore Grand Prix? Please give its website.",
+   "evidence": "the time of the champion shows in the format of \"minutes: seconds.millionsecond\" in which Max(time); constructor reference name refers to constructorRef; website refers to url",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 1002,
+   "db_id": "formula_1",
+   "question": "As of the present, what is the full name of the youngest racer? Indicate her nationality and the name of the race to which he/she first joined.",
+   "evidence": "full name refers to forename+surname; Youngest racer = MAX(dob)",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1030,
+   "db_id": "european_football_2",
+   "question": "Give the name of the league had the most matches end as draw in the 2016 season?",
+   "evidence": "most matches end as draw refers to MAX(SUM(home_team_goal = away_team_goal)); 2016 season refers to season = '2015/2016';",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1050,
+   "db_id": "european_football_2",
+   "question": "What is the preferred foot when attacking of the youngest football player?",
+   "evidence": "preferred foot when attacking refers to preferred_foot; youngest football player refers to latest birthday;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1058,
+   "db_id": "european_football_2",
+   "question": "Who has the highest average finishing rate between the highest and shortest football player?",
+   "evidence": "finishing rate refers to finishing; highest average finishing rate = MAX(AVG(finishing)); highest football player refers to MAX(height); shortest football player refers to MIN(height);",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 1064,
+   "db_id": "european_football_2",
+   "question": "List out of players whose preferred foot is left.",
+   "evidence": "preferred_foot = 'left';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1066,
+   "db_id": "european_football_2",
+   "question": "What is the passing class of CLB team?",
+   "evidence": "passing class refers to buildUpPlayPassingClass; CLB refers to team_short_name = 'CLB';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1067,
+   "db_id": "european_football_2",
+   "question": "Which teams have build up play passing more than 70? Please list their short names.",
+   "evidence": "build up play passing refers to buildUpPlayPassing; buildUpPlayPassing > 70; short names refers to team_short_name;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1088,
+   "db_id": "european_football_2",
+   "question": "Please list the names of the players whose volley score and dribbling score are over 70.",
+   "evidence": "volley score are over 70 refers to volleys > 70; dribbling score refers to dribbling are over 70 refers to dribbling > 70;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1098,
+   "db_id": "european_football_2",
+   "question": "What is Ajax's highest chance creation passing score and what is it classified as?",
+   "evidence": "Ajax's refers to team_long_name = 'Ajax'; chance creation passing score refers to MAX(chanceCreationPassing); classified refer to chanceCreationPassingClass",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1104,
+   "db_id": "european_football_2",
+   "question": "What was the potiential for Francesco Parravicini on 2010/8/30?",
+   "evidence": "Francesco Parravicini refers to player_name = 'Francesco Parravicini'; on 2010/8/30 refers to date = '2010-08-30 00:00:00'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1142,
+   "db_id": "european_football_2",
+   "question": "In the 2015–2016 season, how many games were played in the Italian Serie A league?",
+   "evidence": "In the 2015–2016 season refers to season = '2015/2016'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1145,
+   "db_id": "european_football_2",
+   "question": "Which top 4 leagues had the most games in the 2015-2016 season?",
+   "evidence": "in the 2015-2016 season refers to season = '2015/2016'; league with most games refers to League.name where MAX(COUNT(id))",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1175,
+   "db_id": "thrombosis_prediction",
+   "question": "How old was the patient who had the highest hemoglobin count at the time of the examination, and what is the doctor's diagnosis?",
+   "evidence": "How old the patient refers to SUBTRACT(year(`Examination Date`), year(Birthday)); the highest hemoglobin count refers to MAX(HGB)",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1185,
+   "db_id": "thrombosis_prediction",
+   "question": "For the patient who was born on 1959/2/18, what is the decrease rate for his/her total cholesterol from November to December in 1981?",
+   "evidence": "born on 1959/2/18 refers to Birthday = '1959-02-18'; calculation = SUBTRACT(SUM(Birthday = '1959-02-18' and Date like '1981-11-%' THEN `T-CHO`), SUM(Birthday = '1959-02-18' and Date like '1981-12-%' THEN `T-CHO`))",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 1187,
+   "db_id": "thrombosis_prediction",
+   "question": "How many patients who were examined between 1987/7/6 and 1996/1/31 had a GPT level greater than 30 and an ALB level less than 4? List them by their ID.",
+   "evidence": "examined between 1987/7/6 and 1996/1/31 refers to Date BETWEEN '1987-07-06' AND '1996-01-31'; GPT level greater than 30 refers to GPT > 30; ALB level less than 4 ALB < 4",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1194,
+   "db_id": "thrombosis_prediction",
+   "question": "What sex is the patient who in a medical examination was diagnosed with PSS and in a laboratory examination had a blood level of C-reactive protein de 2+, createnine 1 and LDH 123?",
+   "evidence": "PSS' refers to diagnosis; blood level of C-reactive protein de 2+refers to CRP > 2; createnine 1 refers to CRE = 1; LDH 123 refers to LDH = 123",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 1195,
+   "db_id": "thrombosis_prediction",
+   "question": "What is the average blood albumin level for female patients with a PLT greater than 400 who have been diagnosed with SLE?",
+   "evidence": "average blood albumin level refers to AVG(ALB); female refers to SEX = 'F'; PLT greater than 400 refers to PLT > 400; diagnosed with SLE refers to Diagnosis= 'SLE'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1234,
+   "db_id": "thrombosis_prediction",
+   "question": "List the patient ID, sex and birthday who has abnormal white blood cell count. Group them by sex and list the patient by age in ascending order.",
+   "evidence": "abnormal white blood cell count refers to WBC < = 3.5 or WBC > = 9.0;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1240,
+   "db_id": "thrombosis_prediction",
+   "question": "From laboratory examinations in 1991, what is the average hematoclit level that is lower than the normal range.",
+   "evidence": "laboratory examinations in 1991 refers to Date like '1991%'; average hematoclit level = AVG(HCT); hematoclit level that is lower than the normal range refers to HCT < 29;",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1253,
+   "db_id": "thrombosis_prediction",
+   "question": "For the patient who has the highest Ig A within the normal range, what is his or her diagnosis?",
+   "evidence": "highest Ig A within the normal range refers to MAX(IGA BETWEEN 80 AND 500);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1283,
+   "db_id": "thrombosis_prediction",
+   "question": "For the patients with the normal glutamic pylvic transaminase level, how many of them are male?",
+   "evidence": "normal glutamic pylvic transaminase level refers to GOT < 60; male refers to Sex = 'M';",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1290,
+   "db_id": "thrombosis_prediction",
+   "question": "What is the examination date of the patient whose albumin is the highest in the normal range?",
+   "evidence": "examination date refers to Date; albumin is the highest in the normal range refers to MAX(ALB > 3.5 and ALB < 5.5);",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1299,
+   "db_id": "thrombosis_prediction",
+   "question": "Among the patients with the normal level of triglyceride, how many of them have other symptoms observed?",
+   "evidence": "normal level of triglyceride refers to TG < 200; have other symptoms refers to Symptoms is not null;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1309,
+   "db_id": "thrombosis_prediction",
+   "question": "Please list a patient's platelet level if it is within the normal range and if he or she is diagnosed with MCTD.",
+   "evidence": "PLT > 100 and PLT < 400 means platelet level is within the normal range; PLT < 100 and PLT > 400 means platelet level is not within the normal range; diagnosed with MCTD refers to Diagnosis = 'MCTD';",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1314,
+   "db_id": "student_club",
+   "question": "Please list the full names of the students in the Student_Club that come from the Art and Design Department.",
+   "evidence": "full name refers to first_name, last_name;",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1315,
+   "db_id": "student_club",
+   "question": "How many students of the Student_Club have attended the event \"Women's Soccer\"?",
+   "evidence": "Women's Soccer is an event name",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1326,
+   "db_id": "student_club",
+   "question": "How many members of the Student_Club have majored Environmental Engineering?\n",
+   "evidence": "'Environmental Engineering' is the major name",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1332,
+   "db_id": "student_club",
+   "question": "How much did the Student_Club members spend on food in September Meeting?",
+   "evidence": "amount spent refers to spent; spend on food in September Meeting refers to category = 'Food' where event_name = 'September Meeting'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1335,
+   "db_id": "student_club",
+   "question": "How much did the Student_Club members spend on advertisement in September Meeting?",
+   "evidence": "amount spent refers to spent; spend on food in September Meeting refers to category = 'Advertisement' where event_name = 'September Meeting'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1373,
+   "db_id": "student_club",
+   "question": "How many of the members' hometowns are from Maryland state?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1418,
+   "db_id": "student_club",
+   "question": "Mention the category of events which were held at MU 215.",
+   "evidence": "held at MU 215 refers to location = 'MU 215'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1427,
+   "db_id": "student_club",
+   "question": "What are the budget category of the events located at MU 215 and a guest speaker type with a 0 budget spent?",
+   "evidence": "budget category refers to category; events located at refers to location; type = 'Guest Speaker'; 0 budget spent refers to spent = 0; ",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1447,
+   "db_id": "student_club",
+   "question": "List the name and location of events that underspend its budget.",
+   "evidence": "name of event refers to event_name; underspend its budget refers to remaining > 0",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1460,
+   "db_id": "student_club",
+   "question": "Write the full name of the member who spent money for water, veggie tray and supplies and include the cost of it.",
+   "evidence": "full name refers to first_name, last name; spent money for refers expense description; expense_description = 'Water, Veggie tray, supplies'",
+   "difficulty": "challenging"
+  },
+  {
+   "question_id": 1466,
+   "db_id": "student_club",
+   "question": "Write the full name of the club member with the position of 'Secretary' and list which college the club member belongs to.",
+   "evidence": "full name refers to first_name, last name",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1470,
+   "db_id": "debit_card_specializing",
+   "question": "How many gas stations in CZE has Premium gas?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1472,
+   "db_id": "debit_card_specializing",
+   "question": "In 2012, who had the least consumption in LAM?",
+   "evidence": "Year 2012 can be presented as Between 201201 And 201212; The first 4 strings of the Date values in the yearmonth table can represent year.",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1483,
+   "db_id": "debit_card_specializing",
+   "question": "How much did customer 6 consume in total between August and November 2013?",
+   "evidence": "Between August And November 2013 refers to Between 201308 And 201311; The first 4 strings of the Date values in the yearmonth table can represent year; The 5th and 6th string of the date can refer to month.",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1496,
+   "db_id": "debit_card_specializing",
+   "question": "Which client segment consumed the least in September 2013?",
+   "evidence": "September 2013 refers to yearmonth.date = '201309'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1509,
+   "db_id": "debit_card_specializing",
+   "question": "Among the transactions made in the gas stations in the Czech Republic, how many of them are taken place after 2012/1/1?",
+   "evidence": "Czech Republic can be represented as the Country value in the gasstations table is 'CZE'",
+   "difficulty": "moderate"
+  },
+  {
+   "question_id": 1510,
+   "db_id": "debit_card_specializing",
+   "question": "What is the average total price of the transactions taken place in gas stations in the Czech Republic?",
+   "evidence": "Gas station in the Czech Republic implies that Country = 'CZE'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1514,
+   "db_id": "debit_card_specializing",
+   "question": "What kind of currency did the customer paid at 16:25:00 in 2012/8/24?",
+   "evidence": "'2012/8/24' can be represented by '2012-08-24'; ",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1515,
+   "db_id": "debit_card_specializing",
+   "question": "What segment did the customer have at 2012/8/23 21:20:00?",
+   "evidence": "'2012/8/23' can be represented by '2012-08-23'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1525,
+   "db_id": "debit_card_specializing",
+   "question": "What is the percentage of the customers who used EUR in 2012/8/25?",
+   "evidence": "'2012/8/25' can be represented by '2012-08-25'",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1527,
+   "db_id": "debit_card_specializing",
+   "question": "Which gas station has the highest amount of revenue?",
+   "evidence": "",
+   "difficulty": "simple"
+  },
+  {
+   "question_id": 1531,
+   "db_id": "debit_card_specializing",
+   "question": "Who is the top spending customer and how much is the average price per single item purchased by this customer? What currency was being used?",
+   "evidence": "average price per single item = Total(price) / Total(amount)",
+   "difficulty": "moderate"
+  }
+ ]
+}

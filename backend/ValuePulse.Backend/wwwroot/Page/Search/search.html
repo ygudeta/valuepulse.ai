@@ -1,0 +1,278 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SearchHub Test Console</title>
+    <!-- SignalR Client Library -->
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+    <!-- Tailwind CSS for quick styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chunk-html {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 4px solid #3b82f6;
+        }
+
+        .chunk-json {
+            background: #1e293b;
+            color: #a5f3fc;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-family: monospace;
+            overflow-x: auto;
+        }
+
+        .reasoning-step {
+            animation: fadein 0.5s;
+            border-left: 3px solid #10b981;
+            padding-left: 10px;
+            color: #64748b;
+            margin-bottom: 4px;
+            font-size: 0.9em;
+        }
+
+        @keyframes fadein {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-8">
+
+    <div class="max-w-4xl mx-auto space-y-6">
+
+        <!-- Header -->
+        <div class="flex justify-between items-center">
+            <h1 class="text-3xl font-bold text-gray-800">Agent Search Console</h1>
+            <div class="text-sm text-gray-500">SignalR Status: <span id="connectionStatus" class="font-bold text-red-500">Disconnected</span></div>
+        </div>
+
+        <!-- Configuration -->
+        <div class="bg-white p-6 rounded-lg shadow-md grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-700">API Base URL</label>
+                <input type="text" id="baseUrl" value="https://valuepulse-valuepulseapi-cpbwarahfqffhmhr.eastus-01.azurewebsites.net/" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Session ID</label>
+                <div class="flex gap-2">
+                    <input type="text" id="sessionId" value="test-session-001" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    <button onclick="document.getElementById('sessionId').value = crypto.randomUUID()" class="mt-1 px-3 bg-gray-200 rounded hover:bg-gray-300">Gen</button>
+                </div>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700">Product ID (For Source Mode)</label>
+                <input type="number" id="productId" value="15" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+            </div>
+        </div>
+
+        <!-- Search Interface -->
+        <div class="bg-white p-6 rounded-lg shadow-md space-y-4">
+
+            <!-- Mode Tabs -->
+            <div class="flex space-x-1 bg-gray-100 p-1 rounded-lg" id="modeTabs">
+                <button onclick="setMode(0)" id="tab-0" class="flex-1 py-2 px-4 rounded-md text-sm font-medium bg-white shadow text-gray-900 transition-all">
+                    Source (Product)
+                </button>
+                <button onclick="setMode(1)" id="tab-1" class="flex-1 py-2 px-4 rounded-md text-sm font-medium text-gray-500 hover:text-gray-700 transition-all">
+                    Enterprise
+                </button>
+                <button onclick="setMode(2)" id="tab-2" class="flex-1 py-2 px-4 rounded-md text-sm font-medium text-gray-500 hover:text-gray-700 transition-all">
+                    Web
+                </button>
+            </div>
+
+            <!-- Input -->
+            <div class="flex gap-2">
+                <input type="text" id="searchQuery" placeholder="Ask a question..." class="flex-1 rounded-md border border-gray-300 p-3 shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                <button onclick="performSearch()" id="searchBtn" class="bg-blue-600 text-white px-6 py-3 rounded-md hover:bg-blue-700 font-medium disabled:opacity-50">
+                    Search
+                </button>
+            </div>
+
+            <!-- Reasoning / Logs -->
+            <div id="reasoningContainer" class="hidden bg-gray-50 p-3 rounded border border-gray-200">
+                <h4 class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Agent Reasoning</h4>
+                <div id="reasoningLogs" class="space-y-1"></div>
+            </div>
+        </div>
+
+        <!-- Results Area -->
+        <div id="resultsArea" class="space-y-4">
+            <!-- Content injected here via JS -->
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONSTANTS ---
+        const SearchMode = {
+            Source: 0,
+            Enterprise: 1,
+            Web: 2
+        };
+
+        // --- STATE ---
+        let connection = null;
+        let currentMode = SearchMode.Source;
+
+        // --- UI LOGIC ---
+        function setMode(mode) {
+            currentMode = mode;
+            // Update UI
+            [0, 1, 2].forEach(m => {
+                const btn = document.getElementById(`tab-${m}`);
+                if (m === mode) {
+                    btn.classList.add('bg-white', 'shadow', 'text-gray-900');
+                    btn.classList.remove('text-gray-500');
+                } else {
+                    btn.classList.remove('bg-white', 'shadow', 'text-gray-900');
+                    btn.classList.add('text-gray-500');
+                }
+            });
+        }
+
+        // --- SIGNALR CONNECTION ---
+        async function ensureConnection() {
+            const baseUrl = document.getElementById('baseUrl').value.replace(/\/$/, "");
+
+            if (connection && connection.state === signalR.HubConnectionState.Connected) return;
+
+            const statusEl = document.getElementById('connectionStatus');
+            statusEl.innerText = "Connecting...";
+            statusEl.className = "font-bold text-yellow-500";
+
+            connection = new signalR.HubConnectionBuilder()
+                .withUrl(`${baseUrl}/hubs/search`) // Ensure this matches Program.cs
+                .withAutomaticReconnect()
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            // 1. Listen for Reasoning Steps
+            connection.on("ReceiveReasoningStep", (message) => {
+                const container = document.getElementById('reasoningContainer');
+                const logs = document.getElementById('reasoningLogs');
+                container.classList.remove('hidden');
+
+                const msgEl = document.createElement('div');
+                msgEl.className = "reasoning-step";
+                msgEl.innerText = message;
+                logs.appendChild(msgEl);
+            });
+
+            try {
+                await connection.start();
+                statusEl.innerText = "Connected";
+                statusEl.className = "font-bold text-green-600";
+            } catch (err) {
+                console.error(err);
+                statusEl.innerText = "Error";
+                statusEl.className = "font-bold text-red-600";
+                alert("Failed to connect to Hub. Check console.");
+            }
+        }
+
+        // --- SEARCH EXECUTION ---
+        async function performSearch() {
+            const query = document.getElementById('searchQuery').value;
+            const sessionId = document.getElementById('sessionId').value;
+            const productId = document.getElementById('productId').value;
+
+            if (!query) return alert("Please enter a query");
+
+            await ensureConnection();
+
+            // Clear previous results
+            document.getElementById('resultsArea').innerHTML = '';
+            document.getElementById('reasoningLogs').innerHTML = '';
+            document.getElementById('reasoningContainer').classList.add('hidden');
+
+            const btn = document.getElementById('searchBtn');
+            btn.disabled = true;
+            btn.innerText = "Thinking...";
+
+            // BUILD PAYLOAD
+            const payload = {
+                sessionId: sessionId,
+                query: query,
+                mode: currentMode,
+                // Only populate Source if mode is Source
+                source: currentMode === SearchMode.Source
+                    ? { from: "product", entity: productId.toString() }
+                    : null,
+                parentContextId: null
+            };
+
+            console.log("Sending Payload:", payload);
+
+            try {
+                // CALL HUB METHOD
+                const response = await connection.invoke("PerformSearch", payload);
+                console.log("Received Response:", response);
+                renderResponse(response);
+            } catch (err) {
+                console.error(err);
+                renderError(err.toString());
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Search";
+            }
+        }
+
+        // --- RENDERER ---
+        function renderResponse(conversation) {
+            const container = document.getElementById('resultsArea');
+
+            if (!conversation || !conversation.chunks) {
+                container.innerHTML = `<div class="p-4 bg-yellow-100 text-yellow-800 rounded">No chunks received.</div>`;
+                return;
+            }
+
+            conversation.chunks.forEach(chunk => {
+                const div = document.createElement('div');
+
+                // 1. Check for HTML Data (FormatHtmlDto)
+                if (chunk.data && (typeof chunk.data === 'string' && !chunk.type)) {
+                     // Sometimes FormatHtmlDto comes as { data: "..." }
+                     div.className = "chunk-html prose max-w-none";
+                     div.innerHTML = chunk.data;
+                }
+                else if (chunk.html) {
+                    // Sometimes comes as { html: "..." }
+                    div.className = "chunk-html prose max-w-none";
+                    div.innerHTML = chunk.html;
+                }
+                // 2. Complex Objects (Charts, Tables, etc.)
+                else {
+                    // For testing, we just dump the JSON so you can verify the structure
+                    // In real app, you would pass this to your ChartComponent or TableComponent
+                    const typeLabel = chunk.type || "Complex Object";
+                    div.className = "chunk-json";
+                    div.innerHTML = `
+                        <div class="text-xs text-gray-400 mb-2 border-b border-gray-600 pb-1">${typeLabel}</div>
+                        <pre>${JSON.stringify(chunk, null, 2)}</pre>
+                    `;
+                }
+
+                container.appendChild(div);
+            });
+        }
+
+        function renderError(msg) {
+            const container = document.getElementById('resultsArea');
+            container.innerHTML = `<div class="p-4 bg-red-100 text-red-800 rounded border border-red-300">Error: ${msg}</div>`;
+        }
+
+    </script>
+</body>
+</html>

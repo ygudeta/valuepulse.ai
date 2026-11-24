@@ -1,0 +1,396 @@
+[
+    {
+        "id": "b2c1d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+        "name": "Automated data quality scoring for executive dashboards",
+        "note": "A framework for generating trust scores based on freshness, completeness, and schema consistency for datasets feeding into high-level management reports.",
+        "counts": {
+            "conversations": 52
+        },
+        "created": "2025-11-10T08:20:00Z",
+        "owner": {
+            "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+            "name": "Zoe Claire",
+            "email": "zoe@claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                "name": "Management",
+                "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                "color": "oklch(82% 0.189 84.429)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "c3d2e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+        "name": "Cost-per-query attribution by business unit",
+        "note": "Strategies for tagging compute resources and analyzing log metadata to assign cloud data warehouse expenses to specific departmental budgets.",
+        "counts": {
+            "conversations": 63
+        },
+        "created": "2025-12-05T14:45:00Z",
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "email": "liam@smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+                "name": "Human Resource",
+                "short": "HR",
+                "symbol": "vp:i-[mdi--account-group]",
+                "color": "oklch(84% 0.238 128.85)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "d4e3f6g7-b8c9-4d0e-1f2a-3b4c5d6e7f8g",
+        "name": "Identification of PII in unstructured data lakes",
+        "note": "Prompts to help data stewards locate and classify Personally Identifiable Information (PII) within raw storage buckets to ensure compliance with privacy laws.",
+        "counts": {
+            "conversations": 41
+        },
+        "created": "2025-10-15T09:12:00Z",
+        "owner": {
+            "id": "4b2c0d8e-f6e1-4a3f-b7d0-c5a9e1b2d4f3",
+            "name": "Noah Brown",
+            "email": "noah@brown",
+            "image": "/proto/images/users/01dd7653a6fa4c11f9a63d0b93ed5e15f002df1f.jpg",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "00112233-4455-6677-8899-aabbccddeeff",
+                "name": "Production",
+                "symbol": "vp:i-[mdi--factory]",
+                "color": "oklch(78% 0.154 211.53)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "e5f4g7h8-c9d0-4e1f-2a3b-4c5d6e7f8g9h",
+        "name": "Optimization of real-time streaming ingestion pipelines",
+        "note": "Guidelines for reducing latency and preventing data bottlenecks in message queues and stream-processing clusters during peak traffic periods.",
+        "counts": {
+            "conversations": 22
+        },
+        "created": "2025-11-20T16:30:00Z",
+        "owner": {
+            "id": "3a5d9b1c-e0f7-4b6e-a8c2-d9e1f3a5b0c6",
+            "name": "Emma Johnson",
+            "email": "emma@johnson",
+            "image": "/proto/images/users/4a62e450cc9b8af5ca48f2b25ecc42035745d256.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "fedcba98-7654-3210-fedc-ba9876543210",
+                "name": "Customer Service",
+                "short": "CS",
+                "symbol": "vp:i-[mdi--headset]",
+                "color": "oklch(76% 0.177 163.223)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "f6g5h8i9-d0e1-4f2a-3b4c-5d6e7f8g9h0i",
+        "name": "Semantic layer definitions for self-service analytics",
+        "note": "Best practices for building a unified business logic layer that allows non-technical users to query complex data models using natural language terms.",
+        "counts": {
+            "conversations": 87
+        },
+        "created": "2025-09-25T11:00:00Z",
+        "owner": {
+            "id": "cafe1234-babe-cafe-1234-567890abcdef",
+            "name": "Olivia Davis",
+            "email": "olivia@davis",
+            "image": "/proto/images/users/31dae7616df4417873b472e844a1f5df411ee263.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+                "name": "Sales",
+                "symbol": "vp:i-[mdi--sale]",
+                "color": "oklch(70% 0.165 254.624)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "g7h6i9j0-e1f2-4g3a-4b5c-6d7e8f9g0h1i",
+        "name": "Impact analysis for upstream schema changes",
+        "note": "A workflow to predict how modifications in source system databases will cascade through the ETL/ELT pipeline and affect downstream BI tools.",
+        "counts": {
+            "conversations": 34
+        },
+        "created": "2025-12-12T10:05:00Z",
+        "owner": {
+            "id": "4b2c0d8e-f6e1-4a3f-b7d0-c5a9e1b2d4f3",
+            "name": "Noah Brown",
+            "email": "noah@brown",
+            "image": "/proto/images/users/01dd7653a6fa4c11f9a63d0b93ed5e15f002df1f.jpg",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "00112233-4455-6677-8899-aabbccddeeff",
+                "name": "Production",
+                "symbol": "vp:i-[mdi--factory]",
+                "color": "oklch(78% 0.154 211.53)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "h8i7j0k1-f2g3-4h4a-5b6c-7d8e9f0g1h2i",
+        "name": "Lifecycle policy recommendations for cold data storage",
+        "note": "Analysis of data access patterns to suggest automated migration of infrequently used tables from high-performance SSD storage to low-cost archival tiers.",
+        "counts": {
+            "conversations": 19
+        },
+        "created": "2025-10-30T13:55:00Z",
+        "owner": {
+            "id": "cafe1234-babe-cafe-1234-567890abcdef",
+            "name": "Olivia Davis",
+            "email": "olivia@davis",
+            "image": "/proto/images/users/31dae7616df4417873b472e844a1f5df411ee263.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+                "name": "Sales",
+                "symbol": "vp:i-[mdi--sale]",
+                "color": "oklch(70% 0.165 254.624)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "a1b2c3d4-e5f6-7g8h-9i0j-k1l2m3n4o5p6",
+        "name": "Vector database readiness for GenAI applications",
+        "note": "Evaluation of existing structured data quality and its suitability for embedding generation within Retrieval-Augmented Generation (RAG) workflows.",
+        "counts": {
+            "conversations": 45
+        },
+        "created": "2025-11-05T10:15:00Z",
+        "owner": {
+            "id": "2b4d6f8a-c9e7-4a1c-8f3b-0a2d4e6c8f0b",
+            "name": "Ava Walker",
+            "email": "ava@walker",
+            "image": "/proto/images/users/389594906a228ac52a39fdbf2670c301c3be45dd.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "fedcba98-7654-3210-fedc-ba9876543210",
+                "name": "Customer Service",
+                "short": "CS",
+                "symbol": "vp:i-[mdi--headset]",
+                "color": "oklch(76% 0.177 163.223)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "b2c3d4e5-f6g7-8h9i-0j1k-l2m3n4o5p6q7",
+        "name": "Cloud egress cost reduction strategies",
+        "note": "Analysis of cross-region data transfers and external API calls to identify high-cost data movement patterns that can be localized.",
+        "counts": {
+            "conversations": 31
+        },
+        "created": "2025-12-10T15:20:00Z",
+        "owner": {
+            "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+            "name": "James Wilson",
+            "email": "james@wilson",
+            "image": "/proto/images/users/2c336140f9518cac2ae3179610b32b42a9a53ef3.jpg",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "98765432-10fe-dcba-9876-543210abcdef",
+                "name": "Finance",
+                "symbol": "vp:i-[mdi--cash-multiple]",
+                "color": "oklch(70% 0.183 293.541)"
+            },
+            "status": "disabled"
+        }
+    },
+    {
+        "id": "c3d4e5f6-g7h8-9i0j-1k2l-m3n4o5p6q7r8",
+        "name": "Data mesh domain ownership mapping",
+        "note": "A conversational audit tool to help decentralize data responsibility by mapping specific datasets to their respective business functional owners.",
+        "counts": {
+            "conversations": 14
+        },
+        "created": "2025-09-30T09:45:00Z",
+        "owner": {
+            "id": "b8a7f6e5-d4c3-2b1a-0f9e-8d7c6b5a4f3e",
+            "name": "Mason Garcia",
+            "email": "mason@garcia",
+            "image": "/proto/images/users/6e3827a5471202aa01679c81e108cea5e6b85a15.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+                "name": "Purchasing",
+                "symbol": "vp:i-[mdi--cart-plus]",
+                "color": "oklch(47% 0.114 61.907)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "d4e5f6g7-h8i9-0j1k-2l3m-n4o5p6q7r8s9",
+        "name": "Identifying 'Zombie' dashboards and reports",
+        "note": "Scanning metadata to find BI dashboards with zero views in the last 90 days to decommission the underlying data pipelines and save compute costs.",
+        "counts": {
+            "conversations": 82
+        },
+        "created": "2025-11-22T11:30:00Z",
+        "owner": {
+            "id": "c1e3a579-2d4b-4f6d-8a2c-9e6b4d8f2a1c",
+            "name": "Lucas Hall",
+            "email": "lucas@hall",
+            "image": "/proto/images/users/56daecb8b2b14f7537b67ef27bccbc44a51f9276.jpg",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "00112233-4455-6677-8899-aabbccddeeff",
+                "name": "Production",
+                "symbol": "vp:i-[mdi--factory]",
+                "color": "oklch(78% 0.154 211.53)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "e5f6g7h8-i9j0-1k2l-3m4n-o5p6q7r8s9t0",
+        "name": "Golden record reconciliation for Customer 360",
+        "note": "Prompts to help resolve identity conflicts across CRM, Billing, and Support platforms to create a single, unified source of truth for customer data.",
+        "counts": {
+            "conversations": 58
+        },
+        "created": "2025-10-18T14:10:00Z",
+        "owner": {
+            "id": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b",
+            "name": "Sophia Martinez",
+            "email": "Sophia@martinez",
+            "image": "/proto/images/users/61d8ab2e86c69d4f07fde04ecfe343959083a16a.jpg",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "cafe1234-babe-cafe-1234-567890abcdef",
+                "name": "Marketing",
+                "symbol": "vp:i-[mdi--bullhorn]",
+                "color": "oklch(74% 0.238 322.16)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "f6g7h8i9-j0k1-2l3m-4n5o-p6q7r8s9t0u1",
+        "name": "Data contract violation alerts and debugging",
+        "note": "Proactive troubleshooting for when source systems emit data that breaks predefined schema contracts, preventing downstream pipeline failures.",
+        "counts": {
+            "conversations": 27
+        },
+        "created": "2025-12-01T08:50:00Z",
+        "owner": {
+            "id": "5f4e3d2c-1b0a-9d8c-7b6a-543210fedcba",
+            "name": "Isabella Rodriguez",
+            "email": "isabella@rodriguez",
+            "image": "/proto/images/users/71c427a954e142f9fc3420d974524e224992b8bb.jpg",
+            "role": {
+                "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                "name": "C-Level"
+            },
+            "department": {
+                "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                "name": "Management",
+                "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                "color": "oklch(82% 0.189 84.429)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "g7h8i9j0-k1l2-3m4n-5o6p-q7r8s9t0u1v2",
+        "name": "Sustainability and Carbon Footprint of data operations",
+        "note": "Estimating the environmental impact of heavy ETL jobs and persistent clusters, offering suggestions for 'greener' scheduling during off-peak hours.",
+        "counts": {
+            "conversations": 12
+        },
+        "created": "2025-11-12T16:05:00Z",
+        "owner": {
+            "id": "b8a7f6e5-d4c3-2b1a-0f9e-8d7c6b5a4f3e",
+            "name": "Mason Garcia",
+            "email": "mason@garcia",
+            "image": "/proto/images/users/6e3827a5471202aa01679c81e108cea5e6b85a15.jpg",
+            "role": {
+                "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                "name": "Senior"
+            },
+            "department": {
+                "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+                "name": "Purchasing",
+                "symbol": "vp:i-[mdi--cart-plus]",
+                "color": "oklch(47% 0.114 61.907)"
+            },
+            "status": "active"
+        }
+    },
+    {
+        "id": "h8i9j0k1-l2m3-4n5o-6p7q-r8s9t0u1v2w3",
+        "name": "Automated SQL migration and dialect translation",
+        "note": "Assistance in converting legacy stored procedures and complex queries from one SQL dialect to another during platform migrations.",
+        "counts": {
+            "conversations": 66
+        },
+        "created": "2025-10-02T12:00:00Z",
+        "owner": {
+            "id": "8d6e4c2b-0a9c-4f7e-b3d1-5e9a7c5b3d1a",
+            "name": "Ethan Lee",
+            "email": "ethan@lee",
+            "image": "/proto/images/users/9b08e4bcc31f46ee6a92888efde0fd0d948a4094.jpg",
+            "role": {
+                "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+                "name": "Admin"
+            },
+            "department": {
+                "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+                "name": "Human Resource",
+                "short": "HR",
+                "symbol": "vp:i-[mdi--account-group]",
+                "color": "oklch(84% 0.238 128.85)"
+            },
+            "status": "disabled"
+        }
+    }
+]

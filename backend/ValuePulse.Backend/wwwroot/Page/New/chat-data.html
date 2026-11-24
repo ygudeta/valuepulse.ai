@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ValuePulse | Chat with Data</title>
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link href="https://cdn.jsdelivr.net/npm/simple-datatables@latest/dist/style.css" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } };
+    </script>
+    <style>
+        html, body { height: 100%; margin: 0; overflow: hidden; }
+        .chat-scroll::-webkit-scrollbar { width: 6px; }
+        .chat-scroll::-webkit-scrollbar-track { background: transparent; }
+        .chat-scroll::-webkit-scrollbar-thumb { background-color: #d4d4d8; border-radius: 4px; }
+        .dark .chat-scroll::-webkit-scrollbar-thumb { background-color: #3f3f46; }
+        .thinking-dot { animation: bounce 1.4s infinite ease-in-out both; }
+        .thinking-dot:nth-child(1) { animation-delay: -0.32s; }
+        .thinking-dot:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        .source-tag { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 9999px; font-size: 0.7rem; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+        .source-tag.active { ring: 2px; }
+        .source-tag-product { background: #dbeafe; color: #1e40af; }
+        .source-tag-product.active { box-shadow: 0 0 0 2px #3b82f6; }
+        .dark .source-tag-product { background: #1e3a5f; color: #93c5fd; }
+        .source-tag-query { background: #fef3c7; color: #92400e; }
+        .source-tag-query.active { box-shadow: 0 0 0 2px #f59e0b; }
+        .dark .source-tag-query { background: #451a03; color: #fcd34d; }
+        .source-tag-repository { background: #d1fae5; color: #065f46; }
+        .source-tag-repository.active { box-shadow: 0 0 0 2px #10b981; }
+        .dark .source-tag-repository { background: #064e3b; color: #6ee7b7; }
+        .filter-popup { position: absolute; z-index: 100; top: 100%; left: 0; max-height: 200px; overflow-y: auto; }
+    </style>
+</head>
+<body class="bg-zinc-50 text-zinc-900 dark:bg-black dark:text-zinc-100 transition-colors duration-200">
+    <div class="flex flex-col h-full">
+        <!-- Header -->
+        <header class="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 px-6 py-3 flex justify-between items-center z-20">
+            <div class="flex items-center gap-2">
+                <div class="h-8 w-8 bg-sky-600 rounded-lg flex items-center justify-center text-white font-bold shadow-sm">VP</div>
+                <span class="text-lg font-bold tracking-tight text-zinc-800 dark:text-zinc-100">Chat with Data</span>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="clear-chat-btn" class="flex items-center gap-2 px-3 py-2 text-sm font-medium text-zinc-600 bg-zinc-100 hover:bg-zinc-200 dark:text-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 rounded-lg transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    Clear
+                </button>
+                <div class="h-6 w-px bg-zinc-300 dark:bg-zinc-700 mx-1"></div>
+                <button id="themeToggle" class="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+                    <svg id="theme-icon-light" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                    <svg id="theme-icon-dark" class="hidden h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" /></svg>
+                </button>
+            </div>
+        </header>
+
+        <div class="flex-1 flex min-h-0 overflow-hidden">
+            <!-- Sidebar: Source Selection -->
+            <aside class="w-72 flex-shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex flex-col">
+                <div class="p-4 border-b border-zinc-200 dark:border-zinc-800">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Data Source</h3>
+                    <div class="space-y-2">
+                        <select id="source-type" class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm py-2 px-3">
+                            <option value="product">Product</option>
+                            <option value="query">Query</option>
+                            <option value="repository">Repository</option>
+                        </select>
+                        <select id="source-entity" class="w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm py-2 px-3">
+                            <option value="">Select...</option>
+                        </select>
+                        <button id="set-source-btn" class="w-full text-sm py-2 bg-sky-600 text-white rounded-lg hover:bg-sky-500 font-medium transition-colors">Set Source</button>
+                    </div>
+                </div>
+                <div class="p-4 flex-1 overflow-y-auto">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">Active Sources</h3>
+                    <div id="active-sources" class="space-y-2"></div>
+                </div>
+                <div class="p-4 border-t border-zinc-200 dark:border-zinc-800">
+                    <div class="text-xs text-zinc-400">
+                        <span class="font-medium">Session:</span>
+                        <span id="session-display" class="font-mono truncate block mt-1"></span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Chat Area -->
+            <div class="flex-1 flex flex-col min-h-0">
+                <!-- Agent status bar -->
+                <div class="flex-shrink-0 h-8 flex items-center justify-center bg-zinc-50 dark:bg-zinc-900/50 border-b border-zinc-200 dark:border-zinc-800">
+                    <span id="agent-status-text" class="text-xs text-zinc-400 transition-opacity opacity-0"></span>
+                </div>
+
+                <!-- Messages -->
+                <div id="chat-scroll" class="flex-1 overflow-y-auto chat-scroll p-6 space-y-4">
+                    <div class="text-center py-16">
+                        <div class="inline-flex items-center justify-center h-16 w-16 rounded-2xl bg-sky-100 dark:bg-sky-900/30 mb-4">
+                            <svg class="w-8 h-8 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" /></svg>
+                        </div>
+                        <h2 class="text-xl font-semibold text-zinc-700 dark:text-zinc-200 mb-2">Chat with your data</h2>
+                        <p class="text-sm text-zinc-400 max-w-md mx-auto">Select a data source from the sidebar, then ask questions about your data. I can generate SQL, create visualizations, and help you explore your datasets.</p>
+                    </div>
+                </div>
+
+                <!-- Input -->
+                <div class="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
+                    <div class="max-w-3xl mx-auto flex gap-3">
+                        <input id="user-input" type="text" class="flex-1 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 py-3 px-4 shadow-sm focus:ring-2 focus:ring-sky-600 transition-colors" placeholder="Ask about your data...">
+                        <button id="send-btn" class="bg-sky-600 text-white px-6 rounded-xl font-medium hover:bg-sky-500 whitespace-nowrap transition-colors active:scale-95 disabled:opacity-50">
+                            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simple-datatables@latest" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+    <script src="js/components.js"></script>
+    <script src="js/initializers.js"></script>
+    <script src="js/chat-data.js"></script>
+    <script>
+        const toggleBtn = document.getElementById('themeToggle');
+        const html = document.documentElement;
+        const lightIcon = document.getElementById('theme-icon-light');
+        const darkIcon = document.getElementById('theme-icon-dark');
+        const applyTheme = (isDark) => {
+            html.classList.toggle('dark', isDark);
+            lightIcon.classList.toggle('hidden', isDark);
+            darkIcon.classList.toggle('hidden', !isDark);
+            localStorage.setItem('isDarkMode', isDark);
+            if (window.activeCharts && window.initializeChart) {
+                setTimeout(() => {
+                    document.querySelectorAll('.echart-init').forEach(c => {
+                        const old = window.activeCharts.get(c.id);
+                        if (old) { old.dispose(); window.activeCharts.delete(c.id); }
+                        window.initializeChart(c);
+                    });
+                }, 50);
+            }
+        };
+        toggleBtn.addEventListener('click', () => applyTheme(!html.classList.contains('dark')));
+        const saved = localStorage.getItem('isDarkMode');
+        applyTheme(saved === 'true' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    </script>
+</body>
+</html>

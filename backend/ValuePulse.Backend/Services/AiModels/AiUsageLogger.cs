@@ -1,0 +1,61 @@
+using Microsoft.Extensions.DependencyInjection;
+using ValuePulse.Backend.Connectors.AI;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+
+namespace ValuePulse.Backend.API.Services.AiModels;
+
+public sealed class AiUsageLogger : IAiUsageLogger
+{
+    // Own scope per write: usage is logged from parallel LLM calls, and SaveChanges on the request's context
+    // would also flush whatever else that request had pending.
+    private readonly IServiceScopeFactory _scopes;
+    private readonly ILogger<AiUsageLogger> _logger;
+
+    public AiUsageLogger(IServiceScopeFactory scopes, ILogger<AiUsageLogger> logger)
+    {
+        _scopes = scopes;
+        _logger = logger;
+    }
+
+    public async Task LogAsync(AiUsageLogEntry entry, CancellationToken cancellationToken = default)
+    {
+        if (entry.Context.CompanyId is not > 0)
+            return;
+
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.AiUsageRecords.Add(new AiUsageRecordDb
+            {
+                CompanyId = entry.Context.CompanyId.Value,
+                UserId = entry.Context.UserId,
+                SessionId = entry.Context.SessionId,
+                ThreadId = entry.Context.ThreadId,
+                ComponentId = entry.Context.ComponentId,
+                ComponentName = entry.Context.ComponentName,
+                TierKey = entry.Context.TierKey,
+                ProviderId = entry.Context.ProviderId ?? "",
+                ModelId = entry.Context.ModelId ?? "",
+                InputTokens = entry.Usage.InputTokens,
+                OutputTokens = entry.Usage.OutputTokens,
+                ReasoningTokens = entry.Usage.ReasoningTokens,
+                CacheReadTokens = entry.Usage.CacheReadTokens,
+                CacheWriteTokens = entry.Usage.CacheWriteTokens,
+                TotalTokens = entry.Usage.TotalTokens,
+                LatencyMs = entry.LatencyMs,
+                Succeeded = entry.Succeeded,
+                ErrorCode = entry.ErrorCode,
+                IsEstimated = entry.Usage.IsEstimated,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist AI usage record.");
+        }
+    }
+}

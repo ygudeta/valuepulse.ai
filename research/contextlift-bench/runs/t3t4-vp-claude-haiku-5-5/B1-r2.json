@@ -1,0 +1,2101 @@
+{
+  "id": "B1",
+  "kind": "board",
+  "product": 165,
+  "prompt": "Build a loan portfolio dashboard: total loan amount and number of loans by region, default rate by region, loans issued per year, and average loan size by loan duration.",
+  "repeat": 2,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 88.8,
+  "error": null,
+  "startedUtc": "2026-11-14T13:41:20.344244Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11891,
+      "input": 15808,
+      "output": 2518,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 47185,
+      "input": 26056,
+      "output": 10430,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6319,
+      "input": 9167,
+      "output": 1553,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8175,
+      "input": 9373,
+      "output": 2099,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10354,
+      "input": 9539,
+      "output": 2703,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14863,
+      "input": 10195,
+      "output": 4195,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 720,
+      "input": 385,
+      "output": 63,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 735,
+      "input": 408,
+      "output": 69,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1102,
+      "input": 393,
+      "output": 66,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 693,
+      "input": 393,
+      "output": 65,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1424,
+      "input": 447,
+      "output": 239,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 774,
+      "input": 407,
+      "output": 68,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2248,
+      "input": 4740,
+      "output": 267,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11458,
+      "input": 3611,
+      "output": 2503,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "31680093-cbc1-4c03-a7f2-37561d34500a",
+    "name": "Loan Portfolio Performance Dashboard",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_LoanStatus",
+        "type": "select",
+        "label": "Loan Status",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "A",
+            "label": "A"
+          },
+          {
+            "id": "B",
+            "label": "B"
+          },
+          {
+            "id": "C",
+            "label": "C"
+          },
+          {
+            "id": "D",
+            "label": "D"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 103261740,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--cash-multiple]",
+          "format": "currency",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T13:42:49.034286Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[amount], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))), cte_aggregation AS (SELECT SUM(c.[amount]) AS total_loan_amount FROM cte_cleaning AS c), final_select AS (SELECT a.total_loan_amount FROM cte_aggregation AS a) SELECT f.total_loan_amount FROM final_select AS f;",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[amount], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))), cte_aggregation AS (SELECT SUM(c.[amount]) AS total_loan_amount FROM cte_cleaning AS c), final_select AS (SELECT a.total_loan_amount FROM cte_aggregation AS a) SELECT f.total_loan_amount FROM final_select AS f;",
+        "layoutRole": "Hero",
+        "insight": "What is the total principal lent across the loan book? Grain is one row per loan; the measure sums the principal amount.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "c8d12587-d590-4655-b3bf-2adfc87b932d",
+        "name": "Total Loan Amount",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 682,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--counter]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T13:42:49.039756Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 3,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "loan_count",
+              "name": "Loan Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "loan_count",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))), cte_aggregation AS (SELECT COUNT(DISTINCT c.[loan_id]) AS loan_count FROM cte_cleaning AS c), final_select AS (SELECT a.loan_count FROM cte_aggregation AS a) SELECT f.loan_count FROM final_select AS f;",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))), cte_aggregation AS (SELECT COUNT(DISTINCT c.[loan_id]) AS loan_count FROM cte_cleaning AS c), final_select AS (SELECT a.loan_count FROM cte_aggregation AS a) SELECT f.loan_count FROM final_select AS f;",
+        "layoutRole": "Hero",
+        "insight": "How many distinct loans does the portfolio hold? Counts distinct loan_id.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "2ce21cc8-5e5c-495f-b820-69b2821613ae",
+        "name": "Loan Count",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.111436950146627,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--alert-octagon]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T13:42:49.040478Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 6,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "problem_loan_rate",
+            "name": "problem_loan_rate",
+            "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Problem Loan Rate",
+            "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+            "synonym": [
+              "default rate",
+              "delinquency rate",
+              "non-performing loan rate",
+              "NPL ratio"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "problem_loan_rate",
+              "name": "Problem Loan Rate (Default Rate)",
+              "type": "float",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "problem_loan_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))), cte_aggregation AS (SELECT CAST(SUM(CASE WHEN c.[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.[loan_id]), 0) AS problem_loan_rate FROM cte_cleaning AS c), final_select AS (SELECT a.problem_loan_rate FROM cte_aggregation AS a) SELECT f.problem_loan_rate FROM final_select AS f;",
+        "queryTemplate": "WITH cte_cleaning AS (SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[status] FROM [financial].[dbo].[loan] WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))), cte_aggregation AS (SELECT CAST(SUM(CASE WHEN c.[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.[loan_id]), 0) AS problem_loan_rate FROM cte_cleaning AS c), final_select AS (SELECT a.problem_loan_rate FROM cte_aggregation AS a) SELECT f.problem_loan_rate FROM final_select AS f;",
+        "layoutRole": "Hero",
+        "insight": "What share of loans is in default or debt? Problem loans are status B (finished and unpaid) or D (running and in debt), shown as a 0-1 ratio in percent.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "c92a1560-bc88-4a47-ac7d-76170094ebe8",
+        "name": "Problem Loan Rate (Default Rate)",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 15580152,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F43F5E",
+          "symbol": "vp:i-[mdi--hand-coin]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T13:42:49.041627Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 9,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "name": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Principal Exposure in Unpaid or Debt Status",
+            "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+            "synonym": [
+              "Principal Exposure in Unpaid or Debt Status"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+              "name": "Principal Exposure in Unpaid or Debt Status",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+              "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+              "display": "Principal Exposure in Unpaid or Debt Status",
+              "synonym": "Principal Exposure in Unpaid or Debt Status",
+              "sqlAlias": "principal_exposure_in_unpaid_or_debt_status",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[status] AS status, financial.dbo.loan.[amount] AS amount\n  FROM financial.dbo.loan\n  WHERE (0 = 0 OR financial.dbo.loan.[status] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT SUM(CASE WHEN c.status IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE(c.amount, 0) ELSE 0 END) AS principal_exposure_in_unpaid_or_debt_status\n  FROM cte_cleaning c\n)\nSELECT a.principal_exposure_in_unpaid_or_debt_status\nFROM cte_aggregation a",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[status] AS status, financial.dbo.loan.[amount] AS amount\n  FROM financial.dbo.loan\n  WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR financial.dbo.loan.[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT SUM(CASE WHEN c.status IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE(c.amount, 0) ELSE 0 END) AS principal_exposure_in_unpaid_or_debt_status\n  FROM cte_cleaning c\n)\nSELECT a.principal_exposure_in_unpaid_or_debt_status\nFROM cte_aggregation a",
+        "layoutRole": "Hero",
+        "insight": "How much principal is tied up in loans that are finished and unpaid or running and in debt? Uses the saved business KPI, with missing amounts treated as zero.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "7c65c1dd-0350-491d-93ef-c41121a1ad54",
+        "name": "Principal Exposure in Unpaid or Debt Status",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "account_district_district_name",
+                "type": "ordinal",
+                "displayName": "District"
+              },
+              {
+                "name": "total_loan_amount",
+                "type": "number",
+                "displayName": "Total Loan Amount",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "Hl.m. Praha",
+                12932412
+              ],
+              [
+                "Brno - mesto",
+                4049400
+              ],
+              [
+                "Ostrava - mesto",
+                3260220
+              ],
+              [
+                "Karvina",
+                3059820
+              ],
+              [
+                "Zlin",
+                3012768
+              ],
+              [
+                "Prachatice",
+                2356692
+              ],
+              [
+                "Olomouc",
+                2287596
+              ],
+              [
+                "Usti nad Orlici",
+                2213160
+              ],
+              [
+                "Svitavy",
+                2100084
+              ],
+              [
+                "Kutna Hora",
+                2095980
+              ],
+              [
+                "Frydek - Mistek",
+                2053752
+              ],
+              [
+                "Ceske Budejovice",
+                2010924
+              ],
+              [
+                "Jesenik",
+                1938432
+              ],
+              [
+                "Kolin",
+                1901160
+              ],
+              [
+                "Nachod",
+                1768380
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T13:42:49.042347Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "j_account_district_district_name",
+            "name": "District",
+            "type": null,
+            "flag": "dimension",
+            "label": "District",
+            "description": "j_account_district.A2",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_account_district_district_name",
+              "name": "District",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_account_district.A2",
+              "sqlAlias": "account_district_district_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[amount] AS amount, j_account_district.A2 AS account_district_district_name\n  FROM financial.dbo.loan\n  LEFT JOIN (SELECT m.account_id AS account_id, MAX(e.A3) AS A3, MAX(e.A2) AS A2 FROM financial.dbo.account m JOIN financial.dbo.district e ON m.district_id = e.district_id GROUP BY m.account_id) AS j_account_district ON financial.dbo.loan.account_id = j_account_district.account_id\n  WHERE (0 = 0 OR financial.dbo.loan.[status] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT c.account_district_district_name AS account_district_district_name, SUM(c.amount) AS total_loan_amount\n  FROM cte_cleaning c\n  GROUP BY c.account_district_district_name\n)\nSELECT a.account_district_district_name, a.total_loan_amount\nFROM cte_aggregation a\nORDER BY a.total_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[amount] AS amount, j_account_district.A2 AS account_district_district_name\n  FROM financial.dbo.loan\n  LEFT JOIN (SELECT m.account_id AS account_id, MAX(e.A3) AS A3, MAX(e.A2) AS A2 FROM financial.dbo.account m JOIN financial.dbo.district e ON m.district_id = e.district_id GROUP BY m.account_id) AS j_account_district ON financial.dbo.loan.account_id = j_account_district.account_id\n  WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR financial.dbo.loan.[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT c.account_district_district_name AS account_district_district_name, SUM(c.amount) AS total_loan_amount\n  FROM cte_cleaning c\n  GROUP BY c.account_district_district_name\n)\nSELECT a.account_district_district_name, a.total_loan_amount\nFROM cte_aggregation a\nORDER BY a.total_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "layoutRole": "Chart",
+        "insight": "Hl.m. Praha leads at $12.9M, followed by Brno-mesto at $4.0M and Ostrava-mesto at $3.3M across 15 districts.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "05bf960c-a569-4cf7-8bc9-d30c0c9d7e15",
+        "name": "Total Loan Amount by District",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "scatter",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "j_account_district_district_name",
+                "type": "ordinal",
+                "displayName": "J account district district name"
+              },
+              {
+                "name": "loan_count",
+                "type": "number",
+                "displayName": "Loan Count",
+                "format": "number"
+              },
+              {
+                "name": "problem_loan_rate",
+                "type": "number",
+                "displayName": "Problem Loan Rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "Benesov",
+                6,
+                0
+              ],
+              [
+                "Beroun",
+                6,
+                0.333333333333333
+              ],
+              [
+                "Blansko",
+                7,
+                0.142857142857142
+              ],
+              [
+                "Breclav",
+                7,
+                0.142857142857142
+              ],
+              [
+                "Brno - mesto",
+                24,
+                0.208333333333333
+              ],
+              [
+                "Brno - venkov",
+                10,
+                0.1
+              ],
+              [
+                "Bruntal",
+                6,
+                0.5
+              ],
+              [
+                "Ceska Lipa",
+                6,
+                0
+              ],
+              [
+                "Ceske Budejovice",
+                8,
+                0.125
+              ],
+              [
+                "Cesky Krumlov",
+                7,
+                0.142857142857142
+              ],
+              [
+                "Cheb",
+                4,
+                0
+              ],
+              [
+                "Chomutov",
+                9,
+                0.111111111111111
+              ],
+              [
+                "Chrudim",
+                8,
+                0.25
+              ],
+              [
+                "Decin",
+                4,
+                0
+              ],
+              [
+                "Domazlice",
+                2,
+                0.5
+              ],
+              [
+                "Frydek - Mistek",
+                16,
+                0.0625
+              ],
+              [
+                "Havlickuv Brod",
+                7,
+                0.142857142857142
+              ],
+              [
+                "Hl.m. Praha",
+                84,
+                0.083333333333333
+              ],
+              [
+                "Hodonin",
+                6,
+                0
+              ],
+              [
+                "Hradec Kralove",
+                5,
+                0.2
+              ],
+              [
+                "Jablonec n. Nisou",
+                1,
+                0
+              ],
+              [
+                "Jesenik",
+                8,
+                0.25
+              ],
+              [
+                "Jicin",
+                7,
+                0
+              ],
+              [
+                "Jihlava",
+                4,
+                0
+              ],
+              [
+                "Jindrichuv Hradec",
+                11,
+                0.09090909090909
+              ],
+              [
+                "Karlovy Vary",
+                8,
+                0.25
+              ],
+              [
+                "Karvina",
+                24,
+                0.125
+              ],
+              [
+                "Kladno",
+                7,
+                0.142857142857142
+              ],
+              [
+                "Klatovy",
+                3,
+                0.333333333333333
+              ],
+              [
+                "Kolin",
+                10,
+                0
+              ],
+              [
+                "Kromeriz",
+                9,
+                0.111111111111111
+              ],
+              [
+                "Kutna Hora",
+                9,
+                0.333333333333333
+              ],
+              [
+                "Liberec",
+                7,
+                0
+              ],
+              [
+                "Litomerice",
+                7,
+                0
+              ],
+              [
+                "Louny",
+                13,
+                0
+              ],
+              [
+                "Melnik",
+                6,
+                0
+              ],
+              [
+                "Mlada Boleslav",
+                5,
+                0.2
+              ],
+              [
+                "Most",
+                5,
+                0
+              ],
+              [
+                "Nachod",
+                6,
+                0
+              ],
+              [
+                "Novy Jicin",
+                6,
+                0.166666666666666
+              ],
+              [
+                "Nymburk",
+                9,
+                0
+              ],
+              [
+                "Olomouc",
+                14,
+                0.142857142857142
+              ],
+              [
+                "Opava",
+                8,
+                0.375
+              ],
+              [
+                "Ostrava - mesto",
+                20,
+                0.15
+              ],
+              [
+                "Pardubice",
+                10,
+                0
+              ],
+              [
+                "Pelhrimov",
+                4,
+                0
+              ],
+              [
+                "Pisek",
+                3,
+                0
+              ],
+              [
+                "Plzen - jih",
+                9,
+                0
+              ],
+              [
+                "Plzen - mesto",
+                6,
+                0.166666666666666
+              ],
+              [
+                "Plzen - sever",
+                7,
+                0
+              ],
+              [
+                "Prachatice",
+                14,
+                0.071428571428571
+              ],
+              [
+                "Praha - vychod",
+                5,
+                0
+              ],
+              [
+                "Praha - zapad",
+                11,
+                0.09090909090909
+              ],
+              [
+                "Prerov",
+                4,
+                0
+              ],
+              [
+                "Pribram",
+                8,
+                0.125
+              ],
+              [
+                "Prostejov",
+                9,
+                0.111111111111111
+              ],
+              [
+                "Rakovnik",
+                8,
+                0.125
+              ],
+              [
+                "Rokycany",
+                8,
+                0.125
+              ],
+              [
+                "Rychnov nad Kneznou",
+                6,
+                0.166666666666666
+              ],
+              [
+                "Semily",
+                3,
+                0
+              ],
+              [
+                "Sokolov",
+                2,
+                0.5
+              ],
+              [
+                "Strakonice",
+                6,
+                0.5
+              ],
+              [
+                "Sumperk",
+                5,
+                0
+              ],
+              [
+                "Svitavy",
+                12,
+                0.25
+              ],
+              [
+                "Tabor",
+                7,
+                0.285714285714285
+              ],
+              [
+                "Tachov",
+                8,
+                0.25
+              ],
+              [
+                "Teplice",
+                6,
+                0
+              ],
+              [
+                "Trebic",
+                6,
+                0.166666666666666
+              ],
+              [
+                "Trutnov",
+                6,
+                0
+              ],
+              [
+                "Uherske Hradiste",
+                10,
+                0
+              ],
+              [
+                "Usti nad Labem",
+                3,
+                0
+              ],
+              [
+                "Usti nad Orlici",
+                14,
+                0.071428571428571
+              ],
+              [
+                "Vsetin",
+                6,
+                0
+              ],
+              [
+                "Vyskov",
+                7,
+                0
+              ],
+              [
+                "Zdar nad Sazavou",
+                7,
+                0
+              ],
+              [
+                "Zlin",
+                17,
+                0.058823529411764
+              ],
+              [
+                "Znojmo",
+                6,
+                0.166666666666666
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "scatter",
+        "created": "2026-11-14T13:42:49.043951Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 12
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "j_account_district_district_name",
+            "name": "District",
+            "type": null,
+            "flag": "dimension",
+            "label": "District",
+            "description": "j_account_district.A2",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          },
+          {
+            "id": "problem_loan_rate",
+            "name": "problem_loan_rate",
+            "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Problem Loan Rate",
+            "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+            "synonym": [
+              "default rate",
+              "delinquency rate",
+              "non-performing loan rate",
+              "NPL ratio"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_count",
+              "name": "Loan Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "loan_count",
+              "format": "number"
+            }
+          ],
+          "y": [
+            {
+              "id": "problem_loan_rate",
+              "name": "Problem Loan Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "problem_loan_rate",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[loan_id] AS loan_id, financial.dbo.loan.[status] AS status, j_account_district.A2 AS j_account_district_district_name\n  FROM financial.dbo.loan\n  LEFT JOIN (SELECT m.account_id AS account_id, MAX(e.A3) AS A3, MAX(e.A2) AS A2 FROM financial.dbo.account m JOIN financial.dbo.district e ON m.district_id = e.district_id GROUP BY m.account_id) AS j_account_district ON financial.dbo.loan.account_id = j_account_district.account_id\n  WHERE (0 = 0 OR financial.dbo.loan.[status] IN (NULL))\n),\ncte_aggregation AS (\n  SELECT c.j_account_district_district_name AS j_account_district_district_name,\n    COUNT(DISTINCT c.loan_id) AS loan_count,\n    CAST(SUM(CASE WHEN c.status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.loan_id), 0) AS problem_loan_rate\n  FROM cte_cleaning c\n  GROUP BY c.j_account_district_district_name\n)\nSELECT a.j_account_district_district_name, a.loan_count, a.problem_loan_rate\nFROM cte_aggregation a",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT financial.dbo.loan.[loan_id] AS loan_id, financial.dbo.loan.[status] AS status, j_account_district.A2 AS j_account_district_district_name\n  FROM financial.dbo.loan\n  LEFT JOIN (SELECT m.account_id AS account_id, MAX(e.A3) AS A3, MAX(e.A2) AS A2 FROM financial.dbo.account m JOIN financial.dbo.district e ON m.district_id = e.district_id GROUP BY m.account_id) AS j_account_district ON financial.dbo.loan.account_id = j_account_district.account_id\n  WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR financial.dbo.loan.[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT c.j_account_district_district_name AS j_account_district_district_name,\n    COUNT(DISTINCT c.loan_id) AS loan_count,\n    CAST(SUM(CASE WHEN c.status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.loan_id), 0) AS problem_loan_rate\n  FROM cte_cleaning c\n  GROUP BY c.j_account_district_district_name\n)\nSELECT a.j_account_district_district_name, a.loan_count, a.problem_loan_rate\nFROM cte_aggregation a",
+        "layoutRole": "Chart",
+        "insight": "Loan counts per district range from 1 to 84, and default rates reach 50% in Bruntal, Domazlice and Sokolov, which have small samples.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "31cf45cc-983c-472d-bfed-1a9d0e510dad",
+        "name": "Loan Volume vs Default Rate by District",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "grant_year",
+                "type": "ordinal",
+                "displayName": "Grant Year"
+              },
+              {
+                "name": "loan_count",
+                "type": "number",
+                "displayName": "Loan Count",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Unspecified",
+                682
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "Unspecified",
+              "label": "Loan grant year missing for all loans",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T13:42:49.044578Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_grant_year",
+            "name": "loan_grant_year",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Loan Grant Year",
+            "description": "Calendar year in which the loan was granted.",
+            "synonym": [
+              "origination year",
+              "vintage year",
+              "year granted"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_grant_year",
+              "name": "Grant Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "YEAR(TRY_CONVERT(date, [date], 12))",
+              "description": "Calendar year in which the loan was granted.",
+              "display": "Loan Grant Year",
+              "synonym": "origination year, vintage year, year granted",
+              "sqlAlias": "grant_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "loan_count",
+              "name": "Loan Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "loan_count",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\nSELECT [loan_id], YEAR(TRY_CONVERT(date, [date], 12)) AS grant_year\nFROM [financial].[dbo].[loan]\nWHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n),\ncte_aggregation AS (\nSELECT grant_year, COUNT(DISTINCT loan_id) AS loan_count\nFROM cte_cleaning\nGROUP BY grant_year\n)\nSELECT grant_year, loan_count\nFROM cte_aggregation\nORDER BY grant_year ASC;",
+        "queryTemplate": "WITH cte_cleaning AS (\nSELECT [loan_id], YEAR(TRY_CONVERT(date, [date], 12)) AS grant_year\nFROM [financial].[dbo].[loan]\nWHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\nSELECT grant_year, COUNT(DISTINCT loan_id) AS loan_count\nFROM cte_cleaning\nGROUP BY grant_year\n)\nSELECT grant_year, loan_count\nFROM cte_aggregation\nORDER BY grant_year ASC;",
+        "layoutRole": "Chart",
+        "insight": "All 682 loans fall under an \u0027Unspecified\u0027 grant year, so no yearly issuance trend can be shown.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "d05ad95d-3ce6-409f-bf35-bb7878c049db",
+        "name": "Loans Issued per Year",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "grant_year",
+                "type": "ordinal",
+                "displayName": "Grant Year"
+              },
+              {
+                "name": "total_loan_amount",
+                "type": "number",
+                "displayName": "Total Loan Amount",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "Unspecified",
+                103261740
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "Unspecified",
+              "label": "Loan grant year missing for all loans",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T13:42:49.04518Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 6,
+          "y": 6
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_grant_year",
+            "name": "loan_grant_year",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Loan Grant Year",
+            "description": "Calendar year in which the loan was granted.",
+            "synonym": [
+              "origination year",
+              "vintage year",
+              "year granted"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_grant_year",
+              "name": "Grant Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "YEAR(TRY_CONVERT(date, [date], 12))",
+              "description": "Calendar year in which the loan was granted.",
+              "display": "Loan Grant Year",
+              "synonym": "origination year, vintage year, year granted",
+              "sqlAlias": "grant_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\nSELECT [amount], YEAR(TRY_CONVERT(date, [date], 12)) AS grant_year\nFROM [financial].[dbo].[loan]\nWHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n),\ncte_aggregation AS (\nSELECT grant_year, SUM(amount) AS total_loan_amount\nFROM cte_cleaning\nGROUP BY grant_year\n)\nSELECT grant_year, total_loan_amount\nFROM cte_aggregation\nORDER BY grant_year ASC;",
+        "queryTemplate": "WITH cte_cleaning AS (\nSELECT [amount], YEAR(TRY_CONVERT(date, [date], 12)) AS grant_year\nFROM [financial].[dbo].[loan]\nWHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\nSELECT grant_year, SUM(amount) AS total_loan_amount\nFROM cte_cleaning\nGROUP BY grant_year\n)\nSELECT grant_year, total_loan_amount\nFROM cte_aggregation\nORDER BY grant_year ASC;",
+        "layoutRole": "Chart",
+        "insight": "All $103,261,740 sits under an \u0027Unspecified\u0027 grant year, so no annual principal trend is visible.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "a2185988-6157-4bb0-9aaa-a212eaddac3b",
+        "name": "Principal Granted per Year",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "pie",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "loan_term_band",
+                "type": "ordinal",
+                "displayName": "Loan Term Band"
+              },
+              {
+                "name": "loan_count",
+                "type": "number",
+                "displayName": "Loan Count",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Long (37-60 months)",
+                283
+              ],
+              [
+                "Medium (13-36 months)",
+                268
+              ],
+              [
+                "Short (\u003C=12 months)",
+                131
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "pie",
+        "created": "2026-11-14T13:42:49.045756Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 17
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_duration_band",
+            "name": "loan_duration_band",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Loan Term Band",
+            "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+            "synonym": [
+              "term band",
+              "maturity bucket",
+              "duration group"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_duration_band",
+              "name": "Loan Term Band",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN duration \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN duration \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN duration \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END",
+              "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+              "display": "Loan Term Band",
+              "synonym": "term band, maturity bucket, duration group",
+              "sqlAlias": "loan_term_band"
+            }
+          ],
+          "y": [],
+          "single": [
+            {
+              "id": "loan_count",
+              "name": "Loan Count",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "loan_count",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\nSELECT [loan_id], CASE WHEN [duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN [duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN [duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END AS loan_term_band\nFROM [financial].[dbo].[loan]\nWHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n),\ncte_aggregation AS (\nSELECT loan_term_band, COUNT(DISTINCT loan_id) AS loan_count\nFROM cte_cleaning\nGROUP BY loan_term_band\n)\nSELECT loan_term_band, loan_count\nFROM cte_aggregation\nORDER BY loan_count DESC;",
+        "queryTemplate": "WITH cte_cleaning AS (\nSELECT [loan_id], CASE WHEN [duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN [duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN [duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END AS loan_term_band\nFROM [financial].[dbo].[loan]\nWHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\nSELECT loan_term_band, COUNT(DISTINCT loan_id) AS loan_count\nFROM cte_cleaning\nGROUP BY loan_term_band\n)\nSELECT loan_term_band, loan_count\nFROM cte_aggregation\nORDER BY loan_count DESC;",
+        "layoutRole": "Chart",
+        "insight": "Long-term loans lead with 283 of 682 loans, followed by medium-term with 268 and short-term with 131.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "d18cc074-97e4-4d60-a116-f9f617be4441",
+        "name": "Loan Term Mix",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "loan_term_band",
+                "type": "ordinal",
+                "displayName": "Loan Term Band"
+              },
+              {
+                "name": "average_loan_amount",
+                "type": "number",
+                "displayName": "Average Loan Amount",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "Long (37-60 months)",
+                225502.303886
+              ],
+              [
+                "Medium (13-36 months)",
+                120963.940298
+              ],
+              [
+                "Short (\u003C=12 months)",
+                53635.51145
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T13:42:49.046206Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 17
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_duration_band",
+            "name": "loan_duration_band",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Loan Term Band",
+            "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+            "synonym": [
+              "term band",
+              "maturity bucket",
+              "duration group"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "average_loan_amount",
+            "name": "average_loan_amount",
+            "expression": "AVG(CAST(amount AS DECIMAL(18,2)))",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Average Loan Amount",
+            "description": "Average principal amount per loan.",
+            "synonym": [
+              "avg loan size",
+              "mean loan amount",
+              "average principal"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_duration_band",
+              "name": "Loan Term Band",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN duration \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN duration \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN duration \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END",
+              "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+              "display": "Loan Term Band",
+              "synonym": "term band, maturity bucket, duration group",
+              "sqlAlias": "loan_term_band"
+            }
+          ],
+          "y": [
+            {
+              "id": "average_loan_amount",
+              "name": "Average Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "AVG(CAST(amount AS DECIMAL(18,2)))",
+              "description": "Average principal amount per loan.",
+              "display": "Average Loan Amount",
+              "synonym": "avg loan size, mean loan amount, average principal",
+              "sqlAlias": "average_loan_amount",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        CASE WHEN t1.[duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN t1.[duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN t1.[duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END AS loan_term_band,\n        t1.[amount]\n    FROM [financial].[dbo].[loan] AS t1\n    WHERE (0 = 0 OR t1.[status] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        c.loan_term_band,\n        AVG(CAST(c.[amount] AS DECIMAL(18,2))) AS average_loan_amount\n    FROM cte_cleaning AS c\n    GROUP BY c.loan_term_band\n)\nSELECT\n    a.loan_term_band,\n    a.average_loan_amount\nFROM cte_aggregation AS a\nORDER BY a.average_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        CASE WHEN t1.[duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN t1.[duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN t1.[duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END AS loan_term_band,\n        t1.[amount]\n    FROM [financial].[dbo].[loan] AS t1\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR t1.[status] IN ({{GF_LoanStatus_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        c.loan_term_band,\n        AVG(CAST(c.[amount] AS DECIMAL(18,2))) AS average_loan_amount\n    FROM cte_cleaning AS c\n    GROUP BY c.loan_term_band\n)\nSELECT\n    a.loan_term_band,\n    a.average_loan_amount\nFROM cte_aggregation AS a\nORDER BY a.average_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY",
+        "layoutRole": "Chart",
+        "insight": "Average loan size rises with term: $53,636 short, $120,964 medium and $225,502 long.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "8680eb6d-16ee-4874-9074-3ddc20e56a47",
+        "name": "Average Loan Size by Loan Term",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003ELoan Portfolio Performance Dashboard\u003C/h2\u003E\u003Cp\u003EShow where loan volume and default risk sit across districts, how lending has changed over time, and how loan size varies with loan term.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Financial 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EThe portfolio holds 682 loans worth $103,261,740 with an 11.1% problem loan rate, but every loan sits in an \u0026#39;Unspecified\u0026#39; grant year, so no trend over time can be read.\u003C/li\u003E\u003Cli\u003EHl.m. Praha leads at $12.9M, followed by Brno-mesto at $4.0M and Ostrava-mesto at $3.3M across 15 districts.\u003C/li\u003E\u003Cli\u003ELoan counts per district range from 1 to 84, and default rates reach 50% in Bruntal, Domazlice and Sokolov, which have small samples.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "411315ef-7fa6-4c3a-8c2b-d17792486180",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Loan Amount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ESum of principal amounts lent across all loans.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ELoan Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of distinct loan records.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EProblem Loan Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of loans in problem status (codes B and D under the assumed coding) out of all loans.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPrincipal Exposure in Unpaid or Debt Status\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ETotal principal granted on loans that are finished and unpaid (B) or running and in debt (D)\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Loan Amount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage principal amount per loan.\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 22
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "cbc3dd29-2f21-4566-9664-90e33ccbe0f9",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

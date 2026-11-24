@@ -1,0 +1,8 @@
+{
+    "plugins": ["prettier-plugin-tailwindcss"],
+    "tailwindStylesheet": "./src/core/app.css",
+    "tailwindFunctions": ["tw"],
+    "printWidth": 120,
+    "tabWidth": 4,
+    "useTabs": false,
+}

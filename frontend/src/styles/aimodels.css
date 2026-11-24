@@ -1,0 +1,266 @@
+/** AIModelsPage */
+.AIModelsPage {
+    [data-components-list] {
+        thead th {
+            @apply vp:text-base vp:uppercase;
+        }
+        tbody tr > td:first-child {
+            @apply vp:font-mono vp:text-base-content/66;
+        }
+        [data-component-header] {
+            @apply vp:text-sm vp:text-base-content/66 vp:font-stretch-ultra-condensed;
+        }
+    }
+}
+
+.AIModelsPage {
+    [data-ai-intro] {
+        @apply vp:-mt-2 vp:mb-4 vp:max-w-3xl vp:text-sm vp:text-base-content/70;
+    }
+    [data-ai-summary] {
+        @apply vp:mb-5 vp:grid vp:gap-3 vp:sm:grid-cols-[2fr_1fr_1fr];
+        & > article {
+            @apply vp:flex vp:flex-col vp:gap-1 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:p-4;
+            & > small:first-child {
+                @apply vp:text-xs vp:font-medium vp:tracking-wide vp:text-base-content/60 vp:uppercase;
+            }
+            & > b {
+                @apply vp:text-2xl vp:font-semibold;
+            }
+            & > span {
+                @apply vp:text-sm vp:text-base-content/70;
+            }
+            & > div {
+                @apply vp:mt-auto vp:flex vp:gap-2 vp:pt-2;
+            }
+        }
+    }
+    [data-components-list] {
+        [data-ai-usage] {
+            b {
+                @apply vp:block vp:font-medium;
+            }
+            small {
+                @apply vp:text-base-content/60;
+            }
+        }
+        [data-ai-actions] {
+            @apply vp:text-right vp:whitespace-nowrap;
+        }
+        tr[data-ai-overridden] > td:first-child {
+            box-shadow: inset 3px 0 0 var(--color-primary);
+        }
+        tbody tr > td:first-child {
+            @apply vp:font-sans vp:text-base-content;
+        }
+    }
+    /* where the model comes from */
+    [data-ai-source] {
+        @apply vp:text-base-content/60;
+    }
+    [data-ai-source="override"] {
+        @apply vp:font-medium vp:text-primary;
+    }
+    [data-ai-source="company"] {
+        @apply vp:font-medium vp:text-secondary;
+    }
+}
+
+.AIModelUpdate [data-ai-inherited] {
+    @apply vp:flex vp:flex-wrap vp:items-baseline vp:gap-x-2 vp:rounded-lg vp:bg-base-200/70 vp:px-3 vp:py-2 vp:text-sm;
+    small {
+        @apply vp:text-base-content/60;
+    }
+}
+
+.AIModelsPage [data-components-list] {
+    [data-ai-section-count] {
+        @apply vp:ml-3 vp:text-xs vp:font-normal vp:tracking-normal vp:normal-case vp:text-base-content/50;
+    }
+}
+
+/* not used in the last 30 days: still overridable, just quieter */
+.AIModelsPage [data-components-list] tr[data-ai-unused] > td:not([data-ai-actions]) > * {
+    @apply vp:opacity-60;
+}
+
+/** Model providers dialog */
+.AIProvidersDialog {
+    & > section {
+        @apply vp:grid vp:gap-3;
+    }
+    [data-providers] {
+        @apply vp:grid vp:max-h-[60vh] vp:gap-1.5 vp:overflow-y-auto;
+        & > li {
+            @apply vp:rounded-lg vp:border vp:border-base-content/8;
+            &[data-provider-open] {
+                @apply vp:border-primary/40 vp:bg-base-200/40;
+            }
+        }
+    }
+    [data-provider-row] {
+        @apply vp:flex vp:w-full vp:cursor-pointer vp:items-center vp:gap-3 vp:px-3 vp:py-2 vp:text-left;
+        & > span {
+            @apply vp:grid vp:min-w-0 vp:grow;
+            small {
+                @apply vp:truncate vp:text-xs vp:text-base-content/60;
+            }
+        }
+        & > i {
+            @apply vp:opacity-50;
+        }
+    }
+    [data-provider-status] {
+        @apply vp:shrink-0 vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs vp:not-italic vp:text-base-content/60;
+        &[data-provider-status="ready"] {
+            @apply vp:bg-success/15 vp:text-success;
+        }
+        &[data-provider-status="invalid"] {
+            @apply vp:bg-warning/15 vp:text-warning;
+        }
+    }
+    [data-provider-form] {
+        @apply vp:grid vp:gap-3 vp:px-3 vp:pb-3;
+    }
+    [data-provider-actions] {
+        @apply vp:flex vp:items-center vp:justify-end vp:gap-2;
+    }
+    [data-provider-result] {
+        @apply vp:mr-auto vp:flex vp:items-center vp:gap-1 vp:text-xs;
+        &[data-provider-result="ok"] {
+            @apply vp:text-success;
+        }
+        &[data-provider-result="fail"] {
+            @apply vp:text-warning;
+        }
+    }
+}
+[data-provider-ready] {
+    @apply vp:font-medium vp:text-success;
+}
+
+/** Override dialog: the component and its choice on the left, providers + models on the right */
+.AIModelUpdate {
+    & > header {
+        @apply vp:flex vp:flex-nowrap! vp:items-start vp:gap-4;
+        & > div:first-child {
+            @apply vp:min-w-0 vp:grow;
+        }
+    }
+    [data-ai-edit] {
+        @apply vp:grid vp:gap-6 vp:px-6 vp:pb-2 vp:lg:grid-cols-[22rem_1fr];
+    }
+    [data-ai-edit-side] {
+        @apply vp:flex vp:flex-col vp:gap-5;
+    }
+    [data-ai-desc] {
+        @apply vp:-mt-2 vp:text-sm vp:text-base-content/65;
+    }
+    [data-ai-choice] {
+        @apply vp:grid vp:gap-1 vp:rounded-xl vp:border vp:border-primary/25 vp:bg-primary/5 vp:p-4;
+        small {
+            @apply vp:text-xs vp:tracking-wide vp:text-base-content/60 vp:uppercase;
+        }
+        b {
+            @apply vp:text-xl vp:font-semibold vp:break-words;
+        }
+        span {
+            @apply vp:text-sm vp:text-base-content/60;
+        }
+        button {
+            @apply vp:mt-1 vp:justify-self-start;
+        }
+    }
+    [data-ai-facts] {
+        @apply vp:grid vp:grid-cols-[1fr_auto] vp:gap-x-3 vp:gap-y-1.5 vp:rounded-xl vp:bg-base-200/60 vp:p-4 vp:text-sm;
+        dt {
+            @apply vp:text-base-content/60;
+        }
+        dd {
+            @apply vp:text-right vp:font-medium;
+        }
+    }
+    [data-ai-picker] {
+        @apply vp:grid vp:h-[68vh] vp:min-h-[28rem] vp:grid-cols-[17rem_1fr] vp:overflow-hidden vp:rounded-xl vp:border vp:border-base-content/10;
+    }
+    [data-ai-providers] {
+        @apply vp:overflow-y-auto vp:border-r vp:border-base-content/10 vp:bg-base-200/40 vp:p-2;
+        li {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:rounded-lg vp:px-2.5 vp:py-2 vp:hover:bg-base-300/60;
+            &[data-active] {
+                @apply vp:bg-base-100 vp:shadow-sm vp:ring-1 vp:ring-primary/25;
+            }
+            span {
+                @apply vp:grid vp:min-w-0;
+            }
+            b {
+                @apply vp:truncate vp:font-medium;
+            }
+            small {
+                @apply vp:truncate vp:text-xs vp:text-base-content/50;
+            }
+            &[data-ready] small {
+                @apply vp:text-success;
+            }
+        }
+    }
+    [data-ai-models] {
+        @apply vp:flex vp:min-h-0 vp:flex-col vp:gap-2 vp:p-3;
+        & > ul {
+            @apply vp:min-h-0 vp:grow vp:overflow-y-auto;
+            li {
+                @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:rounded-lg vp:px-3 vp:py-2.5 vp:hover:bg-base-200;
+                & > i {
+                    @apply vp:text-base-content/25;
+                }
+                b {
+                    @apply vp:truncate vp:font-medium;
+                }
+                small {
+                    @apply vp:ml-auto vp:shrink-0 vp:text-sm vp:text-base-content/55;
+                }
+                &[data-active] {
+                    @apply vp:bg-primary/10 vp:ring-1 vp:ring-primary/40;
+                    & > i {
+                        @apply vp:text-primary;
+                    }
+                }
+                &[data-ai-empty] {
+                    @apply vp:cursor-default vp:justify-center vp:py-10 vp:text-base-content/50 vp:hover:bg-transparent;
+                }
+            }
+        }
+    }
+    [data-ai-hint] {
+        @apply vp:rounded-lg vp:bg-warning/10 vp:px-3 vp:py-2 vp:text-sm vp:text-warning;
+    }
+    [data-ai-footer] {
+        @apply vp:flex vp:items-center vp:gap-2;
+        & > p {
+            @apply vp:mr-auto vp:text-sm vp:text-base-content/70;
+            b {
+                @apply vp:text-base-content;
+            }
+        }
+    }
+}
+
+/* Override dialog (dropdown design), larger: roomier text and wider, taller provider / model menus */
+.AIModelUpdate[data-ai-simple] {
+    @apply vp:text-[0.95rem];
+    & > fieldset {
+        @apply vp:gap-5;
+    }
+    [data-ai-inherited] {
+        @apply vp:px-4 vp:py-3 vp:text-base;
+    }
+    .FormControl > button {
+        @apply vp:min-h-11;
+    }
+}
+/* the menus float outside the dialog, so scope them to "while the override dialog is open" */
+body:has(.AIModelUpdate[data-ai-simple]) .EntityPick {
+    & > ul {
+        @apply vp:max-h-[70vh];
+    }
+}

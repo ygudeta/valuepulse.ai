@@ -1,0 +1,22 @@
+{
+    "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+    "status": "active",
+    "created": "2025-01-04T19:04:32.993Z",
+    "name": "Truth Initiative",
+    "email": "contact@truthinitiative.org",
+    "phone": "+1 202 454 5555",
+    "note": "Public health organization focused on youth nicotine prevention.",
+    "owner": {
+        "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+        "name": "Zoe Claire",
+        "email": "zoe@valuepulse.ai",
+        "phone": "+1 202 555 0101",
+        "status": "active",
+        "created": "2025-01-02T10:00:00.000Z"
+    },
+    "custodian": {
+        "name": "Liam Smith",
+        "email": "liam@truthinitiative.org",
+        "phone": "+1 202 454 5500"
+    }
+}

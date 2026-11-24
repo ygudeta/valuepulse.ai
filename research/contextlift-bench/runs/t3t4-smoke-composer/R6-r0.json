@@ -1,0 +1,160 @@
+{
+  "id": "R6",
+  "kind": "research",
+  "product": 208,
+  "prompt": "What did treating thrombosis patients cost per year?",
+  "repeat": 0,
+  "providerId": "lms2lcl9dv",
+  "model": "composer-2.5",
+  "seconds": 309.1,
+  "error": null,
+  "startedUtc": "2026-11-14T06:05:42.36136Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 27705,
+      "input": 10154,
+      "output": 2837,
+      "cacheRead": 6144
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13223,
+      "input": 14944,
+      "output": 1484,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 34598,
+      "input": 30576,
+      "output": 2874,
+      "cacheRead": 15936
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 56288,
+      "input": 48109,
+      "output": 6454,
+      "cacheRead": 33344
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 49960,
+      "input": 32212,
+      "output": 2804,
+      "cacheRead": 17344
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 79879,
+      "input": 82349,
+      "output": 7902,
+      "cacheRead": 67520
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 102625,
+      "input": 68951,
+      "output": 9287,
+      "cacheRead": 54080
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 153368,
+      "input": 94350,
+      "output": 18778,
+      "cacheRead": 57920
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 134055,
+      "input": 68644,
+      "output": 6424,
+      "cacheRead": 51136
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 44425,
+      "input": 15303,
+      "output": 3243,
+      "cacheRead": 384
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 25523,
+      "input": 46464,
+      "output": 3311,
+      "cacheRead": 31680
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 23692,
+      "input": 31040,
+      "output": 3112,
+      "cacheRead": 16064
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "None of the research steps could run against this data. Unsafe SQL query detected.",
+        "id": "4caf4b26-b844-48fc-9ea8-f715348729a5",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

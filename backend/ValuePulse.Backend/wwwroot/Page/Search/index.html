@@ -1,0 +1,501 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ValuePulse | Semantic Search</title>
+
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <!-- Iconify for specific platform icons -->
+    <script src="https://code.iconify.design/2/2.2.1/iconify.min.js"></script>
+    <!-- ECharts for visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+
+    <style>
+        body {
+            background-color: #f4f6f8;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #333;
+        }
+
+        .main-container {
+            max-width: 950px;
+        }
+
+        /* Search Box */
+        .search-wrapper {
+            background: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+
+        .form-control-lg {
+            border-radius: 50px;
+            padding-left: 1.5rem;
+            font-size: 1.1rem;
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+        }
+
+            .form-control-lg:focus {
+                background-color: #fff;
+                box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.15);
+            }
+
+        .btn-search {
+            border-radius: 50px;
+            padding-left: 2rem;
+            padding-right: 2rem;
+            font-weight: 600;
+        }
+
+        /* --- Rich List Styling --- */
+        .result-list-item {
+            background: white;
+            border: 1px solid #e9ecef;
+            border-radius: 0.75rem;
+            margin-bottom: 1.5rem;
+            padding: 1.5rem;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+            .result-list-item:hover {
+                box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+                transform: translateY(-2px);
+                border-color: #dee2e6;
+            }
+
+        /* List Header (The Html property) */
+        .item-header {
+            cursor: pointer;
+        }
+
+            .item-header:hover h5 {
+                color: #0d6efd;
+            }
+
+        /* KPI styling */
+        .kpi-container {
+            display: flex;
+            gap: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .kpi-box {
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            min-width: 120px;
+        }
+
+        .kpi-value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #212529;
+            line-height: 1.2;
+        }
+
+        .kpi-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #6c757d;
+            font-weight: 600;
+        }
+
+        .kpi-trend {
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* Chart Containers */
+        .chart-wrapper {
+            width: 100%;
+            height: 300px;
+            margin-top: 1rem;
+            background: #fff;
+        }
+
+        /* Map Placeholder */
+        .map-wrapper {
+            background: #e9ecef;
+            border-radius: 8px;
+            padding: 1rem;
+            height: 300px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #6c757d;
+        }
+
+        /* Action Buttons */
+        .btn-action-sm {
+            font-size: 0.85rem;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+        }
+
+        /* Code Snippet Fix */
+        .font-monospace {
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container main-container my-5">
+        <!-- Branding -->
+        <div class="text-center mb-5">
+            <h1 class="fw-bold text-dark"><i class="bi bi-diagram-3-fill text-primary"></i> ValuePulse</h1>
+            <p class="text-muted">Semantic Intelligence Platform</p>
+        </div>
+
+        <!-- Search Input -->
+        <div class="search-wrapper mb-4">
+            <div class="input-group input-group-lg">
+                <input type="text" id="searchInput" class="form-control" placeholder="Search data, dashboards, or ask a question..." aria-label="Search">
+                <button class="btn btn-primary btn-search" type="button" id="searchButton">
+                    <span id="searchButtonSpinner" class="spinner-border spinner-border-sm" style="display: none;"></span>
+                    <span id="searchButtonText">Search</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Error Container -->
+        <div id="errorContainer" class="alert alert-danger shadow-sm border-0 rounded-3" style="display: none;"></div>
+
+        <!-- Main Results Output -->
+        <div id="resultsContainer">
+            <!-- Dynamic Content Will Be Injected Here -->
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const API_BASE_URL = 'http://localhost:5276';
+        // const API_BASE_URL = 'https://your-azure-api.azurewebsites.net';
+
+        // --- DOM ELEMENTS ---
+        const searchInput = document.getElementById('searchInput');
+        const searchButton = document.getElementById('searchButton');
+        const searchButtonText = document.getElementById('searchButtonText');
+        const searchButtonSpinner = document.getElementById('searchButtonSpinner');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const errorContainer = document.getElementById('errorContainer');
+
+        // --- EVENTS ---
+        searchButton.addEventListener('click', performSearch);
+        searchInput.addEventListener('keyup', (e) => { if (e.key === 'Enter') performSearch(); });
+
+        // --- MAIN SEARCH FUNCTION ---
+        async function performSearch() {
+            const query = searchInput.value.trim();
+            if (!query) return;
+
+            setLoading(true);
+            clearUI();
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/search`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: query })
+                });
+
+                if (!response.ok) throw new Error("Search service unavailable");
+
+                const conversation = await response.json();
+
+                // Expecting "conversation.chunks" based on your controller
+                if (conversation.chunks && Array.isArray(conversation.chunks)) {
+                    // Start Recursive Rendering
+                    renderChunks(conversation.chunks, resultsContainer);
+                } else {
+                    showError("Invalid response format received.");
+                }
+
+            } catch (err) {
+                console.error(err);
+                showError("Something went wrong. Please ensure the backend is running.");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // --- RECURSIVE CHUNK RENDERER ---
+        // This is the core engine that handles nested structures (List -> Item -> Chunks)
+        function renderChunks(chunks, container) {
+            chunks.forEach(chunk => {
+                if (!chunk) return;
+
+                switch (chunk.type) {
+                    // 1. LIST (The main container from Hydrator)
+                    case 'list':
+                        renderList(chunk, container);
+                        break;
+
+                    // 2. HTML (Headers, Descriptions, Insights)
+                    case 'html':
+                        renderHtml(chunk, container);
+                        break;
+
+                    // 3. BUTTONS (Action Groups)
+                    case 'buttons':
+                        renderButtons(chunk, container);
+                        break;
+
+                    // 4. KPIS (Stats Rows)
+                    case 'kpis':
+                        renderKpis(chunk, container);
+                        break;
+
+                    // 5. CHART (ECharts)
+                    case 'chart':
+                        renderChart(chunk, container);
+                        break;
+
+                    // 6. MAP (Custom Visual)
+                    case 'map':
+                        renderMap(chunk, container);
+                        break;
+
+                    // Fallback for Markdown or plain text
+                    case 'markdown':
+                        renderHtml({ data: `<div class="mb-3">${chunk.data}</div>` }, container);
+                        break;
+
+                    default:
+                        console.warn('Unknown chunk type:', chunk.type);
+                }
+            });
+        }
+
+        // --- COMPONENT RENDERERS ---
+
+        function renderList(chunk, container) {
+            if (!chunk.data || chunk.data.length === 0) return;
+
+            // Optional Title for the list
+            if (chunk.title) {
+                const title = document.createElement('h5');
+                title.className = "text-muted mb-3 border-bottom pb-2";
+                title.textContent = chunk.title;
+                container.appendChild(title);
+            }
+
+            const listWrapper = document.createElement('div');
+            // 'none' style means no bullets, just vertical stack
+            listWrapper.className = "result-list";
+
+            chunk.data.forEach(item => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = "result-list-item";
+
+                // A. Render the Header (Html property)
+                if (item.html) {
+                    const headerDiv = document.createElement('div');
+                    headerDiv.className = "item-header mb-2";
+                    headerDiv.innerHTML = item.html;
+
+                    // Attach click action to header if it exists
+                    if (item.action) {
+                        headerDiv.onclick = () => handleAction(item.action);
+                    }
+                    itemDiv.appendChild(headerDiv);
+                }
+
+                // B. Render Nested Chunks (The rich body content)
+                if (item.chunks && item.chunks.length > 0) {
+                    const bodyDiv = document.createElement('div');
+                    renderChunks(item.chunks, bodyDiv);
+                    itemDiv.appendChild(bodyDiv);
+                }
+
+                listWrapper.appendChild(itemDiv);
+            });
+
+            container.appendChild(listWrapper);
+        }
+
+        function renderHtml(chunk, container) {
+            const div = document.createElement('div');
+            // If it's a title, give it standard spacing, else generic
+            div.innerHTML = chunk.data;
+            container.appendChild(div);
+        }
+
+        function renderButtons(chunk, container) {
+            if (!chunk.data || chunk.data.length === 0) return;
+
+            const wrapper = document.createElement('div');
+            // Handle Justify (left, center, right)
+            const justifyClass = chunk.justify === 'right' ? 'justify-content-end' :
+                chunk.justify === 'center' ? 'justify-content-center' : 'justify-content-start';
+
+            wrapper.className = `d-flex flex-wrap gap-2 mt-3 ${justifyClass}`;
+
+            chunk.data.forEach(btn => {
+                const button = document.createElement('button');
+                // Map color strings to Bootstrap classes
+                const btnClass = btn.color === 'primary' ? 'btn-primary' :
+                    btn.color === 'danger' ? 'btn-danger' : 'btn-outline-secondary';
+
+                button.className = `btn ${btnClass} btn-action-sm`;
+                button.innerHTML = btn.html;
+
+                if (btn.action) {
+                    button.onclick = () => handleAction(btn.action);
+                }
+                wrapper.appendChild(button);
+            });
+
+            container.appendChild(wrapper);
+        }
+
+        function renderKpis(chunk, container) {
+            if (!chunk.data || chunk.data.length === 0) return;
+
+            const wrapper = document.createElement('div');
+            wrapper.className = "kpi-container mt-2";
+
+            chunk.data.forEach(kpi => {
+                const kpiBox = document.createElement('div');
+                kpiBox.className = "kpi-box border";
+
+                // Label
+                const label = document.createElement('div');
+                label.className = "kpi-label";
+                label.innerText = kpi.name;
+
+                // Value
+                const value = document.createElement('div');
+                value.className = "kpi-value";
+                value.innerText = kpi.value;
+
+                kpiBox.appendChild(label);
+                kpiBox.appendChild(value);
+
+                // Trend/Note
+                if (kpi.trend || kpi.note) {
+                    const trend = document.createElement('div');
+                    trend.className = "kpi-trend mt-1 text-muted";
+
+                    let icon = '';
+                    let colorClass = '';
+
+                    if (kpi.trend === 'up') { icon = '<i class="bi bi-arrow-up-right"></i>'; colorClass = 'text-success'; }
+                    if (kpi.trend === 'down') { icon = '<i class="bi bi-arrow-down-right"></i>'; colorClass = 'text-danger'; }
+
+                    trend.innerHTML = `<span class="${colorClass}">${icon} ${kpi.note || ''}</span>`;
+                    kpiBox.appendChild(trend);
+                }
+
+                wrapper.appendChild(kpiBox);
+            });
+
+            container.appendChild(wrapper);
+        }
+
+        function renderChart(chunk, container) {
+            if (!chunk.data || !chunk.data.option) return;
+
+            // Create container for ECharts
+            const chartDiv = document.createElement('div');
+            chartDiv.className = "chart-wrapper border rounded";
+            container.appendChild(chartDiv);
+
+            // Initialize ECharts
+            // We use setTimeout to ensure the div is in DOM before rendering
+            setTimeout(() => {
+                const myChart = echarts.init(chartDiv);
+
+                // Merge default simplistic styles with incoming options
+                const defaultOption = {
+                    grid: { top: 30, right: 30, bottom: 30, left: 50, containLabel: true },
+                    tooltip: { trigger: 'axis' }
+                };
+
+                const finalOption = { ...defaultOption, ...chunk.data.option };
+                myChart.setOption(finalOption);
+
+                // Handle Resize
+                window.addEventListener('resize', () => myChart.resize());
+            }, 0);
+        }
+
+        function renderMap(chunk, container) {
+            // Simple visualizer for the Map DTO (List of Markers)
+            // since we might not have GeoJSON loaded for ECharts maps in this simple demo.
+            if (!chunk.data || !chunk.data.static) return;
+
+            const wrapper = document.createElement('div');
+            wrapper.className = "mt-3";
+
+            const title = document.createElement('h6');
+            title.className = "fw-bold text-muted mb-2";
+            title.innerHTML = '<i class="bi bi-geo-alt-fill text-danger"></i> Geographic Data Points';
+            wrapper.appendChild(title);
+
+            const ul = document.createElement('ul');
+            ul.className = "list-group list-group-flush border rounded";
+
+            chunk.data.static.forEach(marker => {
+                const li = document.createElement('li');
+                li.className = "list-group-item d-flex justify-content-between align-items-center";
+                li.innerHTML = `
+                        <span>
+                            <span class="text-primary fw-semibold">${marker.name}</span>
+                            <div class="small text-muted">${marker.latlon.join(', ')}</div>
+                        </span>
+                        <span class="badge bg-light text-dark border">${marker.color || 'Info'}</span>
+                    `;
+                ul.appendChild(li);
+            });
+
+            wrapper.appendChild(ul);
+            container.appendChild(wrapper);
+        }
+
+        // --- UTILITIES ---
+
+        function handleAction(action) {
+            if (!action) return;
+
+            if (action.type === 'navigate') {
+                // Simulate Navigation
+                alert(`Navigating to: ${action.target}`);
+                // window.location.href = action.target;
+            } else if (action.type === 'followup') {
+                // Set input and search
+                searchInput.value = action.prompt;
+                performSearch();
+            }
+        }
+
+        function clearUI() {
+            resultsContainer.innerHTML = '';
+            errorContainer.style.display = 'none';
+        }
+
+        function showError(msg) {
+            errorContainer.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i> ${msg}`;
+            errorContainer.style.display = 'block';
+        }
+
+        function setLoading(isLoading) {
+            searchButton.disabled = isLoading;
+            searchButtonSpinner.style.display = isLoading ? 'inline-block' : 'none';
+            searchButtonText.textContent = isLoading ? 'Thinking...' : 'Search';
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,406 @@
+# Database: california_schools
+
+## Schema
+CREATE TABLE frpm
+(
+    CDSCode                                       TEXT not null
+        primary key,
+    `Academic Year`                               TEXT  null,
+    `County Code`                                 TEXT  null,
+    `District Code`                               INTEGER         null,
+    `School Code`                                 TEXT  null,
+    `County Name`                                 TEXT null,
+    `District Name`                               TEXT null,
+    `School Name`                                 TEXT null,
+    `District Type`                               TEXT null,
+    `School Type`                                 TEXT null,
+    `Educational Option Type`                     TEXT null,
+    `NSLP Provision Status`                       TEXT null,
+    `Charter School (Y/N)`                        INTEGER    null,
+    `Charter School Number`                       TEXT  null,
+    `Charter Funding Type`                        TEXT null,
+    IRC                                           INTEGER    null,
+    `Low Grade`                                   TEXT  null,
+    `High Grade`                                  TEXT null,
+    `Enrollment (K-12)`                           REAL      null,
+    `Free Meal Count (K-12)`                      REAL       null,
+    `Percent (%) Eligible Free (K-12)`            REAL       null,
+    `FRPM Count (K-12)`                           REAL       null,
+    `Percent (%) Eligible FRPM (K-12)`            REAL       null,
+    `Enrollment (Ages 5-17)`                      REAL       null,
+    `Free Meal Count (Ages 5-17)`                 REAL       null,
+    `Percent (%) Eligible Free (Ages 5-17)`       REAL       null,
+    `FRPM Count (Ages 5-17)`                      REAL       null,
+    `Percent (%) Eligible FRPM (Ages 5-17)`       REAL       null,
+    `2013-14 CALPADS Fall 1 Certification Status` INTEGER    null,
+    foreign key (CDSCode) references schools (CDSCode)
+);
+
+CREATE TABLE satscores
+(
+    cds         TEXT not null
+        primary key,
+    rtype       TEXT  not null,
+    sname       TEXT null,
+    dname       TEXT null,
+    cname       TEXT null,
+    enroll12    INTEGER         not null,
+    NumTstTakr  INTEGER          not null,
+    AvgScrRead  INTEGER          null,
+    AvgScrMath  INTEGER          null,
+    AvgScrWrite INTEGER          null,
+    NumGE1500   INTEGER          null,
+--     PctGE1500   double      null,
+        foreign key (cds) references schools (CDSCode)
+);
+
+CREATE TABLE schools
+(
+    CDSCode     TEXT not null
+        primary key,
+    NCESDist    TEXT  null,
+    NCESSchool  TEXT  null,
+    StatusType  TEXT  not null,
+    County      TEXT not null,
+    District    TEXT not null,
+    School      TEXT null,
+    Street      TEXT null,
+    StreetAbr   TEXT null,
+    City        TEXT null,
+    Zip         TEXT null,
+    State       TEXT  null,
+    MailStreet  TEXT null,
+    MailStrAbr  TEXT null,
+    MailCity    TEXT null,
+    MailZip     TEXT null,
+    MailState   TEXT  null,
+    Phone       TEXT null,
+    Ext         TEXT  null,
+    Website     TEXT null,
+    OpenDate    DATE        null,
+    ClosedDate  DATE        null,
+    Charter     INTEGER    null,
+    CharterNum  TEXT  null,
+    FundingType TEXT null,
+    DOC         TEXT  not null,
+    DOCType     TEXT not null,
+    SOC         TEXT  null,
+    SOCType     TEXT null,
+    EdOpsCode   TEXT  null,
+    EdOpsName   TEXT null,
+    EILCode     TEXT  null,
+    EILName     TEXT null,
+    GSoffered   TEXT null,
+    GSserved    TEXT  null,
+    Virtual     TEXT  null,
+    Magnet      INTEGER   null,
+    Latitude    REAL      null,
+    Longitude   REAL      null,
+    AdmFName1   TEXT null,
+    AdmLName1   TEXT null,
+    AdmEmail1   TEXT null,
+    AdmFName2   TEXT null,
+    AdmLName2   TEXT null,
+    AdmEmail2   TEXT null,
+    AdmFName3   TEXT  null,
+    AdmLName3   TEXT null,
+    AdmEmail3   TEXT null,
+    LastUpdate  DATE        not null
+);
+
+## Business context
+semantic_models:
+  - table_name: frpm
+    name: "California School Meal Program Eligibility"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - 2013-14 CALPADS Fall 1 Certification Status (bigint): Code indicating the certification status of the school's CALPADS Fall 1 data submission for the 2013-14 academic year.
+        observed: 9,986 rows, 0% empty, 1 distinct, range 1 .. 1
+        values: '1' (9,986) = Fall 1 student data submission certified
+      - Academic Year (text): The school year to which the record applies, such as 2013-14.
+        observed: 9,986 rows, 0% empty, 1 distinct, range 2014-2015 .. 2014-2015
+      - cdscode (text): The unique 14-digit California Department of Education code that combines county, district, and school codes to identify each school.
+        observed: 9,986 rows, 0% empty, 9,986 distinct, range 01100170109835 .. 58727695838305
+      - Charter Funding Type (text): The category describing how a charter school is funded, such as directly or locally funded.
+        observed: 9,986 rows, 88.3% empty, 3 distinct, range Directly funded .. Not in CS funding model
+        values: 'Directly funded' (838) = Charter receives state funding directly, not through district; 'Locally funded' (328) = Charter receives funding through its local district; 'Not in CS funding model' (1) = Not part of the charter school funding model
+      - Charter School (Y/N) (bigint): Flag indicating whether the school is a charter school (1 = yes, 0 = no).
+        observed: 9,986 rows, 0.5% empty, 2 distinct, range 0 .. 1
+        values: '0' (8,774) = Not a charter school; '1' (1,167) = Charter school
+      - Charter School Number (text): The unique number assigned by the state to identify a charter school.
+        observed: 9,986 rows, 88.3% empty, 1,152 distinct, range 0001 .. 1700
+      - County Code (text): The two-digit code assigned to identify the California county.
+        observed: 9,986 rows, 0% empty, 58 distinct, range 01 .. 58
+      - County Name (text): The name of the California county in which the school is located.
+        observed: 9,986 rows, 0% empty, 58 distinct, range Alameda .. Yuba
+      - District Code (bigint): The unique numeric code assigned to identify the school district.
+        observed: 9,986 rows, 0% empty, 1,012 distinct, range 10017 .. 76901
+      - District Name (text): The official name of the school district to which the school belongs.
+        observed: 9,986 rows, 0% empty, 1,000 distinct, range ABC Unified .. Yucaipa-Calimesa Joint Unified
+      - District Type (text): The category of the school district, such as unified, elementary, or high school district.
+        observed: 9,986 rows, 0% empty, 8 distinct, range County Office of Education (COE) .. Unified School District
+        values: 'Unified School District' (6,744) = District serving kindergarten through grade 12; 'Elementary School District' (2,356) = District serving elementary grades only; 'High School District' (529) = District serving high school grades only; 'County Office of Education (COE)' (334) = County-level education agency overseeing schools; 'State Board of Education' (10) = State-level board overseeing schools directly; 'Statewide Benefit Charter' (6) = Charter operating under statewide benefit status; 'Non-School Locations' (4) = Non-school sites such as offices or facilities; 'State Special Schools' (3) = State-operated schools for specialized student needs
+      - Educational Option Type (text): The educational program model or option under which the school operates, such as traditional, continuation, or alternative.
+        observed: 9,986 rows, 0.5% empty, 12 distinct, range Alternative School of Choice .. Youth Authority School
+        values: 'Traditional' (8,696) = Regular mainstream school program; 'Continuation School' (459) = Alternative school for students needing credit recovery; 'Alternative School of Choice' (259) = Specialized school students choose to attend; 'Community Day School' (203) = Program for expelled or probation-referred students; 'Special Education School' (128) = School serving students with disabilities; 'County Community School' (84) = County-run school for expelled or probation students; 'Juvenile Court School' (74) = School located in juvenile detention facilities; 'Opportunity School' (24) = Alternative school for students not succeeding traditionally; 'District Special Education Consortia School' (4) = Special education school run by a district consortium; 'Youth Authority School' (4) = School in state youth correctional facility; 'State Special School' (3) = State-operated school for specialized student needs; 'Home and Hospital' (3) = Instruction for students at home or in hospital
+      - Enrollment (Ages 5-17) (double precision): The total number of students aged 5-17 enrolled at the school.
+        observed: 9,986 rows, 0.1% empty, 1,845 distinct, range 1 .. 5271
+      - Enrollment (K-12) (double precision): The total number of students enrolled in grades K-12 at the school.
+        observed: 9,986 rows, 0% empty, 1,882 distinct, range 1 .. 5333
+      - Free Meal Count (Ages 5-17) (double precision): The number of students aged 5-17 who are eligible for free meals.
+        observed: 9,986 rows, 0.8% empty, 1,205 distinct, range 1 .. 3864
+      - Free Meal Count (K-12) (double precision): The number of students in grades K-12 who are eligible for free meals.
+        observed: 9,986 rows, 0.6% empty, 1,216 distinct, range 1 .. 3927
+      - FRPM Count (Ages 5-17) (double precision): The number of students aged 5-17 who are eligible for free or reduced-price meals.
+        observed: 9,986 rows, 0.7% empty, 1,330 distinct, range 1 .. 4347
+      - FRPM Count (K-12) (double precision): The number of students in grades K-12 who are eligible for free or reduced-price meals.
+        observed: 9,986 rows, 0.5% empty, 1,361 distinct, range 1 .. 4419
+      - High Grade (text): The highest grade level offered by the school.
+        observed: 9,986 rows, 0% empty, 17 distinct, range 1 .. Post Secondary
+        values: '12' (2,641) = Grade 12 is highest grade offered; '5' (2,534) = Grade 5 is highest grade offered; '8' (2,401) = Grade 8 is highest grade offered; '6' (2,091) = Grade 6 is highest grade offered; '3' (68) = Grade 3 is highest grade offered; '4' (65) = Grade 4 is highest grade offered; '2' (40) = Grade 2 is highest grade offered; 'Adult' (35) = Highest level is adult education; '7' (30) = Grade 7 is highest grade offered; '1' (22) = Grade 1 is highest grade offered; '9' (19) = Grade 9 is highest grade offered; 'K' (18) = Kindergarten is highest grade offered; '10' (13) = Grade 10 is highest grade offered; '11' (5) = Grade 11 is highest grade offered; 'P' (2) = Preschool is highest level offered; '13' (1) = Grade 13 (post-12) is highest level offered; 'Post Secondary' (1) = Highest level is postsecondary education
+      - irc (bigint): A numeric indicator code from the source CDE school records; its exact definition is not specified in the input and should be confirmed with the data source.
+        observed: 9,986 rows, 0.5% empty, 2 distinct, range 0 .. 1
+        values: '0' (9,212) = Income Reporting Code flag not set; '1' (729) = Income Reporting Code flag set
+      - Low Grade (text): The lowest grade level offered by the school.
+        observed: 9,986 rows, 0% empty, 15 distinct, range 1 .. P
+        values: 'K' (6,057) = Kindergarten is lowest grade offered; '9' (1,733) = Grade 9 is lowest grade offered; '6' (1,024) = Grade 6 is lowest grade offered; '7' (651) = Grade 7 is lowest grade offered; 'P' (181) = Preschool is lowest level offered; '5' (99) = Grade 5 is lowest grade offered; '4' (68) = Grade 4 is lowest grade offered; '10' (44) = Grade 10 is lowest grade offered; '1' (42) = Grade 1 is lowest grade offered; '3' (38) = Grade 3 is lowest grade offered; '2' (19) = Grade 2 is lowest grade offered; '11' (14) = Grade 11 is lowest grade offered; '8' (10) = Grade 8 is lowest grade offered; '12' (3) = Grade 12 is lowest grade offered; 'Adult' (3) = Lowest level is adult education
+      - NSLP Provision Status (text): The school's participation status in the National School Lunch Program provision options, such as Provision 2 or Provision 3.
+        observed: 9,986 rows, 81.5% empty, 7 distinct, range Breakfast Provision 2 .. Provision 3
+        values: 'Provision 2' (1,365) = Lunch program Provision 2 option; eligibility determined less often; 'Breakfast Provision 2' (285) = Breakfast-only Provision 2 option for free meal eligibility; 'CEP' (172) = Community Eligibility Provision; free meals for all students; 'Multiple Provision Types' (11) = Uses more than one NSLP provision type; 'Provision 1' (7) = Lunch program Provision 1 option; annual eligibility applications; 'Lunch Provision 2' (5) = Lunch-only Provision 2 option for free meal eligibility; 'Provision 3' (2) = Lunch program Provision 3 option; eligibility set once
+      - Percent (%) Eligible Free (Ages 5-17) (double precision) [unit: %]: The percentage of students aged 5-17 who are eligible for free meals.
+        observed: 9,986 rows, 0.8% empty, 8,552 distinct, range 0.00179856115107914 .. 1, unit %
+      - Percent (%) Eligible Free (K-12) (double precision) [unit: %]: The percentage of students in grades K-12 who are eligible for free meals.
+        observed: 9,986 rows, 0.6% empty, 8,658 distinct, range 0.00176056338028169 .. 1, unit %
+      - Percent (%) Eligible FRPM (Ages 5-17) (double precision) [unit: %]: The percentage of students aged 5-17 who are eligible for free or reduced-price meals.
+        observed: 9,986 rows, 0.7% empty, 8,557 distinct, range 0.00220507166482911 .. 1, unit %
+      - Percent (%) Eligible FRPM (K-12) (double precision) [unit: %]: The percentage of students in grades K-12 who are eligible for free or reduced-price meals.
+        observed: 9,986 rows, 0.5% empty, 8,623 distinct, range 0.00220507166482911 .. 1, unit %
+      - School Code (text): The unique code assigned to identify the school within its district.
+        observed: 9,986 rows, 0% empty, 9,942 distinct, range 0000000 .. 9010745
+      - School Name (text): The official name of the school.
+        observed: 9,986 rows, 0% empty, 8,652 distinct, range 21st Century Learning Institute .. one.Charter
+      - School Type (text): The category of school based on its instructional level or purpose, such as elementary, middle, or high school.
+        observed: 9,986 rows, 0.5% empty, 17 distinct, range Alternative Schools of Choice .. Youth Authority Facilities
+        values: 'Elementary Schools (Public)' (5,584) = Public school serving elementary grades; 'High Schools (Public)' (1,331) = Public school serving high school grades; 'Intermediate/Middle Schools (Public)' (1,299) = Public school serving middle grades; 'Continuation High Schools' (459) = Alternative high school for credit recovery students; 'Alternative Schools of Choice' (259) = Specialized school students voluntarily choose to attend; 'K-12 Schools (Public)' (240) = Public school serving kindergarten through grade 12; 'Elemen Schools In 1 School Dist. (Public)' (206) = Elementary school in a single-school district; 'District Community Day Schools' (203) = District program for expelled or probation students; 'Special Education Schools (Public)' (132) = Public school serving students with disabilities; 'County Community' (75) = County-run school for expelled or probation students; 'Juvenile Court Schools' (74) = School located in juvenile detention facilities; 'Junior High Schools (Public)' (46) = Public school serving junior high grades; 'Opportunity Schools' (23) = Alternative school for students not succeeding traditionally; 'Youth Authority Facilities' (4) = School in state youth correctional facility; 'State Special Schools' (3) = State-operated school for specialized student needs; 'Preschool' (2) = School providing preschool education; 'High Schools In 1 School Dist. (Public)' (1) = High school in a single-school district
+    joins:
+      - target_table: schools
+        condition: "LEFT JOIN schools ON frpm.cdscode = schools.cdscode"
+        cardinality: many_to_one
+      - target_table: satscores
+        condition: "LEFT JOIN satscores ON frpm.cdscode = satscores.cds"
+        cardinality: many_to_one
+      - target_table: schools
+        condition: "LEFT JOIN schools ON frpm.Charter School Number = schools.charternum"
+        cardinality: many_to_one
+    measures:
+      - id: FRPM Count (Ages 5-17)
+        expr: "SUM(\"FRPM Count (Ages 5-17)\")"
+        synonyms: [FRPM students (5-17), free or reduced-price meal count, FRPM enrollment]
+        desc: "The number of students aged 5-17 who are eligible for free or reduced-price meals."
+      - id: Enrollment (Ages 5-17)
+        expr: "SUM(\"Enrollment (Ages 5-17)\")"
+        synonyms: [student count (5-17), school enrollment (ages 5-17), student headcount]
+        desc: "The total number of students aged 5-17 enrolled at the school."
+      - id: FRPM Count (K-12)
+        expr: "SUM(\"FRPM Count (K-12)\")"
+        synonyms: [FRPM students (K-12), free or reduced-price meal count (K-12), K-12 FRPM enrollment]
+        desc: "The number of students in grades K-12 who are eligible for free or reduced-price meals."
+      - id: Enrollment (K-12)
+        expr: "SUM(\"Enrollment (K-12)\")"
+        synonyms: [K-12 student count, total school enrollment, student headcount (K-12)]
+        desc: "The total number of students enrolled in grades K-12 at the school."
+      - id: total_enrollment_k12
+        expr: "SUM(\"Enrollment (K-12)\")"
+        synonyms: [K-12 enrollment, student enrollment K-12, enrolled students K-12]
+        desc: "Total number of students enrolled in grades K-12 across the selected schools."
+      - id: total_enrollment_ages_5_17
+        expr: "SUM(\"Enrollment (Ages 5-17)\")"
+        synonyms: [enrollment ages 5-17, student enrollment 5-17]
+        desc: "Total number of students aged 5-17 enrolled across the selected schools."
+  - table_name: satscores
+    name: "California School SAT Performance"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - avgscrmath (bigint): The mean SAT Math section score across the test takers at the school or district.
+        observed: 2,269 rows, 26.3% empty, 295 distinct, range 289 .. 699
+      - avgscrread (bigint): The mean SAT Critical Reading section score across the test takers at the school or district.
+        observed: 2,269 rows, 26.3% empty, 269 distinct, range 308 .. 653
+      - avgscrwrite (bigint): The mean SAT Writing section score across the test takers at the school or district.
+        observed: 2,269 rows, 26.3% empty, 267 distinct, range 312 .. 671
+      - cds (text): The unique County-District-School code that identifies each school in the state education system.
+        observed: 2,269 rows, 0% empty, 2,269 distinct, range 10101080000000 .. 9737830930073
+      - cname (text): The name of the county in which the school or district is located.
+        observed: 2,269 rows, 0% empty, 57 distinct, range Alameda .. Yuba
+      - dname (text): The name of the school district to which the school belongs.
+        observed: 2,269 rows, 0% empty, 520 distinct, range ABC Unified .. Yucaipa-Calimesa Joint Unified
+      - enroll12 (bigint): The number of students enrolled in 12th grade at the school or district.
+        observed: 2,269 rows, 0% empty, 835 distinct, range 0 .. 43324
+      - numge1500 (bigint): The count of students whose combined SAT score was 1500 or higher.
+        observed: 2,269 rows, 26.3% empty, 368 distinct, range 0 .. 5837
+      - numtsttakr (bigint): The number of students who took the SAT at the school or district.
+        observed: 2,269 rows, 0% empty, 547 distinct, range 0 .. 24305
+      - rtype (text): A code indicating the aggregation level of the record, such as state, county, district, or school.
+        observed: 2,269 rows, 0% empty, 2 distinct, range D .. S
+        values: 'S' (1,749) = School-level record for an individual school; 'D' (520) = District-level aggregate record for a school district
+      - sname (text): The official name of the school.
+        observed: 2,269 rows, 22.9% empty, 1,665 distinct, range 21st Century Learning Institute .. one.Charter
+    joins:
+      - target_table: schools
+        condition: "LEFT JOIN schools ON satscores.cds = schools.cdscode"
+        cardinality: many_to_one
+      - target_table: frpm
+        condition: "LEFT JOIN frpm ON satscores.cds = frpm.cdscode"
+        cardinality: many_to_one
+    measures:
+      - id: enroll12
+        expr: "SUM(enroll12)"
+        synonyms: [senior enrollment, grade 12 students, twelfth-grade enrollment]
+        desc: "The number of students enrolled in 12th grade at the school or district."
+      - id: total_12th_grade_enrollment
+        expr: "SUM(enroll12)"
+        synonyms: [senior enrollment, grade 12 enrollment, 12th grade students]
+        desc: "Total number of students enrolled in 12th grade across the selected schools or districts. Summing across both school and district records double counts students."
+      - id: numge1500
+        expr: "SUM(numge1500)"
+        synonyms: [students scoring 1500+, high SAT scorers, SAT 1500+ count]
+        desc: "The count of students whose combined SAT score was 1500 or higher."
+      - id: total_sat_test_takers
+        expr: "SUM(numtsttakr)"
+        synonyms: [SAT takers, number of SAT test takers, SAT test volume, students tested]
+        desc: "Total number of students who took the SAT across the selected schools or districts. Summing across both school ('S') and district ('D') records double counts students, so filter by rtype when needed."
+      - id: total_students_scoring_1500_plus
+        expr: "SUM(numge1500)"
+        synonyms: [high scorers, students with 1500+, count of 1500+ scorers, high composite scorers]
+        desc: "Total count of students whose combined SAT score was 1500 or higher across the selected schools or districts."
+  - table_name: schools
+    name: "California Schools Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - admemail1 (text): The email address of the primary school administrator contact.
+        observed: 17,686 rows, 34% empty, 10,492 distinct
+      - admemail2 (text): The email address of the second school administrator contact.
+        observed: 17,686 rows, 97.6% empty, 382 distinct
+      - admemail3 (text): The email address of the third school administrator contact.
+        observed: 17,686 rows, 99.8% empty, 42 distinct
+      - admfname1 (text): The first name of the primary school administrator contact.
+        observed: 17,686 rows, 33.8% empty, 2,327 distinct
+      - admfname2 (text): The first name of the second school administrator contact.
+        observed: 17,686 rows, 97.6% empty, 285 distinct
+      - admfname3 (text): The first name of the third school administrator contact.
+        observed: 17,686 rows, 99.8% empty, 40 distinct
+      - admlname1 (text): The last name of the primary school administrator contact.
+        observed: 17,686 rows, 33.8% empty, 6,394 distinct
+      - admlname2 (text): The last name of the second school administrator contact.
+        observed: 17,686 rows, 97.6% empty, 363 distinct
+      - admlname3 (text): The last name of the third school administrator contact.
+        observed: 17,686 rows, 99.8% empty, 42 distinct
+      - cdscode (text): The unique 14-digit County-District-School code that identifies each school in the state education system.
+        observed: 17,686 rows, 0% empty, 17,686 distinct, range 01100170000000 .. 58727695838305
+      - charter (bigint): A numeric code indicating whether the school is a charter school and, if so, its charter designation.
+        observed: 17,686 rows, 7.7% empty, 2 distinct, range 0 .. 1
+        values: '0' (14,588) = Not a charter school; '1' (1,729) = Charter school
+      - charternum (text): The text-formatted identifier assigned to a charter school by the authorizing agency.
+        observed: 17,686 rows, 89.8% empty, 1,763 distinct, range 0000 .. 1838
+      - city (text): The city in which the school's physical location is situated.
+        observed: 17,686 rows, 1.7% empty, 1,165 distinct, range Acampo .. Zenia
+      - closeddate (text): The date on which the school was closed or ceased operations, stored as text.
+        observed: 17,686 rows, 67.8% empty, 899 distinct, range 1980-07-01 .. 2016-09-01, format YYYY-MM-DD
+      - county (text): The county in which the school is located.
+        observed: 17,686 rows, 0% empty, 58 distinct, range Alameda .. Yuba
+      - district (text): The name of the school district to which the school belongs.
+        observed: 17,686 rows, 0% empty, 1,411 distinct, range ABC Unified .. Yucaipa-Calimesa Joint Unified
+      - doc (text): The coded value representing the district ownership category.
+        observed: 17,686 rows, 0% empty, 12 distinct, range 00 .. 99
+        values: '54' (10,190) = Unified school district; '52' (4,378) = Elementary school district; '00' (1,703) = County office of education; '56' (1,079) = High school district; '98' (156) = Regional occupation center or program; '02' (69) = State board of education; '34' (49) = Non-school location; '58' (33) = Community college district; '03' (11) = Statewide benefit charter; '99' (10) = Administration only; '31' (6) = State special schools; '42' (2) = Joint powers authority
+      - doctype (text): The descriptive name of the district ownership category, such as state or county-operated.
+        observed: 17,686 rows, 0% empty, 12 distinct, range Administration Only .. Unified School District
+        values: 'Unified School District' (10,190) = District serving both elementary and high grades; 'Elementary School District' (4,378) = District serving elementary grades only; 'County Office of Education (COE)' (1,703) = County-level education office; 'High School District' (1,079) = District serving high school grades only; 'Regional Occupation Center/Program (ROC/P)' (156) = Regional vocational training center or program; 'State Board of Education' (69) = State-level education board oversight; 'Non-School Locations' (49) = Sites not classified as schools; 'Community College District' (33) = Community college district office; 'Statewide Benefit Charter' (11) = Charter operating statewide under benefit model; 'Administration Only' (10) = Administrative office without instruction; 'State Special Schools' (6) = State-operated special schools office; 'Joint Powers Authority (JPA)' (2) = Multi-agency joint governing authority
+      - edopscode (text): The coded value representing the school's education option type.
+        observed: 17,686 rows, 32.3% empty, 13 distinct, range ALTSOC .. YTH
+        values: 'TRAD' (10,103) = Traditional; 'CON' (539) = Continuation school; 'COMMDAY' (486) = Community day school; 'ALTSOC' (320) = Alternative school of choice; 'SPEC' (228) = Special education school; 'COMM' (133) = County community school; 'JUV' (94) = Juvenile court school; 'OPP' (47) = Opportunity school; 'YTH' (6) = Youth authority school; 'ROP' (6) = Regional occupational program; 'HOMHOS' (5) = Home and hospital instruction; 'SPECON' (5) = District special education consortia school; 'SSS' (3) = State special school
+      - edopsname (text): The descriptive name of the school's education option type, such as traditional or continuation.
+        observed: 17,686 rows, 32.3% empty, 13 distinct, range Alternative School of Choice .. Youth Authority School
+        values: 'Traditional' (10,103) = Standard traditional school operation; 'Continuation School' (539) = Serves students needing credit recovery or alternative completion; 'Community Day School' (486) = Short-term program for expelled or at-risk students; 'Alternative School of Choice' (320) = Alternative school students select voluntarily; 'Special Education School' (228) = Serves students with special education needs; 'County Community School' (133) = County-run school for expelled or at-risk students; 'Juvenile Court School' (94) = Education for youth in juvenile court facilities; 'Opportunity School' (47) = Serves students needing a flexible alternative setting; 'Youth Authority School' (6) = Operated under state youth correctional authority; 'ROP' (6) = Regional occupational program vocational training; 'District Special Education Consortia School' (5) = Special education school run by a district consortium; 'Home and Hospital' (5) = Instruction for students confined at home or hospital; 'State Special School' (3) = State-operated school for specialized student populations
+      - eilcode (text): The coded value representing the school's educational instructional level.
+        observed: 17,686 rows, 7.7% empty, 7 distinct, range A .. UG
+        values: 'ELEM' (7,298) = Elementary; 'HS' (3,367) = High school; 'UG' (2,525) = Ungraded; 'INTMIDJR' (1,845) = Intermediate, middle, or junior high; 'ELEMHIGH' (774) = Combined elementary and high school; 'A' (352) = Adult; 'PS' (156) = Preschool
+      - eilname (text): The descriptive name of the school's educational instructional level, such as elementary or high school.
+        observed: 17,686 rows, 7.7% empty, 7 distinct, range Adult .. Ungraded
+        values: 'Elementary' (7,298) = Elementary grades instruction level; 'High School' (3,367) = High school grades instruction level; 'Ungraded' (2,525) = Ungraded instruction with no fixed grade levels; 'Intermediate/Middle/Junior High' (1,845) = Intermediate, middle, or junior high grades; 'Elementary-High Combination' (774) = Combined elementary through high school grades; 'Adult' (352) = Adult education instruction level; 'Preschool' (156) = Preschool instruction level
+      - ext (text): The telephone extension number associated with the school's main phone line.
+        observed: 17,686 rows, 96.9% empty, 379 distinct
+      - fundingtype (text): The category describing how the school is funded, such as direct-funded or locally funded.
+        observed: 17,686 rows, 90.7% empty, 3 distinct, range Directly funded .. Not in CS funding model
+        values: 'Directly funded' (1,176) = Receives state funds directly; 'Locally funded' (460) = Funded through local district or sponsor; 'Not in CS funding model' (6) = Not part of charter school funding model
+      - gsoffered (text): The range of grade levels the school is authorized or offers to students.
+        observed: 17,686 rows, 21.9% empty, 94 distinct, range 1 .. P-Post Secondary
+      - gsserved (text): The range of grade levels actually served by the school.
+        observed: 17,686 rows, 32.5% empty, 81 distinct, range 1 .. K-9
+      - lastupdate (text): The date and time when the school directory record was most recently modified.
+        observed: 17,686 rows, 0% empty, 757 distinct, range 1999-06-24 .. 2016-10-12, format YYYY-MM-DD
+      - latitude (double precision): The geographic latitude coordinate of the school's physical location.
+        observed: 17,686 rows, 27.3% empty, 11,436 distinct, range 32.547737 .. 44.219305
+      - longitude (double precision): The geographic longitude coordinate of the school's physical location.
+        observed: 17,686 rows, 27.3% empty, 11,278 distinct, range -124.28481 .. -83.781133
+      - magnet (bigint): A code indicating whether the school is designated as a magnet school.
+        observed: 17,686 rows, 40% empty, 2 distinct, range 0 .. 1
+        values: '0' (10,091) = Not designated as a magnet school; '1' (519) = Designated as a magnet school
+      - mailcity (text): The city portion of the school's mailing address.
+        observed: 17,686 rows, 1.7% empty, 1,132 distinct, range Acampo .. Yucca Valley
+      - mailstate (text): The state portion of the school's mailing address.
+        observed: 17,686 rows, 1.7% empty, 1 distinct, range CA .. CA
+        values: 'CA' (17,394) = California
+      - mailstrabr (text): The abbreviated form of the street name in the school's mailing address.
+        observed: 17,686 rows, 1.7% empty, 12,429 distinct, range (Never Opened Per Cbeds Dir.) .. c/o Arvin High PO Box 518
+      - mailstreet (text): The full street address line of the school's mailing address.
+        observed: 17,686 rows, 1.7% empty, 12,395 distinct, range (Never Opened Per Cbeds Dir.) .. c/o Arvin High PO Box 518
+      - mailzip (text): The postal ZIP code of the school's mailing address.
+        observed: 17,686 rows, 1.7% empty, 10,298 distinct, range 65546 .. 97635-0084
+      - ncesdist (text): The unique identifier assigned to the school district by the National Center for Education Statistics.
+        observed: 17,686 rows, 5.8% empty, 1,193 distinct, range 0600001 .. 0691137
+      - ncesschool (text): The unique identifier assigned to the school by the National Center for Education Statistics.
+        observed: 17,686 rows, 28.5% empty, 12,321 distinct, range 00001 .. 14003
+      - opendate (text): The date on which the school began operations, stored as text.
+        observed: 17,686 rows, 7.7% empty, 1,406 distinct, range 1850-07-01 .. 2017-09-22, format YYYY-MM-DD
+      - phone (text): The main contact telephone number for the school.
+        observed: 17,686 rows, 33.7% empty, 10,632 distinct
+      - school (text): The official name of the school.
+        observed: 17,686 rows, 7.7% empty, 13,875 distinct, range '3R' Middle .. one.Charter
+      - soc (text): The coded value representing the school ownership category.
+        observed: 17,686 rows, 7.7% empty, 20 distinct, range 08 .. 98
+        values: '60' (7,591) = Elementary schools; '66' (1,776) = High schools; '62' (1,652) = Intermediate or middle schools; '68' (754) = Continuation high schools; '09' (750) = Special education schools; '69' (615) = District community day schools; '70' (551) = Adult education centers; '10' (500) = Alternative schools of choice; '63' (500) = County community schools; '65' (438) = K-12 schools; '61' (273) = Elementary schools in single-school districts; '08' (272) = Preschool programs; '14' (254) = Juvenile court schools; '64' (122) = Junior high schools; '13' (120) = Opportunity schools; '98' (86) = Regional occupational center or program; '11' (43) = Youth authority facilities; '15' (11) = Other county or district programs; '67' (6) = High schools in single-school districts; '31' (3) = State special schools
+      - soctype (text): The descriptive name of the school ownership category, such as public or private.
+        observed: 17,686 rows, 7.7% empty, 20 distinct, range Adult Education Centers .. Youth Authority Facilities
+        values: 'Elementary Schools (Public)' (7,591) = Public elementary schools; 'High Schools (Public)' (1,776) = Public high schools; 'Intermediate/Middle Schools (Public)' (1,652) = Public intermediate or middle schools; 'Continuation High Schools' (754) = Continuation high schools for credit recovery; 'Special Education Schools (Public)' (750) = Public special education schools; 'District Community Day Schools' (615) = District-run community day schools; 'Adult Education Centers' (551) = Adult education centers; 'Alternative Schools of Choice' (500) = Alternative schools students choose voluntarily; 'County Community' (500) = County community schools; 'K-12 Schools (Public)' (438) = Public schools spanning kindergarten through grade 12; 'Elemen Schools In 1 School Dist. (Public)' (273) = Elementary schools in single-school districts; 'Preschool' (272) = Preschool programs; 'Juvenile Court Schools' (254) = Schools within juvenile court facilities; 'Junior High Schools (Public)' (122) = Public junior high schools; 'Opportunity Schools' (120) = Flexible alternative schools for at-risk students; 'ROC/ROP' (86) = Regional occupational center or program; 'Youth Authority Facilities' (43) = Schools within youth correctional facilities; 'Other County Or District Programs' (11) = Other county or district-run programs; 'High Schools In 1 School Dist. (Public)' (6) = High schools in single-school districts; 'State Special Schools' (3) = State-operated special schools
+      - state (text): The state in which the school's physical location is situated.
+        observed: 17,686 rows, 1.7% empty, 1 distinct, range CA .. CA
+        values: 'CA' (17,393) = California
+      - statustype (text): The current operational status of the school, such as active or closed.
+        observed: 17,686 rows, 0% empty, 4 distinct, range Active .. Pending
+        values: 'Active' (11,708) = Currently operating; 'Closed' (4,518) = No longer operating; 'Merged' (1,448) = Combined into another school; 'Pending' (12) = Status not yet finalized
+      - street (text): The full street address line of the school's physical location.
+        observed: 17,686 rows, 1.7% empty, 13,593 distinct, range 1 Carnes Road .. Zenia Lake Mountain Road & Burgess Ranch Road HC 62 Box 54
+      - streetabr (text): The abbreviated form of the street name for the school's physical location.
+        observed: 17,686 rows, 1.7% empty, 13,633 distinct, range 1 Carnes Rd. .. Zenia Lake Mountain Rd. & Burgess Ranch Rd. HC 62 Box 54
+      - virtual (text): A code indicating the school's virtual or online instruction status.
+        observed: 17,686 rows, 38.8% empty, 3 distinct, range F .. P
+        values: 'N' (9,703) = Not virtual; in-person instruction; 'P' (1,046) = Partially virtual instruction; 'F' (69) = Fully virtual instruction
+      - website (text): The official web address of the school.
+        observed: 17,686 rows, 60.6% empty, 4,082 distinct, range acornstooakscharter.org .. www.yumingschool.org
+      - zip (text): The postal ZIP code of the school's physical location.
+        observed: 17,686 rows, 1.7% empty, 11,184 distinct, range 82025-1703 .. 97635-0084
+    joins:
+      - target_table: satscores
+        condition: "LEFT JOIN satscores ON schools.cdscode = satscores.cds"
+        cardinality: many_to_one
+      - target_table: frpm
+        condition: "LEFT JOIN frpm ON schools.cdscode = frpm.cdscode"
+        cardinality: many_to_one
+      - target_table: frpm
+        condition: "LEFT JOIN frpm ON schools.charternum = frpm.Charter School Number"
+        cardinality: many_to_one
+
+## Question
+Which cities have the top 5 lowest enrollment number for students in grades 1 through 12?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

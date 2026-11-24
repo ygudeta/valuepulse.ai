@@ -1,0 +1,111 @@
+[
+    {
+        "id": "4f2d6b8a-c9e7-4a1c-8f3b-0a2d4e6c8f0b",
+        "name": "Charlotte King",
+        "email": "charlotte@king",
+        "image": "/proto/images/users/cec67e290464181821aae32a5e65dfff7fd703b8.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+            "name": "C-Level"
+        },
+        "department": {
+            "id": "cafe1234-babe-cafe-1234-567890abcdef",
+            "name": "Marketing",
+            "symbol": "vp:i-[mdi--bullhorn]",
+            "color": "oklch(74% 0.238 322.16)"
+        }
+    },
+    {
+        "id": "c1e3a579-2d4b-4f6d-8a2c-9e6b4d8f2a1c",
+        "name": "Lucas Hall",
+        "email": "lucas@hall",
+        "image": "/proto/images/users/56daecb8b2b14f7537b67ef27bccbc44a51f9276.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+            "name": "C-Level"
+        },
+        "department": {
+            "id": "00112233-4455-6677-8899-aabbccddeeff",
+            "name": "Production",
+            "symbol": "vp:i-[mdi--factory]",
+            "color": "oklch(78% 0.154 211.53)"
+        }
+    },
+    {
+        "id": "2237b58e-8b19-4b3e-a0d7-b1f799f2a92c",
+        "name": "Benjamin Nelson",
+        "email": "benjamin@nelson",
+        "image": "/proto/images/users/da698742cb05f878784e8ed1cb9bd4945d160434.jpg",
+        "status": "disabled",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "00112233-4455-6677-8899-aabbccddeeff",
+            "name": "Production",
+            "symbol": "vp:i-[mdi--factory]",
+            "color": "oklch(78% 0.154 211.53)"
+        }
+    },
+    {
+        "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+        "name": "Zoe Claire",
+        "email": "zoe@claire",
+        "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+            "name": "Management",
+            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+            "color": "oklch(82% 0.189 84.429)"
+        }
+    },
+    {
+        "id": "e1a3c579-2d4b-4f6d-8a2c-9e6b4d8f2a1c",
+        "name": "Elijah Wright",
+        "email": "elijah@wright",
+        "image": "/proto/images/users/5774e7af81b66717b0a985a3dbd24dbfafaf8e5c.jpg",
+        "status": "disabled",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "7d4f9e3b-2a1c-4e6f-b8d0-e3c9a7b1f6d5",
+            "name": "Admin"
+        },
+        "department": {
+            "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+            "name": "Purchasing",
+            "symbol": "vp:i-[mdi--cart-plus]",
+            "color": "oklch(47% 0.114 61.907)"
+        }
+    },
+    {
+        "id": "3a5d9b1c-e0f7-4b6e-a8c2-d9e1f3a5b0c6",
+        "name": "Emma Johnson",
+        "email": "emma@johnson",
+        "image": "/proto/images/users/4a62e450cc9b8af5ca48f2b25ecc42035745d256.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "fedcba98-7654-3210-fedc-ba9876543210",
+            "name": "Customer Service",
+            "short": "CS",
+            "symbol": "vp:i-[mdi--headset]",
+            "color": "oklch(76% 0.177 163.223)"
+        }
+    }
+]

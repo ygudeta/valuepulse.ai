@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ValuePulse | Advanced Agent</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+
+    <!-- Libraries and Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/simple-datatables@latest/dist/style.css" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+
+    <!-- Configuration and Custom Styles -->
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        accent: { DEFAULT: '#2563eb' }
+                    },
+                    boxShadow: {
+                        soft: '0 4px 18px rgba(0,0,0,0.06)'
+                    },
+                    borderRadius: {
+                        xl2: '1rem'
+                    },
+                    typography: ({ theme }) => ({
+                        DEFAULT: {
+                            css: {
+                                '--tw-prose-body': theme('colors.zinc[700]'),
+                                '--tw-prose-headings': theme('colors.zinc[900]'),
+                                '--tw-prose-lead': theme('colors.zinc[600]'),
+                                '--tw-prose-bold': theme('colors.zinc[900]'),
+                                '--tw-prose-invert-body': theme('colors.zinc[300]'),
+                                '--tw-prose-invert-headings': theme('colors.zinc[100]'),
+                                '--tw-prose-invert-lead': theme('colors.zinc[400]'),
+                                '--tw-prose-invert-bold': theme('colors.zinc[100]'),
+                            },
+                        },
+                    }),
+                }
+            },
+            plugins: [],
+        };
+    </script>
+
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+
+        html {
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            scroll-behavior: smooth;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-bubble {
+            animation: fadeInUp 0.3s ease-out;
+        }
+
+        @keyframes bounce {
+            0%, 80%, 100% {
+                transform: scale(0);
+            }
+
+            40% {
+                transform: scale(1.0);
+            }
+        }
+
+        .thinking-dot {
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+            .thinking-dot:nth-child(1) {
+                animation-delay: -0.32s;
+            }
+
+            .thinking-dot:nth-child(2) {
+                animation-delay: -0.16s;
+            }
+
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 12px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, .6);
+            color: #fff;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 150ms ease-in-out;
+        }
+
+        pre:hover .copy-btn {
+            opacity: 1;
+        }
+
+        pre {
+            position: relative;
+        }
+
+        .sql-scroll {
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+            .accordion-content.open {
+                max-height: 800px;
+                transition: max-height 0.5s ease-in;
+            }
+
+        .accordion-arrow {
+            transition: transform 0.3s ease-in-out;
+        }
+
+            .accordion-arrow.rotated {
+                transform: rotate(90deg);
+            }
+
+        .datatable-container {
+            border: 1px solid rgb(228 228 231);
+            border-radius: 0.5rem;
+        }
+
+        .dark .datatable-container {
+            border-color: rgb(63 63 70);
+        }
+
+        .datatable-top {
+            display: none !important;
+        }
+
+        .datatable-dropdown, .datatable-pagination, .datatable-info, .datatable-bottom {
+            display: none !important;
+        }
+
+        .datatable-body-scroll {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+
+        tr.anomaly-row {
+            background-color: rgb(254 242 242) !important;
+        }
+
+        .dark tr.anomaly-row {
+            background-color: rgba(153, 27, 27, 0.2) !important;
+        }
+
+        .datatable-sorter {
+            margin-left: 5px;
+        }
+
+        .filter-icon {
+            cursor: pointer;
+            opacity: 0.5;
+            transition: opacity 0.2s;
+        }
+
+            .filter-icon:hover {
+                opacity: 1;
+            }
+
+        .filter-popup {
+            position: absolute;
+            z-index: 100;
+            display: none;
+            max-height: 200px;
+            overflow-y: auto;
+            right: 0;
+            top: 100%;
+        }
+
+        .data-quality-warning {
+            background-color: rgb(254 249 195);
+            border-left: 4px solid rgb(234 179 8);
+            padding: 12px;
+            border-radius: 8px;
+        }
+
+        .dark .data-quality-warning {
+            background-color: rgba(202, 138, 4, 0.1);
+            border-color: rgb(202, 138, 4);
+        }
+
+        .kpi-comparison-up {
+            color: rgb(34 197 94);
+        }
+
+        .dark .kpi-comparison-up {
+            color: rgb(74 222 128);
+        }
+
+        .kpi-comparison-down {
+            color: rgb(239 68 68);
+        }
+
+        .dark .kpi-comparison-down {
+            color: rgb(248 113 113);
+        }
+    </style>
+</head>
+<body class="h-full bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="border-b border-zinc-200 dark:border-zinc-800">
+            <div class="mx-auto w-full max-w-[900px] px-5 sm:px-6 py-3 flex items-center justify-between">
+                <div class="text-xl font-bold text-sky-600 dark:text-sky-400 tracking-tight">ValuePulse</div>
+                <button id="themeToggle" class="rounded-lg p-2 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    <svg id="theme-icon-light" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 4.343a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM6.464 13.536a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75H2.75a.75.75 0 010-1.5H4.25A.75.75 0 015 10zM14.596 15.657a.75.75 0 01-1.06 0l-1.06-1.06a.75.75 0 011.06-1.06l1.06 1.06a.75.75 0 010 1.06zM5.404 5.404a.75.75 0 01-1.06 0L3.28 4.343a.75.75 0 111.06-1.06l1.061 1.06a.75.75 0 010 1.06z"></path></svg>
+                    <svg id="theme-icon-dark" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M7.455 2.104a.75.75 0 00-.81 1.259 7.5 7.5 0 009.058 9.058.75.75 0 001.26-.81 5.25 5.25 0 00-9.507-9.507z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1">
+            <div id="chat-container" class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 h-full flex flex-col">
+                <div id="chat-scroll" class="flex-1 overflow-y-auto py-6 space-y-6">
+                    <!-- Welcome Message -->
+                    <article class="message-bubble agent-message-container flex items-start gap-3">
+                        <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                        <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft p-5 max-w-2xl">
+                            <p class="font-semibold mb-2">Welcome!</p>
+                            <p>I'm an advanced data agent, ready to analyze data, find anomalies, create forecasts, and build dashboards. How can I help you today?</p>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </main>
+
+        <div id="status-bar" class="w-full bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6">
+                <p id="agent-status-text" class="text-xs text-center text-zinc-500 dark:text-zinc-400 opacity-0 transition-opacity h-5"></p>
+            </div>
+        </div>
+
+        <footer class="sticky bottom-0 border-t border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 py-3">
+                <div class="relative">
+                    <textarea id="user-input" rows="1" placeholder="Ask a follow-up..." class="w-full resize-none rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 py-3 pr-24 shadow-sm focus:outline-none focus:ring-1 focus:ring-accent/60 placeholder:text-zinc-400"></textarea>
+                    <div class="absolute right-2 bottom-2">
+                        <button id="send-btn" class="rounded-lg bg-accent text-white text-sm px-3 py-1.5 shadow-sm hover:brightness-110 active:scale-95 transition-transform">Send</button>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simple-datatables@latest" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+
+    <script>
+        'use strict';
+        document.addEventListener('DOMContentLoaded', function () {
+            // --- UTILITY FUNCTIONS (DEFINED FIRST) ---
+            const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+            const scrollToBottom = () => { requestAnimationFrame(() => { chatScroll.scrollTop = chatScroll.scrollHeight; }); };
+
+            // --- STATE MANAGEMENT ---
+            const chatScroll = document.getElementById('chat-scroll');
+            const chatContainer = document.getElementById('chat-scroll');
+            const userInput = document.getElementById('user-input');
+            const sendBtn = document.getElementById('send-btn');
+            const agentStatusText = document.getElementById('agent-status-text');
+            const activeCharts = new Map();
+            const dataTableInstances = new Map();
+            const filterCache = {};
+            let activeFilterPopup = null;
+            let sessionId = localStorage.getItem("advanced_agent_sessionId") || uuidv4();
+            localStorage.setItem("advanced_agent_sessionId", sessionId);
+
+            // --- SIGNALR CONNECTION ---
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl("/hub/agentHub?productId=59") // Ensure your productId is correct
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+            async function startConnection() {
+                try {
+                    await connection.start();
+                    console.log("SignalR Connected.");
+                } catch (err) {
+                    console.error("SignalR Connection Error: ", err);
+                    setTimeout(startConnection, 5000);
+                }
+            }
+            startConnection();
+            connection.on("ReceiveReasoningStep", (message) => {
+                agentStatusText.textContent = message;
+                agentStatusText.classList.remove('opacity-0');
+            });
+            connection.on("ReceiveInitialKpis", (kpis) => {
+                displayInitialKpis(kpis);
+            });
+            connection.on("ReceiveInPlaceUpdate", (targetMessageId, newContent) => {
+                hideThinkingIndicator();
+                const elementToReplace = document.querySelector(`[data-message-id='${targetMessageId}']`);
+                if (elementToReplace) {
+                    const newBubble = createAgentMessageBubble(newContent);
+                    elementToReplace.replaceWith(newBubble);
+                    initializeDynamicContent(newBubble);
+                } else {
+                    displayAgentMessage(newContent);
+                }
+                agentStatusText.classList.add('opacity-0');
+            });
+
+            // --- THEME TOGGLE ---
+            (function setupTheme() {
+                const themeToggle = document.getElementById('themeToggle');
+                const lightIcon = document.getElementById('theme-icon-light');
+                const darkIcon = document.getElementById('theme-icon-dark');
+                const root = document.documentElement;
+                const applyTheme = (theme) => {
+                    const isDark = theme === 'dark';
+                    root.classList.toggle('dark', isDark);
+                    lightIcon.style.display = isDark ? 'none' : 'block';
+                    darkIcon.style.display = isDark ? 'block' : 'none';
+                    activeCharts.forEach(chart => chart.dispose());
+                    activeCharts.clear();
+                    document.querySelectorAll('.echart-init').forEach(el => initializeChart(el));
+                };
+                themeToggle.addEventListener('click', () => {
+                    const newTheme = root.classList.contains('dark') ? 'light' : 'dark';
+                    localStorage.setItem('theme', newTheme);
+                    applyTheme(newTheme);
+                });
+                const savedTheme = localStorage.getItem('theme');
+                const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                applyTheme(savedTheme || (prefersDark ? 'dark' : 'light'));
+            })();
+
+            // --- MESSAGE SENDING LOGIC (UNIFIED) ---
+            const sendMessage = async (payload) => {
+                const messageText = (typeof payload === 'string' ? payload : payload.messageText).trim();
+                const parentContextId = typeof payload === 'object' ? payload.parentContextId : null;
+                const isKpi = typeof payload === 'object' && payload.isKpi;
+                if (!messageText) return;
+
+                if (!parentContextId) {
+                    displayUserMessage(messageText);
+                }
+                userInput.value = "";
+                showThinkingIndicator();
+
+                try {
+                    let response;
+                    if (isKpi) {
+                        response = await connection.invoke("ExecuteKpiQuery", payload.sql, sessionId, 59, 5);
+                    } else {
+                        const request = { message: messageText, productId: 59, tenantId: 5, sessionId, parentContextId };
+                        response = await connection.invoke("ProcessUserMessage", request);
+                    }
+                    hideThinkingIndicator();
+                    if (response) {
+                        displayAgentMessage(response);
+                    }
+                } catch (err) {
+                    console.error("Error sending message:", err);
+                    hideThinkingIndicator();
+                    displayErrorMessage("An error occurred. Please check the console for details.");
+                } finally {
+                    agentStatusText.classList.add('opacity-0');
+                }
+            };
+            window.sendMessage = sendMessage;
+
+            // --- UI DISPLAY FUNCTIONS ---
+            const displayUserMessage = (message) => {
+                const sanitizedMessage = message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                const messageHtml = `<article class="message-bubble flex justify-end"><div class="max-w-[70%] bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100 rounded-2xl rounded-tr-md px-4 py-3 shadow-sm">${sanitizedMessage}</div></article>`;
+                chatContainer.insertAdjacentHTML("beforeend", messageHtml);
+                scrollToBottom();
+            };
+
+            const displayAgentMessage = (response) => {
+                const bubble = createAgentMessageBubble(response);
+                if (bubble) {
+                    chatContainer.appendChild(bubble);
+                    initializeDynamicContent(bubble);
+                    scrollToBottom();
+                }
+            };
+
+            const displayInitialKpis = (kpis) => {
+                const kpiAccordionList = document.createElement('div');
+                kpiAccordionList.className = 'space-y-2';
+                (kpis || []).forEach((kpi) => {
+                    const kpiItem = document.createElement('div');
+                    kpiItem.className = "border border-zinc-200 dark:border-zinc-700 rounded-lg overflow-hidden shadow-sm";
+                    const escapedSql = kpi.sql.replace(/"/g, '&quot;');
+                    kpiItem.innerHTML = `
+                                    <div class="accordion-header cursor-pointer flex items-center justify-between p-3 bg-zinc-100 dark:bg-zinc-800">
+                                        <div>
+                                            <p class="font-medium text-accent">${kpi.title}</p>
+                                            <p class="text-xs text-zinc-600 dark:text-zinc-400">${kpi.description}</p>
+                                        </div>
+                                        <svg class="accordion-arrow w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                    </div>
+                                    <div class="accordion-content bg-white dark:bg-zinc-800/50 p-3 space-y-3">
+                                        ${createSqlDetailsElement(kpi.sql, 0).outerHTML}
+                                        <button class="run-kpi-btn w-full px-4 py-2 bg-accent hover:brightness-110 text-white text-sm font-medium rounded-md transition-all shadow" data-sql="${escapedSql}" data-title="${kpi.title.replace(/"/g, '&quot;')}">Run KPI</button>
+                                    </div>`;
+                    kpiAccordionList.appendChild(kpiItem);
+                });
+                const wrapper = document.createElement('article');
+                wrapper.className = 'message-bubble agent-message-container flex items-start gap-3';
+                wrapper.innerHTML = `
+                                <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                                <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft flex-grow p-5 space-y-4">
+                                    <p class="font-semibold text-zinc-700 dark:text-zinc-200">Here are some key metrics you might be interested in:</p>
+                                    ${kpiAccordionList.outerHTML}
+                                </div>`;
+                chatContainer.appendChild(wrapper);
+                initializeDynamicContent(wrapper);
+            };
+
+            // --- MASTER BUBBLE BUILDER ---
+            const createAgentMessageBubble = (response) => {
+                if (!response || !response.modalities || response.modalities.length === 0) return null;
+                const bubbleId = 'msg-' + uuidv4();
+                const agentMessageContainer = document.createElement('article');
+                agentMessageContainer.className = 'message-bubble agent-message-container flex items-start gap-3';
+                agentMessageContainer.setAttribute('data-message-id', bubbleId);
+
+                const contentWrapper = document.createElement('div');
+                contentWrapper.className = 'bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft flex-grow overflow-hidden';
+
+                const contentBody = document.createElement('div');
+                response.modalities.forEach(modality => {
+                    let element = null;
+                    switch (modality.type) {
+                        case 'html': element = createHtmlElement(modality.data); break;
+                        case 'chart': element = createChartElement(modality.data); break;
+                        case 'table': element = createTableElement(modality.data, modality.messageId); break;
+                        case 'dashboard': element = createDashboardElement(modality.data); break;
+                        case 'sql_details': element = createSqlDetailsElement(modality.data.sql, modality.data.executionTimeMs); break;
+                        case 'list': case 'suggested_actions': element = createSuggestionsElement(modality.data, modality.title); break;
+                        case 'kpi_comparison': element = createKpiComparisonCard(modality.data); break;
+                        case 'forecast_chart': element = createForecastChartElement(modality.data); break;
+                        case 'data_quality_warning': element = createDataQualityWarningElement(modality.data); break;
+                        case 'root_cause_finding': element = createRootCauseElement(modality.data); break;
+                        case 'glossary_entry': element = createGlossaryEntryElement(modality.data); break;
+                        case 'saved_analysis_list': element = createSavedAnalysesElement(modality.data); break;
+                    }
+                    if (element) contentBody.appendChild(element);
+                });
+
+                contentWrapper.appendChild(contentBody);
+                agentMessageContainer.innerHTML = `<div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>`;
+                agentMessageContainer.appendChild(contentWrapper);
+                return agentMessageContainer;
+            };
+
+            // --- COMPONENT RENDERERS ---
+
+            const createHtmlElement = (data) => {
+                const element = document.createElement('div');
+                element.className = 'px-5 py-4 prose prose-sm dark:prose-invert max-w-none';
+                element.innerHTML = data;
+                return element;
+            };
+
+            const createDashboardElement = (data) => {
+                const element = document.createElement('div');
+                element.className = 'p-5 grid grid-cols-1 lg:grid-cols-2 gap-6 bg-zinc-100 dark:bg-zinc-800';
+
+                (data || []).forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'flex flex-col bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-md overflow-hidden';
+
+                    const titleHtml = `<h3 class="text-base font-semibold p-4 bg-zinc-50 dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700">${item.title || 'Untitled'}</h3>`;
+                    card.innerHTML = titleHtml;
+
+                    const contentData = item.data || item;
+                    let cardContentElement = null;
+                    switch (item.type) {
+                        case 'table':
+                            cardContentElement = createTableElement(contentData, null);
+                            break;
+                        case 'chart':
+                            cardContentElement = createChartElement(contentData);
+                            break;
+                        case 'kpi_comparison':
+                            cardContentElement = createKpiComparisonCard(contentData);
+                            break;
+                    }
+
+                    if (cardContentElement) {
+                        // Remove default padding/border from the table element to fit inside the card
+                        cardContentElement.classList.remove('px-5', 'py-4', 'border-t', 'border-zinc-200', 'dark:border-zinc-700');
+                        cardContentElement.style.padding = '1rem'; // Add custom padding for inside the card
+                        card.appendChild(cardContentElement);
+                    } else {
+                        card.innerHTML += `<div class="p-4 text-sm text-zinc-500">Content type '${item.type}' is not supported in dashboards.</div>`;
+                    }
+                    element.appendChild(card);
+                });
+
+                return element;
+            };
+
+            const createTableElement = (data, messageId) => {
+                const tableId = 'dt-' + uuidv4();
+                const parentContextId = messageId || null;
+                const headers = data.columns || data.header || [];
+                const rows = data.rows || [];
+                const executedSql = data.sql || data.executedSql || '';
+                const encodedSql = btoa(executedSql);
+                const headerHtml = headers.map(h => `
+                                <th class="relative">
+                                    <div class="flex items-center w-full">
+                                        <span>${h.replace(/</g, "&lt;")}</span>
+                                        ${encodedSql && parentContextId ? `<div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${h.replace(/'/g, "\'")}', '${encodedSql}', '${parentContextId}')">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                                        </div>` : ''}
+                                    </div>
+                                </th>`).join('');
+                const rowsHtml = rows.map(row => `<tr>${(row || []).map(cell => `<td>${cell ?? ''}</td>`).join('')}</tr>`).join('');
+                const element = document.createElement('div');
+                element.className = 'px-5 py-4 border-t border-zinc-200 dark:border-zinc-700';
+                element.innerHTML = `
+                                <div class="datatable-wrapper-custom" data-table-id="${tableId}">
+                                    <div class="datatable-body-scroll">
+                                        <table class="min-w-full text-sm datatable-init">
+                                            <thead><tr>${headerHtml}</tr></thead>
+                                            <tbody>${rowsHtml}</tbody>
+                                        </table>
+                                    </div>
+                                    <div id="dt-controls-${tableId}" class="flex items-center justify-between gap-2 mt-4 px-1">
+                                        <div class="text-xs text-zinc-500 dt-page-info"></div>
+                                        <div class="flex items-center gap-2">
+                                            <label class="text-xs text-zinc-500">Rows:</label>
+                                            <select class="dt-page-size text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent px-2 py-1" data-table-id="${tableId}"><option value="5">5</option><option value="10">10</option><option value="25">25</option><option value="50">50</option></select>
+                                            <button class="dt-prev-page px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 disabled:opacity-50" data-table-id="${tableId}">Prev</button>
+                                            <button class="dt-next-page px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 disabled:opacity-50" data-table-id="${tableId}">Next</button>
+                                        </div>
+                                    </div>
+                                </div>`;
+                return element;
+            };
+
+            const createChartElement = (data) => {
+                const chartId = 'chart-' + uuidv4();
+                const option = data.option || data;
+                const element = document.createElement('div');
+                element.className = 'px-5 py-4 border-t border-zinc-200 dark:border-zinc-700';
+                element.innerHTML = `<div id="${chartId}" class="w-full h-72 echart-init" data-chart-option='${JSON.stringify(option)}'></div>`;
+                return element;
+            };
+
+            const createSqlDetailsElement = (sql, executionTimeMs) => {
+                const codeId = 'sql-' + uuidv4();
+                const element = document.createElement('div');
+                element.className = 'px-5 pb-4 border-t border-zinc-200 dark:border-zinc-700';
+                let timeString = executionTimeMs > 0 ? (executionTimeMs < 1000 ? `${executionTimeMs.toFixed(0)} ms` : `${(executionTimeMs / 1000.0).toFixed(2)} s`) : "";
+                element.innerHTML = `
+                                <div class="mt-4">
+                                    <h4 class="mb-2 font-semibold text-sm">SQL Used ${timeString ? `<span class="font-normal text-zinc-500">(${timeString})</span>` : ''}</h4>
+                                    <pre class="rounded-lg sql-scroll"><button class="copy-btn" data-copy="#${codeId}">Copy</button><code id="${codeId}" class="language-sql">${sql.replace(/</g, "&lt;")}</code></pre>
+                                </div>`;
+                return element;
+            };
+
+            const createSuggestionsElement = (data, title = "Suggested Next Steps") => {
+                const suggestions = Array.isArray(data) ? data : data.suggestions || [];
+                if (!suggestions || suggestions.length === 0) return document.createElement('div');
+                const element = document.createElement('div');
+                element.className = 'px-5 py-4 border-t border-zinc-200 dark:border-zinc-700';
+                const itemsHtml = suggestions.map(item => {
+                    const text = typeof item === 'string' ? item : item.displayText || item.payload;
+                    const payload = typeof item === 'string' ? item : item.payload;
+                    const escapedPayload = payload.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    return `<button onclick="sendMessage('${escapedPayload}')" class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-700 text-sm rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60 transition-colors shadow-sm">${text}</button>`;
+                }).join('');
+                element.innerHTML = `<h4 class="font-semibold text-sm mb-3">${title}</h4><div class="flex flex-wrap gap-2">${itemsHtml}</div>`;
+                return element;
+            };
+
+            const createKpiComparisonCard = (data) => {
+                const element = document.createElement('div');
+                element.className = 'p-5';
+                const isUp = data.percentageChange >= 0;
+                const icon = isUp
+                    ? `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 17a.75.75 0 01-.75-.75V5.612L6.22 8.78a.75.75 0 11-1.06-1.06l4.25-4.25a.75.75 0 011.06 0l4.25 4.25a.75.75 0 11-1.06 1.06L10.75 5.612V16.25A.75.75 0 0110 17z" clip-rule="evenodd"></path></svg>`
+                    : `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.638l3.03-3.174a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.47 11.278a.75.75 0 111.06-1.06l3.03 3.174V3.75A.75.75 0 0110 3z" clip-rule="evenodd"></path></svg>`;
+                element.innerHTML = `
+                                <div class="text-center p-4 rounded-lg bg-zinc-100 dark:bg-zinc-800">
+                                    <p class="text-3xl font-bold">${data.currentValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+                                    <div class="flex items-center justify-center mt-1 ${isUp ? 'kpi-comparison-up' : 'kpi-comparison-down'}">
+                                        ${icon}
+                                        <span class="font-semibold text-lg ml-1">${Math.abs(data.percentageChange).toFixed(1)}%</span>
+                                    </div>
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">vs. ${data.previousValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+                                    <p class="text-sm mt-3">${data.summary}</p>
+                                </div>`;
+                return element;
+            };
+
+            const createForecastChartElement = (data) => {
+                const chartId = 'chart-' + uuidv4();
+                const historicalDates = Object.keys(data.historicalData);
+                const forecastDates = Object.keys(data.forecastedData);
+                const allDates = [...new Set([...historicalDates, ...forecastDates])].sort((a, b) => new Date(a) - new Date(b));
+                const option = {
+                    tooltip: { trigger: 'axis' },
+                    legend: { data: ['Historical', 'Forecast'], top: 'bottom' },
+                    xAxis: { type: 'category', data: allDates.map(d => new Date(d).toLocaleDateString()) },
+                    yAxis: { type: 'value' },
+                    series: [
+                        { name: 'Historical', type: 'line', data: allDates.map(d => data.historicalData[d] || null) },
+                        { name: 'Forecast', type: 'line', lineStyle: { type: 'dashed' }, data: allDates.map(d => data.forecastedData[d] || null) }
+                    ]
+                };
+                const element = document.createElement('div');
+                element.className = 'px-5 py-4 border-t border-zinc-200 dark:border-zinc-700';
+                element.innerHTML = `<div id="${chartId}" class="w-full h-72 echart-init" data-chart-option='${JSON.stringify(option)}'></div>`;
+                return element;
+            };
+
+            const createDataQualityWarningElement = (data) => {
+                const element = document.createElement('div');
+                element.className = 'p-5';
+                const warningsHtml = data.map(w => `<p class="text-sm"><strong>${w.columnName}:</strong> ${w.message}</p>`).join('');
+                element.innerHTML = `<div class="data-quality-warning"><h4 class="font-bold text-sm mb-2">Data Quality Notice</h4><div class="space-y-1">${warningsHtml}</div></div>`;
+                return element;
+            };
+
+            const createRootCauseElement = (data) => {
+                const element = document.createElement('div');
+                element.className = 'p-5 border-t border-zinc-200 dark:border-zinc-700';
+                const supportingDataHtml = data.topDriver && data.topDriver.supportingData ? createTableElement(data.topDriver.supportingData, null).innerHTML : '';
+                element.innerHTML = `
+                                <div class="bg-zinc-100 dark:bg-zinc-800 p-4 rounded-lg">
+                                    <h4 class="font-semibold text-zinc-800 dark:text-zinc-200">Root Cause Analysis</h4>
+                                    <p class="mt-2 text-sm">${data.summary}</p>
+                                    ${supportingDataHtml ? `
+                                    <div class="mt-4 border border-zinc-200 dark:border-zinc-700 rounded-lg overflow-hidden">
+                                        <div class="accordion-header p-3 cursor-pointer flex justify-between items-center bg-zinc-200 dark:bg-zinc-700/50">
+                                            <span class="text-xs font-semibold">Show Supporting Data</span>
+                                            <svg class="accordion-arrow w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                                        </div>
+                                        <div class="accordion-content">${supportingDataHtml}</div>
+                                    </div>` : ''}
+                                </div>`;
+                return element;
+            };
+
+            const createGlossaryEntryElement = (data) => {
+                const element = document.createElement('div');
+                element.className = 'p-5 border-t border-zinc-200 dark:border-zinc-700';
+                element.innerHTML = `
+                                <div class="bg-zinc-100 dark:bg-zinc-800 p-4 rounded-lg">
+                                    <h4 class="text-md font-semibold">${data.term} <span class="text-xs font-normal text-zinc-500 dark:text-zinc-400">(${data.type})</span></h4>
+                                    ${data.parentTable ? `<p class="text-xs text-zinc-500">From table: ${data.parentTable}</p>` : ''}
+                                    <p class="mt-2 text-sm">${data.definition}</p>
+                                    ${data.technicalDetails ? `<p class="mt-2 text-xs text-zinc-500 font-mono">${data.technicalDetails}</p>` : ''}
+                                </div>`;
+                return element;
+            };
+
+            const createSavedAnalysesElement = (data) => {
+                const suggestions = data.map(name => `Run saved analysis: '${name}'`);
+                return createSuggestionsElement(suggestions, "Your Saved Analyses");
+            };
+
+            // --- INTERACTIVE UI HANDLERS ---
+            window.toggleFilterMenu = async (event, columnName, encodedBaseSql, parentContextId) => {
+                event.preventDefault(); event.stopPropagation();
+                if (activeFilterPopup) { activeFilterPopup.remove(); activeFilterPopup = null; }
+                const th = event.currentTarget.closest('th');
+                const cacheKey = `${parentContextId}-${columnName}`;
+                const popup = document.createElement('div');
+                popup.className = 'filter-popup bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md shadow-lg p-2 min-w-[150px]';
+                popup.onclick = e => e.stopPropagation();
+                th.appendChild(popup);
+                popup.style.display = 'block';
+                activeFilterPopup = popup;
+                if (filterCache[cacheKey]) { populateFilterPopup(popup, filterCache[cacheKey], columnName, parentContextId); return; }
+                popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">Loading...</div>`;
+                try {
+                    const values = await connection.invoke("GetFilterValuesForColumn", sessionId, columnName, encodedBaseSql);
+                    filterCache[cacheKey] = values;
+                    populateFilterPopup(popup, values, columnName, parentContextId);
+                } catch (e) {
+                    popup.innerHTML = `<div class="text-xs text-center p-2 text-red-500">Error loading values.</div>`; console.error(e);
+                }
+            };
+            const populateFilterPopup = (popup, values, columnName, parentContextId) => {
+                if (values && values.length > 0) {
+                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${columnName.replace(/'/g, "\'")}', '${String(v).replace(/'/g, "\'")}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, "&lt;")}</div>`).join('');
+                } else {
+                    popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">No distinct values found.</div>`;
+                }
+            };
+            window.applyFilter = (columnName, value, parentContextId) => {
+                if (activeFilterPopup) { activeFilterPopup.remove(); activeFilterPopup = null; }
+                const messageForPlanner = `Filter where "${columnName}" is '${value}'`;
+                sendMessage({ messageText: messageForPlanner, parentContextId: parentContextId });
+            };
+
+            // --- DYNAMIC CONTENT INITIALIZATION ---
+            const initializeDynamicContent = (container) => {
+                container.querySelectorAll('pre code.language-sql').forEach(block => Prism.highlightElement(block));
+                container.querySelectorAll('.echart-init').forEach(el => initializeChart(el));
+                container.querySelectorAll('.datatable-wrapper-custom').forEach(wrapper => initializeDataTable(wrapper));
+            };
+            const initializeChart = (chartContainer) => {
+                const chartId = chartContainer.id;
+                if (!chartId || activeCharts.has(chartId) || !chartContainer.dataset.chartOption) return;
+                try {
+                    const chartData = JSON.parse(chartContainer.dataset.chartOption);
+                    const chartInstance = echarts.init(chartContainer, document.documentElement.classList.contains('dark') ? 'dark' : null);
+                    chartInstance.setOption(chartData);
+                    activeCharts.set(chartId, chartInstance);
+                } catch (e) { console.error("Error initializing chart:", e); }
+            };
+            const initializeDataTable = (wrapper) => {
+                try {
+                    const table = wrapper.querySelector('.datatable-init');
+                    const tableId = wrapper.dataset.tableId;
+                    if (table && tableId && !dataTableInstances.has(tableId)) {
+                        const dataTable = new simpleDatatables.DataTable(table, { perPage: 5 });
+                        dataTableInstances.set(tableId, dataTable);
+                        dataTable.on('datatable.init', function () {
+                            document.querySelector(`#dt-controls-${tableId} .dt-page-size`).value = this.options.perPage;
+                            this.on('datatable.update', () => updateCustomPagingControls(tableId));
+                            this.on('datatable.search', () => updateCustomPagingControls(tableId));
+                            updateCustomPagingControls(tableId);
+                        });
+                    }
+                } catch (e) { console.error("Error initializing datatables:", e); }
+            };
+            const updateCustomPagingControls = (tableId) => {
+                const instance = dataTableInstances.get(tableId);
+                const wrapper = document.querySelector(`[data-table-id="${tableId}"]`);
+                if (!instance || !wrapper) return;
+                const pageInfo = wrapper.querySelector('.dt-page-info');
+                const prevBtn = wrapper.querySelector('.dt-prev-page');
+                const nextBtn = wrapper.querySelector('.dt-next-page');
+                pageInfo.textContent = `Page ${instance.currentPage + 1} of ${instance.totalPages}`;
+                prevBtn.disabled = instance.currentPage <= 0;
+                nextBtn.disabled = instance.currentPage >= instance.totalPages - 1;
+            };
+
+            // --- INDICATORS & ERROR HANDLING ---
+            const showThinkingIndicator = () => {
+                const indicatorHtml = `<article id="thinking-indicator" class="message-bubble flex items-start gap-3"><div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div><div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft p-4 flex items-center space-x-2"><div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div><div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div><div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div></div></article>`;
+                chatContainer.insertAdjacentHTML("beforeend", indicatorHtml);
+                scrollToBottom();
+            };
+            const hideThinkingIndicator = () => document.getElementById("thinking-indicator")?.remove();
+            const displayErrorMessage = (message) => {
+                const errorHtml = `<article class="message-bubble agent-message-container flex items-start gap-3"><div class="bg-red-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">!</div><div class="bg-red-50 dark:bg-red-900/20 rounded-xl2 shadow-soft p-4 max-w-xl text-red-600 dark:text-red-400">${message}</div></article>`;
+                chatContainer.insertAdjacentHTML("beforeend", errorHtml);
+                scrollToBottom();
+            };
+
+            // --- GLOBAL EVENT LISTENERS ---
+            sendBtn.addEventListener("click", () => sendMessage(userInput.value));
+            userInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(userInput.value); } });
+
+            document.addEventListener('click', (e) => {
+                const copyBtn = e.target.closest('.copy-btn');
+                if (copyBtn) {
+                    const selector = copyBtn.getAttribute('data-copy');
+                    const el = document.querySelector(selector);
+                    if (el) { navigator.clipboard.writeText(el.textContent.trim()).then(() => { copyBtn.textContent = 'Copied'; setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200); }); }
+                }
+                const accordionHeader = e.target.closest('.accordion-header');
+                if (accordionHeader) {
+                    accordionHeader.nextElementSibling.classList.toggle('open');
+                    accordionHeader.querySelector('.accordion-arrow').classList.toggle('rotated');
+                }
+                const runKpiBtn = e.target.closest('.run-kpi-btn');
+                if (runKpiBtn) {
+                    const sql = runKpiBtn.dataset.sql;
+                    const title = runKpiBtn.dataset.title;
+                    sendMessage({ messageText: `Run KPI: ${title}`, sql: sql, isKpi: true });
+                }
+                if (activeFilterPopup && !activeFilterPopup.contains(e.target)) {
+                    activeFilterPopup.remove(); activeFilterPopup = null;
+                }
+                const prevBtn = e.target.closest('.dt-prev-page');
+                if (prevBtn) { dataTableInstances.get(prevBtn.dataset.tableId)?.page('prev'); }
+                const nextBtn = e.target.closest('.dt-next-page');
+                if (nextBtn) { dataTableInstances.get(nextBtn.dataset.tableId)?.page('next'); }
+            });
+
+            document.addEventListener('change', (e) => {
+                const pageSizeSelect = e.target.closest('.dt-page-size');
+                if (pageSizeSelect) {
+                    const instance = dataTableInstances.get(pageSizeSelect.dataset.tableId);
+                    if (instance) { instance.options.perPage = parseInt(pageSizeSelect.value, 10); instance.update(); }
+                }
+            });
+
+        });
+    </script>
+</body>
+</html>

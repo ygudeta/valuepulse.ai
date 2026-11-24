@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Copies the working folders into this repo, leaving out build output, local data and secrets.
+# Usage: scripts/import-workspace.sh [workspace] [tests]
+#   workspace: folder holding ValuePulse.Backend-master, web-spa-client-prod and local-dev (default ~/Documents/valuepulse)
+#   tests:     optional folder holding the GroundTests project
+# Secrets in the working copy (appsettings.json, hardcoded test-console connection strings, ...) are replaced with
+# placeholders here; real values belong in environment variables or `dotnet user-secrets`, never in git.
+set -euo pipefail
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+WS="${1:-$HOME/Documents/valuepulse}"
+TESTS="${2:-}"
+
+COMMON=(--exclude .DS_Store --exclude '*.log' --exclude .idea/ --exclude .vs/ --exclude '*.user')
+
+rsync -a --delete "${COMMON[@]}" \
+  --exclude bin/ --exclude obj/ --exclude .venv/ --exclude __pycache__/ --exclude TestResults/ \
+  --exclude '*.pem' --exclude '*.p8' --exclude '*.pfx' --exclude Snowflake.Key/ \
+  --exclude ValuePulse.Backend.GroundTests/ --exclude App_Data/ \
+  "$WS/ValuePulse.Backend-master/" "$REPO/backend/"
+
+rsync -a --delete "${COMMON[@]}" \
+  --exclude node_modules/ --exclude dist/ --exclude coverage/ --exclude test-results/ --exclude playwright-report/ \
+  --exclude .env.local --exclude tests/harness/ --exclude public/workiq/ \
+  "$WS/web-spa-client-prod/" "$REPO/frontend/"
+
+# WorkIQ desktop sync client (Computers): source only
+if [ -d "$WS/workiq-desktop" ]; then
+  rsync -a --delete "${COMMON[@]}" --exclude bin/ --exclude obj/ --exclude publish/ "$WS/workiq-desktop/" "$REPO/workiq-desktop/"
+fi
+
+mkdir -p "$REPO/local-dev"
+for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
+  [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"
+done
+# project skills (how PulseIQ / Work should build things, e.g. data-rich-work)
+if [ -d "$WS/.claude/skills" ]; then
+  mkdir -p "$REPO/.claude/skills"
+  rsync -a --delete "${COMMON[@]}" "$WS/.claude/skills/" "$REPO/.claude/skills/"
+fi
+
+# patches to vendored editors (their built bundles under public/workiq/ stay out of git; these record our changes)
+if [ -d "$WS/local-dev/patches" ]; then
+  mkdir -p "$REPO/local-dev/patches"
+  rsync -a --delete "${COMMON[@]}" --include '*.patch' --include '*.md' --exclude '*' "$WS/local-dev/patches/" "$REPO/local-dev/patches/"
+fi
+# local services (no secrets: credentials stay in local-dev/.env.services)
+mkdir -p "$REPO/local-dev/services"
+for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do
+  [ -f "$WS/local-dev/services/$f" ] && cp "$WS/local-dev/services/$f" "$REPO/local-dev/services/$f"
+done
+
+if [ -n "$TESTS" ]; then
+  T="$REPO/backend/ValuePulse.Backend.GroundTests"
+  rm -rf "$T"; mkdir -p "$T"
+  cp "$TESTS"/*.cs "$TESTS"/GroundTests.csproj "$T/"
+  cp "$TESTS"/run-*.sh "$T/" 2>/dev/null || true
+  # absolute workspace paths -> paths relative to the test project
+  sed -i '' -e "s#$WS/ValuePulse.Backend-master/#../#g" -e "s#$WS/local-dev#../../local-dev#g" "$T"/GroundTests.csproj "$T"/run-*.sh 2>/dev/null || true
+fi
+
+python3 "$REPO/scripts/scrub_secrets.py" "$REPO"

@@ -1,0 +1,48 @@
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R1 r0: 124s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R2 r0: 95.3s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R3 r0: 93.4s, 11 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R4 r0: 110s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R5 r0: 118.9s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R6 r0: 70s, 14 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R1 r1: 92.7s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R2 r1: 82.5s, 15 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R3 r1: 84.9s, 11 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R4 r1: 189.3s, 16 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R5 r1: 177.2s, 20 calls (0 failed), models [gpt-6-luna] 
+restored overrides
+snapshot: 0 overrides
+set 52 components to wfrdzzmkiy/gpt-6-luna
+R6 r1: 70s, 14 calls (0 failed), models [gpt-6-luna] 
+restored overrides

@@ -1,0 +1,628 @@
+{
+    "id": "bi.document_airports.json",
+    "name": "Airport Terminal Operations Hub",
+    "status": "active",
+    "created": "2026-03-07T10:00:00.000Z",
+    "note": "End-to-end airport operations monitoring from landside to airside with real-time passenger flow and gate management.",
+    "domain": "airports",
+    "theme": {
+        "mode": "dark",
+        "palette": ["#507AF2", "#15B882", "#F2A329", "#AD7DFF", "#29B7FD", "#ED6187", "#BFE11F"],
+        "surface": {
+            "dark": {
+                "canvas": "#13171C",
+                "card": "#1E252E",
+                "cardHover": "#242C38",
+                "cardBorder": "rgba(255, 255, 255, 0.06)"
+            },
+            "light": {
+                "canvas": "#F6F7F9",
+                "card": "#FFFFFF",
+                "cardShadow": "0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)"
+            }
+        }
+    },
+    "counts": {
+        "widgets": 11
+    },
+    "filters": [
+        {
+            "id": "1",
+            "type": "select",
+            "label": "Terminal",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "1",
+                    "label": "Terminal 1"
+                },
+                {
+                    "id": "2",
+                    "label": "Terminal 2"
+                },
+                {
+                    "id": "3",
+                    "label": "Terminal 3"
+                },
+                {
+                    "id": "4",
+                    "label": "International"
+                }
+            ]
+        },
+        {
+            "id": "2",
+            "type": "date",
+            "label": "Date",
+            "mode": "single"
+        }
+    ],
+    "widgets": [
+        {
+            "id": "apt-kpi-1",
+            "type": "gauge",
+            "name": "Daily Passengers",
+            "note": "Total passenger throughput today vs capacity",
+            "grid": {
+                "x": 0,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Count",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[142850]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Passengers",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                }
+            ]
+        },
+        {
+            "id": "apt-kpi-2",
+            "type": "gauge",
+            "name": "Departure OTP",
+            "note": "On-time departure rate for today",
+            "grid": {
+                "x": 3,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Percent",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[81.6]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "OTP",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                }
+            ]
+        },
+        {
+            "id": "apt-kpi-3",
+            "type": "gauge",
+            "name": "Gate Utilization",
+            "note": "Percentage of gates currently in use",
+            "grid": {
+                "x": 6,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Percent",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[74.2]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Utilization",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "apt-kpi-4",
+            "type": "gauge",
+            "name": "Avg Security Wait",
+            "note": "Current average security checkpoint wait in minutes",
+            "grid": {
+                "x": 9,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Minutes",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[18.5]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Wait Time",
+                    "color": "#ED6187",
+                    "rgb": "237, 97, 135"
+                }
+            ]
+        },
+        {
+            "id": "apt-hero-bar",
+            "type": "bar",
+            "name": "Passenger Throughput by Terminal",
+            "note": "Arrivals vs departures across all terminals with transit passengers",
+            "grid": {
+                "x": 0,
+                "y": 2,
+                "w": 7,
+                "h": 5
+            },
+            "view": {
+                "type": "bar",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Terminal",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Arrivals",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Departures",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Transit",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["T1 - Domestic", 24500, 25100, 3200],
+                        ["T2 - Domestic", 18200, 17800, 2800],
+                        ["T3 - International", 32100, 31800, 8400],
+                        ["T4 - Low-Cost", 19800, 20200, 1600],
+                        ["T5 - Regional", 12600, 13100, 900],
+                        ["Satellite", 8400, 8200, 4200]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Arrivals",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Departures",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Transit",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "apt-sankey-flow",
+            "type": "sankey",
+            "name": "Passenger Flow Analysis",
+            "note": "Movement of passengers between airport zones",
+            "grid": {
+                "x": 7,
+                "y": 2,
+                "w": 5,
+                "h": 5
+            },
+            "view": {
+                "type": "sankey",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Source",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Target",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Value",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Arrivals Hall", "Baggage Claim", 42500],
+                        ["Arrivals Hall", "Transit Zone", 12800],
+                        ["Check-In", "Security", 58200],
+                        ["Security", "Duty Free", 32400],
+                        ["Security", "Gates", 25800],
+                        ["Duty Free", "Gates", 30200],
+                        ["Transit Zone", "Security", 11600],
+                        ["Baggage Claim", "Ground Transport", 38400],
+                        ["Baggage Claim", "Meeters Hall", 4100],
+                        ["Gates", "Aircraft", 56000]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Flow",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                }
+            ]
+        },
+        {
+            "id": "apt-line-wait",
+            "type": "line",
+            "name": "Security Wait Time Trend",
+            "note": "Standard vs PreCheck lanes throughout the day",
+            "grid": {
+                "x": 0,
+                "y": 7,
+                "w": 4,
+                "h": 4
+            },
+            "view": {
+                "type": "line",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Hour",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Standard",
+                            "type": "number"
+                        },
+                        {
+                            "name": "PreCheck",
+                            "type": "number"
+                        },
+                        {
+                            "name": "CLEAR",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["5am", 8, 2, 1],
+                        ["6am", 18, 4, 2],
+                        ["7am", 28, 6, 3],
+                        ["8am", 35, 8, 4],
+                        ["9am", 24, 5, 3],
+                        ["10am", 18, 4, 2],
+                        ["11am", 22, 5, 3],
+                        ["12pm", 20, 4, 2],
+                        ["1pm", 16, 3, 2],
+                        ["2pm", 14, 3, 2],
+                        ["3pm", 22, 5, 3],
+                        ["4pm", 32, 7, 4],
+                        ["5pm", 38, 9, 5],
+                        ["6pm", 42, 10, 5],
+                        ["7pm", 28, 6, 3],
+                        ["8pm", 18, 4, 2]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Standard",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "PreCheck",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "CLEAR",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "apt-heatmap-traffic",
+            "type": "heatmap",
+            "name": "Concourse Traffic Density",
+            "note": "Foot traffic intensity by concourse and hour block",
+            "grid": {
+                "x": 4,
+                "y": 7,
+                "w": 4,
+                "h": 4
+            },
+            "view": {
+                "type": "heatmap",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Concourse",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Hour",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Traffic",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["A", "6am", 320],
+                        ["A", "9am", 680],
+                        ["A", "12pm", 520],
+                        ["A", "3pm", 780],
+                        ["A", "6pm", 920],
+                        ["A", "9pm", 310],
+                        ["B", "6am", 280],
+                        ["B", "9am", 620],
+                        ["B", "12pm", 480],
+                        ["B", "3pm", 710],
+                        ["B", "6pm", 850],
+                        ["B", "9pm", 280],
+                        ["C", "6am", 410],
+                        ["C", "9am", 780],
+                        ["C", "12pm", 620],
+                        ["C", "3pm", 890],
+                        ["C", "6pm", 1050],
+                        ["C", "9pm", 420],
+                        ["D", "6am", 190],
+                        ["D", "9am", 420],
+                        ["D", "12pm", 380],
+                        ["D", "3pm", 510],
+                        ["D", "6pm", 640],
+                        ["D", "9pm", 220],
+                        ["E", "6am", 350],
+                        ["E", "9am", 720],
+                        ["E", "12pm", 560],
+                        ["E", "3pm", 840],
+                        ["E", "6pm", 980],
+                        ["E", "9pm", 380]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Foot Traffic",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "apt-funnel-baggage",
+            "type": "funnel",
+            "name": "Baggage Handling Pipeline",
+            "note": "Bag tracking through processing stages",
+            "grid": {
+                "x": 8,
+                "y": 7,
+                "w": 4,
+                "h": 4
+            },
+            "view": {
+                "type": "funnel",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Stage",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Bags",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Checked In", 48500],
+                        ["Screened", 48200],
+                        ["Sorted", 47800],
+                        ["Loaded", 47500],
+                        ["Claimed", 46900]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Checked In",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Screened",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Sorted",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Loaded",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                },
+                {
+                    "id": 5,
+                    "name": "Claimed",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                }
+            ]
+        },
+        {
+            "id": "apt-donut-gates",
+            "type": "donut",
+            "name": "Gate Status",
+            "note": "Real-time gate allocation status",
+            "grid": {
+                "x": 0,
+                "y": 11,
+                "w": 3,
+                "h": 3
+            },
+            "view": {
+                "type": "donut",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Status",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Count",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Occupied", 58],
+                        ["Available", 22],
+                        ["Maintenance", 8],
+                        ["Reserved", 12]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Occupied",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Available",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Maintenance",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Reserved",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                }
+            ]
+        },
+        {
+            "id": "apt-map-network",
+            "type": "map",
+            "name": "Connected Airports Network",
+            "note": "Direct destinations from this hub sized by frequency",
+            "grid": {
+                "x": 3,
+                "y": 11,
+                "w": 9,
+                "h": 3
+            },
+            "view": {
+                "type": "map",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Airport",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Lat",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Lon",
+                            "type": "number"
+                        },
+                        {
+                            "name": "WeeklyFlights",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["London LHR", 51.47, -0.46, 42],
+                        ["Paris CDG", 49.01, 2.55, 35],
+                        ["Dubai DXB", 25.25, 55.36, 28],
+                        ["Tokyo NRT", 35.76, 140.39, 21],
+                        ["Singapore SIN", 1.36, 103.99, 18],
+                        ["Sydney SYD", -33.95, 151.18, 14],
+                        ["Toronto YYZ", 43.68, -79.63, 56],
+                        ["Mexico City MEX", 19.44, -99.07, 32],
+                        ["Sao Paulo GRU", -23.43, -46.47, 12],
+                        ["Frankfurt FRA", 50.03, 8.57, 38]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Connections",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                }
+            ]
+        }
+    ]
+}

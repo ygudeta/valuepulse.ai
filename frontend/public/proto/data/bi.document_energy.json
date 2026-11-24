@@ -1,0 +1,763 @@
+{
+    "id": "bi.document_energy.json",
+    "name": "Energy & Utilities Command Center",
+    "status": "active",
+    "created": "2026-03-07T10:00:00.000Z",
+    "note": "Real-time grid operations dashboard with generation mix analytics, demand forecasting, substation monitoring, and infrastructure asset management.",
+    "domain": "energy",
+    "theme": {
+        "mode": "dark",
+        "palette": ["#507AF2", "#15B882", "#F2A329", "#AD7DFF", "#29B7FD", "#ED6187", "#BFE11F"],
+        "surface": {
+            "dark": {
+                "canvas": "#13171C",
+                "card": "#1E252E",
+                "cardHover": "#242C38",
+                "cardBorder": "rgba(255, 255, 255, 0.06)"
+            },
+            "light": {
+                "canvas": "#F6F7F9",
+                "card": "#FFFFFF",
+                "cardShadow": "0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)"
+            }
+        }
+    },
+    "counts": {
+        "widgets": 11
+    },
+    "filters": [
+        {
+            "id": "1",
+            "type": "select",
+            "label": "Region",
+            "mode": "single",
+            "options": [
+                {
+                    "id": "1",
+                    "label": "Northeast"
+                },
+                {
+                    "id": "2",
+                    "label": "Southeast"
+                },
+                {
+                    "id": "3",
+                    "label": "Midwest"
+                },
+                {
+                    "id": "4",
+                    "label": "West"
+                }
+            ]
+        },
+        {
+            "id": "2",
+            "type": "date",
+            "label": "Operating Day",
+            "mode": "range"
+        },
+        {
+            "id": "3",
+            "type": "select",
+            "label": "Fuel Type",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "1",
+                    "label": "Solar"
+                },
+                {
+                    "id": "2",
+                    "label": "Wind"
+                },
+                {
+                    "id": "3",
+                    "label": "Natural Gas"
+                },
+                {
+                    "id": "4",
+                    "label": "Nuclear"
+                },
+                {
+                    "id": "5",
+                    "label": "Hydro"
+                }
+            ]
+        }
+    ],
+    "widgets": [
+        {
+            "id": "nrg-kpi-1",
+            "type": "gauge",
+            "name": "Grid Reliability",
+            "note": "System average availability index - percentage of time the grid is fully operational",
+            "grid": {
+                "x": 0,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Percent",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[99.82]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Reliability",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                }
+            ]
+        },
+        {
+            "id": "nrg-kpi-2",
+            "type": "gauge",
+            "name": "Renewable Penetration",
+            "note": "Share of total generation from renewable sources (solar, wind, hydro)",
+            "grid": {
+                "x": 3,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Percent",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[42.5]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Renewable %",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                }
+            ]
+        },
+        {
+            "id": "nrg-kpi-3",
+            "type": "gauge",
+            "name": "SAIDI Index",
+            "note": "System Average Interruption Duration Index in minutes per customer per year",
+            "grid": {
+                "x": 6,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Minutes",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[68]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "SAIDI",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "nrg-kpi-4",
+            "type": "gauge",
+            "name": "Peak Demand",
+            "note": "Maximum instantaneous system load recorded in gigawatts",
+            "grid": {
+                "x": 9,
+                "y": 0,
+                "w": 3,
+                "h": 2
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "GW",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [[8.4]]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Peak GW",
+                    "color": "#ED6187",
+                    "rgb": "237, 97, 135"
+                }
+            ]
+        },
+        {
+            "id": "nrg-area-genmix",
+            "type": "area",
+            "name": "Generation Mix - 24-Hour Profile",
+            "note": "Stacked area showing MW output by fuel source across a full operating day with solar peaking midday and gas compensating overnight",
+            "grid": {
+                "x": 0,
+                "y": 2,
+                "w": 8,
+                "h": 5
+            },
+            "view": {
+                "type": "area",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Hour",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Solar",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Wind",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Natural Gas",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Nuclear",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Hydro",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["00:00", 0, 1800, 4200, 3000, 1200],
+                        ["01:00", 0, 1650, 4350, 3000, 1150],
+                        ["02:00", 0, 1500, 4500, 3000, 1100],
+                        ["03:00", 0, 1700, 4300, 3000, 1100],
+                        ["04:00", 0, 1900, 4100, 3000, 1150],
+                        ["05:00", 50, 2100, 3900, 3000, 1200],
+                        ["06:00", 400, 2200, 3500, 3000, 1250],
+                        ["07:00", 1200, 2000, 2900, 3000, 1300],
+                        ["08:00", 2200, 1800, 2400, 3000, 1350],
+                        ["09:00", 3200, 1600, 2000, 3000, 1400],
+                        ["10:00", 3800, 1500, 1800, 3000, 1450],
+                        ["11:00", 4100, 1400, 1600, 3000, 1500],
+                        ["12:00", 4200, 1350, 1500, 3000, 1500],
+                        ["13:00", 4100, 1450, 1550, 3000, 1500],
+                        ["14:00", 3800, 1600, 1700, 3000, 1450],
+                        ["15:00", 3200, 1800, 2100, 3000, 1400],
+                        ["16:00", 2400, 2000, 2700, 3000, 1350],
+                        ["17:00", 1400, 2200, 3300, 3000, 1300],
+                        ["18:00", 500, 2400, 3800, 3000, 1250],
+                        ["19:00", 50, 2500, 4000, 3000, 1200],
+                        ["20:00", 0, 2300, 4200, 3000, 1200],
+                        ["21:00", 0, 2100, 4100, 3000, 1150],
+                        ["22:00", 0, 1900, 4200, 3000, 1100],
+                        ["23:00", 0, 1750, 4300, 3000, 1100]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Solar",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Wind",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Natural Gas",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Nuclear",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                },
+                {
+                    "id": 5,
+                    "name": "Hydro",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                }
+            ]
+        },
+        {
+            "id": "nrg-donut-outages",
+            "type": "donut",
+            "name": "Outage Root Causes",
+            "note": "Distribution of unplanned outage events by primary cause category over trailing 12 months",
+            "grid": {
+                "x": 8,
+                "y": 2,
+                "w": 4,
+                "h": 5
+            },
+            "view": {
+                "type": "donut",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Cause",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Events",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Weather", 312],
+                        ["Equipment", 245],
+                        ["Vegetation", 189],
+                        ["Animal", 134],
+                        ["Vehicle", 98],
+                        ["Planned", 276],
+                        ["Cyber", 42]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Weather",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Equipment",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Vegetation",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Animal",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                },
+                {
+                    "id": 5,
+                    "name": "Vehicle",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                },
+                {
+                    "id": 6,
+                    "name": "Planned",
+                    "color": "#ED6187",
+                    "rgb": "237, 97, 135"
+                },
+                {
+                    "id": 7,
+                    "name": "Cyber",
+                    "color": "#BFE11F",
+                    "rgb": "191, 225, 31"
+                }
+            ]
+        },
+        {
+            "id": "nrg-line-forecast",
+            "type": "line",
+            "name": "Demand Forecast vs Actual",
+            "note": "Hourly comparison of day-ahead demand forecast against real-time load with wholesale price overlay",
+            "grid": {
+                "x": 0,
+                "y": 7,
+                "w": 5,
+                "h": 4
+            },
+            "view": {
+                "type": "line",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Hour",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Forecast MW",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Actual MW",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Price $/MWh",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["00:00", 7800, 7650, 28],
+                        ["01:00", 7400, 7320, 25],
+                        ["02:00", 7100, 7050, 22],
+                        ["03:00", 6900, 6880, 20],
+                        ["04:00", 6800, 6750, 19],
+                        ["05:00", 7200, 7350, 24],
+                        ["06:00", 8100, 8250, 35],
+                        ["07:00", 9200, 9400, 48],
+                        ["08:00", 10100, 10350, 58],
+                        ["09:00", 10800, 10650, 62],
+                        ["10:00", 11200, 11100, 65],
+                        ["11:00", 11500, 11550, 68],
+                        ["12:00", 11600, 11700, 72],
+                        ["13:00", 11400, 11500, 70],
+                        ["14:00", 11200, 11350, 68],
+                        ["15:00", 11000, 11150, 64],
+                        ["16:00", 10800, 11000, 60],
+                        ["17:00", 11100, 11400, 75],
+                        ["18:00", 11800, 12100, 88],
+                        ["19:00", 12000, 12350, 95],
+                        ["20:00", 11400, 11600, 78],
+                        ["21:00", 10500, 10400, 55],
+                        ["22:00", 9400, 9250, 42],
+                        ["23:00", 8500, 8350, 32]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Forecast MW",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Actual MW",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Price $/MWh",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                }
+            ]
+        },
+        {
+            "id": "nrg-heatmap-load",
+            "type": "heatmap",
+            "name": "Substation Load Profile",
+            "note": "Load utilization percentage across major substations by time block - red zones indicate thermal overload risk",
+            "grid": {
+                "x": 5,
+                "y": 7,
+                "w": 4,
+                "h": 4
+            },
+            "view": {
+                "type": "heatmap",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Substation",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "TimeBlock",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "LoadPct",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Northgate", "00-04", 42],
+                        ["Northgate", "04-08", 58],
+                        ["Northgate", "08-12", 78],
+                        ["Northgate", "12-16", 85],
+                        ["Northgate", "16-20", 92],
+                        ["Northgate", "20-24", 61],
+                        ["Riverside", "00-04", 38],
+                        ["Riverside", "04-08", 52],
+                        ["Riverside", "08-12", 71],
+                        ["Riverside", "12-16", 79],
+                        ["Riverside", "16-20", 88],
+                        ["Riverside", "20-24", 55],
+                        ["Industrial Park", "00-04", 65],
+                        ["Industrial Park", "04-08", 74],
+                        ["Industrial Park", "08-12", 91],
+                        ["Industrial Park", "12-16", 94],
+                        ["Industrial Park", "16-20", 87],
+                        ["Industrial Park", "20-24", 70],
+                        ["Downtown", "00-04", 35],
+                        ["Downtown", "04-08", 48],
+                        ["Downtown", "08-12", 82],
+                        ["Downtown", "12-16", 89],
+                        ["Downtown", "16-20", 95],
+                        ["Downtown", "20-24", 58],
+                        ["Lakeside", "00-04", 30],
+                        ["Lakeside", "04-08", 44],
+                        ["Lakeside", "08-12", 62],
+                        ["Lakeside", "12-16", 68],
+                        ["Lakeside", "16-20", 76],
+                        ["Lakeside", "20-24", 48],
+                        ["Mountain View", "00-04", 28],
+                        ["Mountain View", "04-08", 40],
+                        ["Mountain View", "08-12", 58],
+                        ["Mountain View", "12-16", 64],
+                        ["Mountain View", "16-20", 72],
+                        ["Mountain View", "20-24", 45]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Load %",
+                    "color": "#ED6187",
+                    "rgb": "237, 97, 135"
+                }
+            ]
+        },
+        {
+            "id": "nrg-funnel-distribution",
+            "type": "funnel",
+            "name": "Energy Distribution Chain",
+            "note": "Electricity flow from generation through transmission, distribution, metering, to end consumption - each stage shows cumulative losses",
+            "grid": {
+                "x": 9,
+                "y": 7,
+                "w": 3,
+                "h": 4
+            },
+            "view": {
+                "type": "funnel",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Stage",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "GWh",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Generated", 12400],
+                        ["Transmitted", 12028],
+                        ["Distributed", 11548],
+                        ["Metered", 11200],
+                        ["Consumed", 10860]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Generated",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Transmitted",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Distributed",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Metered",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                },
+                {
+                    "id": 5,
+                    "name": "Consumed",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                }
+            ]
+        },
+        {
+            "id": "nrg-scatter-assets",
+            "type": "scatter",
+            "name": "Asset Age vs Failure Rate",
+            "note": "Equipment reliability analysis plotting average asset age against annualized failure rate with bubble size representing fleet count",
+            "grid": {
+                "x": 0,
+                "y": 11,
+                "w": 5,
+                "h": 3
+            },
+            "view": {
+                "type": "scatter",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Equipment",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "AvgAgeYrs",
+                            "type": "number"
+                        },
+                        {
+                            "name": "FailRate",
+                            "type": "number"
+                        },
+                        {
+                            "name": "FleetCount",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["Power Transformers", 28, 3.2, 1450],
+                        ["Circuit Breakers", 18, 1.8, 4200],
+                        ["Transmission Lines", 35, 4.5, 820],
+                        ["Switchgear", 22, 2.4, 3100],
+                        ["Capacitor Banks", 15, 1.2, 2600],
+                        ["Insulators", 30, 3.8, 8500],
+                        ["Protective Relays", 12, 0.9, 5800],
+                        ["Surge Arresters", 20, 2.1, 6200],
+                        ["Reclosers", 16, 1.5, 3400],
+                        ["Voltage Regulators", 24, 2.8, 1900]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Equipment",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                }
+            ]
+        },
+        {
+            "id": "nrg-map-infrastructure",
+            "type": "map",
+            "name": "Grid Infrastructure Map",
+            "note": "Geographic distribution of generation facilities with capacity ratings and fuel type classification",
+            "grid": {
+                "x": 5,
+                "y": 11,
+                "w": 7,
+                "h": 3
+            },
+            "view": {
+                "type": "map",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "Facility",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "Lat",
+                            "type": "number"
+                        },
+                        {
+                            "name": "Lon",
+                            "type": "number"
+                        },
+                        {
+                            "name": "CapacityMW",
+                            "type": "number"
+                        },
+                        {
+                            "name": "FuelType",
+                            "type": "ordinal"
+                        }
+                    ],
+                    "source": [
+                        ["Palo Verde Nuclear", 33.39, -112.86, 3937, "Nuclear"],
+                        ["Grand Coulee Dam", 47.96, -118.98, 6809, "Hydro"],
+                        ["West Texas Wind Farm", 31.75, -103.5, 1500, "Wind"],
+                        ["Ivanpah Solar", 35.56, -115.47, 392, "Solar"],
+                        ["Ravenswood Gas Plant", 40.75, -73.94, 2480, "Natural Gas"],
+                        ["Topaz Solar Farm", 35.05, -119.99, 580, "Solar"],
+                        ["Comanche Peak Nuclear", 32.3, -97.79, 2430, "Nuclear"],
+                        ["Alta Wind Energy Center", 35.07, -118.35, 1548, "Wind"],
+                        ["Hoover Dam", 36.02, -114.74, 2080, "Hydro"],
+                        ["Martin Gas Plant", 26.95, -80.8, 3705, "Natural Gas"],
+                        ["Shepherds Flat Wind", 45.3, -120.1, 845, "Wind"],
+                        ["Desert Sunlight Solar", 33.83, -115.4, 550, "Solar"]
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Nuclear",
+                    "color": "#507AF2",
+                    "rgb": "80, 122, 242"
+                },
+                {
+                    "id": 2,
+                    "name": "Hydro",
+                    "color": "#15B882",
+                    "rgb": "21, 184, 130"
+                },
+                {
+                    "id": 3,
+                    "name": "Wind",
+                    "color": "#F2A329",
+                    "rgb": "242, 163, 41"
+                },
+                {
+                    "id": 4,
+                    "name": "Solar",
+                    "color": "#AD7DFF",
+                    "rgb": "173, 125, 255"
+                },
+                {
+                    "id": 5,
+                    "name": "Natural Gas",
+                    "color": "#29B7FD",
+                    "rgb": "41, 183, 253"
+                }
+            ]
+        }
+    ]
+}

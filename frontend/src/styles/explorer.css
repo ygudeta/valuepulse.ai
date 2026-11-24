@@ -1,0 +1,641 @@
+/** ExplorerPage */
+.ExplorerPage {
+    & > main > section {
+        @apply vp:flex vp:grow vp:flex-col vp:overflow-hidden vp:text-sm;
+    }
+    [data-explorer-workspace] {
+        @apply vp:relative vp:flex vp:grow vp:overflow-hidden;
+        & > *:not([data-workbench-active]) {
+            @apply vp:hidden;
+        }
+    }
+    [data-explorer-footer] {
+        @apply vp:flex vp:min-h-6.5 vp:justify-between vp:border-t vp:border-base-content/7 vp:bg-base-300 vp:whitespace-nowrap vp:sh-glow-box;
+        & > button {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-1 vp:bg-tertiary/60 vp:pr-3 vp:pl-2 vp:font-mono vp:text-xs vp:text-white vp:uppercase vp:hover:bg-tertiary vp:disabled:grayscale vp:data-floating-active:bg-tertiary;
+        }
+    }
+    [data-explorer-tabs] {
+        @apply vp:flex vp:grow vp:overflow-x-auto vp:overflow-y-hidden;
+        & > ul {
+            @apply vp:h-full vp:text-smx vp:text-ash;
+            & > li {
+                @apply vp:inline-flex vp:cursor-pointer vp:items-center vp:gap-0.5 vp:px-1 vp:transition-colors vp:hover:text-base-content;
+                span {
+                    @apply vp:inline-flex vp:items-center vp:gap-1 vp:px-1 vp:py-1;
+                    i {
+                        @apply vp:text-xs vp:text-ash;
+                    }
+                }
+                button {
+                    @apply vp:mr-1 vp:inline-flex vp:rotate-90 vp:items-center vp:justify-center vp:rounded-sm vp:text-base-content vp:hover:bg-base-content/13 vp:data-floating-active:bg-base-content/13;
+                }
+                &[data-tab-active] {
+                    @apply vp:bg-base-100 vp:font-extrabold vp:text-base-content;
+                }
+                &:not([data-tab-active]) {
+                    @apply vp:font-stretch-ultra-condensed;
+                }
+            }
+        }
+    }
+}
+
+/** ExplorerSQL */
+.ExplorerSQL {
+    @apply vp:flex vp:grow;
+    [data-sql-repository] {
+        @apply vp:w-72 vp:overflow-hidden vp:bg-base-200 vp:px-0.5 vp:pb-2;
+        .RepositoriesTree {
+            @apply vp:h-full vp:gap-0;
+            & > [data-repository-search] {
+                @apply vp:sticky vp:top-0 vp:z-1 vp:bg-base-200 vp:px-3.5 vp:py-4;
+            }
+            & > .vp\:sh-ring-pulse {
+                @apply vp:h-full;
+            }
+            [data-repository-active] {
+                @apply vp:bg-primary/13 vp:font-medium vp:text-primary;
+            }
+        }
+    }
+    [data-sql-assistant] {
+        @apply vp:flex vp:w-84 vp:flex-col vp:gap-2 vp:px-3 vp:pt-4.5 vp:pb-3;
+        [data-chat-wrapper] {
+            @apply vp:grow vp:py-4;
+        }
+        .vp\:sh-empty-notice {
+            @apply vp:scale-85 vp:opacity-70;
+            i {
+                @apply vp:relative vp:-left-6 vp:mb-4;
+            }
+        }
+    }
+}
+
+/** ExplorerAPI */
+.ExplorerAPI {
+    @apply vp:flex vp:grow;
+}
+
+/** ExplorerDashboard */
+.ExplorerDashboard {
+    @apply vp:flex vp:grow;
+}
+
+/** ExplorerFile */
+.ExplorerFile {
+    @apply vp:flex vp:grow vp:overflow-auto;
+    [data-files-list] {
+        @apply vp:grid vp:grid-cols-5 vp:justify-between vp:gap-8 vp:pb-13 vp:font-stretch-ultra-condensed;
+        & > li {
+            @apply vp:grid vp:cursor-pointer vp:gap-2 vp:rounded-2xl vp:bg-base-100 vp:p-4 vp:shadow-xs vp:transition-colors vp:duration-300;
+            &:hover {
+                @apply vp:ring-6 vp:ring-success;
+                --tw-ring-color: --alpha(var(--color) / 7%);
+            }
+        }
+    }
+    [data-file-top] {
+        @apply vp:flex vp:justify-between vp:gap-4;
+        & > i {
+            color: var(--color);
+            @apply vp:text-2xl;
+        }
+    }
+    [data-file-middle] {
+        @apply vp:grid vp:gap-1;
+        span {
+            font-size: 0.875em;
+            @apply vp:font-semibold vp:text-ash;
+        }
+        small {
+            @apply vp:text-base-content/66;
+        }
+    }
+}
+
+/* dictation: a mic inside a prompt field */
+[data-voice-field] {
+    @apply vp:relative;
+    textarea {
+        @apply vp:w-full vp:pr-9;
+    }
+    [data-voice-mic-inline] {
+        @apply vp:absolute vp:right-1 vp:bottom-1;
+    }
+}
+[data-voice-mic-inline][data-active]:not([data-active="false"]) {
+    @apply vp:text-error;
+    i {
+        @apply vp:animate-pulse;
+    }
+}
+
+/* Explorer side panels: a schema browser and the PulseIQ assistant, each with a clear header */
+.ExplorerSQL {
+    [data-panel-head] {
+        @apply vp:flex vp:items-center vp:gap-2;
+        b {
+            @apply vp:text-[13px] vp:font-semibold vp:text-base-content;
+        }
+        small {
+            @apply vp:text-[11.5px] vp:text-base-content/50;
+        }
+    }
+    [data-sql-repository] {
+        @apply vp:flex vp:flex-col vp:bg-base-200/60;
+        & > [data-panel-head] {
+            @apply vp:px-4 vp:pt-4 vp:pb-1;
+            & > i {
+                @apply vp:text-base vp:text-primary;
+            }
+            small {
+                @apply vp:ml-auto vp:rounded-full vp:bg-base-content/6 vp:px-2 vp:py-0.5;
+            }
+        }
+        .RepositoriesTree {
+            @apply vp:min-h-0 vp:flex-1;
+            & > [data-repository-search] {
+                @apply vp:bg-transparent vp:px-3 vp:pt-2 vp:pb-3;
+                label {
+                    @apply vp:rounded-full vp:border-base-content/10 vp:bg-base-100 vp:shadow-xs;
+                }
+            }
+            li > div > a,
+            li > a {
+                @apply vp:relative vp:mx-1.5 vp:flex vp:min-h-7 vp:items-center vp:gap-2 vp:rounded-field vp:px-2 vp:py-1 vp:text-[13px] vp:text-base-content/80 vp:transition-colors vp:hover:bg-base-content/6;
+                & > span {
+                    @apply vp:min-w-0 vp:flex-1 vp:truncate;
+                }
+                & > i:first-of-type {
+                    @apply vp:shrink-0 vp:text-[13px] vp:opacity-60;
+                }
+                /* the "…" menu shows on hover (and on the active table); the row count takes its place otherwise */
+                .vp\:btn {
+                    @apply vp:hidden vp:size-6 vp:min-h-0 vp:border-0 vp:bg-transparent vp:shadow-none;
+                }
+                &:hover .vp\:btn,
+                &[data-repository-active]:not([data-repository-active="false"]) .vp\:btn {
+                    @apply vp:inline-flex;
+                }
+                &:hover [data-repository-figure],
+                &[data-repository-active]:not([data-repository-active="false"]) [data-repository-figure] {
+                    @apply vp:hidden;
+                }
+            }
+            [data-repository-figure] {
+                @apply vp:shrink-0 vp:text-[11px] vp:tabular-nums vp:text-base-content/40;
+            }
+            [data-repository-active]:not([data-repository-active="false"]) {
+                @apply vp:bg-primary/10 vp:font-medium vp:text-primary;
+                &::before {
+                    content: "";
+                    @apply vp:absolute vp:top-1.5 vp:bottom-1.5 vp:-left-1.5 vp:w-0.75 vp:rounded-full vp:bg-primary;
+                }
+            }
+        }
+    }
+    [data-sql-assistant] {
+        @apply vp:bg-base-100;
+        [data-assistant-head] {
+            @apply vp:gap-2.5 vp:pb-1;
+            & > span:last-child {
+                @apply vp:flex vp:flex-col vp:leading-tight;
+            }
+            b {
+                @apply vp:sh-text-gradient-linear vp:text-[15px];
+            }
+        }
+        [data-assistant-mark] {
+            @apply vp:grid vp:size-8 vp:place-items-center vp:rounded-xl vp:bg-linear-to-br vp:from-primary/15 vp:to-secondary/20 vp:text-base vp:text-secondary;
+        }
+        [data-assistant-start] {
+            /* at the top, under the header: what to ask first (it sat at the bottom, under empty space) */
+            @apply vp:mt-1 vp:flex vp:flex-col vp:gap-2 vp:pb-2;
+            p {
+                @apply vp:mb-1 vp:text-[13px] vp:text-base-content/70;
+                b {
+                    @apply vp:font-semibold vp:text-base-content;
+                }
+            }
+            button {
+                @apply vp:flex vp:items-start vp:gap-2.5 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-2.5 vp:text-left vp:text-[12.5px] vp:leading-snug vp:text-base-content/85 vp:shadow-xs vp:transition vp:hover:border-primary/40 vp:hover:bg-primary/4 vp:hover:text-base-content;
+                i {
+                    @apply vp:mt-0.5 vp:shrink-0 vp:text-sm vp:text-primary;
+                }
+            }
+            small {
+                @apply vp:mt-1 vp:text-[11.5px] vp:text-base-content/45;
+            }
+        }
+    }
+}
+/* Run all: one chip per statement above the result */
+[data-run-strip] {
+    @apply vp:flex vp:gap-1.5 vp:overflow-x-auto vp:border-b vp:border-base-content/8 vp:px-3 vp:py-2;
+    button {
+        @apply vp:flex vp:max-w-80 vp:shrink-0 vp:items-center vp:gap-1.5 vp:rounded-field vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-2.5 vp:py-1 vp:text-xs vp:transition-colors vp:enabled:hover:border-primary/40;
+        b {
+            @apply vp:font-semibold;
+        }
+        span {
+            @apply vp:min-w-0 vp:truncate vp:font-mono vp:text-[11px] vp:text-base-content/65;
+        }
+        small {
+            @apply vp:shrink-0 vp:text-[11px] vp:text-base-content/50;
+        }
+        &[data-active]:not([data-active="false"]) {
+            @apply vp:border-primary/50 vp:bg-primary/8;
+        }
+        &[data-run-state="done"] i {
+            @apply vp:text-success;
+        }
+        &[data-run-state="error"] {
+            @apply vp:border-error/40 vp:bg-error/5;
+            i {
+                @apply vp:text-error;
+            }
+        }
+        &[data-run-state="skipped"],
+        &[data-run-state="waiting"] {
+            @apply vp:opacity-55;
+        }
+    }
+}
+/* with a Run all strip, the result area is a column: the strip on top, the result (grid or table) below it */
+[data-sql-result]:has(> [data-run-strip]) {
+    @apply vp:flex vp:flex-col;
+    & > [data-run-strip] {
+        @apply vp:shrink-0;
+    }
+    & > :not([data-run-strip]) {
+        @apply vp:relative! vp:min-h-0 vp:flex-1;
+    }
+    & > .ExpanderPanel:not([data-expander-full]) {
+        @apply vp:inset-auto! vp:h-auto!;
+    }
+}
+/* long statements in the strip scroll sideways; they must not widen the middle column over the assistant */
+.ExplorerSQL > .SQLWorkspace,
+.SQLWorkspace,
+.SQLWorkspace [data-sql-result] {
+    @apply vp:min-w-0;
+}
+[data-run-strip] {
+    @apply vp:max-w-full vp:min-w-0;
+}
+[data-run-strip] {
+    /* its chips never size the column: the strip takes the width it is given and scrolls */
+    contain: inline-size;
+    width: 100%;
+}
+
+/* A failed statement: the error panel in place of the grid */
+[data-sql-error] {
+    @apply vp:absolute vp:inset-0 vp:flex vp:flex-col vp:gap-3 vp:overflow-auto vp:p-5;
+    [data-sql-result]:has(> [data-run-strip]) > & {
+        @apply vp:relative! vp:inset-auto;
+    }
+    & > header {
+        @apply vp:flex vp:items-start vp:gap-3;
+        & > div {
+            @apply vp:min-w-0 vp:flex-1;
+        }
+        h3 {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-base vp:font-semibold vp:text-base-content;
+            code {
+                @apply vp:rounded vp:bg-error/10 vp:px-1.5 vp:py-0.5 vp:font-mono vp:text-[13px] vp:font-medium vp:text-error;
+            }
+        }
+        p {
+            @apply vp:mt-0.5 vp:text-xs vp:text-base-content/55;
+        }
+    }
+    [data-error-icon] {
+        @apply vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:rounded-xl vp:bg-error/12 vp:text-lg vp:text-error;
+    }
+    [data-error-code] {
+        @apply vp:shrink-0 vp:rounded-full vp:border vp:border-base-content/12 vp:px-2.5 vp:py-0.5 vp:font-mono vp:text-[11px] vp:text-base-content/65;
+    }
+    [data-error-message] {
+        @apply vp:max-w-3xl vp:text-sm vp:leading-relaxed vp:text-base-content/90;
+    }
+    [data-error-hint] {
+        @apply vp:flex vp:max-w-3xl vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-warning/25 vp:bg-warning/8 vp:px-3 vp:py-2 vp:text-[13px] vp:text-base-content/85;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0 vp:text-warning;
+        }
+    }
+    [data-error-sql] {
+        @apply vp:max-h-40 vp:max-w-3xl vp:overflow-auto vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-200/60 vp:px-3 vp:py-2 vp:font-mono vp:text-xs vp:leading-relaxed vp:whitespace-pre-wrap vp:text-base-content/75;
+    }
+    [data-error-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+    [data-error-details] {
+        @apply vp:grid vp:max-w-3xl vp:grid-cols-[max-content_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-xs;
+        dt {
+            @apply vp:text-base-content/50;
+        }
+        dd {
+            @apply vp:font-mono vp:break-all vp:text-base-content/75;
+            a {
+                @apply vp:link vp:link-primary;
+            }
+        }
+    }
+}
+
+/* Explorer: open queries as tabs above the editor; Schema | Queries on the left; where a query runs in the toolbar */
+.ExplorerPage [data-query-tabs] {
+    @apply vp:flex vp:min-h-9 vp:shrink-0 vp:items-end vp:gap-1 vp:border-b vp:border-base-content/8 vp:bg-base-200/50 vp:px-2;
+    & > ul {
+        @apply vp:flex vp:min-w-0 vp:items-end vp:gap-0.5 vp:overflow-x-auto;
+        scrollbar-width: none;
+        & > li {
+            @apply vp:relative vp:flex vp:h-8 vp:max-w-56 vp:shrink-0 vp:cursor-pointer vp:items-center vp:gap-1.5 vp:rounded-t-field vp:border vp:border-b-0 vp:border-transparent vp:pr-1 vp:pl-2.5 vp:text-[12.5px] vp:whitespace-nowrap vp:text-base-content/60 vp:transition-colors vp:hover:bg-base-content/5 vp:hover:text-base-content;
+            & > i {
+                @apply vp:shrink-0 vp:text-xs vp:opacity-60;
+            }
+            & > span {
+                @apply vp:min-w-0 vp:truncate;
+            }
+            [data-unsaved-dot] {
+                @apply vp:size-1.5 vp:shrink-0 vp:rounded-full vp:bg-warning;
+            }
+            /* the ⋯ menu and × show on hover and on the tab on screen */
+            & > button,
+            & > div > button {
+                @apply vp:invisible vp:inline-flex vp:size-5 vp:items-center vp:justify-center vp:rounded vp:text-xs vp:text-base-content/60 vp:hover:bg-base-content/10 vp:hover:text-base-content;
+            }
+            &:hover > button,
+            &:hover > div > button,
+            &[data-tab-active]:not([data-tab-active="false"]) > button,
+            &[data-tab-active]:not([data-tab-active="false"]) > div > button {
+                @apply vp:visible;
+            }
+            &[data-tab-active]:not([data-tab-active="false"]) {
+                @apply vp:-mb-px vp:border-base-content/10 vp:bg-base-100 vp:font-medium vp:text-base-content;
+                &::before {
+                    content: "";
+                    @apply vp:absolute vp:inset-x-2 vp:top-0 vp:h-0.5 vp:rounded-full vp:bg-primary;
+                }
+            }
+            &[data-dragging]:not([data-dragging="false"]) {
+                @apply vp:opacity-40;
+            }
+        }
+    }
+    [data-new-query],
+    [data-tab-list] {
+        @apply vp:mb-1 vp:inline-flex vp:h-7 vp:shrink-0 vp:items-center vp:gap-1 vp:rounded-field vp:px-2 vp:text-sm vp:text-base-content/60 vp:hover:bg-base-content/8 vp:hover:text-base-content;
+        small {
+            @apply vp:text-[11px];
+        }
+    }
+}
+.ExplorerPage [data-query-tabs-page] {
+    @apply vp:shrink-0;
+}
+.ExplorerSQL [data-sql-repository] {
+    [data-panel-switch] {
+        @apply vp:mx-3 vp:mt-3 vp:mb-1 vp:flex vp:items-center vp:gap-0.5 vp:rounded-field vp:bg-base-content/6 vp:p-0.5;
+        & > button:not([data-new-query]) {
+            @apply vp:flex vp:flex-1 vp:items-center vp:justify-center vp:gap-1.5 vp:rounded-[calc(var(--radius-field)-2px)] vp:py-1 vp:text-[12.5px] vp:font-medium vp:text-base-content/60 vp:transition-colors vp:hover:text-base-content;
+            i {
+                @apply vp:text-sm;
+            }
+            small {
+                @apply vp:rounded-full vp:bg-base-content/8 vp:px-1.5 vp:text-[10.5px];
+            }
+            &[data-active]:not([data-active="false"]) {
+                @apply vp:bg-base-100 vp:text-base-content vp:shadow-xs;
+                i {
+                    @apply vp:text-primary;
+                }
+            }
+        }
+        [data-new-query] {
+            @apply vp:inline-flex vp:size-7 vp:items-center vp:justify-center vp:rounded-[calc(var(--radius-field)-2px)] vp:text-base-content/60 vp:hover:bg-base-100 vp:hover:text-primary;
+        }
+    }
+    &[data-left="queries"] .RepositoriesTree {
+        @apply vp:hidden!;
+    }
+    [data-queries-pane] {
+        @apply vp:min-h-0 vp:flex-1 vp:overflow-y-auto;
+    }
+}
+[data-explorer-queries] {
+    @apply vp:flex vp:flex-col vp:gap-2 vp:px-1.5 vp:pt-2 vp:pb-4;
+    [data-queries-search] {
+        @apply vp:mx-1.5 vp:mb-1 vp:flex vp:items-center vp:gap-2 vp:rounded-full vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-[13px] vp:shadow-xs;
+        input {
+            @apply vp:min-w-0 vp:flex-1 vp:bg-transparent vp:outline-none;
+        }
+        i {
+            @apply vp:text-sm vp:opacity-50;
+        }
+    }
+    [data-queries-empty] {
+        @apply vp:px-3 vp:py-4 vp:text-[13px] vp:text-base-content/55;
+    }
+    [data-group-head] {
+        @apply vp:flex vp:w-full vp:items-center vp:gap-1.5 vp:rounded-field vp:px-1.5 vp:py-1 vp:text-[11.5px] vp:font-semibold vp:tracking-wide vp:text-base-content/55 vp:uppercase vp:hover:bg-base-content/5;
+        img {
+            @apply vp:size-3.5 vp:object-contain;
+        }
+        span {
+            @apply vp:flex-1 vp:text-left;
+        }
+        small {
+            @apply vp:font-normal vp:tracking-normal vp:normal-case;
+        }
+    }
+    [data-query-item] {
+        @apply vp:relative vp:mx-1.5 vp:flex vp:w-[calc(100%-0.75rem)] vp:items-center vp:gap-2 vp:rounded-field vp:py-1 vp:pr-2 vp:pl-5 vp:text-left vp:text-[13px] vp:text-base-content/80 vp:hover:bg-base-content/6;
+        i {
+            @apply vp:shrink-0 vp:text-[13px] vp:opacity-50;
+        }
+        span {
+            @apply vp:min-w-0 vp:flex-1 vp:truncate;
+        }
+        /* open in a tab */
+        em {
+            @apply vp:size-1.5 vp:shrink-0 vp:rounded-full vp:bg-primary/60;
+        }
+        &[data-active]:not([data-active="false"]) {
+            @apply vp:bg-primary/10 vp:font-medium vp:text-primary;
+        }
+    }
+}
+.SQLWorkspace [data-source-crumb] {
+    @apply vp:flex vp:min-w-0 vp:items-center vp:gap-1.5 vp:rounded-field vp:border vp:border-transparent vp:px-2 vp:py-1 vp:text-[13px] vp:text-base-content/70 vp:transition-colors vp:hover:border-base-content/10 vp:hover:bg-base-content/4;
+    img {
+        @apply vp:size-4.5 vp:shrink-0 vp:object-contain;
+    }
+    & > i {
+        @apply vp:shrink-0 vp:text-[11px] vp:opacity-40;
+    }
+    & > span,
+    & > b {
+        @apply vp:truncate;
+    }
+    b {
+        @apply vp:font-semibold vp:text-base-content;
+    }
+    [data-crumb-platform] {
+        @apply vp:font-medium vp:text-base-content/85;
+    }
+    small {
+        @apply vp:ml-1 vp:shrink-0 vp:rounded-full vp:bg-base-content/7 vp:px-2 vp:py-0.5 vp:text-[11px] vp:text-base-content/55;
+    }
+}
+[data-explorer-queries] [data-query-item] [data-pinned] {
+    @apply vp:text-[11px] vp:opacity-45;
+}
+/* the tab strip never sizes the editor column: it takes the width it is given and its tabs scroll */
+.ExplorerPage [data-query-tabs] {
+    contain: inline-size;
+    width: 100%;
+    min-width: 0;
+}
+.SQLWorkspace [data-sql-top] [data-source-crumb] {
+    @apply vp:max-w-[60%];
+}
+.SQLWorkspace [data-sql-top] [data-tool-label] {
+    @apply vp:text-smx vp:font-normal;
+}
+.ExplorerPage [data-query-tabs] > ul > li > img {
+    @apply vp:size-3.5 vp:shrink-0 vp:object-contain;
+}
+.ExplorerSQL .RepositoriesTree {
+    [data-layer] {
+        @apply vp:shrink-0 vp:rounded-full vp:px-1.5 vp:text-[10px] vp:font-semibold vp:not-italic vp:tracking-wide vp:uppercase;
+        &[data-layer="bronze"] {
+            @apply vp:bg-[#b0703c]/15 vp:text-[#a3612c];
+        }
+        &[data-layer="silver"] {
+            @apply vp:bg-base-content/10 vp:text-base-content/65;
+        }
+        &[data-layer="gold"] {
+            @apply vp:bg-[#d4a017]/18 vp:text-[#a77c00];
+        }
+    }
+    [data-repository-empty] {
+        @apply vp:shrink-0 vp:text-[10.5px] vp:text-base-content/35;
+    }
+    a:has([data-repository-empty]) > span {
+        @apply vp:text-base-content/45;
+    }
+}
+
+/* cost before you run */
+.SQLWorkspace [data-estimate] {
+    @apply vp:inline-flex vp:cursor-default vp:items-center vp:gap-1.5 vp:self-center vp:rounded-full vp:border vp:border-base-content/10 vp:px-2.5 vp:py-1 vp:text-[12px] vp:whitespace-nowrap vp:text-base-content/65;
+    &[data-warn]:not([data-warn="false"]) {
+        @apply vp:border-warning/40 vp:bg-warning/8 vp:text-base-content/85;
+        i {
+            @apply vp:text-warning;
+        }
+    }
+}
+[data-estimate-detail] {
+    @apply vp:grid vp:max-w-96 vp:gap-2 vp:p-3 vp:text-xs;
+    ul {
+        @apply vp:grid vp:gap-1;
+        li {
+            @apply vp:flex vp:justify-between vp:gap-4;
+            span {
+                @apply vp:truncate vp:font-mono;
+            }
+            small {
+                @apply vp:shrink-0 vp:opacity-60;
+            }
+        }
+    }
+    [data-estimate-warning] {
+        @apply vp:flex vp:gap-1.5 vp:rounded vp:bg-warning/10 vp:p-2 vp:leading-snug;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0 vp:text-warning;
+        }
+    }
+}
+/* a table's columns in the schema tree (drag a name into the editor) */
+.ExplorerSQL .RepositoriesTree {
+    [data-columns-toggle] {
+        @apply vp:-ml-1 vp:shrink-0 vp:cursor-pointer vp:rounded vp:text-[11px] vp:opacity-50 vp:hover:bg-base-content/10 vp:hover:opacity-100;
+    }
+    [data-columns] {
+        @apply vp:mt-0.5 vp:mb-1 vp:ml-9 vp:border-l vp:border-base-content/10 vp:pl-2;
+        li {
+            @apply vp:flex vp:cursor-grab vp:items-center vp:gap-1.5 vp:rounded vp:px-1.5 vp:py-0.5 vp:text-[12px] vp:text-base-content/75 vp:hover:bg-base-content/6;
+            i {
+                @apply vp:shrink-0 vp:text-[11px] vp:opacity-40;
+            }
+            span {
+                @apply vp:min-w-0 vp:flex-1 vp:truncate vp:font-mono vp:text-[11.5px];
+            }
+            small {
+                @apply vp:shrink-0 vp:text-[10.5px] vp:text-base-content/40;
+            }
+        }
+    }
+}
+/* readability (WCAG AA): small captions at least 4.5:1, nothing under 11px */
+[data-data-grid] [data-grid-status] {
+    @apply vp:text-[11px] vp:text-base-content/75 vp:opacity-100!;
+}
+.ExplorerSQL [data-sql-assistant] [data-assistant-head] small,
+.ExplorerSQL [data-sql-assistant] [data-assistant-start] > small {
+    @apply vp:text-[12px] vp:text-base-content/70;
+}
+.ExplorerPage [data-query-tabs] > ul > li {
+    @apply vp:text-base-content/72;
+}
+.ExplorerSQL [data-sql-repository] [data-panel-switch] > button:not([data-new-query]) {
+    @apply vp:text-base-content/72;
+}
+.ExplorerSQL [data-sql-repository] [data-panel-switch] > button[data-active]:not([data-active="false"]) {
+    @apply vp:text-base-content;
+}
+.ExplorerSQL .RepositoriesTree [data-layer] {
+    @apply vp:text-[10.5px];
+}
+[data-result-tabs] button:not([data-active]),
+[data-result-tabs] button[data-active="false"] {
+    @apply vp:text-base-content/72;
+}
+
+/* Explorer: the schema panel keeps its width (it used to shrink to ~190px and cut names to "PR…"); drag to resize, remembered */
+.ExplorerSQL [data-sql-repository] {
+    @apply vp:w-76 vp:min-w-55 vp:shrink-0;
+}
+.ExplorerSQL .RepositoriesTree [data-repository-count] {
+    @apply vp:ml-auto vp:shrink-0 vp:pl-1 vp:text-[10.5px] vp:text-base-content/45 vp:tabular-nums;
+}
+/* the editor's toolbar stays on one line: labels give way to icons (with tooltips) when the column is narrow */
+.SQLWorkspace {
+    container-type: inline-size;
+    @apply vp:min-w-0;
+}
+@container (max-width: 1180px) {
+    .SQLWorkspace [data-sql-top] [data-tool-label] {
+        @apply vp:hidden;
+    }
+    .SQLWorkspace [data-sql-top] > div {
+        @apply vp:gap-2;
+    }
+    .SQLWorkspace [data-sql-top] [data-engine-chip] > span,
+    .SQLWorkspace [data-sql-top] [data-estimate] > span {
+        @apply vp:max-w-28 vp:truncate;
+    }
+}
+
+/* the results bar too: below this width its buttons are icons (names in their tooltips), so CSV stays on the line */
+@container (max-width: 1000px) {
+    [data-grid-toolbar] [data-grid-label] {
+        display: none !important;
+    }
+}

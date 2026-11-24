@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ValuePulse | Interactive Agent</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Libraries and Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/simple-datatables@latest/dist/style.css" rel="stylesheet" type="text/css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" />
+
+    <!-- Configuration and Custom Styles -->
+    <script>
+        window.tailwind = window.tailwind || {};
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        accent: { DEFAULT: '#2563eb' } // Original newChatGpt.html blue accent
+                    },
+                    boxShadow: {
+                        soft: '0 4px 18px rgba(0,0,0,0.06)'
+                    },
+                    borderRadius: {
+                        xl2: '1rem'
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+
+        html {
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            scroll-behavior: smooth;
+        }
+
+        /* --- Animations --- */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-bubble {
+            animation: fadeInUp 0.3s ease-out;
+        }
+
+        @keyframes bounce {
+            0%, 80%, 100% {
+                transform: scale(0);
+            }
+
+            40% {
+                transform: scale(1.0);
+            }
+        }
+
+        .thinking-dot {
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+            .thinking-dot:nth-child(1) {
+                animation-delay: -0.32s;
+            }
+
+            .thinking-dot:nth-child(2) {
+                animation-delay: -0.16s;
+            }
+
+        /* --- Code Block Styles --- */
+        .copy-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 12px;
+            padding: 6px 10px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, .6);
+            color: #fff;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 150ms ease-in-out;
+        }
+
+        pre:hover .copy-btn {
+            opacity: 1;
+        }
+
+        .copy-btn:hover {
+            filter: brightness(1.1);
+        }
+
+        pre {
+            position: relative;
+        }
+
+        .sql-scroll {
+            max-height: 200px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            white-space: pre-wrap;
+            overflow-wrap: break-word;
+        }
+
+            .sql-scroll code {
+                white-space: pre-wrap;
+            }
+
+        /* --- Tab Styles --- */
+        .tab {
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 500;
+            color: rgb(113 113 122);
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            cursor: pointer;
+        }
+
+        .dark .tab {
+            color: rgb(161 161 170);
+        }
+
+        .tab:hover {
+            color: rgb(24 24 27);
+        }
+
+        .dark .tab:hover {
+            color: rgb(244 244 245);
+        }
+
+        .tab-active {
+            color: #2563eb;
+            border-bottom-color: #2563eb;
+        }
+
+        /* --- DataTable Theme & Layout Redesign --- */
+        .datatable-wrapper {
+            padding: 0;
+        }
+
+        .datatable-container {
+            border: 1px solid rgb(228 228 231);
+            border-radius: 0.5rem;
+        }
+
+        .dark .datatable-container {
+            border-color: rgb(63 63 70);
+        }
+
+        .datatable-top {
+            display: flex;
+            justify-content: flex-end;
+            padding: 1rem 1rem 0 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .datatable-search {
+            margin-left: auto;
+        }
+
+        .datatable-dropdown, .datatable-pagination, .datatable-info, .datatable-bottom {
+            display: none !important;
+        }
+        /* Hide ALL default controls */
+        .datatable-input {
+            background-color: transparent;
+            border: 1px solid rgb(212 212 216);
+            border-radius: 0.5rem;
+            padding: 6px 10px;
+            font-size: 14px;
+        }
+
+        .dark .datatable-input {
+            border-color: rgb(82 82 91);
+            color: rgb(244 244 245);
+        }
+
+        .datatable-input:focus {
+            outline: 2px solid #2563eb;
+            border-color: transparent;
+        }
+
+        /* --- Filter Popup --- */
+        .filter-icon {
+            cursor: pointer;
+            opacity: 0.5;
+            transition: opacity 0.2s;
+        }
+
+            .filter-icon:hover {
+                opacity: 1;
+            }
+
+        .filter-popup {
+            position: absolute;
+            z-index: 100;
+            display: none;
+            max-height: 200px;
+            overflow-y: auto;
+            right: 0;
+            top: 100%;
+        }
+
+        /* --- Accordion Styles --- */
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+            .accordion-content.open {
+                max-height: 500px;
+                transition: max-height 0.5s ease-in;
+            }
+
+        .accordion-arrow {
+            transition: transform 0.3s ease-in-out;
+        }
+
+            .accordion-arrow.rotated {
+                transform: rotate(90deg);
+            }
+    </style>
+</head>
+<body class="h-full bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="border-b border-zinc-200 dark:border-zinc-800">
+            <div class="mx-auto w-full max-w-[900px] px-5 sm:px-6 py-3 flex items-center justify-between">
+                <div class="text-xl font-bold text-sky-600 dark:text-sky-400 tracking-tight">ValuePulse</div>
+                <button id="themeToggle" class="rounded-lg p-2 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    <svg id="theme-icon-light" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 4.343a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM6.464 13.536a.75.75 0 010 1.06l-1.06 1.06a.75.75 0 01-1.06-1.06l1.06-1.06a.75.75 0 011.06 0zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75H2.75a.75.75 0 010-1.5H4.25A.75.75 0 015 10zM14.596 15.657a.75.75 0 01-1.06 0l-1.06-1.06a.75.75 0 011.06-1.06l1.06 1.06a.75.75 0 010 1.06zM5.404 5.404a.75.75 0 01-1.06 0L3.28 4.343a.75.75 0 111.06-1.06l1.061 1.06a.75.75 0 010 1.06z"></path></svg>
+                    <svg id="theme-icon-dark" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M7.455 2.104a.75.75 0 00-.81 1.259 7.5 7.5 0 009.058 9.058.75.75 0 001.26-.81 5.25 5.25 0 00-9.507-9.507z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1">
+            <div id="chat-container" class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 h-full flex flex-col">
+                <div id="chat-scroll" class="flex-1 overflow-y-auto py-6 space-y-6">
+                    <!-- Initial Welcome Message -->
+                    <article class="message-bubble agent-message-container flex items-start gap-3">
+                        <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                        <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft p-5 max-w-2xl">
+                            <p class="font-semibold mb-2">Welcome!</p>
+                            <p>I'm here to help you analyze your data. What would you like to know?</p>
+                        </div>
+                    </article>
+                    <!-- Chat messages will be appended here -->
+                </div>
+            </div>
+        </main>
+
+        <div id="status-bar" class="w-full bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6">
+                <p id="agent-status-text" class="text-xs text-center text-zinc-500 dark:text-zinc-400 opacity-0 transition-opacity h-5"></p>
+            </div>
+        </div>
+
+        <footer class="sticky bottom-0 border-t border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur">
+            <div class="mx-auto w-full max-w-[900px] px-[10px] sm:px-5 lg:px-6 py-3">
+                <div class="relative">
+                    <textarea id="user-input" rows="1" placeholder="Ask a follow-up..." class="w-full resize-none rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 py-3 pr-24 shadow-sm focus:outline-none focus:ring-1 focus:ring-accent/60 placeholder:text-zinc-400"></textarea>
+                    <div class="absolute right-2 bottom-2">
+                        <button id="send-btn" class="rounded-lg bg-accent text-white text-sm px-3 py-1.5 shadow-sm hover:brightness-110 active:scale-95 transition-transform">Send</button>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-sql.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simple-datatables@latest" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
+
+    <script>
+        'use strict';
+        document.addEventListener('DOMContentLoaded', function () {
+            const chatScroll = document.getElementById('chat-scroll');
+            const chatContainer = document.getElementById('chat-scroll');
+            const userInput = document.getElementById('user-input');
+            const sendBtn = document.getElementById('send-btn');
+            const agentStatusText = document.getElementById('agent-status-text');
+            let activeFilterPopup = null;
+            const filterCache = {};
+            const activeCharts = new Map();
+            const dataTableInstances = new Map();
+
+            // --- Utility Functions ---
+            const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                const r = Math.random() * 16 | 0;
+                const v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+            const scrollToBottom = () => {
+                setTimeout(() => {
+                    chatScroll.scrollTop = chatScroll.scrollHeight;
+                }, 0);
+            };
+
+            // --- SignalR Connection ---
+            let sessionId = localStorage.getItem("databricks_sessionId") || uuidv4();
+            localStorage.setItem("databricks_sessionId", sessionId);
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl("/hub/agentHub?productId=59")
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+            async function startConnection() {
+                try {
+                    await connection.start();
+                    console.log("SignalR Connected.");
+                } catch (err) {
+                    console.error("SignalR Connection Error: ", err);
+                    setTimeout(startConnection, 5000);
+                }
+            }
+            startConnection();
+            connection.on("ReceiveReasoningStep", (message) => {
+                agentStatusText.textContent = message;
+                agentStatusText.classList.remove('opacity-0');
+            });
+            connection.on("ReceiveInPlaceUpdate", (targetMessageId, newContent) => {
+                hideThinkingIndicator();
+                const elementToReplace = document.querySelector(`[data-message-id='${targetMessageId}']`);
+                const messageContainerToReplace = elementToReplace ? elementToReplace.closest('.agent-message-container') : null;
+                if (messageContainerToReplace) {
+                    const newBubble = createAgentMessageBubble(newContent);
+                    messageContainerToReplace.replaceWith(newBubble);
+                    initializeDynamicContent(newBubble);
+                } else {
+                    displayAgentMessage(newContent);
+                }
+                agentStatusText.classList.add('opacity-0');
+            });
+            connection.on("ReceiveInitialKpis", (kpis) => {
+                displayInitialKpis(kpis);
+            });
+
+            // --- Theme Toggle ---
+            (function setupTheme() {
+                const themeToggle = document.getElementById('themeToggle');
+                const lightIcon = document.getElementById('theme-icon-light');
+                const darkIcon = document.getElementById('theme-icon-dark');
+                const root = document.documentElement;
+                const applyTheme = (theme) => {
+                    const isDark = theme === 'dark';
+                    root.classList.toggle('dark', isDark);
+                    lightIcon.style.display = isDark ? 'none' : 'block';
+                    darkIcon.style.display = isDark ? 'block' : 'none';
+                };
+                themeToggle.addEventListener('click', () => {
+                    const newTheme = root.classList.contains('dark') ? 'light' : 'dark';
+                    localStorage.setItem('theme', newTheme);
+                    applyTheme(newTheme);
+                });
+                const savedTheme = localStorage.getItem('theme');
+                const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                applyTheme(savedTheme || (prefersDark ? 'dark' : 'light'));
+            })();
+
+            // --- Global Delegated Event Listeners ---
+            document.addEventListener('click', (e) => {
+                const copyBtn = e.target.closest('.copy-btn');
+                if (copyBtn) {
+                    const selector = copyBtn.getAttribute('data-copy');
+                    const el = document.querySelector(selector);
+                    if (el) {
+                        navigator.clipboard.writeText(el.textContent.trim()).then(() => {
+                            const oldText = copyBtn.textContent; copyBtn.textContent = 'Copied';
+                            setTimeout(() => { copyBtn.textContent = oldText; }, 1200);
+                        });
+                    }
+                    return;
+                }
+                const tab = e.target.closest('.tab');
+                if (tab) {
+                    const container = tab.closest('.message-bubble');
+                    const tabs = Array.from(container.querySelectorAll('.tab'));
+                    const panels = Array.from(container.querySelectorAll('.tab-panel'));
+                    tabs.forEach(t => t.classList.remove('tab-active'));
+                    tab.classList.add('tab-active');
+                    const targetSel = tab.dataset.target;
+                    panels.forEach(p => p.classList.toggle('hidden', `#${p.id}` !== targetSel));
+                    const chartId = targetSel.substring(1);
+                    if (activeCharts.has(chartId)) {
+                        activeCharts.get(chartId).resize();
+                    }
+                    return;
+                }
+                const runKpiBtn = e.target.closest('.run-kpi-btn');
+                if (runKpiBtn) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const sql = runKpiBtn.dataset.sql;
+                    const title = runKpiBtn.dataset.title;
+                    if (sql && title) {
+                        displayUserMessage(`Run KPI: ${title}`);
+                        showThinkingIndicator();
+                        connection.invoke("ExecuteKpiQuery", sql, sessionId, 59, 5)
+                            .then(response => { hideThinkingIndicator(); displayAgentMessage(response); })
+                            .catch(err => {
+                                console.error("Error executing KPI:", err);
+                                hideThinkingIndicator();
+                                displayErrorMessage("Sorry, an error occurred while executing the KPI.");
+                            });
+                    }
+                    return;
+                }
+                const accordionHeader = e.target.closest('.accordion-header');
+                if (accordionHeader) {
+                    const content = accordionHeader.nextElementSibling;
+                    const arrow = accordionHeader.querySelector('.accordion-arrow');
+                    content.classList.toggle('open');
+                    arrow.classList.toggle('rotated');
+                    return;
+                }
+                const prevBtn = e.target.closest('.dt-prev-page');
+                if (prevBtn) {
+                    const tableId = prevBtn.dataset.tableId;
+                    if (dataTableInstances.has(tableId)) dataTableInstances.get(tableId).page('prev');
+                    return;
+                }
+                const nextBtn = e.target.closest('.dt-next-page');
+                if (nextBtn) {
+                    const tableId = nextBtn.dataset.tableId;
+                    if (dataTableInstances.has(tableId)) dataTableInstances.get(tableId).page('next');
+                    return;
+                }
+                if (activeFilterPopup && !activeFilterPopup.contains(e.target)) {
+                    activeFilterPopup.remove();
+                    activeFilterPopup = null;
+                }
+            });
+            document.addEventListener('change', (e) => {
+                const pageSizeSelect = e.target.closest('.dt-page-size');
+                if (pageSizeSelect) {
+                    const tableId = pageSizeSelect.dataset.tableId;
+                    const newSize = parseInt(pageSizeSelect.value, 10);
+                    if (dataTableInstances.has(tableId)) {
+                        const instance = dataTableInstances.get(tableId);
+                        instance.options.perPage = newSize;
+                        instance.update();
+                        scrollToBottom();
+                    }
+                    return;
+                }
+            });
+
+            //--- Dynamic Content Initializer ---
+            function initializeDynamicContent(container) {
+                container.querySelectorAll('.datatable-wrapper-custom').forEach(wrapper => {
+                    try {
+                        const table = wrapper.querySelector('.datatable-init');
+                        const tableId = wrapper.dataset.tableId;
+                        if (table && tableId && !dataTableInstances.has(tableId)) {
+                            const dataTable = new simpleDatatables.DataTable(table, {
+                                labels: { placeholder: "Search..." },
+                                perPage: 5, // Default page size
+                            });
+                            dataTableInstances.set(tableId, dataTable);
+
+                            dataTable.on('datatable.init', function () {
+                                const tableWrapper = this.wrapper;
+                                const controlsContainer = document.getElementById(`dt-controls-${tableId}`);
+                                const pageSizeSelect = controlsContainer.querySelector('.dt-page-size');
+                                pageSizeSelect.value = this.options.perPage;
+                                this.on('datatable.update', () => updateCustomPagingControls(tableId));
+                                this.on('datatable.search', () => updateCustomPagingControls(tableId));
+                                updateCustomPagingControls(tableId);
+                            });
+                        }
+                    } catch (e) { console.error("Error initializing datatables:", e); }
+                });
+                container.querySelectorAll('.echart-init').forEach(chartContainer => {
+                    const chartId = chartContainer.id;
+                    if (!chartId || activeCharts.has(chartId)) return;
+                    try {
+                        const chartData = JSON.parse(chartContainer.dataset.chartOption);
+                        if (chartData) {
+                            const chartInstance = echarts.init(chartContainer, document.documentElement.classList.contains('dark') ? 'dark' : null);
+                            chartInstance.setOption(chartData);
+                            activeCharts.set(chartId, chartInstance);
+                        }
+                    } catch (e) { console.error("Error parsing chart options:", e); }
+                });
+                container.querySelectorAll('pre code.language-sql').forEach(block => {
+                    Prism.highlightElement(block);
+                });
+            }
+
+            function updateCustomPagingControls(tableId) {
+                const instance = dataTableInstances.get(tableId);
+                const wrapper = document.querySelector(`[data-table-id="${tableId}"]`);
+                if (!instance || !wrapper) return;
+
+                const pageInfo = wrapper.querySelector('.dt-page-info');
+                const prevBtn = wrapper.querySelector('.dt-prev-page');
+                const nextBtn = wrapper.querySelector('.dt-next-page');
+
+                const currentPage = instance.currentPage + 1;
+                const totalPages = instance.totalPages;
+
+                pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+                prevBtn.disabled = currentPage <= 1;
+                nextBtn.disabled = currentPage >= totalPages;
+            }
+
+            // --- RESTORED: Core Message Sending Logic ---
+            const sendMessage = async (payload) => {
+                const messageText = (typeof payload === 'string' ? payload : payload.messageText).trim();
+                const parentContextId = typeof payload === 'object' ? payload.parentContextId : null;
+                if (!messageText) return;
+                if (!parentContextId) {
+                    displayUserMessage(messageText);
+                    userInput.value = "";
+                }
+                if (!document.getElementById("thinking-indicator")) {
+                    showThinkingIndicator();
+                }
+                try {
+                    const request = {
+                        message: messageText,
+                        productId: 59,
+                        tenantId: 5,
+                        sessionId,
+                        parentContextId: parentContextId
+                    };
+                    const response = await connection.invoke("ProcessUserMessage", request);
+                    hideThinkingIndicator();
+                    if (response) {
+                        displayAgentMessage(response);
+                    }
+                } catch (err) {
+                    console.error("Error sending message:", err);
+                    hideThinkingIndicator();
+                    displayErrorMessage("Sorry, an error occurred while responding.");
+                } finally {
+                    agentStatusText.classList.add('opacity-0');
+                }
+            };
+
+            // --- Message Display Functions ---
+            const displayUserMessage = (message) => {
+                const sanitizedMessage = message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                const messageHtml = `
+                                <article class="message-bubble flex justify-end">
+                                    <div class="max-w-[70%] bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100 rounded-2xl rounded-tr-md px-4 py-3 shadow-sm">
+                                        ${sanitizedMessage}
+                                    </div>
+                                </article>`;
+                chatContainer.insertAdjacentHTML("beforeend", messageHtml);
+                scrollToBottom();
+            };
+
+            const displayAgentMessage = (response) => {
+                const bubble = createAgentMessageBubble(response);
+                if (bubble) {
+                    chatContainer.appendChild(bubble);
+                    initializeDynamicContent(bubble);
+                    scrollToBottom();
+                }
+            };
+
+            // --- CORRECTED: Master Bubble Builder with Flow State Router ---
+            const createAgentMessageBubble = (response) => {
+                if (!response || !response.modalities || response.modalities.length === 0) {
+                    console.error("Received an invalid or empty response from the agent.", response);
+                    return null;
+                }
+
+                const bubbleId = 'msg-' + uuidv4();
+                const agentMessageContainer = document.createElement('article');
+                agentMessageContainer.className = 'message-bubble agent-message-container flex items-start gap-3';
+                agentMessageContainer.setAttribute('data-message-id', bubbleId);
+
+                // --- ROUTER LOGIC ---
+                const dashboardModality = response.modalities.find(m => m.type === 'dashboard');
+
+                // FLOW STATE 1: Dashboard Response
+                if (dashboardModality) {
+                    const dashboardHtml = createDashboardElement(dashboardModality.data).outerHTML;
+                    agentMessageContainer.innerHTML = `
+                            <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                            <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft flex-grow">
+                                <div class="p-5 space-y-6">${dashboardHtml}</div>
+                            </div>`;
+                    return agentMessageContainer;
+                }
+
+                // FLOW STATE 2: Standard Consolidate Card Response
+                // 1. Find all relevant modalities
+                const htmlModality = response.modalities.find(m => m.type === 'html');
+                const tableModality = response.modalities.find(m => m.type === 'table');
+                const chartModality = response.modalities.find(m => m.type === 'chart');
+                const sqlModality = response.modalities.find(m => m.type === 'sql_details');
+                const suggestionsModality = response.modalities.find(m => m.type === 'list');
+                const followupModality = response.modalities.find(m => m.type === 'follow_up_action');
+                const actionsModality = response.modalities.find(m => m.type === 'suggested_actions');
+
+                const hasTabs = tableModality || chartModality;
+                let tabHeaders = '';
+                let tabPanels = '';
+                let isFirstTab = true;
+
+                // 2. Build Tab Headers and Panels
+                if (hasTabs) {
+                    if (chartModality) {
+                        const tabId = `${bubbleId}-chart-tab`;
+                        tabHeaders += `<button class="tab ${isFirstTab ? 'tab-active' : ''}" data-target="#${tabId}">${chartModality.title || 'Chart'}</button>`;
+                        tabPanels += `<section id="${tabId}" class="tab-panel ${!isFirstTab ? 'hidden' : ''} p-5">
+                                                ${createChartElement(chartModality.data, chartModality.messageId, tabId, sqlModality ? sqlModality.data : null)}
+                                            </section>`;
+                        isFirstTab = false;
+                    }
+
+                    if (tableModality) {
+                        const tabId = `${bubbleId}-table-tab`;
+                        tabHeaders += `<button class="tab ${isFirstTab ? 'tab-active' : ''}" data-target="#${tabId}">${tableModality.title || 'DataTable'}</button>`;
+                        tabPanels += `<section id="${tabId}" class="tab-panel ${!isFirstTab ? 'hidden' : ''} p-5">
+                                                ${createTableElement(tableModality.data, tableModality.messageId, sqlModality ? sqlModality.data : null)}
+                                            </section>`;
+                        isFirstTab = false;
+                    }
+                }
+
+                // 3. Assemble the final bubble HTML
+                agentMessageContainer.innerHTML = `
+                        <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                        <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft flex-grow">
+                            ${htmlModality ? `<div class="p-5">${htmlModality.data}</div>` : ''}
+
+                            ${hasTabs ? `
+                                <div class="border-t border-b border-zinc-200 dark:border-zinc-700 px-5">
+                                    <div class="flex overflow-x-auto -mb-px">${tabHeaders}</div>
+                                </div>
+                                <div>${tabPanels}</div>
+                            ` : ''}
+
+                            ${(suggestionsModality || followupModality || actionsModality) ? `
+                            <div class="p-5 space-y-4 border-t border-zinc-200 dark:border-zinc-700">
+                                ${suggestionsModality ? createListElement(suggestionsModality).outerHTML : ''}
+                                ${actionsModality ? createSuggestedActionsElement(actionsModality.data).outerHTML : ''}
+                                ${followupModality ? `
+                                    <div class="p-4 bg-sky-50 dark:bg-sky-900/30 border-l-4 border-sky-400 rounded">
+                                        <p class="text-sm italic">${followupModality.data.question}</p>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+
+                return agentMessageContainer;
+            };
+
+            const createDashboardElement = (dashboardData) => {
+                const container = document.createElement('div');
+                container.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+
+                if (dashboardData && Array.isArray(dashboardData)) {
+                    dashboardData.forEach(component => {
+                        const componentWrapper = document.createElement('div');
+                        let elementHtml = '';
+
+                        const size = component.size || 'medium';
+                        switch (size) {
+                            case 'large': componentWrapper.className = 'md:col-span-2 lg:col-span-3'; break;
+                            case 'medium': componentWrapper.className = 'md:col-span-1 lg:col-span-2'; break;
+                            case 'small': default: componentWrapper.className = 'md:col-span-1 lg:col-span-1'; break;
+                        }
+
+                        switch (component.type) {
+                            case 'chart':
+                                elementHtml = createChartElement(component, null, null, component);
+                                break;
+                            case 'kpi':
+                                elementHtml = createKpiCardElement(component).outerHTML;
+                                break;
+                            case 'table':
+                                elementHtml = createTableElement(component, null, component);
+                                break;
+                            default:
+                                elementHtml = `<div class="text-red-500">Unknown component type: ${component.type}</div>`;
+                        }
+
+                        if (elementHtml) {
+                            componentWrapper.innerHTML = `
+                                        <h3 class="text-md font-semibold mb-2 text-zinc-800 dark:text-zinc-200">${component.title || 'Dashboard Component'}</h3>
+                                        ${elementHtml}
+                                    `;
+                            container.appendChild(componentWrapper);
+                        }
+                    });
+                }
+                return container;
+            };
+
+            const createSuggestedActionsElement = (actions) => {
+                if (!actions || actions.length === 0) return null;
+                const container = document.createElement('div');
+                container.className = 'flex flex-wrap gap-2 pt-4 mt-4 border-t border-zinc-200 dark:border-zinc-700';
+                actions.forEach(action => {
+                    const button = document.createElement('button');
+                    button.className = "px-4 py-1.5 bg-zinc-100 dark:bg-zinc-700 text-sm rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60 hover:text-sky-700 dark:hover:text-sky-200 transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-accent dark:focus:ring-offset-zinc-800";
+                    button.textContent = action.displayText;
+                    button.onclick = () => { sendMessage({ messageText: action.payload }); };
+                    container.appendChild(button);
+                });
+                return container;
+            };
+
+            const createListElement = (listData) => {
+                if (!listData.data || !listData.data.length) return null;
+                const container = document.createElement('div');
+                const listItems = listData.data.map(item => {
+                    const escapedItem = item.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    return `
+                            <div
+                                onclick="sendMessage('${escapedItem}')"
+                                class="p-2 rounded text-sm cursor-pointer text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700/50 transition-colors"
+                            >
+                                ${item.replace(/</g, "&lt;")}
+                            </div>
+                        `;
+                }).join('');
+
+                container.innerHTML = `
+                        <h4 class="font-semibold text-sm mb-2">${listData.title || 'Suggestions'}</h4>
+                        <div class="space-y-1">${listItems}</div>
+                    `;
+                return container;
+            };
+
+            const createTableElement = (tableData, messageId, sqlDetails) => {
+                const tableId = `dt-${uuidv4()}`;
+                const headers = tableData.columns || tableData.header || [];
+                const rows = tableData.rows || [];
+                const executedSql = (sqlDetails && sqlDetails.sql) ? sqlDetails.sql : (tableData.sql || tableData.executedSql || '');
+                const encodedSql = btoa(executedSql);
+                const parentContextId = messageId || null;
+
+                const headerHtml = headers.map(h => `
+                                <th class="relative">
+                                    <div class="flex items-center w-full">
+                                        <span>${h.replace(/</g, "&lt;")}</span>
+                                        <div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${h.replace(/'/g, "\'")}', '${encodedSql}', '${parentContextId}')">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                                        </div>
+                                    </div>
+                                </th>`).join('');
+
+                const rowsHtml = rows.map(row => `<tr>${(row || []).map(cell => `<td>${(cell === null || cell === undefined) ? '' : String(cell).replace(/</g, "&lt;")}</td>`).join('')}</tr>`).join('');
+
+                let tableHtml = `
+                                <div class="datatable-wrapper-custom" data-table-id="${tableId}">
+                                    <div class="overflow-x-auto">
+                                         <table class="min-w-full text-sm datatable-init">
+                                             <thead><tr>${headerHtml}</tr></thead>
+                                             <tbody>${rowsHtml}</tbody>
+                                         </table>
+                                    </div>
+                                    <div id="dt-controls-${tableId}" class="flex items-center justify-between gap-2 mt-4 px-1">
+                                        <div class="text-xs text-zinc-500"><span class="dt-page-info"></span></div>
+                                        <div class="flex items-center gap-2">
+                                            <label class="text-xs text-zinc-500">Rows:</label>
+                                            <select class="dt-page-size text-xs rounded border border-zinc-300 dark:border-zinc-700 bg-transparent px-2 py-1" data-table-id="${tableId}">
+                                                <option value="5">5</option>
+                                                <option value="10">10</option>
+                                                <option value="25">25</option>
+                                                <option value="50">50</option>
+                                            </select>
+                                            <button class="dt-prev-page px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 disabled:opacity-50" data-table-id="${tableId}" disabled>Prev</button>
+                                            <button class="dt-next-page px-2 py-1 text-xs rounded border border-zinc-300 dark:border-zinc-700 disabled:opacity-50" data-table-id="${tableId}" disabled>Next</button>
+                                        </div>
+                                    </div>
+                                </div>`;
+
+                if (sqlDetails && sqlDetails.sql) {
+                    tableHtml += createSqlDetailsElement(sqlDetails.sql, sqlDetails.executionTimeMs).outerHTML;
+                }
+                return tableHtml;
+            };
+
+            window.toggleFilterMenu = async (event, columnName, encodedBaseSql, parentContextId) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (activeFilterPopup) { activeFilterPopup.remove(); activeFilterPopup = null; }
+                const th = event.currentTarget.closest('th');
+                const cacheKey = `${parentContextId}-${columnName}`;
+                const popup = document.createElement('div');
+                popup.className = 'filter-popup bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-md shadow-lg p-2 min-w-[150px]';
+                popup.onclick = e => e.stopPropagation();
+                th.appendChild(popup);
+                popup.style.display = 'block';
+                activeFilterPopup = popup;
+                if (filterCache[cacheKey]) {
+                    populateFilterPopup(popup, filterCache[cacheKey], columnName, parentContextId);
+                    return;
+                }
+                popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">Loading...</div>`;
+                try {
+                    const values = await connection.invoke("GetFilterValuesForColumn", sessionId, columnName, encodedBaseSql);
+                    filterCache[cacheKey] = values;
+                    populateFilterPopup(popup, values, columnName, parentContextId);
+                } catch (e) {
+                    popup.innerHTML = `<div class="text-xs text-center p-2 text-red-500">Error loading values.</div>`;
+                    console.error(e);
+                }
+            };
+
+            const populateFilterPopup = (popup, values, columnName, parentContextId) => {
+                if (values && values.length > 0) {
+                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${columnName.replace(/'/g, "\'")}', '${String(v).replace(/'/g, "\'")}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, "&lt;")}</div>`).join('');
+                } else {
+                    popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">No distinct values found.</div>`;
+                }
+            };
+
+            window.applyFilter = async (columnName, value, parentContextId) => {
+                if (activeFilterPopup) { activeFilterPopup.remove(); activeFilterPopup = null; }
+                const messageForPlanner = `Filter where "${columnName}" is '${value}'`;
+                sendMessage({ messageText: messageForPlanner, parentContextId: parentContextId });
+            };
+
+            const createChartElement = (chartData, messageId, uniqueId, sqlDetails) => {
+                const chartId = 'chart-' + (uniqueId || uuidv4());
+                const chartOption = chartData.option || chartData; // Handle both direct chart objects and wrapped ones
+                const executedSql = (sqlDetails && sqlDetails.sql) ? sqlDetails.sql : (chartData.executedSql || '');
+                const executionTimeMs = (sqlDetails && sqlDetails.executionTimeMs) ? sqlDetails.executionTimeMs : (chartData.executionTimeMs || 0);
+
+                let chartHtml = `<div class="rounded border border-zinc-200 dark:border-zinc-700 p-3">
+                                                <div id="${chartId}" class="w-full echart-init" style="height:260px;" data-chart-option='${JSON.stringify(chartOption)}'></div>
+                                             </div>`;
+                if (executedSql) {
+                    chartHtml += createSqlDetailsElement(executedSql, executionTimeMs).outerHTML;
+                }
+                return chartHtml;
+            };
+
+            const displayInitialKpis = (kpis) => {
+                const kpiAccordionList = document.createElement('div');
+                kpiAccordionList.className = 'space-y-2';
+                (kpis || []).forEach((kpi) => {
+                    const kpiItem = document.createElement('div');
+                    kpiItem.className = "border border-zinc-200 dark:border-zinc-700 rounded-lg overflow-hidden shadow-sm";
+                    const header = document.createElement('div');
+                    header.className = "accordion-header cursor-pointer flex items-center justify-between p-3 bg-zinc-100 dark:bg-zinc-800";
+                    header.innerHTML = `
+                                    <div>
+                                        <p class="font-medium text-accent">${kpi.title}</p>
+                                        <p class="text-xs text-zinc-600 dark:text-zinc-400">${kpi.description}</p>
+                                    </div>
+                                    <svg class="accordion-arrow w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>`;
+                    kpiItem.appendChild(header);
+                    const content = document.createElement('div');
+                    content.className = "accordion-content bg-white dark:bg-zinc-800/50 p-3 space-y-3";
+                    const escapedSql = kpi.sql.replace(/"/g, '&quot;');
+                    content.innerHTML = `
+                                    ${createSqlDetailsElement(kpi.sql, 0).outerHTML}
+                                    <button class="run-kpi-btn w-full px-4 py-2 bg-accent hover:brightness-110 text-white text-sm font-medium rounded-md transition-all shadow"
+                                            data-sql="${escapedSql}"
+                                            data-title="${kpi.title.replace(/"/g, '&quot;')}">Run KPI</button>`;
+                    kpiItem.appendChild(content);
+                    kpiAccordionList.appendChild(kpiItem);
+                });
+                const wrapper = document.createElement('article');
+                wrapper.className = 'message-bubble agent-message-container flex items-start gap-3';
+                wrapper.innerHTML = `
+                                <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                                <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft flex-grow p-5 space-y-4">
+                                    <p class="font-semibold text-zinc-700 dark:text-zinc-200">Here are some key metrics you might be interested in:</p>
+                                </div>`;
+                wrapper.querySelector('.space-y-4').appendChild(kpiAccordionList);
+                chatContainer.appendChild(wrapper);
+                wrapper.querySelectorAll('pre code.language-sql').forEach(block => {
+                    Prism.highlightElement(block);
+                });
+                scrollToBottom();
+            };
+
+            const createSqlDetailsElement = (sql, executionTimeMs) => {
+                if (!sql) return document.createElement('div');
+                const codeId = 'sql-' + uuidv4();
+                const container = document.createElement('div');
+                container.className = 'mt-4';
+                let timeString = executionTimeMs > 0 ? (executionTimeMs < 1000 ? `${executionTimeMs.toFixed(0)} ms` : `${(executionTimeMs / 1000.0).toFixed(2)} s`) : "";
+                container.innerHTML = `
+                                <h4 class="mb-2 font-semibold text-sm">SQL Used ${timeString ? `<span class="font-normal text-zinc-500">(${timeString})</span>` : ''}</h4>
+                                <pre class="rounded-lg sql-scroll"><button class="copy-btn" data-copy="#${codeId}">Copy</button><code id="${codeId}" class="language-sql">${sql.replace(/</g, "&lt;")}</code></pre>`;
+                return container;
+            };
+
+            const createKpiCardElement = (kpiData) => {
+                const card = document.createElement('div');
+                card.className = "kpi-card bg-gradient-to-br from-blue-500 to-indigo-600 text-white rounded-xl p-6 shadow-lg flex flex-col items-center justify-center text-center space-y-2 w-full";
+                card.innerHTML = `<p class="text-sm font-semibold opacity-90">${kpiData.title || ''}</p>
+                                              <p class="text-5xl font-extrabold">${kpiData.value || 'N/A'}</p>
+                                              ${kpiData.description ? `<p class="text-xs opacity-80">${kpiData.description}</p>` : ''}`;
+                return card;
+            };
+
+            // --- Indicators & Error Handling ---
+            const showThinkingIndicator = () => {
+                const indicatorHtml = `
+                                <article id="thinking-indicator" class="message-bubble flex items-start gap-3">
+                                    <div class="bg-sky-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">VP</div>
+                                    <div class="bg-zinc-50 dark:bg-zinc-800/70 rounded-xl2 shadow-soft p-4 flex items-center space-x-2">
+                                        <div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div>
+                                        <div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div>
+                                        <div class="thinking-dot h-2 w-2 bg-zinc-400 rounded-full"></div>
+                                    </div>
+                                </article>`;
+                chatContainer.insertAdjacentHTML("beforeend", indicatorHtml);
+                scrollToBottom();
+            };
+            const hideThinkingIndicator = () => document.getElementById("thinking-indicator")?.remove();
+            const displayErrorMessage = (message) => {
+                const errorHtml = `
+                                <article class="message-bubble agent-message-container flex items-start gap-3">
+                                    <div class="bg-red-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">!</div>
+                                    <div class="bg-red-50 dark:bg-red-900/20 rounded-xl2 shadow-soft p-4 max-w-xl text-red-600 dark:text-red-400">${message}</div>
+                                </article>`;
+                chatContainer.insertAdjacentHTML("beforeend", errorHtml);
+                scrollToBottom();
+            };
+
+            // --- Initial Event Listeners ---
+            sendBtn.addEventListener("click", () => sendMessage(userInput.value));
+            userInput.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage(userInput.value);
+                }
+            });
+
+            scrollToBottom();
+        });
+    </script>
+</body>
+</html>

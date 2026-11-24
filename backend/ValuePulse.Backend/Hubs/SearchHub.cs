@@ -603,7 +603,7 @@ namespace ValuePulse.Backend.API.Hubs
                 return new AnswerSource { N = i + 1, Url = s.Url, Host = host, Site = AnswerComposer.NiceSite(host), Title = s.Title };
             }).ToList();
             // the model sometimes ends with its own {"sources": [...]} block: the header already lists sources
-            var md = Regex.Replace(a.Markdown.Trim(), @"\s*(```(?:json)?\s*)?\{\s*""sources""\s*:\s*\[[\s\S]*?\]\s*\}\s*(```)?\s*$", "").Trim();
+            var md = ValuePulse.Backend.API.Services.Connectors.ConnectorAgent.StripJsonTail(a.Markdown);
             string? title = null;
             var first = Regex.Match(md, @"^#\s+(.+)$", RegexOptions.Multiline);
             if (first.Success && first.Index < 5) { title = first.Groups[1].Value.Trim(); md = md[(first.Index + first.Length)..].Trim(); }

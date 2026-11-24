@@ -7,6 +7,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
+import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
 import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { WorkIqAssistant } from "@modules/workiq/WorkIqAssistant";
@@ -36,6 +37,11 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     const state = {
         file: null as WorkIq.File | null,
         error: "",
+        /** not found or not shared: Drive's "You need access" page */
+        noAccess: false,
+        requested: false,
+        askMessage: "",
+        askState: "" as "" | "busy" | "sent",
         save: "loading" as WorkIq.SaveState,
         saveError: "",
         renaming: false,
@@ -46,6 +52,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         downloadNext: "" as "" | "pdf",
         /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
         presenting: "" as "" | "full" | "presenter",
+        /** the "Request edit access" button pulses when a viewer tries to change something */
+        pulse: false,
+        /** request edit access dialog */
+        requesting: false,
+        requestRole: "editor",
+        requestMessage: "",
+        requestBusy: false,
+        /** viewers see a PDF in the browser's own reader (truly read-only) */
+        pdfUrl: "",
         canTemplate: false,
         /** PulseBI pictures (maps, Sankey…) on the sheet that's open: they get an "Interactive" button */
         visuals: [] as Array<VisualSpec>,
@@ -67,9 +82,87 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         WorkIq.api
             .get(id())
             .then((f) => ((state.file = f), (document.title = `${f.name} - ${$L.l1947}`)))
-            .catch((e) => (state.error = e?.code == 404 ? $L.l2422 : (e?.response?.message ?? $L.l104)))
+            .catch((e) =>
+                e?.code == 404 || e?.code == 403
+                    ? (state.noAccess = true)
+                    : (state.error = e?.response?.message ?? $L.l104),
+            )
             .finally(() => m.redraw());
-    reload();
+    reload().then(() => {
+        const f = state.file;
+        if (!f) return;
+        // a link from an access-request email: the owner lands in sharing with the person ready to add
+        const who = Number(m.route.param("share"));
+        if (who && WorkIq.rank(f.role) >= 4)
+            $U.dialog.open(WorkIqShare, { entity: f, callback: reload, prefill: { userId: who, role: m.route.param("role") } });
+        // PDFs for viewers: the browser's reader, not the editor
+        if (WorkIq.rank(f.role) < 2 && /\.pdf$/i.test(f.name))
+            WorkIq.api
+                .content(f.id)
+                .then((buf) => ((state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }))), m.redraw()))
+                .catch(() => undefined);
+    });
+    /** like Docs: a role change reaches an open file within seconds (the editor reopens in the new mode) */
+    const roleWatch = window.setInterval(() => {
+        const f = state.file;
+        if (document.hidden || !f) return;
+        WorkIq.api
+            .get(f.id)
+            .then((x) => {
+                if (!state.file || x.role == state.file.role) return;
+                const up = WorkIq.rank(x.role) > WorkIq.rank(state.file.role);
+                state.file = { ...state.file, ...x };
+                state.requested = false;
+                state.frameKey++;
+                $U.toast.open({
+                    type: up ? "success" : "info",
+                    message: $L.l4494.replace("%role%", ({ viewer: $L.l1997, commenter: $L.l1998, editor: $L.l1999, owner: $L.l2040 } as any)[x.role] ?? x.role),
+                });
+                m.redraw();
+            })
+            .catch((e) => {
+                if (e?.code == 404) ((state.noAccess = true), m.redraw());
+            });
+    }, 20000);
+    /** commenters: the document is read-only; comments go through the editor's own comment command */
+    const addComment = async () => {
+        const app = WorkIq.editorFor(state.file?.name ?? "");
+        // where: the selection the editor reports (Word paragraph, sheet + cell, slide)
+        const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        const doc: any = await ed?.docInspect?.({}).catch(() => null);
+        const at =
+            app == "wordcraft"
+                ? { block: doc?.selection?.anchor?.story == "body" ? doc?.selection?.anchor?.path?.[0] : undefined }
+                : app == "gridcraft"
+                  ? { sheet: doc?.activeSheet != null ? String(doc.activeSheet) : undefined, cell: doc?.activeCell ?? doc?.selection }
+                  : { slide: doc?.selection?.slide };
+        const t = await WorkIqDialog.ask({ title: $L.l4497, message: $L.l4495, value: "", multiline: true, ok: $L.l4496 });
+        if (!t) return;
+        try {
+            state.file = { ...(await WorkIq.api.addComment(state.file!.id, { text: t, ...at })), role: state.file!.role };
+            state.frameKey++;   // the editor reopens with the comment in place
+            $U.toast.open({ type: "success", message: $L.l4506 });
+        } catch (e: any) {
+            $U.toast.open({ type: "warning", message: e?.response?.message ?? $L.l104 });
+        }
+        m.redraw();
+    };
+    const blockedNudge = () => {
+        state.pulse = true;
+        m.redraw();
+        setTimeout(() => ((state.pulse = false), m.redraw()), 1600);
+    };
+    const sendRequest = () => {
+        state.requestBusy = true;
+        WorkIq.api
+            .requestAccess(state.file!.id, state.requestRole, state.requestMessage)
+            .then((r) => {
+                $U.toast.open({ type: r.sent ? "success" : "warning", message: r.sent ? $L.l4477 : r.reason || $L.l104 });
+                if (r.sent) ((state.requesting = false), (state.requestMessage = ""), (state.requested = true));
+            })
+            .catch(() => undefined)
+            .finally(() => ((state.requestBusy = false), m.redraw()));
+    };
 
     const editor = () =>
         (frame?.contentWindow as any)?.[WorkIq.editorFor(state.file?.name ?? "") ?? ""] as
@@ -141,6 +234,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     };
     const download = async (format: "original" | "pdf") => {
         const f = state.file!;
+        if (WorkIq.rank(f.role) < 2) return blockedNudge();
         if (format == "original") return saveBlob(await WorkIq.api.content(f.id), f.name);
         // the editor exports a PDF; the next copy it hands over goes to the browser instead of WorkIQ
         state.downloadNext = "pdf";
@@ -271,6 +365,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             link?.disconnect();
             clearInterval(showPoll);
             clearInterval(visualPoll);
+            clearInterval(roleWatch);
             document.removeEventListener("fullscreenchange", onFullscreen);
             document.removeEventListener("keydown", onKey);
         },
@@ -363,6 +458,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                           shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
                           canEdit: rank >= 3,
                           canManage: rank >= 4,
+                          canDownload: rank >= 2,
+                          canCreate: WorkIq.can("workiqFileCreate"),
                       })
                     : [];
             return m(
@@ -445,7 +542,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         <i class="vp:i-[solar--move-to-folder-linear]" />
                                     </button>
                                 )}
-                                {f && rank >= 2 && (
+                                {f && rank >= 3 && (
                                     <span data-save-state={state.save} title={label()}>
                                         <i
                                             class={
@@ -461,10 +558,14 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         <small>{label()}</small>
                                     </span>
                                 )}
-                                {f && rank < 2 && <span class="vp:badge vp:badge-sm">{$L.l2029}</span>}
+                                {f && rank < 2 && (
+                                    <span data-access-chip title={$L.l4480}>
+                                        <i class="vp:i-[solar--eye-linear]" /> {$L.l4478}
+                                    </span>
+                                )}
                                 {f && rank == 2 && (
-                                    <span class="vp:badge vp:badge-soft vp:badge-sm vp:badge-info" title={$L.l2421}>
-                                        {$L.l2420}
+                                    <span data-access-chip title={$L.l2421}>
+                                        <i class="vp:i-[solar--chat-line-linear]" /> {$L.l4479}
                                     </span>
                                 )}
                                 {f && !f.isOwner && (
@@ -526,7 +627,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     })}
                                 </div>
                             )}
-                            {f && (
+                            {f && rank >= 3 && (
                                 <button
                                     type="button"
                                     data-active={state.panel == "versions"}
@@ -553,6 +654,54 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     <span>{$L.l2118}</span>
                                 </button>
                             )}
+                            {f && rank == 2 && app && app != "pdfcraft" && (
+                                <button type="button" data-add-comment data-pulse={state.pulse ? "" : undefined} onclick={addComment}>
+                                    <i class="vp:i-[solar--chat-square-like-linear]" /> {$L.l4497}
+                                </button>
+                            )}
+                            {f && rank < 3 && (
+                                <button type="button" data-request-access data-pulse={state.pulse && rank < 2 ? "" : undefined} disabled={state.requested} onclick={() => ((state.requesting = true), (state.requestRole = "editor"))}>
+                                    {state.requested ? <><i class="vp:i-[solar--check-circle-linear]" /> {$L.l4485}</> : $L.l4471}
+                                </button>
+                            )}
+                            {f && state.requesting &&
+                                m(
+                                    Modal,
+                                    {
+                                        title: $L.l4472,
+                                        subtitle: f.name,
+                                        icon: "vp:i-[solar--key-linear]",
+                                        onclose: () => (state.requesting = false),
+                                        footer: [
+                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (state.requesting = false)}>
+                                                {$L.l4312}
+                                            </button>,
+                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={state.requestBusy} onclick={sendRequest}>
+                                                {state.requestBusy && <i class="vp:i-[svg-spinners--ring-resize]" />} {$L.l4476}
+                                            </button>,
+                                        ],
+                                    },
+                                    <div data-form>
+                                        {rank < 2 && (
+                                            <div data-segment role="radiogroup">
+                                                {(["editor", "commenter"] as const).map((r) => (
+                                                    <button type="button" role="radio" aria-checked={state.requestRole == r ? "true" : "false"} onclick={() => (state.requestRole = r)}>
+                                                        <b>{r == "editor" ? $L.l4473 : $L.l4474}</b>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <label>
+                                            <span>{$L.l4475}</span>
+                                            <textarea
+                                                class="vp:textarea vp:w-full"
+                                                rows={3}
+                                                value={state.requestMessage}
+                                                oninput={(e: Event) => (state.requestMessage = (e.target as HTMLTextAreaElement).value)}
+                                            />
+                                        </label>
+                                    </div>,
+                                )}
                             {f && (
                                 <button
                                     type="button"
@@ -573,7 +722,62 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             )}
                         </div>
                     </header>
-                    {state.error ? (
+                    {state.noAccess ? (
+                        <div data-need-access>
+                            <div data-need-access-card>
+                                <i data-need-access-icon class="vp:i-[solar--lock-keyhole-minimalistic-bold-duotone]" />
+                                <h2>{$L.l4482}</h2>
+                                {state.askState == "sent" ? (
+                                    <div data-need-access-sent>
+                                        <i class="vp:i-[solar--check-circle-bold] vp:text-success" />
+                                        <div>
+                                            <b>{$L.l4485}</b>
+                                            <p>{$L.l4486}</p>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p>{$L.l4483}</p>
+                                        <textarea
+                                            class="vp:textarea vp:w-full"
+                                            rows={3}
+                                            maxlength={1000}
+                                            placeholder={$L.l4475}
+                                            value={state.askMessage}
+                                            oninput={(e: Event) => (state.askMessage = (e.target as HTMLTextAreaElement).value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-primary"
+                                            disabled={state.askState == "busy"}
+                                            onclick={() => {
+                                                state.askState = "busy";
+                                                WorkIq.api
+                                                    .requestAccess(id(), "viewer", state.askMessage)
+                                                    .then(() => (state.askState = "sent"))
+                                                    .catch(() => (state.askState = ""))
+                                                    .finally(() => m.redraw());
+                                            }}
+                                        >
+                                            {state.askState == "busy" && <i class="vp:i-[svg-spinners--ring-resize]" />}
+                                            {$L.l4484}
+                                        </button>
+                                    </>
+                                )}
+                                <footer>
+                                    <span>
+                                        {$L.l4487} <b>{$V.user.me?.email}</b>
+                                    </span>
+                                    <a
+                                        href={$V.routes.list.workiq}
+                                        onclick={(e: Event) => (e.preventDefault(), m.route.set($V.routes.list.workiq))}
+                                    >
+                                        {$L.l4488}
+                                    </a>
+                                </footer>
+                            </div>
+                        </div>
+                    ) : state.error ? (
                         <div data-workiq-empty>
                             <i class="vp:i-[solar--danger-triangle-bold-duotone]" />
                             <b>{state.error}</b>
@@ -583,22 +787,22 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             <i class={WorkIq.kindIcon[f.kind]} />
                             <b>{$L.l2035}</b>
                         </div>
+                    ) : f && app && rank < 2 && /\.pdf$/i.test(f.name) ? (
+                        <div data-editor-body>
+                            {state.pdfUrl ? <iframe data-pdf-reader title={f.name} src={`${state.pdfUrl}#toolbar=0&navpanes=0`} oncontextmenu={(e: Event) => e.preventDefault()} /> : <p class="vp:skeleton vp:m-6 vp:h-96" />}
+                        </div>
                     ) : f && app ? (
                         <div data-editor-body>
-                            {rank < 2 && (
-                                <div data-view-only-bar>
-                                    <i class="vp:i-[hugeicons--view]" />
-                                    <span>
-                                        <b>{$L.l4463}</b> {$L.l4464}
-                                    </span>
-                                </div>
-                            )}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
                                 {[
                                     <iframe
                                         key={state.frameKey}
                                         title={f.name}
-                                        onload={(e: Event) => rank < 2 && WorkIq.guardViewOnly(e.target as HTMLIFrameElement, () => $U.toast.open({ type: "warning", message: $L.l4465 }))}
+                                        onload={(e: Event) =>
+                                            // viewers: read-only, no download; commenters (not PDFs, which annotate with the mouse): read-only + Add comment
+                                            (rank < 2 || (rank == 2 && app != "pdfcraft")) &&
+                                            WorkIq.guardViewOnly(e.target as HTMLIFrameElement, blockedNudge, rank < 2)
+                                        }
                                         src={WorkIq.editorSrc(app, $V.user.me?.name)}
                                         allow="fullscreen; clipboard-read; clipboard-write"
                                         oncreate={({ dom }) => {
@@ -609,9 +813,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 app,
                                                 name: f.name,
                                                 load: () => WorkIq.api.content(f.id),
-                                                // viewers open a read-only session: nothing is saved back
+                                                // viewers and commenters open a read-only session: nothing is saved back (commenters add comments through the server)
                                                 save:
-                                                    rank >= 2
+                                                    rank >= 3
                                                         ? (bytes) =>
                                                               WorkIq.api.saveContent(f.id, bytes).then(
                                                                   (x) =>
@@ -619,10 +823,16 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                                           ...state.file!,
                                                                           ...x,
                                                                           role: state.file!.role,
+                                                                          owner: x.owner || state.file!.owner,
                                                                       }),
                                                               )
                                                         : null,
                                                 saveCopy: async (name, bytes) => {
+                                                    // viewers: no copies and no downloads (Save as, Export, Download in the editor)
+                                                    if (rank < 2) return blockedNudge();
+                                                    // a copy in WorkIQ needs "create files": say so calmly instead of a role error
+                                                    if (!state.downloadNext && !WorkIq.can("workiqFileCreate"))
+                                                        return $U.toast.open({ type: "info", message: $L.l4481 });
                                                     if (state.downloadNext) {
                                                         state.downloadNext = "";
                                                         return saveBlob(bytes, name);

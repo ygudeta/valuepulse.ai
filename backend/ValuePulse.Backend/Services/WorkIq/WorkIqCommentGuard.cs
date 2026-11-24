@@ -104,6 +104,52 @@ public static class WorkIqCommentGuard
             }
             return "You can comment on this file, but not change its content. Ask the owner for edit access.";
         }
+        return commenter == null ? null : NewCommentAuthors(a, b, commenter);
+    }
+
+    private static IEnumerable<XElement> RecordsOf(XElement root) =>
+        root.Elements().SelectMany(e => e.Name.LocalName is "authors" or "commentList" ? e.Elements() : new[] { e });
+    private static string RecordKey(XElement e) => Regex.Replace(Norm(e), @"\slastIdx=""\d+""", "");
+    private static readonly Regex AuthoredPart = new(@"^(xl/comments\d*\.xml|xl/threadedComments/[^/]+\.xml|ppt/comments/[^/]+\.xml)$", RegexOptions.IgnoreCase);
+
+    /// <summary>Excel and PowerPoint comments name their author by id (xl persons, ppt comment authors): every comment
+    /// a commenter adds must resolve to their own name, like Word's.</summary>
+    private static string? NewCommentAuthors(Dictionary<string, byte[]> before, Dictionary<string, byte[]> after, string commenter)
+    {
+        XElement Root(byte[] x) => XDocument.Parse(Encoding.UTF8.GetString(x)).Root!;
+        string A(XElement e, string n) => e.Attributes().FirstOrDefault(x => x.Name.LocalName == n)?.Value ?? "";
+        var names = new Dictionary<string, string>();
+        foreach (var (name, bytes) in after)
+        {
+            if (Regex.IsMatch(name, @"^xl/persons/[^/]+\.xml$", RegexOptions.IgnoreCase))
+                foreach (var p in Root(bytes).Elements().Where(e => e.Name.LocalName == "person")) names["p:" + A(p, "id")] = A(p, "displayName");
+            else if (name.Equals("ppt/commentAuthors.xml", StringComparison.OrdinalIgnoreCase))
+                foreach (var p in Root(bytes).Elements().Where(e => e.Name.LocalName == "cmAuthor")) names["ca:" + A(p, "id")] = A(p, "name");
+            else if (name.Equals("ppt/authors.xml", StringComparison.OrdinalIgnoreCase))
+                foreach (var p in Root(bytes).Elements().Where(e => e.Name.LocalName == "author")) names["a:" + A(p, "id")] = A(p, "name");
+        }
+        var mine = commenter.Trim();
+        foreach (var (name, bytes) in after.Where(kv => AuthoredPart.IsMatch(kv.Key)))
+        {
+            var root = Root(bytes);
+            var old = before.TryGetValue(name, out var x) ? RecordsOf(Root(x)).Select(RecordKey).ToHashSet() : new HashSet<string>();
+            var authorsList = root.Elements().FirstOrDefault(e => e.Name.LocalName == "authors")?.Elements().Select(e => e.Value).ToList() ?? new List<string>();
+            foreach (var c in RecordsOf(root).Where(r => !old.Contains(RecordKey(r))))
+            {
+                string? author = c.Name.LocalName switch
+                {
+                    "comment" when int.TryParse(A(c, "authorId"), out var i) => i >= 0 && i < authorsList.Count ? authorsList[i] : null,
+                    "threadedComment" => names.GetValueOrDefault("p:" + A(c, "personId")),
+                    "cm" => int.TryParse(A(c, "authorId"), out _) ? names.GetValueOrDefault("ca:" + A(c, "authorId")) : names.GetValueOrDefault("a:" + A(c, "authorId")),
+                    _ => "",   // authors list entries and other bookkeeping
+                };
+                if (author == "") continue;
+                // a threaded comment's legacy twin is authored "tc={id}": the threaded one is checked
+                if (author != null && author.StartsWith("tc=", StringComparison.OrdinalIgnoreCase)) continue;
+                if (author == null || !string.Equals(author.Trim(), mine, StringComparison.OrdinalIgnoreCase))
+                    return "Comments are added under your own name.";
+            }
+        }
         return null;
     }
 
@@ -114,6 +160,8 @@ public static class WorkIqCommentGuard
         s = Regex.Replace(s, @"<w:r\b[^>]*>(\s*<w:rPr>.*?</w:rPr>)?\s*<w:commentReference\b[^>]*/>\s*</w:r>", "", RegexOptions.Singleline);
         s = Regex.Replace(s, @"<w:commentReference\b[^>]*/>", "");
         s = Regex.Replace(s, @"<legacyDrawing\b[^>]*/>", "");
+        s = Regex.Replace(s, @"(<worksheet\b[^>]*?)\s+xmlns:r=""http://schemas\.openxmlformats\.org/officeDocument/2006/relationships""", "$1");   // declared so a note can link
+        s = Regex.Replace(s, @"<(w:p\b[^>]*?)>\s*</w:p>", "<$1/>");   // a paragraph left empty once its anchor is gone
         return Regex.Replace(s, @">\s+<", "><").Trim();
     }
 

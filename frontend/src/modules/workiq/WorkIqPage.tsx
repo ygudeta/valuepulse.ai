@@ -6,6 +6,7 @@ import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
+import { WorkIqRequests } from "@modules/workiq/WorkIqRequests";
 import { WorkIqAsk, WorkIqBuildPage, workiqAsk } from "@modules/workiq/WorkIqAsk";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
@@ -58,6 +59,8 @@ export const WorkIqPage: m.ClosureComponent = () => {
         chordAt: 0,
         home: null as WorkIq.Home | null,
         counts: null as WorkIq.Counts | null,
+        /** access requests waiting on me (owners) */
+        requests: [] as Array<WorkIq.AccessRequest>,
         page: 0,
         answer: null as WorkIq.Answer | null,
         asking: "",
@@ -88,12 +91,17 @@ export const WorkIqPage: m.ClosureComponent = () => {
     };
     const go = (params: Record<string, string | null | undefined>) =>
         m.route.set($V.routes.list.workiq, Object.fromEntries(Object.entries(params).filter(([, v]) => v)));
-    const loadCounts = () =>
+    const loadCounts = () => (
+        WorkIq.api
+            .requests()
+            .then((r) => ((state.requests = r), m.redraw()))
+            .catch(() => undefined),
         WorkIq.api
             .counts()
             .then((c) => (state.counts = c))
             .catch(() => undefined)
-            .finally(() => m.redraw());
+            .finally(() => m.redraw())
+    );
     const load = () => {
         const { view, folder, q } = args();
         const key = `${view}|${folder}|${q}`;
@@ -1137,6 +1145,19 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                 );
                             })}
                         </nav>
+                        {/** Access requests on my files (Drive's "Requests"), only while some are waiting */}
+                        {state.requests.length > 0 && (
+                            <a
+                                data-rail-requests
+                                onclick={() =>
+                                    $U.dialog.open(WorkIqRequests, { requests: state.requests, changed: loadCounts } as any)
+                                }
+                            >
+                                <i class="vp:i-[solar--hand-shake-linear]" />
+                                <span class="vp:grow">{$L.l4502}</span>
+                                <b data-count>{state.requests.length}</b>
+                            </a>
+                        )}
                         {/** Wiki: the company knowledge base */}
                         <a data-rail-wiki onclick={() => m.route.set($V.routes.list.wiki)}>
                             <i class="vp:i-[solar--book-bookmark-linear]" />

@@ -46,6 +46,19 @@ public sealed class ConnectorItem
 /// </summary>
 public sealed class ConnectorAgent
 {
+    /// <summary>Models sometimes end an answer with their own JSON ({"sources": […]}, {"answer_check": "ok"}…): never show it.</summary>
+    public static string StripJsonTail(string? md)
+    {
+        var s = (md ?? "").Trim();
+        for (var i = 0; i < 3; i++)
+        {
+            var t = Regex.Replace(s, @"(?:^|\n)\s*(```(?:json)?\s*)?\{\s*""[A-Za-z_]+""\s*:[\s\S]*?\}\s*(```)?\s*$", "").Trim();
+            if (t == s || t.Length < 20) break;
+            s = t;
+        }
+        return s;
+    }
+
     private const int MaxCalls = 6;
     private readonly ConnectorService _connectors;
     private readonly OpenAIService _ai;
@@ -182,8 +195,8 @@ public sealed class ConnectorAgent
                 continue;
             }
 
-            answer.Markdown = json?["answer"]?.ToString()
-                ?? (string.IsNullOrWhiteSpace(raw) || raw!.TrimStart().StartsWith("{") ? "I couldn't find an answer in your connected apps." : raw.Trim());
+            answer.Markdown = StripJsonTail(json?["answer"]?.ToString()
+                ?? (string.IsNullOrWhiteSpace(raw) || raw!.TrimStart().StartsWith("{") ? "I couldn't find an answer in your connected apps." : raw.Trim()));
             foreach (var s in json?["sources"]?.AsArray() ?? new JsonArray())
             {
                 var url = s?["url"]?.ToString();

@@ -1916,6 +1916,53 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WikiSpaceMembers");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkIqAccessRequestDb", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long?>("DecidedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<long>("RequesterId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "RequesterId");
+
+                    b.HasIndex("FileId", "Status");
+
+                    b.ToTable("WorkIqAccessRequests");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkIqDeviceDb", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2201,15 +2248,26 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<bool>("Starred")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("TeamKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompanyId", "TeamKey");
+
                     b.HasIndex("CompanyId", "UserId");
 
+                    b.HasIndex("FileId", "TeamKey")
+                        .IsUnique()
+                        .HasFilter("\"TeamKey\" IS NOT NULL");
+
                     b.HasIndex("FileId", "UserId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"TeamKey\" IS NULL");
 
                     b.ToTable("WorkIqShares");
                 });

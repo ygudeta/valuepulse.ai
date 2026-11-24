@@ -13,6 +13,29 @@ export namespace WorkIq {
         name: string;
         email: string;
         image?: string | null;
+        /** a team (Access Management) to share with instead of a person (id 0) */
+        teamKey?: string;
+        members?: number;
+    }
+    export interface Team {
+        key: string;
+        name: string;
+        members: number;
+        everyone: boolean;
+    }
+    export interface AccessRequest {
+        id: string;
+        fileId: string;
+        fileName: string;
+        fileKind: string;
+        requesterId: number;
+        name: string;
+        email: string;
+        role: ShareRole;
+        /** what they have now ("" = nothing) */
+        current: string;
+        message?: string | null;
+        createdDate: string;
     }
     export interface AccessEntry {
         userId: number;
@@ -22,6 +45,9 @@ export namespace WorkIq {
         role: ShareRole;
         /** "owner", "direct", or the name of the folder the access comes through */
         via: string;
+        /** a team share (userId 0) and its head count */
+        teamKey?: string | null;
+        members?: number;
     }
     export interface File {
         id: string;
@@ -292,6 +318,49 @@ export const WorkIq = {
                 params: { id },
                 body: { userId, role },
             }),
+        /** email the person through CollabIQ after sharing ("X shared a document with you") */
+        notify: (id: string, userId: number, role: string, message?: string) =>
+            $U.http.query<{ sent: boolean; reason?: string }>({
+                method: "POST",
+                url: "/workiq/files/:id/notify",
+                params: { id },
+                body: { userId, role, message: message || null },
+                background: true,
+            }),
+        /** a comment written into the file by the server (commenters and up) */
+        addComment: (id: string, body: { text: string; block?: number; sheet?: string; cell?: string; slide?: number }) =>
+            $U.http.query<WorkIq.File>({ method: "POST", url: "/workiq/files/:id/comments", params: { id }, body }),
+        teams: () => $U.http.query<Array<WorkIq.Team>>({ method: "GET", url: "/workiq/teams", background: true }),
+        shareTeam: (id: string, teamKey: string, role: WorkIq.ShareRole | null) =>
+            $U.http.query<Array<WorkIq.AccessEntry>>({
+                method: "PUT",
+                url: "/workiq/files/:id/access",
+                params: { id },
+                body: { userId: 0, teamKey, role },
+            }),
+        /** access requests waiting on me (all my files, or one) */
+        requests: (fileId?: string) =>
+            $U.http.query<Array<WorkIq.AccessRequest>>({
+                method: "GET",
+                url: fileId ? "/workiq/files/:id/requests" : "/workiq/requests",
+                params: fileId ? { id: fileId } : {},
+                background: true,
+            }),
+        decide: (requestId: string, approve: boolean, role?: string, message?: string) =>
+            $U.http.query<{ status: string; role: string; emailed: boolean; reason?: string }>({
+                method: "POST",
+                url: "/workiq/requests/:rid/decide",
+                params: { rid: requestId },
+                body: { approve, role, message },
+            }),
+        /** ask the owner for more access (email through CollabIQ with a link to the sharing dialog) */
+        requestAccess: (id: string, role: string, message?: string) =>
+            $U.http.query<{ sent: boolean; reason?: string }>({
+                method: "POST",
+                url: "/workiq/files/:id/request-access",
+                params: { id },
+                body: { role, message: message || null },
+            }),
         home: () => $U.http.query<WorkIq.Home>({ method: "GET", url: "/workiq/home", background: true }),
         counts: () => $U.http.query<WorkIq.Counts>({ method: "GET", url: "/workiq/counts", background: true }),
         newLabel: (name: string, color?: string) =>
@@ -412,7 +481,7 @@ export const WorkIq = {
      * origin): typing, paste, cut, drop and text input are blocked before the app sees them; moving around, selecting,
      * copying and finding still work. Nothing a viewer does is saved anyway (the server refuses it).
      */
-    guardViewOnly: (frame: HTMLIFrameElement, onBlocked: () => void) => {
+    guardViewOnly: (frame: HTMLIFrameElement, onBlocked: () => void, noDownload = false) => {
         const win = frame.contentWindow;
         if (!win || (win as any).__vpViewOnly) return;
         (win as any).__vpViewOnly = true;
@@ -423,7 +492,8 @@ export const WorkIq = {
             if (Date.now() - last > 4000) ((last = Date.now()), onBlocked());
         };
         const NAV = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab", "Escape", "Shift", "Control", "Alt", "Meta", "CapsLock", "F1", "F5", "F11", "F12"]);
-        const SAFE_COMBOS = new Set(["c", "a", "f", "p", "+", "-", "=", "0"]); // copy, select all, find, print, zoom
+        // copy, select all, find, zoom (and print unless downloads are locked)
+        const SAFE_COMBOS = new Set(["c", "a", "f", "+", "-", "=", "0", ...(noDownload ? [] : ["p"])]);
         win.addEventListener(
             "keydown",
             (e: KeyboardEvent) => {
@@ -435,6 +505,21 @@ export const WorkIq = {
         );
         for (const type of ["paste", "cut", "drop", "beforeinput", "keypress", "contextmenu", "compositionstart"]) win.addEventListener(type, blocked, true);
         win.addEventListener("dragover", (e) => e.preventDefault(), true);
+        if (noDownload) {
+            // the editor's own Download / Save as / Print: no file leaves through it
+            try {
+                (win as any).print = () => onBlocked();
+                (win as any).showSaveFilePicker = undefined;
+            } catch {}
+            win.addEventListener(
+                "click",
+                (e) => {
+                    const a = (e.target as Element | null)?.closest?.("a[download]");
+                    if (a) blocked(e);
+                },
+                true,
+            );
+        }
     },
 
     /** Which embedded editor opens a file. */

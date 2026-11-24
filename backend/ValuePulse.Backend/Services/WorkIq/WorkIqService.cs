@@ -350,16 +350,50 @@ public sealed class WorkIqService
     public static string RoleName(int rank) => rank switch { Owner => "owner", Editor => "editor", Commenter => "commenter", Viewer => "viewer", _ => "" };
     private static readonly HashSet<string> ShareRoles = new() { "owner", "editor", "commenter", "viewer" };
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(long, long), (List<string> Keys, DateTime At)> TeamCache = new();
+
+    /// <summary>The Access Management teams a person is in, with their parent teams (sub-teams inherit) and the
+    /// company's Everyone team: a file shared with any of them is shared with the person. Cached 30 s.</summary>
+    public async Task<List<string>> TeamKeysAsync(long companyId, long userId)
+    {
+        if (TeamCache.TryGetValue((companyId, userId), out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromSeconds(30)) return hit.Keys;
+        var svc = _services?.GetService<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
+        if (svc == null) return new List<string>();
+        try
+        {
+            var teams = await svc.ListAsync(companyId);
+            var byKey = teams.GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.First());
+            var keys = new HashSet<string>();
+            foreach (var t in teams.Where(t => t.Everyone || t.Members.Any(m => m.UserId == userId)))
+                foreach (var l in ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService.Lineage(t, byKey)) keys.Add(l.Key);
+            var list = keys.ToList();
+            TeamCache[(companyId, userId)] = (list, DateTime.UtcNow);
+            return list;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"WorkIQ: teams unavailable for {userId}: {ex.Message}");
+            return hit.Keys ?? new List<string>();   // never widen access on failure
+        }
+    }
+
+    public static void InvalidateTeams() => TeamCache.Clear();
+
+    /// <summary>Share rows that give this person access: their own, and their teams'.</summary>
+    private IQueryable<WorkIqShareDb> SharesFor(long userId, List<string> teams) =>
+        _db.WorkIqShares.Where(x => (x.TeamKey == null && x.UserId == userId) || (x.TeamKey != null && teams.Contains(x.TeamKey)));
+
     private async Task<int> RankOnAsync(long companyId, long userId, WorkIqFileDb f, CancellationToken ct)
     {
         if (f.OwnerUserId == userId) return Owner;
+        var teams = await TeamKeysAsync(companyId, userId);
         var best = 0;
         var node = f;
         for (var depth = 0; node != null && depth < 32; depth++)
         {
             if (node.OwnerUserId == userId && node.Id != f.Id) best = Math.Max(best, Owner);
-            var share = await _db.WorkIqShares.AsNoTracking().FirstOrDefaultAsync(x => x.FileId == node.Id && x.UserId == userId, ct);
-            if (share != null) best = Math.Max(best, Rank(share.Role)); // "" (star only) ranks 0
+            foreach (var r in await SharesFor(userId, teams).AsNoTracking().Where(x => x.FileId == node.Id).Select(x => x.Role).ToListAsync(ct))
+                best = Math.Max(best, Rank(r)); // "" (star only) ranks 0
             node = node.ParentId == null ? null : await _db.WorkIqFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == node.ParentId && x.CompanyId == companyId, ct);
         }
         return best;
@@ -401,7 +435,11 @@ public sealed class WorkIqService
     {
         var names = await NamesAsync(files.Select(f => f.OwnerUserId), ct);
         var ids = files.Select(f => f.Id).ToList();
-        var shares = await _db.WorkIqShares.AsNoTracking().Where(x => x.UserId == userId && ids.Contains(x.FileId)).ToDictionaryAsync(x => x.FileId, ct);
+        var shares = await _db.WorkIqShares.AsNoTracking().Where(x => x.TeamKey == null && x.UserId == userId && ids.Contains(x.FileId)).ToDictionaryAsync(x => x.FileId, ct);
+        var teams = await TeamKeysAsync(companyId, userId);
+        var teamRank = (await _db.WorkIqShares.AsNoTracking().Where(x => x.TeamKey != null && teams.Contains(x.TeamKey) && ids.Contains(x.FileId))
+                .Select(x => new { x.FileId, x.Role }).ToListAsync(ct))
+            .GroupBy(x => x.FileId).ToDictionary(g => g.Key, g => g.Max(x => Rank(x.Role)));
         var sharedWithPeople = (await _db.WorkIqShares.AsNoTracking().Where(x => ids.Contains(x.FileId) && x.Role != "").Select(x => x.FileId).Distinct().ToListAsync(ct)).ToHashSet();
         var mine = await _db.WorkIqUserFiles.AsNoTracking().Where(x => x.UserId == userId && ids.Contains(x.FileId)).ToDictionaryAsync(x => x.FileId, ct);
         var parentIds = files.Where(f => f.ParentId != null).Select(f => f.ParentId!.Value).Distinct().ToList();
@@ -413,7 +451,7 @@ public sealed class WorkIqService
         return files.Select(f =>
         {
             var direct = shares.GetValueOrDefault(f.Id);
-            var rank = f.OwnerUserId == userId ? Owner : Math.Max(inheritedRank ?? 0, Rank(direct?.Role));
+            var rank = f.OwnerUserId == userId ? Owner : Math.Max(Math.Max(inheritedRank ?? 0, Rank(direct?.Role)), teamRank.GetValueOrDefault(f.Id));
             var dto = ToDto(f, userId, rank, f.OwnerUserId == userId ? f.Starred : direct?.Starred ?? false, names);
             dto.Shared |= sharedWithPeople.Contains(f.Id);
             var my = mine.GetValueOrDefault(f.Id);
@@ -430,7 +468,8 @@ public sealed class WorkIqService
     public async Task<List<WorkIqFileDto>> ListAsync(long companyId, long userId, string view, Guid? parentId, string? q, CancellationToken ct)
     {
         var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId);
-        var sharedIds = _db.WorkIqShares.Where(s => s.CompanyId == companyId && s.UserId == userId && s.Role != "").Select(s => s.FileId);
+        var myTeams = await TeamKeysAsync(companyId, userId);
+        var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var reachable = all.Where(x => x.OwnerUserId == userId || sharedIds.Contains(x.Id));
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -459,7 +498,7 @@ public sealed class WorkIqService
                 return await DtosAsync(companyId, userId, ok, ct);
             }
             case "starred":
-                var starredShares = _db.WorkIqShares.Where(s => s.UserId == userId && s.Starred).Select(s => s.FileId);
+                var starredShares = _db.WorkIqShares.Where(s => s.TeamKey == null && s.UserId == userId && s.Starred).Select(s => s.FileId);
                 var starred = await all.Where(x => x.TrashedAt == null && ((x.OwnerUserId == userId && x.Starred) || starredShares.Contains(x.Id)))
                     .OrderBy(x => x.Kind != "folder").ThenBy(x => x.Name).ToListAsync(ct);
                 var visible = new List<WorkIqFileDb>();
@@ -565,7 +604,7 @@ public sealed class WorkIqService
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Viewer, ct);
         var names = await NamesAsync(new[] { f.OwnerUserId }, ct);
-        var share = await _db.WorkIqShares.AsNoTracking().FirstOrDefaultAsync(x => x.FileId == f.Id && x.UserId == userId, ct);
+        var share = await _db.WorkIqShares.AsNoTracking().FirstOrDefaultAsync(x => x.FileId == f.Id && x.TeamKey == null && x.UserId == userId, ct);
         var dto = ToDto(f, userId, rank, f.OwnerUserId == userId ? f.Starred : share?.Starred ?? false, names);
         dto.Shared |= await _db.WorkIqShares.AnyAsync(x => x.FileId == f.Id && x.Role != "", ct);
         return dto;
@@ -788,7 +827,21 @@ public sealed class WorkIqService
         await TouchAsync(f.Id, userId, false, true, ct);
         await _db.SaveChangesAsync(ct);
         _indexer.Queue(f.Id);
-        return ToDto(f, userId, rank);
+        return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
+    }
+
+    /// <summary>Adds one comment (commenters and up) by writing it into the stored file: nothing else changes, and the
+    /// result goes through the same commenter guard as any save. Saved as a new version by the commenter.</summary>
+    public async Task<WorkIqFileDto> AddCommentAsync(long companyId, long userId, Guid id, string text, WorkIqCommentAnchor at, CancellationToken ct)
+    {
+        var (f, _) = await AccessAsync(companyId, userId, id, Commenter, ct);
+        if (f.Kind == "folder") throw new WorkIqException(400, "Not a file.");
+        var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstAsync(ct);
+        byte[] current;
+        var (stream, _, _) = await OpenAsync(f, ct);
+        await using (stream) { using var ms = new MemoryStream(); await stream.CopyToAsync(ms, ct); current = ms.ToArray(); }
+        var next = WorkIqCommentWriter.Add(f.Name, current, name, text, at);
+        return await SaveContentAsync(companyId, userId, id, new MemoryStream(next), ct);
     }
 
     public async Task<WorkIqFileDto> UpdateAsync(long companyId, long userId, Guid id, string? name, bool? starred, bool? trashed,
@@ -810,7 +863,7 @@ public sealed class WorkIqService
             {
                 // a person's own star: kept on their share row; when access comes through a folder the row holds
                 // only the star (role "" grants nothing, so unsharing the folder still removes access)
-                var share = await _db.WorkIqShares.FirstOrDefaultAsync(x => x.FileId == f.Id && x.UserId == userId, ct);
+                var share = await _db.WorkIqShares.FirstOrDefaultAsync(x => x.FileId == f.Id && x.TeamKey == null && x.UserId == userId, ct);
                 if (share == null)
                 {
                     share = new WorkIqShareDb { Id = Guid.NewGuid(), CompanyId = companyId, FileId = f.Id, UserId = userId, Role = "", CreatedBy = userId };
@@ -900,11 +953,13 @@ public sealed class WorkIqService
     public async Task<HomeDto> HomeAsync(long companyId, long userId, CancellationToken ct)
     {
         var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.TrashedAt == null);
-        var sharedIds = _db.WorkIqShares.Where(s => s.CompanyId == companyId && s.UserId == userId && s.Role != "").Select(s => s.FileId);
+        var myTeams = await TeamKeysAsync(companyId, userId);
+        var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var reachable = all.Where(x => x.OwnerUserId == userId || sharedIds.Contains(x.Id));
         var files = await reachable.Where(x => x.Kind != "folder").ToListAsync(ct);
         var mine = await _db.WorkIqUserFiles.AsNoTracking().Where(x => x.UserId == userId).ToDictionaryAsync(x => x.FileId, ct);
-        var shareRows = await _db.WorkIqShares.AsNoTracking().Where(s => s.UserId == userId && s.Role != "").ToDictionaryAsync(s => s.FileId, ct);
+        var shareRows = (await SharesFor(userId, myTeams).AsNoTracking().Where(s => s.Role != "").ToListAsync(ct))
+            .GroupBy(s => s.FileId).ToDictionary(g => g.Key, g => g.OrderBy(s => s.CreatedDate).First());
         var scored = files.Select(f =>
         {
             var my = mine.GetValueOrDefault(f.Id);
@@ -946,7 +1001,8 @@ public sealed class WorkIqService
     public async Task<CountsDto> CountsAsync(long companyId, long userId, CancellationToken ct)
     {
         var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId);
-        var sharedIds = _db.WorkIqShares.Where(s => s.CompanyId == companyId && s.UserId == userId && s.Role != "").Select(s => s.FileId);
+        var myTeams = await TeamKeysAsync(companyId, userId);
+        var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var opened = _db.WorkIqUserFiles.Where(u => u.UserId == userId && u.OpenedAt != null).Select(u => u.FileId);
         var newOnes = await all.Where(x => x.TrashedAt == null && x.Kind != "folder" && x.OwnerUserId != userId && sharedIds.Contains(x.Id) && !opened.Contains(x.Id))
             .GroupBy(x => x.Kind).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
@@ -1082,6 +1138,9 @@ public sealed class WorkIqService
         public string? Image { get; set; }
         public string Role { get; set; } = "";
         /// <summary>Where the access comes from: "owner", "direct", or the folder it was shared through.</summary>
+        /// <summary>A team share: the team's key (UserId is 0), and how many people are in it.</summary>
+        public string? TeamKey { get; set; }
+        public int Members { get; set; }
         public string Via { get; set; } = "direct";
     }
 
@@ -1099,6 +1158,7 @@ public sealed class WorkIqService
     {
         var (f, _) = await AccessAsync(companyId, userId, id, Viewer, ct);
         var entries = new Dictionary<long, AccessEntryDto>();
+        var teamEntries = new Dictionary<string, AccessEntryDto>();
         var node = f;
         for (var depth = 0; node != null && depth < 32; depth++)
         {
@@ -1106,6 +1166,12 @@ public sealed class WorkIqService
             if (!entries.ContainsKey(node.OwnerUserId) && node.Id == f.Id) entries[node.OwnerUserId] = new AccessEntryDto { UserId = node.OwnerUserId, Role = "owner", Via = "owner" };
             foreach (var s in await _db.WorkIqShares.AsNoTracking().Where(x => x.FileId == node.Id && x.Role != "").ToListAsync(ct))
             {
+                if (s.TeamKey != null)
+                {
+                    if (!teamEntries.TryGetValue(s.TeamKey, out var t) || Rank(s.Role) > Rank(t.Role))
+                        teamEntries[s.TeamKey] = new AccessEntryDto { TeamKey = s.TeamKey, Role = s.Role, Via = via };
+                    continue;
+                }
                 if (!entries.TryGetValue(s.UserId, out var e) || Rank(s.Role) > Rank(e.Role))
                     entries[s.UserId] = new AccessEntryDto { UserId = s.UserId, Role = s.Role, Via = via };
             }
@@ -1113,7 +1179,56 @@ public sealed class WorkIqService
         }
         var users = await _db.Users.AsNoTracking().Where(u => entries.Keys.Contains(u.Id)).ToListAsync(ct);
         foreach (var u in users) { var e = entries[u.Id]; e.Name = u.Name; e.Email = u.Email; e.Image = u.Image; }
-        return entries.Values.OrderBy(e => e.Via != "owner").ThenByDescending(e => Rank(e.Role)).ThenBy(e => e.Name).ToList();
+        if (teamEntries.Count > 0)
+        {
+            var teams = await TeamsAsync(companyId, ct);
+            foreach (var (key, e) in teamEntries)
+            {
+                var t = teams.FirstOrDefault(x => x.Key == key);
+                e.Name = t?.Name ?? "Removed team"; e.Members = t?.Members ?? 0; e.Email = "";
+            }
+        }
+        return entries.Values.OrderBy(e => e.Via != "owner").ThenByDescending(e => Rank(e.Role)).ThenBy(e => e.Name)
+            .Concat(teamEntries.Values.OrderBy(e => e.Name)).ToList();
+    }
+
+    public sealed class TeamDto { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public int Members { get; set; } public bool Everyone { get; set; } }
+
+    /// <summary>The company's teams (Access Management) to share with, with head counts (sub-teams included; Everyone = all active people).</summary>
+    public async Task<List<TeamDto>> TeamsAsync(long companyId, CancellationToken ct)
+    {
+        var svc = _services?.GetService<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
+        if (svc == null) return new List<TeamDto>();
+        var teams = await svc.ListAsync(companyId);
+        var people = await _db.Users.AsNoTracking().CountAsync(u => u.CompanyId == companyId, ct);
+        return teams.Select(t => new TeamDto
+        {
+            Key = t.Key, Name = t.Name, Everyone = t.Everyone,
+            Members = t.Everyone ? people
+                : t.Members.Select(m => m.UserId).Concat(ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService.Descendants(t.Key, teams).SelectMany(d => d.Members.Select(m => m.UserId))).Distinct().Count(),
+        }).OrderByDescending(t => t.Everyone).ThenBy(t => t.Name).ToList();
+    }
+
+    /// <summary>Shares with a team (viewer/commenter/editor) or stops sharing (role null). Owners manage sharing.</summary>
+    public async Task<List<AccessEntryDto>> SetTeamShareAsync(long companyId, long userId, Guid id, string teamKey, string? role, CancellationToken ct)
+    {
+        var (f, _) = await AccessAsync(companyId, userId, id, Owner, ct);
+        if (!string.IsNullOrWhiteSpace(role) && role is not ("viewer" or "commenter" or "editor"))
+            throw new WorkIqException(400, "A team can be an editor, commenter or viewer.");
+        var share = await _db.WorkIqShares.FirstOrDefaultAsync(x => x.FileId == f.Id && x.TeamKey == teamKey, ct);
+        if (string.IsNullOrWhiteSpace(role)) { if (share != null) _db.WorkIqShares.Remove(share); }
+        else
+        {
+            if ((await TeamsAsync(companyId, ct)).All(t => t.Key != teamKey)) throw new WorkIqException(404, "Team not found.");
+            if (share == null)
+            {
+                share = new WorkIqShareDb { Id = Guid.NewGuid(), CompanyId = companyId, FileId = f.Id, UserId = 0, TeamKey = teamKey, CreatedBy = userId };
+                _db.WorkIqShares.Add(share);
+            }
+            share.Role = role;
+        }
+        await _db.SaveChangesAsync(ct);
+        return await AccessListAsync(companyId, userId, id, ct);
     }
 
     /// <summary>Adds, changes (role) or removes (role null) one person's access. Owners manage sharing.</summary>
@@ -1123,7 +1238,7 @@ public sealed class WorkIqService
         if (personId == f.OwnerUserId) throw new WorkIqException(400, "That person owns it.");
         var person = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == personId && u.CompanyId == companyId, ct)
                      ?? throw new WorkIqException(404, "Person not found.");
-        var share = await _db.WorkIqShares.FirstOrDefaultAsync(x => x.FileId == f.Id && x.UserId == person.Id, ct);
+        var share = await _db.WorkIqShares.FirstOrDefaultAsync(x => x.FileId == f.Id && x.TeamKey == null && x.UserId == person.Id, ct);
         if (string.IsNullOrWhiteSpace(role))
         {
             if (share is { Starred: true }) share.Role = "";

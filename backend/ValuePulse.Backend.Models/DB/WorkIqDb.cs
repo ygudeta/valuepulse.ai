@@ -65,7 +65,8 @@ public class WorkIqFileDb
     public DateTime? PublicSince { get; set; }
 }
 
-/// <summary>A file or folder shared with one person. Sharing a folder covers everything inside it.</summary>
+/// <summary>A file or folder shared with one person, or with a team (Access Management) when <see cref="TeamKey"/> is set
+/// (then UserId is 0): everyone in the team and its sub-teams gets the role. Sharing a folder covers everything inside it.</summary>
 public class WorkIqShareDb
 {
     public Guid Id { get; set; }
@@ -73,6 +74,8 @@ public class WorkIqShareDb
     public Guid FileId { get; set; }
     [ForeignKey(nameof(FileId))] public WorkIqFileDb? File { get; set; }
     public long UserId { get; set; }
+    /// <summary>A team share (Arango AccessTeam key); null for a person.</summary>
+    [MaxLength(64)] public string? TeamKey { get; set; }
     /// <summary>owner | editor | commenter | viewer</summary>
     [Required, MaxLength(16)] public string Role { get; set; } = "viewer";
     /// <summary>The person's own star (the owner's star lives on the file).</summary>
@@ -196,4 +199,21 @@ public class AssetLinkDb
     public long CreatedBy { get; set; }
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedDate { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Someone asked a file's owner for access ("Request access"): pending until the owner approves or denies it.</summary>
+public class WorkIqAccessRequestDb
+{
+    public Guid Id { get; set; }
+    public long CompanyId { get; set; }
+    public Guid FileId { get; set; }
+    public long RequesterId { get; set; }
+    /// <summary>viewer | commenter | editor</summary>
+    [Required, MaxLength(16)] public string Role { get; set; } = "viewer";
+    [MaxLength(1000)] public string? Message { get; set; }
+    /// <summary>pending | approved | denied</summary>
+    [Required, MaxLength(16)] public string Status { get; set; } = "pending";
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public long? DecidedBy { get; set; }
+    public DateTime? DecidedAt { get; set; }
 }

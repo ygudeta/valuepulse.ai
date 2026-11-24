@@ -108,6 +108,7 @@ public sealed class AccessTeamService
 
     public async Task SaveAsync(AccessTeamDoc team)
     {
+        ValuePulse.Backend.API.Services.WorkIq.WorkIqService.InvalidateTeams();   // file shares to teams follow membership
         await EnsureAsync();
         team.UpdatedAt = DateTime.UtcNow;
         await _arango.UpsertVertexAsync(Collection, team.Key, team);
@@ -117,6 +118,7 @@ public sealed class AccessTeamService
 
     public async Task DeleteAsync(long companyId, string key)
     {
+        ValuePulse.Backend.API.Services.WorkIq.WorkIqService.InvalidateTeams();   // file shares to teams follow membership
         await EnsureAsync();
         await _arango.QueryAsync<object>("REMOVE { _key: @k } IN @@c OPTIONS { ignoreErrors: true }",
             new Dictionary<string, object> { { "@c", Collection }, { "k", key } });

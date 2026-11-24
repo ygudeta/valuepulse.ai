@@ -46,6 +46,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
         public DbSet<WorkIqFileDb> WorkIqFiles { get; set; }
         public DbSet<WorkIqShareDb> WorkIqShares { get; set; }
+        public DbSet<WorkIqAccessRequestDb> WorkIqAccessRequests { get; set; }
         public DbSet<WorkIqFileVersionDb> WorkIqFileVersions { get; set; }
         public DbSet<WorkIqUserFileDb> WorkIqUserFiles { get; set; }
         public DbSet<WorkIqLabelDb> WorkIqLabels { get; set; }
@@ -241,9 +242,17 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<WorkIqShareDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
-                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique();
+                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique().HasFilter("\"TeamKey\" IS NULL");
+                entity.HasIndex(e => new { e.FileId, e.TeamKey }).IsUnique().HasFilter("\"TeamKey\" IS NOT NULL");
                 entity.HasIndex(e => new { e.CompanyId, e.UserId });
+                entity.HasIndex(e => new { e.CompanyId, e.TeamKey });
                 entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqAccessRequestDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.Status });
+                entity.HasIndex(e => new { e.CompanyId, e.RequesterId });
             });
             modelBuilder.Entity<AiProviderConfigurationDb>(entity =>
             {

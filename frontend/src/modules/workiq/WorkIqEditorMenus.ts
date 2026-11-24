@@ -24,6 +24,10 @@ export interface EditorMenuActions {
     shortcuts: () => void;
     canEdit: boolean;
     canManage: boolean;
+    /** viewers: no download, print or export (like Drive's "viewers can't download, print or copy") */
+    canDownload?: boolean;
+    /** may create files in WorkIQ (New, Make a copy) */
+    canCreate?: boolean;
     /** Spreadsheets: the chart gallery (every PulseBI chart type). */
     charts?: () => void;
     /** the workbook's PulseBI pictures (maps, Sankey…) live: hover for values, zoom */
@@ -50,8 +54,10 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
         isSheet = app == "gridcraft",
         isDeck = app == "deckcraft";
 
+    const dl = a.canDownload !== false,
+        mk = a.canCreate !== false;
     const file: Array<WorkIqMenuItem | false> = [
-        {
+        mk && {
             label: $L.l1949,
             icon: "vp:i-[solar--add-square-linear]",
             items: [
@@ -79,7 +85,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
             ],
         },
         { label: $L.l1968, icon: "vp:i-[solar--folder-open-linear]", shortcut: k("⌘O", "Ctrl+O"), run: a.openDrive },
-        { label: $L.l2058, icon: "vp:i-[solar--copy-linear]", run: a.copy },
+        mk && { label: $L.l2058, icon: "vp:i-[solar--copy-linear]", run: a.copy },
         "divider",
         {
             label: $L.l1976,
@@ -89,7 +95,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
                 { label: $L.l2000, icon: "vp:i-[solar--link-round-linear]", run: a.copyLink },
             ],
         },
-        {
+        dl && {
             label: $L.l2036,
             icon: "vp:i-[solar--download-linear]",
             items: [
@@ -111,7 +117,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
         a.canManage && { label: $L.l2076, icon: "vp:i-[solar--move-to-folder-linear]", run: a.move },
         a.canManage && { label: $L.l1971, icon: "vp:i-[solar--trash-bin-minimalistic-linear]", run: a.trash },
         "divider",
-        { label: $L.l2140, icon: "vp:i-[solar--history-linear]", items: [{ label: $L.l2141, run: a.versions }] },
+        ed && { label: $L.l2140, icon: "vp:i-[solar--history-linear]", items: [{ label: $L.l2141, run: a.versions }] },
         !!a.canTemplate && { label: $L.l2409, icon: "vp:i-[solar--buildings-2-linear]", run: a.saveAsTemplate },
         isSheet &&
             ed &&
@@ -119,7 +125,8 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
         "divider",
         { label: $L.l2062, icon: "vp:i-[solar--info-circle-linear]", run: a.details },
         isWord && ed && { label: $L.l2142, icon: "vp:i-[solar--document-linear]", run: run("layout.pageSetup") },
-        app != "pdfcraft" && {
+        app != "pdfcraft" &&
+            dl && {
             label: $L.l2143,
             icon: "vp:i-[solar--printer-linear]",
             shortcut: k("⌘P", "Ctrl+P"),

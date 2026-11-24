@@ -44,7 +44,9 @@ public sealed class WorkIqSourcesPayload { public List<long>? Products { get; se
 public sealed class WorkIqTemplatePayload { public Guid? FileId { get; set; } public string? Name { get; set; } public string? Description { get; set; } }
 public sealed class WorkIqClaimPayload { public string Code { get; set; } = ""; public string? Name { get; set; } public string? Platform { get; set; } public string? LocalPath { get; set; } }
 public sealed class WorkIqHeartbeatPayload { public int Files { get; set; } public long Bytes { get; set; } }
-public sealed class WorkIqSharePayload { public long UserId { get; set; } public string? Role { get; set; } }
+public sealed class WorkIqSharePayload { public long UserId { get; set; } public string? TeamKey { get; set; } public string? Role { get; set; } }
+public sealed class WorkIqCommentPayload { public string Text { get; set; } = ""; public int? Block { get; set; } public string? Sheet { get; set; } public string? Cell { get; set; } public int? Slide { get; set; } }
+public sealed class WorkIqDecidePayload { public bool Approve { get; set; } public string? Role { get; set; } public string? Message { get; set; } }
 
 [Route("workiq")]
 [ApiController]
@@ -58,9 +60,10 @@ public class WorkIqController : ControllerBase
     private readonly WorkIqIndexer _indexer;
     private readonly WorkIqAssistant _assistant;
     private readonly ICurrentUserContext _user;
+    private readonly WorkIqAccessRequests _requests;
 
-    public WorkIqController(WorkIqService svc, WorkIqSyncService sync, WorkIqOrgTemplates templates, AssetLinksService links, WorkIqIndexer indexer, WorkIqAssistant assistant, ICurrentUserContext user)
-    { _svc = svc; _sync = sync; _templates = templates; _links = links; _indexer = indexer; _assistant = assistant; _user = user; }
+    public WorkIqController(WorkIqService svc, WorkIqSyncService sync, WorkIqOrgTemplates templates, AssetLinksService links, WorkIqIndexer indexer, WorkIqAssistant assistant, ICurrentUserContext user, WorkIqAccessRequests requests)
+    { _svc = svc; _sync = sync; _templates = templates; _links = links; _indexer = indexer; _assistant = assistant; _user = user; _requests = requests; }
 
     /// <summary>Company admin: put every file of the company (back) into PulseIQ enterprise search.</summary>
     [HttpPost("reindex")]
@@ -549,7 +552,101 @@ public class WorkIqController : ControllerBase
         // removing someone is always allowed; giving access needs the role permission
         !string.IsNullOrWhiteSpace(p.Role) && !JwtScopeClaims.HasScope(User, "workiq", "workiqFileShare")
             ? Task.FromResult<ActionResult>(StatusCode(403, new { message = "Your role doesn't allow sharing in WorkIQ. Ask an admin to update your role." }))
-            : Run(() => _svc.SetShareAsync(_user.CompanyId, _user.UserId, id, p.UserId, p.Role, ct));
+            : !string.IsNullOrWhiteSpace(p.TeamKey)
+                ? Run(() => _svc.SetTeamShareAsync(_user.CompanyId, _user.UserId, id, p.TeamKey!, p.Role, ct))
+                : Run(async () =>
+                {
+                    var list = await _svc.SetShareAsync(_user.CompanyId, _user.UserId, id, p.UserId, p.Role, ct);
+                    // sharing with someone answers their pending request
+                    if (!string.IsNullOrWhiteSpace(p.Role)) await _requests.CloseAsync(_user.CompanyId, id, p.UserId, _user.UserId, ct);
+                    return list;
+                });
+
+    /// <summary>Add a comment (commenters and up): written into the file by the server at the selection
+    /// (Word paragraph, Excel cell, PowerPoint slide); the content itself never changes.</summary>
+    [HttpPost("files/{id:guid}/comments")]
+    public Task<ActionResult> AddComment(Guid id, [FromBody] WorkIqCommentPayload p, CancellationToken ct) =>
+        Run(() => _svc.AddCommentAsync(_user.CompanyId, _user.UserId, id, p.Text,
+            new WorkIqCommentAnchor { Block = p.Block, Sheet = p.Sheet, Cell = p.Cell, Slide = p.Slide }, ct));
+
+    /// <summary>Teams to share with (Access Management), with head counts.</summary>
+    [HttpGet("teams")]
+    public Task<ActionResult> Teams(CancellationToken ct) => Run(() => _svc.TeamsAsync(_user.CompanyId, ct));
+
+    /// <summary>Access requests waiting on me (files I own), newest first.</summary>
+    [HttpGet("requests")]
+    public Task<ActionResult> Requests(CancellationToken ct) => Run(() => _requests.PendingForOwnerAsync(_user.CompanyId, _user.UserId, null, ct));
+
+    /// <summary>Pending requests for one file (its owner).</summary>
+    [HttpGet("files/{id:guid}/requests")]
+    public Task<ActionResult> FileRequests(Guid id, CancellationToken ct) => Run(async () =>
+    {
+        await _svc.RequireAsync(_user.CompanyId, _user.UserId, id, WorkIqService.Owner, ct);
+        return await _requests.PendingForOwnerAsync(_user.CompanyId, _user.UserId, id, ct);
+    });
+
+    /// <summary>Approve (shares with the requested or chosen role) or deny a request; the requester gets an email.</summary>
+    [HttpPost("requests/{rid:guid}/decide")]
+    public Task<ActionResult> Decide(Guid rid, [FromBody] WorkIqDecidePayload p, CancellationToken ct) =>
+        p.Approve && !JwtScopeClaims.HasScope(User, "workiq", "workiqFileShare")
+            ? Task.FromResult<ActionResult>(StatusCode(403, new { message = "Your role doesn't allow sharing in WorkIQ. Ask an admin to update your role." }))
+            : Run(() => _requests.DecideAsync(_user.CompanyId, _user.UserId, rid, p.Approve, p.Role, p.Message, ct));
+
+    public sealed class WorkIqNotifyPayload { public long UserId { get; set; } public string Role { get; set; } = "viewer"; public string? Message { get; set; } }
+    public sealed class WorkIqRequestPayload { public string Role { get; set; } = "editor"; public string? Message { get; set; } }
+
+    /// <summary>After sharing: email the person through CollabIQ ("X shared a document with you"). Owners only; the
+    /// person must already have the access named.</summary>
+    [HttpPost("files/{id:guid}/notify")]
+    public Task<ActionResult> NotifyShared(Guid id, [FromBody] WorkIqNotifyPayload p, [FromServices] ValuePulse.Backend.API.Services.WorkIq.WorkIqNotify notify, CancellationToken ct) =>
+        Run(async () =>
+        {
+            await _svc.RequireAsync(_user.CompanyId, _user.UserId, id, WorkIqService.Owner, ct);
+            var why = await notify.SharedAsync(_user.CompanyId, _user.UserId, p.UserId, id, p.Role, p.Message, ct);
+            return new { sent = why == null, reason = why };
+        });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> RequestSeen = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, List<DateTime>> RequestLog = new();
+
+    /// <summary>Ask the owner for access, like Drive's "Request access": from viewers and commenters, and from people
+    /// with no access at all (the page that says the file isn't shared with them). Always answers "sent" right away and
+    /// reveals nothing about the file; the email goes out in the background, and only for a real file in the person's
+    /// company that isn't in the trash. Limited to one request per file every 15 minutes and 10 an hour per person.</summary>
+    [HttpPost("files/{id:guid}/request-access")]
+    public ActionResult RequestAccess(Guid id, [FromBody] WorkIqRequestPayload p, [FromServices] IServiceScopeFactory scopes)
+    {
+        var (companyId, userId) = (_user.CompanyId, _user.UserId);
+        var now = DateTime.UtcNow;
+        var role = p.Role is "viewer" or "commenter" or "editor" ? p.Role : "editor";
+        var message = (p.Message ?? "").Trim();
+        if (message.Length > 1000) message = message[..1000];
+        var log = RequestLog.GetOrAdd(userId, _ => new List<DateTime>());
+        lock (log)
+        {
+            log.RemoveAll(t => now - t > TimeSpan.FromHours(1));
+            if (log.Count >= 10) return StatusCode(429, new { message = "You've sent a lot of requests. Try again in a little while." });
+            if (RequestSeen.TryGetValue($"{userId}:{id}", out var last) && now - last < TimeSpan.FromMinutes(15))
+                return Ok(new { sent = true, already = true });
+            log.Add(now);
+            RequestSeen[$"{userId}:{id}"] = now;
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                var f = await db.WorkIqFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId && x.TrashedAt == null);
+                if (f == null || f.OwnerUserId == userId) return;   // nothing to ask for: stay silent
+                await scope.ServiceProvider.GetRequiredService<WorkIqAccessRequests>().RecordAsync(companyId, userId, id, role, message, CancellationToken.None);
+                var why = await scope.ServiceProvider.GetRequiredService<WorkIqNotify>().AccessRequestedAsync(companyId, userId, id, role, message, CancellationToken.None);
+                if (why != null) Console.Error.WriteLine($"WorkIQ: access request for {id} not sent: {why}");
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"WorkIQ: access request for {id} failed: {ex.Message}"); }
+        });
+        return Ok(new { sent = true });
+    }
 
     // ---- Computers (WorkIQ for desktop) ----
 

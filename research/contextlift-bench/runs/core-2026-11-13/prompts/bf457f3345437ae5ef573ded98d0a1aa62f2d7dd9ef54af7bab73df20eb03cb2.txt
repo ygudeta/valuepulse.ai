@@ -1,0 +1,258 @@
+# Database: codebase_community
+
+## Schema
+CREATE TABLE badges
+(
+    Id     INTEGER          not null
+        primary key,
+    UserId INTEGER          null,
+    Name   TEXT null,
+    Date   DATETIME     null,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE comments
+(
+    Id              INTEGER          not null
+        primary key,
+    PostId          INTEGER          null,
+    Score           INTEGER          null,
+    Text            TEXT     null,
+    CreationDate    DATETIME     null,
+    UserId          INTEGER          null,
+    UserDisplayName TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postHistory
+(
+    Id                INTEGER          not null UNIQUE
+        primary key,
+    PostHistoryTypeId INTEGER          null,
+    PostId            INTEGER          null,
+    RevisionGUID      TEXT null,
+    CreationDate      DATETIME     null,
+    UserId            INTEGER          null,
+    Text              TEXT     null,
+    Comment           TEXT         null,
+    UserDisplayName   TEXT null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE postLinks
+(
+    Id            INTEGER      not null
+        primary key,
+    CreationDate  DATETIME null,
+    PostId        INTEGER      null,
+    RelatedPostId INTEGER      null,
+    LinkTypeId    INTEGER      null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (RelatedPostId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE posts
+(
+    Id                    INTEGER          not null UNIQUE
+        primary key,
+    PostTypeId            INTEGER          null,
+    AcceptedAnswerId      INTEGER          null,
+    CreaionDate           DATETIME     null,
+    Score                 INTEGER          null,
+    ViewCount             INTEGER          null,
+    Body                  TEXT     null,
+    OwnerUserId           INTEGER          null,
+    LasActivityDate       DATETIME     null,
+    Title                 TEXT null,
+    Tags                  TEXT null,
+    AnswerCount           INTEGER          null,
+    CommentCount          INTEGER          null,
+    FavoriteCount         INTEGER          null,
+    LastEditorUserId      INTEGER          null,
+    LastEditDate          DATETIME     null,
+    CommunityOwnedDate    DATETIME    null,
+    ParentId              INTEGER          null,
+    ClosedDate            DATETIME     null,
+    OwnerDisplayName      TEXT null,
+    LastEditorDisplayName TEXT null,
+        foreign key (LastEditorUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (OwnerUserId) references users (Id)
+            on update cascade on delete cascade,
+        foreign key (ParentId) references posts (Id)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE tags
+(
+    Id            INTEGER          not null
+        primary key,
+    TagName       TEXT null,
+    Count         INTEGER          null,
+    ExcerptPostId INTEGER          null,
+    WikiPostId    INTEGER          null,
+    foreign key (ExcerptPostId) references posts (Id)
+        on update cascade on delete cascade
+);
+
+CREATE TABLE users
+(
+    Id              INTEGER          not null UNIQUE
+        primary key,
+    Reputation      INTEGER          null,
+    CreationDate    DATETIME     null,
+    DisplayName     TEXT null,
+    LastAccessDate  DATETIME     null,
+    WebsiteUrl      TEXT null,
+    Location        TEXT null,
+    AboutMe         TEXT     null,
+    Views           INTEGER          null,
+    UpVotes         INTEGER          null,
+    DownVotes       INTEGER          null,
+    AccountId       INTEGER          null,
+    Age             INTEGER          null,
+    ProfileImageUrl TEXT null
+);
+
+CREATE TABLE votes
+(
+    Id           INTEGER  not null
+        primary key,
+    PostId       INTEGER  null,
+    VoteTypeId   INTEGER  null,
+    CreationDate DATE null,
+    UserId       INTEGER  null,
+    BountyAmount INTEGER  null,
+        foreign key (PostId) references posts (Id)
+            on update cascade on delete cascade,
+        foreign key (UserId) references users (Id)
+            on update cascade on delete cascade
+);
+
+## Business context
+semantic_models:
+  - table_name: badges
+    name: "Community Member Badge Awards"
+    type: Physical Table
+    measures:
+      - id: total_badges_awarded
+        expr: "COUNT(Id)"
+        synonyms: [badge count, total awards, number of badges, total achievements awarded]
+        desc: "Count of all badge award records."
+      - id: distinct_badge_recipients
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [unique badge earners, distinct recipients, users with badges, unique achievers]
+        desc: "Count of unique users who have received at least one badge."
+      - id: distinct_badge_types
+        expr: "COUNT(DISTINCT Name)"
+        synonyms: [unique badges, number of badge types, distinct achievements]
+        desc: "Count of unique badge names awarded."
+      - id: avg_badges_per_recipient
+        expr: "COUNT(Id) * 1.0 / NULLIF(COUNT(DISTINCT UserId), 0)"
+        synonyms: [badges per user, average achievements per user, badge depth per user]
+        desc: "Average number of badge awards per user who has received at ..."
+      - id: badges_awarded_last_30_days
+        expr: "SUM(CASE WHEN DATE(Date) >= DATE(DATE(CURRENT_TIMESTAMP), '-30 DAY') THEN 1 ELSE 0 END)"
+        synonyms: [recent badges, 30 day badge awards, recent recognition volume]
+        desc: "Count of badge awards dated within the 30 days before the cu..."
+      - id: first_badge_award_date
+        expr: "MIN(DATE(Date))"
+        synonyms: [earliest award date, first award date, program start date]
+        desc: "Earliest date on which a badge was awarded."
+      - id: last_badge_award_date
+        expr: "MAX(DATE(Date))"
+        synonyms: [latest award date, most recent badge date, last award date]
+        desc: "Most recent date on which a badge was awarded."
+    dimensions:
+      - id: award_date
+        type: derived
+        logic: "DATE(Date)"
+        synonyms: [badge date, recognition date, achievement date, date awarded]
+        role: TimeIndex
+      - id: award_year
+        type: derived
+        logic: "YEAR(DATE(Date))"
+        synonyms: [year awarded, badge year]
+        role: MeasureCandidate
+      - id: award_month
+        type: derived
+        logic: "STRFTIME('%Y-%m', DATE(Date))"
+        synonyms: [award year month, monthly award period, badge month]
+        role: SliceKey
+      - id: award_day_of_week
+        type: derived
+        logic: "STRFTIME('%A', CAST(DATE(Date) AS TIMESTAMP))"
+        synonyms: [weekday awarded, day name]
+        role: SliceKey
+      - id: award_recency_bucket
+        type: derived
+        logic: "CASE WHEN DATE(Date) >= DATE(DATE(CURRENT_TIMESTAMP), '-30 DAY') THEN 'Last 30 Days' WHEN DATE(Date) >= DATE(DATE(CURRENT_TIMESTAMP), '-90 DAY') THEN 'Last 90 Days' WHEN DATE(Date) >= DATE(DATE(CURRENT_TIMESTAMP), '-365 DAY') THEN 'Last 365 Days' ELSE 'Older' END"
+        synonyms: [recency group, award age bucket, recent vs historical awards]
+        role: SliceKey
+      - id: badge_name
+        type: derived
+        logic: "Name"
+        synonyms: [achievement name, badge type, award name, recognition name]
+        role: SliceKey
+      - id: user_id
+        type: derived
+        logic: "UserId"
+        synonyms: [member id, account id, recipient id, contributor id]
+        role: MeasureCandidate
+      - id: badge_award_id
+        type: derived
+        logic: "Id"
+        synonyms: [record id, award id, badge record key]
+        role: MeasureCandidate
+      - id: has_badge_name_flag
+        type: derived
+        logic: "CASE WHEN NOT Name IS NULL AND LTRIM(RTRIM(Name)) <> '' THEN 'Named' ELSE 'Unnamed' END"
+        synonyms: [name completeness, named badge status, data quality flag]
+        role: SliceKey
+    physical_columns: # STRICT ALLOW-LIST
+      - Date (nvarchar)
+      - Id (bigint)
+      - Name (nvarchar)
+      - UserId (bigint)
+    joins:
+      - target_table: users
+        condition: "LEFT JOIN users ON badges.UserId = users.Id"
+        cardinality: many_to_one
+  - table_name: comments
+    name: "Community Post Comments Engagement Data"
+    type: Physical Table
+    measures:
+      - id: Score
+        expr: "SUM(Score)"
+        synonyms: [rating, vote total, points]
+        desc: "The net community rating or vote total received by the recor..."
+      - id: comment_count
+        expr: "COUNT(*)"
+        synonyms: [total comments, comment volume, number of comments]
+        desc: "Total number of comment records in the selected scope."
+      - id: active_commenter_count
+        expr: "COUNT(DISTINCT UserId)"
+        synonyms: [distinct commenters, unique commenters, active users, commenting users]
+        desc: "Number of distinct user accounts that created at least one c..."
+      - id: posts_with_comments
+        expr: "COUNT(DISTINCT PostId)"
+        synonyms: [discussed posts, distinct posts commented on, posts with discussion]
+        desc: "Number of distinct posts that received at least one comment."
+      - id: comments_per_post
+        expr: "CAST(COUNT(*) AS REAL(18, 2)) / NULLIF(COUNT(DISTINCT PostId), 0)"
+        synonyms: [average comments per post, comment density, discussion depth]
+[context trimmed to budget]
+
+## Question
+How long did it take the user, known by his or her display name 'Zolomon' to get the badge? Count from the date the user's account was created.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

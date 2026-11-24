@@ -14,9 +14,12 @@ import { ListPaginate } from "@elements/ListPaginate";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { ConnectionUpsert } from "@modules/connections/ConnectionUpsert";
+import { WorkIqStorageSettings } from "@modules/workiq/WorkIqStorageSettings";
 import { ConnectionOptions } from "@modules/connections/ConnectionOptions";
 import { ConnectionProfile } from "@modules/connections/ConnectionProfile";
 import { ConnectionRecords } from "@modules/connections/ConnectionRecords";
+import { ComposableEngines } from "@modules/connections/ComposableEngines";
+import { PlatformServices } from "@modules/connections/PlatformServices";
 
 export const ConnectionsList: m.ClosureComponent = () => {
     const authenticationsList: Array<{ id: string; name: string }> = [],
@@ -100,7 +103,7 @@ export const ConnectionsList: m.ClosureComponent = () => {
                                         options: { mode: "tooltip" },
                                         anchor: (
                                             <button
-                                                class="vp:btn vp:join-item vp:btn-square vp:btn-error"
+                                                class="vp:join-item vp:btn vp:btn-square vp:btn-error"
                                                 disabled={!selections?.any}
                                                 onclick={() =>
                                                     $U.dialog.open(ListDelete, {
@@ -143,6 +146,11 @@ export const ConnectionsList: m.ClosureComponent = () => {
                             )}
                         </div>
                     </div>
+                    {/** WorkIQ storage: S3 / ADLS connection, or local drive copied to one (Roles › WorkIQ › Storage Manage) */}
+                    {$U.auth.can($A.permissions.workiqStorageManage, $A.scopes.workiq) &&
+                        m(WorkIqStorageSettings, {
+                            addConnection: () => $U.dialog.open(ConnectionUpsert, { callback: callbacks.update }),
+                        })}
                     {!connectionsState.touched ? (
                         /** Skeleton List */
                         m(SkeletonTable)
@@ -223,6 +231,10 @@ export const ConnectionsList: m.ClosureComponent = () => {
                     )}
                     {/** Page Footer */}
                     {m(ListPaginate, { state: connectionsState })}
+                    {/** Composable engines (Trino, Spark, DuckDB) reading Iceberg REST catalogs of these connections */}
+                    {m(ComposableEngines)}
+                    {/** The servers the platform itself runs on, by module (solver service, mail, video, storage, AI) */}
+                    {m(PlatformServices)}
                 </section>,
             );
         },

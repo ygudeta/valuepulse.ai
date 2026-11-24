@@ -15,6 +15,12 @@ export Authentication__Provisioning__BootstrapSuperadminEmails__0="***REMOVED***
 #   export ANTHROPIC_API_KEY=sk-ant-...
 # Loaded from local-dev/.env.anthropic (private file, mode 600) when present.
 if [ -z "$ANTHROPIC_API_KEY" ] && [ -f "$HERE/.env.anthropic" ]; then . "$HERE/.env.anthropic"; fi
+# Local services (ArangoDB, Qdrant, sqlglot, Airflow): see dev-env.sh
+[ -f "$HERE/dev-env.sh" ] && . "$HERE/dev-env.sh"
+# OpenAI API key, from local-dev/.env.openai (private file, mode 600) when present.
+if [ -z "$OPENAI_API_KEY" ] && [ -f "$HERE/.env.openai" ]; then . "$HERE/.env.openai"; fi
+# Cursor API key, from local-dev/.env.cursor (private file, mode 600) when present.
+if [ -z "$CURSOR_API_KEY" ] && [ -f "$HERE/.env.cursor" ]; then . "$HERE/.env.cursor"; fi
 if [ -z "$ANTHROPIC_API_KEY" ]; then echo "warning: ANTHROPIC_API_KEY is not set; AI features will fail." >&2; fi
 cd "$HERE/../ValuePulse.Backend-master/ValuePulse.Backend"
 exec dotnet run --no-build --launch-profile http

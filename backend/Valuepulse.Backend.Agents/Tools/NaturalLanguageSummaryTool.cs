@@ -53,7 +53,7 @@ namespace Valuepulse.Backend.Agents.Tools
             });
 
             var prompt = BuildSummaryPrompt(context.Message, sampleJson);
-            var summary = await _openAIService.GetChatCompletionAsync(prompt);
+            var summary = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("natural-language-summary-tool", "Natural Language Summary Tool", "tier2"));
 
             return summary;
         }

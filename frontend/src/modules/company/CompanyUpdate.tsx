@@ -120,9 +120,19 @@ export const CompanyUpdate: m.ClosureComponent = () => {
                                 {m(PanelToggle, { title: $L.l100 })}
                                 <div class="vp:join vp:*:flex-1">
                                     {/** Bank */}
-                                    {m(FormInput, { title: $L.l070, target: company.payment, field: "bank", required: true })}
+                                    {m(FormInput, {
+                                        title: $L.l070,
+                                        target: company.payment,
+                                        field: "bank",
+                                        required: true,
+                                    })}
                                     {/** Holder */}
-                                    {m(FormInput, { title: $L.l071, target: company.payment, field: "holder", required: true })}
+                                    {m(FormInput, {
+                                        title: $L.l071,
+                                        target: company.payment,
+                                        field: "holder",
+                                        required: true,
+                                    })}
                                     {/** Account */}
                                     {m(FormInput, {
                                         title: $L.l072,

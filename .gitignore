@@ -28,3 +28,7 @@ local-dev/.env.anthropic
 *.pfx
 Snowflake.Key/
 appsettings.*.local.json
+
+# ContextLift Bench: local-only outputs
+research/contextlift-bench/.venv/
+research/contextlift-bench/contexts/cache/

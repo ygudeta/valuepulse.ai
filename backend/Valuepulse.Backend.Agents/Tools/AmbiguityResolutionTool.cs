@@ -31,7 +31,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             var schemaContext = SemanticModelMapper.ToSemanticModel(context.ScopedMetadata);
             var prompt = BuildClarificationPrompt(userRequest, schemaContext);
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("ambiguity-resolution-tool", "Ambiguity Resolution Tool", "tier2"));
 
             try
             {

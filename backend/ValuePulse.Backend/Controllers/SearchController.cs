@@ -87,7 +87,7 @@ namespace ValuePulse.Backend.API.Controllers
                     case SearchIntent.DirectSearch:
 
                         // A. Execute raw search (Qdrant)
-                        var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, companyId);
+                        var rawDocs = await _internalSearch.ExecuteInternalSearchAsync(decision, companyId, _currentUser.UserId);
 
                         if (rawDocs == null || !rawDocs.Any())
                         {

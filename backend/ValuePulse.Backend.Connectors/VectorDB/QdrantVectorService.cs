@@ -237,6 +237,15 @@ namespace ValuePulse.Backend.Connectors.VectorDB
             }
         }
 
+        /// <summary>Deletes every point whose payload field equals the value (e.g. all chunks of one file).</summary>
+        public async Task DeleteByPayloadAsync(string collectionName, string key, string value)
+        {
+            var body = new { filter = new { must = new object[] { new { key, match = new { value } } } } };
+            var response = await _httpClient.PostAsJsonAsync($"/collections/{collectionName}/points/delete?wait=true", body, _jsonOptions);
+            if (!response.IsSuccessStatusCode)
+                _logger.LogWarning($"Qdrant delete by {key} failed: {await response.Content.ReadAsStringAsync()}");
+        }
+
         // --- SEARCH METHODS ---
 
         public async Task<List<ScoredPoint>> SearchByTenantAsync(string collectionName, float[] queryVector, long tenantId, ulong limit = 5)

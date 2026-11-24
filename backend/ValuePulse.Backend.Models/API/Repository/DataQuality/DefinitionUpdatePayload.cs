@@ -21,6 +21,32 @@ namespace ValuePulse.Backend.Models.API.Repository.DataQuality
         [JsonPropertyName("tags")]
         /// <summary>Null when not sent: tags are left as they are.</summary>
         public List<string>? Tags { get; set; }
+
+        /// <summary>Value meanings a person confirmed or edited. Null when not sent. Each listed value becomes certified.</summary>
+        [JsonPropertyName("values")]
+        public List<ValueMeaningUpdate>? Values { get; set; }
+
+        /// <summary>Label and rule a person confirmed or edited. Null when not sent.</summary>
+        [JsonPropertyName("facts")]
+        public FactsUpdate? Facts { get; set; }
+    }
+
+    public class FactsUpdate
+    {
+        [JsonPropertyName("label")]
+        public string? Label { get; set; }
+
+        [JsonPropertyName("rule")]
+        public string? Rule { get; set; }
+    }
+
+    public class ValueMeaningUpdate
+    {
+        [JsonPropertyName("value")]
+        public string? Value { get; set; }
+
+        [JsonPropertyName("meaning")]
+        public string? Meaning { get; set; }
     }
 
 

@@ -64,6 +64,15 @@ namespace ValuePulse.Backend.API.Service
                 return;
             }
 
+            // the AI run takes minutes: re-check that nobody imported, edited or certified an ontology meanwhile
+            var now = await _arango.GetOntologyByProductIdAsync(productId);
+            if (now != null && (now.Version > 1 || now.Certification?.Status == "certified"))
+            {
+                _logger.LogWarning("Ontology for Product {ProductId} was built or edited by a person while the AI ran (version {Version}); keeping it.",
+                    productId, now.Version);
+                return;
+            }
+
             await _persistService.PersistLegacyBlobAsync(productId, result);
             await _persistService.PersistGraphNodesAsync(productId, result);
 

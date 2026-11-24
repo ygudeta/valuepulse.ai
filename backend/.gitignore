@@ -363,3 +363,4 @@ MigrationBackup/
 FodyWeavers.xsd
 /ValuePulse.Backend/Hubs/Dashboard/DashboardHub.Flow.md
 /ValuePulse.Backend/Hubs/AgentHub.Flow.md
+ValuePulse.Backend/App_Data/

@@ -126,29 +126,32 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
         if (configured is long cfg && cfg > 0 && await _db.Roles.AsNoTracking().AnyAsync(r => r.Id == cfg, cancellationToken))
             return cfg;
 
-        var roleName = string.IsNullOrWhiteSpace(_provisioning.DefaultProvisionRoleName)
-            ? "Admin"
-            : _provisioning.DefaultProvisionRoleName.Trim();
-        var roleLower = roleName.ToLowerInvariant();
+        // an explicitly configured role name, in this company only
+        if (!string.IsNullOrWhiteSpace(_provisioning.DefaultProvisionRoleName))
+        {
+            var wanted = _provisioning.DefaultProvisionRoleName.Trim().ToLowerInvariant();
+            var named = await _db.Roles.AsNoTracking()
+                .Where(r => r.CompanyId == companyId && r.Name != null && r.Name.ToLower() == wanted)
+                .OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken);
+            if (named != null) return named.Id;
+        }
 
-        var inCompany = await _db.Roles.AsNoTracking()
-            .Where(r => r.CompanyId == companyId && r.Name != null && r.Name.ToLower() == roleLower)
-            .OrderBy(r => r.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (inCompany != null)
-            return inCompany.Id;
-
-        var globalNamed = await _db.Roles.AsNoTracking()
-            .Where(r => r.Name != null && r.Name.ToLower() == roleLower)
-            .OrderBy(r => r.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (globalNamed != null)
-            return globalNamed.Id;
-
-        throw new InvalidOperationException(
-            $"Provisioning failed: no '{roleName}' role found for company id {companyId}, and DefaultRoleId={configured} is missing or invalid in Roles. " +
-            "Create that role (see POST /roles) or set Authentication:Provisioning:DefaultRoleId to an existing role id.");
+        // otherwise "New member": no permissions of its own. New people start with what the company's Everyone team
+        // gives everyone (by default: browse the product catalog without reading data, and WorkIQ); the rest is granted.
+        var baseline = await _db.Roles.Where(r => r.CompanyId == companyId && r.Name == NewMemberRole).OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken);
+        if (baseline != null) return baseline.Id;
+        baseline = new RoleDB
+        {
+            CompanyId = companyId, Name = NewMemberRole, Status = "active",
+            Note = "Given to people when they first sign in. Holds no permissions itself: everyone starts with the Everyone team's baseline.",
+            Scopes = new Dictionary<string, List<string>>(),
+        };
+        _db.Roles.Add(baseline);
+        await _db.SaveChangesAsync(cancellationToken);
+        return baseline.Id;
     }
+
+    public const string NewMemberRole = "New member";
 
     private bool IsBootstrapSuperadmin(string provider, string emailNormalized) =>
         _provisioning.BootstrapSuperadminEmails.Any(e => string.Equals(e?.Trim(), emailNormalized, StringComparison.OrdinalIgnoreCase))

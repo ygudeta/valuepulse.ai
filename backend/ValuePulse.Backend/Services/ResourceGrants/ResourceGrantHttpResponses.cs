@@ -18,9 +18,10 @@ public static class ResourceGrantHttpResponses
         {
             return new NotFoundResult();
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new ForbidResult();
+            var why = ex.Message.StartsWith("Attempted to perform an unauthorized operation") ? "You don't have permission to change who has access here." : ex.Message;
+            return new ObjectResult(new { message = why, error = why }) { StatusCode = 403 };
         }
     }
 
@@ -37,9 +38,10 @@ public static class ResourceGrantHttpResponses
         {
             return new NotFoundResult();
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new ForbidResult();
+            var why = ex.Message.StartsWith("Attempted to perform an unauthorized operation") ? "You don't have permission to change who has access here." : ex.Message;
+            return new ObjectResult(new { message = why, error = why }) { StatusCode = 403 };
         }
         catch (InvalidOperationException ex)
         {
@@ -55,9 +57,10 @@ public static class ResourceGrantHttpResponses
             var u = await svc.UpdateAsync(kind, resourceId, grantId, payload, user);
             return u == null ? new NotFoundResult() : new OkObjectResult(u);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new ForbidResult();
+            var why = ex.Message.StartsWith("Attempted to perform an unauthorized operation") ? "You don't have permission to change who has access here." : ex.Message;
+            return new ObjectResult(new { message = why, error = why }) { StatusCode = 403 };
         }
         catch (InvalidOperationException ex)
         {
@@ -73,9 +76,10 @@ public static class ResourceGrantHttpResponses
             var ok = await svc.DeleteAsync(kind, resourceId, grantId, user);
             return ok ? new NoContentResult() : new NotFoundResult();
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            return new ForbidResult();
+            var why = ex.Message.StartsWith("Attempted to perform an unauthorized operation") ? "You don't have permission to change who has access here." : ex.Message;
+            return new ObjectResult(new { message = why, error = why }) { StatusCode = 403 };
         }
     }
 }

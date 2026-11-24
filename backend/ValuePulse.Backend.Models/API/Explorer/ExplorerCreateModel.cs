@@ -22,6 +22,10 @@ namespace ValuePulse.Backend.Models.API.Explorer
 
             [JsonPropertyName("source")]
             public ExplorerSourceModel Source { get; set; }
+
+            /// <summary>Composable engine key; null or empty = compute pushdown.</summary>
+            [JsonPropertyName("engine")]
+            public string? Engine { get; set; }
         }
 }
 

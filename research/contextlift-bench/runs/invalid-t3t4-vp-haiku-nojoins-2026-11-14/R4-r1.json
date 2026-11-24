@@ -1,0 +1,94 @@
+{
+  "id": "R4",
+  "kind": "research",
+  "product": 174,
+  "prompt": "Which event types go over budget most often, what were the biggest overspends, and were the expenses behind them approved?",
+  "repeat": 1,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 26.6,
+  "error": null,
+  "startedUtc": "2026-11-14T06:21:27.801058Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6812,
+      "input": 2375,
+      "output": 1385,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5151,
+      "input": 17648,
+      "output": 1017,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6678,
+      "input": 17666,
+      "output": 1275,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7871,
+      "input": 17634,
+      "output": 1283,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6789,
+      "input": 17625,
+      "output": 1322,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7723,
+      "input": 17613,
+      "output": 1699,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "None of the research steps could run against this data. No query could be written for this step.",
+        "id": "d3a1cc6f-7abd-4b4b-8d25-336f41796d8c",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

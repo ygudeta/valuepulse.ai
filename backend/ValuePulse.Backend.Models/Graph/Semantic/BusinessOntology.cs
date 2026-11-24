@@ -16,6 +16,34 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         public string Description { get; set; }
         public List<BusinessEntity> Entities { get; set; } = new();
         public List<SemanticEdge> Relationships { get; set; } = new();
+        /// <summary>Operating rules decisions must respect (crew duty limits, driver hours, labor rules); certified with the ontology.</summary>
+        public List<DecisionRule> Rules { get; set; } = new();
+    }
+
+    /// <summary>
+    /// A decision rule: data the DecisionIQ solver compiles into constraints. `Kind` is one of the solver's rule shapes
+    /// (qualification, max_duty_span, min_rest_before_duty, max_work_rolling, ...); `Params` holds its limit, window and
+    /// lookup table. Rules often come from a rule pack (FAA Part 117, FMCSA Hours of Service) and cite their source.
+    /// </summary>
+    public class DecisionRule
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public string Kind { get; set; } = "";
+        /// <summary>Entity key the rule applies to (e.g. the Crew Member entity).</summary>
+        public string AppliesTo { get; set; } = "";
+        /// <summary>hard = never broken; soft = allowed at a penalty.</summary>
+        public string Severity { get; set; } = "hard";
+        public double? Penalty { get; set; }
+        public bool Enabled { get; set; } = true;
+        public string? Pack { get; set; }
+        public string? Citation { get; set; }
+        public string? Source { get; set; }
+        /// <summary>{limit, unit, windowHours, measure, table: [{from, to, limit | limits}]}</summary>
+        public System.Text.Json.JsonElement? Params { get; set; }
+        public string? UpdatedBy { get; set; }
+        public DateTime? UpdatedAt { get; set; }
     }
 
     /// <summary>

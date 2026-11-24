@@ -199,7 +199,10 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
                 }
                 else
                 {
-                    throw new InvalidOperationException("Agent failed to produce a valid dashboard response.");
+                    // the agent says why it stopped (a provider error, a query that failed): pass that on, in plain words
+                    throw new InvalidOperationException(!result.Success && result.Output is string why && why.Length > 0
+                        ? Plain(why)
+                        : "Agent failed to produce a valid dashboard response.");
                 }
 
                 // 3. Frontier Layout Strategy (Final Board)
@@ -207,6 +210,13 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
 
                 // Map charts to Board
                 var board = await MapToBoardFullWithStrategicLayout(chartComponents, context);
+
+                // Migration report: each source visual, the widget that rebuilds it, its field mapping, or why not
+                if (context.References.Count > 0)
+                {
+                    try { await SendTrace(MigrationTitle(context.References), MigrationTrace(context.References, chartComponents)); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Migration report skipped"); }
+                }
 
                 // Set metadata
                 board.Semantics = context.Datasets.Concat(global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViews.AsDatasets(context)).ToList();
@@ -279,6 +289,69 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
             }
         }
 
+        private static string MigrationTitle(List<DashboardReference> refs) =>
+            refs.Count > 1 ? "Rebuilt your dashboards"
+            : refs[0].Kind switch { "powerbi" => "Rebuilt your Power BI report", "tableau" => "Rebuilt your Tableau workbook", "pdf" => "Rebuilt the dashboard in your PDF", _ => "Rebuilt the dashboard in your picture" };
+
+        internal static TraceMigration MigrationTrace(List<DashboardReference> refs, List<ChartComponent> built)
+        {
+            var byTitle = built.Where(c => !string.IsNullOrWhiteSpace(c?.Title)).GroupBy(c => c.Title, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var rows = new List<TraceMigrationRow>();
+            foreach (var v in refs.SelectMany(r => r.DataVisuals))
+            {
+                ChartComponent? c = null;
+                if (v.BuiltAs != null) byTitle.TryGetValue(v.BuiltAs, out c);
+                if (c == null && v.BuiltAs != null) c = built.FirstOrDefault(x => x?.Title != null && v.BuiltAs.StartsWith(x.Title, StringComparison.OrdinalIgnoreCase));
+                var status = v.BuiltAs == null ? "skipped" : c == null ? "failed" : string.Equals(c.Type, "empty", StringComparison.OrdinalIgnoreCase) ? "empty" : "built";
+                rows.Add(new TraceMigrationRow
+                {
+                    Id = v.Id, Page = v.Page, SourceType = v.SourceType ?? v.Type, SourceTitle = v.Title ?? "Untitled", Widget = v.BuiltAs,
+                    Status = status,
+                    Reason = status switch
+                    {
+                        "skipped" => v.SkipReason ?? "Not planned.",
+                        "failed" => "Its query didn't run on this data.",
+                        "empty" => "Built, but the data returns no rows for it.",
+                        _ => null,
+                    },
+                    Fields = v.FieldMap ?? new List<ReferenceFieldMap>(),
+                });
+            }
+            var first = refs[0];
+            var builtCount = rows.Count(r => r.Status == "built");
+            return new TraceMigration
+            {
+                Stage = "migration",
+                Source = refs.Count == 1 ? first.FileName : string.Join(", ", refs.Select(r => r.FileName)),
+                Kind = first.Kind,
+                Visuals = rows.Count,
+                Built = builtCount,
+                Formulas = refs.Sum(r => r.Measures.Count),
+                Rows = rows,
+                Notes = refs.SelectMany(r => r.Notes).Distinct().ToList(),
+                Summary = $"{builtCount} of {rows.Count} visuals rebuilt on your data" + (rows.Count(r => r.Status != "built") is > 0 and var n ? $"; {n} need attention" : "."),
+            };
+        }
+
+        /// <summary>
+        /// An AI provider's error in words a dashboard builder can act on (the raw text is in the log): out of credits,
+        /// a bad or missing key, rate limits, overload. Anything else is kept as it is.
+        /// </summary>
+        internal static string Plain(string error)
+        {
+            var e = error.ToLowerInvariant();
+            var provider = e.Contains("anthropic") ? "Anthropic" : e.Contains("openai") ? "OpenAI" : e.Contains("gemini") || e.Contains("google") ? "Google" : "AI provider";
+            if (e.Contains("credit balance is too low") || e.Contains("insufficient_quota") || e.Contains("exceeded your current quota"))
+                return $"The {provider} account has run out of credits. Add credits in the provider's billing settings, or pick another model for dashboards on the AI Models page.";
+            if (e.Contains("invalid x-api-key") || e.Contains("authentication_error") || e.Contains("incorrect api key") || e.Contains("invalid_api_key"))
+                return $"The {provider} API key was rejected. Check the key on the AI Models page.";
+            if (e.Contains("rate_limit") || e.Contains("rate limit") || e.Contains("429"))
+                return $"{provider} is rate-limiting requests right now. Wait a minute and try again.";
+            if (e.Contains("overloaded") || e.Contains("529") || e.Contains("503"))
+                return $"{provider} is overloaded right now. Try again in a moment.";
+            return error.Length > 300 ? error[..300] + "…" : error;
+        }
+
         // --------------------------------------------------------------------------------
         // HELPER: Map Hydrated Filters to UI Definition (Select Type)
         // --------------------------------------------------------------------------------
@@ -344,6 +417,9 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
                 if (w != null) newWidgets.Add(w);
             }
 
+            // migration: the source visual each new widget rebuilds (by its planned title, before titles are de-duplicated)
+            var slotOf = newWidgets.ToDictionary(w => w, w => context.ReferenceSlots.TryGetValue(w.Name ?? "", out var v) ? v : null);
+
             // 2. CHECK FOR EXISTING BOARD
             BoardFull board;
             int startY = 0;
@@ -397,13 +473,22 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.Valuepulse.Backend.Agents.Pipeli
                 for (var n = 2; !taken.Add(candidate); n++) candidate = $"{name} ({n})";
                 w.Name = candidate;
             }
+            foreach (var (w, v) in slotOf.Where(kv => kv.Value != null)) v!.BuiltAs = w.Name;
 
             // 5. Lay out the new widgets page by page, each below what is already on that page
             foreach (var page in newWidgets.GroupBy(w => DashboardPages.PageOf(board, w) ?? ""))
             {
                 var onPage = board.Widgets.Where(w => (DashboardPages.PageOf(board, w) ?? "") == page.Key).ToList();
                 var pageStartY = onPage.Count == 0 ? 0 : onPage.Max(w => (w.Grid?.Y ?? 0) + (w.Grid?.H ?? 0));
-                ApplyFrontierLayoutStrategy(page.ToList(), pageStartY);
+                // a migrated page keeps the source's layout; other pages are packed by role
+                if (page.Any(w => slotOf.GetValueOrDefault(w) != null))
+                {
+                    var source = page.Select(w => slotOf.GetValueOrDefault(w)).FirstOrDefault(v => v != null);
+                    var refPage = context.References.SelectMany(r => r.Pages).FirstOrDefault(p => p.Visuals.Contains(source!));
+                    var aspect = refPage is { Width: > 1, Height: > 1 } ? refPage.Height / refPage.Width : 0.5625;
+                    DashboardReferenceLayout.Apply(page.ToList(), w => slotOf.GetValueOrDefault(w), pageStartY, aspect);
+                }
+                else ApplyFrontierLayoutStrategy(page.ToList(), pageStartY);
             }
 
             // 5. Merge the new widgets into the board

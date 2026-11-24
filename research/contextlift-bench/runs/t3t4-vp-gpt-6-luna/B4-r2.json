@@ -1,0 +1,2030 @@
+{
+  "id": "B4",
+  "kind": "board",
+  "product": 156,
+  "prompt": "Build a community health dashboard: new users and new posts per month, the share of questions that received an answer, top tags by question count, and average post score.",
+  "repeat": 2,
+  "providerId": "wfrdzzmkiy",
+  "model": "gpt-6-luna",
+  "seconds": 113.7,
+  "error": null,
+  "startedUtc": "2026-11-14T14:46:39.264919Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12293,
+      "input": 21983,
+      "output": 1262,
+      "cacheRead": 21980
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 43564,
+      "input": 28807,
+      "output": 5941,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12929,
+      "input": 10900,
+      "output": 1523,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 15981,
+      "input": 5190,
+      "output": 1856,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 17099,
+      "input": 7821,
+      "output": 2236,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 20125,
+      "input": 10956,
+      "output": 2306,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-repair",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10848,
+      "input": 11644,
+      "output": 1353,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1267,
+      "input": 212,
+      "output": 64,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1267,
+      "input": 214,
+      "output": 55,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1399,
+      "input": 231,
+      "output": 87,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1432,
+      "input": 218,
+      "output": 61,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1911,
+      "input": 2769,
+      "output": 122,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 22928,
+      "input": 1776,
+      "output": 2729,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "5b7db8e5-f0e7-4434-bcd9-db6713c24985",
+    "name": "Community Health Overview",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_PostType",
+        "type": "select",
+        "label": "Post Type",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "1",
+            "label": "1"
+          },
+          {
+            "id": "2",
+            "label": "2"
+          },
+          {
+            "id": "3",
+            "label": "3"
+          },
+          {
+            "id": "4",
+            "label": "4"
+          },
+          {
+            "id": "5",
+            "label": "5"
+          },
+          {
+            "id": "6",
+            "label": "6"
+          },
+          {
+            "id": "7",
+            "label": "7"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.675824944071,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--percent]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:48:32.89565Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_answered_question_rate",
+            "name": "kpi_answered_question_rate",
+            "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Answered Question Rate",
+            "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+            "synonym": [
+              "Answered Question Rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_answered_question_rate",
+              "name": "Answered Question Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+              "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+              "display": "Answered Question Rate",
+              "synonym": "Answered Question Rate",
+              "sqlAlias": "answered_question_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [p].[PostTypeId], [p].[AnswerCount]\n    FROM [codebase_community].[dbo].[posts] AS [p]\n    WHERE (0 = 0 OR [p].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT SUM(CASE WHEN [c].[PostTypeId] = 1 AND COALESCE([c].[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN [c].[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[answered_question_rate]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[answered_question_rate]\nFROM final_select AS [f];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [p].[PostTypeId], [p].[AnswerCount]\n    FROM [codebase_community].[dbo].[posts] AS [p]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [p].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT SUM(CASE WHEN [c].[PostTypeId] = 1 AND COALESCE([c].[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN [c].[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[answered_question_rate]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[answered_question_rate]\nFROM final_select AS [f];",
+        "layoutRole": "Hero",
+        "insight": "The headline rate is 67.6%; no previous-30-day value is supplied for comparison.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "7786ff35-dd0a-461f-93de-965e70a7f0ba",
+        "name": "Answered Question Rate",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 2.792086205771698,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--thumb-up]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:48:32.900495Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 4,
+          "y": 4
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "average_score",
+            "name": "average_score",
+            "expression": "AVG(CAST(Score AS FLOAT))",
+            "flag": "measure",
+            "type": "FLOAT",
+            "label": "Average Score",
+            "description": "Average net community vote score per post.",
+            "synonym": [
+              "mean score",
+              "avg comment rating",
+              "average vote score"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "average_score",
+              "name": "Average Score",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(CAST(Score AS FLOAT))",
+              "description": "Mean net vote score per comment.",
+              "display": "Average Comment Score",
+              "synonym": "mean score, avg comment rating, average vote score",
+              "sqlAlias": "average_score",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [p].[Score]\n    FROM [codebase_community].[dbo].[posts] AS [p]\n    WHERE (0 = 0 OR [p].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT AVG(CAST([c].[Score] AS FLOAT)) AS [average_score]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[average_score]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[average_score]\nFROM final_select AS [f];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [p].[Score]\n    FROM [codebase_community].[dbo].[posts] AS [p]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [p].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT AVG(CAST([c].[Score] AS FLOAT)) AS [average_score]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[average_score]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[average_score]\nFROM final_select AS [f];",
+        "layoutRole": "Hero",
+        "insight": "The headline average is 2.79; score is a net vote total, not a fixed-scale rating.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "adf5bfac-06a6-4fc1-ba47-9681b379c2c4",
+        "name": "Average Score",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 40325,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--account-group]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:48:32.901143Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 8,
+          "y": 4
+        },
+        "semantic": "-T2Yp1MX6Z6VUReBpBPD3Bo6hXca_YY6SdTZlsjOVLw",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "total_users",
+            "name": "total_users",
+            "expression": "COUNT(Id)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Users",
+            "description": "Count of registered user records in the community.",
+            "synonym": [
+              "total members",
+              "member count",
+              "registered users",
+              "community size"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "total_users",
+              "name": "Total Members",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(Id)",
+              "description": "Count of registered user records in the community.",
+              "display": "Total Users",
+              "synonym": "total members, member count, registered users, community size",
+              "sqlAlias": "total_members",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [u].[Id], [p].[PostTypeId]\n    FROM [codebase_community].[dbo].[users] AS [u]\n    LEFT JOIN [codebase_community].[dbo].[posts] AS [p] ON [u].[Id] = [p].[OwnerUserId]\n    WHERE (0 = 0 OR [p].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT COUNT(DISTINCT [c].[Id]) AS [total_members]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[total_members]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[total_members]\nFROM final_select AS [f];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [u].[Id], [p].[PostTypeId]\n    FROM [codebase_community].[dbo].[users] AS [u]\n    LEFT JOIN [codebase_community].[dbo].[posts] AS [p] ON [u].[Id] = [p].[OwnerUserId]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [p].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT COUNT(DISTINCT [c].[Id]) AS [total_members]\n    FROM cte_cleaning AS [c]\n),\nfinal_select AS (\n    SELECT [a].[total_members]\n    FROM cte_aggregation AS [a]\n)\nSELECT [f].[total_members]\nFROM final_select AS [f];",
+        "layoutRole": "Hero",
+        "insight": "The dashboard reports 40,325 total members.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "e8849080-bcd2-4855-84f7-85f18cafb140",
+        "name": "Total Members",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "question_creation_month",
+                "type": "time",
+                "displayName": "Question Creation Month"
+              },
+              {
+                "name": "answered_question_rate",
+                "type": "number",
+                "displayName": "Answered Question Rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "2009-02-01",
+                1
+              ],
+              [
+                "2009-04-01",
+                1
+              ],
+              [
+                "2009-06-01",
+                null
+              ],
+              [
+                "2009-12-01",
+                1
+              ],
+              [
+                "2010-02-01",
+                null
+              ],
+              [
+                "2010-07-01",
+                0.987654320987
+              ],
+              [
+                "2010-08-01",
+                0.988970588235
+              ],
+              [
+                "2010-09-01",
+                0.991031390134
+              ],
+              [
+                "2010-10-01",
+                0.974895397489
+              ],
+              [
+                "2010-11-01",
+                0.974358974358
+              ],
+              [
+                "2010-12-01",
+                0.987234042553
+              ],
+              [
+                "2011-01-01",
+                0.945454545454
+              ],
+              [
+                "2011-02-01",
+                0.953125
+              ],
+              [
+                "2011-03-01",
+                0.910344827586
+              ],
+              [
+                "2011-04-01",
+                0.923832923832
+              ],
+              [
+                "2011-05-01",
+                0.887828162291
+              ],
+              [
+                "2011-06-01",
+                0.881188118811
+              ],
+              [
+                "2011-07-01",
+                0.859688195991
+              ],
+              [
+                "2011-08-01",
+                0.861171366594
+              ],
+              [
+                "2011-09-01",
+                0.848623853211
+              ],
+              [
+                "2011-10-01",
+                0.839252336448
+              ],
+              [
+                "2011-11-01",
+                0.84749034749
+              ],
+              [
+                "2011-12-01",
+                0.823943661971
+              ],
+              [
+                "2012-01-01",
+                0.832451499118
+              ],
+              [
+                "2012-02-01",
+                0.854324734446
+              ],
+              [
+                "2012-03-01",
+                0.773071104387
+              ],
+              [
+                "2012-04-01",
+                0.8
+              ],
+              [
+                "2012-05-01",
+                0.817671809256
+              ],
+              [
+                "2012-06-01",
+                0.808320950965
+              ],
+              [
+                "2012-07-01",
+                0.764075067024
+              ],
+              [
+                "2012-08-01",
+                0.792401628222
+              ],
+              [
+                "2012-09-01",
+                0.75965665236
+              ],
+              [
+                "2012-10-01",
+                0.724059293044
+              ],
+              [
+                "2012-11-01",
+                0.715419501133
+              ],
+              [
+                "2012-12-01",
+                0.706102117061
+              ],
+              [
+                "2013-01-01",
+                0.715231788079
+              ],
+              [
+                "2013-02-01",
+                0.694789081885
+              ],
+              [
+                "2013-03-01",
+                0.733463035019
+              ],
+              [
+                "2013-04-01",
+                0.710714285714
+              ],
+              [
+                "2013-05-01",
+                0.67914893617
+              ],
+              [
+                "2013-06-01",
+                0.695329087048
+              ],
+              [
+                "2013-07-01",
+                0.708706265256
+              ],
+              [
+                "2013-08-01",
+                0.669838249286
+              ],
+              [
+                "2013-09-01",
+                0.654545454545
+              ],
+              [
+                "2013-10-01",
+                0.584384858044
+              ],
+              [
+                "2013-11-01",
+                0.548646671543
+              ],
+              [
+                "2013-12-01",
+                0.57740585774
+              ],
+              [
+                "2014-01-01",
+                0.584406294706
+              ],
+              [
+                "2014-02-01",
+                0.544394037589
+              ],
+              [
+                "2014-03-01",
+                0.536348025186
+              ],
+              [
+                "2014-04-01",
+                0.535792951541
+              ],
+              [
+                "2014-05-01",
+                0.547930283224
+              ],
+              [
+                "2014-06-01",
+                0.512629161882
+              ],
+              [
+                "2014-07-01",
+                0.538753387533
+              ],
+              [
+                "2014-08-01",
+                0.491001124859
+              ],
+              [
+                "2014-09-01",
+                0.430872483221
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T14:48:32.901928Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "creation_month",
+            "name": "creation_month",
+            "type": "DATE",
+            "flag": "dimension",
+            "label": "Creation Month",
+            "description": "First day of the month in which the post was created, for monthly trend analysis.",
+            "synonym": [
+              "month created",
+              "monthly period",
+              "post month"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_answered_question_rate",
+            "name": "kpi_answered_question_rate",
+            "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Answered Question Rate",
+            "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+            "synonym": [
+              "Answered Question Rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "creation_month",
+              "name": "Question Creation Month",
+              "type": "DATE",
+              "flag": "dimension",
+              "expression": "DATEFROMPARTS(YEAR(TRY_CAST(CreaionDate AS DATETIME2)), MONTH(TRY_CAST(CreaionDate AS DATETIME2)), 1)",
+              "description": "First day of the month in which the post was created, for monthly trend analysis.",
+              "display": "Creation Month",
+              "synonym": "month created, monthly period, post month",
+              "sqlAlias": "question_creation_month"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_answered_question_rate",
+              "name": "Answered Question Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN PostTypeId = 1 AND COALESCE(AnswerCount, 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN PostTypeId = 1 THEN 1 ELSE 0 END), 0)",
+              "description": "Share of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer",
+              "display": "Answered Question Rate",
+              "synonym": "Answered Question Rate",
+              "sqlAlias": "answered_question_rate",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[CreaionDate],\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[AnswerCount]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE (0 = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [creation_month],\n        SUM(CASE WHEN c.[PostTypeId] = 1 AND COALESCE(c.[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN c.[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n    FROM cte_cleaning AS c\n    GROUP BY DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n    SELECT\n        [creation_month] AS [question_creation_month],\n        [answered_question_rate]\n    FROM cte_aggregation\n)\nSELECT [question_creation_month], [answered_question_rate]\nFROM final_select\nORDER BY [question_creation_month] ASC;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[CreaionDate],\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[AnswerCount]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1) AS [creation_month],\n        SUM(CASE WHEN c.[PostTypeId] = 1 AND COALESCE(c.[AnswerCount], 0) \u003E 0 THEN 1 ELSE 0 END) * 1.0 / NULLIF(SUM(CASE WHEN c.[PostTypeId] = 1 THEN 1 ELSE 0 END), 0) AS [answered_question_rate]\n    FROM cte_cleaning AS c\n    GROUP BY DATEFROMPARTS(YEAR(TRY_CAST(c.[CreaionDate] AS DATETIME2)), MONTH(TRY_CAST(c.[CreaionDate] AS DATETIME2)), 1)\n),\nfinal_select AS (\n    SELECT\n        [creation_month] AS [question_creation_month],\n        [answered_question_rate]\n    FROM cte_aggregation\n)\nSELECT [question_creation_month], [answered_question_rate]\nFROM final_select\nORDER BY [question_creation_month] ASC;",
+        "layoutRole": "Supporting",
+        "insight": "Across 56 months from Feb 2009 to Sep 2014, the rate ranges from 43.1% to 100.0%; the first and last values are 100.0% and 43.1%.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "4fd1e157-75bd-4b89-9447-250effe48e83",
+        "name": "Monthly Answered Question Rate",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "primary_tag",
+                "type": "ordinal",
+                "displayName": "Primary Tag"
+              },
+              {
+                "name": "questions",
+                "type": "number",
+                "displayName": "Questions",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "r",
+                7233
+              ],
+              [
+                "regression",
+                4322
+              ],
+              [
+                "machine-learning",
+                2064
+              ],
+              [
+                "time-series",
+                1899
+              ],
+              [
+                "probability",
+                1755
+              ],
+              [
+                "hypothesis-testing",
+                1511
+              ],
+              [
+                "distributions",
+                1383
+              ],
+              [
+                "correlation",
+                1015
+              ],
+              [
+                "self-study",
+                894
+              ],
+              [
+                "bayesian",
+                867
+              ],
+              [
+                "anova",
+                800
+              ],
+              [
+                "clustering",
+                629
+              ],
+              [
+                "logistic",
+                629
+              ],
+              [
+                "statistical-significance",
+                625
+              ],
+              [
+                "classification",
+                620
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T14:48:32.903866Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "primary_tag",
+            "name": "primary_tag",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Primary Tag",
+            "description": "First topic label extracted from the delimited Tags string, assuming the format \u003Ctag1\u003E\u003Ctag2\u003E.",
+            "synonym": [
+              "main topic",
+              "primary topic",
+              "first tag"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_questions",
+            "name": "total_questions",
+            "expression": "COUNT(CASE WHEN PostTypeId = 1 THEN Id END)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Questions",
+            "description": "Count of posts whose PostTypeId indicates a question.",
+            "synonym": [
+              "question count",
+              "questions asked"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "primary_tag",
+              "name": "Primary Tag",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN Tags IS NULL THEN \u0027Untagged\u0027 ELSE SUBSTRING(Tags, 2, CHARINDEX(\u0027\u003E\u0027, Tags) - 2) END",
+              "description": "First topic label extracted from the delimited Tags string, assuming the format \u003Ctag1\u003E\u003Ctag2\u003E.",
+              "display": "Primary Tag",
+              "synonym": "main topic, primary topic, first tag",
+              "sqlAlias": "primary_tag"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_questions",
+              "name": "Questions",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN PostTypeId = 1 THEN Id END)",
+              "description": "Count of posts whose PostTypeId indicates a question.",
+              "display": "Total Questions",
+              "synonym": "question count, questions asked",
+              "sqlAlias": "questions",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[Tags],\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[Id]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE (0 = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        CASE WHEN c.[Tags] IS NULL THEN \u0027Untagged\u0027 ELSE SUBSTRING(c.[Tags], 2, CHARINDEX(\u0027\u003E\u0027, c.[Tags]) - 2) END AS [primary_tag],\n        COUNT(CASE WHEN c.[PostTypeId] = 1 THEN c.[Id] END) AS [questions]\n    FROM cte_cleaning AS c\n    GROUP BY CASE WHEN c.[Tags] IS NULL THEN \u0027Untagged\u0027 ELSE SUBSTRING(c.[Tags], 2, CHARINDEX(\u0027\u003E\u0027, c.[Tags]) - 2) END\n),\nfinal_select AS (\n    SELECT [primary_tag], [questions]\n    FROM cte_aggregation\n)\nSELECT [primary_tag], [questions]\nFROM final_select\nORDER BY [questions] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[Tags],\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[Id]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        CASE WHEN c.[Tags] IS NULL THEN \u0027Untagged\u0027 ELSE SUBSTRING(c.[Tags], 2, CHARINDEX(\u0027\u003E\u0027, c.[Tags]) - 2) END AS [primary_tag],\n        COUNT(CASE WHEN c.[PostTypeId] = 1 THEN c.[Id] END) AS [questions]\n    FROM cte_cleaning AS c\n    GROUP BY CASE WHEN c.[Tags] IS NULL THEN \u0027Untagged\u0027 ELSE SUBSTRING(c.[Tags], 2, CHARINDEX(\u0027\u003E\u0027, c.[Tags]) - 2) END\n),\nfinal_select AS (\n    SELECT [primary_tag], [questions]\n    FROM cte_aggregation\n)\nSELECT [primary_tag], [questions]\nFROM final_select\nORDER BY [questions] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "layoutRole": "Supporting",
+        "insight": "The top tags are r with 7,233 questions, regression with 4,322, and machine-learning with 2,064.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "41488759-e43b-43ed-a042-869693fa0742",
+        "name": "Questions by Primary Tag",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "post_type",
+                "type": "ordinal",
+                "displayName": "Post Type"
+              },
+              {
+                "name": "average_score",
+                "type": "number",
+                "displayName": "Average Score",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Answer",
+                3.1380169615747042
+              ],
+              [
+                "Question",
+                2.491634041759881
+              ],
+              [
+                "Tag Wiki Excerpt",
+                0
+              ],
+              [
+                "Tag Wiki",
+                0
+              ],
+              [
+                "Other",
+                0
+              ],
+              [
+                "Orphaned Tag Wiki",
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T14:48:32.90438Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 4,
+          "y": 12
+        },
+        "semantic": "eyMO5tY0uqJ_4w4fWG2NdvOVtsWgFcVoizH4Flmjcqk",
+        "dimensions": [
+          {
+            "id": "post_type",
+            "name": "post_type",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Post Type",
+            "description": "Readable post type label derived from PostTypeId, such as Question or Answer.",
+            "synonym": [
+              "content type",
+              "post category",
+              "post kind"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "average_score",
+            "name": "average_score",
+            "expression": "AVG(CAST(Score AS FLOAT))",
+            "flag": "measure",
+            "type": "FLOAT",
+            "label": "Average Score",
+            "description": "Average net community vote score per post.",
+            "synonym": [
+              "mean score",
+              "avg comment rating",
+              "average vote score"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "post_type",
+              "name": "Post Type",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN PostTypeId = 1 THEN \u0027Question\u0027 WHEN PostTypeId = 2 THEN \u0027Answer\u0027 WHEN PostTypeId = 3 THEN \u0027Orphaned Tag Wiki\u0027 WHEN PostTypeId = 4 THEN \u0027Tag Wiki Excerpt\u0027 WHEN PostTypeId = 5 THEN \u0027Tag Wiki\u0027 ELSE \u0027Other\u0027 END",
+              "description": "Readable post type label derived from PostTypeId, such as Question or Answer.",
+              "display": "Post Type",
+              "synonym": "content type, post category, post kind",
+              "sqlAlias": "post_type"
+            }
+          ],
+          "y": [
+            {
+              "id": "average_score",
+              "name": "Average Score",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(CAST(Score AS FLOAT))",
+              "description": "Mean net vote score per comment.",
+              "display": "Average Comment Score",
+              "synonym": "mean score, avg comment rating, average vote score",
+              "sqlAlias": "average_score",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[Score]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE (0 = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        CASE WHEN c.[PostTypeId] = 1 THEN \u0027Question\u0027 WHEN c.[PostTypeId] = 2 THEN \u0027Answer\u0027 WHEN c.[PostTypeId] = 3 THEN \u0027Orphaned Tag Wiki\u0027 WHEN c.[PostTypeId] = 4 THEN \u0027Tag Wiki Excerpt\u0027 WHEN c.[PostTypeId] = 5 THEN \u0027Tag Wiki\u0027 ELSE \u0027Other\u0027 END AS [post_type],\n        AVG(CAST(c.[Score] AS FLOAT)) AS [average_score]\n    FROM cte_cleaning AS c\n    GROUP BY CASE WHEN c.[PostTypeId] = 1 THEN \u0027Question\u0027 WHEN c.[PostTypeId] = 2 THEN \u0027Answer\u0027 WHEN c.[PostTypeId] = 3 THEN \u0027Orphaned Tag Wiki\u0027 WHEN c.[PostTypeId] = 4 THEN \u0027Tag Wiki Excerpt\u0027 WHEN c.[PostTypeId] = 5 THEN \u0027Tag Wiki\u0027 ELSE \u0027Other\u0027 END\n),\nfinal_select AS (\n    SELECT [post_type], [average_score]\n    FROM cte_aggregation\n)\nSELECT [post_type], [average_score]\nFROM final_select\nORDER BY [average_score] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[posts].[PostTypeId],\n        [codebase_community].[dbo].[posts].[Score]\n    FROM [codebase_community].[dbo].[posts]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        CASE WHEN c.[PostTypeId] = 1 THEN \u0027Question\u0027 WHEN c.[PostTypeId] = 2 THEN \u0027Answer\u0027 WHEN c.[PostTypeId] = 3 THEN \u0027Orphaned Tag Wiki\u0027 WHEN c.[PostTypeId] = 4 THEN \u0027Tag Wiki Excerpt\u0027 WHEN c.[PostTypeId] = 5 THEN \u0027Tag Wiki\u0027 ELSE \u0027Other\u0027 END AS [post_type],\n        AVG(CAST(c.[Score] AS FLOAT)) AS [average_score]\n    FROM cte_cleaning AS c\n    GROUP BY CASE WHEN c.[PostTypeId] = 1 THEN \u0027Question\u0027 WHEN c.[PostTypeId] = 2 THEN \u0027Answer\u0027 WHEN c.[PostTypeId] = 3 THEN \u0027Orphaned Tag Wiki\u0027 WHEN c.[PostTypeId] = 4 THEN \u0027Tag Wiki Excerpt\u0027 WHEN c.[PostTypeId] = 5 THEN \u0027Tag Wiki\u0027 ELSE \u0027Other\u0027 END\n),\nfinal_select AS (\n    SELECT [post_type], [average_score]\n    FROM cte_aggregation\n)\nSELECT [post_type], [average_score]\nFROM final_select\nORDER BY [average_score] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "layoutRole": "Supporting",
+        "insight": "Answers average 3.14 and questions 2.49; Tag Wiki Excerpt averages 0.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "12868be2-c540-4dc4-8bd2-df8a8fa58e60",
+        "name": "Average Score by Post Type",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "scatter",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "tagname",
+                "type": "ordinal",
+                "displayName": "Tagname"
+              },
+              {
+                "name": "count",
+                "type": "number",
+                "displayName": "count",
+                "format": "number"
+              },
+              {
+                "name": "total_tag_usage",
+                "type": "number",
+                "displayName": "Total Tag Usage",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "2sls",
+                16,
+                117656
+              ],
+              [
+                "abc",
+                9,
+                117656
+              ],
+              [
+                "absolute-risk",
+                5,
+                117656
+              ],
+              [
+                "ab-test",
+                52,
+                117656
+              ],
+              [
+                "academia",
+                8,
+                117656
+              ],
+              [
+                "accuracy",
+                31,
+                117656
+              ],
+              [
+                "adjustment",
+                18,
+                117656
+              ],
+              [
+                "age",
+                5,
+                117656
+              ],
+              [
+                "age-period-cohort",
+                3,
+                117656
+              ],
+              [
+                "aggregation",
+                56,
+                117656
+              ],
+              [
+                "agreement-statistics",
+                8,
+                117656
+              ],
+              [
+                "aic",
+                205,
+                117656
+              ],
+              [
+                "algorithms",
+                292,
+                117656
+              ],
+              [
+                "amos",
+                34,
+                117656
+              ],
+              [
+                "ancova",
+                174,
+                117656
+              ],
+              [
+                "anderson-darling",
+                18,
+                117656
+              ],
+              [
+                "anosim",
+                2,
+                117656
+              ],
+              [
+                "anova",
+                1333,
+                117656
+              ],
+              [
+                "application",
+                32,
+                117656
+              ],
+              [
+                "approximation",
+                111,
+                117656
+              ],
+              [
+                "apriori",
+                2,
+                117656
+              ],
+              [
+                "arch",
+                15,
+                117656
+              ],
+              [
+                "arima",
+                380,
+                117656
+              ],
+              [
+                "arithmetic",
+                35,
+                117656
+              ],
+              [
+                "arma",
+                129,
+                117656
+              ],
+              [
+                "artificial-intelligence",
+                20,
+                117656
+              ],
+              [
+                "association-measure",
+                50,
+                117656
+              ],
+              [
+                "association-rules",
+                35,
+                117656
+              ],
+              [
+                "assumptions",
+                201,
+                117656
+              ],
+              [
+                "astronomy",
+                2,
+                117656
+              ],
+              [
+                "asymptotics",
+                92,
+                117656
+              ],
+              [
+                "auc",
+                65,
+                117656
+              ],
+              [
+                "augmented-dickey-fuller",
+                16,
+                117656
+              ],
+              [
+                "autocorrelation",
+                320,
+                117656
+              ],
+              [
+                "autoencoders",
+                11,
+                117656
+              ],
+              [
+                "automatic-algorithms",
+                4,
+                117656
+              ],
+              [
+                "autoregressive",
+                128,
+                117656
+              ],
+              [
+                "average",
+                151,
+                117656
+              ],
+              [
+                "average-precision",
+                12,
+                117656
+              ],
+              [
+                "back-transformation",
+                8,
+                117656
+              ],
+              [
+                "bagging",
+                21,
+                117656
+              ],
+              [
+                "barplot",
+                21,
+                117656
+              ],
+              [
+                "basic-concepts",
+                158,
+                117656
+              ],
+              [
+                "bayes",
+                117,
+                117656
+              ],
+              [
+                "bayesian",
+                1342,
+                117656
+              ],
+              [
+                "bayesian-network",
+                26,
+                117656
+              ],
+              [
+                "bayesian-score",
+                3,
+                117656
+              ],
+              [
+                "bayes-network",
+                64,
+                117656
+              ],
+              [
+                "benchmark",
+                6,
+                117656
+              ],
+              [
+                "bernoulli-distribution",
+                63,
+                117656
+              ],
+              [
+                "bernoulli-process",
+                3,
+                117656
+              ],
+              [
+                "best-practices",
+                53,
+                117656
+              ],
+              [
+                "beta",
+                40,
+                117656
+              ],
+              [
+                "beta-binomial",
+                29,
+                117656
+              ],
+              [
+                "beta-distribution",
+                50,
+                117656
+              ],
+              [
+                "beta-regression",
+                22,
+                117656
+              ],
+              [
+                "bias",
+                170,
+                117656
+              ],
+              [
+                "bic",
+                62,
+                117656
+              ],
+              [
+                "big-data",
+                28,
+                117656
+              ],
+              [
+                "big-list",
+                36,
+                117656
+              ],
+              [
+                "binary",
+                107,
+                117656
+              ],
+              [
+                "binary-data",
+                184,
+                117656
+              ],
+              [
+                "binning",
+                36,
+                117656
+              ],
+              [
+                "binomial",
+                489,
+                117656
+              ],
+              [
+                "bioinformatics",
+                73,
+                117656
+              ],
+              [
+                "biostatistics",
+                155,
+                117656
+              ],
+              [
+                "biplot",
+                18,
+                117656
+              ],
+              [
+                "bivariate",
+                67,
+                117656
+              ],
+              [
+                "blocking",
+                20,
+                117656
+              ],
+              [
+                "blog",
+                3,
+                117656
+              ],
+              [
+                "blue",
+                3,
+                117656
+              ],
+              [
+                "blup",
+                1,
+                117656
+              ],
+              [
+                "bonferroni",
+                58,
+                117656
+              ],
+              [
+                "books",
+                174,
+                117656
+              ],
+              [
+                "boosting",
+                97,
+                117656
+              ],
+              [
+                "bootstrap",
+                448,
+                117656
+              ],
+              [
+                "bounds",
+                49,
+                117656
+              ],
+              [
+                "boxplot",
+                62,
+                117656
+              ],
+              [
+                "bradley-terry-model",
+                5,
+                117656
+              ],
+              [
+                "breusch-pagan",
+                4,
+                117656
+              ],
+              [
+                "bugs",
+                92,
+                117656
+              ],
+              [
+                "business-intelligence",
+                16,
+                117656
+              ],
+              [
+                "c#",
+                13,
+                117656
+              ],
+              [
+                "c\u002B\u002B",
+                21,
+                117656
+              ],
+              [
+                "calc",
+                3,
+                117656
+              ],
+              [
+                "calibration",
+                33,
+                117656
+              ],
+              [
+                "canonical",
+                1,
+                117656
+              ],
+              [
+                "canonical-correlation",
+                27,
+                117656
+              ],
+              [
+                "capture-mark-recapture",
+                9,
+                117656
+              ],
+              [
+                "car",
+                3,
+                117656
+              ],
+              [
+                "car.normal",
+                1,
+                117656
+              ],
+              [
+                "careers",
+                22,
+                117656
+              ],
+              [
+                "caret",
+                87,
+                117656
+              ],
+              [
+                "cart",
+                253,
+                117656
+              ],
+              [
+                "case-cohort",
+                9,
+                117656
+              ],
+              [
+                "case-control-study",
+                38,
+                117656
+              ],
+              [
+                "categorical-data",
+                838,
+                117656
+              ],
+              [
+                "cauchy",
+                7,
+                117656
+              ],
+              [
+                "causal-inference",
+                139,
+                117656
+              ],
+              [
+                "causality",
+                4,
+                117656
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "scatter",
+        "created": "2026-11-14T14:48:32.904929Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 8,
+          "y": 12
+        },
+        "semantic": "hGB5qsuMaoQcv1duAfg5zR2zp4jGFz6B1oAoBuLsu_w",
+        "dimensions": [
+          {
+            "id": "TagName",
+            "name": "TagName",
+            "type": "nvarchar",
+            "flag": "dimension",
+            "label": "Tag Name",
+            "description": "The text label of the tag used to categorize or classify content.",
+            "synonym": [
+              "tag label",
+              "tag text",
+              "category name"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "Count",
+            "name": "Count",
+            "expression": "SUM(Count)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Count",
+            "description": "The number of times a tag has been used across posts.",
+            "synonym": [
+              "usage count",
+              "tag count",
+              "frequency"
+            ]
+          },
+          {
+            "id": "total_tag_usage",
+            "name": "total_tag_usage",
+            "expression": "SUM([Count])",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Tag Usage",
+            "description": "Sum of the number of times all tags have been applied across posts.",
+            "synonym": [
+              "total tag count",
+              "total tag applications",
+              "overall tag usage",
+              "tag usage volume"
+            ]
+          },
+          {
+            "id": "count",
+            "name": "Count",
+            "expression": "SUM(Count)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Count",
+            "description": "The number of times a tag has been used across posts.",
+            "synonym": [
+              "usage count",
+              "tag count",
+              "frequency"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "count",
+              "name": "count",
+              "type": "bigint",
+              "flag": "measure",
+              "expression": "SUM(Count)",
+              "description": "The number of times a tag has been used across posts.",
+              "display": "Count",
+              "synonym": "usage count, tag count, frequency",
+              "sqlAlias": "count",
+              "format": "number"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_tag_usage",
+              "name": "Total Tag Usage",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "SUM([Count])",
+              "description": "Sum of the number of times all tags have been applied across posts.",
+              "display": "Total Tag Usage",
+              "synonym": "total tag count, total tag applications, overall tag usage, tag usage volume",
+              "sqlAlias": "total_tag_usage",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[tags].[TagName],\n        [codebase_community].[dbo].[tags].[Count]\n    FROM [codebase_community].[dbo].[tags]\n    LEFT JOIN [codebase_community].[dbo].[posts]\n        ON [codebase_community].[dbo].[tags].[WikiPostId] = [codebase_community].[dbo].[posts].[Id]\n    WHERE (0 = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        [cte_cleaning].[TagName] AS [tagname],\n        MAX([cte_cleaning].[Count]) AS [count]\n    FROM cte_cleaning\n    GROUP BY [cte_cleaning].[TagName]\n),\nfinal_select AS (\n    SELECT\n        [cte_aggregation].[tagname],\n        [cte_aggregation].[count],\n        SUM([cte_aggregation].[count]) OVER () AS [total_tag_usage]\n    FROM cte_aggregation\n)\nSELECT\n    [final_select].[tagname],\n    [final_select].[count],\n    [final_select].[total_tag_usage]\nFROM final_select\nORDER BY [final_select].[tagname];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [codebase_community].[dbo].[tags].[TagName],\n        [codebase_community].[dbo].[tags].[Count]\n    FROM [codebase_community].[dbo].[tags]\n    LEFT JOIN [codebase_community].[dbo].[posts]\n        ON [codebase_community].[dbo].[tags].[WikiPostId] = [codebase_community].[dbo].[posts].[Id]\n    WHERE ({{GF_PostType_ACTIVE}} = 0 OR [codebase_community].[dbo].[posts].[PostTypeId] IN ({{GF_PostType_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        [cte_cleaning].[TagName] AS [tagname],\n        MAX([cte_cleaning].[Count]) AS [count]\n    FROM cte_cleaning\n    GROUP BY [cte_cleaning].[TagName]\n),\nfinal_select AS (\n    SELECT\n        [cte_aggregation].[tagname],\n        [cte_aggregation].[count],\n        SUM([cte_aggregation].[count]) OVER () AS [total_tag_usage]\n    FROM cte_aggregation\n)\nSELECT\n    [final_select].[tagname],\n    [final_select].[count],\n    [final_select].[total_tag_usage]\nFROM final_select\nORDER BY [final_select].[tagname];",
+        "layoutRole": "Supporting",
+        "insight": "Bayesian has the highest tag count at 1,342; Total Tag Usage is 117,656 for every tag in the supplied summary.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 156,
+              "name": "Codebase Community 360",
+              "note": "Unifies questions, answers, comments, votes, badges and user profiles from an online Q\u0026A community to analyse participation and topic trends.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "164d6426-3196-4495-b898-68e97079ab84",
+        "name": "Tag Catalog Usage Correlation",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003ECommunity Health Overview\u003C/h2\u003E\u003Cp\u003EUnderstand how community growth, question response, topic activity, and post scores are changing.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003EData:\u003C/strong\u003E Feb 2009 \u2013 Sep 2014 \u0026nbsp;\u00B7\u0026nbsp; \u003Cstrong\u003ESource:\u003C/strong\u003E Codebase Community 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EThe supplied figures show a 67.6% answered-question rate and 40,325 members, but date-based readings are provisional and monthly new-user and new-post counts are not supplied.\u003C/li\u003E\u003Cli\u003EAcross 56 months from Feb 2009 to Sep 2014, the rate ranges from 43.1% to 100.0%; the first and last values are 100.0% and 43.1%.\u003C/li\u003E\u003Cli\u003EThe top tags are r with 7,233 questions, regression with 4,322, and machine-learning with 2,064.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "9787ca35-8250-45f3-b593-3d7967aebf9a",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAnswered Question Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of questions (PostTypeId = 1, assumed Stack Exchange convention) that have at least one answer\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Score\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage net community vote score per post.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Users\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of registered user records in the community.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Questions\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of posts whose PostTypeId indicates a question.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ECount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EThe number of times a tag has been used across posts.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Tag Usage\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ESum of the number of times all tags have been applied across posts.\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 5,
+          "x": 0,
+          "y": 17
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "02e3cf01-a072-48d1-9473-ba089ce4d64e",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

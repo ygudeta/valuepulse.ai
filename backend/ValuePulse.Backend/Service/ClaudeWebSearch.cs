@@ -21,9 +21,17 @@ namespace ValuePulse.Backend.API.Service
         private readonly string? _apiKey;
         private readonly string _model;
 
-        public ClaudeWebSearch(IConfiguration configuration, ILogger<ClaudeWebSearch> logger)
+        private readonly IAiModelSelectionResolver? _resolver;
+        private readonly IAiUsageLogger? _usage;
+        private readonly IAiCallerContext? _caller;
+
+        public ClaudeWebSearch(IConfiguration configuration, ILogger<ClaudeWebSearch> logger,
+            IAiModelSelectionResolver? resolver = null, IAiUsageLogger? usage = null, IAiCallerContext? caller = null)
         {
             _logger = logger;
+            _resolver = resolver;
+            _usage = usage;
+            _caller = caller;
             _apiKey = Program.ResolveAnthropicApiKey(configuration);
             var defaultProvider = configuration["Ai:Defaults:Chat:ProviderId"];
             var defaultModel = configuration["Ai:Defaults:Chat:ModelId"];
@@ -32,30 +40,50 @@ namespace ValuePulse.Backend.API.Service
                 : "claude-opus-5-5";
         }
 
-        public async Task<List<SourceReference>> SearchAsync(string query)
+        /// <param name="basic">the plain web search tool (a query string only), used as the retry when the newer tool rejects the model's calls</param>
+        public Task<List<SourceReference>> SearchAsync(string query) => SearchAsync(query, basic: false);
+
+        public async Task<List<SourceReference>> SearchAsync(string query, bool basic)
         {
             if (string.IsNullOrWhiteSpace(_apiKey))
                 throw new InvalidOperationException("Anthropic API key is not configured (Anthropic:ApiKey or ANTHROPIC_API_KEY).");
 
             var client = Clients.GetOrAdd(_apiKey, k => new AnthropicClient { ApiKey = k });
 
+            // "Web Search" on the AI Models page: the company can override the model (Claude only: the web search
+            // tool is Anthropic's) or cap its output; usage is logged like every other AI component.
+            var context = new AiModelRequestContext { ComponentId = "web-search", ComponentName = "Web Search", TierKey = "tier2" };
+            try { context.CompanyId = AiCallScope.CompanyId ?? _caller?.CompanyId; context.UserId = _caller?.UserId; } catch { }
+            string model = _model;
+            int maxTokens = 16000;
+            if (_resolver != null && context.CompanyId is > 0)
+            {
+                context = await _resolver.ResolveChatAsync(context);
+                if (context.ProviderId == Program.AnthropicProviderId && !string.IsNullOrWhiteSpace(context.ModelId)) model = context.ModelId!;
+                maxTokens = context.MaxTokens ?? maxTokens;
+            }
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+
             Beta.BetaMessage response;
             try
             {
                 response = await client.Beta.Messages.Create(new Beta.MessageCreateParams
                 {
-                    Model = _model,
-                    MaxTokens = 16000,
+                    Model = model,
+                    MaxTokens = maxTokens,
                     OutputConfig = new Beta.BetaOutputConfig { Effort = Beta.Effort.Medium },
                     Betas = ["server-side-fallback-2026-07-01"],
                     Fallbacks = new Beta.Default(),
-                    Tools = [new Beta.BetaWebSearchTool20260209 { MaxUses = 5 }],
+                    Tools = basic ? [new Beta.BetaWebSearchTool20250305 { MaxUses = 5 }] : [new Beta.BetaWebSearchTool20260209 { MaxUses = 5 }],
                     Messages =
                     [
                         new Beta.BetaUserMessageParam
                         {
                             Content = "Search the web and report the most relevant, current findings for this query. " +
-                                      "Name the sources you relied on.\n\nQuery: " + query,
+                                      "Prefer authoritative and primary sources: major news organizations (Reuters, AP, BBC, Bloomberg, " +
+                                      "the Financial Times, the Wall Street Journal and the like), official and company sites, and regulators; " +
+                                      "avoid aggregators, encyclopedias and SEO pages when better sources exist. For news, prefer pages from " +
+                                      "the last 24-48 hours. Name the sources you relied on.\n\nQuery: " + query,
                         },
                     ],
                 });
@@ -63,8 +91,22 @@ namespace ValuePulse.Backend.API.Service
             catch (AnthropicApiException ex)
             {
                 _logger.LogError(ex, "Claude web search failed for query {Query}", query);
+                if (_usage != null) await _usage.LogAsync(new AiUsageLogEntry { Context = context, Succeeded = false, ErrorCode = ex.GetType().Name });
                 throw;
             }
+            if (_usage != null)
+                await _usage.LogAsync(new AiUsageLogEntry
+                {
+                    Context = context,
+                    Usage = new AiTokenUsage
+                    {
+                        InputTokens = (int)response.Usage.InputTokens,
+                        OutputTokens = (int)response.Usage.OutputTokens,
+                        CacheReadTokens = (int)(response.Usage.CacheReadInputTokens ?? 0),
+                    },
+                    LatencyMs = watch.ElapsedMilliseconds,
+                    Succeeded = true,
+                });
 
             if (response.StopReason == "refusal")
             {
@@ -84,6 +126,7 @@ namespace ValuePulse.Backend.API.Service
                 results.Add(new SourceReference { Id = 1, Title = "Web search findings", Url = string.Empty, Snippet = findings });
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var failed = 0;
             foreach (var block in response.Content)
             {
                 if (!block.TryPickWebSearchToolResult(out var toolResult) || toolResult is null)
@@ -92,7 +135,10 @@ namespace ValuePulse.Backend.API.Service
                 if (toolResult.Content.TryPickError(out var error))
                 {
                     // Server-tool errors arrive as a result block, not an exception.
-                    _logger.LogWarning("Claude web search tool error: {Error}", error?.ErrorCode.ToString());
+                    // what the search model sent (to see why the tool rejected it)
+                    var sent = response.Content.Select(b => b.TryPickServerToolUse(out var u) && u != null && u.ID == toolResult.ToolUseID ? System.Text.Json.JsonSerializer.Serialize(u.Input) : null).FirstOrDefault(x => x != null);
+                    _logger.LogWarning("Claude web search tool error: {Error} for input {Input}", error?.ErrorCode.ToString(), sent);
+                    failed++;
                     continue;
                 }
 
@@ -109,10 +155,23 @@ namespace ValuePulse.Backend.API.Service
                         Title = hit.Title ?? hit.Url,
                         Url = hit.Url,
                         Snippet = string.Empty,
+                        Age = hit.PageAge,
                     });
                 }
             }
 
+            // the model's searches were rejected and few pages came back: once more with the plain search tool
+            var pages = results.Count(r => !string.IsNullOrEmpty(r.Url));
+            if (!basic && failed > 0 && pages < 4)
+            {
+                _logger.LogInformation("Web search: {Failed} searches rejected, {Pages} pages; retrying with the basic tool", failed, pages);
+                try
+                {
+                    var retry = await SearchAsync(query, basic: true);
+                    if (retry.Count(r => !string.IsNullOrEmpty(r.Url)) > pages) return retry;
+                }
+                catch (Exception ex) { _logger.LogWarning(ex, "Basic web search retry failed"); }
+            }
             return results;
         }
     }

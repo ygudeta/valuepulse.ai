@@ -144,7 +144,7 @@ namespace ValuePulse.Backend.Connectors.AI
                             ";
 
 
-            var markdownSheet = await _openAIService.GetChatCompletionAsync(prompt);
+            var markdownSheet = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "glossary-generator", ComponentName = "Glossary Generator", TierKey = "tier2" });
             return markdownSheet;
         }
 
@@ -263,7 +263,7 @@ namespace ValuePulse.Backend.Connectors.AI
                     “This 360-degree product integrates sales, support, and marketing data to provide a complete, actionable view of the entire customer journey, driving strategic decisions on retention and growth.”
                     ";
 
-            var markdownSheet = await _openAIService.GetChatCompletionAsync(prompt);
+            var markdownSheet = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "glossary-generator", ComponentName = "Glossary Generator", TierKey = "tier2" });
             return markdownSheet;
         }
     }

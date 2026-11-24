@@ -26,6 +26,8 @@ namespace ValuePulse.Backend.Connectors.Model.SnowFlake
 
         public string Username { get; set; } // Maps to user
         public string Password { get; set; } // Maps to password
+        /// <summary>PEM private key (key-pair sign-in, authenticator snowflake_jwt); used instead of the password when set.</summary>
+        public string PrivateKey { get; set; }
 
         // Additional Snowflake specific parameters can be added here, e.g.:
         // public string AuthenticationMethod { get; set; } // e.g., "basic", "jwt", "okta"
@@ -48,7 +50,10 @@ namespace ValuePulse.Backend.Connectors.Model.SnowFlake
 
             // Authentication
             if (!string.IsNullOrEmpty(Username)) sb.Append($"user={Username};");
-            if (!string.IsNullOrEmpty(Password)) sb.Append($"password={Password};");
+            if (!string.IsNullOrEmpty(PrivateKey))
+                // Snowflake.Data 4.x reads the PEM as is (real newlines, '=' not doubled — checked against the driver)
+                sb.Append($"authenticator=snowflake_jwt;private_key={PrivateKey.Trim().Replace("\r", "")};");
+            else if (!string.IsNullOrEmpty(Password)) sb.Append($"password={Password};");
             // Handle other auth methods here if added
 
             // Context

@@ -39,7 +39,91 @@ export const MAP_SHAPES = [
     "pin",
 ] as const;
 /** Basemaps (Tableau's set, on OpenStreetMap / OpenTopoMap tiles, no key needed). auto = light grey / dark by theme. */
-export const MAP_BASEMAPS = ["auto", "light", "muted", "dark", "navy", "streets", "terrain"] as const;
+export const MAP_BASEMAPS = [
+    "auto",
+    "light",
+    "muted",
+    "dark",
+    "navy",
+    "streets",
+    "terrain",
+    "satellite",
+    "ocean",
+    "none",
+] as const;
+
+/**
+ * Density (heat) layer: each point a soft disc weighted by its value, summed on a canvas and coloured along the ramp
+ * (Tableau's density marks). Redrawn on pan and zoom; ignores the mouse so the map stays usable.
+ */
+const HeatLayer = (L.Layer as any).extend({
+    initialize(
+        points: Array<[number, number, number]>,
+        options: { radius: number; ramp: Array<string>; opacity: number },
+    ) {
+        this._points = points;
+        this._o = options;
+    },
+    onAdd(map: L.Map) {
+        this._map = map;
+        const c = (this._canvas = L.DomUtil.create("canvas", "vp-heat") as HTMLCanvasElement);
+        c.style.position = "absolute";
+        c.style.pointerEvents = "none";
+        map.getPanes().overlayPane.appendChild(c);
+        map.on("moveend zoomend resize", this._draw, this);
+        this._draw();
+    },
+    onRemove(map: L.Map) {
+        map.off("moveend zoomend resize", this._draw, this);
+        this._canvas.remove();
+    },
+    _palette() {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 1;
+        const ctx = c.getContext("2d")!,
+            g = ctx.createLinearGradient(0, 0, 256, 0),
+            ramp = this._o.ramp as Array<string>;
+        ramp.forEach((col, i) => g.addColorStop(0.15 + (0.85 * i) / Math.max(1, ramp.length - 1), col));
+        g.addColorStop(0, ramp[0]);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 1);
+        return ctx.getImageData(0, 0, 256, 1).data;
+    },
+    _draw() {
+        const map = this._map as L.Map,
+            size = map.getSize(),
+            c = this._canvas as HTMLCanvasElement,
+            r = this._o.radius as number;
+        L.DomUtil.setPosition(c, map.containerPointToLayerPoint([0, 0]));
+        c.width = size.x;
+        c.height = size.y;
+        const ctx = c.getContext("2d", { willReadFrequently: true })!;
+        ctx.clearRect(0, 0, size.x, size.y);
+        for (const [lat, lon, w] of this._points as Array<[number, number, number]>) {
+            const p = map.latLngToContainerPoint([lat, lon]);
+            if (p.x < -r || p.y < -r || p.x > size.x + r || p.y > size.y + r) continue;
+            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+            g.addColorStop(0, `rgba(0,0,0,${0.12 + 0.6 * w})`);
+            g.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+        }
+        const img = ctx.getImageData(0, 0, size.x, size.y),
+            px = img.data,
+            pal = (this._pal ??= this._palette());
+        for (let i = 3; i < px.length; i += 4) {
+            const a = px[i]!;
+            if (!a) continue;
+            const j = Math.min(255, a * 2) * 4;
+            px[i - 3] = pal[j]!;
+            px[i - 2] = pal[j + 1]!;
+            px[i - 1] = pal[j + 2]!;
+            px[i] = Math.min(255, a * 2.2) * this._o.opacity;
+        }
+        ctx.putImageData(img, 0, 0);
+    },
+});
 
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a: string, b: string, t: number) =>
@@ -257,6 +341,9 @@ export const mapStyle = (display: VPTypeBI.MapDisplay | undefined, measures: num
     opacity: display?.opacity ?? 0.78,
     labels: !!display?.labels,
     basemap: display?.basemap ?? "auto",
+    density: !!display?.density,
+    washout: Math.min(0.9, Math.max(0, display?.washout ?? 0)),
+    placeNames: display?.placeNames !== false,
     regionLevel: display?.regionLevel ?? "auto",
     /** path map: the N biggest routes (0 = all) */
     top: display?.top ?? 30,
@@ -312,30 +399,42 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
          * A basemap: its tiles plus, for the grey canvases, an English label layer on top. light / muted share the
          * light canvas (muted a touch darker); dark / navy the dark one (navy tinted blue).
          */
-        tileLayer = (kind: string) => {
+        tileLayer = (kind: string, placeNames = true) => {
+            // "none": a plain canvas (the data alone, as Tableau's "None" map)
+            if (kind == "none") return L.layerGroup([]);
             const t = $V.maps.tiles,
                 source =
                     kind == "terrain"
                         ? t.terrain
-                        : kind == "streets"
-                          ? t.streets
-                          : kind == "dark" || kind == "navy" || kind == "muted-dark"
-                            ? t.dark
-                            : t.light,
+                        : kind == "satellite"
+                          ? t.satellite
+                          : kind == "ocean"
+                            ? t.ocean
+                            : kind == "streets"
+                              ? t.streets
+                              : kind == "dark" || kind == "navy" || kind == "muted-dark"
+                                ? t.dark
+                                : t.light,
                 className = kind == "muted" || kind == "navy" || kind == "muted-dark" ? `vp-tiles-${kind}` : undefined,
                 group = L.layerGroup([new L.TileLayer(source.url, { ...source.options, className })]);
-            source.labels &&
+            placeNames &&
+                source.labels &&
                 group.addLayer(
                     new L.TileLayer(source.labels, { ...source.options, className, attribution: undefined, zIndex: 2 }),
                 );
             return group;
         },
         /** Basemap: auto = light grey in light mode, dark in dark mode (data first, like Databricks/Tableau). */
-        setBasemap = (basemap: string) => {
+        setBasemap = (basemap: string, placeNames = true) => {
             tiles && (map.removeLayer(tiles.light), map.removeLayer(tiles.dark));
             // auto and muted follow the theme (muted = the quieter canvas of each); the others are fixed looks
-            const light = tileLayer(basemap == "auto" ? "light" : basemap),
-                dark = basemap == "auto" ? tileLayer("dark") : basemap == "muted" ? tileLayer("muted-dark") : light;
+            const light = tileLayer(basemap == "auto" ? "light" : basemap, placeNames),
+                dark =
+                    basemap == "auto"
+                        ? tileLayer("dark", placeNames)
+                        : basemap == "muted"
+                          ? tileLayer("muted-dark", placeNames)
+                          : light;
             tiles = { light, dark };
             ($V.storage.theme_dark ? dark : light).addTo(map);
             $V.maps.instances.set(id, { light, dark, map });
@@ -358,11 +457,15 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                     option?.regions?.length,
                 ]);
             if (key == drawn) return;
-            const basemapChanged = !drawn || JSON.parse(drawn)[0].basemap != style.basemap;
+            const before = drawn ? JSON.parse(drawn)[0] : null,
+                basemapChanged = !before || before.basemap != style.basemap || before.placeNames != style.placeNames;
             drawn = key;
             // the board filter was cleared elsewhere (filter bar): the drill is over
             drilled?.filtered && (option?.regions?.length ?? 0) > 1 && (drilled = undefined);
-            basemapChanged && setBasemap(style.basemap);
+            basemapChanged && setBasemap(style.basemap, style.placeNames);
+            // washout: the background fades, the data keeps full strength
+            const tilePane = map.getPane("tilePane");
+            tilePane && (tilePane.style.opacity = String(1 - style.washout));
             layer.clearLayers();
             markers.length = 0;
             focus = undefined;
@@ -390,8 +493,13 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
             if (option?.layer == "regions") {
                 const level = style.regionLevel != "auto" ? style.regionLevel : (option.regionLevel ?? "country"),
                     byKey = new Map<string, NonNullable<VPTypeData.MapView["regions"]>[number]>(),
+                    // countries also match by ISO-3 code (CZE, USA) and common names ("Czech Republic", "UK")
                     lookup = (p: any) =>
-                        byKey.get(regionKey(p.code)) ?? byKey.get(regionKey(p.name)) ?? byKey.get(regionKey(p.short));
+                        byKey.get(regionKey(p.code)) ??
+                        byKey.get(regionKey(p.name)) ??
+                        byKey.get(regionKey(p.short)) ??
+                        (p.iso3 && byKey.get(regionKey(p.iso3))) ??
+                        (p.alt as Array<string> | undefined)?.map((a) => byKey.get(regionKey(a))).find(Boolean);
                 // world provinces: a short code means different places in different countries (WA = Washington and
                 // Western Australia), so only countries where many of the values land count
                 let chosen: Map<string, string> | undefined;
@@ -434,7 +542,8 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                             for (const [c, v] of Object.entries(values)) {
                                 if (rank.has(c)) continue;
                                 const g = [...v].filter((id) => left.has(id)).length;
-                                if (g > gain || (g == gain && g > 0 && v.size > (values[best]?.size ?? 0))) (best = c), (gain = g);
+                                if (g > gain || (g == gain && g > 0 && v.size > (values[best]?.size ?? 0)))
+                                    ((best = c), (gain = g));
                             }
                             if (!best) break;
                             rank.set(best, rank.size);
@@ -449,7 +558,10 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                         );
                         // draw only the countries the data is in (not every province on earth)
                         const kept = new Set([...chosen.values()].map((k) => k.split("|")[0]));
-                        geo = { ...geo, features: (geo.features ?? []).filter((f: any) => kept.has(f.properties?.country)) };
+                        geo = {
+                            ...geo,
+                            features: (geo.features ?? []).filter((f: any) => kept.has(f.properties?.country)),
+                        };
                     }
                     // a point map from a place name (geographic role): a bubble at each state / country / county centre
                     if (display?.layer == "points" && level != "us-zip") {
@@ -471,9 +583,15 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                                 name = feature.properties?.name ?? r.name,
                                 tooltip = `<span>${name}<br>${r.note || ""}</span>`;
                             dot.bindTooltip(tooltip);
-                            style.labels && ranked.includes(r.id) && layer.addLayer(nameLabel(at, String(name), "right", [radius, 0]));
+                            style.labels &&
+                                ranked.includes(r.id) &&
+                                layer.addLayer(nameLabel(at, String(name), "right", [radius, 0]));
                             dot.on("click", () =>
-                                drill(L.geoJSON(feature).getBounds(), String(name ?? ""), String(r.code ?? r.name ?? "")),
+                                drill(
+                                    L.geoJSON(feature).getBounds(),
+                                    String(name ?? ""),
+                                    String(r.code ?? r.name ?? ""),
+                                ),
                             );
                             dots.addLayer(dot);
                         }
@@ -498,9 +616,15 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                             });
                             const tooltip = `<span>ZIP ${r.code ?? r.name}<br>${r.note || ""}</span>`;
                             dot.bindTooltip(tooltip);
-                            style.labels && ranked.includes(r.id) && layer.addLayer(nameLabel(at, String(r.code ?? r.name), "right", [5, 0]));
+                            style.labels &&
+                                ranked.includes(r.id) &&
+                                layer.addLayer(nameLabel(at, String(r.code ?? r.name), "right", [5, 0]));
                             dot.on("click", () =>
-                                drill(L.latLngBounds([at, at]).pad(0.02), `ZIP ${r.code ?? r.name}`, String(r.code ?? r.name ?? "")),
+                                drill(
+                                    L.latLngBounds([at, at]).pad(0.02),
+                                    `ZIP ${r.code ?? r.name}`,
+                                    String(r.code ?? r.name ?? ""),
+                                ),
                             );
                             dots.addLayer(dot);
                         });
@@ -538,7 +662,8 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                             const tooltip = `<span>${p.name ?? hit.name}<br>${hit.note || ""}</span>`;
                             // the value on hover, always; the name label (top regions) sits at the region's centre
                             shape.bindTooltip(tooltip, { sticky: true });
-                            const centre = style.labels && ranked.includes(hit.id) ? centroidOf(feature.geometry) : undefined;
+                            const centre =
+                                style.labels && ranked.includes(hit.id) ? centroidOf(feature.geometry) : undefined;
                             centre && layer.addLayer(nameLabel(centre, String(p.name ?? hit.name ?? ""), "center"));
                             const label = String(p.name ?? hit.name ?? ""),
                                 value = String(hit.code ?? hit.name ?? "");
@@ -576,7 +701,10 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
             // world copy next to the route's origin, so the far-side dot would sit alone and widen the view)
             const atHome = new Set<string>(),
                 wrapped = new Set<string>(),
-                endName = (flow: any, i: number) => String(flow.name ?? "").split("→")[i]?.trim() ?? "";
+                endName = (flow: any, i: number) =>
+                    String(flow.name ?? "")
+                        .split("→")
+                        [i]?.trim() ?? "";
             if (option?.layer == "flows") {
                 drawnFlows.forEach((flow) => {
                     const fLon = flow.from[1],
@@ -629,6 +757,25 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
                                 ),
                             );
                     });
+            }
+            // density: the points as a heat surface (weight = the size measure), framed on the data
+            if (style.density && option?.layer != "flows") {
+                const located = points.filter((p: any) => Array.isArray(p.latlon) && !p.endpoint);
+                if (located.length) {
+                    const weights = located.map((p) =>
+                        style.sizeBy < 0 ? 0.5 : Math.max(0, valueOf(p, style.sizeBy)),
+                    );
+                    const top = Math.max(...weights) || 1;
+                    layer.addLayer(
+                        new HeatLayer(
+                            located.map((p: any, i) => [p.latlon[0], p.latlon[1], weights[i]! / top]),
+                            { radius: 22 * style.size, ramp, opacity: Math.min(1, style.opacity + 0.15) },
+                        ),
+                    );
+                    focus = L.latLngBounds(located.map((p: any) => p.latlon));
+                    fit();
+                    return;
+                }
             }
             points.forEach((point) => {
                 const { name, latlon, note, extra } = point;

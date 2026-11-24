@@ -242,6 +242,9 @@ namespace ValuePulse.Backend.Connectors.Lineage
                 _logger?.LogError(ex,
                     "Failed to populate {Direction} lineage from JOBS_BY_PROJECT for {Project}.{Dataset}.{Table} in region {Region}",
                     isUpstream ? "upstream" : "downstream", _projectId, parameters[1].Value, parameters[2].Value, _region);
+                // without a logger the failure (typically a missing bigquery.jobs.listAll permission) must still be visible
+                if (_logger == null)
+                    Console.Error.WriteLine($"BigQuery lineage ({(isUpstream ? "upstream" : "downstream")}) for {_projectId}.{parameters[1].Value}.{parameters[2].Value} failed: {ex.Message}");
             }
         }
 

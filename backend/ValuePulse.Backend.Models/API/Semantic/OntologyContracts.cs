@@ -89,6 +89,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         [JsonPropertyName("columns")]
         public List<OntologyColumnDto> Columns { get; set; }
 
+        /// <summary>Catalog full name of the table this entity reads (its first mapped table), so people see where the data comes from.</summary>
+        [JsonPropertyName("table")]
+        public string? Table { get; set; }
+
         /// <summary>Review state: "ai" (untouched AI suggestion), "reviewed", or "edited".</summary>
         [JsonPropertyName("review")]
         public OntologyEntityReviewDto? Review { get; set; }
@@ -151,6 +155,28 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         [JsonPropertyName("edges")]
         public List<OntologyEdge> Edges { get; set; } = new();
+
+        /// <summary>Decision rules (crew duty limits, driver hours, labor rules) certified with the ontology.</summary>
+        [JsonPropertyName("rules")]
+        public List<OntologyRuleDto> Rules { get; set; } = new();
+    }
+
+    public class OntologyRuleDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("description")] public string? Description { get; set; }
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("appliesTo")] public string AppliesTo { get; set; } = "";
+        [JsonPropertyName("severity")] public string Severity { get; set; } = "hard";
+        [JsonPropertyName("penalty")] public double? Penalty { get; set; }
+        [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+        [JsonPropertyName("pack")] public string? Pack { get; set; }
+        [JsonPropertyName("citation")] public string? Citation { get; set; }
+        [JsonPropertyName("source")] public string? Source { get; set; }
+        [JsonPropertyName("params")] public System.Text.Json.JsonElement? Params { get; set; }
+        [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
+        [JsonPropertyName("updatedAt")] public DateTime? UpdatedAt { get; set; }
     }
 
     public class OntologyItemNode

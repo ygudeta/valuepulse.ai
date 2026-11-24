@@ -15,6 +15,10 @@ namespace ValuePulse.Backend.Models.API.Settings
         [JsonProperty("created")]
         public DateTime Created { get; set; }
 
+        /// <summary>Only on /users/me: every platform permission the person holds now ("scope:permission"), role + added.</summary>
+        [JsonProperty("effective")]
+        public List<string>? Effective { get; set; }
+
         [JsonProperty("owner")]
         public UserLight Owner { get; set; }
 

@@ -10,10 +10,11 @@ import { UserOptions } from "@modules/users/UserOptions";
 import { UserDetails } from "@modules/users/UserDetails";
 import { DialogControls } from "@elements/DialogControls";
 import { PermissionsList } from "@elements/PermissionsList";
+import { UserAccess } from "@modules/users/UserAccess";
 
 interface UserRecords extends VPTypeApp.DialogAttributes {
     entity: VPTypeUsers.UserLight;
-    tab?: "details" | "members" | "permissions" | "audit";
+    tab?: "details" | "access" | "members" | "permissions" | "audit";
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -38,8 +39,21 @@ export const UserRecords: m.ClosureComponent<UserRecords> = ({ attrs }) => {
                 allowed: $U.auth.can($A.permissions.userDetailsRead, $A.scopes.users, entity),
                 size: "tiny",
             },
+            /** what this person can do: platform permissions (role + added) and the data granted to them */
+            access: {
+                label: $L.l4284,
+                icon: "vp:i-[hugeicons--shield-key]",
+                component: UserAccess,
+                state: $U.http.document({
+                    status,
+                    path: "/users/:id/access",
+                    params: { id: entity.id },
+                }),
+                allowed: entity.id == $V.user.me?.id || $U.auth.can($A.permissions.userDetailsRead, $A.scopes.users, entity),
+            },
+            /** who may view or manage this person's account (grants on the account itself) */
             permissions: {
-                label: $L.l092,
+                label: $L.l4283,
                 icon: $A.icons.ui.key,
                 component: PermissionsList,
                 state: $U.http.collection({

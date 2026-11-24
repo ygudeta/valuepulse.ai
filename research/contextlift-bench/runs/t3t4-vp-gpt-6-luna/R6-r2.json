@@ -1,0 +1,3325 @@
+{
+  "id": "R6",
+  "kind": "research",
+  "product": 208,
+  "prompt": "What did treating thrombosis patients cost per year?",
+  "repeat": 2,
+  "providerId": "wfrdzzmkiy",
+  "model": "gpt-6-luna",
+  "seconds": 75,
+  "error": null,
+  "startedUtc": "2026-11-14T14:40:42.612637Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10150,
+      "input": 1015,
+      "output": 1033,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11855,
+      "input": 11778,
+      "output": 1345,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 4814,
+      "input": 8783,
+      "output": 476,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2304,
+      "input": 1114,
+      "output": 249,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 29102,
+      "input": 11775,
+      "output": 3495,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6355,
+      "input": 8758,
+      "output": 767,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 37345,
+      "input": 11783,
+      "output": 4332,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5575,
+      "input": 8801,
+      "output": 608,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9916,
+      "input": 8803,
+      "output": 1023,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2811,
+      "input": 962,
+      "output": 277,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6900,
+      "input": 8854,
+      "output": 706,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 3468,
+      "input": 1091,
+      "output": 360,
+      "cacheRead": 0
+    },
+    {
+      "component": "research-report",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9312,
+      "input": 1478,
+      "output": 1174,
+      "cacheRead": 0
+    },
+    {
+      "component": "summary-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1441,
+      "input": 397,
+      "output": 103,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Thrombosis treatment cost data gap\n\n\u003Cul data-key-figures\u003E\u003Cli data-accent=\u0022true\u0022\u003E\u003Csmall\u003EAnnual cost\u003C/small\u003E\u003Cb\u003ENot calculable\u003C/b\u003E\u003Cspan\u003ENo treatment cost data\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003EPer-patient cost\u003C/small\u003E\u003Cb\u003ENot calculable\u003C/b\u003E\u003Cspan\u003ENo treatment cost data\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003E1994 patients\u003C/small\u003E\u003Cb\u003E1\u003C/b\u003E\u003Cspan\u003EThrombosis-positive\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003E1995 admission rate\u003C/small\u003E\u003Cb\u003E100%\u003C/b\u003E\u003Cspan\u003E1 patient admitted\u003C/span\u003E\u003C/li\u003E\u003C/ul\u003E\n\nAnnual total and per-patient treatment costs cannot be calculated from the supplied data; this means the costs are unavailable, not zero. The data do identify one thrombosis-positive patient in each of 1994 and 1995, with a 100% admission rate in both years, but those figures are not treatment-cost estimates.",
+        "id": "e678c3c5-e499-4456-a640-30f1c82a3456",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Treatment costs unavailable\n\nThe supplied tables contain no treatment cost or treatment-utilization measure, and no treatment date. As a result, neither annual total cost nor per-patient cost can be calculated.\n\n- Annual total treatment cost: not calculable. \u003Csup data-cite\u003E1\u003C/sup\u003E\n- Per-patient treatment cost: not calculable. \u003Csup data-cite\u003E1\u003C/sup\u003E\n",
+        "id": "f535fa98-5fc9-406e-9c47-c2a4f8fc0f3b",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Thrombosis-positive patients\n\nThe patient-count trend shows one distinct patient in each First Date calendar year reported. These counts do not establish treatment volume or cost.\n\n- 1994: 1 distinct patient. \u003Csup data-cite\u003E2\u003C/sup\u003E\n- 1995: 1 distinct patient. \u003Csup data-cite\u003E2\u003C/sup\u003E\n",
+        "id": "a99f6c74-6001-415c-a31e-e1e3a382cf68",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Admissions\n\nEach year\u0027s thrombosis-positive patient was marked as admitted. Admission is a utilization-related measure, not a treatment-cost estimate.\n\n- 1994: 1 admitted patient; admission rate 100%. \u003Csup data-cite\u003E3\u003C/sup\u003E\n- 1995: 1 admitted patient; admission rate 100%. \u003Csup data-cite\u003E3\u003C/sup\u003E\n",
+        "id": "9f63d4fb-e42c-4d84-a7e0-36545b3d1344",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "\n### Caveats\n\n- The supplied tables have no treatment cost or treatment-utilization measure and no treatment date, so treatment costs cannot be calculated.\n- Patient counts are grouped by First Date calendar year; patients without a First Date are excluded.\n",
+        "id": "efb569a9-ff35-48f0-8b4d-b507c145ccf1",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "annual_total_treatment_cost",
+                    "per_patient_treatment_cost",
+                    "limitation"
+                  ],
+                  "rows": [
+                    [
+                      "",
+                      "",
+                      "Not calculable: the supplied tables contain no treatment cost or treatment-utilization measure and no treatment date."
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n    SELECT\n        NULL::numeric AS annual_total_treatment_cost,\n        NULL::numeric AS per_patient_treatment_cost\n    WHERE FALSE\n),\ncte_aggregation AS (\n    SELECT\n        MAX(annual_total_treatment_cost) AS annual_total_treatment_cost,\n        MAX(per_patient_treatment_cost) AS per_patient_treatment_cost\n    FROM cte_cleaning\n),\nfinal_select AS (\n    SELECT\n        annual_total_treatment_cost,\n        per_patient_treatment_cost,\n        \u0027Not calculable: the supplied tables contain no treatment cost or treatment-utilization measure and no treatment date.\u0027::text AS limitation\n    FROM cte_aggregation\n)\nSELECT\n    annual_total_treatment_cost,\n    per_patient_treatment_cost,\n    limitation\nFROM final_select;"
+                },
+                "chunks": null,
+                "id": "7d915529-7ce8-4e9a-98cf-79a9916cadb5",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH \u0022cte_cleaning\u0022 AS (\n  SELECT\n    CAST(NULL AS DECIMAL) AS \u0022annual_total_treatment_cost\u0022,\n    CAST(NULL AS DECIMAL) AS \u0022per_patient_treatment_cost\u0022\n  WHERE\n    FALSE\n),\n\u0022cte_aggregation\u0022 AS (\n  SELECT\n    MAX(\u0022annual_total_treatment_cost\u0022) AS \u0022annual_total_treatment_cost\u0022,\n    MAX(\u0022per_patient_treatment_cost\u0022) AS \u0022per_patient_treatment_cost\u0022\n  FROM\n    \u0022cte_cleaning\u0022\n),\n\u0022final_select\u0022 AS (\n  SELECT\n    \u0022annual_total_treatment_cost\u0022,\n    \u0022per_patient_treatment_cost\u0022,\n    CAST(\n      \u0027Not calculable: the supplied tables contain no treatment cost or treatment-utilization measure and no treatment date.\u0027 AS TEXT\n    ) AS \u0022limitation\u0022\n  FROM\n    \u0022cte_aggregation\u0022\n)\nSELECT\n  \u0022annual_total_treatment_cost\u0022,\n  \u0022per_patient_treatment_cost\u0022,\n  \u0022limitation\u0022\nFROM\n  \u0022final_select\u0022\nLIMIT\n  1000 OFFSET 0",
+                "chunks": null,
+                "id": "562eccc3-94ae-4f3e-89a9-e85a4fe84385",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "What did treating thrombosis patients cost per year?",
+                  "productId": 208,
+                  "productName": "Thrombosis Prediction 360",
+                  "ontologyProductId": 208,
+                  "assets": [
+                    {
+                      "id": 205,
+                      "name": "Patient Clinical Examination Records",
+                      "tableKey": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+                      "table": "examination",
+                      "entity": "Special Examination",
+                      "used": false
+                    },
+                    {
+                      "id": 206,
+                      "name": "Patient Laboratory Test Results",
+                      "tableKey": "TPJartsJWxiSl0C-KTfe5JOysouKsrA78rXASRh1TCc",
+                      "table": "laboratory",
+                      "entity": "Laboratory Test Result",
+                      "used": false
+                    },
+                    {
+                      "id": 207,
+                      "name": "Patient Thrombosis Risk Records",
+                      "tableKey": "YriArHDupVfvuTVJ0SBuzCWbI3vDwGf00aM4izGrpjE",
+                      "table": "patient",
+                      "entity": "Patient",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Thrombosis Prediction 360 ontology",
+                      "stage": {
+                        "productId": 208,
+                        "productName": "Thrombosis Prediction 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Healthcare",
+                        "entities": [],
+                        "relationships": [],
+                        "stage": "model",
+                        "summary": "The answer doesn\u0027t map to an ontology entity"
+                      }
+                    }
+                  ]
+                },
+                "id": "2ea5ec4b-44f4-4148-a995-fc7844bd33f4",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Table",
+              "SQL",
+              "Ontology"
+            ],
+            "widget": {
+              "title": "Annual treatment cost",
+              "description": "Annual and per-patient treatment costs cannot be calculated because treatment cost, utilization, and date data are missing.",
+              "sql": "WITH \u0022cte_cleaning\u0022 AS (SELECT CAST(NULL AS DECIMAL) AS \u0022annual_total_treatment_cost\u0022, CAST(NULL AS DECIMAL) AS \u0022per_patient_treatment_cost\u0022 WHERE FALSE), \u0022cte_aggregation\u0022 AS (SELECT MAX(\u0022annual_total_treatment_cost\u0022) AS \u0022annual_total_treatment_cost\u0022, MAX(\u0022per_patient_treatment_cost\u0022) AS \u0022per_patient_treatment_cost\u0022 FROM \u0022cte_cleaning\u0022), \u0022final_select\u0022 AS (SELECT \u0022annual_total_treatment_cost\u0022, \u0022per_patient_treatment_cost\u0022, CAST(\u0027Not calculable: the supplied tables contain no treatment cost or treatment-utilization measure and no treatment date.\u0027 AS TEXT) AS \u0022limitation\u0022 FROM \u0022cte_aggregation\u0022) SELECT \u0022annual_total_treatment_cost\u0022, \u0022per_patient_treatment_cost\u0022, \u0022limitation\u0022 FROM \u0022final_select\u0022 LIMIT 1000 OFFSET 0",
+              "chartType": "table",
+              "x": "limitation",
+              "y": [],
+              "series": "",
+              "size": null,
+              "columns": [
+                "annual_total_treatment_cost",
+                "per_patient_treatment_cost",
+                "limitation"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "85b52dea-11e3-4b50-a1a6-3dde63413a82",
+            "title": "[1] Annual treatment cost",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "chart",
+                "data": {
+                  "option": null,
+                  "view": {
+                    "type": "line",
+                    "dataset": {
+                      "dimensions": [
+                        {
+                          "name": "calendar_year",
+                          "type": "number",
+                          "displayName": "calendar_year",
+                          "format": "number"
+                        },
+                        {
+                          "name": "distinct_patient_count",
+                          "type": "number",
+                          "displayName": "distinct_patient_count",
+                          "format": "number"
+                        }
+                      ],
+                      "source": [
+                        [
+                          1994,
+                          1
+                        ],
+                        [
+                          1995,
+                          1
+                        ]
+                      ]
+                    },
+                    "tree": null,
+                    "graph": null,
+                    "encode": null,
+                    "emphasis": null
+                  },
+                  "action": null
+                },
+                "chunks": null,
+                "id": "efaf3889-a987-49df-b76b-c5ba38218c40",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "calendar_year",
+                    "distinct_patient_count"
+                  ],
+                  "rows": [
+                    [
+                      "1994",
+                      "1"
+                    ],
+                    [
+                      "1995",
+                      "1"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n    SELECT\n        patient.id AS id,\n        patient.\u0022First Date\u0022 AS first_date\n    FROM \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022\n    LEFT JOIN thrombosis_prediction.public.examination ON thrombosis_prediction.public.patient.id = thrombosis_prediction.public.examination.id\n    WHERE examination.\u0022thrombosis\u0022 \u003E 0\n      AND patient.\u0022First Date\u0022 IS NOT NULL\n),\ncte_aggregation AS (\n    SELECT\n        EXTRACT(YEAR FROM CAST(cte_cleaning.first_date AS DATE)) AS calendar_year,\n        COUNT(DISTINCT cte_cleaning.id) AS distinct_patient_count\n    FROM cte_cleaning\n    GROUP BY EXTRACT(YEAR FROM CAST(cte_cleaning.first_date AS DATE))\n),\nfinal_select AS (\n    SELECT\n        cte_aggregation.calendar_year,\n        cte_aggregation.distinct_patient_count\n    FROM cte_aggregation\n)\nSELECT\n    final_select.calendar_year,\n    final_select.distinct_patient_count\nFROM final_select\nORDER BY final_select.calendar_year\nLIMIT ALL OFFSET 0"
+                },
+                "chunks": null,
+                "id": "704b94f0-2f37-4e13-8cd3-80e624f6e113",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH \u0022cte_cleaning\u0022 AS (\n  SELECT\n    \u0022patient\u0022.\u0022id\u0022 AS \u0022id\u0022,\n    \u0022patient\u0022.\u0022First Date\u0022 AS \u0022first_date\u0022\n  FROM\n    \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022\n    LEFT JOIN \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022 ON \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022.\u0022id\u0022 = \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022.\u0022id\u0022\n  WHERE\n    \u0022examination\u0022.\u0022thrombosis\u0022 \u003E 0\n    AND \u0022patient\u0022.\u0022First Date\u0022 IS NOT NULL\n),\n\u0022cte_aggregation\u0022 AS (\n  SELECT\n    EXTRACT(\n      YEAR\n      FROM\n        CAST(\u0022cte_cleaning\u0022.\u0022first_date\u0022 AS DATE)\n    ) AS \u0022calendar_year\u0022,\n    COUNT(DISTINCT \u0022cte_cleaning\u0022.\u0022id\u0022) AS \u0022distinct_patient_count\u0022\n  FROM\n    \u0022cte_cleaning\u0022\n  GROUP BY\n    EXTRACT(\n      YEAR\n      FROM\n        CAST(\u0022cte_cleaning\u0022.\u0022first_date\u0022 AS DATE)\n    )\n),\n\u0022final_select\u0022 AS (\n  SELECT\n    \u0022cte_aggregation\u0022.\u0022calendar_year\u0022,\n    \u0022cte_aggregation\u0022.\u0022distinct_patient_count\u0022\n  FROM\n    \u0022cte_aggregation\u0022\n)\nSELECT\n  \u0022final_select\u0022.\u0022calendar_year\u0022,\n  \u0022final_select\u0022.\u0022distinct_patient_count\u0022\nFROM\n  \u0022final_select\u0022\nORDER BY\n  \u0022final_select\u0022.\u0022calendar_year\u0022\nLIMIT\n  ALL OFFSET 0",
+                "chunks": null,
+                "id": "15c74e1a-4420-4f92-8885-551d26d0a188",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "What did treating thrombosis patients cost per year?",
+                  "productId": 208,
+                  "productName": "Thrombosis Prediction 360",
+                  "ontologyProductId": 208,
+                  "assets": [
+                    {
+                      "id": 205,
+                      "name": "Patient Clinical Examination Records",
+                      "tableKey": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+                      "table": "examination",
+                      "entity": "Special Examination",
+                      "used": true
+                    },
+                    {
+                      "id": 207,
+                      "name": "Patient Thrombosis Risk Records",
+                      "tableKey": "YriArHDupVfvuTVJ0SBuzCWbI3vDwGf00aM4izGrpjE",
+                      "table": "patient",
+                      "entity": "Patient",
+                      "used": true
+                    },
+                    {
+                      "id": 206,
+                      "name": "Patient Laboratory Test Results",
+                      "tableKey": "TPJartsJWxiSl0C-KTfe5JOysouKsrA78rXASRh1TCc",
+                      "table": "laboratory",
+                      "entity": "Laboratory Test Result",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Thrombosis Prediction 360 ontology",
+                      "stage": {
+                        "productId": 208,
+                        "productName": "Thrombosis Prediction 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Healthcare",
+                        "entities": [
+                          {
+                            "name": "Patient",
+                            "description": "An individual under rheumatology care with demographic details, diagnosis, admission status and timing of first clinical contact.",
+                            "table": "Patient Thrombosis Risk Records",
+                            "used": true
+                          },
+                          {
+                            "name": "Special Examination",
+                            "description": "A specialized clinical examination recording thrombosis status and severity, ANA pattern, lupus anticoagulant and coagulation test results, and symptoms.",
+                            "table": "Patient Clinical Examination Records",
+                            "used": true
+                          },
+                          {
+                            "name": "Laboratory Test Result",
+                            "description": "Routine laboratory panel results including autoantibodies, rheumatoid factor, CRP, urine protein, complement, platelet, glucose, fibrinogen and liver enzyme statuses.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Patient",
+                            "verb": "undergoes",
+                            "to": "Special Examination",
+                            "cardinality": "1:N",
+                            "description": "A patient undergoes zero or more specialized clinical examinations assessing thrombosis, ANA pattern and coagulation status."
+                          },
+                          {
+                            "from": "Patient",
+                            "verb": "has lab result",
+                            "to": "Laboratory Test Result",
+                            "cardinality": "1:N",
+                            "description": "A patient has zero or more routine laboratory test results recorded over the course of care."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Patient and Special Examination \u00B7 linked to Laboratory Test Result"
+                      }
+                    }
+                  ]
+                },
+                "id": "84da11a3-3e38-405f-849f-263e8cf8423f",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--clipboard-pulse]",
+                  "color": "#8B5CF6",
+                  "friendlyName": "Patient Thrombosis Examination Records",
+                  "type": "Table",
+                  "path": "thrombosis_prediction.public.examination",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 806
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.health_data_generic",
+                          "label": "Generic health-related information"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.75,
+                        "evidence": "Description defines a clinical severity grade and values are small ordinal codes 0-3, which is health data rather than a plain score.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 13,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "The ordinal severity grade must stay within the 0 to 3 range. This bound is a domain-based guard against out-of-range codes.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 3,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Thrombosis is a categorical severity grade. The domain baseline is an ordinal scale 0 (none) to 3 (most severe), so only these values are allowed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "\u0027thrombosis\u0027 is the clinical outcome/severity label used for prediction. Missing values would reduce the usefulness of the dataset, so a null check is enabled with zero tolerance.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "1UAMmw7PVORxaUGMm3jM9EdvttvjFDbtreKmXzTpqbc",
+                      "name": "thrombosis",
+                      "note": "The severity grade of thrombosis observed in the patient, recorded as an ordinal category."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.health_data_generic",
+                          "label": "Generic health-related information"
+                        },
+                        "kind": "text",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Free-text clinical symptom descriptions such as epilepsy and thrombophlebitis describe the patient\u0027s health condition.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 12,
+                      "rules": [],
+                      "id": "wcRjytUrcyyF0Orc-EV96KkT9wYmKElDh_MwJXUJhHE",
+                      "name": "symptoms",
+                      "note": "Free-text description of the clinical symptoms reported or observed for the patient."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a lupus anticoagulant lab test and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 11,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Lupus anticoagulant (LAC) is a qualitative test. Results are typically recorded as positive/negative markers. Allowed values are inferred from domain conventions.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "FDvyzQcunTNrLz1FmpZz7ZR_JBSgFuxQAm2ZQbOUN5A",
+                      "name": "lac",
+                      "note": "The result of the lupus anticoagulant (LAC) laboratory test used to assess clotting risk."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a coagulation assay lab test and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 10,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Russell\u0027s viper venom time (RVVT) is a qualitative coagulation assay. Results are typically recorded as positive or negative markers.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "CopxV7gwowQjW-ch4rOrPPgM7HbzEbudx2t_2RUMXHg",
+                      "name": "rvvt",
+                      "note": "The result of the Russell\u0027s viper venom time (RVVT) coagulation test, used to detect lupus anticoagulant activity."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a kaolin clotting coagulation assay and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 9,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Kaolin clotting time (KCT) is a qualitative coagulation assay. Results are typically recorded as positive or negative markers.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "WSbkbwnKSrxvzcq5E0W_u9vWV6Os_ugPX9RhO9NUCj0",
+                      "name": "kct",
+                      "note": "The result of the kaolin clotting time (KCT) coagulation test, used to evaluate intrinsic pathway clotting."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.diagnosis_code",
+                          "label": "ICD or diagnosis codes"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.8,
+                        "evidence": "Values are abbreviated disease diagnoses (SLE, SjS) assigned to the patient, matching diagnosis classification.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 8,
+                      "rules": [
+                        {
+                          "id": "validity",
+                          "label": "Validity",
+                          "color": "violet",
+                          "note": "Diagnosis values are coded disease names (e.g., SLE, RA, PSS, Behcet). They should be validated against a reference list maintained by the clinical team. The lookup table name is a placeholder.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "ref_diagnosis",
+                              "id": "lookupTable",
+                              "label": "Lookup Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "diagnosis_name",
+                              "id": "lookupField",
+                              "label": "Lookup Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The diagnosis is a key classification label for autoimmune/thrombotic conditions. It should be populated for most records, with a small tolerance for unknown cases.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 5,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "_v8eyAPLNohc-PKoM12Qw4puYYBMFpqqqn-OL43RznA",
+                      "name": "diagnosis",
+                      "note": "The clinical diagnosis assigned to the patient, identifying the primary condition or disease category."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with integer values from 0 to 255.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 7,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgA is a serum antibody concentration. Values must be non-negative, with a conservative upper bound. Stored as bigint, so this is likely an integer-scaled unit.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "FVvSvkJnAnFBeU-z1Ar9oquzkV0VU4gtvmWERCRZOFk",
+                      "name": "aCL IgA",
+                      "note": "The measured level of immunoglobulin A anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description refers to an ANA test staining pattern and values are pattern codes such as S, P, D.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 6,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "ANA pattern is a categorical immunofluorescence code. Common values are P (speckled), S (homogeneous), D (dense fine speckled), and combinations joined by \u0027|\u0027. Allowed values are inferred from domain knowledge because no top values are available.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "sE8XHc8Qfp0Um8Ml5CXDAwdzYEEKCEGevQnkOgyf0r0",
+                      "name": "ANA Pattern",
+                      "note": "The staining pattern observed in the antinuclear antibody (ANA) immunofluorescence test."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description names the ANA lab test and values are titer-like levels from 0 to 4096.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 5,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "The ANA column is a numeric antinuclear antibody titer. Titers are typically reported as doubling dilutions (e.g., 40, 80, 160 ... 10240), so the range is non-negative with an upper bound of 10240.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 10240,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "rdJmVif2mXgWG7ckIJzVbAn6th7HBs939nOrC2AJIgo",
+                      "name": "ana",
+                      "note": "The measured level or titer of antinuclear antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Double",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with decimal values from 0 to 145.3.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 4,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgM is a serum antibody concentration. Values must be non-negative, with a conservative upper bound.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "QnA1jjNL1OL9cyx7IGgTwDcV2hlYWq378U0QAorR62c",
+                      "name": "aCL IgM",
+                      "note": "The measured level of immunoglobulin M anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Double",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with decimal values from 0 to 1150.7.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 3,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgG is a serum antibody concentration (units such as GPL/MPL). Values must be non-negative. The upper bound is a conservative clinical plausibility limit.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "LPM0fEcZVTJ-gAXi9pdYPCEh1q18GyIryrY98MXWLUE",
+                      "name": "aCL IgG",
+                      "note": "The measured level of immunoglobulin G anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "temporal",
+                          "label": "Temporal"
+                        },
+                        "attribute": {
+                          "key": "class.date",
+                          "label": "Date value"
+                        },
+                        "kind": "datetime",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description says it is an examination date, though it is stored as text and one sample was misdetected as a phone format.",
+                        "method": "ai",
+                        "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 2,
+                      "rules": [
+                        {
+                          "id": "timeliness",
+                          "label": "Timeliness",
+                          "color": "warning",
+                          "note": "The column is an event date rather than a refresh timestamp, so timeliness is a weak signal. A baseline maximum age of 10 years is applied to flag stale data in a historical clinical extract. The update frequency is a placeholder for periodic ingestion.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 3650,
+                              "min": null,
+                              "max": null,
+                              "id": "maxAgeDays",
+                              "label": "Maximum Data Age (days)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 720,
+                              "min": null,
+                              "max": null,
+                              "id": "updateFrequencyHours",
+                              "label": "Expected Update Frequency (hours)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Examination dates should fall within a plausible clinical study window. The lower bound allows for historical records and the upper bound prevents future-dated entries. Both bounds are expressed as ISO date strings, so the check is applied to the parsed value.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": null,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": null,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "The column is stored as text, so a format check is needed. The expected format is ISO 8601 date (YYYY-MM-DD), which is the common convention for this kind of clinical dataset.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The examination date is required for longitudinal analysis and for linking test results to a point in time. Baseline: enabled with no missing values allowed.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "EEcrHslpeEH-yppFbfNBb1877eMIjX-QNhiW7nhKIZA",
+                      "name": "Examination Date",
+                      "note": "The date on which the patient\u0027s clinical examination or laboratory test was performed."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.95,
+                        "evidence": "Description states it is the unique record key and all sampled values are distinct integers.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 1,
+                      "rules": [
+                        {
+                          "id": "integrity",
+                          "label": "Integrity",
+                          "color": "muted",
+                          "note": "The \u0027id\u0027 column in examination is expected to reference the patient identifier in the parent patient table. Orphaned examination records would break patient-level analysis.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "patient",
+                              "id": "fkReferenceTable",
+                              "label": "Reference Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "id",
+                              "id": "fkReferenceField",
+                              "label": "Reference Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "\u0027id\u0027 is a bigint surrogate/business key that identifies each examination record. Duplicates would break joins and aggregation, so zero duplicates is the baseline.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "id",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available (SampleCount = 0). \u0027id\u0027 is the primary key of the examination table and must never be null, so a strict null check is the baseline.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "0q8tX0FyELDbeOuS_vea8S3MSOJdkmJ3vpHwJ7LlJp0",
+                      "name": "id",
+                      "note": "The unique system identifier for each patient record in the dataset."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+                  "name": "examination",
+                  "note": "This table holds patient examination records from a thrombosis prediction study, with one entry per examination event. It supports clinical analytics such as tracking examination volumes, measuring abnormal result rates, and comparing outcomes across patient groups. Analysts can use it to build risk-related KPIs and to evaluate how examination findings relate to thrombosis outcomes."
+                },
+                "chunks": null,
+                "id": "cf48f4d0-e224-4df8-8fc7-322ba8b4eb34",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Chart",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Annual thrombosis patients",
+              "description": "The distinct patient count is 1 in both 1994 and 1995.",
+              "sql": "WITH \u0022cte_cleaning\u0022 AS (SELECT \u0022patient\u0022.\u0022id\u0022 AS \u0022id\u0022, \u0022patient\u0022.\u0022First Date\u0022 AS \u0022first_date\u0022 FROM \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022 LEFT JOIN \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022 ON \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022.\u0022id\u0022 = \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022.\u0022id\u0022 WHERE \u0022examination\u0022.\u0022thrombosis\u0022 \u003E 0 AND \u0022patient\u0022.\u0022First Date\u0022 IS NOT NULL), \u0022cte_aggregation\u0022 AS (SELECT EXTRACT(YEAR FROM CAST(\u0022cte_cleaning\u0022.\u0022first_date\u0022 AS DATE)) AS \u0022calendar_year\u0022, COUNT(DISTINCT \u0022cte_cleaning\u0022.\u0022id\u0022) AS \u0022distinct_patient_count\u0022 FROM \u0022cte_cleaning\u0022 GROUP BY EXTRACT(YEAR FROM CAST(\u0022cte_cleaning\u0022.\u0022first_date\u0022 AS DATE))), \u0022final_select\u0022 AS (SELECT \u0022cte_aggregation\u0022.\u0022calendar_year\u0022, \u0022cte_aggregation\u0022.\u0022distinct_patient_count\u0022 FROM \u0022cte_aggregation\u0022) SELECT \u0022final_select\u0022.\u0022calendar_year\u0022, \u0022final_select\u0022.\u0022distinct_patient_count\u0022 FROM \u0022final_select\u0022 ORDER BY \u0022final_select\u0022.\u0022calendar_year\u0022 LIMIT ALL OFFSET 0",
+              "chartType": "line",
+              "x": "calendar_year",
+              "y": [
+                "distinct_patient_count"
+              ],
+              "series": "",
+              "size": null,
+              "columns": [
+                "calendar_year",
+                "distinct_patient_count"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "bf8cff67-93a6-4032-8c86-939892a62e6a",
+            "title": "[2] Annual thrombosis patients",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "chart",
+                "data": {
+                  "option": null,
+                  "view": {
+                    "type": "area",
+                    "dataset": {
+                      "dimensions": [
+                        {
+                          "name": "admission_rate",
+                          "type": "number",
+                          "displayName": "admission_rate",
+                          "format": "percent"
+                        }
+                      ],
+                      "source": [
+                        [
+                          1
+                        ],
+                        [
+                          1
+                        ]
+                      ]
+                    },
+                    "tree": null,
+                    "graph": null,
+                    "encode": null,
+                    "emphasis": null
+                  },
+                  "action": null
+                },
+                "chunks": null,
+                "id": "1d4851a6-7ad5-46ee-b21c-31d42fd00f4c",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "calendar_year",
+                    "admitted_patient_count",
+                    "admission_rate"
+                  ],
+                  "rows": [
+                    [
+                      "1994",
+                      "1",
+                      "100.0%"
+                    ],
+                    [
+                      "1995",
+                      "1",
+                      "100.0%"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n    SELECT\n        patient.id AS id,\n        patient.admission AS admission,\n        patient.\u0022First Date\u0022 AS first_date,\n        examination.\u0022thrombosis\u0022 AS thrombosis\n    FROM \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022\n    LEFT JOIN thrombosis_prediction.public.examination ON thrombosis_prediction.public.patient.id = thrombosis_prediction.public.examination.id\n    WHERE examination.\u0022thrombosis\u0022 \u003E 0\n      AND patient.\u0022First Date\u0022 IS NOT NULL\n),\ncte_aggregation AS (\n    SELECT\n        EXTRACT(YEAR FROM CAST(c.first_date AS DATE)) AS calendar_year,\n        COUNT(DISTINCT CASE WHEN c.admission = \u0027\u002B\u0027 THEN c.id END) AS admitted_patient_count,\n        COUNT(DISTINCT CASE WHEN c.admission = \u0027\u002B\u0027 THEN c.id END) * 1.0\n            / NULLIF(COUNT(DISTINCT c.id), 0) AS admission_rate\n    FROM cte_cleaning AS c\n    GROUP BY EXTRACT(YEAR FROM CAST(c.first_date AS DATE))\n),\nfinal_select AS (\n    SELECT calendar_year, admitted_patient_count, admission_rate\n    FROM cte_aggregation\n)\nSELECT calendar_year, admitted_patient_count, admission_rate\nFROM final_select\nORDER BY calendar_year\nLIMIT 1000 OFFSET 0;"
+                },
+                "chunks": null,
+                "id": "4562a47e-5907-4ef2-94ee-a4b7959becf4",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH \u0022cte_cleaning\u0022 AS (\n  SELECT\n    \u0022patient\u0022.\u0022id\u0022 AS \u0022id\u0022,\n    \u0022patient\u0022.\u0022admission\u0022 AS \u0022admission\u0022,\n    \u0022patient\u0022.\u0022First Date\u0022 AS \u0022first_date\u0022,\n    \u0022examination\u0022.\u0022thrombosis\u0022 AS \u0022thrombosis\u0022\n  FROM\n    \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022\n    LEFT JOIN \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022 ON \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022.\u0022id\u0022 = \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022.\u0022id\u0022\n  WHERE\n    \u0022examination\u0022.\u0022thrombosis\u0022 \u003E 0\n    AND \u0022patient\u0022.\u0022First Date\u0022 IS NOT NULL\n),\n\u0022cte_aggregation\u0022 AS (\n  SELECT\n    EXTRACT(\n      YEAR\n      FROM\n        CAST(\u0022c\u0022.\u0022first_date\u0022 AS DATE)\n    ) AS \u0022calendar_year\u0022,\n    COUNT(\n      DISTINCT CASE\n        WHEN \u0022c\u0022.\u0022admission\u0022 = \u0027\u002B\u0027 THEN \u0022c\u0022.\u0022id\u0022\n      END\n    ) AS \u0022admitted_patient_count\u0022,\n    COUNT(\n      DISTINCT CASE\n        WHEN \u0022c\u0022.\u0022admission\u0022 = \u0027\u002B\u0027 THEN \u0022c\u0022.\u0022id\u0022\n      END\n    ) * 1.0 / NULLIF(COUNT(DISTINCT \u0022c\u0022.\u0022id\u0022), 0) AS \u0022admission_rate\u0022\n  FROM\n    \u0022cte_cleaning\u0022 AS \u0022c\u0022\n  GROUP BY\n    EXTRACT(\n      YEAR\n      FROM\n        CAST(\u0022c\u0022.\u0022first_date\u0022 AS DATE)\n    )\n),\n\u0022final_select\u0022 AS (\n  SELECT\n    \u0022calendar_year\u0022,\n    \u0022admitted_patient_count\u0022,\n    \u0022admission_rate\u0022\n  FROM\n    \u0022cte_aggregation\u0022\n)\nSELECT\n  \u0022calendar_year\u0022,\n  \u0022admitted_patient_count\u0022,\n  \u0022admission_rate\u0022\nFROM\n  \u0022final_select\u0022\nORDER BY\n  \u0022calendar_year\u0022\nLIMIT\n  1000 OFFSET 0",
+                "chunks": null,
+                "id": "119ce40f-925d-4829-9c96-6528871b4c55",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "What did treating thrombosis patients cost per year?",
+                  "productId": 208,
+                  "productName": "Thrombosis Prediction 360",
+                  "ontologyProductId": 208,
+                  "assets": [
+                    {
+                      "id": 205,
+                      "name": "Patient Clinical Examination Records",
+                      "tableKey": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+                      "table": "examination",
+                      "entity": "Special Examination",
+                      "used": true
+                    },
+                    {
+                      "id": 207,
+                      "name": "Patient Thrombosis Risk Records",
+                      "tableKey": "YriArHDupVfvuTVJ0SBuzCWbI3vDwGf00aM4izGrpjE",
+                      "table": "patient",
+                      "entity": "Patient",
+                      "used": true
+                    },
+                    {
+                      "id": 206,
+                      "name": "Patient Laboratory Test Results",
+                      "tableKey": "TPJartsJWxiSl0C-KTfe5JOysouKsrA78rXASRh1TCc",
+                      "table": "laboratory",
+                      "entity": "Laboratory Test Result",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Thrombosis Prediction 360 ontology",
+                      "stage": {
+                        "productId": 208,
+                        "productName": "Thrombosis Prediction 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Healthcare",
+                        "entities": [
+                          {
+                            "name": "Patient",
+                            "description": "An individual under rheumatology care with demographic details, diagnosis, admission status and timing of first clinical contact.",
+                            "table": "Patient Thrombosis Risk Records",
+                            "used": true
+                          },
+                          {
+                            "name": "Special Examination",
+                            "description": "A specialized clinical examination recording thrombosis status and severity, ANA pattern, lupus anticoagulant and coagulation test results, and symptoms.",
+                            "table": "Patient Clinical Examination Records",
+                            "used": true
+                          },
+                          {
+                            "name": "Laboratory Test Result",
+                            "description": "Routine laboratory panel results including autoantibodies, rheumatoid factor, CRP, urine protein, complement, platelet, glucose, fibrinogen and liver enzyme statuses.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Patient",
+                            "verb": "undergoes",
+                            "to": "Special Examination",
+                            "cardinality": "1:N",
+                            "description": "A patient undergoes zero or more specialized clinical examinations assessing thrombosis, ANA pattern and coagulation status."
+                          },
+                          {
+                            "from": "Patient",
+                            "verb": "has lab result",
+                            "to": "Laboratory Test Result",
+                            "cardinality": "1:N",
+                            "description": "A patient has zero or more routine laboratory test results recorded over the course of care."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Patient and Special Examination \u00B7 linked to Laboratory Test Result"
+                      }
+                    }
+                  ]
+                },
+                "id": "56ba9826-7c94-422d-8ce9-f01c17914ccb",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--clipboard-pulse]",
+                  "color": "#8B5CF6",
+                  "friendlyName": "Patient Thrombosis Examination Records",
+                  "type": "Table",
+                  "path": "thrombosis_prediction.public.examination",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 806
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.health_data_generic",
+                          "label": "Generic health-related information"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.75,
+                        "evidence": "Description defines a clinical severity grade and values are small ordinal codes 0-3, which is health data rather than a plain score.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 13,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "The ordinal severity grade must stay within the 0 to 3 range. This bound is a domain-based guard against out-of-range codes.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 3,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Thrombosis is a categorical severity grade. The domain baseline is an ordinal scale 0 (none) to 3 (most severe), so only these values are allowed.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "\u0027thrombosis\u0027 is the clinical outcome/severity label used for prediction. Missing values would reduce the usefulness of the dataset, so a null check is enabled with zero tolerance.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "1UAMmw7PVORxaUGMm3jM9EdvttvjFDbtreKmXzTpqbc",
+                      "name": "thrombosis",
+                      "note": "The severity grade of thrombosis observed in the patient, recorded as an ordinal category."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.health_data_generic",
+                          "label": "Generic health-related information"
+                        },
+                        "kind": "text",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Free-text clinical symptom descriptions such as epilepsy and thrombophlebitis describe the patient\u0027s health condition.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 12,
+                      "rules": [],
+                      "id": "wcRjytUrcyyF0Orc-EV96KkT9wYmKElDh_MwJXUJhHE",
+                      "name": "symptoms",
+                      "note": "Free-text description of the clinical symptoms reported or observed for the patient."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a lupus anticoagulant lab test and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 11,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Lupus anticoagulant (LAC) is a qualitative test. Results are typically recorded as positive/negative markers. Allowed values are inferred from domain conventions.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "FDvyzQcunTNrLz1FmpZz7ZR_JBSgFuxQAm2ZQbOUN5A",
+                      "name": "lac",
+                      "note": "The result of the lupus anticoagulant (LAC) laboratory test used to assess clotting risk."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a coagulation assay lab test and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 10,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Russell\u0027s viper venom time (RVVT) is a qualitative coagulation assay. Results are typically recorded as positive or negative markers.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "CopxV7gwowQjW-ch4rOrPPgM7HbzEbudx2t_2RUMXHg",
+                      "name": "rvvt",
+                      "note": "The result of the Russell\u0027s viper venom time (RVVT) coagulation test, used to detect lupus anticoagulant activity."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.9,
+                        "evidence": "Description names a kaolin clotting coagulation assay and values are only \u0027-\u0027 or \u0027\u002B\u0027 results.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 9,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Kaolin clotting time (KCT) is a qualitative coagulation assay. Results are typically recorded as positive or negative markers.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "WSbkbwnKSrxvzcq5E0W_u9vWV6Os_ugPX9RhO9NUCj0",
+                      "name": "kct",
+                      "note": "The result of the kaolin clotting time (KCT) coagulation test, used to evaluate intrinsic pathway clotting."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.diagnosis_code",
+                          "label": "ICD or diagnosis codes"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.8,
+                        "evidence": "Values are abbreviated disease diagnoses (SLE, SjS) assigned to the patient, matching diagnosis classification.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 8,
+                      "rules": [
+                        {
+                          "id": "validity",
+                          "label": "Validity",
+                          "color": "violet",
+                          "note": "Diagnosis values are coded disease names (e.g., SLE, RA, PSS, Behcet). They should be validated against a reference list maintained by the clinical team. The lookup table name is a placeholder.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "ref_diagnosis",
+                              "id": "lookupTable",
+                              "label": "Lookup Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "diagnosis_name",
+                              "id": "lookupField",
+                              "label": "Lookup Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The diagnosis is a key classification label for autoimmune/thrombotic conditions. It should be populated for most records, with a small tolerance for unknown cases.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 5,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "_v8eyAPLNohc-PKoM12Qw4puYYBMFpqqqn-OL43RznA",
+                      "name": "diagnosis",
+                      "note": "The clinical diagnosis assigned to the patient, identifying the primary condition or disease category."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with integer values from 0 to 255.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 7,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgA is a serum antibody concentration. Values must be non-negative, with a conservative upper bound. Stored as bigint, so this is likely an integer-scaled unit.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "FVvSvkJnAnFBeU-z1Ar9oquzkV0VU4gtvmWERCRZOFk",
+                      "name": "aCL IgA",
+                      "note": "The measured level of immunoglobulin A anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description refers to an ANA test staining pattern and values are pattern codes such as S, P, D.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 6,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "ANA pattern is a categorical immunofluorescence code. Common values are P (speckled), S (homogeneous), D (dense fine speckled), and combinations joined by \u0027|\u0027. Allowed values are inferred from domain knowledge because no top values are available.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "sE8XHc8Qfp0Um8Ml5CXDAwdzYEEKCEGevQnkOgyf0r0",
+                      "name": "ANA Pattern",
+                      "note": "The staining pattern observed in the antinuclear antibody (ANA) immunofluorescence test."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description names the ANA lab test and values are titer-like levels from 0 to 4096.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 5,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "The ANA column is a numeric antinuclear antibody titer. Titers are typically reported as doubling dilutions (e.g., 40, 80, 160 ... 10240), so the range is non-negative with an upper bound of 10240.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 10240,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "rdJmVif2mXgWG7ckIJzVbAn6th7HBs939nOrC2AJIgo",
+                      "name": "ana",
+                      "note": "The measured level or titer of antinuclear antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Double",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with decimal values from 0 to 145.3.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 4,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgM is a serum antibody concentration. Values must be non-negative, with a conservative upper bound.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "QnA1jjNL1OL9cyx7IGgTwDcV2hlYWq378U0QAorR62c",
+                      "name": "aCL IgM",
+                      "note": "The measured level of immunoglobulin M anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Double",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "health_phi",
+                          "label": "Health PHI"
+                        },
+                        "attribute": {
+                          "key": "class.lab_result",
+                          "label": "Lab test results"
+                        },
+                        "kind": "measure",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description describes a blood antibody lab measurement with decimal values from 0 to 1150.7.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 3,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Anticardiolipin IgG is a serum antibody concentration (units such as GPL/MPL). Values must be non-negative. The upper bound is a conservative clinical plausibility limit.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1000,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "LPM0fEcZVTJ-gAXi9pdYPCEh1q18GyIryrY98MXWLUE",
+                      "name": "aCL IgG",
+                      "note": "The measured level of immunoglobulin G anticardiolipin antibodies in the patient\u0027s blood sample."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "temporal",
+                          "label": "Temporal"
+                        },
+                        "attribute": {
+                          "key": "class.date",
+                          "label": "Date value"
+                        },
+                        "kind": "datetime",
+                        "unit": null,
+                        "sensitivity": "restricted",
+                        "regulations": [
+                          "PHI",
+                          "GDPR"
+                        ],
+                        "confidence": 0.85,
+                        "evidence": "Description says it is an examination date, though it is stored as text and one sample was misdetected as a phone format.",
+                        "method": "ai",
+                        "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 2,
+                      "rules": [
+                        {
+                          "id": "timeliness",
+                          "label": "Timeliness",
+                          "color": "warning",
+                          "note": "The column is an event date rather than a refresh timestamp, so timeliness is a weak signal. A baseline maximum age of 10 years is applied to flag stale data in a historical clinical extract. The update frequency is a placeholder for periodic ingestion.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 3650,
+                              "min": null,
+                              "max": null,
+                              "id": "maxAgeDays",
+                              "label": "Maximum Data Age (days)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 720,
+                              "min": null,
+                              "max": null,
+                              "id": "updateFrequencyHours",
+                              "label": "Expected Update Frequency (hours)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Examination dates should fall within a plausible clinical study window. The lower bound allows for historical records and the upper bound prevents future-dated entries. Both bounds are expressed as ISO date strings, so the check is applied to the parsed value.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": null,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": null,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "The column is stored as text, so a format check is needed. The expected format is ISO 8601 date (YYYY-MM-DD), which is the common convention for this kind of clinical dataset.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\d{4}-\\d{2}-\\d{2}$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The examination date is required for longitudinal analysis and for linking test results to a point in time. Baseline: enabled with no missing values allowed.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "EEcrHslpeEH-yppFbfNBb1877eMIjX-QNhiW7nhKIZA",
+                      "name": "Examination Date",
+                      "note": "The date on which the patient\u0027s clinical examination or laboratory test was performed."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.95,
+                        "evidence": "Description states it is the unique record key and all sampled values are distinct integers.",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 1,
+                      "rules": [
+                        {
+                          "id": "integrity",
+                          "label": "Integrity",
+                          "color": "muted",
+                          "note": "The \u0027id\u0027 column in examination is expected to reference the patient identifier in the parent patient table. Orphaned examination records would break patient-level analysis.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "patient",
+                              "id": "fkReferenceTable",
+                              "label": "Reference Table",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "text",
+                              "value": "id",
+                              "id": "fkReferenceField",
+                              "label": "Reference Field",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "\u0027id\u0027 is a bigint surrogate/business key that identifies each examination record. Duplicates would break joins and aggregation, so zero duplicates is the baseline.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "id",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available (SampleCount = 0). \u0027id\u0027 is the primary key of the examination table and must never be null, so a strict null check is the baseline.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "0q8tX0FyELDbeOuS_vea8S3MSOJdkmJ3vpHwJ7LlJp0",
+                      "name": "id",
+                      "note": "The unique system identifier for each patient record in the dataset."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+                  "name": "examination",
+                  "note": "This table holds patient examination records from a thrombosis prediction study, with one entry per examination event. It supports clinical analytics such as tracking examination volumes, measuring abnormal result rates, and comparing outcomes across patient groups. Analysts can use it to build risk-related KPIs and to evaluate how examination findings relate to thrombosis outcomes."
+                },
+                "chunks": null,
+                "id": "b9f1f114-abc7-47dc-9e51-3ae7bce90287",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Chart",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Admissions by year",
+              "description": "Admissions were 1 and the admission rate was 100% in both 1994 and 1995.",
+              "sql": "WITH \u0022cte_cleaning\u0022 AS (SELECT \u0022patient\u0022.\u0022id\u0022 AS \u0022id\u0022, \u0022patient\u0022.\u0022admission\u0022 AS \u0022admission\u0022, \u0022patient\u0022.\u0022First Date\u0022 AS \u0022first_date\u0022, \u0022examination\u0022.\u0022thrombosis\u0022 AS \u0022thrombosis\u0022 FROM \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022 LEFT JOIN \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022 ON \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022patient\u0022.\u0022id\u0022 = \u0022thrombosis_prediction\u0022.\u0022public\u0022.\u0022examination\u0022.\u0022id\u0022 WHERE \u0022examination\u0022.\u0022thrombosis\u0022 \u003E 0 AND \u0022patient\u0022.\u0022First Date\u0022 IS NOT NULL), \u0022cte_aggregation\u0022 AS (SELECT EXTRACT(YEAR FROM CAST(\u0022c\u0022.\u0022first_date\u0022 AS DATE)) AS \u0022calendar_year\u0022, COUNT(DISTINCT CASE WHEN \u0022c\u0022.\u0022admission\u0022 = \u0027\u002B\u0027 THEN \u0022c\u0022.\u0022id\u0022 END) AS \u0022admitted_patient_count\u0022, COUNT(DISTINCT CASE WHEN \u0022c\u0022.\u0022admission\u0022 = \u0027\u002B\u0027 THEN \u0022c\u0022.\u0022id\u0022 END) * 1.0 / NULLIF(COUNT(DISTINCT \u0022c\u0022.\u0022id\u0022), 0) AS \u0022admission_rate\u0022 FROM \u0022cte_cleaning\u0022 AS \u0022c\u0022 GROUP BY EXTRACT(YEAR FROM CAST(\u0022c\u0022.\u0022first_date\u0022 AS DATE))), \u0022final_select\u0022 AS (SELECT \u0022calendar_year\u0022, \u0022admitted_patient_count\u0022, \u0022admission_rate\u0022 FROM \u0022cte_aggregation\u0022) SELECT \u0022calendar_year\u0022, \u0022admitted_patient_count\u0022, \u0022admission_rate\u0022 FROM \u0022final_select\u0022 ORDER BY \u0022calendar_year\u0022 LIMIT 1000 OFFSET 0",
+              "chartType": "area",
+              "x": "calendar_year",
+              "y": [
+                "admission_rate"
+              ],
+              "series": "",
+              "size": null,
+              "columns": [
+                "calendar_year",
+                "admitted_patient_count",
+                "admission_rate"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "8e78c8a6-e7fe-47b2-8038-74ddf3b30b14",
+            "title": "[3] Admissions by year",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "b6028ebe-7174-4e53-9f23-687383fa3e53",
+        "title": "Evidence: 3 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "What did treating thrombosis patients cost per year?",
+          "productId": 208,
+          "productName": "Thrombosis Prediction 360",
+          "ontologyProductId": 208,
+          "assets": [
+            {
+              "id": 205,
+              "name": "Patient Clinical Examination Records",
+              "tableKey": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ",
+              "table": "examination",
+              "entity": "Special Examination",
+              "used": true
+            },
+            {
+              "id": 207,
+              "name": "Patient Thrombosis Risk Records",
+              "tableKey": "YriArHDupVfvuTVJ0SBuzCWbI3vDwGf00aM4izGrpjE",
+              "table": "patient",
+              "entity": "Patient",
+              "used": true
+            },
+            {
+              "id": 206,
+              "name": "Patient Laboratory Test Results",
+              "tableKey": "TPJartsJWxiSl0C-KTfe5JOysouKsrA78rXASRh1TCc",
+              "table": "laboratory",
+              "entity": "Laboratory Test Result",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 2,
+                "available": 3,
+                "sources": [
+                  {
+                    "name": "Patient Thrombosis Risk Records",
+                    "entity": "Patient",
+                    "tableId": "YriArHDupVfvuTVJ0SBuzCWbI3vDwGf00aM4izGrpjE"
+                  },
+                  {
+                    "name": "Patient Clinical Examination Records",
+                    "entity": "Special Examination",
+                    "tableId": "7Yt7vp9pnkiyLHZXeNp20YWKrq9F3hPIMBzPvExmJgQ"
+                  }
+                ],
+                "businessMetrics": 30,
+                "withFormula": 7,
+                "glossaries": 3,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 2 of 3 datasets: Special Examination, Patient"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Annual treatment cost",
+                        "metrics": [
+                          "Annual thrombosis treatment cost and per-patient treatment cost"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Annual thrombosis patients",
+                        "metrics": [
+                          "Patients with thrombosis-positive examinations"
+                        ],
+                        "breakdowns": [
+                          "Trend"
+                        ]
+                      },
+                      {
+                        "title": "[3] Admissions by year",
+                        "metrics": [
+                          "Admitted patient count"
+                        ],
+                        "breakdowns": [
+                          "Breakdown"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "3 steps: Annual treatment cost \u00B7 Annual thrombosis patients \u00B7 Admissions by year"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Distinct Patient Records",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Number of distinct record identifiers in the examination table.",
+                    "formula": "COUNT(DISTINCT id)",
+                    "table": "Patient Clinical Examination Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Admitted Patient Count",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Count of distinct patients with an admission flag indicating admission (assumed \u0027\u002B\u0027 value).",
+                    "formula": "COUNT(DISTINCT CASE WHEN admission = \u0027\u002B\u0027 THEN id END)",
+                    "table": "Patient Thrombosis Risk Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Admission Rate",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Proportion of distinct patients flagged as admitted (assumed \u0027\u002B\u0027 value) out of all patients.",
+                    "formula": "COUNT(DISTINCT CASE WHEN admission = \u0027\u002B\u0027 THEN id END) * 1.0 / NULLIF(COUNT(DISTINCT id), 0)",
+                    "table": "Patient Thrombosis Risk Records",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Annual total treatment cost",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "MAX(annual_total_treatment_cost)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Per patient treatment cost",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "MAX(per_patient_treatment_cost)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Patient Clinical Examination Records",
+                    "text": "Grain: One row represents one clinical examination event. Because the id field is described as the patient identifier and sample values are unique, data stewards should confirm whether a patient with\u2026"
+                  },
+                  {
+                    "table": "Patient Clinical Examination Records",
+                    "text": "Null meaning: A blank value typically means the test was not ordered or not performed for that examination, not that the result was negative. Negative results are recorded explicitly as \u0022-\u0022 for flag \u2026"
+                  },
+                  {
+                    "table": "Patient Clinical Examination Records",
+                    "text": "Standardization: Antibody and clotting-test flags use a consistent positive (\u0022\u002B\u0022) or negative (\u0022-\u0022) convention. Diagnosis values may contain multiple comma-separated conditions and should be split be\u2026"
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Distinct Patient Records, Admitted Patient Count and Admission Rate (semantic layer, not certified); Annual total treatment cost and Per patient treatment cost (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Thrombosis Prediction 360 ontology",
+              "stage": {
+                "productId": 208,
+                "productName": "Thrombosis Prediction 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Healthcare",
+                "entities": [
+                  {
+                    "name": "Patient",
+                    "description": "An individual under rheumatology care with demographic details, diagnosis, admission status and timing of first clinical contact.",
+                    "table": "Patient Thrombosis Risk Records",
+                    "used": true
+                  },
+                  {
+                    "name": "Special Examination",
+                    "description": "A specialized clinical examination recording thrombosis status and severity, ANA pattern, lupus anticoagulant and coagulation test results, and symptoms.",
+                    "table": "Patient Clinical Examination Records",
+                    "used": true
+                  },
+                  {
+                    "name": "Laboratory Test Result",
+                    "description": "Routine laboratory panel results including autoantibodies, rheumatoid factor, CRP, urine protein, complement, platelet, glucose, fibrinogen and liver enzyme statuses.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Patient",
+                    "verb": "undergoes",
+                    "to": "Special Examination",
+                    "cardinality": "1:N",
+                    "description": "A patient undergoes zero or more specialized clinical examinations assessing thrombosis, ANA pattern and coagulation status."
+                  },
+                  {
+                    "from": "Patient",
+                    "verb": "has lab result",
+                    "to": "Laboratory Test Result",
+                    "cardinality": "1:N",
+                    "description": "A patient has zero or more routine laboratory test results recorded over the course of care."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Patient and Special Examination \u00B7 linked to Laboratory Test Result"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "Annual total and per-patient treatment costs cannot be calculated from the supplied data; this means the costs are unavailable, not zero. The data do identify one thrombosis-positive patient in each of 1994 and 1995, with a 100% admission rate in both years, but those figures are not treatment-cost estimates.",
+                "warnings": [],
+                "findings": [
+                  "Annual total treatment cost: not calculable.",
+                  "Per-patient treatment cost: not calculable.",
+                  "1994: 1 distinct patient.",
+                  "1995: 1 distinct patient.",
+                  "1994: 1 admitted patient; admission rate 100%.",
+                  "1995: 1 admitted patient; admission rate 100%."
+                ],
+                "checks": [
+                  "The supplied tables have no treatment cost or treatment-utilization measure and no treatment date, so treatment costs cannot be calculated.",
+                  "Patient counts are grouped by First Date calendar year; patients without a First Date are excluded."
+                ],
+                "stage": "analysis",
+                "summary": "6 findings"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 3 of 3 research steps"
+              }
+            }
+          ]
+        },
+        "id": "351f2a23-5b7d-4edb-8895-ba6d4259f40a",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "buttons",
+        "data": [
+          {
+            "html": "Can treatment cost and utilization data be added to calculate annual and per-patient costs?",
+            "action": {
+              "type": "followup",
+              "prompt": "Can treatment cost and utilization data be added to calculate annual and per-patient costs?",
+              "reference": "Can treatment cost and utilization data be added to calculate annual and per-patient costs?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Can treatment dates be linked to patients to assign costs to calendar years?",
+            "action": {
+              "type": "followup",
+              "prompt": "Can treatment dates be linked to patients to assign costs to calendar years?",
+              "reference": "Can treatment dates be linked to patients to assign costs to calendar years?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Should the cost estimate cover all thrombosis patients or only admitted patients?",
+            "action": {
+              "type": "followup",
+              "prompt": "Should the cost estimate cover all thrombosis patients or only admitted patients?",
+              "reference": "Should the cost estimate cover all thrombosis patients or only admitted patients?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          }
+        ],
+        "justify": "left",
+        "id": "ca9b851f-51d3-4106-8371-2b28d57b221b",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

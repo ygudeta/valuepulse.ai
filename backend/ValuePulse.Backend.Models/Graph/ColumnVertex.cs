@@ -46,6 +46,69 @@ namespace ValuePulse.Backend.Models.Graph
         /// </summary>
         public SemanticProfile SemanticProfile { get; set; }
 
+        /// <summary>
+        /// Value dictionary for a categorical column: every distinct stored value (up to <see cref="ColumnValueEntry.MaxValues"/>)
+        /// with its row count and what it means. Meanings start as AI drafts and become certified when a person confirms or edits
+        /// them. Null when the column is not categorical, is sensitive, or has more distinct values than the limit.
+        /// </summary>
+        public List<ColumnValueEntry>? Values { get; set; }
+
+        /// <summary>Distinct non-null values found when the dictionary was built (more than the limit = not categorical).</summary>
+        public int? DistinctValues { get; set; }
+
+        public DateTime? ValuesAt { get; set; }
+
+        /// <summary>Observed facts about the stored data (refreshed with the value dictionary): what generators of
+        /// measures, dimensions, KPIs and SQL must build on instead of assuming formats or codes.</summary>
+        public ColumnDataProfile? DataProfile { get; set; }
+
+        /// <summary>Structured description (BIRD-style): a short label and, when one applies, the rule of use (scale,
+        /// what empty means, how to compare, how it derives). AI drafts until a person confirms them.</summary>
+        public ColumnFacts? Facts { get; set; }
+    }
+
+    public class ColumnFacts
+    {
+        /// <summary>What it is, in a few words (e.g. "operational state", "total passenger seats").</summary>
+        public string? Label { get; set; }
+        /// <summary>Rule of use, empty when none applies (e.g. "0 means no business cabin, not missing").</summary>
+        public string? Rule { get; set; }
+        /// <summary>"ai" or "person".</summary>
+        public string? By { get; set; }
+        public string? ByName { get; set; }
+        public DateTime? At { get; set; }
+    }
+
+    /// <summary>What a column really holds, measured on the source.</summary>
+    public class ColumnDataProfile
+    {
+        public long? Rows { get; set; }
+        public long? NonNull { get; set; }
+        public double? EmptyPct { get; set; }
+        public long? Distinct { get; set; }
+        /// <summary>Smallest and largest stored value as text (omitted for sensitive columns).</summary>
+        public string? Min { get; set; }
+        public string? Max { get; set; }
+        /// <summary>Detected text pattern for dates and codes, e.g. "YYYY-MM-DD", "YYMMDD", "YYYY-MM-DD hh:mm:ss".</summary>
+        public string? Format { get; set; }
+        public DateTime? ProfiledAt { get; set; }
+    }
+
+    /// <summary>One stored value of a categorical column.</summary>
+    public class ColumnValueEntry
+    {
+        public const int MaxValues = 30;
+
+        public string? Value { get; set; }
+        public long Count { get; set; }
+
+        /// <summary>What the value stands for in business terms (e.g. "B" = "contract finished, loan not paid").</summary>
+        public string? Meaning { get; set; }
+
+        /// <summary>"ai" (draft) or "person" (certified: the AI never overwrites it).</summary>
+        public string? MeaningBy { get; set; }
+        public string? MeaningByName { get; set; }
+        public DateTime? MeaningAt { get; set; }
     }
 
     /// <summary>

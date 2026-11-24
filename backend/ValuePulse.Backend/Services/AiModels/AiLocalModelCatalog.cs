@@ -16,7 +16,12 @@ public sealed class AiLocalModelCatalog
         "mo7syy6z8w",
         "zvxt7dckls",
         "iv8mszjx6m",
-        "scmhi4p9k1"
+        "scmhi4p9k1",
+        "sqpiwmaczz", // Fireworks AI
+        "spguw8qcjt", // Baseten
+        ValuePulse.Backend.Connectors.AI.AiProviderIds.Databricks,
+        ValuePulse.Backend.Connectors.AI.AiProviderIds.Ollama,
+        ValuePulse.Backend.Connectors.AI.AiProviderIds.LmStudio
     };
 
     private readonly Dictionary<string, CatalogEntry> _entriesById;

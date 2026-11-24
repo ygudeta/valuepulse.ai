@@ -1,4 +1,5 @@
 import m from "mithril";
+import { BIBoardShare } from "@modules/bi/BIBoardShare";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -8,6 +9,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
 import { BIBoardRecords } from "@modules/bi/BIBoardRecords";
 import { certState, openCertify } from "@modules/bi/BICertify";
+import { WorkIq } from "@modules/workiq/workiq";
 
 export interface BIBoardOptions {
     entity: VPTypeBI.BoardLight;
@@ -84,6 +86,19 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                         </button>
                     </li>
                 ),
+                /** Lineage: the data products / assets this dashboard is built on, traced in the lineage view */
+                !$U.auth.can($A.permissions.biBoardDetailsRead, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            onclick={async () =>
+                                WorkIq.openLineage(await WorkIq.api.dashboardSources(String(entity.id)).catch(() => []))
+                            }
+                        >
+                            <i class={$A.icons.ui.lineage} />
+                            {$L.l161}
+                        </button>
+                    </li>
+                ),
             ],
             operations = [
                 /** AI Chat */
@@ -127,7 +142,9 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                 (() => {
                     // a draft is sent to a named reviewer; a request reads "Needs review" for that reviewer
                     const state = certState(entity),
-                        mine = String((entity as any).certRequest?.reviewerId ?? "") == String(($V.user.me as any)?.id ?? "");
+                        mine =
+                            String((entity as any).certRequest?.reviewerId ?? "") ==
+                            String(($V.user.me as any)?.id ?? "");
                     return (
                         <li>
                             <button
@@ -147,7 +164,12 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                 /** Share */
                 !$U.auth.can($A.permissions.biBoardShare, $A.scopes.bi, entity) ? undefined : (
                     <li>
-                        <button onclick={() => {}}>
+                        <button
+                            onclick={() => {
+                                document.body.click();
+                                $U.dialog.open(BIBoardShare, { entity });
+                            }}
+                        >
                             <i class={$A.icons.ui.share} />
                             {$L.l281}
                         </button>

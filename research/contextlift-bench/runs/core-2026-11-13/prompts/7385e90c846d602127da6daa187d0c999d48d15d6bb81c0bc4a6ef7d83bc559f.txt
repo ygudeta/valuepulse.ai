@@ -1,0 +1,231 @@
+# Database: thrombosis_prediction
+
+## Schema
+CREATE TABLE Examination
+(
+    ID                 INTEGER          null,
+    `Examination Date` DATE         null,
+    `aCL IgG`          REAL        null,
+    `aCL IgM`          REAL        null,
+    ANA                INTEGER          null,
+    `ANA Pattern`      TEXT null,
+    `aCL IgA`          INTEGER          null,
+    Diagnosis          TEXT null,
+    KCT                TEXT null,
+    RVVT              TEXT null,
+    LAC                TEXT null,
+    Symptoms           TEXT null,
+    Thrombosis         INTEGER          null,
+    foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Laboratory
+(
+    ID        INTEGER  default 0            not null,
+    Date      DATE default '0000-00-00' not null,
+    GOT       INTEGER                       null,
+    GPT       INTEGER                        null,
+    LDH       INTEGER                        null,
+    ALP       INTEGER                        null,
+    TP        REAL             null,
+    ALB       REAL             null,
+    UA        REAL             null,
+    UN        INTEGER                       null,
+    CRE       REAL             null,
+    `T-BIL`   REAL             null,
+    `T-CHO`   INTEGER                       null,
+    TG        INTEGER                       null,
+    CPK       INTEGER                       null,
+    GLU       INTEGER                       null,
+    WBC       REAL             null,
+    RBC       REAL             null,
+    HGB       REAL             null,
+    HCT       REAL             null,
+    PLT       INTEGER                       null,
+    PT        REAL             null,
+    APTT      INTEGER                       null,
+    FG        REAL             null,
+    PIC       INTEGER                       null,
+    TAT       INTEGER                       null,
+    TAT2      INTEGER                       null,
+    `U-PRO`   TEXT              null,
+    IGG       INTEGER                       null,
+    IGA       INTEGER                       null,
+    IGM       INTEGER                       null,
+    CRP       TEXT              null,
+    RA        TEXT              null,
+    RF        TEXT              null,
+    C3        INTEGER                       null,
+    C4        INTEGER                       null,
+    RNP       TEXT              null,
+    SM        TEXT              null,
+    SC170     TEXT              null,
+    SSA       TEXT              null,
+    SSB       TEXT              null,
+    CENTROMEA TEXT              null,
+    DNA       TEXT              null,
+    `DNA-II`  INTEGER                       null,
+    primary key (ID, Date),
+        foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Patient
+(
+    ID           INTEGER default 0 not null
+        primary key,
+    SEX          TEXT  null,
+    Birthday     DATE          null,
+    Description  DATE          null,
+    `First Date` DATE          null,
+    Admission    TEXT  null,
+    Diagnosis    TEXT  null
+);
+
+## Column descriptions
+Table Examination:
+- ID (integer): identification of the patient
+- Examination Date (date)
+- aCL IgG (real): anti-Cardiolipin antibody (IgG); anti-Cardiolipin antibody (IgG) concentration
+- aCL IgM (real): anti-Cardiolipin antibody (IgM); anti-Cardiolipin antibody (IgM) concentration
+- ANA (integer): anti-nucleus antibody; anti-nucleus antibody concentration
+- ANA Pattern (text): pattern observed in the sheet of ANA examination
+- aCL IgA (integer): anti-Cardiolipin antibody (IgA) concentration
+- Diagnosis (text): disease names
+- KCT (text): measure of degree of coagulation | values: +: positive -: negative
+- RVVT (text): measure of degree of coagulation | values: +: positive -: negative
+- LAC (text): measure of degree of coagulation | values: +: positive -: negative
+- Symptoms (text): other symptoms observed
+- Thrombosis (integer): degree of thrombosis | values: 0: negative (no thrombosis) 1: positive (the most serious) 2: positive (severe)3: positive (mild)
+
+Table Laboratory:
+- ID (integer): identification of the patient
+- Date (date): Date of the laboratory tests (YYMMDD)
+- GOT (integer): AST glutamic oxaloacetic transaminase | values: Commonsense evidence: Normal range: N < 60
+- GPT (integer): ALT glutamic pyruvic transaminase | values: Commonsense evidence: Normal range: N < 60
+- LDH (integer): lactate dehydrogenase | values: Commonsense evidence: Normal range: N < 500
+- ALP (integer): alkaliphophatase | values: Commonsense evidence: Normal range: N < 300
+- TP (real): total protein | values: Commonsense evidence: Normal range: 6.0 < N < 8.5
+- ALB (real): albumin | values: Commonsense evidence: Normal range: 3.5 < N < 5.5
+- UA (real): uric acid | values: Commonsense evidence: Normal range: N > 8.0 (Male)N > 6.5 (Female)
+- UN (integer): urea nitrogen | values: Commonsense evidence: Normal range: N < 30
+- CRE (real): creatinine | values: Commonsense evidence: Normal range: N < 1.5
+- T-BIL (real): total bilirubin | values: Commonsense evidence: Normal range: N < 2.0
+- T-CHO (integer): total cholesterol | values: Commonsense evidence: Normal range: N < 250
+- TG (integer): triglyceride | values: Commonsense evidence: Normal range: N < 200
+- CPK (integer): creatinine phosphokinase | values: Commonsense evidence: Normal range: N < 250
+- GLU (integer): blood glucose | values: Commonsense evidence: Normal range: N < 180
+- WBC (real): White blood cell | values: Commonsense evidence: Normal range: 3.5 < N < 9.0
+- RBC (real): Red blood cell | values: Commonsense evidence: Normal range: 3.5 < N < 6.0
+- HGB (real): Hemoglobin | values: Commonsense evidence: Normal range: 10 < N < 17
+- HCT (real): Hematoclit | values: Commonsense evidence: Normal range: 29 < N < 52
+- PLT (integer): platelet | values: Commonsense evidence: Normal range: 100 < N < 400
+- PT (real): prothrombin time | values: Commonsense evidence: Normal range: N < 14
+- APTT (integer): activated partial prothrombin time | values: Commonsense evidence: Normal range: N < 45
+- FG (real): fibrinogen | values: Commonsense evidence: Normal range: 150 < N < 450
+- PIC
+- TAT
+- TAT2
+- U-PRO (text): proteinuria | values: Commonsense evidence: Normal range: 0 < N < 30
+- IGG (integer): Ig G | values: Commonsense evidence: Normal range: 900 < N < 2000
+- IGA (integer): Ig A | values: Commonsense evidence: Normal range: 80 < N < 500
+- IGM (integer): Ig M | values: Commonsense evidence: Normal range: 40 < N < 400
+- CRP (text): C-reactive protein | values: Commonsense evidence: Normal range: N= -, +-, or N < 1.0
+- RA (text): Rhuematoid Factor | values: Commonsense evidence: Normal range: N= -, +-
+- RF (text): RAHA | values: Commonsense evidence: Normal range: N < 20
+- C3 (integer): complement 3 | values: Commonsense evidence: Normal range: N > 35
+- C4 (integer): complement 4 | values: Commonsense evidence: Normal range: N > 10
+- RNP (text): anti-ribonuclear protein | values: Commonsense evidence: Normal range: N= -, +-
+- SM (text): anti-SM | values: Commonsense evidence: Normal range: N= -, +-
+- SC170 (text): anti-scl70 | values: Commonsense evidence: Normal range: N= -, +-
+- SSA (text): anti-SSA | values: Commonsense evidence: Normal range: N= -, +-
+- SSB (text): anti-SSB | values: Commonsense evidence: Normal range: N= -, +-
+- CENTROMEA (text): anti-centromere | values: Commonsense evidence: Normal range: N= -, +-
+- DNA (text): anti-DNA | values: Commonsense evidence: Normal range: N < 8
+- DNA-II (integer): anti-DNA | values: Commonsense evidence: Normal range: N < 8
+
+Table Patient:
+- ID (integer): identification of the patient
+- SEX (text): Sex | values: F: female; M: male
+- Birthday (date)
+- Description (date): the first date when a patient data was recorded | values: null or empty: not recorded
+- First Date (date): the date when a patient came to the hospital
+- Admission (text): patient was admitted to the hospital (+) or followed at the outpatient clinic (-) | values: patient was admitted to the hospital (+) or followed at the outpatient clinic (-)
+- Diagnosis (text): disease names
+
+## Data profile
+Table Examination: 806 rows
+- ID INTEGER: 4.5% empty, 763 distinct; range 14872 .. 9334040
+- Examination Date DATE: 1.2% empty, 475 distinct; range 1989-04-18 .. 1998-04-17
+- aCL IgG REAL: 0.0% empty, 115 distinct; range 0.0 .. 2150.3
+- aCL IgM REAL: 0.0% empty, 140 distinct; range 0.0 .. 187122.0
+- ANA INTEGER: 4.7% empty, 8 distinct; top: 0 (206), 16 (155), 64 (112), 4 (108), 256 (82)
+- ANA Pattern TEXT: 32.4% empty, 15 distinct; top: S (252), P (178), P,S (89), S,P (11), p (2)
+- aCL IgA INTEGER: 0.0% empty, 52 distinct; range 0 .. 48547
+- Diagnosis TEXT: 41.1% empty, 181 distinct; range AGA .. vasculitis
+- KCT TEXT: 81.9% empty, 2 distinct; top: - (105), + (41)
+- RVVT TEXT: 81.9% empty, 2 distinct; top: - (99), + (47)
+- LAC TEXT: 72.5% empty, 2 distinct; top: - (147), + (75)
+- Symptoms TEXT: 90.1% empty, 39 distinct; top: CNS lupus (14), brain infarction (7), thrombophlebitis (4), thrombocytopenia (4), PH (4)
+- Thrombosis INTEGER: 0.0% empty, 4 distinct; top: 0 (726), 1 (57), 2 (18), 3 (5)
+
+Table Laboratory: 13908 rows
+- ID INTEGER: 0.0% empty, 302 distinct; range 27654 .. 5452747
+- Date DATE: 0.0% empty, 3723 distinct; range 1981-01-27 .. 1999-03-04
+- GOT INTEGER: 18.9% empty, 218 distinct; range 3 .. 21480
+- GPT INTEGER: 18.9% empty, 302 distinct; range 1 .. 4780
+- LDH INTEGER: 18.7% empty, 917 distinct; range 25 .. 67080
+- ALP INTEGER: 19.8% empty, 532 distinct; range 11 .. 1308
+- TP REAL: 20.1% empty, 62 distinct; range 0.0 .. 9.9
+- ALB REAL: 20.4% empty, 39 distinct; top: 4.2 (1058), 4.3 (1047), 4.1 (976), 4.0 (926), 4.4 (912)
+- UA REAL: 20.2% empty, 132 distinct; range 0.4 .. 17.3
+- UN INTEGER: 19.2% empty, 108 distinct; range 0 .. 152
+- CRE REAL: 19.1% empty, 65 distinct; range 0.1 .. 17.1
+- T-BIL REAL: 30.8% empty, 40 distinct; top: 0.4 (2486), 0.5 (1901), 0.3 (1668), 0.6 (1226), 0.7 (742)
+- T-CHO INTEGER: 23.3% empty, 325 distinct; range 37 .. 568
+- TG INTEGER: 53.7% empty, 392 distinct; range 1 .. 867
+- CPK INTEGER: 63.9% empty, 463 distinct; range 0 .. 10835
+- GLU INTEGER: 87.7% empty, 208 distinct; range 62 .. 499
+- WBC REAL: 13.1% empty, 217 distinct; range 0.9 .. 35.2
+- RBC REAL: 13.1% empty, 56 distinct; range 0.4 .. 6.6
+- HGB REAL: 13.1% empty, 138 distinct; range 1.3 .. 18.9
+- HCT REAL: 13.1% empty, 363 distinct; range 3.0 .. 56.0
+- PLT INTEGER: 18.8% empty, 657 distinct; range 5 .. 5844
+- PT REAL: 95.5% empty, 104 distinct; range 10.1 .. 27.0
+- APTT INTEGER: 99.6% empty, 27 distinct; top: 95 (7), 96 (6), 93 (4), 107 (3), 99 (3)
+- FG REAL: 96.7% empty, 279 distinct; range 23.8 .. 106.5
+- PIC INTEGER: 99.5% empty, 63 distinct; range 114 .. 700
+- TAT INTEGER: 99.0% empty, 82 distinct; range 63 .. 183
+- TAT2 INTEGER: 99.1% empty, 60 distinct; range 59 .. 155
+- U-PRO TEXT: 30.5% empty, 16 distinct; top: - (4579), 0 (2748), TR (866), 30 (398), 1 (319)
+- IGG INTEGER: 80.7% empty, 1516 distinct; range 3 .. 6510
+- IGA INTEGER: 80.7% empty, 682 distinct; range 1 .. 1765
+- IGM INTEGER: 80.7% empty, 487 distinct; range 0 .. 1573
+- CRP TEXT: 17.6% empty, 211 distinct; range + .. M
+- RA TEXT: 79.5% empty, 5 distinct; top: - (1684), + (658), 2+ (323), +- (189), 7- (1)
+- RF TEXT: 76.0% empty, 903 distinct; range 100.2 .. >2560
+- C3 INTEGER: 60.7% empty, 151 distinct; range 15 .. 196
+- C4 INTEGER: 60.7% empty, 62 distinct; range 3 .. 80
+- RNP TEXT: 99.0% empty, 8 distinct; top: 0 (72), negative (22), 4 (14), 16 (10), 1 (10)
+- SM TEXT: 99.1% empty, 5 distinct; top: 0 (102), negative (20), 1 (4), 8 (1), 2 (1)
+- SC170 TEXT: 99.8% empty, 5 distinct; top: negative (12), 0 (12), 4 (2), 16 (1), 1 (1)
+- SSA TEXT: 99.3% empty, 7 distinct; top: 0 (41), negative (27), 16 (11), 64 (8), 4 (5)
+- SSB TEXT: 99.3% empty, 6 distinct; top: 0 (58), negative (30), 32 (2), 8 (1), 2 (1)
+- CENTROMEA TEXT: 99.9% empty, 2 distinct; top: 0 (11), negative (4)
+- DNA TEXT: 99.5% empty, 66 distinct; range 0.56 .. 95.5
+- DNA-II INTEGER: 100.0% empty, 0 distinct
+
+Table Patient: 1238 rows
+- ID INTEGER: 0.0% empty, 1238 distinct; range 2110 .. 5845877
+- SEX TEXT: 1.1% empty, 3 distinct; top: F (1023), M (202),  (13)
+- Birthday DATE: 0.1% empty, 1193 distinct; range 1912-08-28 .. 2007-05-28
+- Description DATE: 17.4% empty, 97 distinct; range 1991-06-10 .. 1998-12-03
+- First Date DATE: 20.3% empty, 797 distinct; range 1972-08-02 .. 1998-08-28
+- Admission TEXT: 2.7% empty, 4 distinct; top: - (713), + (488),  (34), +( (3)
+- Diagnosis TEXT: 0.1% empty, 220 distinct; range  .. vasculitis, TA susp
+
+## Question
+Among all outpatients, list out those have low hemoglobin level. State the different IDs and their sex.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

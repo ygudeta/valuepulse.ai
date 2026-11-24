@@ -1,3 +1,4 @@
+using ValuePulse.Backend.Connectors.AI;
 // --- CREATE OR UPDATE FILE: SemanticJobService.cs (in API Project) ---
 using Hangfire;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,9 @@ namespace ValuePulse.Backend.API.Service
                     _logger.LogError("Cannot run semantic job. JobExecution record {Id} not found.", jobExecutionId);
                     return;
                 }
+
+                // AI calls below run for the job's company (scope ends when this method returns)
+                if (jobExecution.CompanyId > 0) AiCallScope.ForCompany(jobExecution.CompanyId);
 
                 jobExecution.Status = JobStatus.Running;
                 jobExecution.StartedAt = DateTime.UtcNow;

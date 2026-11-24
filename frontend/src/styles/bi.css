@@ -392,7 +392,7 @@
             @apply vp:border-b vp:border-base-content/8 vp:py-2.5 vp:text-[12px] vp:font-medium vp:tracking-wide vp:text-base-content/70 vp:uppercase;
         }
         & > a {
-            @apply vp:cursor-default vp:border-b vp:border-base-content/5 vp:py-2.5 vp:text-sm vp:transition-colors;
+            @apply vp:cursor-default vp:border-b vp:border-base-content/5 vp:py-1.5 vp:text-sm vp:transition-colors;
             &:last-child {
                 @apply vp:border-b-0;
             }
@@ -405,27 +405,31 @@
                     @apply vp:opacity-100;
                 }
             }
+            /* one line per board: tags and headline don't wrap */
+            [data-board-trust] {
+                @apply vp:min-w-0 vp:flex-nowrap vp:overflow-hidden;
+                mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+                > * {
+                    @apply vp:shrink-0 vp:whitespace-nowrap;
+                }
+            }
+            [data-board-headline] {
+                @apply vp:flex-nowrap;
+                strong {
+                    @apply vp:text-sm;
+                }
+            }
         }
         [data-cell-name] {
-            @apply vp:flex vp:min-w-0 vp:items-center vp:gap-3;
-            & > span:last-child {
-                @apply vp:grid vp:min-w-0;
+            @apply vp:flex vp:min-w-0 vp:items-center vp:gap-2.5;
+            [data-board-icon] {
+                @apply vp:h-4 vp:w-4 vp:shrink-0 vp:text-primary/80;
             }
             b {
                 @apply vp:truncate vp:font-medium vp:transition-colors;
             }
             small {
-                @apply vp:text-xs vp:text-base-content/70;
-            }
-        }
-        [data-board-thumb] {
-            @apply vp:relative vp:aspect-[16/10] vp:w-24 vp:shrink-0 vp:overflow-hidden vp:rounded-lg vp:border vp:border-base-content/8;
-            background: color-mix(in oklab, var(--color-base-200) 75%, var(--color-base-100));
-            [data-board-mini] {
-                @apply vp:inset-1;
-            }
-            [data-board-mini] > span > i {
-                @apply vp:rounded-[2px] vp:p-[4%];
+                @apply vp:shrink-0 vp:text-xs vp:whitespace-nowrap vp:text-base-content/55;
             }
         }
         [data-when] {
@@ -3325,5 +3329,437 @@
     [data-k="outer"] {
         @apply vp:w-4 vp:border-t vp:border-dashed;
         border-color: #9aa0a6;
+    }
+}
+
+/* Value dictionary under a column's description (table Details tab, read-only) */
+[data-column-values] {
+    @apply vp:mt-1.5 vp:text-xs;
+}
+[data-column-values] > summary {
+    @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:cursor-pointer vp:text-base-content/70 vp:select-none;
+}
+[data-column-values] > summary > span {
+    @apply vp:rounded vp:px-1.5 vp:py-0.5 vp:bg-base-200 vp:text-base-content/70;
+}
+[data-column-values] > summary > span[data-pending="true"] {
+    @apply vp:bg-warning/15;
+}
+[data-column-values] > ul {
+    @apply vp:mt-1.5 vp:flex vp:flex-col vp:gap-1;
+}
+[data-column-values] > ul > li {
+    @apply vp:grid vp:items-baseline vp:gap-x-2;
+    grid-template-columns: auto 3.5rem 1fr auto;
+}
+[data-column-values] code,
+[data-value-meanings] code {
+    @apply vp:font-mono vp:text-[11px] vp:rounded vp:bg-base-200 vp:px-1 vp:justify-self-start;
+}
+[data-column-values] small,
+[data-value-meanings] small {
+    @apply vp:text-right vp:tabular-nums vp:text-base-content/60;
+}
+[data-column-values] em {
+    @apply vp:not-italic vp:text-base-content/50 vp:whitespace-nowrap;
+}
+[data-column-values] li[data-certified="true"] > i,
+[data-value-meanings] li > i {
+    @apply vp:text-success;
+}
+[data-column-values] > p {
+    @apply vp:mt-1 vp:text-base-content/60;
+}
+
+/* Value meanings in the column edit panel (wider panel when a column has values) */
+[data-definition-update]:has([data-value-meanings]) {
+    @apply vp:w-[30rem] vp:max-w-[min(30rem,calc(100vw-2rem))];
+}
+[data-definition-update] [data-value-meanings] > span {
+    @apply vp:flex vp:items-center vp:gap-1;
+}
+[data-definition-update] [data-value-meanings] > ul {
+    @apply vp:flex vp:flex-col vp:flex-nowrap vp:gap-1.5 vp:max-h-72 vp:overflow-y-auto vp:text-xs vp:text-base-content vp:font-stretch-normal;
+}
+[data-definition-update] [data-value-meanings] > ul > li {
+    @apply vp:grid vp:items-center vp:gap-x-2;
+    grid-template-columns: minmax(2.5rem, auto) 3rem 1fr 1.75rem;
+}
+[data-definition-update] [data-value-meanings] > ul > li > input {
+    @apply vp:w-full;
+}
+[data-definition-update] [data-value-meanings] > ul > li[data-certified="true"] > input {
+    @apply vp:border-success/50;
+}
+
+/* Rule of use under a column's description (table Details tab) */
+[data-column-rule] {
+    @apply vp:mt-1 vp:text-xs vp:text-base-content/75;
+}
+[data-column-rule] em {
+    @apply vp:not-italic vp:text-base-content/50;
+}
+[data-definition-update] [data-column-facts] > span {
+    @apply vp:flex vp:items-center vp:gap-1;
+}
+
+/* PulseBI: date drill chips beside the status line */
+[data-widget-status]:has([data-grain]) { @apply vp:flex vp:items-center vp:justify-between vp:gap-2; }
+[data-grain] {
+    @apply vp:inline-flex vp:shrink-0 vp:gap-0.5 vp:rounded-full vp:bg-base-200 vp:p-0.5;
+    button { @apply vp:cursor-pointer vp:rounded-full vp:px-2 vp:py-0.5 vp:text-[11px] vp:text-base-content/60; }
+    button[data-active] { @apply vp:bg-base-100 vp:text-base-content vp:shadow-xs; }
+}
+
+/* PulseBI: Present (story) mode */
+[data-bi-story] {
+    @apply vp:fixed vp:inset-0 vp:z-[60] vp:flex vp:flex-col vp:bg-base-100;
+    > header { @apply vp:flex vp:items-center vp:gap-3 vp:border-b vp:border-base-300 vp:px-6 vp:py-3; b { @apply vp:grow; } small { @apply vp:text-base-content/60; } }
+    > section { @apply vp:flex vp:min-h-0 vp:grow vp:items-center vp:justify-center vp:p-8; }
+    > footer { @apply vp:flex vp:items-center vp:justify-center vp:gap-4 vp:border-t vp:border-base-300 vp:py-3; }
+    [data-story-title] { @apply vp:max-w-3xl vp:text-center; h1 { @apply vp:text-4xl vp:font-semibold; } p { @apply vp:mt-4 vp:text-xl vp:text-base-content/80; } ul { @apply vp:mt-6 vp:list-disc vp:pl-6 vp:text-left vp:text-base vp:space-y-2; } }
+    [data-story-kpis] { @apply vp:w-full vp:max-w-5xl; h2 { @apply vp:mb-6 vp:text-2xl vp:font-semibold; } > div { @apply vp:grid vp:gap-4; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } > div > div { @apply vp:flex vp:flex-col vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-6; } small { @apply vp:text-sm vp:uppercase vp:tracking-wide vp:text-base-content/60; } b { @apply vp:text-4xl vp:tabular-nums; } em { @apply vp:text-sm vp:not-italic vp:text-base-content/60; } em[data-good="true"] { @apply vp:text-success; } em[data-good="false"] { @apply vp:text-error; } }
+    [data-story-chart] { @apply vp:flex vp:h-full vp:w-full vp:max-w-6xl vp:flex-col; h2 { @apply vp:text-2xl vp:font-semibold; } p { @apply vp:mt-1 vp:text-lg vp:text-base-content/75; } }
+    [data-story-canvas] { @apply vp:mt-4 vp:min-h-0 vp:grow; > * { @apply vp:h-full; } &[data-kind="map"] > * { @apply vp:overflow-hidden vp:rounded-box; } }
+    [data-story-page] { @apply vp:ml-3 vp:rounded-full vp:bg-base-200 vp:px-2.5 vp:py-0.5 vp:text-xs vp:font-medium vp:text-base-content/70; }
+    [data-story-table] { @apply vp:h-auto! vp:max-h-full vp:overflow-auto; table { @apply vp:text-base; } th { @apply vp:text-sm vp:font-semibold vp:text-base-content/70; } [data-num] { @apply vp:text-right vp:tabular-nums; } small { @apply vp:mt-2 vp:block vp:text-sm vp:text-base-content/60; } }
+    [data-story-dots] { @apply vp:flex vp:gap-1.5; button { @apply vp:size-2.5 vp:rounded-full vp:bg-base-300; } button[data-active] { @apply vp:bg-primary; } }
+}
+[data-board-datamode] { @apply vp:flex vp:flex-col vp:gap-1 vp:text-sm; span { @apply vp:text-base-content/70; } }
+
+/* phone: the board header's tools wrap under the title instead of running off the screen */
+@media (max-width: 640px) {
+    [data-pageheader-tools] { @apply vp:flex-wrap vp:justify-start vp:gap-y-2; }
+}
+
+/* PulseBI builder: the canvas before a dashboard has widgets — a start screen, then the dashboard taking shape */
+[data-canvas-start] {
+    @apply vp:absolute vp:inset-0 vp:z-1 vp:m-auto vp:flex vp:h-fit vp:max-w-180 vp:flex-col vp:items-center vp:gap-3 vp:px-6 vp:py-10 vp:text-center;
+    [data-start-mark] {
+        @apply vp:size-12 vp:text-primary/70;
+    }
+    h2 {
+        @apply vp:text-2xl vp:font-semibold vp:tracking-tight vp:text-base-content;
+    }
+    & > p {
+        @apply vp:max-w-140 vp:text-[15px] vp:text-base-content/65;
+        b {
+            @apply vp:font-medium vp:text-base-content/90;
+        }
+    }
+    [data-starters] {
+        @apply vp:mt-4 vp:grid vp:w-full vp:grid-cols-1 vp:gap-3 vp:text-left vp:sm:grid-cols-2;
+        button {
+            @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-3 vp:gap-y-1 vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4 vp:text-left vp:shadow-xs vp:transition vp:hover:-translate-y-px vp:hover:border-primary/40 vp:hover:shadow-md;
+            i {
+                @apply vp:row-span-2 vp:size-7 vp:text-primary;
+            }
+            b {
+                @apply vp:text-sm vp:font-semibold vp:text-base-content;
+            }
+            small {
+                @apply vp:text-[12.5px] vp:leading-snug vp:text-base-content/60;
+            }
+        }
+    }
+    [data-start-error] {
+        @apply vp:mt-2 vp:flex vp:max-w-140 vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-error/25 vp:bg-error/6 vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:text-base-content/85;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0 vp:text-error;
+        }
+    }
+    [data-start-manual] {
+        @apply vp:mt-3 vp:text-xs vp:text-base-content/50;
+        b {
+            @apply vp:rounded-md vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-1.5 vp:py-0.5 vp:font-medium vp:text-base-content/80;
+        }
+    }
+}
+[data-canvas-building] {
+    @apply vp:absolute vp:inset-x-0 vp:top-0 vp:z-1 vp:grid vp:gap-4 vp:p-2;
+    & > p {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:font-medium vp:text-primary;
+    }
+    [data-ghost-kpis] {
+        @apply vp:grid vp:grid-cols-2 vp:gap-4 vp:md:grid-cols-4;
+        [data-ghost] {
+            @apply vp:h-24;
+        }
+    }
+    [data-ghost-charts] {
+        @apply vp:grid vp:gap-4 vp:md:grid-cols-3;
+        [data-ghost] {
+            @apply vp:h-64;
+        }
+        [data-ghost-wide] {
+            @apply vp:md:col-span-2;
+        }
+    }
+    [data-ghost-table] {
+        @apply vp:h-48;
+    }
+    [data-ghost] {
+        @apply vp:block vp:animate-pulse vp:rounded-box vp:border vp:border-base-content/6 vp:bg-base-content/5;
+    }
+}
+.BIBuildTrace [data-trace-retry] {
+    @apply vp:flex vp:justify-end vp:px-3 vp:pb-2;
+}
+
+/* PulseBI builder, top-left: a segmented Vibe / Model switch, data sources as an invitation, then as cards */
+.BIBoardUpsert > aside > header .vp\:join {
+    @apply vp:gap-0.5 vp:rounded-full vp:bg-base-content/6 vp:p-0.5;
+    & > button,
+    & > * > button {
+        @apply vp:h-7 vp:min-h-0 vp:rounded-full! vp:border-0 vp:bg-transparent vp:px-3 vp:font-medium vp:text-base-content/60 vp:shadow-none;
+    }
+    [data-tab-active]:not([data-tab-active="false"]) {
+        @apply vp:bg-base-100 vp:text-base-content vp:shadow-sm vp:ring-1 vp:ring-base-content/12;
+        i {
+            @apply vp:text-secondary;
+        }
+    }
+}
+[data-bi-sources] {
+    @apply vp:grid vp:gap-3;
+    [data-sources-head] {
+        @apply vp:flex vp:items-center vp:justify-between vp:text-[11px] vp:font-semibold vp:tracking-wider vp:text-base-content/50 vp:uppercase;
+        small {
+            @apply vp:rounded-full vp:bg-success/12 vp:px-2 vp:py-0.5 vp:text-[11px] vp:font-semibold vp:tracking-normal vp:text-success;
+        }
+    }
+    [data-board-sources] {
+        @apply vp:gap-2;
+        & > li {
+            @apply vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-2.5 vp:shadow-xs vp:transition vp:hover:border-base-content/15;
+        }
+    }
+    [data-connect] {
+        @apply vp:flex vp:w-full vp:flex-col vp:items-center vp:gap-1.5 vp:rounded-box vp:border vp:border-dashed vp:border-primary/30 vp:bg-primary/3 vp:px-5 vp:py-6 vp:text-center vp:transition vp:hover:border-primary/60 vp:hover:bg-primary/6;
+        [data-connect-icon] {
+            @apply vp:mb-1 vp:grid vp:size-11 vp:place-items-center vp:rounded-full vp:bg-primary/10 vp:text-2xl vp:text-primary;
+        }
+        b {
+            @apply vp:text-[15px] vp:font-semibold vp:text-base-content;
+        }
+        small {
+            @apply vp:max-w-60 vp:text-[12.5px] vp:leading-snug vp:text-base-content/60;
+        }
+        [data-connect-cta] {
+            @apply vp:btn vp:btn-primary vp:btn-sm vp:mt-2 vp:rounded-full vp:px-4;
+        }
+    }
+    [data-add-more] {
+        @apply vp:flex vp:w-full vp:items-center vp:justify-center vp:gap-1.5 vp:rounded-box vp:border vp:border-dashed vp:border-base-content/15 vp:py-2 vp:text-[13px] vp:font-medium vp:text-base-content/60 vp:transition vp:hover:border-primary/50 vp:hover:text-primary;
+    }
+}
+.BIBoardUpsert > article > header [data-canvas-tools] {
+    @apply vp:flex vp:items-center vp:gap-0.5 vp:rounded-field vp:border vp:border-base-content/8 vp:bg-base-100/80 vp:p-0.5 vp:shadow-xs;
+    .vp\:btn {
+        @apply vp:h-7 vp:min-h-0 vp:border-0 vp:bg-transparent vp:shadow-none vp:hover:bg-base-content/6;
+    }
+}
+
+/* migration report: each source visual -> the widget that rebuilds it, with its field mapping (fits the side panel) */
+.BIBuildTrace [data-migration] {
+    @apply vp:flex vp:min-w-0 vp:flex-col vp:gap-2;
+    [data-goal] {
+        @apply vp:text-[12.5px] vp:break-words;
+    }
+    [data-mig-rows] {
+        @apply vp:flex vp:flex-col vp:gap-1.5;
+        > li {
+            @apply vp:rounded-lg vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-2.5 vp:py-2 vp:text-[12.5px];
+            &[data-status="empty"] {
+                @apply vp:border-warning/40;
+            }
+            &[data-status="failed"],
+            &[data-status="skipped"] {
+                @apply vp:border-error/30 vp:bg-error/4;
+            }
+        }
+    }
+    [data-mig-head] {
+        @apply vp:flex vp:items-start vp:gap-2;
+        > span {
+            @apply vp:flex vp:min-w-0 vp:flex-col;
+            b {
+                @apply vp:font-medium vp:break-words;
+            }
+            small {
+                @apply vp:text-[11px] vp:text-base-content/60;
+            }
+        }
+    }
+    [data-mig-icon] {
+        @apply vp:mt-0.5 vp:shrink-0 vp:text-[15px];
+        &[data-mig-icon="built"] {
+            @apply vp:text-success;
+        }
+        &[data-mig-icon="empty"] {
+            @apply vp:text-warning;
+        }
+        &[data-mig-icon="failed"],
+        &[data-mig-icon="skipped"] {
+            @apply vp:text-error;
+        }
+    }
+    [data-mig-built] {
+        @apply vp:mt-1 vp:ml-[23px] vp:text-base-content/80 vp:break-words;
+        small {
+            @apply vp:block vp:text-[11px] vp:text-base-content/60;
+        }
+    }
+    [data-mig-fields] {
+        @apply vp:mt-1 vp:ml-[23px] vp:flex vp:flex-col vp:gap-0.5 vp:text-[11.5px] vp:text-base-content/75;
+        li {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1 vp:break-words;
+        }
+        i {
+            @apply vp:shrink-0 vp:text-[11px] vp:text-base-content/45;
+        }
+        code {
+            @apply vp:rounded vp:bg-base-content/6 vp:px-1 vp:break-all;
+        }
+        em {
+            @apply vp:rounded vp:bg-warning/15 vp:px-1 vp:text-[10.5px] vp:not-italic vp:text-base-content/80;
+        }
+    }
+}
+
+/** BIBoardShare */
+.BIBoardShare {
+    @apply vp:grid vp:content-start vp:gap-4 vp:p-5;
+    > header {
+        @apply vp:flex vp:items-start vp:justify-between vp:gap-3;
+    }
+    [data-share-link] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-content/3 vp:p-2;
+        > i {
+            @apply vp:shrink-0 vp:opacity-60;
+        }
+        input {
+            @apply vp:font-mono vp:text-xs;
+        }
+    }
+    [data-share-people] {
+        @apply vp:grid vp:gap-2;
+        > b {
+            @apply vp:text-sm;
+        }
+    }
+}
+
+/* Share a dashboard like a document: people & roles at a level, general access, link */
+.BIBoardShare {
+    [data-share-body] {
+        @apply vp:grid vp:gap-4;
+    }
+    [data-share-add] {
+        @apply vp:relative vp:grid vp:gap-1.5;
+    }
+    [data-share-input] {
+        @apply vp:flex vp:items-start vp:gap-2;
+        [data-chips] {
+            @apply vp:flex vp:min-h-9 vp:min-w-0 vp:flex-1 vp:flex-wrap vp:items-center vp:gap-1 vp:rounded-field vp:border vp:border-base-content/15 vp:bg-base-100 vp:px-2 vp:py-1 vp:focus-within:border-primary;
+            input {
+                @apply vp:min-w-32 vp:flex-1 vp:bg-transparent vp:py-0.5 vp:text-[13px] vp:outline-none;
+            }
+        }
+        [data-chip] {
+            @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-primary/10 vp:py-0.5 vp:pr-1 vp:pl-2 vp:text-xs vp:text-primary;
+            button {
+                @apply vp:inline-flex vp:size-4 vp:items-center vp:justify-center vp:rounded-full vp:hover:bg-primary/20;
+            }
+        }
+    }
+    [data-suggest] {
+        @apply vp:absolute vp:top-10 vp:right-0 vp:left-0 vp:z-10 vp:grid vp:max-h-64 vp:overflow-auto vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-1 vp:shadow-lg;
+        button {
+            @apply vp:flex vp:w-full vp:items-center vp:gap-2.5 vp:rounded-field vp:px-2.5 vp:py-1.5 vp:text-left vp:hover:bg-base-content/5;
+            > i {
+                @apply vp:size-4 vp:shrink-0 vp:text-primary;
+            }
+            span {
+                @apply vp:grid vp:min-w-0;
+            }
+            b {
+                @apply vp:truncate vp:text-[13px] vp:font-medium;
+            }
+            small {
+                @apply vp:truncate vp:text-[11px] vp:text-base-content/55;
+            }
+        }
+    }
+    [data-level-help] {
+        @apply vp:text-[11.5px] vp:text-base-content/55;
+    }
+    [data-error] {
+        @apply vp:rounded-field vp:bg-error/10 vp:px-3 vp:py-2 vp:text-xs vp:text-error;
+    }
+    [data-share-who] {
+        @apply vp:grid vp:gap-2;
+        > b {
+            @apply vp:text-sm;
+        }
+        ul {
+            @apply vp:grid vp:max-h-72 vp:overflow-auto;
+        }
+        li {
+            @apply vp:flex vp:items-center vp:gap-3 vp:rounded-field vp:px-1 vp:py-1.5 vp:hover:bg-base-content/3;
+            &[data-inactive] {
+                @apply vp:opacity-50;
+            }
+            > span:nth-child(2) {
+                @apply vp:grid vp:min-w-0 vp:flex-1;
+                b {
+                    @apply vp:truncate vp:text-[13px] vp:font-medium;
+                }
+                small {
+                    @apply vp:truncate vp:text-[11.5px] vp:text-base-content/55;
+                }
+            }
+            > em {
+                @apply vp:text-xs vp:not-italic vp:text-base-content/55;
+            }
+        }
+        [data-who-icon] {
+            @apply vp:inline-flex vp:size-8 vp:shrink-0 vp:items-center vp:justify-center vp:rounded-full vp:bg-primary/10 vp:text-primary;
+            i {
+                @apply vp:size-4;
+            }
+        }
+    }
+    [data-share-general] {
+        @apply vp:flex vp:items-center vp:gap-3 vp:rounded-box vp:bg-base-content/4 vp:px-3 vp:py-2.5;
+        > i {
+            @apply vp:size-5 vp:shrink-0 vp:text-base-content/60;
+        }
+        div {
+            @apply vp:grid;
+        }
+        b {
+            @apply vp:text-[13px];
+        }
+        small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+    }
+    [data-share-advanced] {
+        @apply vp:rounded-box vp:border vp:border-base-content/8 vp:px-3 vp:py-2 vp:text-xs;
+        summary {
+            @apply vp:cursor-pointer vp:text-base-content/60;
+        }
+    }
+}
+.BIBoardShare [data-share-general] {
+    > div {
+        @apply vp:flex-1;
+    }
+    &[data-org] {
+        @apply vp:bg-primary/6;
+        > i {
+            @apply vp:text-primary;
+        }
     }
 }

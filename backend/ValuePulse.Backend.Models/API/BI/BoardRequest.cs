@@ -40,6 +40,10 @@ public class BoardRequest
     /// <summary>The board's filters as the client has them (page scope changed or filters removed in the builder).</summary>
     [JsonPropertyName("filters")]
     public List<object>? Filters { get; set; }
+
+    /// <summary>Dashboards to rebuild (read by POST /bi/reference): a Power BI report, a Tableau workbook, a screenshot or PDF.</summary>
+    [JsonPropertyName("references")]
+    public List<string>? References { get; set; }
 }
  
 

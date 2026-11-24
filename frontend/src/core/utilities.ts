@@ -41,6 +41,8 @@ import type {
     YAXisComponentOption,
 } from "echarts";
 
+/** Points on a category axis past which a zoom slider is added. */
+const ZOOM_AFTER = 150;
 const dataZoom = {
     bottom: 33,
     right: 5,
@@ -573,6 +575,55 @@ export const $U = {
             };
         },
         /**
+         * The hover card of a cartesian chart: the category (or date) as a heading, then one row per series - colour
+         * dot, name, value in the series' own unit ($, %) - right-aligned in tabular figures, largest first when they
+         * share a unit. Text wears text inks; only the dot carries the series colour.
+         */
+        axisTooltip: (params: any, dataset?: any) => {
+            const list = (Array.isArray(params) ? params : [params]).filter(Boolean);
+            if (!list.length) return "";
+            const dark = $U.color.isDark(),
+                muted = dark ? "#aab2c0" : "#5b6475",
+                strong = dark ? "#f1f3f6" : "#1d2230",
+                dims = (dataset?.dimensions ?? []) as Array<any>,
+                esc = (v: any) =>
+                    String(v ?? "").replace(
+                        /[&<>"]/g,
+                        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
+                    ),
+                rows = list.map((p: any) => {
+                    const col =
+                            [...(p.encode?.x ?? []), ...(p.encode?.y ?? [])].find((i: number) => i != 0) ??
+                            p.seriesIndex + 1,
+                        raw = Array.isArray(p.value) ? p.value[col] : p.value,
+                        format = dims[col]?.format,
+                        color =
+                            typeof p.color == "string"
+                                ? p.color
+                                : (p.color?.colorStops?.at(-1)?.color ?? p.borderColor ?? "#888");
+                    return { name: p.seriesName, value: Number(raw), raw, format, color };
+                }),
+                sameUnit = new Set(rows.map((r) => r.format ?? "")).size == 1;
+            sameUnit && rows.length > 3 && rows.sort((a, b) => (b.value || 0) - (a.value || 0));
+            const head = $U.chart.axisCategoryLabel(list[0].axisValue ?? list[0].name, dataset);
+            return (
+                `<div style="min-width:170px;font-variant-numeric:tabular-nums">` +
+                `<div style="font-weight:600;color:${strong};margin-bottom:6px">${esc($U.chart.readable(head))}</div>` +
+                rows
+                    .map(
+                        (r) =>
+                            `<div style="display:flex;align-items:center;gap:8px;line-height:20px">` +
+                            `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${r.color}"></span>` +
+                            `<span style="flex:1;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${esc($U.chart.readable(r.name))}</span>` +
+                            `<b style="color:${strong};margin-left:16px">${
+                                r.raw == null || r.raw === "" ? "–" : esc($U.number.formatted(r.value, r.format))
+                            }</b></div>`,
+                    )
+                    .join("") +
+                `</div>`
+            );
+        },
+        /**
          * A stored value as a reader sees it: snake_case words become words ("call_center" -> "Call center",
          * "Main_Cabin" -> "Main Cabin"); codes ("ATL-JFK"), dates and numbers are left alone. Display only: the data
          * (and click-to-filter) keep the raw value.
@@ -587,7 +638,12 @@ export const $U = {
         },
         /** Axis and legend text: readable words, compact numbers. */
         valueLabel: (value: any) =>
-            typeof value == "string" && isNaN(Number(value)) ? $U.chart.readable(value) : $U.number.humanized(value),
+            // a year (1993, "2026") is a label, not a quantity: never "2K"
+            /^(19|20)\d{2}$/.test(String(value ?? "").trim())
+                ? String(value).trim()
+                : typeof value == "string" && isNaN(Number(value))
+                  ? $U.chart.readable(value)
+                  : $U.number.humanized(value),
         axisCategoryLabel: (value: any, dataset?: any) => {
             const text = String(value ?? "");
             const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
@@ -724,10 +780,12 @@ export const $U = {
                             formatter: (value: any) => $U.chart.valueLabel(value),
                         },
                         axisTick: { show: false },
+                        // gridlines are solid hairlines one shade off the surface (dashes read as thresholds)
                         splitLine: {
                             lineStyle: {
-                                type: "dashed",
-                                color: "rgba(140,150,170,0.22)",
+                                type: "solid",
+                                width: 1,
+                                color: "rgba(140,150,170,0.16)",
                             },
                         },
                         axisLine: { lineStyle: { opacity: 0 } },
@@ -830,7 +888,18 @@ export const $U = {
                     case "scatter":
                     case "boxplot":
                     case "candle":
-                        isBoxPlotCandle || (commonOptions.tooltip.trigger = "axis");
+                        if (!isBoxPlotCandle) {
+                            commonOptions.tooltip.trigger = "axis";
+                            // one row per series: dot, name, value in its own unit (%, $), largest first
+                            (commonOptions.tooltip as any).formatter = (params: any) =>
+                                $U.chart.axisTooltip(params, dataset);
+                            (commonOptions.tooltip as any).confine = true;
+                            (commonOptions.tooltip as any).axisPointer = {
+                                type: type == "bar" || type == "combo" ? "shadow" : "line",
+                                shadowStyle: { color: "rgba(140,150,170,0.10)" },
+                                lineStyle: { color: "rgba(140,150,170,0.6)", type: "dashed" },
+                            };
+                        }
                         /**
                          * Value axes by format: one axis when every series shares a format (labels as %, $ or
                          * numbers); a second axis on the right when a chart mixes, say, a rate with minutes, so
@@ -881,6 +950,8 @@ export const $U = {
                             return { axes: axisFor(formats[0] ?? "number"), index: () => 0 };
                         })();
                         const isArea = type == "area",
+                            // several series: thin lines only (stacked translucent fills turn into a muddy block)
+                            seriesCount = Math.max(0, (dataset.dimensions?.length ?? 1) - 1),
                             isCombo = type == "combo",
                             isScatter = type == "scatter",
                             /**
@@ -899,6 +970,16 @@ export const $U = {
                                 return labels.length >= 6 || avg > 9;
                             })(),
                             pointCount = dataset.source?.length ?? 0;
+                        // emphasis: the categories the question is about (the first rows of the answer, before any
+                        // re-sorting) are drawn in colour with their value; the rest are grey context
+                        const emphasized = (() => {
+                            const n = Number((view as any).emphasis) || 0;
+                            if (!n || seriesCount != 1 || type != "bar") return undefined;
+                            // remembered on the view: the options are rebuilt on the same, already re-sorted rows
+                            const v = view as any;
+                            v._emphasized ||= (dataset.source ?? []).slice(0, n).map((row: any) => String(row?.[0]));
+                            return new Set<string>(v._emphasized);
+                        })();
                         if (isHorizontal) {
                             const userSort =
                                 widget?.display?.sort && widget.display.sort != "auto"
@@ -908,14 +989,34 @@ export const $U = {
                                       : undefined;
                             // a horizontal category axis runs bottom-up: largest at the top by default, or the
                             // user's order (already applied, first row = top) reversed onto the axis
+                            // with emphasis, the emphasized end of the ranking goes on top (the worst first when the
+                            // question is about the lowest); a sort, so building the options twice gives the same order
+                            const rows = [...(dataset.source ?? [])],
+                                value = (r: any) => Number(r?.[1]) || 0,
+                                mean = (list: Array<any>) =>
+                                    list.reduce((n, r) => n + value(r), 0) / Math.max(1, list.length),
+                                lowEnd =
+                                    !!emphasized &&
+                                    mean(rows.filter((r: any) => emphasized.has(String(r?.[0])))) < mean(rows);
                             dataset.source = userSort
-                                ? [...(dataset.source ?? [])].reverse()
-                                : [...(dataset.source ?? [])].sort(
-                                      (a: any, b: any) => (Number(a?.[1]) || 0) - (Number(b?.[1]) || 0),
-                                  );
+                                ? rows.reverse()
+                                : rows.sort((a: any, b: any) => (lowEnd ? value(b) - value(a) : value(a) - value(b)));
                         }
+                        // values on both sides of zero: the category axis sits on zero and is drawn as a hairline baseline
+                        const signedValues = (dataset.source ?? []).some((row: any) =>
+                            (Array.isArray(row) ? row.slice(1) : []).some((v: any) => Number(v) < 0),
+                        );
                         const categoryAxis = {
                             ...axisOptions,
+                            ...(signedValues
+                                ? {
+                                      axisLine: {
+                                          show: true,
+                                          onZero: true,
+                                          lineStyle: { opacity: 1, width: 1, color: "rgba(140,150,170,0.55)" },
+                                      },
+                                  }
+                                : {}),
                             type: "category",
                             axisLabel: {
                                 ...(axisOptions as any).axisLabel,
@@ -926,23 +1027,44 @@ export const $U = {
                             },
                             ...(isHorizontal ? { splitLine: { show: false } } : {}),
                         };
+                        // every series named in the legend: up to 8 wrap onto extra rows instead of paging ("1/2" hides series)
+                        const legendRows = (() => {
+                            if (isBoxPlotCandle || seriesCount < 2 || seriesCount > 8) return 1;
+                            const width = (dataset.dimensions ?? [])
+                                .slice(1)
+                                .reduce(
+                                    (w: number, d: any) =>
+                                        w +
+                                        String($U.chart.valueLabel(d?.displayName || d?.name || "")).length * 6.6 +
+                                        22,
+                                    0,
+                                );
+                            return Math.max(1, Math.ceil(width / 520));
+                        })();
                         return {
                             ...commonOptions,
+                            legend: {
+                                ...(commonOptions as any).legend,
+                                ...(seriesCount >= 2 && seriesCount <= 8
+                                    ? { type: "plain", left: 0, right: 0, align: "auto" }
+                                    : {}),
+                            },
                             boundaryGap: false,
                             // axis labels stay inside the card (no clipped "-12-31"); a second axis gets room on the right
                             grid: {
                                 left: 4,
                                 right: Array.isArray(valueAxes.axes) ? 4 : 12,
-                                top: isBoxPlotCandle ? 12 : 34,
-                                bottom: dataset.source.length > 60 ? 62 : isBoxPlotCandle ? 8 : 30,
+                                top: isBoxPlotCandle ? 12 : 34 + (legendRows - 1) * 20,
+                                bottom: dataset.source.length > ZOOM_AFTER ? 62 : isBoxPlotCandle ? 8 : 30,
                                 outerBoundsMode: "same",
                                 outerBoundsContain: "axisLabel",
                             } as any,
                             xAxis: isHorizontal ? valueAxes.axes : categoryAxis,
                             // percentage / currency axis labels when every value series shares that format
                             yAxis: isHorizontal ? categoryAxis : valueAxes.axes,
-                            // a zoom slider only when there's too much to read at once (monthly trends fit)
-                            dataZoom: dataset.source.length > 60 ? dataZoom : undefined,
+                            // a zoom slider only when there's too much to read at once (years of months fit;
+                            // Tableau, Power BI and Databricks show none by default)
+                            dataZoom: dataset.source.length > ZOOM_AFTER ? dataZoom : undefined,
                             series: dataset.dimensions
                                 ?.slice(isBoxPlotCandle ? 0 : 1)
                                 .map((dimension: any, index: number) => {
@@ -952,13 +1074,17 @@ export const $U = {
                                             $U.color.getRGB(colorStore, true, name),
                                             widget,
                                         ),
-                                        isEven = index % 2 == 0,
+                                        // combo: amounts as bars on the left axis, the other unit (a rate) as a line on the
+                                        // right; one unit: the first measure as bars, the rest as lines over them
+                                        comboLine = Array.isArray(valueAxes.axes)
+                                            ? valueAxes.index(dimension) == 1
+                                            : index > 0,
                                         kind = isArea
                                             ? "line"
                                             : isCombo
-                                              ? isEven
-                                                  ? "bar"
-                                                  : "line"
+                                              ? comboLine
+                                                  ? "line"
+                                                  : "bar"
                                               : isCandle
                                                 ? "candlestick"
                                                 : type,
@@ -978,6 +1104,29 @@ export const $U = {
                                         encode,
                                         yAxisIndex: isHorizontal ? undefined : valueAxes.index(dimension),
                                         markLine: index == 0 ? markLine : undefined,
+                                        // the emphasized bars carry their value (selective direct labels, never every bar)
+                                        ...(isBar && emphasized
+                                            ? {
+                                                  label: {
+                                                      show: true,
+                                                      position: isHorizontal ? "right" : "top",
+                                                      fontSize: $U.chart.ink().size.label,
+                                                      fontWeight: 600,
+                                                      color: $U.chart.ink().label,
+                                                      formatter: (p: any) =>
+                                                          emphasized.has(
+                                                              String(Array.isArray(p?.value) ? p.value[0] : p?.name),
+                                                          )
+                                                              ? $U.number.formatted(
+                                                                    Array.isArray(p?.value)
+                                                                        ? p.value[column]
+                                                                        : p?.value,
+                                                                    format,
+                                                                )
+                                                              : "",
+                                                  },
+                                              }
+                                            : {}),
                                         tooltip: {
                                             valueFormatter: (value: number) => $U.number.formatted(value, format),
                                         },
@@ -989,7 +1138,8 @@ export const $U = {
                                         boxWidth: [10, 30],
                                         //stack: "total",
                                         itemStyle: {
-                                            borderRadius: isHorizontal ? [0, 6, 6, 0] : [6, 6, 0, 0],
+                                            // 4px rounded data ends, square on the baseline
+                                            borderRadius: isHorizontal ? [0, 4, 4, 0] : [4, 4, 0, 0],
                                             color: isCandle
                                                 ? $U.chart.colorGradient([
                                                       [0, `rgba(${rgb},${0.6})`],
@@ -999,15 +1149,25 @@ export const $U = {
                                                 : signedBars
                                                   ? (p: any) =>
                                                         // the bad side is orange: below zero, or above it when lower is better
-                                                        (Number(Array.isArray(p?.value) ? p.value[column] : p?.value) < 0) !=
+                                                        Number(Array.isArray(p?.value) ? p.value[column] : p?.value) <
+                                                            0 !=
                                                         (widget?.display?.better == "lower")
                                                             ? lossColor
                                                             : `rgba(${rgb},0.92)`
-                                                  : isBar
-                                                    ? `rgba(${rgb},0.92)`
-                                                    : isBoxplot
-                                                      ? `rgba(${rgb},${0.05})`
-                                                      : `rgb(${rgb})`,
+                                                  : isBar && emphasized
+                                                    ? (p: any) =>
+                                                          emphasized.has(
+                                                              String(Array.isArray(p?.value) ? p.value[0] : p?.name),
+                                                          )
+                                                              ? `rgba(${rgb},0.95)`
+                                                              : $U.color.isDark()
+                                                                ? $A.colors.other.dark
+                                                                : $A.colors.other.light
+                                                    : isBar
+                                                      ? `rgba(${rgb},0.92)`
+                                                      : isBoxplot
+                                                        ? `rgba(${rgb},${0.05})`
+                                                        : `rgb(${rgb})`,
                                             borderColor: isBoxPlotCandle ? `rgb(${rgb})` : undefined,
                                             borderWidth: isBoxPlotCandle ? 2 : undefined,
                                         },
@@ -1016,16 +1176,19 @@ export const $U = {
                                         // dots only when there are few points; long series read as a clean line
                                         showSymbol: isScatter || pointCount <= 24,
                                         symbolSize: isScatter ? 14 : isCombo ? 5 : 5,
-                                        lineStyle: { width: isCombo ? 2 : 2.25 },
-                                        emphasis: { focus: "series" },
-                                        areaStyle: isArea
-                                            ? {
-                                                  color: $U.chart.colorGradient([
-                                                      [0, `rgba(${rgb},${0.22})`],
-                                                      [1, `rgba(${rgb},${0})`],
-                                                  ]),
-                                              }
-                                            : undefined,
+                                        lineStyle: { width: 2 },
+                                        // hover: a line steps forward and the others recede a little; bars never fade
+                                        emphasis: { focus: kind == "line" && seriesCount > 1 ? "series" : "none" },
+                                        blur: { lineStyle: { opacity: 0.35 }, itemStyle: { opacity: 0.45 } },
+                                        areaStyle:
+                                            isArea && seriesCount == 1
+                                                ? {
+                                                      color: $U.chart.colorGradient([
+                                                          [0, `rgba(${rgb},${0.16})`],
+                                                          [1, `rgba(${rgb},${0})`],
+                                                      ]),
+                                                  }
+                                                : undefined,
                                     } as BarSeriesOption | LineSeriesOption | ScatterSeriesOption | BoxplotSeriesOption;
                                 }),
                         } as EChartsInitOpts;
@@ -1042,42 +1205,68 @@ export const $U = {
                                 )
                             );
                         isDonut || (commonOptions.legend.icon = "circle");
+                        /**
+                         * At most 7 slices plus a grey "Other": more slices cycle the palette (two categories the same
+                         * colour) and become slivers no one can read. Solid colours, a 2px gap in the card's colour
+                         * between slices (dataviz rules: no gradients, thin spacers).
+                         */
+                        const PIE_MAX = 7,
+                            pieRows = [...(dataset.source as Array<Array<any>>)].sort(
+                                (a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0),
+                            ),
+                            folded =
+                                pieRows.length > PIE_MAX + 1 && additive
+                                    ? [
+                                          ...pieRows.slice(0, PIE_MAX),
+                                          [
+                                              `${$L.l341} (${pieRows.length - PIE_MAX})`,
+                                              pieRows.slice(PIE_MAX).reduce((sum, r) => sum + (Number(r[1]) || 0), 0),
+                                              ...pieRows[0]!.slice(2).map(() => null),
+                                          ],
+                                      ]
+                                    : (dataset.source as Array<Array<any>>),
+                            otherName = folded !== dataset.source ? String(folded[folded.length - 1]![0]) : null,
+                            surface = $U.color.isDark() ? "#1d232a" : "#ffffff";
                         return {
                             ...commonOptions,
-                            color: dataset.source.map(([name]) => {
-                                const rgb = $U.chart.getSetSeriesItemRGB(
-                                    name as string,
-                                    $U.color.getRGB(colorStore, true, name as string),
-                                    widget,
-                                );
-                                return $U.chart.colorGradient([
-                                    [0, `rgba(${rgb},${0.6})`],
-                                    [0.5, `rgba(${rgb},${1})`],
-                                    [1, `rgba(${rgb},${0.6})`],
-                                ]);
-                            }),
+                            dataset: { ...dataset, source: folded },
+                            color: folded.map(([name]) =>
+                                name === otherName
+                                    ? "rgb(156,163,175)"
+                                    : `rgb(${$U.chart.getSetSeriesItemRGB(
+                                          name as string,
+                                          $U.color.getRGB(colorStore, true, name as string),
+                                          widget,
+                                      )})`,
+                            ),
                             title:
                                 isDonut && additive
                                     ? {
                                           text: $U.number.humanized(
-                                              dataset.source.reduce((prev, curr) => prev + Number(curr[1]) || 0, 0),
+                                              folded.reduce((prev, curr) => prev + (Number(curr[1]) || 0), 0),
                                           ),
-                                          top: "43%",
+                                          top: "45%",
                                           left: "center",
                                           textVerticalAlign: "middle",
+                                          textStyle: { fontSize: 20, fontWeight: 600, color: $U.chart.ink().legend },
                                       }
                                     : undefined,
                             series: [
                                 {
                                     type: "pie",
-                                    center: ["50%", "45%"],
-                                    radius: [isDonut ? "55%" : "0%", "75%"],
+                                    center: ["50%", "54%"],
+                                    radius: [isDonut ? "52%" : "0%", "72%"],
                                     encode,
-                                    padAngle: isDonut ? 2 : 3,
-                                    itemStyle: { borderRadius: 4 },
-                                    bottom: 10,
+                                    itemStyle: { borderRadius: 3, borderColor: surface, borderWidth: 2 },
                                     avoidLabelOverlap: true,
-                                    labelLine: { smooth: 0.3, length: 10, length2: 20 },
+                                    minShowLabelAngle: 4,
+                                    label: {
+                                        color: $U.chart.ink().label,
+                                        fontSize: $U.chart.ink().size.label,
+                                        formatter: (p: any) => String($U.chart.valueLabel(p.name)),
+                                    },
+                                    labelLine: { smooth: 0.2, length: 8, length2: 12 },
+                                    emphasis: { scaleSize: 4 },
                                 } as PieSeriesOption,
                             ],
                         } as EChartsInitOpts;
@@ -1236,7 +1425,9 @@ export const $U = {
                         // category order: numbers (hours) numerically, everything else as the query ordered it. The
                         // category columns become text, or ECharts would read hour 10 as the 11th row.
                         const heatSource = (dataset.source as Array<Array<any>>).map((row) =>
-                                Array.isArray(row) ? row.map((v, i) => (i < heatCol && typeof v == "number" ? String(v) : v)) : row,
+                                Array.isArray(row)
+                                    ? row.map((v, i) => (i < heatCol && typeof v == "number" ? String(v) : v))
+                                    : row,
                             ),
                             heatDataset = {
                                 ...dataset,
@@ -1247,9 +1438,14 @@ export const $U = {
                             };
                         const heatAxis = (field: any) => {
                             const at = dataset.dimensions.findIndex(
-                                    (d: any) => (typeof d == "object" ? d?.name : d) == (Array.isArray(field) ? field[0] : field),
+                                    (d: any) =>
+                                        (typeof d == "object" ? d?.name : d) ==
+                                        (Array.isArray(field) ? field[0] : field),
                                 ),
-                                seen = at < 0 ? [] : [...new Set((dataset.source as Array<Array<any>>).map((r) => r?.[at]))];
+                                seen =
+                                    at < 0
+                                        ? []
+                                        : [...new Set((dataset.source as Array<Array<any>>).map((r) => r?.[at]))];
                             return seen.length && seen.every((v) => v !== null && v !== "" && !isNaN(Number(v)))
                                 ? { data: [...seen].sort((a, b) => Number(a) - Number(b)).map(String) }
                                 : {};
@@ -1257,8 +1453,16 @@ export const $U = {
                         return {
                             ...commonOptions,
                             dataset: heatDataset,
-                            xAxis: { ...axisOptions, type: "category", ...heatAxis((encode as any)?.x ?? dataset.dimensions[0]?.name) },
-                            yAxis: { ...axisOptions, type: "category", ...heatAxis((encode as any)?.y ?? dataset.dimensions[1]?.name) },
+                            xAxis: {
+                                ...axisOptions,
+                                type: "category",
+                                ...heatAxis((encode as any)?.x ?? dataset.dimensions[0]?.name),
+                            },
+                            yAxis: {
+                                ...axisOptions,
+                                type: "category",
+                                ...heatAxis((encode as any)?.y ?? dataset.dimensions[1]?.name),
+                            },
                             grid: {
                                 left: 10,
                                 right: 64,
@@ -1286,7 +1490,9 @@ export const $U = {
                                           ? // lower is better (a delay): below zero is the good, blue side
                                             ((d: Array<string>) =>
                                                 widget?.display?.better == "lower" ? [...d].reverse() : d)(
-                                                $U.color.isDark() ? $A.colors.diverging.dark : $A.colors.diverging.light,
+                                                $U.color.isDark()
+                                                    ? $A.colors.diverging.dark
+                                                    : $A.colors.diverging.light,
                                             )
                                           : $U.color.isDark()
                                             ? $A.colors.sequential.dark
@@ -1519,6 +1725,8 @@ export const $U = {
             type == "tree" ||
             type == "treemap",
         queryType: ({ entity, from }: VPTypeExplorer.Query["source"]) => {
+            // a saved query whose product, table or connection was deleted has no entity: no type (never a crash)
+            if (!entity) return undefined;
             switch (from) {
                 case "connection":
                     return entity.platform.type;
@@ -1628,13 +1836,14 @@ export const $U = {
         },
         swap: () => $U.theme.set($V.storage.theme_dark ? "light" : "dark"),
         monaco: () => {
+            /** token colours meet WCAG AA (4.5:1) on the editor background in both themes */
             const vpMonacoLight = {
                     base: "vs",
                     inherit: true,
                     rules: [
                         {
                             token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "bcc1c9",
+                            foreground: "6b7280",
                             fontStyle: "italic",
                         },
                         {
@@ -1643,16 +1852,16 @@ export const $U = {
                             fontStyle: "bold",
                         },
                         { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "093248" }, //         Dark Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "0068ff" }, //            Blue
-                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "31a16e" }, //   Green
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "6a8506" }, //      Lemon Dark
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "ba40df" }, //         Purple
-                        { token: "number", foreground: "e31515" }, //                                               Red
-                        { token: "string.sql", foreground: "ff7c00" }, //                                           Orange
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "005ce6" }, //            Blue
+                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "1f7a50" }, //   Green
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "5a6f00" }, //      Lemon Dark
+                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "9a2fc0" }, //         Purple
+                        { token: "number", foreground: "c81010" }, //                                               Red
+                        { token: "string.sql", foreground: "b45309" }, //                                           Orange
                     ],
                     colors: {
                         "editor.background": "#fbfbfb00", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#9da9c5",
+                        "editorLineNumber.foreground": "#7c8699",
                         "editorLineNumber.activeForeground": "#000000",
                     },
                 } as monaco.editor.IStandaloneThemeData,
@@ -1662,7 +1871,7 @@ export const $U = {
                     rules: [
                         {
                             token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "505a6d",
+                            foreground: "8b95a8",
                             fontStyle: "italic",
                         },
                         {
@@ -1671,16 +1880,16 @@ export const $U = {
                             fontStyle: "bold",
                         },
                         { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "b7e6ff" }, //         Light Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "3a9cf1" }, //            Blue
+                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "4aa8f5" }, //            Blue
                         { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "2ab589" }, //   Green
                         { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "aab32d" }, //      Lemon Light
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "bc6ad5" }, //         Purple
-                        { token: "number", foreground: "e14343" }, //                                               Red
+                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "c77fe0" }, //         Purple
+                        { token: "number", foreground: "ef6b6b" }, //                                               Red
                         { token: "string.sql", foreground: "ffb637" }, //                                           Orange
                     ],
                     colors: {
                         "editor.background": "#1b202600", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#4b5263",
+                        "editorLineNumber.foreground": "#7a8396",
                         "editorLineNumber.activeForeground": "#ffffff",
                     },
                 } as monaco.editor.IStandaloneThemeData;
@@ -1795,9 +2004,26 @@ export const $U = {
                 .then((response) => Promise.resolve(response))
                 .catch((e) => {
                     // a request the server refused for a reason the person can act on: say that reason, not "something went wrong"
-                    const reason = [400, 403, 409, 422].includes(e?.code) ? (e?.response?.message ?? e?.response?.error) : undefined,
-                        message = options.error ? options.error(e) : typeof reason == "string" && reason ? reason : $L.l104;
+                    const reason = [400, 403, 409, 422].includes(e?.code)
+                            ? (e?.response?.message ?? e?.response?.error)
+                            : undefined,
+                        message = options.error
+                            ? options.error(e)
+                            : typeof reason == "string" && reason
+                              ? reason
+                              : $L.l104;
+                    // no access: a calm notice with the reason (no technical details), shown once a minute, not an error
+                    const quiet = e.code == 403 && !options.error;
+                    if (quiet && !options.background) {
+                        const seen = (($U as any)._noAccessSeen ??= new Map<string, number>()) as Map<string, number>,
+                            text = typeof reason == "string" && reason ? reason : $L.l4462;
+                        if (Date.now() - (seen.get(text) ?? 0) > 60_000) {
+                            seen.set(text, Date.now());
+                            $U.toast.open({ type: "warning", message: text });
+                        }
+                    }
                     e.code == 401 ||
+                        quiet ||
                         options.background ||
                         $U.toast.open({
                             type: "error",
@@ -2029,14 +2255,17 @@ export const $U = {
             scopeKey?: string,
             entity?: VPTypeEntities.Basic | VPTypeWorkflows.WorkflowLight,
         ) => {
-            /** Proto case */
-            if ($V.api.isProto || location.href.toLowerCase().includes("localhost")) return true;
+            /** Proto case (localhost no longer bypasses: what you see follows your role, as in production) */
+            if ($V.api.isProto) return true;
             /** Params missing case */
             if (!permissionKey || !(scopeKey || entity)) return false;
             /** Permission case */
             const role = $V.user.role,
                 allowedKeys = new Set<string>(),
                 entityPermissions = entity?.permissions;
+            // Everything the person holds now (role + permissions added for them), as the server sees it
+            const effective = ($V.user.me as any)?.effective as Array<string> | undefined;
+            if (scopeKey && effective?.includes(`${scopeKey}:${permissionKey}`)) return true;
             // From role
             if (role) {
                 let scopeInRole = undefined,
@@ -2164,6 +2393,7 @@ export const $U = {
             payload,
             method = $V.api.hub.methods.chat,
             retryDelay = $V.sizes.chat.retry,
+            onResponse,
         }: {
             hub: VPTypeApp.HubInstance;
             transient: VPTypeAIChats.Transient;
@@ -2174,6 +2404,8 @@ export const $U = {
             session?: string;
             method?: string;
             retryDelay?: number;
+            /** called with the answer once it is in the conversation (e.g. Explorer runs PulseIQ's query) */
+            onResponse?: (response: any) => void;
         }) => {
             if (hub.closed) return (transient.error = new Error("connection"));
             if (!hub.connected || transient.asking) {
@@ -2191,6 +2423,7 @@ export const $U = {
                             method,
                             session,
                             retryDelay: delay * 2,
+                            onResponse,
                         }),
                     delay,
                 );
@@ -2222,6 +2455,8 @@ export const $U = {
             }
             if (payload || message) {
                 transient.asking = true;
+                // steps of this question go to this chat (not whichever chat registered the listener last)
+                hub.connection && $U.socket.bindSteps({ connection: hub.connection, conversations, wrapper });
                 scroll();
                 //Call server
                 console.log(
@@ -2252,6 +2487,7 @@ export const $U = {
                         transient.hidden = false;
                         transient.html = transient.shadow = undefined;
                         scroll(true);
+                        onResponse?.(response);
                     })
                     .catch((error) => {
                         console.log("invoke_error", error);
@@ -2262,6 +2498,41 @@ export const $U = {
                         m.redraw();
                     });
             }
+        },
+        /**
+         * Routes the hub's reasoning steps into one conversation list. Several chats can share a hub connection
+         * (every Explorer tab does), so each question binds the steps to the list of the tab that asked it.
+         */
+        bindSteps: ({
+            connection,
+            conversations,
+            wrapper,
+            transform,
+        }: {
+            connection: any;
+            conversations: VPTypeAIChats.Conversations;
+            wrapper?: Element | null;
+            transform?: (response: any) => VPTypeAIChats.Step;
+        }) => {
+            [$V.api.hub.events.thoughtStep, $V.api.hub.events.dashboardBuildStep].forEach((event) => {
+                connection.off(event);
+                connection.on(event, async (response: any) => {
+                    //To be revised (remove logic of "hasSteps" after backend is ready for all chat types)
+                    const lastConversation = conversations.at(-1),
+                        steps = response?.steps,
+                        hasSteps = Array.isArray(response?.steps),
+                        step = transform?.(response) || response;
+                    lastConversation?.type == "thought"
+                        ? lastConversation.steps?.push(...(hasSteps ? steps : [step]))
+                        : conversations.push({
+                              type: "thought",
+                              steps: hasSteps ? steps : [step],
+                          });
+                    m.redraw();
+                    await $U.dom.nextFrame();
+                    wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
+                });
+            });
         },
         listen: ({
             hub,
@@ -2291,27 +2562,7 @@ export const $U = {
                     });
                 });
                 //Thought steps
-                [$V.api.hub.events.thoughtStep, $V.api.hub.events.dashboardBuildStep].forEach((event) => {
-                    connection.off(event);
-                    connection.on(event, async (response) => {
-                        //To be revised (remove logic of "hasSteps" after backend is ready for all chat types)
-                        const lastConversation = conversations.at(-1),
-                            steps = response?.steps,
-                            hasSteps = Array.isArray(response?.steps),
-                            step = transform?.(response) || response;
-                        lastConversation?.type == "thought"
-                            ? lastConversation.steps?.push(...(hasSteps ? steps : [step]))
-                            : conversations.push({
-                                  type: "thought",
-                                  steps: hasSteps ? steps : [step],
-                              });
-                        m.redraw();
-                        console.log("thinking", event, response, conversations);
-                        await $U.dom.nextFrame();
-                        console.log(wrapper, wrapper?.scrollHeight);
-                        wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
-                    });
-                });
+                $U.socket.bindSteps({ connection, conversations, wrapper, transform });
             };
             hub.listen();
         },

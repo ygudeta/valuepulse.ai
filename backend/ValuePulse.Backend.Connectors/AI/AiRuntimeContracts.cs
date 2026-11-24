@@ -46,6 +46,10 @@ public sealed class AiEmbeddingOptions
 public sealed class AiProviderRuntimeOptions
 {
     public Dictionary<string, string> OpenAiCompatibleEndpoints { get; set; } = new();
+    /// <summary>Local model servers (Ollama, LM Studio) answer one or two requests at a time: calls beyond this wait in the backend.</summary>
+    public int LocalModelConcurrency { get; set; } = 2;
+    /// <summary>A local model can take minutes per answer; the default 100s HTTP limit would cancel queued work.</summary>
+    public int LocalModelTimeoutMinutes { get; set; } = 15;
     public string AzureApiVersion { get; set; } = "2024-10-21";
     public string AnthropicVersion { get; set; } = "2023-06-01";
     /// <summary>Claude effort level: low | medium | high | xhigh | max. Claude Opus 5.5 and Haiku 5.5 default to medium.</summary>
@@ -83,6 +87,19 @@ public sealed class AiChatCompletionRequest
     public double? Temperature { get; set; }
     public double? TopP { get; set; }
     public long? Seed { get; set; }
+    /// <summary>When set, providers that can stream call it with each piece of text as it is generated (the full text is still returned).</summary>
+    public Func<string, Task>? OnDelta { get; set; }
+    /// <summary>Images (PNG, JPEG, GIF, WebP) and PDFs the model reads with the prompt (a dashboard screenshot to rebuild).</summary>
+    public List<AiAttachment>? Attachments { get; set; }
+}
+
+/// <summary>A file sent to the model with the prompt: base64 data and its media type.</summary>
+public sealed class AiAttachment
+{
+    public string MediaType { get; set; } = "image/png";
+    public string Base64 { get; set; } = "";
+    public string? Name { get; set; }
+    public bool IsPdf => MediaType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class AiTokenUsage

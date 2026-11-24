@@ -189,7 +189,12 @@ namespace ValuePulse.Backend.API.Controllers
         {
             // objects can be "targets", "sources", or null (for both)
             var result = await _repositoryService.GetRepositoryLineageAsync(id, objects);
-            return result == null ? NotFound() : Ok(result);
+            if (result == null) return NotFound();
+            // what ValuePulse wrote from or into this table (Explorer saves, DecisionIQ plans, WorkIQ workbooks)
+            var user = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+            await _repositoryService.MergePublishedLineageAsync(result,
+                HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.PublishedLineageService>(), user.CompanyId, objects);
+            return Ok(result);
         }
 
         [HttpGet("lineage/job/{jobId}")]
@@ -241,6 +246,177 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 return StatusCode(500, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// Runs a query and returns the rows as an Apache Arrow stream for the canvas grid (DuckDB-WASM in the browser).
+        /// Up to Query:MaxStreamRows rows (default 1,000,000) on PostgreSQL; other platforms send their usual capped result.
+        /// </summary>
+        /// <summary>
+        /// Sigma-style write-back: saves the grid's shaped result (Explorer) to the table's source system as a new view or
+        /// table. With preview=true only returns the statement it would run. Requires Repository Write Back on the table.
+        /// </summary>
+        [HttpPost("{id}/writeback")]
+        [TableAccess("repositoryWriteBack")]
+        public async Task<IActionResult> WriteBack(string id, [FromBody] ValuePulse.Backend.API.Services.Data.WriteBackRequest payload, [FromQuery] bool preview, CancellationToken ct)
+        {
+            var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+            var user = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+            try
+            {
+                if (preview)
+                {
+                    var p = await svc.PrepareAsync(id, payload, ct);
+                    return Ok(new
+                    {
+                        statement = p.Statement, target = p.Target, platform = p.Connection.PlatformName, connection = p.Connection.Name,
+                        schemas = await svc.SchemasAsync(id), exists = await svc.ExistsAsync(id, p.Target),
+                    });
+                }
+                return Ok(await svc.SaveAsync(id, payload, user.CompanyId, user.UserId, ct));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        public sealed class GridQueryInput
+        {
+            public string SourceSql { get; set; } = "";
+            /// <summary>the grid's steps: DuckDB SQL over __vp_source__ (one page of rows, a count, a summary)</summary>
+            public string Transform { get; set; } = "";
+            public int? Limit { get; set; }
+        }
+
+        /// <summary>
+        /// Warehouse mode: runs the grid's steps in the source (for results too large to bring into the browser) and
+        /// streams the rows as Arrow. The steps are translated to the source's dialect and must be read-only.
+        /// </summary>
+        [HttpPost("{id}/query/grid")]
+        [TableAccess("repositoryQuery")]
+        public async Task GridQuery(string id, [FromBody] GridQueryInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+                var sql = await svc.PrepareReadAsync(id, payload.SourceSql, payload.Transform, ct);
+                await _repositoryService.StreamQueryAsync(id, sql, Math.Clamp(payload.Limit ?? 1000, 1, 100_000), Response, ct);
+            }
+            catch (Exception ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
+                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+            }
+        }
+
+        /// <summary>
+        /// The grid's steps (calculated columns, filters, hidden columns, grouping) written into the query itself, in the
+        /// source's dialect: Explorer's "Apply to query" puts it in the editor. Nothing runs here.
+        /// </summary>
+        [HttpPost("{id}/query/grid/sql")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> GridSql(string id, [FromBody] GridQueryInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>();
+                return Ok(new { sql = await svc.PrepareReadAsync(id, payload.SourceSql, payload.Transform, ct) });
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+            catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        }
+
+        /// <summary>The other tables of the table's database (all schemas), for Explorer lookups.</summary>
+        [HttpGet("{id}/siblings")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> Siblings(string id)
+        {
+            var graph = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+            var list = await graph.GetSiblingTablesAsync(id.Split('/').Last());
+            // newest first: a connection that was re-created leaves older copies of its tables in the graph
+            return Ok(list.Where(t => !string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(t.FullName))
+                .GroupBy(t => t.FullName, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(t => new { id = t.Id, name = t.Name, path = t.FullName, schema = t.Schema }));
+        }
+
+        [HttpPost("{id}/query/arrow")]
+        [TableAccess("repositoryQuery")]
+        public async Task ExecuteRepositoryQueryArrow(string id, [FromBody] QueryRequest payload, CancellationToken ct)
+        {
+            var cap = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetValue<int?>("Query:MaxStreamRows") ?? 2_000_000;
+            var maxRows = Math.Clamp(payload.Limit is > 0 ? payload.Limit.Value : cap, 1, cap);
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(payload.Engine))
+                    // composable engine: the statement runs on Trino / Spark / DuckDB over the table's Iceberg REST catalog
+                    await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>()
+                        .StreamSqlAsync(payload.Engine, id, payload.Input, maxRows, Response,
+                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>(), ct);
+                else
+                    await _repositoryService.StreamQueryAsync(id, payload.Input, maxRows, Response, ct);
+            }
+            catch (ValuePulse.Backend.API.Services.Engines.EngineException ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex.Status;
+                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+            }
+            catch (Exception ex) when (!Response.HasStarted)
+            {
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
+                var message = ex.Message;
+                // the read-only check refuses what it can't read: say whether it is a typo (and where) or a write
+                if (message.StartsWith("Unsafe SQL query detected", StringComparison.OrdinalIgnoreCase))
+                    message = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>()
+                        .WhyBlockedAsync(payload.Input ?? "", await DialectForTableAsync(id), ct);
+                await Response.WriteAsJsonAsync(new { message }, ct);
+            }
+        }
+
+        /// <summary>Composable engines that can run queries on this table (Iceberg REST catalog of its connection).</summary>
+        [HttpGet("{id}/engines")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> AvailableEngines(string id, CancellationToken ct) =>
+            Ok(await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>().AvailableForTableAsync(id, ct));
+
+        public sealed class EstimateInput
+        {
+            public string Input { get; set; } = "";
+        }
+
+        /// <summary>Cost before you run: tables and rows the statement reads, BigQuery's dry-run bytes and price, warnings.</summary>
+        [HttpPost("{id}/query/estimate")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> EstimateQuery(string id, [FromBody] EstimateInput payload, CancellationToken ct)
+        {
+            try
+            {
+                var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.QueryEstimateService>();
+                return Ok(await svc.EstimateAsync(id, payload.Input, ct));
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        }
+
+        /// <summary>The SQL dialect of a table's connection (sqlglot's names), for messages about a statement.</summary>
+        private async Task<string> DialectForTableAsync(string id)
+        {
+            try
+            {
+                var db = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>().GetDatabaseByTableIdAsync("Table/" + id);
+                if (!long.TryParse(db?.ConnectionId, out var cid)) return "postgres";
+                var platform = (await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>().Connections.FindAsync(cid))?.PlatformName?.ToLowerInvariant();
+                return platform switch
+                {
+                    "mssql" or "sqlserver" => "tsql",
+                    "oracledb" or "oracle" => "oracle",
+                    "postgresql" or "postgres" => "postgres",
+                    "mysql" or "mariadb" => "mysql",
+                    "bigquery" => "bigquery",
+                    "snowflake" => "snowflake",
+                    "databricks" => "databricks",
+                    "redshift" => "redshift",
+                    _ => "postgres",
+                };
+            }
+            catch { return "postgres"; }
         }
 
         /// <summary>

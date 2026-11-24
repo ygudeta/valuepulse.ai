@@ -139,35 +139,64 @@
     }
 }
 
-/** Scheduler Form */
-[data-form-schedule] {
-    select {
-        @apply vp:text-sm vp:select-sm;
-    }
-    table tr {
-        & > *:first-child {
-            @apply vp:pl-0;
+/** Schedule picker (elements/FormSchedule.tsx): the same everywhere */
+[data-schedule] {
+    @apply vp:grid vp:gap-2 vp:min-w-0;
+    [data-schedule-row] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-1.5 vp:gap-y-2 vp:text-sm;
+        & > span {
+            @apply vp:text-ash;
         }
-        & > *:last-child {
-            @apply vp:pr-0;
-        }
-        th {
-            @apply vp:pt-0;
+        select {
+            @apply vp:w-auto vp:min-w-0;
         }
         small {
-            @apply vp:block vp:opacity-70;
+            @apply vp:text-xs vp:text-ash;
         }
     }
-    .vp\:join {
-        @apply vp:w-full;
+    [data-schedule-time] {
+        @apply vp:w-[6.5rem] vp:px-2;
     }
-    [data-schedule-modes] {
-        @apply vp:flex vp:items-center vp:justify-between vp:gap-4 vp:px-4 vp:py-3;
+    [data-schedule-days] {
+        @apply vp:flex vp:flex-wrap vp:gap-1;
+        button {
+            @apply vp:size-7 vp:rounded-full vp:border vp:border-base-300 vp:text-xs vp:font-medium vp:transition-colors;
+            &:hover {
+                @apply vp:border-primary;
+            }
+            &[aria-pressed="true"] {
+                @apply vp:border-primary vp:bg-primary vp:text-primary-content;
+            }
+        }
+    }
+    [data-schedule-cron] {
+        @apply vp:grid vp:gap-1;
         input {
-            @apply vp:radio-sm;
+            @apply vp:w-full vp:font-mono vp:tracking-wide;
         }
-        label {
-            @apply vp:cursor-pointer vp:hover:opacity-60;
+        small {
+            @apply vp:text-xs vp:text-ash;
+        }
+    }
+    &[data-invalid="true"] [data-schedule-cron] input {
+        @apply vp:input-error;
+    }
+    [data-schedule-zone] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:min-w-0;
+        i {
+            @apply vp:size-4 vp:shrink-0 vp:text-ash;
+        }
+        select {
+            @apply vp:w-full vp:min-w-0;
+        }
+    }
+    [data-schedule-summary] {
+        @apply vp:m-0 vp:text-xs vp:text-ash vp:leading-snug;
+        b {
+            @apply vp:font-medium vp:text-base-content;
+        }
+        [data-error] {
+            @apply vp:text-error;
         }
     }
 }

@@ -350,6 +350,21 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
             if (((request.WidgetPlacements?.Count ?? 0) > 0 || request.Pages != null || request.Filters != null) && context.Board != null)
                 await _sessionManager.UpdateBoardInSessionAsync(request.SessionId, context.Board);
 
+            // a dashboard to rebuild (Power BI, Tableau, a picture): its visuals go to the planner, and its titles and
+            // field names help find the right tables
+            var references = global::Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.Get(request.References, _currentUser.CompanyId, _currentUser.UserId);
+            global::Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.Number(references);
+            context.References = references;
+            context.ReferenceSlots.Clear();
+            if (request.References?.Count > 0 && references.Count == 0)
+                throw new HubException("The attached dashboard file has expired. Attach it again and generate.");
+            if (references.Count > 0)
+            {
+                var asked = string.IsNullOrWhiteSpace(userMessage.Message) ? "Rebuild the attached dashboard on this data." : userMessage.Message.Trim();
+                var shows = global::Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReferences.GroundingWords(references);
+                userMessage.Message = $"{asked}\n\nRebuild the attached dashboard ({string.Join(", ", references.Select(r => r.Title ?? r.FileName))}) on this data. It shows: {shows}.";
+            }
+
             context.Message = userMessage.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = userMessage.Message });
 

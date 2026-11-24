@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
@@ -67,6 +68,30 @@ namespace ValuePulse.Backend.API.Configuration;
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return Task.CompletedTask;
+            };
+            // Role and status changes reach signed-in people within a minute: the session's scopes are rebuilt from the
+            // user and role (they used to be fixed at sign-in, so new or removed permissions waited for the next login).
+            cookie.Events.OnValidatePrincipal = async context =>
+            {
+                const string Key = ".vp.claims_at";
+                var now = DateTimeOffset.UtcNow;
+                if (context.Properties.Items.TryGetValue(Key, out var at) && DateTimeOffset.TryParse(at, out var last) && now - last < TimeSpan.FromSeconds(60))
+                    return;
+                var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!long.TryParse(idText, out var userId)) return;
+                var db = context.HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+                if (user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+                var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
+                var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(context.HttpContext.RequestServices, user.Id);
+                context.ReplacePrincipal(ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras));
+                context.Properties.Items[Key] = now.ToString("O");
+                context.ShouldRenew = true;
             };
         });
 
@@ -177,6 +202,17 @@ namespace ValuePulse.Backend.API.Configuration;
                             context.Token = accessToken;
                         return Task.CompletedTask;
                     },
+                    // A token's permissions follow the person's current role and status (cached 30 s): a role change or
+                    // deactivation applies within half a minute instead of when the token expires (up to an hour).
+                    OnTokenValidated = async context =>
+                    {
+                        var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                     ?? context.Principal?.FindFirst("sub")?.Value;
+                        if (!long.TryParse(idText, out var userId)) return;
+                        var principal = await CurrentPrincipalCache.GetAsync(userId, context.HttpContext.RequestServices);
+                        if (principal == null) { context.Fail("This account is no longer active."); return; }
+                        context.Principal = principal;
+                    },
                 };
             });
 
@@ -221,4 +257,32 @@ namespace ValuePulse.Backend.API.Configuration;
             legacy.Claims.FirstOrDefault(c => c.Type == "tid")?.Value,
         _ => null,
     };
+}
+
+/// <summary>The signed-in person as they are now (user + role from the database), for bearer tokens; 30-second cache.</summary>
+public static class CurrentPrincipalCache
+{
+    /// <summary>A change to the person's permissions applies on their next request, not after the cache expires.</summary>
+    public static void Invalidate(long userId) => Cache.TryRemove(userId, out _);
+    /// <summary>A team change can touch many people at once.</summary>
+    public static void InvalidateAll() => Cache.Clear();
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (System.Security.Claims.ClaimsPrincipal? Principal, DateTime At)> Cache = new();
+    private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
+
+    public static async Task<System.Security.Claims.ClaimsPrincipal?> GetAsync(long userId, IServiceProvider services)
+    {
+        if (Cache.TryGetValue(userId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Principal;
+        var db = services.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        System.Security.Claims.ClaimsPrincipal? principal = null;
+        if (user != null && string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+        {
+            var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId && r.CompanyId == user.CompanyId);
+            var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(services, user.Id);
+            principal = ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras);
+        }
+        Cache[userId] = (principal, DateTime.UtcNow);
+        return principal;
+    }
 }

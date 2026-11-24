@@ -53,14 +53,128 @@ namespace ValuePulse.Backend.API.Service
 
         public async Task<string> ExportAsync(string productId, string format)
         {
+            var ontology = await _arango.GetOntologyByProductIdAsync(productId);
+            var tables = new Dictionary<string, string>();
+            foreach (var tid in (ontology?.Content?.Entities ?? new()).SelectMany(e => e.MappedTableIds ?? new()).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct())
+            {
+                try
+                {
+                    var t = await _arango.GetVertexByKeyAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table", tid.Split('/').Last());
+                    if (t != null) tables[tid] = t.FullName ?? t.Name ?? tid;
+                }
+                catch { /* a table that is gone: exported without its name */ }
+            }
+            if ((format ?? "").ToLowerInvariant() is "vp" or "json" or "valuepulse")
+                return ExportValuePulseJson(productId, ontology, tables);
+
             var concepts = await _arango.GetOntologyConceptsByProductIdAsync(productId);
             var properties = await _arango.GetOntologyPropertiesByProductIdAsync(productId);
             var edges = await GetOntologyEdgesAsync(productId);
-
             var graph = BuildRdfGraph(productId, concepts, properties, edges);
+            if (ontology?.Content != null) AnnotateGraph(graph, productId, ontology, concepts, properties, tables);
+            return SerializeGraph(graph, ParseFormat(format));
+        }
 
-            var exportFormat = ParseFormat(format);
-            return SerializeGraph(graph, exportFormat);
+        /// <summary>Everything ValuePulse knows: entities with their table and columns, relationships, decision rules, version, certification.</summary>
+        private static string ExportValuePulseJson(string productId, OntologyVertex? o, Dictionary<string, string> tables)
+        {
+            var c = o?.Content;
+            var doc = new
+            {
+                format = "valuepulse-ontology",
+                formatVersion = 1,
+                productId,
+                exportedAt = DateTime.UtcNow,
+                version = o?.Version,
+                certification = o?.Certification,
+                domain = c?.Domain,
+                description = c?.Description,
+                entities = (c?.Entities ?? new()).Select(e => new
+                {
+                    id = e.Id, name = e.Name, description = e.Description, type = e.Type, symbol = e.Symbol, color = e.Color,
+                    table = e.MappedTableIds?.Select(t => tables.TryGetValue(t, out var n) ? n : t).FirstOrDefault(),
+                    attributes = (e.KeyAttributes ?? new()).Select(a => new { name = a.Name, dataType = a.DataType, description = a.Description, column = a.Column }),
+                }),
+                relationships = (c?.Relationships ?? new()).Select(r => new
+                {
+                    source = r.SourceEntityId, target = r.TargetEntityId, verb = r.RelationshipVerb, inverse = r.InverseVerb,
+                    description = r.Description, cardinality = r.Cardinality,
+                }),
+                rules = (c?.Rules ?? new()).Select(r => new
+                {
+                    id = r.Id, name = r.Name, description = r.Description, kind = r.Kind, appliesTo = r.AppliesTo, severity = r.Severity,
+                    penalty = r.Penalty, enabled = r.Enabled, pack = r.Pack, citation = r.Citation, source = r.Source, @params = r.Params,
+                }),
+            };
+            return System.Text.Json.JsonSerializer.Serialize(doc, new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            });
+        }
+
+        /// <summary>Adds what plain OWL leaves out, as vp: annotations: version and certification, each class's source table,
+        /// each property's source column, and the decision rules.</summary>
+        private static void AnnotateGraph(IGraph graph, string productId, OntologyVertex o, List<OntologyConceptVertex> concepts,
+            List<OntologyPropertyVertex> properties, Dictionary<string, string> tables)
+        {
+            var ns = $"https://valuepulse.ai/ont/{productId}/";
+            INode Vp(string local) => graph.CreateUriNode(UriFactory.Create(ns + local));
+            INode Lit(string v) => graph.CreateLiteralNode(v);
+            var rdfType = graph.CreateUriNode("rdf:type");
+            var label = graph.CreateUriNode("rdfs:label");
+            var comment = graph.CreateUriNode("rdfs:comment");
+            var header = graph.CreateUriNode(UriFactory.Create(ns));
+            graph.Assert(new Triple(header, rdfType, graph.CreateUriNode("owl:Ontology")));
+            if (!string.IsNullOrWhiteSpace(o.Content.Domain)) graph.Assert(new Triple(header, label, Lit(o.Content.Domain)));
+            if (!string.IsNullOrWhiteSpace(o.Content.Description)) graph.Assert(new Triple(header, comment, Lit(o.Content.Description)));
+            graph.Assert(new Triple(header, graph.CreateUriNode("owl:versionInfo"), Lit(o.Version.ToString())));
+            if (o.Certification?.Status == "certified")
+            {
+                graph.Assert(new Triple(header, Vp("certifiedVersion"), Lit((o.Certification.CertifiedVersion ?? o.Version).ToString())));
+                if (o.Certification.CertifiedBy != null) graph.Assert(new Triple(header, Vp("certifiedBy"), Lit(o.Certification.CertifiedBy)));
+                if (o.Certification.CertifiedAt is { } at) graph.Assert(new Triple(header, Vp("certifiedAt"), Lit(at.ToString("o"))));
+            }
+            var classOf = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var e in o.Content.Entities ?? new())
+            {
+                var concept = concepts.FirstOrDefault(c => string.Equals(c.Label, e.Name, StringComparison.OrdinalIgnoreCase));
+                if (concept == null) continue;
+                classOf[e.Id] = concept.Iri;
+                var cls = graph.CreateUriNode(UriFactory.Create(concept.Iri));
+                var table = e.MappedTableIds?.Select(t => tables.TryGetValue(t, out var n) ? n : null).FirstOrDefault(n => n != null);
+                if (table != null) graph.Assert(new Triple(cls, Vp("sourceTable"), Lit(table)));
+                foreach (var a in e.KeyAttributes ?? new())
+                {
+                    if (string.IsNullOrWhiteSpace(a.Column)) continue;
+                    var prop = properties.FirstOrDefault(p => string.Equals(p.Label, a.Name, StringComparison.OrdinalIgnoreCase) && p.DomainIri == concept.Iri);
+                    if (prop == null) continue;
+                    graph.Assert(new Triple(graph.CreateUriNode(UriFactory.Create(prop.Iri)), Vp("sourceColumn"),
+                        Lit(table != null ? $"{table}.{a.Column}" : a.Column)));
+                }
+            }
+            foreach (var r in o.Content.Rules ?? new())
+            {
+                var node = Vp("rule/" + Uri.EscapeDataString(r.Id));
+                graph.Assert(new Triple(node, rdfType, Vp("DecisionRule")));
+                graph.Assert(new Triple(node, label, Lit(r.Name)));
+                if (!string.IsNullOrWhiteSpace(r.Description)) graph.Assert(new Triple(node, comment, Lit(r.Description)));
+                graph.Assert(new Triple(node, Vp("ruleKind"), Lit(r.Kind)));
+                if (classOf.TryGetValue(r.AppliesTo, out var target)) graph.Assert(new Triple(node, Vp("appliesTo"), graph.CreateUriNode(UriFactory.Create(target))));
+                graph.Assert(new Triple(node, Vp("severity"), Lit(r.Severity)));
+                graph.Assert(new Triple(node, Vp("enabled"), Lit(r.Enabled ? "true" : "false")));
+                if (r.Penalty is { } pen) graph.Assert(new Triple(node, Vp("penalty"), Lit(pen.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                if (!string.IsNullOrWhiteSpace(r.Citation)) graph.Assert(new Triple(node, Vp("citation"), Lit(r.Citation)));
+                if (!string.IsNullOrWhiteSpace(r.Source)) graph.Assert(new Triple(node, graph.CreateUriNode("rdfs:seeAlso"), graph.CreateUriNode(UriFactory.Create(r.Source))));
+                if (r.Params is { } ps) graph.Assert(new Triple(node, Vp("params"), Lit(ps.GetRawText())));
+            }
+        }
+
+        /// <summary>StringWriter that declares UTF-8 (RDF/XML otherwise says encoding="utf-16" while the response is UTF-8).</summary>
+        private sealed class Utf8StringWriter : System.IO.StringWriter
+        {
+            public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
         }
 
         public async Task<OntologyImportResult> ImportAsync(string productId, string turtleData)
@@ -353,14 +467,20 @@ namespace ValuePulse.Backend.API.Service
 
         private string SerializeGraph(IGraph graph, OntologyExportFormat format)
         {
+            using var sw = new Utf8StringWriter();
+            if (format == OntologyExportFormat.JsonLd)
+            {
+                var store = new TripleStore();
+                store.Add(graph);
+                new JsonLdWriter().Save(store, sw);
+                return sw.ToString();
+            }
             IRdfWriter writer = format switch
             {
                 OntologyExportFormat.Turtle => new CompressingTurtleWriter(),
                 OntologyExportFormat.Owl => new RdfXmlWriter(),
                 _ => new CompressingTurtleWriter()
             };
-
-            using var sw = new System.IO.StringWriter();
             writer.Save(graph, sw);
             return sw.ToString();
         }

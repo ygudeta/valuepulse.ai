@@ -53,7 +53,7 @@ Return valid JSON only with exactly this shape:
   ""friendlyName"": ""...""
 }}";
 
-            var raw = await _chat.GetChatCompletionAsync(prompt);
+            var raw = await _chat.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "table-description-generator", ComponentName = "Table Description Generator", TierKey = "tier2" });
             return ParseTableDescriptionAiResult(raw);
         }
 
@@ -140,7 +140,7 @@ Return valid JSON only with exactly this shape:
                             {columnPrompt}
                             ";
 
-            return await _chat.GetChatCompletionAsync(prompt);
+            return await _chat.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "column-description-generator", ComponentName = "Column Description Generator", TierKey = "tier3" });
 
         }
 
@@ -166,7 +166,7 @@ Return valid JSON only with exactly this shape:
                             {columnPrompt}
                             ";
 
-            return await _chat.GetChatCompletionAsync(columnPrompt);
+            return await _chat.GetChatCompletionAsync(columnPrompt, new AiModelRequestContext { ComponentId = "column-description-generator", ComponentName = "Column Description Generator", TierKey = "tier3" });
 
         }
 
@@ -178,7 +178,7 @@ Return valid JSON only with exactly this shape:
             var semanticProfilePrompt = PromptGenerator.GenerateSemanticProfilePromptJson(columns);
 
              
-            return await _chat.GetChatCompletionAsync(semanticProfilePrompt);
+            return await _chat.GetChatCompletionAsync(semanticProfilePrompt, new AiModelRequestContext { ComponentId = "semantic-profile-generator", ComponentName = "Semantic Profile Generator", TierKey = "tier2" });
 
         }
 
@@ -190,7 +190,7 @@ Return valid JSON only with exactly this shape:
             var semanticProfilePrompt = PromptGenerator.GenerateSemanticProfilePromptJson(table.Columns);
 
              
-            return await _chat.GetChatCompletionAsync($"Analyze all columns for table {table.Name}:\n\n{semanticProfilePrompt}");
+            return await _chat.GetChatCompletionAsync($"Analyze all columns for table {table.Name}:\n\n{semanticProfilePrompt}", new AiModelRequestContext { ComponentId = "semantic-profile-generator", ComponentName = "Semantic Profile Generator", TierKey = "tier2" });
 
         }
 

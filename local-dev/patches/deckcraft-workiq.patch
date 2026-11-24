@@ -1,0 +1,223 @@
+diff --git a/apps/deckcraft-web/index.html b/apps/deckcraft-web/index.html
+index ca570df..ea9889e 100644
+--- a/apps/deckcraft-web/index.html
++++ b/apps/deckcraft-web/index.html
+@@ -3,9 +3,27 @@
+ <head>
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+-  <title>DeckCraft</title>
++  <title>ValuePulse WorkIQ</title>
++  <script>
++    // WorkIQ: presenter view opens as its own window, not a tab. A new tab hides the slideshow tab, the browser
++    // stops running hidden tabs, and presenter view would only say "The slideshow is hidden".
++    (() => {
++      const open = window.open.bind(window);
++      window.open = (url, target, features) => {
++        if (String(url || "").includes("deckcraft-presenter") && !features) {
++          // the screen WorkIQ chose (two screens: the presenter's, not the projector), else this window's
++          const t = window.__presenterScreen,
++            s = t ? { availLeft: t.left, availTop: t.top, availWidth: t.width, availHeight: t.height } : window.screen,
++            w = Math.round(s.availWidth * (t ? 0.9 : 0.62)),
++            h = Math.round(s.availHeight * (t ? 0.9 : 0.82));
++          features = `popup=yes,width=${w},height=${h},left=${(s.availLeft || 0) + Math.round((s.availWidth - w) / (t ? 2 : 1)) - (t ? 0 : 24)},top=${(s.availTop || 0) + (t ? Math.round((s.availHeight - h) / 2) : 48)}`;
++        }
++        return open(url, target, features);
++      };
++    })();
++  </script>
+   <link data-trunk rel="rust" data-bin="deckcraft-web" data-wasm-opt="z" data-weak-refs />
+-  <link data-trunk rel="icon" href="../../assets/app-icon/deckcraft.ico" />
++  <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
+   <style>
+     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #262626; }
+     #deckcraft_canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+@@ -15,6 +33,6 @@
+ </head>
+ <body>
+   <canvas id="deckcraft_canvas"></canvas>
+-  <div id="deckcraft_loading">Loading DeckCraft&hellip;</div>
++  <div id="deckcraft_loading">Loading slides&hellip;</div>
+ </body>
+ </html>
+diff --git a/apps/deckcraft-web/src/presenter.rs b/apps/deckcraft-web/src/presenter.rs
+index 40cafe8..cdfc9de 100644
+--- a/apps/deckcraft-web/src/presenter.rs
++++ b/apps/deckcraft-web/src/presenter.rs
+@@ -281,9 +281,22 @@ impl eframe::App for Popup {
+             ui.heading("The audience window has closed.");
+             return;
+         }
+-        if js_sys::Date::now() - *self.last_received.borrow() > 10_000.0 {
+-            ui.heading("The audience window is not responding.");
+-            ui.label("Return to the audience window to resume the connection.");
++        // The slideshow only draws (and so only updates this window) while its own tab is visible.
++        // A presenter opened as a tab, or a window covering the show on one screen, hides it.
++        let silent = js_sys::Date::now() - *self.last_received.borrow();
++        if silent > if snapshot.is_some() { 10_000.0 } else { 3_000.0 } {
++            egui::CentralPanel::default().show(ui, |ui| {
++                ui.add_space(24.0);
++                ui.heading("The slideshow is hidden");
++                ui.add_space(8.0);
++                ui.label("Presenter view follows the slideshow, which only runs while its window is visible.");
++                ui.label("With a second screen: drag this window to your screen and keep the slideshow on the other one.");
++                ui.label("On one screen: place the two windows side by side, or present without presenter view.");
++                ui.add_space(12.0);
++                if ui.button("Go to the slideshow").clicked() {
++                    let _ = self.opener.focus();
++                }
++            });
+             return;
+         }
+         egui::CentralPanel::default().show(ui, |ui| {
+diff --git a/crates/ui-egui/src/presenter.rs b/crates/ui-egui/src/presenter.rs
+index a588788..82d28e6 100644
+--- a/crates/ui-egui/src/presenter.rs
++++ b/crates/ui-egui/src/presenter.rs
+@@ -2,13 +2,62 @@
+ //! receives previews and sends input, never a second independently advancing show.
+ use serde::{Deserialize, Serialize};
+ 
+-pub const MAX_PREVIEW_SIDE: usize = 640;
++/// WorkIQ: the presenter's current slide is drawn up to this size (was 640, which a full-screen presenter
++/// window stretched until text broke up). Pixels travel as base64, so two previews stay well under MAX_MESSAGE.
++pub const MAX_PREVIEW_SIDE: usize = 1280;
+ #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+ pub struct Preview {
+     pub width: usize,
+     pub height: usize,
++    #[serde(with = "rgba_base64")]
+     pub rgba: Vec<u8>,
+ }
++
++/// The preview's pixels as base64 text: about a quarter of the size of a JSON number array.
++mod rgba_base64 {
++    use serde::{Deserialize, Deserializer, Serializer, de::Error};
++    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
++        let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
++        for chunk in bytes.chunks(3) {
++            let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
++            let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
++            out.push(ABC[(n >> 18) as usize & 63] as char);
++            out.push(ABC[(n >> 12) as usize & 63] as char);
++            out.push(if chunk.len() > 1 { ABC[(n >> 6) as usize & 63] as char } else { '=' });
++            out.push(if chunk.len() > 2 { ABC[n as usize & 63] as char } else { '=' });
++        }
++        s.serialize_str(&out)
++    }
++    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
++        let text = String::deserialize(d)?;
++        let mut out = Vec::with_capacity(text.len() / 4 * 3);
++        let value = |c: u8| -> Option<u32> {
++            Some(match c {
++                b'A'..=b'Z' => c - b'A',
++                b'a'..=b'z' => c - b'a' + 26,
++                b'0'..=b'9' => c - b'0' + 52,
++                b'+' => 62,
++                b'/' => 63,
++                _ => return None,
++            } as u32)
++        };
++        for chunk in text.as_bytes().chunks(4) {
++            if chunk.len() != 4 {
++                return Err(D::Error::custom("bad base64 length"));
++            }
++            let pad = chunk.iter().rev().take_while(|&&c| c == b'=').count();
++            let mut n = 0u32;
++            for &c in &chunk[..4 - pad] {
++                n = (n << 6) | value(c).ok_or_else(|| D::Error::custom("bad base64"))?;
++            }
++            n <<= 6 * pad as u32;
++            let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
++            out.extend_from_slice(&bytes[..3 - pad]);
++        }
++        Ok(out)
++    }
++}
+ impl Preview {
+     pub fn from_image(image: &egui::ColorImage) -> Option<Self> {
+         let [w, h] = image.size;
+@@ -19,10 +68,28 @@ impl Preview {
+         let width = ((w as f64 * scale) as usize).max(1);
+         let height = ((h as f64 * scale) as usize).max(1);
+         let mut rgba = Vec::with_capacity(width * height * 4);
++        if width == w && height == h {
++            for pixel in &image.pixels {
++                rgba.extend_from_slice(&pixel.to_srgba_unmultiplied());
++            }
++            return Some(Self { width, height, rgba });
++        }
++        // WorkIQ: average the source pixels each output pixel covers (a box filter), so text stays smooth
+         for y in 0..height {
++            let (y0, y1) = (y * h / height, ((y + 1) * h / height).max(y * h / height + 1).min(h));
+             for x in 0..width {
+-                let pixel = image.pixels.get((y * h / height) * w + x * w / width)?;
+-                rgba.extend_from_slice(&pixel.to_srgba_unmultiplied());
++                let (x0, x1) = (x * w / width, ((x + 1) * w / width).max(x * w / width + 1).min(w));
++                let mut sum = [0u32; 4];
++                for sy in y0..y1 {
++                    for sx in x0..x1 {
++                        let p = image.pixels.get(sy * w + sx)?.to_srgba_unmultiplied();
++                        for k in 0..4 {
++                            sum[k] += u32::from(p[k]);
++                        }
++                    }
++                }
++                let n = ((y1 - y0) * (x1 - x0)).max(1) as u32;
++                rgba.extend_from_slice(&[(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, (sum[3] / n) as u8]);
+             }
+         }
+         Some(Self { width, height, rgba })
+@@ -536,12 +603,35 @@ mod tests {
+ 
+     #[test]
+     fn previews_are_bounded_and_bad_dimensions_are_rejected() {
+-        let image = egui::ColorImage::filled([1280, 720], egui::Color32::RED);
++        let image = egui::ColorImage::filled([2560, 1440], egui::Color32::RED);
+         let p = Preview::from_image(&image).unwrap();
+-        assert_eq!((p.width, p.height), (640, 360));
++        assert_eq!((p.width, p.height), (MAX_PREVIEW_SIDE, MAX_PREVIEW_SIDE * 9 / 16));
+         assert_eq!(p.image().unwrap().pixels[0], egui::Color32::RED);
+-        for (width, height, rgba) in [(usize::MAX, 1, vec![]), (0, 1, vec![]), (1, 1, vec![0; 3]), (641, 1, vec![0; 2564])] {
++        let over = MAX_PREVIEW_SIDE + 1;
++        for (width, height, rgba) in [(usize::MAX, 1, vec![]), (0, 1, vec![]), (1, 1, vec![0; 3]), (over, 1, vec![0; over * 4])] {
+             assert!(Preview { width, height, rgba }.image().is_none());
+         }
+     }
++
++    #[test]
++    fn preview_pixels_round_trip_as_base64() {
++        for len in [0usize, 1, 2, 3, 4, 5, 6, 7, 400] {
++            let p = Preview { width: 1, height: 1, rgba: (0..len).map(|i| (i * 37 % 256) as u8).collect() };
++            let text = serde_json::to_string(&p).unwrap();
++            assert!(!text.contains('['), "pixels are sent as text, not a number array");
++            assert_eq!(serde_json::from_str::<Preview>(&text).unwrap(), p);
++        }
++    }
++
++    #[test]
++    fn downscaling_averages_pixels() {
++        // a 2x1 black-and-white pair becomes one mid-gray pixel, not one of the two
++        let mut image = egui::ColorImage::filled([MAX_PREVIEW_SIDE * 2, 2], egui::Color32::WHITE);
++        for x in (0..MAX_PREVIEW_SIDE * 2).step_by(2) {
++            image.pixels[x] = egui::Color32::BLACK;
++            image.pixels[MAX_PREVIEW_SIDE * 2 + x] = egui::Color32::BLACK;
++        }
++        let p = Preview::from_image(&image).unwrap();
++        assert!((120..=135).contains(&p.rgba[0]), "got {}", p.rgba[0]);
++    }
+ }
+diff --git a/crates/ui-egui/src/show/ui.rs b/crates/ui-egui/src/show/ui.rs
+index d048fb9..b44e4e7 100644
+--- a/crates/ui-egui/src/show/ui.rs
++++ b/crates/ui-egui/src/show/ui.rs
+@@ -148,7 +148,7 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
+                 && show.remote_next.as_ref().is_none_or(|(old, _)| *old != n)
+             {
+                 let size =
+-                    crate::textures::fit_size((480, (480.0 * doc.slide_size.height / doc.slide_size.width.max(1.0)).clamp(1.0, 1e9) as u32), 640);
++                    crate::textures::fit_size((800, (800.0 * doc.slide_size.height / doc.slide_size.width.max(1.0)).clamp(1.0, 1e9) as u32), 800);
+                 let image = deckcraft_render::render_slide(
+                     &doc,
+                     n,

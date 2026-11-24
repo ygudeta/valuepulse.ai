@@ -40,7 +40,6 @@ namespace ValuePulse.Backend.Repository.Repository
         public AppDbContext _context { get; set; }
         public ArangoGraphService _graphService { get; set; }
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
         private readonly ITableJobScheduler _tableJobScheduler;
 
         public PostgresRepository(
@@ -49,7 +48,6 @@ namespace ValuePulse.Backend.Repository.Repository
             ArangoGraphService graphService,
             ILogger<PostgresRepository> logger,
             SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService,
             ITableJobScheduler tableJobScheduler)
         {
             _context = context;
@@ -57,7 +55,6 @@ namespace ValuePulse.Backend.Repository.Repository
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
             _tableJobScheduler = tableJobScheduler;
         }
 
@@ -382,6 +379,82 @@ namespace ValuePulse.Backend.Repository.Repository
             return queryModel;
         }
 
+        /// <summary>
+        /// A query whose rows are read as they arrive (large results, Arrow streaming) instead of held in memory. Same
+        /// normalisation, safety check and paging as <see cref="ExecuteQuery"/>, with a higher row cap; the caller reads
+        /// <see cref="StreamingQuery.Reader"/> and calls <see cref="StreamingQuery.CompleteAsync"/> with the row count.
+        /// </summary>
+        /// <summary>An unopened connection to the source (bulk loading a WorkIQ sheet as a table).</summary>
+        public System.Data.Common.DbConnection CreateConnection(ConnectionDB authConnection)
+        {
+            var builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                SslMode = SslMode.Prefer
+            };
+            return new NpgsqlConnection(builder.ConnectionString);
+        }
+
+        /// <summary>Runs one statement that returns no rows (write-back: CREATE VIEW / CREATE TABLE AS). The caller validates it.</summary>
+        public async Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken)
+        {
+            var builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                SslMode = SslMode.Prefer
+            };
+            await using var connection = new NpgsqlConnection(builder.ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            await using var command = new NpgsqlCommand(sql, connection) { CommandTimeout = 600 };
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
+        {
+            var builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password,
+                SslMode = SslMode.Prefer
+            };
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.Postgres);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
+            var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "postgres", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected.");
+
+            var stopwatch = Stopwatch.StartNew();
+            var connection = new NpgsqlConnection(builder.ConnectionString);
+            await connection.OpenAsync(cancellationToken);
+            var command = new NpgsqlCommand(paged.PaginatedSql, connection) { CommandTimeout = 300 };
+            System.Data.Common.DbDataReader reader;
+            try { reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken); }
+            catch (Exception ex)
+            {
+                await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, transpiled.TranspiledSql);
+                throw;
+            }
+            return new StreamingQuery(reader, paged.PaginatedSql, async (rows, ok, error) =>
+            {
+                stopwatch.Stop();
+                await reader.DisposeAsync(); await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, rows, ok, error, transpiled.TranspiledSql);
+            });
+        }
+
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
             try
@@ -411,6 +484,25 @@ namespace ValuePulse.Backend.Repository.Repository
                 await _graphService.CreateVertexAsync("QueryLog", queryLog);
             }
             catch (Exception logEx) { _logger.LogError(logEx, "Failed to log query."); }
+        }
+    }
+}
+
+namespace ValuePulse.Backend.Repository.Repository
+{
+    /// <summary>An open query being read row by row; dispose through <see cref="CompleteAsync"/> (logs the run).</summary>
+    public sealed class StreamingQuery
+    {
+        private readonly Func<int, bool, string, Task> _complete;
+        private bool _done;
+        public System.Data.Common.DbDataReader Reader { get; }
+        public string ExecutedSql { get; }
+        public StreamingQuery(System.Data.Common.DbDataReader reader, string sql, Func<int, bool, string, Task> complete) { Reader = reader; ExecutedSql = sql; _complete = complete; }
+        public async Task CompleteAsync(int rows, bool success, string error = null)
+        {
+            if (_done) return;
+            _done = true;
+            await _complete(rows, success, error);
         }
     }
 }

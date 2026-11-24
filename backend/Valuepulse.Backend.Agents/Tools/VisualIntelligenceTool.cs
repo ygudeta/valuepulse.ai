@@ -539,7 +539,9 @@ Never mix these up. Latitude is always Y, Longitude is always X.
                 directive.WidgetTitle = directive.WidgetTitle.Trim();
 
             KeepRateOnly(directive, profile, userQuestion);
+            OneAxis(directive, profile, userQuestion);
             FocusMainMeasure(directive, profile, userQuestion);
+            ChooseEmphasis(directive, profile, userQuestion);
 
             AssignIcon(directive);
             context.Directive = directive;
@@ -577,6 +579,114 @@ Never mix these up. Latitude is always Y, Longitude is always X.
             if (directive.AxisMapping == null) directive.AxisMapping = new AxisMapping();
             directive.AxisMapping.YAxisColumns = new List<string> { main };
             directive.PlotOnly = new List<string> { main };
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex MoneyWords =
+            new(@"(revenue|sales|amount|cost|price|fare|spend|profit|income|usd|dollar)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// One value axis per chart (a second y-scale invents a correlation): the measures are grouped by unit (money,
+        /// percent, anything else) and only the group of the measure the question is about is plotted, at most three
+        /// series of a similar size. A combo left with one unit is drawn as lines over time, else bars. The other
+        /// measures stay in the table and the tooltip.
+        /// </summary>
+        private static void OneAxis(VisualDirective directive, DataPhysicsProfile profile, string? userQuestion)
+        {
+            if (directive.PlotOnly != null) return;
+            var type = (directive.ChartType ?? "").ToLowerInvariant();
+            if (type is not ("bar" or "line" or "area" or "column" or "combo")) return;
+            static bool Numeric(object? v) => v != null && double.TryParse(v.ToString()!.Replace(",", "").Replace("$", "").Replace("%", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+            static double Size(ColumnPhysics p) => p.Samples?.Select(v => double.TryParse(v?.ToString()!.Replace(",", "").Replace("$", "").Replace("%", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Abs(d) : 0).DefaultIfEmpty(0).Max() ?? 0;
+            var values = profile.Columns
+                .Where(p => p.IsMetric || (!p.IsTime && !p.IsGeoLatitude && !p.IsGeoLongitude && p.Samples?.Count > 0 && p.Samples.All(Numeric)
+                                           && !System.Text.RegularExpressions.Regex.IsMatch(p.Name ?? "", @"(^|_)(id|code|year|month)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Where(p => !string.Equals(p.Name, directive.AxisMapping?.XAxisColumn, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(p.Name, directive.AxisMapping?.SeriesColumn, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (values.Count < 2) return;
+            // long data (month x cabin x measures): one measure, one series per category; several measures would repeat
+            // every month once per category as unlabelled bars
+            var x0 = profile.Columns.FirstOrDefault(p => string.Equals(p.Name, directive.AxisMapping?.XAxisColumn, StringComparison.OrdinalIgnoreCase))
+                     ?? profile.Columns.FirstOrDefault(p => p.IsTime);
+            var seriesColumn = directive.AxisMapping?.SeriesColumn;
+            if (string.IsNullOrWhiteSpace(seriesColumn) && x0?.IsTime == true)
+                seriesColumn = profile.Columns.FirstOrDefault(p => p != x0 && p.IsDimension && !p.IsTime && !p.IsIdentifier
+                                                                   && !p.IsGeoLatitude && !p.IsGeoLongitude
+                                                                   && !values.Any(v => v.Name == p.Name))?.Name;
+            var isLong = !string.IsNullOrWhiteSpace(seriesColumn);
+            string Unit(ColumnPhysics p) =>
+                p.IsPercent || RateWords.IsMatch((p.Name ?? "").Replace('_', ' ')) ? "percent"
+                : p.IsCurrency || MoneyWords.IsMatch(p.Name ?? "") ? "money"
+                : "other:" + (p.Name ?? "");
+            var units = values.Select(Unit).Distinct().ToList();
+            // one unit and a plain chart: nothing to split (FocusMainMeasure still trims three or more)
+            if (units.Count == 1 && type != "combo" && !isLong) return;
+            // "other" measures (flights, minutes, age) each have their own scale: they only share an axis with themselves
+            var words = System.Text.RegularExpressions.Regex.Split((userQuestion ?? "").ToLowerInvariant(), "[^a-z0-9]+").Where(w => w.Length > 3).ToHashSet();
+            double Score(ColumnPhysics p)
+            {
+                var parts = System.Text.RegularExpressions.Regex.Split((p.Name ?? "").ToLowerInvariant(), "[^a-z0-9]+").ToList();
+                double score = parts.Count(words.Contains);
+                var ys = directive.AxisMapping?.YAxisColumns ?? new List<string>();
+                if (ys.Count > 0 && string.Equals(ys[0], p.Name, StringComparison.OrdinalIgnoreCase)) score += 0.75;
+                if (parts.Any(x => x is "pct" or "percent" or "gap" or "diff" or "difference" or "delta")) score -= 0.5;
+                return score;
+            }
+            var main = values.OrderByDescending(Score).ThenBy(values.IndexOf).First();
+            var size = Math.Max(Size(main), 1e-9);
+            // a signed change (deviation, gap) and a level (share, rate) are different questions: never side by side
+            static bool Signed(ColumnPhysics p) => p.Samples?.Any(v => double.TryParse(v?.ToString()!.Replace(",", "").Replace("$", "").Replace("%", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d < 0) == true
+                                                   || System.Text.RegularExpressions.Regex.IsMatch(p.Name ?? "", @"(deviation|gap|diff|delta|change|variance|shortfall)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var keep = values
+                .Where(v => Unit(v) == Unit(main))
+                .Where(v => Signed(v) == Signed(main))
+                .Where(v => v == main || (Size(v) <= size * 20 && Size(v) >= size / 20))
+                .OrderBy(v => v == main ? 0 : 1).ThenBy(values.IndexOf)
+                .Take(isLong ? 1 : 3)
+                .Select(v => v.Name)
+                .ToList();
+            if (keep.Count == values.Count && type != "combo" && !isLong) return;
+            directive.AxisMapping ??= new AxisMapping();
+            if (isLong) directive.AxisMapping.SeriesColumn = seriesColumn;
+            // a change (deviation, gap) per period and category reads as a grid centred on zero, not as grouped bars
+            if (isLong && Signed(main) && x0?.IsTime == true && type is "bar" or "column" or "combo") directive.ChartType = "heatmap";
+            directive.AxisMapping.YAxisColumns = keep;
+            directive.PlotOnly = keep;
+            if (type == "combo")
+            {
+                var x = profile.Columns.FirstOrDefault(p => string.Equals(p.Name, directive.AxisMapping.XAxisColumn, StringComparison.OrdinalIgnoreCase));
+                directive.ChartType = x?.IsTime == true || profile.Columns.Any(p => p.IsTime) ? "line" : "bar";
+            }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex Superlative =
+            new(@"\b(worst|best|lowest|highest|top|bottom|most|least|biggest|smallest|largest|fewest|leading|lagging)\b(?:\s+(\d{1,2}))?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// "Which route is worst?": the answer is the first row(s) of a ranked bar chart. Those are drawn in colour (with
+        /// their value) and the rest in grey, so the point of the chart is visible at a glance. Not for signed values
+        /// (they diverge around zero) or several series (colour is identity there).
+        /// </summary>
+        private static void ChooseEmphasis(VisualDirective directive, DataPhysicsProfile profile, string? userQuestion)
+        {
+            var type = (directive.ChartType ?? "").ToLowerInvariant();
+            if (type is not ("bar" or "column")) return;
+            var m = Superlative.Match(userQuestion ?? "");
+            if (!m.Success) return;
+            if (!string.IsNullOrWhiteSpace(directive.AxisMapping?.SeriesColumn)) return;
+            var plotted = directive.PlotOnly ?? directive.AxisMapping?.YAxisColumns ?? new List<string>();
+            if (plotted.Count != 1) return;
+            var x = profile.Columns.FirstOrDefault(p => string.Equals(p.Name, directive.AxisMapping?.XAxisColumn, StringComparison.OrdinalIgnoreCase));
+            if (x?.IsTime == true) return;
+            var measure = profile.Columns.FirstOrDefault(p => string.Equals(p.Name, plotted[0], StringComparison.OrdinalIgnoreCase));
+            if (measure?.Samples?.Any(v => double.TryParse(v?.ToString()!.Replace(",", "").Replace("$", "").Replace("%", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d < 0) == true) return;
+            // "top 5 routes" → 5; "which route is worst" → 1; "worst routes" → 3
+            var count = System.Text.RegularExpressions.Regex.Match(userQuestion ?? "", @"\b(?:top|bottom|which|what|the|worst|best|lowest|highest)\s+(\d{1,2})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var n = m.Groups[2].Success && int.TryParse(m.Groups[2].Value, out var k) ? k
+                : count.Success && int.TryParse(count.Groups[1].Value, out var c) ? c
+                : System.Text.RegularExpressions.Regex.IsMatch(userQuestion ?? "", @"\b(which|what)\s+\w+\s+(is|has)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? 1
+                : 3;
+            directive.Emphasis = Math.Clamp(n, 1, 5);
         }
 
         private static readonly System.Text.RegularExpressions.Regex RateWords =

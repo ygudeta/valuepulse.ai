@@ -101,9 +101,13 @@ namespace Valuepulse.Backend.Agents.Agents.Intent
                    - The user asks about **Definitions** (""What is Gross Profit?""), **Logic** (""How is churn calculated?""), or **Structure**.
                    - The user asks to **Generate Code** (""Write me a SQL query"") without explicitly asking to execute it immediately.
                 
-                2. **`DataAnalysis`**: 
+                2. **`DataAnalysis`**:
                    - The user wants to SEE data, execute a query, or visualize something.
                    - Keywords: ""Show me..."", ""Rank top..."", ""Plot..."", ""Calculate total..."".
+                   - Any question whose answer is a VALUE stored in the data is DataAnalysis, even when phrased as
+                     ""Name..."", ""Who is..."", ""Which..."", ""What is the <attribute> of <a specific record>..."", ""Is it true that..."",
+                     e.g. ""Name the superhero otherwise known as Charles Chandler"", ""What is the eye colour of X?"".
+                     TechnicalQnA is only for questions about meaning, formulas or structure, never about a record's values.
 
                 3. **`DataInvestigation`**: 
                    - The user asks ""Why"" regarding a specific data point or anomaly.

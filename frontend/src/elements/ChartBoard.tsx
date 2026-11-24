@@ -47,14 +47,30 @@ echarts.registerTheme("default", chartTheme(false));
 export const ChartBoard: m.ClosureComponent<ChartBoard> = () => {
     let id = $U.random.id(),
         chart: echarts.ECharts,
-        resizeObserver: ResizeObserver;
+        resizeObserver: ResizeObserver,
+        /** the option the last redraw built (its text colours follow the theme at build time) */
+        latest: echarts.EChartsInitOpts,
+        /** the theme the chart was last drawn in */
+        drawnDark = !!$V.storage.theme_dark;
     return {
+        /**
+         * Theme switched: the page redraws and builds the option again with the new theme's text colours (axis labels,
+         * legend); a chart only took its option when it mounted, so it kept the old colours (dark on dark, light on white).
+         */
+        onupdate: ({ attrs: { onMount } }) => {
+            const dark = !!$V.storage.theme_dark;
+            if (!chart || dark == drawnDark) return;
+            drawnDark = dark;
+            chart.setOption(latest, { notMerge: true });
+            onMount?.(chart);
+        },
         onremove: () => {
             chart?.dispose();
             $V.charts.delete(id);
             resizeObserver?.disconnect();
         },
         view: ({ attrs: { option, onMount, className = "", animateOnResize } }) => {
+            latest = option;
             (option as any).backgroundColor = "transparent";
             (option as any).textStyle = { fontFamily: CHART_FONT, ...((option as any).textStyle ?? {}) };
             return (
@@ -69,6 +85,7 @@ export const ChartBoard: m.ClosureComponent<ChartBoard> = () => {
                                 setTimeout(() => chart.setOption(option, { notMerge: true, lazyUpdate: true }), 100); //Update for animation, if any
                             };
                         chart = echarts.init(canvas, $V.storage.theme_dark ? "dark" : "default");
+                        drawnDark = !!$V.storage.theme_dark;
                         setOption();
                         $V.charts.set(id, chart);
                         resizeObserver = new ResizeObserver(async () => {

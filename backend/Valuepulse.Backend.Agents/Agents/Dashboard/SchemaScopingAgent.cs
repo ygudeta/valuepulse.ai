@@ -82,6 +82,9 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
 
         /// <summary>Dimensions relevant to the intent + UniqueKey dims always included.</summary>
         public List<Dimension> PrunedDimensions { get; set; } = new();
+
+        /// <summary>All column names of the table, used to repair column names written as single-quoted text.</summary>
+        public List<string> ColumnNames { get; set; } = new();
     }
 
     /// <summary>
@@ -648,7 +651,7 @@ INTENT FLAGS (same response — required booleans):
                         if (!string.IsNullOrWhiteSpace(r.Description))
                             sb.AppendLine($"      description: \"{Sanitize(r.Description, 120)}\"");
                         if (!string.IsNullOrWhiteSpace(r.JoinExpression))
-                            sb.AppendLine($"      join_condition: \"{Sanitize(r.JoinExpression, 300)}\"");
+                            sb.AppendLine($"      join_condition: \"{SqlValue(r.JoinExpression)}\"");
                     }
                 }
 
@@ -786,7 +789,8 @@ INTENT FLAGS (same response — required booleans):
                 RowGranularity = view.RowGranularity,
                 UniqueKey = view.UniqueKey ?? new List<string>(),
                 PrunedMeasures = prunedMeasures,
-                PrunedDimensions = prunedDimensions
+                PrunedDimensions = prunedDimensions,
+                ColumnNames = global::SemanticModelMapper.ColumnNamesOf(view)
             };
         }
 
@@ -1353,7 +1357,8 @@ INTENT FLAGS (same response — required booleans):
                 RowGranularity = view.RowGranularity,
                 UniqueKey = view.UniqueKey ?? new List<string>(),
                 PrunedMeasures = prunedMeasures,
-                PrunedDimensions = prunedDimensions
+                PrunedDimensions = prunedDimensions,
+                ColumnNames = global::SemanticModelMapper.ColumnNamesOf(view)
             };
         }
 
@@ -1503,7 +1508,7 @@ INTENT FLAGS (same response — required booleans):
                     sb.AppendLine($"  - from:        {j.FromTableId}");
                     sb.AppendLine($"    to:          {j.ToTableId}");
                     sb.AppendLine($"    type:        {j.JoinType}");
-                    sb.AppendLine($"    condition:   \"{Sanitize(j.JoinExpression)}\"");
+                    sb.AppendLine($"    condition:   \"{SqlValue(j.JoinExpression)}\"");
                     sb.AppendLine($"    cardinality: {j.Cardinality}");
                     if (j.JoinType == "LEFT")
                         sb.AppendLine(
@@ -1539,7 +1544,7 @@ INTENT FLAGS (same response — required booleans):
                     foreach (var m in t.PrunedMeasures.OrderBy(x => x.Name))
                     {
                         sb.AppendLine($"      - id:   {m.Name}");
-                        sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+                        sb.AppendLine($"        expr: \"{SqlValue(ValuePulse.Backend.DialectRules.QuotedColumnFixer.Fix(m.Expression, t.ColumnNames, dialect))}\"");
                         if (!string.IsNullOrWhiteSpace(m.Description))
                             sb.AppendLine($"        desc: \"{Sanitize(m.Description, 80)}\"");
                         if (m.Synonyms?.Any() == true)
@@ -1560,7 +1565,7 @@ INTENT FLAGS (same response — required booleans):
                         if (isDerived)
                         {
                             sb.AppendLine("        type:  derived");
-                            sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                            sb.AppendLine($"        logic: \"{SqlValue(ValuePulse.Backend.DialectRules.QuotedColumnFixer.Fix(d.Expression, t.ColumnNames, dialect))}\"");
                         }
                         else
                         {
@@ -1604,6 +1609,10 @@ INTENT FLAGS (same response — required booleans):
         /// <summary>Safely unwraps a Qdrant payload value that may be a JsonElement.</summary>
         private static string UnwrapPayloadString(object val) =>
             val is JsonElement je ? je.GetString() : val?.ToString();
+
+        /// <summary>SQL text inside a double-quoted YAML value: escaped, never quote-swapped or truncated.</summary>
+        private static string SqlValue(string? sql) =>
+            string.IsNullOrWhiteSpace(sql) ? "" : sql.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ").Trim();
 
         private static string Sanitize(string s, int maxLength = 200)
         {

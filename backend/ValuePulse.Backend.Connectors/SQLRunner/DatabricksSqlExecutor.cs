@@ -42,6 +42,94 @@ namespace ValuePulse.Backend.Connectors.SQLRunner
             return uri;
         }
 
+        /// <summary>
+        /// Runs a statement with Arrow results in external links (cloud fetch): the warehouse writes Arrow IPC chunks to
+        /// cloud storage and each one is handed to <paramref name="onChunk"/> as a stream, in order. The links are
+        /// pre-signed, so they are fetched without the workspace token. Returns the warehouse's total row count.
+        /// </summary>
+        public async Task<long> FetchArrowChunksAsync(string sql, string warehouseId, int rowLimit, Func<Stream, CancellationToken, Task> onChunk, CancellationToken ct)
+        {
+            var body = JsonSerializer.Serialize(new
+            {
+                statement = sql.Trim().TrimEnd(';'),
+                warehouse_id = warehouseId,
+                format = "ARROW_STREAM",
+                disposition = "EXTERNAL_LINKS",
+                wait_timeout = "30s",
+                on_wait_timeout = "CONTINUE",
+                row_limit = rowLimit,
+            });
+            var post = await _httpClient.PostAsync($"{_databricksSqlEndpoint}/api/2.0/sql/statements", new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            var text = await post.Content.ReadAsStringAsync(ct);
+            if (!post.IsSuccessStatusCode) throw new InvalidOperationException($"Databricks query failed: {text}");
+            using var first = JsonDocument.Parse(text);
+            var id = first.RootElement.GetProperty("statement_id").GetString();
+            var doc = first.RootElement.Clone();
+            // wait for the result
+            for (var wait = 0; ; wait++)
+            {
+                var state = doc.GetProperty("status").GetProperty("state").GetString();
+                if (state == "SUCCEEDED") break;
+                if (state is "FAILED" or "CANCELED" or "CLOSED")
+                {
+                    var msg = doc.GetProperty("status").TryGetProperty("error", out var e) && e.TryGetProperty("message", out var m) ? m.GetString() : state;
+                    throw new InvalidOperationException($"Databricks query failed: {msg}");
+                }
+                await Task.Delay(Math.Min(250 * (wait + 1), 2000), ct);
+                var poll = await _httpClient.GetAsync($"{_databricksSqlEndpoint}/api/2.0/sql/statements/{id}", ct);
+                poll.EnsureSuccessStatusCode();
+                using var pd = JsonDocument.Parse(await poll.Content.ReadAsStringAsync(ct));
+                doc = pd.RootElement.Clone();
+            }
+            var total = doc.TryGetProperty("manifest", out var man) && man.TryGetProperty("total_row_count", out var tr) ? tr.GetInt64() : 0;
+            if (!doc.TryGetProperty("result", out var result)) return total;
+
+            using var download = new HttpClient { Timeout = TimeSpan.FromMinutes(30) }; // pre-signed links: no workspace token
+            var links = result;
+            while (true)
+            {
+                if (!links.TryGetProperty("external_links", out var list) || list.GetArrayLength() == 0) break;
+                string? nextInternal = null;
+                foreach (var link in list.EnumerateArray())
+                {
+                    var url = link.GetProperty("external_link").GetString()!;
+                    using var res = await download.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+                    res.EnsureSuccessStatusCode();
+                    await using var stream = await res.Content.ReadAsStreamAsync(ct);
+                    await onChunk(stream, ct);
+                    nextInternal = link.TryGetProperty("next_chunk_internal_link", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                }
+                if (nextInternal == null) break;
+                var next = await _httpClient.GetAsync($"{_databricksSqlEndpoint}{nextInternal}", ct);
+                next.EnsureSuccessStatusCode();
+                using var nd = JsonDocument.Parse(await next.Content.ReadAsStringAsync(ct));
+                links = nd.RootElement.Clone();
+            }
+            return total;
+        }
+
+        /// <summary>Runs one statement that returns no rows (write-back DDL) and waits for it to finish; throws with the warehouse's message on failure.</summary>
+        public async Task ExecuteStatementAsync(string sql, string warehouseId, CancellationToken ct)
+        {
+            var body = JsonSerializer.Serialize(new { statement = sql, warehouse_id = warehouseId, wait_timeout = "30s", on_wait_timeout = "CONTINUE" });
+            var res = await _httpClient.PostAsync($"{_databricksSqlEndpoint}/api/2.0/sql/statements", new StringContent(body, Encoding.UTF8, "application/json"), ct);
+            var text = await res.Content.ReadAsStringAsync(ct);
+            if (!res.IsSuccessStatusCode) throw new InvalidOperationException(text);
+            for (var i = 0; ; i++)
+            {
+                using var doc = JsonDocument.Parse(text);
+                var status = doc.RootElement.GetProperty("status");
+                var state = status.GetProperty("state").GetString();
+                if (state == "SUCCEEDED") return;
+                if (state is "FAILED" or "CANCELED" or "CLOSED")
+                    throw new InvalidOperationException(status.TryGetProperty("error", out var e) && e.TryGetProperty("message", out var msg) ? msg.GetString() : state);
+                if (i > 300) throw new TimeoutException("The warehouse did not finish the statement in time.");
+                await Task.Delay(1000, ct);
+                var id = doc.RootElement.GetProperty("statement_id").GetString();
+                text = await (await _httpClient.GetAsync($"{_databricksSqlEndpoint}/api/2.0/sql/statements/{id}", ct)).Content.ReadAsStringAsync(ct);
+            }
+        }
+
         public async Task<QueryModel> ExecuteQueryAsync(QueryRequestModel request, string warehouseId)
         {
             var cleanedQuery = request.Input.Trim().TrimEnd(';');

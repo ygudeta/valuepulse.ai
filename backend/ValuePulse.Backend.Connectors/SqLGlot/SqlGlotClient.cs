@@ -1,3 +1,4 @@
+using System.Text;
 ﻿using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -46,6 +47,10 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
 
         public Task<ValidateResponse> ValidateAsync(ValidateRequest request, CancellationToken cancellationToken = default) =>
             PostAsync<ValidateResponse>("/validate", request, cancellationToken);
+
+        /// <summary>Column-level lineage of a CREATE … AS SELECT / INSERT … SELECT / SELECT: each output column's source table columns.</summary>
+        public Task<ColumnLineageResponse> ColumnLineageAsync(string sql, string dialect, CancellationToken cancellationToken = default) =>
+            PostAsync<ColumnLineageResponse>("/column-lineage", new ColumnLineageRequest { Sql = sql, Dialect = dialect }, cancellationToken);
 
         public Task<LineageResponse> ExtractLineageAsync(LineageRequest request, CancellationToken cancellationToken = default) =>
             PostAsync<LineageResponse>("/lineage", request, cancellationToken);
@@ -134,6 +139,17 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
     public async Task<PaginationResponse> AddPaginationSafeAsync(
         PaginationRequest request, CancellationToken cancellationToken = default)
     {
+        // A query that already bounds its own rows ("ORDER BY points DESC LIMIT 1", "TOP 5", "FETCH FIRST 3 ROWS",
+        // "LIMIT 1 OFFSET 2") IS the answer: paginating it would replace its limit with the page size (the pagination
+        // service overwrites LIMIT/TOP/FETCH) and turn "the highest" into the whole ranking. Leave it as written,
+        // unless it asks for more rows than a page, in which case the page size caps it.
+        var own = OuterRowLimit(request.Sql);
+        if (own.HasLimit || own.Offset > 0)
+        {
+            var withinPage = own.Limit is { } n && n <= Math.Max(request.Limit, 1);
+            if (withinPage || own.Offset > 0 || request.Offset > 0)
+                return new PaginationResponse { PaginatedSql = request.Sql };
+        }
         try
         {
             return await AddPaginationAsync(request, cancellationToken);
@@ -141,15 +157,81 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         catch (Exception ex)
         {
             _logger?.LogWarning(ex,
-                "Pagination failed for dialect '{Dialect}'. Using manual LIMIT/OFFSET fallback.",
+                "Pagination failed for dialect '{Dialect}'. Using manual pagination fallback.",
                 request.Dialect);
-
-            var fallback = request.Sql.TrimEnd().TrimEnd(';');
-            if (!HasLimitClause(fallback))
-                fallback += $" LIMIT {Math.Max(request.Limit, 1)} OFFSET {Math.Max(request.Offset, 0)}";
-
-            return new PaginationResponse { PaginatedSql = fallback };
+            return new PaginationResponse { PaginatedSql = ManualPagination(request) };
         }
+    }
+
+    /// <summary>The row limit and offset a query sets at its top level (not inside subqueries or CTEs).</summary>
+    public static (bool HasLimit, long? Limit, long Offset) OuterRowLimit(string? sql)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) return (false, null, 0);
+        // the query with string literals, comments and anything inside parentheses blanked out: only the top level remains
+        var top = new StringBuilder(sql.Length);
+        int depth = 0;
+        for (int i = 0; i < sql.Length; i++)
+        {
+            char c = sql[i];
+            if (c == '\'' || c == '"' || c == '`')
+            {
+                var close = c;
+                top.Append(' ');
+                for (i++; i < sql.Length && sql[i] != close; i++) top.Append(' ');
+                top.Append(' ');
+                continue;
+            }
+            if (c == '-' && i + 1 < sql.Length && sql[i + 1] == '-') { while (i < sql.Length && sql[i] != '\n') { top.Append(' '); i++; } top.Append(' '); continue; }
+            if (c == '(') { depth++; top.Append(' '); continue; }
+            if (c == ')') { depth = Math.Max(0, depth - 1); top.Append(' '); continue; }
+            top.Append(depth == 0 ? c : ' ');
+        }
+        var t = top.ToString();
+        long? limit = null; long offset = 0;
+        var m = Regex.Match(t, @"\bLIMIT\s+(\d+)(?:\s*,\s*(\d+))?", RegexOptions.IgnoreCase);
+        if (m.Success)
+        {
+            // MySQL "LIMIT offset, count"
+            if (m.Groups[2].Success) { offset = long.Parse(m.Groups[1].Value); limit = long.Parse(m.Groups[2].Value); }
+            else limit = long.Parse(m.Groups[1].Value);
+        }
+        var fetch = Regex.Match(t, @"\bFETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\s+(?:ONLY|WITH\s+TIES)", RegexOptions.IgnoreCase);
+        if (fetch.Success) limit = long.Parse(fetch.Groups[1].Value);
+        // T-SQL "SELECT TOP 5" / "TOP (5)" (the parentheses were blanked: read TOP from the original text at depth 0)
+        var topN = Regex.Match(sql, @"^\s*(?:WITH\b.*?\)\s*)?SELECT\s+(?:DISTINCT\s+)?TOP\s*\(?\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        if (topN.Success && Regex.IsMatch(t, @"\bTOP\b", RegexOptions.IgnoreCase)) limit ??= long.Parse(topN.Groups[1].Value);
+        var off = Regex.Match(t, @"\bOFFSET\s+(\d+)", RegexOptions.IgnoreCase);
+        if (off.Success) offset = long.Parse(off.Groups[1].Value);
+        // Oracle "WHERE ROWNUM <= 5" at the top level
+        var rownum = Regex.Match(t, @"\bROWNUM\s*(<=|<)\s*(\d+)", RegexOptions.IgnoreCase);
+        if (rownum.Success) limit ??= long.Parse(rownum.Groups[2].Value) - (rownum.Groups[1].Value == "<" ? 1 : 0);
+        return (limit != null, limit, offset);
+    }
+
+    /// <summary>Page a query by hand in the dialect's own syntax (when the pagination service is unavailable).</summary>
+    private static string ManualPagination(PaginationRequest request)
+    {
+        var sql = request.Sql.TrimEnd().TrimEnd(';');
+        var limit = Math.Max(request.Limit, 1);
+        var offset = Math.Max(request.Offset, 0);
+        var dialect = (request.Dialect ?? "").ToLowerInvariant();
+        if (dialect is "tsql" or "sqlserver" or "mssql")
+        {
+            // OFFSET/FETCH needs an ORDER BY in T-SQL; ORDER BY (SELECT NULL) keeps the query's own row order
+            var hasOrder = Regex.IsMatch(OuterText(sql), @"\bORDER\s+BY\b", RegexOptions.IgnoreCase);
+            return $"{sql}{(hasOrder ? "" : " ORDER BY (SELECT NULL)")} OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY";
+        }
+        if (dialect is "oracle")
+            return $"{sql} OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY";
+        return $"{sql} LIMIT {limit} OFFSET {offset}";
+    }
+
+    private static string OuterText(string sql)
+    {
+        var sb = new StringBuilder(sql.Length);
+        int depth = 0;
+        foreach (var c in sql) { if (c == '(') depth++; else if (c == ')') depth = Math.Max(0, depth - 1); else if (depth == 0) sb.Append(c); }
+        return sb.ToString();
     }
 
     /// <summary>
@@ -191,6 +273,27 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
     public string ExtractNormalizedSql(ParseResponse response)
     {
         return response?.NormalizedSql;
+    }
+
+    /// <summary>
+    /// Why a statement was refused by the read-only check, in words: a typo is reported as a syntax error with its line and
+    /// column (the check can't read it, which used to come back as "unsafe"); anything that parses is a write.
+    /// </summary>
+    public async Task<string> WhyBlockedAsync(string sql, string dialect, CancellationToken cancellationToken = default)
+    {
+        const string writeMessage = "Only read-only statements (SELECT, WITH …) can run here; this one would change data or the schema.";
+        try
+        {
+            // the service needs a schema object (an empty one checks syntax only)
+            var v = await ValidateAsync(new ValidateRequest { Sql = sql, Dialect = dialect, Schema = new() }, cancellationToken);
+            var first = v?.Errors?.FirstOrDefault(e => e?.Contains("Syntax error", StringComparison.OrdinalIgnoreCase) == true);
+            if (v == null || v.Valid || first == null) return writeMessage;
+            var at = Regex.Match(first, @"Line (\d+), Col: (\d+)");
+            var near = Regex.Match(first, "\u001b\\[4m(.*?)\u001b\\[0m");
+            return "Syntax error" + (at.Success ? $" at line {at.Groups[1].Value}, column {at.Groups[2].Value}" : "")
+                + (near.Success && near.Groups[1].Value.Trim().Length > 0 ? $", near \"{near.Groups[1].Value.Trim()}\"" : "") + ".";
+        }
+        catch { return writeMessage; }
     }
 
     public async Task<bool> QuerySafeAsync(string sql, string dialect = "postgres", CancellationToken cancellationToken = default)
@@ -283,6 +386,32 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         [JsonPropertyName("sql")] public string Sql { get; set; }
         [JsonPropertyName("dialect")] public string Dialect { get; set; } = "mysql";
         [JsonPropertyName("schema")] public Dictionary<string, List<string>> Schema { get; set; }
+    }
+
+    public class ColumnLineageRequest
+    {
+        [JsonPropertyName("sql")] public string Sql { get; set; }
+        [JsonPropertyName("dialect")] public string Dialect { get; set; }
+    }
+
+    public class ColumnLineageSource
+    {
+        [JsonPropertyName("table")] public string Table { get; set; }
+        [JsonPropertyName("column")] public string Column { get; set; }
+    }
+
+    public class ColumnLineageColumn
+    {
+        [JsonPropertyName("column")] public string Column { get; set; }
+        [JsonPropertyName("sources")] public List<ColumnLineageSource> Sources { get; set; } = new();
+        [JsonPropertyName("expression")] public string Expression { get; set; }
+    }
+
+    public class ColumnLineageResponse
+    {
+        [JsonPropertyName("columns")] public List<ColumnLineageColumn> Columns { get; set; } = new();
+        [JsonPropertyName("target")] public string Target { get; set; }
+        [JsonPropertyName("error")] public string Error { get; set; }
     }
 
     public class LineageRequest

@@ -319,7 +319,7 @@ namespace Valuepulse.Backend.Agents.Tools
                     var c = cols[i];
                     if (c.Kind == "Metric" || IsNumeric(c.Type))
                         newRow.Add(FormatNumber(VizDataHelper.ExtractDouble(r[i]), GetFormatString(ctx, c.Name)));
-                    else if (c.Kind == "Time" && DateTime.TryParse(r[i].ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var dt))
+                    else if (c.Kind == "Time" && Helpers.ViewBuilderHelper.LooksLikeDate(r[i]?.ToString()) && DateTime.TryParse(r[i].ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var dt))
                         newRow.Add(dt.ToString("yyyy-MM-dd"));
                     else
                         newRow.Add(r[i]?.ToString() ?? "");

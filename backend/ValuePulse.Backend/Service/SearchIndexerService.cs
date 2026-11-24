@@ -239,7 +239,7 @@ namespace ValuePulse.Backend.API.Service
                     Route = $"/bi/board/{board.Key}",
                     DenseVector = dashboardVector.ToArray(),
                     SparseVector = boardSparseVec,
-                    TenantId = 6,
+                    TenantId = board.CompanyId ?? 0, // the board's own company (was a fixed 6: boards leaked across companies)
                     Owner = board.Owner?.Name ?? "System",
                     AdditionalPayload = new Dictionary<string, object>
                     {
@@ -273,7 +273,7 @@ namespace ValuePulse.Backend.API.Service
                             Route = $"/bi/board/{board.Key}?widgetId={widget.Id}",
                             DenseVector = widgetVector.ToArray(),
                             SparseVector = widgetSparseVec,
-                            TenantId = 6,
+                            TenantId = board.CompanyId ?? 0, // the board's own company (was a fixed 6: boards leaked across companies)
                             Owner = board.Owner?.Name ?? "System",
                             AdditionalPayload = new Dictionary<string, object>
                             {

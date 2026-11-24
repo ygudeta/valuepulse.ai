@@ -7,7 +7,10 @@ import { FormInput } from "@elements/FormInput";
 import { ScrollThumb } from "@elements/ScrollThumb";
 import { FormTextarea } from "@elements/FormTextarea";
 import { FormSchedule } from "@elements/FormSchedule";
-import { ChatInput } from "@modules/aichats/ChatInput";
+import { ChatInput, type ChatAttachment } from "@modules/aichats/ChatInput";
+import { speak, canSpeak } from "@modules/aichats/voice";
+
+const tx = (s: string) => s;
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
@@ -37,6 +40,10 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         widgetsDOM = null as null | HTMLElement,
         conversationsDOM = null as null | HTMLElement,
         generateBoardStateful = () => {},
+        /** attached dashboards to rebuild, a voice-chat turn, and the input's "listen again" */
+        references = [] as Array<ChatAttachment & { id?: string }>,
+        spoken = false,
+        talkAgain = undefined as undefined | (() => void),
         board = {
             name: $L.l457 + " " + $U.date.local(new Date()),
             note: "",
@@ -171,8 +178,57 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     status.isSaved = true;
                 });
         },
+        /** dashboards to rebuild (Power BI, Tableau, a screenshot or PDF): read on attach, sent with the prompt */
+        attachReferences = (files: Array<File>) => {
+            for (const file of files) {
+                const item: ChatAttachment & { id?: string } = { name: file.name, status: "reading", detail: tx("Reading the dashboard…") };
+                references.push(item);
+                const form = new FormData();
+                form.append("file", file);
+                fetch(`${$V.api.endpoints.root}/bi/reference`, { method: "POST", body: form, credentials: "include" })
+                    .then(async (res) => {
+                        const out = await res.json().catch(() => null);
+                        if (!res.ok) throw new Error(out?.message ?? tx("This file couldn't be read as a dashboard."));
+                        item.id = out.id;
+                        item.status = "ready";
+                        const kind =
+                            out.kind == "powerbi" ? "Power BI" : out.kind == "tableau" ? "Tableau" : out.kind == "pdf" ? "PDF" : tx("Screenshot");
+                        item.icon =
+                            out.kind == "powerbi"
+                                ? "vp:i-[solar--chart-square-bold-duotone]"
+                                : out.kind == "tableau"
+                                  ? "vp:i-[solar--widget-5-bold-duotone]"
+                                  : "vp:i-[solar--gallery-bold-duotone]";
+                        const pages = out.pages?.length ?? 0;
+                        item.detail = [
+                            kind,
+                            pages > 1 ? `${pages} ${tx("pages")}` : null,
+                            `${out.visuals} ${tx("visuals")}`,
+                            out.measures ? `${out.measures} ${tx("formulas")}` : null,
+                        ]
+                            .filter(Boolean)
+                            .join(" · ");
+                        // a file's caveat (e.g. DAX isn't readable in a .pbix); a picture's style notes stay in the plan
+                        if ((out.kind == "powerbi" || out.kind == "tableau") && (out.notes ?? []).length) item.detail += ` — ${out.notes[0]}`;
+                    })
+                    .catch((e) => {
+                        item.status = "error";
+                        item.detail = String(e?.message ?? e);
+                    })
+                    .finally(() => m.redraw());
+            }
+            m.redraw();
+        },
         generateBoard = () => {
-            const message = transient.html?.trim() || attrs.prompt;
+            if (references.some((r) => r.status == "reading")) {
+                $U.toast.open({ type: "info", message: tx("Still reading the attached dashboard: one moment.") } as any);
+                return;
+            }
+            const ready = references.filter((r) => r.status == "ready" && r.id);
+            const message =
+                transient.html?.trim() ||
+                attrs.prompt ||
+                (ready.length ? tx("Rebuild the attached dashboard on this data, page by page.") : undefined);
             // no data source: the agent would have nothing to build from; say so before spending a run
             if (message && !board.sources?.length) {
                 $U.toast.open({ type: "warning", message: $L.l1270 });
@@ -183,7 +239,10 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 conversations.length = 0;
                 Object.assign(buildTrace, newBuildTrace());
                 m.redraw();
-                conversations.push({ type: "prompt", html: message }, { type: "thought", steps: [] });
+                conversations.push(
+                    { type: "prompt", html: ready.length ? `${message}\n\n📎 ${ready.map((r) => r.name).join(", ")}` : message },
+                    { type: "thought", steps: [] },
+                );
                 transient.asking = true;
                 console.log("generate_dashboard_invoke", $V.api.hub.methods.dashboardCreate, {
                     userPrompt: message,
@@ -202,10 +261,19 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                         activePage: current.page,
                         // filter scope changes and removed filters (so the next turn doesn't bring them back)
                         filters: board.filters,
+                        // a Power BI / Tableau dashboard or a screenshot to rebuild
+                        references: ready.map((r) => r.id),
                     })
                     .then((response) => {
                         // A failed run throws; only a real board may replace the one on screen.
                         response && Array.isArray(response.widgets) && setBoard(response);
+                        // rebuilt: the files are done with
+                        if (ready.length) references.splice(0, references.length, ...references.filter((r) => !ready.includes(r)));
+                        // a spoken request gets a spoken answer, then listens again (hands-free)
+                        if (spoken && canSpeak() && response?.widgets) {
+                            const n = response.widgets.filter((w: any) => w.type != "html").length;
+                            speak(`${tx("Your dashboard is ready")}: ${response.name ?? ""}, ${n} ${tx("views")}.`, () => talkAgain?.());
+                        }
                         console.log("generate board response", response);
                         transient.shadow = undefined;
                     })
@@ -214,10 +282,10 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                         // SignalR prefixes server messages with "An unexpected error occurred invoking ... HubException: ".
                         const text = String(error?.message ?? error ?? "").replace(/^.*HubException:\s*/s, "");
                         buildTrace.error = text || $L.l104;
-                        $U.toast.open({ type: "error", message: text || $L.l104 });
                     })
                     .finally(() => {
                         transient.asking = false;
+                        spoken = false;
                         m.redraw();
                     });
             }
@@ -334,6 +402,113 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         attrs.prompt = undefined;
     }
     $V.api.isProto && initializeData();
+
+    /** Starter prompts on an empty board: a click puts the prompt in the composer, ready to edit or send. */
+    const starters = (source: string) =>
+        [
+            {
+                icon: "vp:i-[solar--chart-square-bold-duotone]",
+                title: $L.l3106,
+                text: $L.l3107,
+            },
+            {
+                icon: "vp:i-[solar--graph-up-bold-duotone]",
+                title: $L.l3108,
+                text: $L.l3109,
+            },
+            {
+                icon: "vp:i-[solar--documents-bold-duotone]",
+                title: $L.l3110,
+                text: $L.l3111,
+            },
+            {
+                icon: "vp:i-[solar--ranking-bold-duotone]",
+                title: $L.l3112,
+                text: $L.l3113,
+            },
+        ].map((s) => ({ ...s, text: s.text.replace("%s", source) }));
+    const usePrompt = (text: string) => {
+        transient.html = text;
+        // the composer reads a handed-over prompt only when it is created: type it in, as if the person had
+        const box = document.querySelector<HTMLTextAreaElement>("[data-aside-chat] textarea");
+        if (box) {
+            box.value = text;
+            box.dispatchEvent(new Event("input", { bubbles: true }));
+            box.focus();
+            box.setSelectionRange(text.length, text.length);
+        }
+        m.redraw();
+    };
+    const stageOrder = ["request", "data", "definitions", "model", "plan", "analysis", "results"] as const;
+    /** The board's canvas before it has widgets: what to ask (with the sources), or the dashboard taking shape. */
+    const canvasEmpty = (asking: boolean): m.Children => {
+        const names = (board.sources ?? []).map((s: any) => s?.entity?.name).filter(Boolean) as Array<string>;
+        if (asking) {
+            const now = stageOrder
+                .map((n) => (buildTrace.stages as any)[n]?.title)
+                .filter(Boolean)
+                .pop();
+            return (
+                <div data-canvas-building>
+                    <p>
+                        <i class={$A.icons.ui.spinnerRing} />
+                        <span>{now ?? $L.l3114}</span>
+                    </p>
+                    <div data-ghost-kpis>
+                        {[0, 1, 2, 3].map(() => (
+                            <span data-ghost />
+                        ))}
+                    </div>
+                    <div data-ghost-charts>
+                        <span data-ghost data-ghost-wide />
+                        <span data-ghost />
+                    </div>
+                    <span data-ghost data-ghost-table />
+                </div>
+            );
+        }
+        return (
+            <div data-canvas-start>
+                <i data-start-mark class="vp:i-[solar--widget-5-bold-duotone]" />
+                <h2>{$L.l3115}</h2>
+                {names.length ? (
+                    <p>
+                        {$L.l2450}{" "}
+                        {names.map((n, i) => (
+                            <>
+                                {i > 0 && ", "}
+                                <b>{n}</b>
+                            </>
+                        ))}
+                        {". "}
+                        {$L.l3116}
+                    </p>
+                ) : (
+                    <p>{$L.l3117}</p>
+                )}
+                {!!names.length && (
+                    <div data-starters>
+                        {starters(names.join(" and ")).map((s) => (
+                            <button type="button" onclick={() => usePrompt(s.text)}>
+                                <i class={s.icon} />
+                                <b>{s.title}</b>
+                                <small>{s.text}</small>
+                            </button>
+                        ))}
+                    </div>
+                )}
+                {buildTrace.error && (
+                    <p data-start-error>
+                        <i class="vp:i-[hugeicons--alert-02]" />
+                        <span>{buildTrace.error}</span>
+                    </p>
+                )}
+                <small data-start-manual>
+                    {$L.l3118} <b>{$L.l280}</b> {$L.l3119}
+                </small>
+            </div>
+        );
+    };
     return {
         onremove: () => {
             $U.socket.disconnect(hub);
@@ -435,7 +610,18 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                 size: "small",
                                                 asking: transient.asking,
                                             })}
-                                            {m(BIBuildTrace, { trace: buildTrace, working: transient.asking })}
+                                            {m(BIBuildTrace, {
+                                                trace: buildTrace,
+                                                working: transient.asking,
+                                                onRetry: () => {
+                                                    const last = [...conversations]
+                                                        .reverse()
+                                                        .find((c) => c.type == "prompt");
+                                                    if (!last?.html) return;
+                                                    transient.html = last.html as string;
+                                                    generateBoardStateful?.();
+                                                },
+                                            })}
                                         </div>
                                     )}
                                     {/** Chat Input */}
@@ -443,7 +629,17 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                         hub,
                                         transient,
                                         size: "small",
-                                        controls: false,
+                                        // PulseIQ's controls: attach, dictate, voice chat, send
+                                        controls: true,
+                                        voice: true,
+                                        onTalk: () => (spoken = true),
+                                        attachments: {
+                                            items: references,
+                                            accept: ".pbix,.pbit,.zip,.twb,.twbx,.png,.jpg,.jpeg,.webp,.gif,.pdf",
+                                            title: tx("Attach a dashboard to rebuild: Power BI (.pbix, .pbit), Tableau (.twb, .twbx), a screenshot or a PDF"),
+                                            onAdd: attachReferences,
+                                            onRemove: (i: number) => references.splice(i, 1),
+                                        },
                                         disabled: isBusy,
                                         action: generateBoard,
                                         className: "vp:bg-secondary/3 vp:[&_textarea]:min-h-16!",
@@ -453,8 +649,8 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                               ? $L.l596 //Not connected
                                               : transient.asking
                                                 ? $L.l595 //Working
-                                                : $L.l440, //Describe the dashboard,
-                                        onMount: (ask) => (generateBoardStateful = ask),
+                                                : tx("Describe the dashboard, or attach a Power BI, Tableau file or screenshot to rebuild"),
+                                        onMount: (ask, talk) => ((generateBoardStateful = ask), (talkAgain = talk)),
                                     })}
                                     {/** Generate button */}
                                     <button
@@ -525,20 +721,22 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     </aside>
                     <article>
                         <header>
-                            {/* Semantics */}
-                            {m(FloatingPopper, {
-                                options: { placement: "bottom-start", arrow: true },
-                                anchor: (
-                                    <button class="vp:btn vp:btn-sm">
-                                        <i class={$A.icons.repository.schema} />
-                                        {$L.l441}
-                                        <i class={$A.icons.ui.chevronDown} />
-                                    </button>
-                                ),
-                                content: m(BIBoardSemantics, { board }),
-                            })}
-                            {/** Chart palette */}
-                            {m(BIPalettePicker, { board, onChange: reloadWidgetsGrid })}
+                            {/* Semantics and the chart palette: one quiet toolbar group */}
+                            <div data-canvas-tools>
+                                {m(FloatingPopper, {
+                                    options: { placement: "bottom-start", arrow: true },
+                                    anchor: (
+                                        <button class="vp:btn vp:btn-sm">
+                                            <i class={$A.icons.repository.schema} />
+                                            {$L.l441}
+                                            <i class={$A.icons.ui.chevronDown} />
+                                        </button>
+                                    ),
+                                    content: m(BIBoardSemantics, { board }),
+                                })}
+                                {/** Chart palette */}
+                                {m(BIPalettePicker, { board, onChange: reloadWidgetsGrid })}
+                            </div>
                             {/** Name (Title) */}
                             <h3 class="vp:m-auto vp:text-lg vp:font-medium vp:font-stretch-ultra-condensed">
                                 {board.name}
@@ -570,7 +768,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                         </button>
                                     ),
                                     content: (
-                                        <fieldset class="vp:grid vp:max-w-64 vp:gap-4 vp:p-4" disabled={isBusy}>
+                                        <fieldset class="vp:grid vp:w-72 vp:gap-4 vp:p-4" disabled={isBusy}>
                                             {/** Name */}
                                             {m(FormInput, {
                                                 title: $L.l064,
@@ -592,9 +790,33 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                 field: "schedule",
                                                 title: $L.l333,
                                                 required: true,
-                                                placement: "left",
-                                                className: "vp:[&_button]:btn-sm",
                                             })}
+                                            {/** Data: live queries on open, or the data saved at the last refresh (Tableau's extract) */}
+                                            <label data-board-datamode>
+                                                <span>{$L.l1349}</span>
+                                                <select
+                                                    class="vp:select vp:select-sm"
+                                                    onchange={(e: Event) =>
+                                                        ((board as any).dataMode =
+                                                            (e.target as HTMLSelectElement).value == "extract"
+                                                                ? "extract"
+                                                                : null)
+                                                    }
+                                                >
+                                                    <option
+                                                        value="live"
+                                                        selected={(board as any).dataMode != "extract"}
+                                                    >
+                                                        {$L.l3089}
+                                                    </option>
+                                                    <option
+                                                        value="extract"
+                                                        selected={(board as any).dataMode == "extract"}
+                                                    >
+                                                        {$L.l3090}
+                                                    </option>
+                                                </select>
+                                            </label>
                                             {/** Save */}
                                             <button class="vp:btn vp:btn-primary vp:btn-sm" onclick={saveBoard}>
                                                 <i class={isSaving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
@@ -689,6 +911,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                                                     hub,
                                                     session,
                                                     page: current.page,
+                                                    empty: canvasEmpty(!!isAsking),
                                                     mode: "edit",
                                                     disabled: isBusy,
                                                     active: isVibe ? $V.separator : current.widget?.id,

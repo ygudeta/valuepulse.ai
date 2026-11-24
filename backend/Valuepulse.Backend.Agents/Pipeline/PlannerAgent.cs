@@ -25,7 +25,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                 var primaryTools = availableTools.ToList();
 
                 var prompt = BuildPlannerPrompt(context.Message, formattedHistory, primaryTools, context);
-                var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+                var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("planner-agent", "Planner Agent", "tier2"));
 
                 try
                 {
@@ -55,7 +55,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
                 // Pass the list of tools to the prompt builder
                 var prompt = BuildReActPrompt(context.Message, fullContextForPrompt, availableTools, context);
-                var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+                var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("planner-agent", "Planner Agent", "tier2"));
 
                 try
                 {

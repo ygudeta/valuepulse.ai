@@ -33,6 +33,14 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         [JsonPropertyName("page")]
         public string? Page { get; set; }
 
+        /// <summary>Migration: the reference visual (r1p1v1…) this widget rebuilds.</summary>
+        [JsonPropertyName("referenceId")]
+        public string? ReferenceId { get; set; }
+
+        /// <summary>Migration: how each source field was mapped to this data.</summary>
+        [JsonPropertyName("fieldMap")]
+        public List<ReferenceFieldMap>? FieldMap { get; set; }
+
         /// <summary>
         /// FRONTIER UPGRADE: The Strategic Intent.
         /// Values: "Trend", "Ranking", "Composition", "Correlation", "Flow", "Hierarchy", "Distribution"
@@ -154,6 +162,10 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         /// <summary>When set, the chart plots only these value columns (the table still shows every column).</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public List<string>? PlotOnly { get; set; }
+
+        /// <summary>Emphasis: how many leading rows (the ones the question asks about) are drawn in colour, the rest grey.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int? Emphasis { get; set; }
 
         [JsonPropertyName("chartType")]
         public string ChartType { get; set; } // "bar", "line", "kpi", "table", "empty"
@@ -424,4 +436,11 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
 
 
 
+
+    public class ReferenceFieldMap
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("from")] public string From { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("to")] public string To { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("note")] public string? Note { get; set; }
+    }
 }

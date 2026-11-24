@@ -17,7 +17,7 @@ namespace ValuePulse.Backend.API.Controllers
 {
     [Route("discovery-diagnostic")]
     [ApiController]
-    [AllowAnonymous]
+    // DEV-ONLY tool: signed-in people only, and only in Development (it used to be anonymous and read every company's products)
     public class DiscoveryDiagnosticController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -48,6 +48,8 @@ namespace ValuePulse.Backend.API.Controllers
             [FromQuery] int runs = 5,
             [FromQuery] int union = 1)
         {
+            if (!HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()) return NotFound();
+            if (!long.TryParse(User.FindFirst("company_id")?.Value, out var companyId)) return Unauthorized();
             if (string.IsNullOrWhiteSpace(name))
                 return BadRequest(new { message = "'name' query parameter is required." });
             if (runs < 1 || runs > 20) runs = 5;
@@ -56,13 +58,13 @@ namespace ValuePulse.Backend.API.Controllers
             var nameLower = name.Trim().ToLowerInvariant();
 
             var candidates = await _context.Products
-                .Where(p => p.Name.ToLower() == nameLower)
+                .Where(p => p.CompanyId == companyId && p.Name.ToLower() == nameLower)
                 .ToListAsync();
 
             if (candidates.Count == 0)
             {
                 var fuzzy = await _context.Products
-                    .Where(p => p.Name.ToLower().Contains(nameLower))
+                    .Where(p => p.CompanyId == companyId && p.Name.ToLower().Contains(nameLower))
                     .Select(p => new { p.Id, p.Name, p.Kit })
                     .ToListAsync();
                 return NotFound(new

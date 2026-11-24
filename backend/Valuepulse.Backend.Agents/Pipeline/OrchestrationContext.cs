@@ -1,4 +1,5 @@
 using System;
+using ValuePulse.Backend.Connectors.AI;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -93,6 +94,21 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
     public class OrchestrationContext
     {
+        /// <summary>
+        /// Request context for one named AI component (as listed on the AI Models page): the model is picked by the
+        /// company's override / default and platform routing, and usage is logged against the component.
+        /// </summary>
+        public AiModelRequestContext AiFor(string componentId, string componentName, string tierKey) => new()
+        {
+            CompanyId = TenantId,
+            UserId = UserId,
+            SessionId = SessionId,
+            ThreadId = ThreadId,
+            ComponentId = componentId,
+            ComponentName = componentName,
+            TierKey = tierKey
+        };
+
         public string Message { get; set; }
         public string SessionId { get; set; }
         public string ConnectionId { get; set; }
@@ -130,6 +146,10 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
         /// <summary>Page id the user is looking at when asking for changes (new widgets go there by default).</summary>
         public string ActivePage { get; set; }
+        /// <summary>Dashboards attached to rebuild (Power BI, Tableau, a picture), numbered r1p1v1…; empty for a normal build.</summary>
+        public List<global::Valuepulse.Backend.Agents.Agents.Dashboard.DashboardReference> References { get; set; } = new();
+        /// <summary>Widget title -> the reference visual it rebuilds (for its place on the page and the migration report).</summary>
+        public Dictionary<string, global::Valuepulse.Backend.Agents.Agents.Dashboard.ReferenceVisual> ReferenceSlots { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public List<TableEmbeddingDto> GroundedMetadata { get; set; } = new();
         public List<SemanticViewVertex> SemanticViews { get; set; } = new();
         public List<OntologyConceptVertex> OntologyConcepts { get; set; } = new();

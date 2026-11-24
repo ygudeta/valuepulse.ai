@@ -1,0 +1,121 @@
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R1 r0: 68.6s, 15 calls (1 failed), models [claude-haiku-5-5] 
+R1 r1: 123.3s, 18 calls (0 failed), models [claude-haiku-5-5] 
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R2 r0: 558.8s, 30 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R3 r0: 58.7s, 13 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R4 r0: 122s, 28 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R5 r0: 138.3s, 19 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R6 r0: 103.7s, 24 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B1 r0: 87.6s, 10 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B2 r0: 78.6s, 11 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B3 r0: 124.8s, 12 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B4 r0: 90.6s, 12 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R2 r1: 135.3s, 27 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R3 r1: 148.1s, 19 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+Sat Nov 14 05:43:23 EST 2026 claude-haiku-5-5 R4 r1 HANG (killed), overrides restored
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R5 r1: 129.4s, 20 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+Sat Nov 14 06:20:09 EST 2026 claude-haiku-5-5 R6 r1 HANG (killed), overrides restored
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B1 r1: 74.8s, 11 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+Sat Nov 14 06:58:31 EST 2026 claude-haiku-5-5 B2 r1 HANG (killed), overrides restored
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B3 r1: 93.6s, 9 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+Sat Nov 14 07:35:19 EST 2026 claude-haiku-5-5 B4 r1 HANG (killed), overrides restored
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R1 r2: 104.8s, 19 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+Sat Nov 14 08:12:53 EST 2026 claude-haiku-5-5 R2 r2 HANG (killed), overrides restored
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R3 r2: 89.8s, 16 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R4 r2: 490.2s, 23 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R5 r2: 129.2s, 18 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R6 r2: 76.9s, 19 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B1 r2: 88.8s, 14 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B2 r2: 82.6s, 11 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B3 r2: 102.4s, 9 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B4 r2: 86.6s, 10 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R4 r1: 141.3s, 29 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R6 r1: 52.7s, 15 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B2 r1: 76.5s, 10 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+B4 r1: 93s, 13 calls (0 failed), models [claude-haiku-5-5] 
+restored overrides
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R2 r2: 1200s, 21 calls (0 failed), models [claude-haiku-5-5] timeout after 20 min
+restored overrides

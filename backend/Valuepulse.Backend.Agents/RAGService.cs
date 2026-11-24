@@ -51,7 +51,7 @@ namespace Valuepulse.Backend.Agents
 
             var prompt = $"""You are a data catalog assistant. Here is some metadata about tables:{context} User question: {userQuery} Provide an answer or suggestions based on the metadata.""";
 
-            var answer = await _openAiService.GetChatCompletionAsync(prompt);
+            var answer = await _openAiService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "rag-service", ComponentName = "RAG Service", TierKey = "tier2" });
 
             return answer;
         }

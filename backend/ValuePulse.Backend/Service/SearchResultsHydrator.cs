@@ -43,7 +43,8 @@ namespace ValuePulse.Backend.API.Service
             _graphService = graphService;
         }
 
-        public async Task<List<FormatCompoundBaseDto>> HydrateAndFormatAsync(List<UniversalSearchDocument> documents)
+        /// <param name="terms">the search words, highlighted in file passages</param>
+        public async Task<List<FormatCompoundBaseDto>> HydrateAndFormatAsync(List<UniversalSearchDocument> documents, string? terms = null)
         {
             var responseChunks = new List<FormatCompoundBaseDto>();
             var extendedRecords = new List<FormatRecordsDto.RecordDto>();
@@ -220,6 +221,34 @@ namespace ValuePulse.Backend.API.Service
             }
 
             // --- 5. Add any unhydratable documents at the end as a fallback ---
+            // WorkIQ files (already filtered to what the asker can open): type, name linking into WorkIQ, owner, matching passage
+            var files = unhydratableDocs.Where(d => d.SubType == "WorkIQ").ToList(); // files and wiki pages
+            unhydratableDocs = unhydratableDocs.Where(d => d.SubType != "WorkIQ").ToList();
+            if (files.Any())
+            {
+                var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+                var sb = new System.Text.StringBuilder($"<section data-search-group><h4 data-search-heading>Files <span>{files.Count}</span></h4><ul data-result-cards>");
+                foreach (var d in files)
+                    sb.Append($"<li data-kind=\"{e(d.Type.ToLowerInvariant())}\"><a href=\"{e(d.Route)}\"><span data-result-icon></span><span data-result-body>" +
+                              $"<b>{e(d.Name)}</b><small data-result-meta>{e(d.Type)} · {e(d.Owner)}</small>" +
+                              $"<span data-result-snippet>{Snippet(d.Description, terms)}</span></span></a></li>");
+                responseChunks.Add(new FormatHtmlDto { Data = sb.Append("</ul></section>").ToString() });
+            }
+
+            // CollabIQ chat messages (already filtered to conversations the asker can read)
+            var chats = unhydratableDocs.Where(d => d.SubType == "CollabIQ").ToList();
+            unhydratableDocs = unhydratableDocs.Where(d => d.SubType != "CollabIQ").ToList();
+            if (chats.Any())
+            {
+                var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+                var sb = new System.Text.StringBuilder($"<section data-search-group><h4 data-search-heading>Messages <span>{chats.Count}</span></h4><ul data-result-cards>");
+                foreach (var d in chats)
+                    sb.Append($"<li data-kind=\"chat\"><a href=\"{e(d.Route)}\"><span data-result-icon></span><span data-result-body>" +
+                              $"<b>{e(d.Name)}</b><small data-result-meta>Chat · {e(d.Owner)}</small>" +
+                              $"<span data-result-snippet>{Snippet(d.Description, terms)}</span></span></a></li>");
+                responseChunks.Add(new FormatHtmlDto { Data = sb.Append("</ul></section>").ToString() });
+            }
+
             if (unhydratableDocs.Any())
             {
                 responseChunks.Add(new FormatHtmlDto { Data = "<b>Other Results</b>" });
@@ -231,6 +260,32 @@ namespace ValuePulse.Backend.API.Service
             }
 
             return responseChunks;
+        }
+
+        /// <summary>A readable passage: table pipes and markup removed, about two lines, the search words marked.</summary>
+        internal static string Snippet(string? text, string? terms, int max = 220)
+        {
+            var t = System.Text.RegularExpressions.Regex.Replace(text ?? "", @"<[^>]+>", " ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"\s*\|\s*(\|\s*)*", " · ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"[#*_`>]+|-{3,}", " ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"(\s*·\s*){2,}", " · ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"\s+", " ").Trim(' ', '·');
+            var words = (terms ?? "").Split(new[] { ' ', ',', '?', '.' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length > 2).Select(w => w.ToLowerInvariant()).Distinct().ToList();
+            // start near the first search word, so the passage shows why it matched
+            var first = words.Select(w => t.IndexOf(w, StringComparison.OrdinalIgnoreCase)).Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+            var start = first > 60 ? t.LastIndexOf(' ', first - 40) + 1 : 0;
+            if (start > 0) t = "…" + t[start..];
+            if (t.Length > max)
+            {
+                var cut = t.LastIndexOf(' ', max);
+                t = t[..(cut > max / 2 ? cut : max)] + "…";
+            }
+            var html = System.Net.WebUtility.HtmlEncode(t);
+            foreach (var w in words)
+                html = System.Text.RegularExpressions.Regex.Replace(html, System.Text.RegularExpressions.Regex.Escape(System.Net.WebUtility.HtmlEncode(w)),
+                    m => $"<mark>{m.Value}</mark>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return html;
         }
 
         // --- Batch Fetching Methods ---
@@ -521,13 +576,10 @@ namespace ValuePulse.Backend.API.Service
             foreach (var doc in webDocs)
             {
                 var text = doc.AdditionalPayload.ContainsKey("full_analysis") ? doc.AdditionalPayload["full_analysis"].ToString() : doc.Description;
-                sb.Append($"<div>{text}</div><br/>");
+                sb.Append($"<div data-web-finding>{text}</div>");
             }
 
-            if (includeTrailingHr)
-            {
-                sb.Append("<hr/>");
-            }
+            // (sources follow as chips; no rule between them)
 
             return new FormatHtmlDto { Data = sb.ToString() };
         }
@@ -540,7 +592,29 @@ namespace ValuePulse.Backend.API.Service
             return (light.Icon, light.Color);
         }
 
-        private FormatListDto BuildWebSourcesList(List<UniversalSearchDocument> webDocs)
+        private FormatCompoundBaseDto BuildWebSourcesList(List<UniversalSearchDocument> webDocs)
+        {
+            // one chip per site (several findings often cite the same pages)
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var chips = new StringBuilder();
+            foreach (var doc in webDocs)
+            {
+                if (!doc.AdditionalPayload.TryGetValue("source_urls", out var urls) || urls is not JsonElement arr || arr.ValueKind != JsonValueKind.Array) continue;
+                foreach (var u in arr.EnumerateArray())
+                {
+                    if (!Uri.TryCreate(u.ToString(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) continue;
+                    var host = uri.Host.Replace("www.", "");
+                    if (!seen.Add(host)) continue;
+                    Func<string, string> en = System.Net.WebUtility.HtmlEncode;
+                    chips.Append($"<a data-source href=\"{en(uri.ToString())}\" target=\"_blank\" rel=\"noopener\" title=\"{en(doc.Name)}\"><span data-source-mark>{en(host[..1].ToUpperInvariant())}</span>{en(host)}</a>");
+                }
+            }
+            if (chips.Length > 0)
+                return new FormatHtmlDto { Data = $"<div data-web-sources><small>Sources</small>{chips}</div>" };
+            return null;
+        }
+
+        private FormatListDto BuildWebSourcesListLegacy(List<UniversalSearchDocument> webDocs)
         {
             var items = new List<FormatListDto.ListItem>();
             foreach (var doc in webDocs)

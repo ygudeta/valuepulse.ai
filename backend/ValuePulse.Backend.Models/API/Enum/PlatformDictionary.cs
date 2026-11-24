@@ -110,6 +110,52 @@ namespace ValuePulse.Backend.Models.API.Enum
                         new ResourceParameter { Key = "client_id", Label = "Client ID", Required = false },
                     }
                 }
+                ,
+                // Storage (WorkIQ files): not databases, so no metadata extraction runs on them
+                new Platform
+                {
+                    Key = "s3",
+                    Label = "Amazon S3",
+                    Type = "storage",
+                    Image = "/images/platforms/amazon_s3.png",
+                    Auth = new List<string> { "accesskey", "iamrole" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "bucket", Label = "Bucket", Required = true },
+                        new ResourceParameter { Key = "region", Label = "Region", Required = true, Fallback = "us-east-1" },
+                        new ResourceParameter { Key = "prefix", Label = "Folder prefix", Required = false },
+                        new ResourceParameter { Key = "endpoint", Label = "Custom endpoint (S3-compatible)", Required = false },
+                    }
+                },
+                new Platform
+                {
+                    Key = "gcs",
+                    Label = "Google Cloud Storage",
+                    Type = "storage",
+                    Image = "/images/platforms/google_cloud_storage.png",
+                    // a service account key (native API) or HMAC keys (Google's S3-compatible endpoint)
+                    Auth = new List<string> { "serviceaccount", "accesskey" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "bucket", Label = "Bucket", Required = true },
+                        new ResourceParameter { Key = "project", Label = "Project ID", Required = false },
+                        new ResourceParameter { Key = "prefix", Label = "Folder prefix", Required = false },
+                    }
+                },
+                new Platform
+                {
+                    Key = "adls",
+                    Label = "Azure Data Lake Storage",
+                    Type = "storage",
+                    Image = "/images/platforms/azure_storage.png",
+                    Auth = new List<string> { "accountkey", "sastoken", "connectionstring" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "account", Label = "Storage account", Required = true },
+                        new ResourceParameter { Key = "container", Label = "Container (file system)", Required = true },
+                        new ResourceParameter { Key = "prefix", Label = "Folder prefix", Required = false },
+                    }
+                }
             };
         }
     }

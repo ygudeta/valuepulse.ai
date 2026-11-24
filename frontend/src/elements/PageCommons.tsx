@@ -7,7 +7,13 @@ export const PageCommons: m.Component = {
     view: () => (
         <div class="PageCommons">
             {/** Modal & Drawer windows */}
-            <dialog oncreate={({ dom }) => ($V.dialogs.wrapper = dom as HTMLDialogElement)}>
+            <dialog
+                oncreate={({ dom }) => {
+                    $V.dialogs.wrapper = dom as HTMLDialogElement;
+                    // a dialog opened while the page was still mounting (e.g. from a link): show it now
+                    if ($V.dialogs.list.size && !(dom as HTMLDialogElement).open) (dom as HTMLDialogElement).show();
+                }}
+            >
                 {Array.from($V.dialogs.list.values(), ({ component, attributes }, index) => {
                     attributes._index = index;
                     return m(DialogPanel, attributes, m(component, attributes));

@@ -31,6 +31,8 @@ export const QueryUpsert: m.ClosureComponent<QueryUpsert> = ({ attrs }) => {
             pinned: false,
             repository: null,
             source: { from: "", entity: null },
+            /** composable engine key the query runs on (null = compute pushdown) */
+            engine: null as string | null,
         },
         payloadGet = () =>
             $U.object.clone(payload, (cloned) => {

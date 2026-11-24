@@ -690,7 +690,10 @@ namespace ValuePulse.Backend.API.Service.Jobs
                         else if (widget is WidgetTable tableWidget)
                             tableWidget.Option = MapToType<ViewTable>(liveComp.Option);
                         else if (widget is WidgetMap mapWidget)
-                            mapWidget.Option = MapToType<ViewMap>(liveComp.Option);
+                            // the map as built from the rows (points, flows or filled regions); the generic component of a
+                            // map is only its table, which drew an empty map ("No locations to show")
+                            mapWidget.Option = MapToType<ViewMap>(built != null && built.TryGetValue(widget.Name, out var bm) && bm.Option != null
+                                ? bm.Option : liveComp.Option);
 
                         widget.Series = liveComp.Series;
                         widget.Metrics = liveComp.ChartMetrics;

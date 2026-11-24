@@ -19,7 +19,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public async Task<OrchestrationResult> ExecuteAsync(OrchestrationContext context)
         {
             var summaryPrompt = BuildPromptFromSteps(context.Steps);
-            var summary = await _openAIService.GetChatCompletionAsync(summaryPrompt);
+            var summary = await _openAIService.GetChatCompletionAsync(summaryPrompt, context.AiFor("summarizing-agent", "Summarizing Agent", "tier2"));
 
             return new OrchestrationResult
             {

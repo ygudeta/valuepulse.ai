@@ -10,8 +10,18 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
             try
             {
+                // 0. Quoted identifiers are names, not SQL: set them aside so the formatter can't touch them
+                //    (it turned `electric-tesla-442818-t2` into `electric - tesla -442818 - t2`, read as minus signs)
+                var quoted = new List<string>();
+                var protectedSql = Regex.Replace(sql, @"`[^`]*`|""[^""]*""|\[[^\]]*\]", m =>
+                {
+                    quoted.Add(m.Value);
+                    return $"vpq{quoted.Count - 1}x";
+                });
+
                 // 1. Run the library formatter
-                var formatted = SQL.Formatter.SqlFormatter.Format(sql);
+                var formatted = SQL.Formatter.SqlFormatter.Format(protectedSql);
+                formatted = Regex.Replace(formatted, @"\bvpq(\d+)x\b", m => quoted[int.Parse(m.Groups[1].Value)]);
 
                 // 2. Fix Padding Inside Delimiters
                 // Regex Breakdown:

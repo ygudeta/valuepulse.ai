@@ -1,0 +1,1722 @@
+{
+  "id": "R4",
+  "kind": "research",
+  "product": 174,
+  "prompt": "Which event types go over budget most often, what were the biggest overspends, and were the expenses behind them approved?",
+  "repeat": 2,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 82.7,
+  "error": null,
+  "startedUtc": "2026-11-14T06:21:54.38187Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6147,
+      "input": 2375,
+      "output": 1294,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5226,
+      "input": 17629,
+      "output": 986,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6408,
+      "input": 17643,
+      "output": 1269,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7857,
+      "input": 17646,
+      "output": 1598,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5797,
+      "input": 17633,
+      "output": 1259,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7369,
+      "input": 17607,
+      "output": 1414,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13792,
+      "input": 17613,
+      "output": 3469,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 18306,
+      "input": 18303,
+      "output": 3652,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7618,
+      "input": 12548,
+      "output": 1328,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7893,
+      "input": 12527,
+      "output": 1461,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5240,
+      "input": 2573,
+      "output": 1052,
+      "cacheRead": 0
+    },
+    {
+      "component": "research-report",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 8160,
+      "input": 2763,
+      "output": 1897,
+      "cacheRead": 0
+    },
+    {
+      "component": "summary-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1398,
+      "input": 609,
+      "output": 131,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Event budget overspends and expense approval\n\n\u003Cul data-key-figures\u003E\u003Cli data-accent=\u0022true\u0022\u003E\u003Csmall\u003EOver-budget records\u003C/small\u003E\u003Cb\u003E5 of 52\u003C/b\u003E\u003Cspan\u003Eall budget records, all in Food\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003EFood over-budget rate\u003C/small\u003E\u003Cb\u003E22.7%\u003C/b\u003E\u003Cspan\u003E5 of 22 Food budget records\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ELargest single overspend\u003C/small\u003E\u003Cb\u003E$24.25\u003C/b\u003E\u003Cspan\u003EFood category\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003ETotal overspend\u003C/small\u003E\u003Cb\u003E$47.91\u003C/b\u003E\u003Cspan\u003EFood category, five records\u003C/span\u003E\u003C/li\u003E\u003C/ul\u003E\n\nOnly one budget category went over budget: Food, with 5 of its 22 budget records (22.7%) overspent, for a total overspend of $47.91 and a largest single overspend of $24.25. The other four categories had no overspends across their 30 records. The data cannot show whether the expenses behind these overspends were approved, because the joins needed for that analysis were not available.",
+        "id": "9a4e519e-e8cc-4823-b2f2-54b3c6a0c2e7",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Food is the only category over budget\n\nAcross all 52 budget records, 5 were over budget (9.6%). Every one of them sits in the Food category, so the overspend pattern is concentrated rather than spread across the business.\n\n- Food: 5 of 22 budget records over budget, an over-budget rate of 22.7%. \u003Csup data-cite\u003E6\u003C/sup\u003E\n- Advertisement, Club T-Shirts, Parking and Speaker Gifts: 0 over-budget records among 30 budget records combined. \u003Csup data-cite\u003E6\u003C/sup\u003E\n",
+        "id": "f06284f2-aaf0-4dbb-8ddf-7876fbfbcb2b",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "bar",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "category",
+                      "type": "ordinal",
+                      "displayName": "category"
+                    },
+                    {
+                      "name": "over_budget_count",
+                      "type": "number",
+                      "displayName": "over_budget_count",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      "Food",
+                      5
+                    ],
+                    [
+                      "Advertisement",
+                      0
+                    ],
+                    [
+                      "Club T-Shirts",
+                      0
+                    ],
+                    [
+                      "Parking",
+                      0
+                    ],
+                    [
+                      "Speaker Gifts",
+                      0
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": 3
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "a10298b2-eb10-4d90-a2ca-fba5139754cb",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "category",
+                "over_budget_count",
+                "budget_record_count",
+                "over_budget_rate",
+                "biggest_overspend",
+                "total_overspend"
+              ],
+              "rows": [
+                [
+                  "Food",
+                  "5",
+                  "22",
+                  "22.7%",
+                  "24.25",
+                  "47.91"
+                ],
+                [
+                  "Advertisement",
+                  "0",
+                  "15",
+                  "0.0%",
+                  "0",
+                  "0"
+                ],
+                [
+                  "Club T-Shirts",
+                  "0",
+                  "1",
+                  "0.0%",
+                  "0",
+                  "0"
+                ],
+                [
+                  "Parking",
+                  "0",
+                  "7",
+                  "0.0%",
+                  "0",
+                  "0"
+                ],
+                [
+                  "Speaker Gifts",
+                  "0",
+                  "7",
+                  "0.0%",
+                  "0",
+                  "0"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (SELECT COALESCE(t1.\u0060category\u0060, \u0027Unknown\u0027) AS category, t1.\u0060budget_id\u0060 AS budget_id, t1.\u0060amount\u0060 AS amount, t1.\u0060spent\u0060 AS spent FROM \u0060student_club\u0060.\u0060budget\u0060 AS t1 WHERE t1.\u0060amount\u0060 IS NOT NULL AND t1.\u0060spent\u0060 IS NOT NULL), cte_aggregation AS (SELECT c.category AS category, COUNT(DISTINCT c.budget_id) AS budget_record_count, SUM(CASE WHEN c.spent \u003E c.amount THEN 1 ELSE 0 END) AS over_budget_count, SUM(CASE WHEN c.spent \u003E c.amount THEN c.spent - c.amount ELSE 0 END) AS total_overspend, MAX(CASE WHEN c.spent \u003E c.amount THEN c.spent - c.amount ELSE 0 END) AS biggest_overspend, SUM(CASE WHEN c.spent \u003E c.amount THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(DISTINCT c.budget_id), 0) AS over_budget_rate FROM cte_cleaning AS c GROUP BY c.category) SELECT a.category AS category, a.over_budget_count AS over_budget_count, a.budget_record_count AS budget_record_count, a.over_budget_rate AS over_budget_rate, a.biggest_overspend AS biggest_overspend, a.total_overspend AS total_overspend FROM cte_aggregation AS a ORDER BY a.over_budget_count DESC, a.biggest_overspend DESC LIMIT 20 OFFSET 0"
+            },
+            "chunks": null,
+            "id": "49e53e59-feec-4598-a4dc-20f962cbb8a0",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0060cte_cleaning\u0060 AS (\n  SELECT\n    COALESCE(\u0060t1\u0060.\u0060category\u0060, \u0027Unknown\u0027) AS \u0060category\u0060,\n    \u0060t1\u0060.\u0060budget_id\u0060 AS \u0060budget_id\u0060,\n    \u0060t1\u0060.\u0060amount\u0060 AS \u0060amount\u0060,\n    \u0060t1\u0060.\u0060spent\u0060 AS \u0060spent\u0060\n  FROM\n    \u0060student_club\u0060.\u0060budget\u0060 AS \u0060t1\u0060\n  WHERE\n    NOT \u0060t1\u0060.\u0060amount\u0060 IS NULL\n    AND NOT \u0060t1\u0060.\u0060spent\u0060 IS NULL\n),\n\u0060cte_aggregation\u0060 AS (\n  SELECT\n    \u0060c\u0060.\u0060category\u0060 AS \u0060category\u0060,\n    COUNT(DISTINCT \u0060c\u0060.\u0060budget_id\u0060) AS \u0060budget_record_count\u0060,\n    SUM(\n      CASE\n        WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN 1\n        ELSE 0\n      END\n    ) AS \u0060over_budget_count\u0060,\n    SUM(\n      CASE\n        WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN \u0060c\u0060.\u0060spent\u0060 - \u0060c\u0060.\u0060amount\u0060\n        ELSE 0\n      END\n    ) AS \u0060total_overspend\u0060,\n    MAX(\n      CASE\n        WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN \u0060c\u0060.\u0060spent\u0060 - \u0060c\u0060.\u0060amount\u0060\n        ELSE 0\n      END\n    ) AS \u0060biggest_overspend\u0060,\n    SUM(\n      CASE\n        WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN 1\n        ELSE 0\n      END\n    ) * 1.0 / NULLIF(COUNT(DISTINCT \u0060c\u0060.\u0060budget_id\u0060), 0) AS \u0060over_budget_rate\u0060\n  FROM\n    \u0060cte_cleaning\u0060 AS \u0060c\u0060\n  GROUP BY\n    \u0060c\u0060.\u0060category\u0060\n)\nSELECT\n  \u0060a\u0060.\u0060category\u0060 AS \u0060category\u0060,\n  \u0060a\u0060.\u0060over_budget_count\u0060 AS \u0060over_budget_count\u0060,\n  \u0060a\u0060.\u0060budget_record_count\u0060 AS \u0060budget_record_count\u0060,\n  \u0060a\u0060.\u0060over_budget_rate\u0060 AS \u0060over_budget_rate\u0060,\n  \u0060a\u0060.\u0060biggest_overspend\u0060 AS \u0060biggest_overspend\u0060,\n  \u0060a\u0060.\u0060total_overspend\u0060 AS \u0060total_overspend\u0060\nFROM\n  \u0060cte_aggregation\u0060 AS \u0060a\u0060\nORDER BY\n  \u0060a\u0060.\u0060over_budget_count\u0060 DESC,\n  \u0060a\u0060.\u0060biggest_overspend\u0060 DESC\nLIMIT\n  20 OFFSET 0",
+            "chunks": null,
+            "id": "f1120a9d-e8bf-4ec9-8518-79cce854b20d",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "Which event types go over budget most often, what were the biggest overspends, and were the expenses behind them approved?",
+              "productId": 174,
+              "productName": "Student Club 360",
+              "ontologyProductId": 174,
+              "assets": [
+                {
+                  "id": 167,
+                  "name": "Student Club Budget Tracker",
+                  "tableKey": "vmcI_1sKKKyYDMOdW5cXgmWJNdAqn8PPnYyZcANnq-w",
+                  "table": "budget",
+                  "entity": "Budget",
+                  "used": true
+                },
+                {
+                  "id": 170,
+                  "name": "Club Revenue and Funding Records",
+                  "tableKey": "UJwVU0x9bDqRtI_XwZLHL9VPqZFwiqVVEMgyapUXXLc",
+                  "table": "income",
+                  "entity": "Income",
+                  "used": false
+                },
+                {
+                  "id": 171,
+                  "name": "Student Academic Major Directory",
+                  "tableKey": "agmtO3ob1tJLoEcwrygKXRcmsuEF0Z-IWHhyPHK7_lk",
+                  "table": "major",
+                  "entity": "Major",
+                  "used": false
+                },
+                {
+                  "id": 166,
+                  "name": "Student Club Event Attendance Records",
+                  "tableKey": "gRgPfmIld8cQpIoGN_k7fyjIqbKr_T3dgN-_jzKADsw",
+                  "table": "attendance",
+                  "entity": "Attendance",
+                  "used": false
+                },
+                {
+                  "id": 168,
+                  "name": "Student Club Event Register",
+                  "tableKey": "LH5KrZtUko6D_aS28WNa3Ck0FqyTr9x2pIXtD3PSM4A",
+                  "table": "event",
+                  "entity": "Event",
+                  "used": false
+                },
+                {
+                  "id": 169,
+                  "name": "Student Club Expense Records",
+                  "tableKey": "iMa7_IOe493IRjb3dMJ-uGsqFOwoDtCvv82fLFkLDRk",
+                  "table": "expense",
+                  "entity": "Expense",
+                  "used": false
+                },
+                {
+                  "id": 172,
+                  "name": "Student Club Membership Roster",
+                  "tableKey": "l7LQieOKfKyMXEf3jULClCKOih-nnGmwpSyMqqag7ao",
+                  "table": "member",
+                  "entity": "Member",
+                  "used": false
+                },
+                {
+                  "id": 173,
+                  "name": "ZIP Code Geographic Reference Directory",
+                  "tableKey": "LgAgSFgeJPDN1yre20V83VMV4STxVSDwk29Y3hdoinQ",
+                  "table": "zip_code",
+                  "entity": "Zip Code",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Student Club 360 ontology",
+                  "stage": {
+                    "productId": 174,
+                    "productName": "Student Club 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Student Organization Management",
+                    "entities": [
+                      {
+                        "name": "Budget",
+                        "description": "Planned spending allocation for an event by category, with utilization and overspend tracking.",
+                        "table": "Student Club Budget Tracker",
+                        "used": true
+                      },
+                      {
+                        "name": "Event",
+                        "description": "Club activity such as a meeting, game, or social gathering with date, location, type, and status.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Expense",
+                        "description": "Cost incurred by a member against an event budget, subject to approval and reimbursement.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Budget",
+                        "verb": "allocates funds for",
+                        "to": "Event",
+                        "cardinality": "N:1",
+                        "description": "Each budget category line allocates planned spending for a specific event."
+                      },
+                      {
+                        "from": "Expense",
+                        "verb": "is charged to",
+                        "to": "Budget",
+                        "cardinality": "N:1",
+                        "description": "Each expense is charged against a single event budget line, consuming its allocation."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Budget \u00B7 linked to Event and Expense"
+                  }
+                }
+              ]
+            },
+            "id": "cf1f0f6c-8bc1-4ac8-a6cf-535dc0a4e20c",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--wallet]",
+              "color": "#14B8A6",
+              "friendlyName": "Student Club Budget Tracker",
+              "type": "Table",
+              "path": "student_club.budget",
+              "figure": {
+                "label": "Rows",
+                "value": 52
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.7,
+                    "evidence": "Description says it is a reference to the associated event, and values are opaque record IDs (rec...) with no URL format",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "integrity",
+                      "label": "Integrity",
+                      "color": "muted",
+                      "note": "The column references the event entity. The referenced table and key are inferred from naming, so they must be verified before enforcement.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "event",
+                          "id": "fkReferenceTable",
+                          "label": "Reference Table",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "text",
+                          "value": "event_id",
+                          "id": "fkReferenceField",
+                          "label": "Reference Field",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "conformity",
+                      "label": "Conformity",
+                      "color": "base",
+                      "note": "Description states the value is a reference or URL. A baseline format accepts either an http(s) URL or an event identifier with an EVT- prefix. The pattern should be confirmed against real samples.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "^(https?://\\S\u002B|EVT-[A-Za-z0-9-]\u002B)$",
+                          "id": "format",
+                          "label": "Required Format or Pattern",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "check",
+                          "value": [],
+                          "options": [],
+                          "id": "allowedValues",
+                          "label": "Allowed Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Reference to the associated event. Budget lines may be unlinked during planning, so a small tolerance is allowed. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 1,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "sXx-B1wNip--4Wq8sfTCy1z3VL9W8CvXZw_I453-qco",
+                  "name": "link_to_event",
+                  "note": "A reference or identifier that links the record to its associated event."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.lifecycle_state",
+                      "label": "Stage in a process or workflow"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.9,
+                    "evidence": "Description describes a process stage and the three distinct values are Planning, Open and Closed",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "Closed",
+                      "Open",
+                      "Planning"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "conformity",
+                      "label": "Conformity",
+                      "color": "base",
+                      "note": "Business meaning lists planning/open/closed, while the description lists planned/active/completed. Allowed values include both vocabularies until the authoritative set is confirmed.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "",
+                          "id": "format",
+                          "label": "Required Format or Pattern",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "check",
+                          "value": [],
+                          "options": [],
+                          "id": "allowedValues",
+                          "label": "Allowed Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "validity",
+                      "label": "Validity",
+                      "color": "violet",
+                      "note": "Status must come from a controlled workflow vocabulary. The lookup table name is inferred. Descriptions conflict between \u0027planned/active/completed\u0027 and \u0027planning/open/closed\u0027, so the lookup should be verified before use.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "event_status_lookup",
+                          "id": "lookupTable",
+                          "label": "Lookup Table",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "text",
+                          "value": "status_code",
+                          "id": "lookupField",
+                          "label": "Lookup Field",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Lifecycle state of the linked event is expected for every budget line. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "1FQ5P-64t5FlbISq9K0Ja93w0wARHiLB4FRgaQHTxQw",
+                  "name": "event_status",
+                  "note": "The current lifecycle state of the event, such as planned, active, or completed."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.monetary_amount",
+                      "label": "Monetary value or amount"
+                    },
+                    "kind": "measure",
+                    "unit": "currency units",
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.9,
+                    "evidence": "Description states a monetary allocation and integer values range from 10 to 300",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "plausibility",
+                      "label": "Plausibility",
+                      "color": "cyan",
+                      "note": "Budgeted amount is described as a total allocation in whole currency units, so negative values are implausible. The upper bound is a placeholder and should be calibrated from real data.",
+                      "conditions": [
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "minValue",
+                          "label": "Minimum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 1000000000,
+                          "min": null,
+                          "max": null,
+                          "id": "maxValue",
+                          "label": "Maximum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Budgeted amount is a core financial measure and should always be populated. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "3UUuh2nJOOGCiAeqS62TACo99wjLMpZ3Q_jEZ9qjzNk",
+                  "name": "amount",
+                  "note": "The monetary value of the budget transaction or allocation, stored as an integer."
+                },
+                {
+                  "type": "Double",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.monetary_amount",
+                      "label": "Monetary value or amount"
+                    },
+                    "kind": "measure",
+                    "unit": "currency units",
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description describes unspent budget money and values include decimals and a negative minimum of -23.06",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "consistency",
+                      "label": "Consistency",
+                      "color": "info",
+                      "note": "Business meaning defines remaining as amount minus spent, so it should reconcile within the same record. This is an intra-record check rather than a cross-system check.",
+                      "conditions": [
+                        {
+                          "type": "radio",
+                          "value": "false",
+                          "options": [
+                            {
+                              "id": "yes",
+                              "label": "Yes"
+                            },
+                            {
+                              "id": "no",
+                              "label": "No"
+                            }
+                          ],
+                          "id": "checkAcrossSystems",
+                          "label": "Check Consistency Across Systems",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Remaining balance is a derived financial measure that should be populated for every budget line. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "ydAVxj4SijWJsOm_UsjwGG4sUo7Wa-C76BBjhNmKMpc",
+                  "name": "remaining",
+                  "note": "The portion of the budget that has not yet been spent."
+                },
+                {
+                  "type": "Double",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "financial",
+                      "label": "Financial"
+                    },
+                    "attribute": {
+                      "key": "class.monetary_amount",
+                      "label": "Monetary value or amount"
+                    },
+                    "kind": "measure",
+                    "unit": "currency units",
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description describes expended money and values range from 0 to 295.12",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "plausibility",
+                      "label": "Plausibility",
+                      "color": "cyan",
+                      "note": "Amount spent cannot logically be negative. The upper bound is left open because overspending is permitted and is captured by remaining.",
+                      "conditions": [
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "minValue",
+                          "label": "Minimum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": null,
+                          "min": null,
+                          "max": null,
+                          "id": "maxValue",
+                          "label": "Maximum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Spent amount should be recorded for each budget line, with zero used when no spending has occurred. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "KiDKwGBDw9DIFIW5FxJ1vBgmZNwuchNxvB-zON4Mgrg",
+                  "name": "spent",
+                  "note": "The amount of the budget that has been consumed to date."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.category",
+                      "label": "A categorical value from a set of options"
+                    },
+                    "kind": "category",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.9,
+                    "evidence": "Description defines an expense classification and five distinct text values such as Advertisement, Food, Parking",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": [
+                      "Advertisement",
+                      "Food",
+                      "Speaker Gifts",
+                      "Parking",
+                      "Club T-Shirts"
+                    ]
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "validity",
+                      "label": "Validity",
+                      "color": "violet",
+                      "note": "Categories should come from a controlled expense taxonomy. Examples in the business meaning (Food, Parking, Advertisement) suggest the lookup values. The lookup table name is inferred.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "expense_category",
+                          "id": "lookupTable",
+                          "label": "Lookup Table",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "text",
+                          "value": "category_name",
+                          "id": "lookupField",
+                          "label": "Lookup Field",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Expense category classifies each budget line and is needed for spending analysis. A small tolerance is allowed. No profiling data is available, so this is a baseline rule.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 1,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "YJ690198HCtXcmiFDWuPfTeLY3qKc531gBvnMco9FrQ",
+                  "name": "category",
+                  "note": "The classification group used to organize budget items or events by type."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.95,
+                    "evidence": "Description says it is the unique record identifier and all 20 sampled values are distinct rec-prefixed IDs",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": null,
+                  "rules": [
+                    {
+                      "id": "uniqueness",
+                      "label": "Uniqueness",
+                      "color": "error",
+                      "note": "Description and business meaning define budget_id as the unique identifier of each budget line, so duplicates indicate a data integrity defect.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "budget_id",
+                          "id": "uniqueFields",
+                          "label": "Fields to Enforce Uniqueness",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxDuplicatePercent",
+                          "label": "Repeated values allowed (%)",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Primary identifier of the budget record. Profiling is empty, so this is a baseline rule. Identifiers must never be null.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "O7ghNVhNDtMbhv7CmQ9UVCbvATaAJj_7eSKrmGLu9zE",
+                  "name": "budget_id",
+                  "note": "The unique identifier for a budget record."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "vmcI_1sKKKyYDMOdW5cXgmWJNdAqn8PPnYyZcANnq-w",
+              "name": "budget",
+              "note": "This table appears to hold budget records for a student club, likely tracking allocated funds, spending, and remaining balances across activities or categories. It supports KPIs such as budget utilization, actual spend versus allocation, and remaining funds per period. Typical uses include monitoring club finances, preparing reports for leadership or sponsors, and planning future allocations based on past spending."
+            },
+            "chunks": null,
+            "id": "433c9f26-4b60-4410-9cb6-98582bd565df",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Direct answer",
+          "description": "Food is the only category in the sampled rows with overspending: 5 of 22 budget records (22.73%) went over budget, totaling 47.91 with a largest single overspend of 24.25. Advertisement and Club T-Shirts show no overspend. The profile declares 5 rows but includes only 3 samples, and it has no approval-status column, so the approval question cannot be answered from this dataset.",
+          "sql": "WITH \u0060cte_cleaning\u0060 AS (SELECT COALESCE(\u0060t1\u0060.\u0060category\u0060, \u0027Unknown\u0027) AS \u0060category\u0060, \u0060t1\u0060.\u0060budget_id\u0060 AS \u0060budget_id\u0060, \u0060t1\u0060.\u0060amount\u0060 AS \u0060amount\u0060, \u0060t1\u0060.\u0060spent\u0060 AS \u0060spent\u0060 FROM \u0060student_club\u0060.\u0060budget\u0060 AS \u0060t1\u0060 WHERE NOT \u0060t1\u0060.\u0060amount\u0060 IS NULL AND NOT \u0060t1\u0060.\u0060spent\u0060 IS NULL), \u0060cte_aggregation\u0060 AS (SELECT \u0060c\u0060.\u0060category\u0060 AS \u0060category\u0060, COUNT(DISTINCT \u0060c\u0060.\u0060budget_id\u0060) AS \u0060budget_record_count\u0060, SUM(CASE WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN 1 ELSE 0 END) AS \u0060over_budget_count\u0060, SUM(CASE WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN \u0060c\u0060.\u0060spent\u0060 - \u0060c\u0060.\u0060amount\u0060 ELSE 0 END) AS \u0060total_overspend\u0060, MAX(CASE WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN \u0060c\u0060.\u0060spent\u0060 - \u0060c\u0060.\u0060amount\u0060 ELSE 0 END) AS \u0060biggest_overspend\u0060, SUM(CASE WHEN \u0060c\u0060.\u0060spent\u0060 \u003E \u0060c\u0060.\u0060amount\u0060 THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(DISTINCT \u0060c\u0060.\u0060budget_id\u0060), 0) AS \u0060over_budget_rate\u0060 FROM \u0060cte_cleaning\u0060 AS \u0060c\u0060 GROUP BY \u0060c\u0060.\u0060category\u0060) SELECT \u0060a\u0060.\u0060category\u0060 AS \u0060category\u0060, \u0060a\u0060.\u0060over_budget_count\u0060 AS \u0060over_budget_count\u0060, \u0060a\u0060.\u0060budget_record_count\u0060 AS \u0060budget_record_count\u0060, \u0060a\u0060.\u0060over_budget_rate\u0060 AS \u0060over_budget_rate\u0060, \u0060a\u0060.\u0060biggest_overspend\u0060 AS \u0060biggest_overspend\u0060, \u0060a\u0060.\u0060total_overspend\u0060 AS \u0060total_overspend\u0060 FROM \u0060cte_aggregation\u0060 AS \u0060a\u0060 ORDER BY \u0060a\u0060.\u0060over_budget_count\u0060 DESC, \u0060a\u0060.\u0060biggest_overspend\u0060 DESC LIMIT 20 OFFSET 0",
+          "chartType": "bar",
+          "x": "category",
+          "y": [
+            "over_budget_count"
+          ],
+          "series": "",
+          "size": null,
+          "columns": [
+            "category",
+            "over_budget_count",
+            "budget_record_count",
+            "over_budget_rate",
+            "biggest_overspend",
+            "total_overspend"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "2a00b2a6-a362-4307-a006-343c428f9131",
+        "title": "[6] Direct answer",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Size of the overspends\n\nThe Food overspends are modest in size. The largest single overspend was $24.25, and the five overspends add up to $47.91 in total.\n\n- Largest single Food overspend: $24.25. \u003Csup data-cite\u003E6\u003C/sup\u003E\n- Total Food overspend across the five over-budget records: $47.91. \u003Csup data-cite\u003E6\u003C/sup\u003E\n",
+        "id": "ccd54cd8-ca96-47f8-aa90-0980fdf85f09",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Approval status of the expenses\n\nThis part of the question is not answered. The expense analysis that would link overspent events to approved and unapproved costs could not run, so no approval share is available.\n\n- The expense-by-approval breakdown for overspent events failed to run, and no declared join links the budget table to the expense table. \u003Csup data-cite\u003E3\u003C/sup\u003E\u003Csup data-cite\u003E6\u003C/sup\u003E\n",
+        "id": "44342c56-7da5-490b-b8ca-97915eea59fd",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "\n### Caveats\n\n- The question asks about event types, but the only result that ran groups by budget category. Event type could not be linked to budget records because the budget-to-event join is not declared, so the findings describe budget categories, not event types.\n- Five of six analysis steps failed against the data, including the over-budget rate by event type, the largest overspends by event, the approval split, and the budget-to-expense cross-check. Event-level overspend detail is therefore unavailable.\n- Only 52 budget records were available in total, and Food accounts for 22 of them. The 22.7% rate rests on a small number of records.\n- Budget rows with a NULL amount or NULL spent value were excluded from the over-budget test.\n",
+        "id": "8793ef9f-3a3e-4006-99ec-4fcbea2fe175",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "4ce05b50-c080-43df-9405-da868ead81ae",
+            "title": "[1] Over-budget rate by event type",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "529884d4-5b97-48c0-83a6-ef1bd6b61455",
+            "title": "[2] Largest individual overspends",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "5ac18ac4-49a5-4d1b-9806-3153cd932cdb",
+            "title": "[3] Approved vs unapproved expenses on overspent events",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "15d26527-a0e7-45a4-9c0a-069c7a8f0e73",
+            "title": "[4] Cross-check budget spent against expense records",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "markdown",
+            "data": "_This step could not run: the query failed against the data._",
+            "id": "14d39dc4-1ee4-4e4e-aae9-c12f0753576a",
+            "title": "[5] Coverage of events with budget data",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "d5d678b6-6dc4-4bf4-87ab-9a2d94e2c3b2",
+        "title": "Evidence: 5 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "Which event types go over budget most often, what were the biggest overspends, and were the expenses behind them approved?",
+          "productId": 174,
+          "productName": "Student Club 360",
+          "ontologyProductId": 174,
+          "assets": [
+            {
+              "id": 167,
+              "name": "Student Club Budget Tracker",
+              "tableKey": "vmcI_1sKKKyYDMOdW5cXgmWJNdAqn8PPnYyZcANnq-w",
+              "table": "budget",
+              "entity": "Budget",
+              "used": true
+            },
+            {
+              "id": 170,
+              "name": "Club Revenue and Funding Records",
+              "tableKey": "UJwVU0x9bDqRtI_XwZLHL9VPqZFwiqVVEMgyapUXXLc",
+              "table": "income",
+              "entity": "Income",
+              "used": false
+            },
+            {
+              "id": 171,
+              "name": "Student Academic Major Directory",
+              "tableKey": "agmtO3ob1tJLoEcwrygKXRcmsuEF0Z-IWHhyPHK7_lk",
+              "table": "major",
+              "entity": "Major",
+              "used": false
+            },
+            {
+              "id": 166,
+              "name": "Student Club Event Attendance Records",
+              "tableKey": "gRgPfmIld8cQpIoGN_k7fyjIqbKr_T3dgN-_jzKADsw",
+              "table": "attendance",
+              "entity": "Attendance",
+              "used": false
+            },
+            {
+              "id": 168,
+              "name": "Student Club Event Register",
+              "tableKey": "LH5KrZtUko6D_aS28WNa3Ck0FqyTr9x2pIXtD3PSM4A",
+              "table": "event",
+              "entity": "Event",
+              "used": false
+            },
+            {
+              "id": 169,
+              "name": "Student Club Expense Records",
+              "tableKey": "iMa7_IOe493IRjb3dMJ-uGsqFOwoDtCvv82fLFkLDRk",
+              "table": "expense",
+              "entity": "Expense",
+              "used": false
+            },
+            {
+              "id": 172,
+              "name": "Student Club Membership Roster",
+              "tableKey": "l7LQieOKfKyMXEf3jULClCKOih-nnGmwpSyMqqag7ao",
+              "table": "member",
+              "entity": "Member",
+              "used": false
+            },
+            {
+              "id": 173,
+              "name": "ZIP Code Geographic Reference Directory",
+              "tableKey": "LgAgSFgeJPDN1yre20V83VMV4STxVSDwk29Y3hdoinQ",
+              "table": "zip_code",
+              "entity": "Zip Code",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 1,
+                "available": 8,
+                "sources": [
+                  {
+                    "name": "Student Club Budget Tracker",
+                    "entity": "Budget",
+                    "tableId": "vmcI_1sKKKyYDMOdW5cXgmWJNdAqn8PPnYyZcANnq-w"
+                  }
+                ],
+                "businessMetrics": 22,
+                "withFormula": 6,
+                "glossaries": 2,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 1 of 8 datasets: Budget"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Over-budget rate by event type (could not run)",
+                        "metrics": [
+                          "Over-budget rate"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Largest individual overspends (could not run)",
+                        "metrics": [],
+                        "breakdowns": [
+                          "Breakdown"
+                        ]
+                      },
+                      {
+                        "title": "[3] Approved vs unapproved expenses on overspent events (could not run)",
+                        "metrics": [
+                          "Unapproved expense share"
+                        ],
+                        "breakdowns": [
+                          "Driver"
+                        ]
+                      },
+                      {
+                        "title": "[4] Cross-check budget spent against expense records (could not run)",
+                        "metrics": [],
+                        "breakdowns": [
+                          "Cross-check"
+                        ]
+                      },
+                      {
+                        "title": "[5] Coverage of events with budget data (could not run)",
+                        "metrics": [
+                          "Events with budget or expense coverage"
+                        ],
+                        "breakdowns": [
+                          "Coverage"
+                        ]
+                      },
+                      {
+                        "title": "[6] Direct answer",
+                        "metrics": [
+                          "Over-budget count"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "6 steps: Over-budget rate by event type \u00B7 Largest individual overspends \u00B7 Approved vs unapproved expenses on overspent events \u00B7 Cross-check budget spent against expense records \u00B7 Coverage of events with budget data \u00B7 Direct answer"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Budget Record Count",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Count of distinct budget records.",
+                    "formula": "COUNT(DISTINCT budget_id)",
+                    "table": "Student Club Budget Tracker",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Over budget count",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "SUM(CASE WHEN c.spent \u003E c.amount THEN 1 ELSE 0 END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total overspend",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "SUM(CASE WHEN c.spent \u003E c.amount THEN c.spent - c.amount ELSE 0 END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Biggest overspend",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "MAX(CASE WHEN c.spent \u003E c.amount THEN c.spent - c.amount ELSE 0 END)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Student Club Budget Tracker",
+                    "text": "Grain: One row represents one budget line for one event. An event can have multiple budget lines, one per expense category. The sample data shows 20 budget lines across 13 events."
+                  },
+                  {
+                    "table": "Student Club Budget Tracker",
+                    "text": "Balance rule: remaining equals amount minus spent. A negative remaining value signals an overspend and should trigger review."
+                  },
+                  {
+                    "table": "Student Club Budget Tracker",
+                    "text": "Null and zero meaning: A spent value of 0 usually means no expenses have been recorded yet, which is common for events still in Planning or early Open stages. It does not necessarily mean the line is\u2026"
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Budget Record Count (semantic layer, not certified); Over budget count, Total overspend and Biggest overspend (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Student Club 360 ontology",
+              "stage": {
+                "productId": 174,
+                "productName": "Student Club 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Student Organization Management",
+                "entities": [
+                  {
+                    "name": "Budget",
+                    "description": "Planned spending allocation for an event by category, with utilization and overspend tracking.",
+                    "table": "Student Club Budget Tracker",
+                    "used": true
+                  },
+                  {
+                    "name": "Event",
+                    "description": "Club activity such as a meeting, game, or social gathering with date, location, type, and status.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Expense",
+                    "description": "Cost incurred by a member against an event budget, subject to approval and reimbursement.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Budget",
+                    "verb": "allocates funds for",
+                    "to": "Event",
+                    "cardinality": "N:1",
+                    "description": "Each budget category line allocates planned spending for a specific event."
+                  },
+                  {
+                    "from": "Expense",
+                    "verb": "is charged to",
+                    "to": "Budget",
+                    "cardinality": "N:1",
+                    "description": "Each expense is charged against a single event budget line, consuming its allocation."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Budget \u00B7 linked to Event and Expense"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "Only one budget category went over budget: Food, with 5 of its 22 budget records (22.7%) overspent, for a total overspend of $47.91 and a largest single overspend of $24.25. The other four categories had no overspends across their 30 records. The data cannot show whether the expenses behind these overspends were approved, because the joins needed for that analysis were not available.",
+                "warnings": [],
+                "findings": [
+                  "Food: 5 of 22 budget records over budget, an over-budget rate of 22.7%.",
+                  "Advertisement, Club T-Shirts, Parking and Speaker Gifts: 0 over-budget records among 30 budget records combined.",
+                  "Largest single Food overspend: $24.25.",
+                  "Total Food overspend across the five over-budget records: $47.91.",
+                  "The expense-by-approval breakdown for overspent events failed to run, and no declared join links the budget table to the expense table."
+                ],
+                "checks": [
+                  "The question asks about event types, but the only result that ran groups by budget category. Event type could not be linked to budget records because the budget-to-event join is not declared, so the findings describe budget categories, not event types.",
+                  "Five of six analysis steps failed against the data, including the over-budget rate by event type, the largest overspends by event, the approval split, and the budget-to-expense cross-check. Event-level overspend detail is therefore unavailable.",
+                  "Only 52 budget records were available in total, and Food accounts for 22 of them. The 22.7% rate rests on a small number of records.",
+                  "Budget rows with a NULL amount or NULL spent value were excluded from the over-budget test."
+                ],
+                "stage": "analysis",
+                "summary": "5 findings"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 1 of 6 research steps"
+              }
+            }
+          ]
+        },
+        "id": "d5327626-d32a-4101-8a44-78390af773a1",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "buttons",
+        "data": [
+          {
+            "html": "Declare the link_to_event to event_id join so over-budget rates can be reported by event type.",
+            "action": {
+              "type": "followup",
+              "prompt": "Declare the link_to_event to event_id join so over-budget rates can be reported by event type.",
+              "reference": "Declare the link_to_event to event_id join so over-budget rates can be reported by event type.",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Declare the expense-to-budget and budget-to-event joins so the approved and unapproved cost split can be calculated for the five Food overspends.",
+            "action": {
+              "type": "followup",
+              "prompt": "Declare the expense-to-budget and budget-to-event joins so the approved and unapproved cost split can be calculated for the five Food overspends.",
+              "reference": "Declare the expense-to-budget and budget-to-event joins so the approved and unapproved cost split can be calculated for the five Food overspends.",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Which Food budget lines were overspent, and what expenses were charged to them?",
+            "action": {
+              "type": "followup",
+              "prompt": "Which Food budget lines were overspent, and what expenses were charged to them?",
+              "reference": "Which Food budget lines were overspent, and what expenses were charged to them?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          }
+        ],
+        "justify": "left",
+        "id": "336fbc69-c399-4c42-be81-2d2b09fa039a",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

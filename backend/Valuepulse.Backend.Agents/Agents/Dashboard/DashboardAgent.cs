@@ -76,6 +76,82 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         }
 
 
+        /// <summary>
+        /// Migration: each rebuilt widget keeps the source visual's chart type where its data has that shape (a line
+        /// stays a line, a bar a bar, a donut a donut); KPIs, maps, scatters and tables keep what the data supports.
+        /// </summary>
+        private static void KeepReferenceChartTypes(List<ExecutedQueryContext>? contexts, OrchestrationContext context)
+        {
+            if (contexts == null) return;
+            var categorical = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "bar", "column", "line", "area", "pie", "donut", "treemap", "funnel", "combo" };
+            foreach (var ctx in contexts)
+            {
+                var title = ctx.QueryResult?.Title;
+                if (title == null || ctx.Directive == null || !context.ReferenceSlots.TryGetValue(title, out var visual)) continue;
+                var chosen = ctx.Directive.ChartType ?? "";
+                // a table can show any result: a source table or matrix stays one
+                if (visual.Type is "table" or "matrix" && chosen is not ("table" or "kpi")) { ctx.Directive.ChartType = "table"; continue; }
+                if (!categorical.Contains(chosen)) continue; // kpi, map, scatter, heatmap…: the data decides
+                var want = visual.Type switch
+                {
+                    "line" => "line",
+                    "area" => "area",
+                    "column" or "bar" or "stacked" or "waterfall" => "bar",
+                    "combo" => "combo",
+                    "pie" => "pie",
+                    "donut" => "donut",
+                    "treemap" => "treemap",
+                    "funnel" => "funnel",
+                    _ => null,
+                };
+                // a pie needs one measure; a line/area needs an ordered axis or several points
+                if (want is "pie" or "donut" && (ctx.Metrics?.Count ?? 1) > 1) want = null;
+                if (want != null && !string.Equals(want, chosen, StringComparison.OrdinalIgnoreCase)) ctx.Directive.ChartType = want;
+            }
+        }
+
+        /// <summary>
+        /// Migration coverage: drop invented reference ids, link widgets to visuals by title, then plan once more for
+        /// the data visuals still missing (unless the plan's notes say why one can't be rebuilt).
+        /// </summary>
+        private async Task EnsureReferenceCoverageAsync(OrchestrationContext context, List<DashboardSuggestion> suggestions, string brief, DashboardStrategyPlan? plan)
+        {
+            var all = context.References.SelectMany(r => r.DataVisuals).ToList();
+            var valid = all.Select(v => v.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in suggestions)
+                if (w.ReferenceId == null || !valid.Contains(w.ReferenceId) || !claimed.Add(w.ReferenceId)) w.ReferenceId = null;
+            foreach (var w in suggestions.Where(w => w.ReferenceId == null && !string.IsNullOrWhiteSpace(w.Title)))
+            {
+                var match = all.FirstOrDefault(v => !claimed.Contains(v.Id) && string.Equals(v.Title?.Trim(), w.Title.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (match != null) { w.ReferenceId = match.Id; claimed.Add(match.Id); }
+            }
+            var notes = string.Join("\n", plan?.ThinkingProcess ?? new List<string>());
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(notes, @"Not rebuilt \[(r\d+p\d+v\d+)\]:?\s*([^\n]*)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                if (all.FirstOrDefault(v => v.Id.Equals(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) is { } skipped && !claimed.Contains(skipped.Id))
+                    skipped.SkipReason = m.Groups[2].Value.Trim().TrimEnd('.', '"');
+            var missing = all.Where(v => !claimed.Contains(v.Id) && v.SkipReason == null).ToList();
+            if (missing.Count == 0) return;
+
+            await context.ReportProgressAsync($"Rebuilding {missing.Count} more visual{(missing.Count == 1 ? "" : "s")} from your dashboard", "working", null);
+            var extraBrief = brief + "\n\n# ONLY THESE REFERENCE VISUALS ARE STILL MISSING — plan exactly one widget for each, with its referenceId (the others are planned already)\n"
+                             + string.Join("\n", missing.Select(v => $"[{v.Id}] {v.Type} \"{v.Title ?? "untitled"}\" on page \"{v.Page}\" — measures: {string.Join(", ", v.Measures)}; by: {string.Join(", ", v.Dimensions)}"));
+            var existing = string.Join("\n", suggestions.Select(s => $"- \"{s.Title}\" [{s.ReferenceId}] {s.VisualPattern}: {string.Join(", ", s.Metrics?.Select(m => m?.Name) ?? Enumerable.Empty<string?>())}"));
+            try
+            {
+                var extra = await _suggestionTool.ExecuteAsync(new Dictionary<string, object> { { "user_request", extraBrief } }, context, context.ScopedYaml, existing);
+                if (extra is DashboardStrategyPlan more && more.Widgets != null)
+                    foreach (var w in more.Widgets.Where(w => w?.ReferenceId != null && missing.Any(v => v.Id.Equals(w.ReferenceId, StringComparison.OrdinalIgnoreCase)) && claimed.Add(w.ReferenceId!)))
+                        suggestions.Add(w);
+                foreach (var v in missing.Where(v => !claimed.Contains(v.Id))) v.SkipReason ??= "No comparable data was found for it.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Second migration pass failed");
+                foreach (var v in missing) v.SkipReason ??= "Couldn't be planned on this data.";
+            }
+        }
+
         public async Task<OrchestrationResult> ExecuteAsync(OrchestrationContext context)
         {
             try
@@ -215,6 +291,11 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
 
                 if (!suggestions.Any()) throw new InvalidOperationException("Dashboard suggestion tool failed to generate a layout plan.");
 
+                // Migration: every data visual of the attached dashboard gets a widget (one focused second pass for
+                // any the first plan left out), unless the planner said why it can't be rebuilt.
+                if (context.References.Count > 0)
+                    await EnsureReferenceCoverageAsync(context, suggestions, refinedJsonForNextStep, suggestionResult as DashboardStrategyPlan);
+
                 // Trends read best by month: replace a daily date with the month grain unless the user asked for days.
                 // fields the planner took from a metric view ("mv:…", "alias|field") become joined fields
                 foreach (var w in suggestions.Where(x => x?.Dimensions != null))
@@ -232,10 +313,10 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                         m.SourceTableId = m.SourceTableId[Tools.Helpers.MetricView.Prefix.Length..];
                 EnforceMonthlyTrends(suggestions, context);
                 // A map needs coordinates: join the related table that has them, or show a ranked bar instead.
-                EnsureRequestedMap(suggestions, context);
+                if (context.References.Count == 0) EnsureRequestedMap(suggestions, context);
                 EnforceMapCoordinates(suggestions, context);
                 // must-answer guard: a view the request names in so many words is never left out
-                foreach (var t in Tools.Helpers.GeoWidgets.EnsureRequested(suggestions, context))
+                foreach (var t in context.References.Count > 0 ? new List<string>() : Tools.Helpers.GeoWidgets.EnsureRequested(suggestions, context))
                     _logger.LogInformation("Must-answer guard added {Title}", t);
                 // choropleths, path maps and seat maps: their own fields (a region; two ends with coordinates; the aircraft)
                 foreach (var w in suggestions.Where(x => x != null && Tools.Helpers.GeoWidgets.Visual(x.VisualPattern) is { chartType: "seatmap" } or { layer: "regions" or "flows" }))
@@ -351,6 +432,19 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                         sg.Page = activePageName;
                 foreach (var sg in suggestions.Where(sg => !string.IsNullOrWhiteSpace(sg?.Page) && !string.IsNullOrWhiteSpace(sg.Title)))
                     context.WidgetPages[sg.Title] = sg.Page.Trim();
+                // migration: which reference visual each widget rebuilds (its place on the page, the migration report)
+                context.ReferenceSlots.Clear();
+                if (context.References.Count > 0)
+                {
+                    var byId = context.References.SelectMany(r => r.DataVisuals).ToDictionary(v => v.Id, StringComparer.OrdinalIgnoreCase);
+                    foreach (var sg in suggestions.Where(x => !string.IsNullOrWhiteSpace(x?.ReferenceId) && !string.IsNullOrWhiteSpace(x.Title)))
+                        if (byId.TryGetValue(sg.ReferenceId!, out var visual))
+                        {
+                            visual.BuiltAs = sg.Title;
+                            visual.FieldMap = sg.FieldMap;
+                            context.ReferenceSlots[sg.Title] = visual;
+                        }
+                }
 
                 var sqlPayloads = await _sqlGenerationTool.ExecuteAsync(new Dictionary<string, object> { { "suggestions", suggestions } }, context) as List<SqlGenerationPayload>
                                   ?? new List<SqlGenerationPayload>();
@@ -386,7 +480,9 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                 var intelligentContexts = await _chartSelectionTool.ExecuteWithContextAsync(successfulContexts, context) as List<ExecutedQueryContext>;
 
                 // --- STEP 6.5: DIVERSITY PASS (prevent all-bar-chart dashboards) ---
-                DashboardDiversityPass.Apply(intelligentContexts);
+                // a migration keeps the source's chart types (no variety pass); otherwise vary the chart types
+                if (context.References.Count > 0) KeepReferenceChartTypes(intelligentContexts, context);
+                else DashboardDiversityPass.Apply(intelligentContexts);
                 LogQueryContexts("STEP 6: CHART SELECTION + DIVERSITY", intelligentContexts);
 
                 // --- STEP 7: RENDER FINAL VISUALIZATIONS (ECharts Option) ---

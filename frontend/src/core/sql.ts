@@ -33,6 +33,41 @@ interface SQLModelContext {
     repos: RepoNode[];
     colMap: Map<string, ColumnInfo[]>;
     dialect: LanguageIdEnum;
+    /** the table's business measures (semantic layer): suggested first, inserted as their SQL */
+    measures?: Array<BusinessMeasure>;
+}
+
+/** A defined measure: "total_customers" = COUNT(DISTINCT customer_id), with its label, description and synonyms */
+export interface BusinessMeasure {
+    name: string;
+    label?: string;
+    description?: string;
+    expression: string;
+    synonyms?: Array<string>;
+    businessSource?: string | null;
+}
+
+/** measures as completion items, first in the list: typing "rev" offers Revenue and inserts SUM(...) AS revenue */
+function measureItems(ctx: SQLModelContext, range: monaco.IRange): ICompletionItem[] {
+    return (ctx.measures ?? [])
+        .filter((m) => m.expression?.trim())
+        .map((m) => {
+            const title = m.label && m.label != m.name ? `${m.label} (${m.name})` : m.name;
+            return {
+                label: { label: title, description: m.expression } as any,
+                kind: monaco.languages.CompletionItemKind.Function,
+                detail: m.businessSource ? `Business definition · ${m.businessSource}` : "Measure",
+                documentation: {
+                    value: [m.description, "```sql\n" + `${m.expression} AS ${m.name}` + "\n```"]
+                        .filter(Boolean)
+                        .join("\n\n"),
+                },
+                insertText: `${m.expression} AS ${m.name}`,
+                filterText: [m.name, m.label, ...(m.synonyms ?? [])].filter(Boolean).join(" "),
+                sortText: " " + m.name.toLowerCase(),
+                range,
+            } as ICompletionItem;
+        });
 }
 
 const modelContexts = new WeakMap<monaco.editor.ITextModel, SQLModelContext>();
@@ -678,7 +713,11 @@ function initSQLAutocomplete(): void {
                     ? { keywords: [], syntax: [] }
                     : await fetchParserSuggestions(model, position, ctx.dialect);
 
-                return wrapCompletionItems(model, position, provideRepoCompletions(model, position, suggestions, ctx));
+                const items = provideRepoCompletions(model, position, suggestions, ctx);
+                // business measures first (not after a dot: that is a table's columns)
+                if (!isDotNavigationContext(model, position))
+                    items.unshift(...measureItems(ctx, getRange(model, position)));
+                return wrapCompletionItems(model, position, items);
             },
         });
 
@@ -690,6 +729,22 @@ function initSQLAutocomplete(): void {
                 const word = model.getWordAtPosition(position);
                 if (!word) return null;
 
+                // a measure's name: what it means and how it is computed
+                const measure = ctx.measures?.find((m) => m.name.toLowerCase() == word.word.toLowerCase());
+                if (measure)
+                    return {
+                        contents: [
+                            { value: `**${measure.label || measure.name}** · measure` },
+                            ...(measure.description ? [{ value: measure.description }] : []),
+                            { value: "```sql\n" + measure.expression + "\n```" },
+                        ],
+                        range: new monaco.Range(
+                            position.lineNumber,
+                            word.startColumn,
+                            position.lineNumber,
+                            word.endColumn,
+                        ),
+                    };
                 const matches = ctx.colMap.get(word.word);
                 if (!matches?.length) return null;
 
@@ -780,6 +835,12 @@ export function updateSQLModelRepos(model: monaco.editor.ITextModel, repos: Repo
     if (!ctx) return;
     ctx.repos = repos ?? [];
     ctx.colMap = buildColumnMap(ctx.repos);
+}
+
+/** The table's business measures for one model (semantic layer). */
+export function setSQLModelMeasures(model: monaco.editor.ITextModel, measures: Array<BusinessMeasure>): void {
+    const ctx = getContext(model);
+    if (ctx) ctx.measures = measures ?? [];
 }
 
 /** Update all models created via {@link createSQLModel}. */

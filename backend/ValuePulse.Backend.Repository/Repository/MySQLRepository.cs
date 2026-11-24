@@ -37,7 +37,6 @@ namespace ValuePulse.Backend.Repository.Repository
         public AppDbContext _context { get; set; }
         public ArangoGraphService _graphService { get; set; }
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
         private readonly ITableJobScheduler _tableJobScheduler;
 
         public MySQLRepository(
@@ -46,7 +45,6 @@ namespace ValuePulse.Backend.Repository.Repository
             ArangoGraphService graphService,
             ILogger<MySQLRepository> logger,
             SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService,
             ITableJobScheduler tableJobScheduler)
         {
             _context = context;
@@ -54,7 +52,6 @@ namespace ValuePulse.Backend.Repository.Repository
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
             _tableJobScheduler = tableJobScheduler;
         }
 
@@ -379,6 +376,81 @@ namespace ValuePulse.Backend.Repository.Repository
             return queryModel;
         }
         
+        /// <summary>
+        /// A query whose rows are read as they arrive (large results, Arrow streaming): same normalisation, safety check
+        /// and paging as the regular query, with a higher row cap. The caller reads the reader, then completes.
+        /// </summary>
+        /// <summary>An unopened connection to the source (bulk loading a WorkIQ sheet as a table).</summary>
+        public System.Data.Common.DbConnection CreateConnection(ConnectionDB authConnection)
+        {
+            var parameters = new MySqlConnectionParameters
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password
+            };
+            return new MySqlConnection(parameters.BuildConnectionString());
+        }
+
+        /// <summary>Runs one statement that returns no rows (write-back: CREATE VIEW / CREATE TABLE AS). The caller validates it.</summary>
+        public async Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken)
+        {
+            var parameters = new MySqlConnectionParameters
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password
+            };
+            await using var connection = new MySqlConnection(parameters.BuildConnectionString());
+            await connection.OpenAsync(cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = 600;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
+        {
+            var parameters = new MySqlConnectionParameters
+            {
+                Host = authConnection.Resource.Host,
+                Port = (int)authConnection.Resource.Port,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth.Credentials.Username,
+                Password = authConnection.Auth.Credentials.Password
+            };
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.MySQL);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
+            var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected.");
+            var stopwatch = Stopwatch.StartNew();
+            var connection = new MySqlConnection(parameters.BuildConnectionString());
+            await connection.OpenAsync(cancellationToken);
+            var command = connection.CreateCommand();
+            command.CommandText = paged.PaginatedSql;
+            command.CommandTimeout = 300;
+            System.Data.Common.DbDataReader reader;
+            try { reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, cancellationToken); }
+            catch (Exception ex)
+            {
+                await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, transpiled.TranspiledSql);
+                throw;
+            }
+            return new StreamingQuery(reader, paged.PaginatedSql, async (rows, ok, error) =>
+            {
+                stopwatch.Stop();
+                await reader.DisposeAsync(); await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, rows, ok, error, transpiled.TranspiledSql);
+            });
+        }
+
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
             try

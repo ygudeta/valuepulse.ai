@@ -9,9 +9,194 @@ using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Models.Graph.DTO;
 using ValuePulse.Backend.Models.Graph.Semantic;
+using ValuePulse.Backend.DialectRules;
 
 public static class SemanticModelMapper
 {
+    /// <summary>Every known column name of a view's table: physical columns, table columns, physical dimensions and the
+    /// scoped graph metadata. Used to repair column names the AI wrote as single-quoted text.</summary>
+    /// <summary>Does graph metadata describe this view's table? View table IDs come as a bare key ("abc"),
+    /// a full id ("Table/abc") or a name, so all three forms are compared.</summary>
+    public static bool IsTable(TableEmbeddingDto m, string? tableId)
+    {
+        var t = m?.TableVertex;
+        if (t == null || string.IsNullOrEmpty(tableId)) return false;
+        return t.Id == tableId || t.Key == tableId || t.Name == tableId
+               || tableId.EndsWith("/" + t.Key) || (t.Id ?? "").EndsWith("/" + tableId);
+    }
+
+    /// <summary>The graph's current column records for a view's table (a saved view keeps a copy from when it was built,
+    /// which lacks later descriptions, certifications and value dictionaries).</summary>
+    private static Dictionary<string, ColumnVertex> LiveColumns(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata)
+    {
+        var map = new Dictionary<string, ColumnVertex>(StringComparer.OrdinalIgnoreCase);
+        var physical = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        foreach (var c in (physical?.ColumnsWithProfiles?.Select(x => x.Column) ?? Enumerable.Empty<ColumnVertex>())
+                     .Concat(physical?.ColumnVertices ?? new List<ColumnVertex>()))
+            if (c?.Name != null && !map.ContainsKey(c.Name)) map[c.Name] = c;
+        return map;
+    }
+
+    /// <summary>
+    /// One physical column for the SQL prompt: name, type, unit, what it means (marked certified when a person wrote it)
+    /// and, for categorical columns, every stored value with its row count and meaning. Values are what the data really
+    /// holds, so filters can use them exactly ('B', not 'default').
+    /// </summary>
+    public enum ContextLayout { Classic, ProfileFirst, Lean, ProfileDimensionsMeasures }
+
+    /// <summary>Default order of each table's sections for callers that do not choose one (dashboards, analysis tools).
+    /// PulseIQ SQL generation passes Lean explicitly: Lean (profile, joins, measures; no derived dimensions) won the
+    /// ContextLift re-test 2 for single-question SQL (+2.9 over profile-first, +1.3 over classic, lowest cost).</summary>
+    public static ContextLayout Layout { get; set; } = ContextLayout.Classic;
+
+    /// <summary>Experiments only (ContextLift control arm): false = physical columns as name and type, as before value
+    /// dictionaries and descriptions were added.</summary>
+    public static bool IncludeColumnDetail { get; set; } = true;
+
+    /// <summary>Structured columns (label, unit, observed, values, rule, points to) instead of a free-text sentence.
+    /// Experiment switch until the ContextLift re-test decides.</summary>
+    public static bool StructuredColumns { get; set; } = false;
+
+    internal static void AppendPhysicalColumn(StringBuilder sb, ColumnVertex col, IReadOnlyList<string>? pointsTo = null)
+    {
+        if (StructuredColumns && IncludeColumnDetail)
+        {
+            AppendStructuredColumn(sb, col, pointsTo);
+            return;
+        }
+        if (!IncludeColumnDetail)
+        {
+            sb.AppendLine($"      - {col.Name} ({col.DataType})");
+            return;
+        }
+        var line = new StringBuilder($"      - {col.Name} ({col.DataType})");
+        if (!string.IsNullOrWhiteSpace(col.Classification?.Unit)) line.Append($" [unit: {col.Classification!.Unit}]");
+        var desc = col.Description ?? col.SemanticProfile?.Description;
+        if (!string.IsNullOrWhiteSpace(desc))
+        {
+            var certified = col.Stewardship?.DescriptionBy == "person";
+            // a person's description is kept nearly whole (it often explains every code); AI drafts stay short
+            line.Append($": {Clip(desc, certified ? 500 : 220)}{(certified ? " (confirmed by a person)" : "")}");
+        }
+        sb.AppendLine(line.ToString());
+        var observed = ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedLine(col);
+        if (observed != null) sb.AppendLine($"        observed: {observed}");
+        if (col.Values is { Count: > 0 } values)
+        {
+            var parts = values.Select(v =>
+            {
+                var text = $"'{(v.Value ?? "").Replace("'", "''")}' ({v.Count:N0})";
+                if (!string.IsNullOrWhiteSpace(v.Meaning)) text += $" = {Clip(v.Meaning, 80)}{(v.MeaningBy == "person" ? " (confirmed by a person)" : "")}";
+                return text;
+            });
+            sb.AppendLine($"        values: {string.Join("; ", parts)}");
+        }
+    }
+
+    /// <summary>
+    /// BIRD-style column: short label (or the person-confirmed description), unit, observed facts, values with meanings,
+    /// the rule of use, and what the column points to through joins.
+    /// </summary>
+    private static void AppendStructuredColumn(StringBuilder sb, ColumnVertex col, IReadOnlyList<string>? pointsTo)
+    {
+        var line = new StringBuilder($"      - {col.Name} ({col.DataType})");
+        var personDesc = col.Stewardship?.DescriptionBy == "person" ? col.Description : null;
+        if (!string.IsNullOrWhiteSpace(personDesc)) line.Append($" · {Clip(personDesc, 500)} (confirmed by a person)");
+        else
+        {
+            var label = col.Facts?.Label ?? col.SemanticProfile?.DisplayName ?? col.Description;
+            if (!string.IsNullOrWhiteSpace(label)) line.Append($" · {Clip(label, 80)}");
+        }
+        if (!string.IsNullOrWhiteSpace(col.Classification?.Unit)) line.Append($" [unit: {col.Classification!.Unit}]");
+        sb.AppendLine(line.ToString());
+        var observed = ValuePulse.Backend.Connectors.AI.SemanticDiscoveryAgent.ObservedLine(col);
+        if (observed != null) sb.AppendLine($"        observed: {observed}");
+        if (col.Values is { Count: > 0 } values)
+            sb.AppendLine("        values: " + string.Join("; ", values.Select(v =>
+                $"'{(v.Value ?? "").Replace("'", "''")}' ({v.Count:N0})" +
+                (string.IsNullOrWhiteSpace(v.Meaning) ? "" : $" = {Clip(v.Meaning, 80)}{(v.MeaningBy == "person" ? " (confirmed by a person)" : "")}"))));
+        if (!string.IsNullOrWhiteSpace(col.Facts?.Rule))
+            sb.AppendLine($"        rule: {Clip(col.Facts!.Rule!, 200)}{(col.Facts.By == "person" ? " (confirmed by a person)" : "")}");
+        if (pointsTo is { Count: > 0 })
+            sb.AppendLine($"        points to: {string.Join("; ", pointsTo)}");
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex JoinPair = new(
+        @"([\w\.\[\]""`]+)\.([\[""`]?\w+[\]""`]?)\s*=\s*([\w\.\[\]""`]+)\.([\[""`]?\w+[\]""`]?)",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static string Bare(string s) => s.Trim('[', ']', '"', '`').Split('.').Last().Trim('[', ']', '"', '`');
+
+    /// <summary>
+    /// Join facts for one table: for each join, which column of this table it uses, the other table and column, and the
+    /// cardinality derived from observed keys (a side is "one" when its join column has as many distinct values as
+    /// non-empty rows). Unknown when either side is unprofiled.
+    /// </summary>
+    internal static List<(string Column, string OtherTable, string OtherColumn, string? Cardinality)> JoinFacts(
+        SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata)
+    {
+        var result = new List<(string, string, string, string?)>();
+        var me = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        var myName = me?.TableVertex?.Name;
+        foreach (var rel in view.Relationships ?? new())
+        {
+            var m = JoinPair.Matches(rel.JoinExpression ?? "").LastOrDefault();
+            if (m == null) continue;
+            string lt = Bare(m.Groups[1].Value), lc = Bare(m.Groups[2].Value), rt = Bare(m.Groups[3].Value), rc = Bare(m.Groups[4].Value);
+            var leftIsMe = myName != null && string.Equals(lt, myName, StringComparison.OrdinalIgnoreCase);
+            var (myCol, otherTable, otherCol) = leftIsMe ? (lc, rt, rc) : (rc, lt, lc);
+            var other = scopedMetadata?.FirstOrDefault(x => string.Equals(x.TableVertex?.Name, otherTable, StringComparison.OrdinalIgnoreCase))
+                        ?? scopedMetadata?.FirstOrDefault(x => IsTable(x, rel.TargetTableId));
+            bool? Unique(TableEmbeddingDto? t, string column)
+            {
+                var c = (t?.ColumnsWithProfiles?.Select(x => x.Column) ?? Enumerable.Empty<ColumnVertex>())
+                        .Concat(t?.ColumnVertices ?? new List<ColumnVertex>())
+                        .FirstOrDefault(x => string.Equals(x?.Name, column, StringComparison.OrdinalIgnoreCase));
+                var p = c?.DataProfile;
+                if (p?.Distinct == null || p.NonNull is null or 0) return c?.IsPrimaryKey == true ? true : null;
+                return p.Distinct >= p.NonNull;
+            }
+            var mine = Unique(me, myCol); var theirs = Unique(other, otherCol);
+            string? card = rel.Cardinality;
+            if (card == null && mine != null && theirs != null)
+                card = (mine.Value, theirs.Value) switch
+                {
+                    (true, true) => "one_to_one", (true, false) => "one_to_many",
+                    (false, true) => "many_to_one", _ => "many_to_many",
+                };
+            result.Add((myCol, otherTable, otherCol, card));
+        }
+        return result;
+    }
+
+    internal static string PointsToText(string otherTable, string otherColumn, string? card) => card switch
+    {
+        "one_to_many" => $"one row here → many {otherTable} rows (join {otherTable}.{otherColumn}; aggregate before joining to avoid double counting)",
+        "many_to_one" => $"many rows here → one {otherTable} row (join {otherTable}.{otherColumn})",
+        "one_to_one" => $"one {otherTable} row (join {otherTable}.{otherColumn})",
+        "many_to_many" => $"many-to-many with {otherTable} (join {otherTable}.{otherColumn}; rows multiply)",
+        _ => $"{otherTable}.{otherColumn}",
+    };
+
+    private static string Clip(string s, int max)
+    {
+        var t = s.Replace("\r", " ").Replace("\n", " ").Trim();
+        return t.Length <= max ? t : t[..max].TrimEnd() + "...";
+    }
+
+    public static List<string> ColumnNamesOf(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata = null)
+    {
+        var names = new List<string>();
+        if (view == null) return names;
+        if (view.Columns != null) names.AddRange(view.Columns.Where(c => c != null).Select(c => c.Name));
+        if (view.TableColumns != null) names.AddRange(view.TableColumns.Select(c => c.Name));
+        if (view.Dimensions != null) names.AddRange(view.Dimensions.Where(d => d.DerivationType == "Physical" || string.Equals(d.Name, d.Expression, StringComparison.OrdinalIgnoreCase)).Select(d => d.Name));
+        var physical = scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId));
+        if (physical?.ColumnVertices != null) names.AddRange(physical.ColumnVertices.Select(c => c.Name));
+        if (physical?.ColumnsWithProfiles != null) names.AddRange(physical.ColumnsWithProfiles.Where(c => c.Column != null).Select(c => c.Column.Name));
+        return names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
 
     public static string ToSemanticModel(List<TableEmbeddingDto> tables)
     {
@@ -214,8 +399,14 @@ public static class SemanticModelMapper
          List<DatasetReference> datasets = null,
          string dialect = null,
          List<TableEmbeddingDto> scopedMetadata = null,
-         List<string> primaryConceptTableIds = null)
+         List<string> primaryConceptTableIds = null,
+         ContextLayout? layout = null,
+         string? question = null)
     {
+        // per task: PulseIQ SQL asks for Lean with the question (only the measures it needs); everything else gets the
+        // full Classic layout unless the experiment default says otherwise
+        var Layout = layout ?? SemanticModelMapper.Layout;
+        var questionTerms = question == null ? null : MeasureMatcher.Terms(question);
         if (viewsWithProfiles == null || !viewsWithProfiles.Any()) return "# No semantic models available.";
 
         var quotedNameLookup = (dialect != null && scopedMetadata != null)
@@ -236,6 +427,7 @@ public static class SemanticModelMapper
         foreach (var item in viewsWithProfiles)
         {
             var view = item.View;
+            var viewColumns = ColumnNamesOf(view, scopedMetadata);
             var profiles = item.Profiles ?? new List<ColumnProfileSnapshotVertex>();
             var profileLookup = profiles.ToDictionary(p => p.ColumnName, p => p, StringComparer.OrdinalIgnoreCase);
 
@@ -264,81 +456,82 @@ public static class SemanticModelMapper
             if (!string.IsNullOrWhiteSpace(view.RowGranularity))
                 sb.AppendLine($"    grain: \"{Sanitize(view.RowGranularity)}\"");
 
+            var msb = new StringBuilder(); var dsb = new StringBuilder(); var psb = new StringBuilder(); var jsb = new StringBuilder();
             // --- 3. MEASURES ---
             if (view.Measures?.Any() == true)
             {
-                sb.AppendLine("    measures:");
-                foreach (var m in view.Measures.Where(x => x.IsValid))
+                msb.AppendLine("    measures:");
+                foreach (var m in MeasureMatcher.Select(view.Measures.Where(x => x.IsValid), questionTerms))
                 {
-                    sb.AppendLine($"      - id: {m.Name}");
-                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+                    msb.AppendLine($"      - id: {m.Name}");
+                    msb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
 
                     if (typeHint.Contains("Virtual"))
-                        sb.AppendLine($"        source_col: \"{Sanitize(m.Expression)}\"");
+                        msb.AppendLine($"        source_col: \"{SqlValue(m.Expression)}\"");
 
                     if (m.Synonyms != null && m.Synonyms.Any())
-                        sb.AppendLine($"        synonyms: [{string.Join(", ", m.Synonyms)}]");
+                        msb.AppendLine($"        synonyms: [{string.Join(", ", m.Synonyms)}]");
 
                     if (!string.IsNullOrWhiteSpace(m.BusinessSource))
                     {
                         // Defined by the business: the planner should prefer it and keep its name.
-                        sb.AppendLine($"        business_metric: true");
-                        sb.AppendLine($"        name: \"{Sanitize(m.Label ?? m.Name)}\"");
-                        sb.AppendLine($"        defined_in: \"{Sanitize(m.BusinessSource)}\"");
+                        msb.AppendLine($"        business_metric: true");
+                        msb.AppendLine($"        name: \"{Sanitize(m.Label ?? m.Name)}\"");
+                        msb.AppendLine($"        defined_in: \"{Sanitize(m.BusinessSource)}\"");
                         if (!string.IsNullOrWhiteSpace(m.Description))
-                            sb.AppendLine($"        meaning: \"{Sanitize(m.Description, 120)}\"");
+                            msb.AppendLine($"        meaning: \"{Sanitize(m.Description, 120)}\"");
                     }
                     else if (!string.IsNullOrWhiteSpace(m.Description))
-                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 60)}\"");
+                        msb.AppendLine($"        desc: \"{Sanitize(m.Description, 200)}\"");
                 }
             }
 
             // --- 4. DIMENSIONS ---
             if (view.Dimensions?.Any() == true)
             {
-                sb.AppendLine("    dimensions:");
+                dsb.AppendLine("    dimensions:");
                 foreach (var d in view.Dimensions)
                 {
-                    sb.AppendLine($"      - id: {d.Name}");
+                    dsb.AppendLine($"      - id: {d.Name}");
 
                     bool isCalculated = !string.IsNullOrWhiteSpace(d.Expression) &&
                                         !string.Equals(d.Name, d.Expression, StringComparison.OrdinalIgnoreCase);
 
                     if (isCalculated)
                     {
-                        sb.AppendLine($"        type: derived");
-                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                        dsb.AppendLine($"        type: derived");
+                        dsb.AppendLine($"        logic: \"{SqlValue(QuotedColumnFixer.Fix(d.Expression, viewColumns, dialect))}\"");
                     }
                     else
                     {
-                        sb.AppendLine($"        type: physical");
-                        sb.AppendLine($"        column: \"{d.Name}\"");
+                        dsb.AppendLine($"        type: physical");
+                        dsb.AppendLine($"        column: \"{d.Name}\"");
                         var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
                         if (!string.IsNullOrWhiteSpace(columnInSql))
-                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                            dsb.AppendLine($"        column_in_sql: \"{SqlValue(columnInSql)}\"");
                     }
 
                     if (d.Synonyms != null && d.Synonyms.Any())
-                        sb.AppendLine($"        synonyms: [{string.Join(", ", d.Synonyms)}]");
+                        dsb.AppendLine($"        synonyms: [{string.Join(", ", d.Synonyms)}]");
 
                     // Role Inference
                     profileLookup.TryGetValue(d.Name, out var p);
                     string role = InferUsageRole(d.DataType, d.IsTimeHierarchy, p);
-                    sb.AppendLine($"        role: {role}");
+                    dsb.AppendLine($"        role: {role}");
 
                     // Profile Statistics (Context for AI)
                     if (p != null)
                     {
                         string stats = BuildProfileSummary(p);
                         if (!string.IsNullOrWhiteSpace(stats))
-                            sb.AppendLine($"        stats: \"{stats}\"");
+                            dsb.AppendLine($"        stats: \"{stats}\"");
 
                         if (role == "SliceKey" && !string.IsNullOrEmpty(p.FrequentValuesJson))
-                            sb.AppendLine($"        samples: {ExtractTopValues(p.FrequentValuesJson)}");
+                            dsb.AppendLine($"        samples: {ExtractTopValues(p.FrequentValuesJson)}");
                     }
                     else if (typeHint.Contains("Virtual"))
                     {
-                        sb.AppendLine($"        stats: \"pre-calculated\"");
+                        dsb.AppendLine($"        stats: \"pre-calculated\"");
                     }
                 }
             }
@@ -346,41 +539,57 @@ public static class SemanticModelMapper
             // --- 5. PHYSICAL COLUMNS ---
             if (view.Columns != null && view.Columns.Any())
             {
-                sb.AppendLine("    physical_columns: # STRICT ALLOW-LIST");
+                psb.AppendLine(Layout == ContextLayout.Classic ? "    physical_columns: # STRICT ALLOW-LIST (meaning, unit and stored values per column)" : "    profile: # what each column holds (STRICT ALLOW-LIST of columns)");
+                var live = LiveColumns(view, scopedMetadata);
+                var joinFacts = StructuredColumns ? JoinFacts(view, scopedMetadata) : new();
                 foreach (var col in view.Columns.OrderBy(c => c.Name))
-                {
-                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
-                }
+                    AppendPhysicalColumn(psb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col,
+                        joinFacts.Where(j => string.Equals(j.Column, col.Name, StringComparison.OrdinalIgnoreCase))
+                                 .Select(j => PointsToText(j.OtherTable, j.OtherColumn, j.Cardinality)).ToList());
             }
 
             // --- 6. JOINS ---
             if (view.Relationships?.Any() == true)
             {
-                sb.AppendLine("    joins:");
+                jsb.AppendLine("    joins:");
                 //foreach (var rel in view.Relationships)
                 //{
                 //    string strength = rel.OverlapScore > 0.9 ? "High" : "Weak";
-                //    sb.AppendLine($"      - target: {rel.TargetTableId} | on: \"{Sanitize(rel.JoinExpression)}\" | strength: {strength} | cardinality: {rel.Cardinality}");
+                //    jsb.AppendLine($"      - target: {rel.TargetTableId} | on: \"{Sanitize(rel.JoinExpression)}\" | strength: {strength} | cardinality: {rel.Cardinality}");
                 //}
 
                 foreach (var rel in view.Relationships)
                 {
-                    sb.AppendLine($"      - target_table: {rel.TargetTableId}");
+                    jsb.AppendLine($"      - target_table: {rel.TargetTableId}");
 
                     // 1. Explicit Condition (Easier to copy-paste)
-                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+                    jsb.AppendLine($"        condition: \"{SqlValue(rel.JoinExpression)}\"");
 
                     // 2. Integrity Hint (Helps LLM decide INNER vs LEFT JOIN)
                     // High overlap (>90%) implies a Safe Join (INNER). Low overlap implies strict LEFT JOIN needed.
                     //string integrity = rel.OverlapScore > 0.95 ? "enforced" : "loose";
-                    //sb.AppendLine($"        integrity: {integrity}");
+                    //jsb.AppendLine($"        integrity: {integrity}");
 
                     // 3. Cardinality (CRITICAL for Fan-Out checks)
                     // If your 'Relationship' object has this, USE IT. 
                     // If not, try to infer or default to "many_to_one" for standard dim lookups.
-                    string card = rel.Cardinality ?? "many_to_one";
-                    sb.AppendLine($"        cardinality: {card}");
+                    // stored cardinality, else derived from observed keys, else unknown (never assume many_to_one)
+                    string card = rel.Cardinality
+                                  ?? JoinFacts(new SemanticViewVertex { TableId = view.TableId, Relationships = new() { rel } }, scopedMetadata)
+                                      .FirstOrDefault().Cardinality
+                                  ?? "unknown";
+                    jsb.AppendLine($"        cardinality: {card}");
                 }
+            }
+            // layout: classic = measures, dimensions, columns, joins; profile-first = profile, measures, dimensions, joins;
+            // lean = profile, joins, measures (derived dimensions are left out)
+            switch (Layout)
+            {
+                case ContextLayout.ProfileFirst: sb.Append(psb).Append(msb).Append(dsb).Append(jsb); break;
+                case ContextLayout.Lean: sb.Append(psb).Append(jsb).Append(msb); break;
+                // certified descriptions + profile, then dimensions, measures (facts) and joins
+                case ContextLayout.ProfileDimensionsMeasures: sb.Append(psb).Append(dsb).Append(msb).Append(jsb); break;
+                default: sb.Append(msb).Append(dsb).Append(psb).Append(jsb); break;
             }
         }
         return sb.ToString();
@@ -594,6 +803,11 @@ public static class SemanticModelMapper
         return SqlIdentifierHelper.FormatColumnIdentifier(col.Name, dialect);
     }
 
+    /// <summary>SQL text inside a double-quoted YAML value: escape backslashes and double quotes. Never swap " for ',
+    /// which turns a quoted column ("Enrollment (K-12)") into a text literal, and never truncate.</summary>
+    private static string SqlValue(string? sql) =>
+        string.IsNullOrWhiteSpace(sql) ? "" : sql.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", " ").Trim();
+
     private static string Sanitize(string input, int maxLength = -1)
     {
         if (string.IsNullOrWhiteSpace(input)) return "";
@@ -691,6 +905,7 @@ public static class SemanticModelMapper
         {
             var item = group.First();
             var view = item.View;
+            var viewColumns = ColumnNamesOf(view, scopedMetadata);
 
             var profileLookup = (item.Profiles ?? Enumerable.Empty<ColumnProfileSnapshotVertex>())
                 .GroupBy(p => p.ColumnName, StringComparer.OrdinalIgnoreCase)
@@ -723,10 +938,10 @@ public static class SemanticModelMapper
                 foreach (var m in view.Measures.Where(m => m.IsValid).OrderBy(m => m.Name))
                 {
                     sb.AppendLine($"      - id: {m.Name}");
-                    sb.AppendLine($"        expr: \"{Sanitize(m.Expression)}\"");
+                    sb.AppendLine($"        expr: \"{SqlValue(QuotedColumnFixer.Fix(m.Expression, viewColumns, dialect))}\"");
 
                     if (!string.IsNullOrWhiteSpace(m.Description))
-                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 80)}\"");
+                        sb.AppendLine($"        desc: \"{Sanitize(m.Description, 200)}\"");
                 }
             }
 
@@ -745,7 +960,7 @@ public static class SemanticModelMapper
                     if (derived)
                     {
                         sb.AppendLine("        type: derived");
-                        sb.AppendLine($"        logic: \"{Sanitize(d.Expression)}\"");
+                        sb.AppendLine($"        logic: \"{SqlValue(QuotedColumnFixer.Fix(d.Expression, viewColumns, dialect))}\"");
                     }
                     else
                     {
@@ -753,7 +968,7 @@ public static class SemanticModelMapper
                         sb.AppendLine($"        column: \"{d.Name}\"");
                         var columnInSql = TryResolveColumnInSql(view.TableId, d.Name, scopedMetadata, dialect);
                         if (!string.IsNullOrWhiteSpace(columnInSql))
-                            sb.AppendLine($"        column_in_sql: \"{Sanitize(columnInSql)}\"");
+                            sb.AppendLine($"        column_in_sql: \"{SqlValue(columnInSql)}\"");
                     }
 
                     profileLookup.TryGetValue(d.Name, out var profile);
@@ -773,8 +988,9 @@ public static class SemanticModelMapper
             if (view.Columns?.Any() == true)
             {
                 sb.AppendLine("    physical_columns:");
+                var live = LiveColumns(view, scopedMetadata);
                 foreach (var col in view.Columns.OrderBy(c => c.Name))
-                    sb.AppendLine($"      - {col.Name} ({col.DataType})");
+                    AppendPhysicalColumn(sb, live.TryGetValue(col.Name ?? "", out var lc) ? lc : col);
             }
 
             // ---- JOINS ----
@@ -784,7 +1000,7 @@ public static class SemanticModelMapper
                 foreach (var rel in view.Relationships)
                 {
                     sb.AppendLine($"      - target_table: {rel.TargetTableId}");
-                    sb.AppendLine($"        condition: \"{Sanitize(rel.JoinExpression)}\"");
+                    sb.AppendLine($"        condition: \"{SqlValue(rel.JoinExpression)}\"");
                     sb.AppendLine($"        cardinality: {rel.Cardinality ?? "many_to_one"}");
                 }
             }
@@ -825,4 +1041,57 @@ public static class SemanticModelMapper
 
 }
 
+/// <summary>
+/// Picks the measures a question needs: business metrics (saved KPIs, glossary, certified) always; generated measures
+/// only when their name, label or synonyms share a meaningful word with the question (best matches first, capped).
+/// Without a question every measure is kept.
+/// </summary>
+public static class MeasureMatcher
+{
+    public const int MaxGenerated = 6;
 
+    private static readonly HashSet<string> Stop = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the","and","for","with","from","that","this","what","which","who","whom","whose","how","many","much","are","was","were",
+        "is","of","in","on","at","by","to","as","or","be","been","per","all","any","each","list","show","give","find","number",
+        "count","total","their","there","than","then","them","they","its","his","her","has","have","had","does","did","not",
+        "among","between","into","over","under","about","most","least","more","less","only","also","please","year","years",
+        "value","values","name","names","data","record","records","table","step","deeper","analysis","answer","part",
+    };
+
+    public static HashSet<string> Terms(string text)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in System.Text.RegularExpressions.Regex.Split(text ?? "", @"[^A-Za-z0-9]+"))
+        {
+            var w = raw.ToLowerInvariant();
+            if (w.Length < 3 || Stop.Contains(w)) continue;
+            set.Add(Stem(w));
+        }
+        return set;
+    }
+
+    private static string Stem(string w) =>
+        w.EndsWith("ies") && w.Length > 4 ? w[..^3] + "y" : w.EndsWith("es") && w.Length > 4 ? w[..^2] : w.EndsWith("s") && w.Length > 3 ? w[..^1] : w;
+
+    private static HashSet<string> MeasureTerms(ValuePulse.Backend.Models.Graph.Semantic.Measure m)
+    {
+        var words = new List<string> { System.Text.RegularExpressions.Regex.Replace(m.Name ?? "", "([a-z])([A-Z])", "$1 $2").Replace('_', ' '), m.Label ?? "" };
+        words.AddRange(m.Synonyms ?? new List<string>());
+        return Terms(string.Join(" ", words));
+    }
+
+    public static IEnumerable<ValuePulse.Backend.Models.Graph.Semantic.Measure> Select(IEnumerable<ValuePulse.Backend.Models.Graph.Semantic.Measure> measures, HashSet<string>? questionTerms)
+    {
+        var list = measures.ToList();
+        if (questionTerms == null || questionTerms.Count == 0) return list;
+        var business = list.Where(m => !string.IsNullOrWhiteSpace(m.BusinessSource)).ToList();
+        var matched = list.Where(m => string.IsNullOrWhiteSpace(m.BusinessSource))
+            .Select(m => (m, score: MeasureTerms(m).Count(questionTerms.Contains)))
+            .Where(x => x.score > 0)
+            .OrderByDescending(x => x.score)
+            .Take(MaxGenerated)
+            .Select(x => x.m);
+        return business.Concat(matched);
+    }
+}

@@ -167,6 +167,96 @@ export const DefinitionUpdate: m.ClosureComponent<DefinitionUpdate> = () => {
                                             ),
                                     ];
                                 })()}
+                                {/** Label and rule of use (structured description): edit or confirm */}
+                                {definition.facts ? (
+                                    <div class="FormControl" data-column-facts>
+                                        <span>
+                                            {$L.l1942} · {$L.l1943}{" "}
+                                            {definition.facts.by === "person" && !(definition as any)._certifyFacts ? (
+                                                <i class="vp:i-[tabler--rosette-discount-check] vp:text-success" title={$L.l1936} />
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs vp:ml-auto"
+                                                    onclick={() => ((definition as any)._certifyFacts = !(definition as any)._certifyFacts)}
+                                                >
+                                                    <i class={(definition as any)._certifyFacts ? "vp:i-[tabler--circle-check-filled]" : "vp:i-[tabler--circle-check]"} />{" "}
+                                                    {$L.l1945}
+                                                </button>
+                                            )}
+                                        </span>
+                                        <input
+                                            type="text"
+                                            class="vp:input vp:input-sm vp:w-full"
+                                            placeholder={$L.l1942}
+                                            value={definition.facts.label ?? ""}
+                                            oninput={(e: Event) => {
+                                                definition.facts!.label = (e.target as HTMLInputElement).value;
+                                                (definition as any)._certifyFacts = true;
+                                            }}
+                                        />
+                                        <textarea
+                                            class="vp:textarea vp:textarea-sm vp:w-full vp:mt-1"
+                                            rows={2}
+                                            placeholder={$L.l1944}
+                                            value={definition.facts.rule ?? ""}
+                                            oninput={(e: Event) => {
+                                                definition.facts!.rule = (e.target as HTMLTextAreaElement).value;
+                                                (definition as any)._certifyFacts = true;
+                                            }}
+                                        />
+                                    </div>
+                                ) : null}
+                                {/** Value meanings (categorical columns): edit or confirm; only touched values are saved and certified */}
+                                {definition.values?.length ? (
+                                    <div class="FormControl" data-value-meanings>
+                                        <span>
+                                            {$L.l1938}{" "}
+                                            <span class="vp:opacity-60">
+                                                (<b>{definition.values.length}</b>)
+                                            </span>
+                                            {!isGenerated && (
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs vp:ml-auto"
+                                                    onclick={() => definition.values?.forEach((v: any) => (v._certify = true))}
+                                                >
+                                                    <i class="vp:i-[tabler--checks]" /> {$L.l1939}
+                                                </button>
+                                            )}
+                                        </span>
+                                        <ul>
+                                            {definition.values.map((v: any) => (
+                                                <li data-certified={v.meaningBy === "person" || !!v._certify}>
+                                                    <code>{v.value === "" ? "' '" : v.value}</code>
+                                                    <small>{Number(v.count).toLocaleString()}</small>
+                                                    <input
+                                                        type="text"
+                                                        class="vp:input vp:input-sm"
+                                                        placeholder={$L.l1932}
+                                                        value={v.meaning ?? ""}
+                                                        oninput={(e: Event) => {
+                                                            v.meaning = (e.target as HTMLInputElement).value;
+                                                            v._certify = true;
+                                                        }}
+                                                    />
+                                                    {v.meaningBy === "person" && !v._certify ? (
+                                                        <i class="vp:i-[tabler--rosette-discount-check]" title={$L.l1936} />
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square"
+                                                            title={$L.l1940}
+                                                            onclick={() => (v._certify = !v._certify)}
+                                                        >
+                                                            <i class={v._certify ? "vp:i-[tabler--circle-check-filled]" : "vp:i-[tabler--circle-check]"} />
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ) : null}
                                 {/** Tags */}
                                 <div class="FormControl">
                                     <span>

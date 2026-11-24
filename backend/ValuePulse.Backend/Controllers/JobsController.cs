@@ -120,6 +120,7 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 ConnectionId = connectionId,
                 CompanyId = connection.CompanyId,
+                JobName = $"Metadata Extraction for Connection {connection.Name}",
                 Status = JobStatus.Queued,
                 HangfireJobId = "pending",
                 JobType = JobType.MetadataExtraction, // Parent Type
@@ -357,6 +358,12 @@ namespace ValuePulse.Backend.API.Controllers
                     sourceFrom = "board";
                     entity = MapBoardFromVertexList(latestExecution.BoardId, boardsList);
                 }
+                else if (DeletedSourceOf(latestExecution) is { } gone)
+                {
+                    // its product/board was deleted (the link is cleared on delete): say what it was for
+                    sourceFrom = "deleted";
+                    entity = gone;
+                }
 
                 rows.Add(new JobGroupRow(latestExecution, ordered, sourceFrom, entity, owner));
             }
@@ -365,9 +372,12 @@ namespace ValuePulse.Backend.API.Controllers
             if (!string.IsNullOrWhiteSpace(query?.Search))
             {
                 var s = query.Search.Trim();
+                // a job is found by what it is (name, note, the full run name) or what it ran on (source, its kind, owner)
                 filtered = filtered.Where(r =>
                     JobDescriptionGenerator.GenerateRunName(r.Latest).Contains(s, StringComparison.OrdinalIgnoreCase)
-                    || JobDescriptionGenerator.GenerateRunNote(r.Latest).Contains(s, StringComparison.OrdinalIgnoreCase));
+                    || JobDescriptionGenerator.GenerateRunNote(r.Latest).Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || (r.Latest.JobName ?? "").Contains(s, StringComparison.OrdinalIgnoreCase)
+                    || SourceSearchText(r).Contains(s, StringComparison.OrdinalIgnoreCase));
             }
 
             filtered = ApplyJobFilter(filtered, filter);
@@ -649,6 +659,42 @@ namespace ValuePulse.Backend.API.Controllers
         }
 
         // --- PRIVATE HELPERS FOR ENTITY MAPPING ---
+
+        /// <summary>Searchable text of a job's source: its name (and full name for tables), kind and owner.</summary>
+        private static string SourceSearchText(JobGroupRow r)
+        {
+            var parts = new List<string> { r.SourceFrom };
+            if (r.Owner?.Name is { } on) parts.Add(on);
+            if (r.Entity != null)
+            {
+                try
+                {
+                    var e = System.Text.Json.JsonSerializer.SerializeToElement(r.Entity);
+                    foreach (var key in new[] { "name", "Name", "fullName", "FullName", "kind", "path", "Path" })
+                        if (e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String)
+                            parts.Add(v.GetString()!);
+                    if (e.TryGetProperty("platform", out var pl) && pl.ValueKind == System.Text.Json.JsonValueKind.Object && pl.TryGetProperty("label", out var pll))
+                        parts.Add(pll.GetString() ?? "");
+                }
+                catch { /* entity shapes vary: name-only search still works on the job itself */ }
+            }
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>A job whose product or board was deleted: the item's kind and name, from the job name
+        /// ("Ontology Generation for product Retail 360", "Product 360 discovery for Retail 360").</summary>
+        private static object? DeletedSourceOf(JobExecution job)
+        {
+            var kind = job.JobType switch
+            {
+                JobType.ProductDiscovery or JobType.RelationshipDiscovery or JobType.OntologyGeneration or JobType.GlossaryGeneration => "product",
+                _ => null,
+            };
+            if (kind == null) return null;
+            var m = System.Text.RegularExpressions.Regex.Match(job.JobName ?? "", @"\bfor (?:product )?(?<name>.+)$");
+            var name = m.Success ? m.Groups["name"].Value.Trim() : null;
+            return string.IsNullOrWhiteSpace(name) ? null : new { kind, name, id = (string?)null };
+        }
 
         private async Task<object?> MapProductByIdToLight(long productId)
         {

@@ -56,7 +56,7 @@ namespace Valuepulse.Backend.Agents.Tools
             var prompt = BuildDrilldownPrompt(dialect, userRequest, originalSql, metadataContext, dialectRules, drilldownField, drilldownValue, chartTitle);
 
             // 4. CALL LLM
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("drilldown-tool", "Drilldown Tool", "tier2"));
 
             try
             {

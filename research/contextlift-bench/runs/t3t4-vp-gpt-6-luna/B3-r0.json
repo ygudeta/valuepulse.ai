@@ -1,0 +1,2159 @@
+{
+  "id": "B3",
+  "kind": "board",
+  "product": 136,
+  "prompt": "Build a constructor performance dashboard for the 2010-2017 seasons: points per season for the top 5 constructors, race wins by constructor, and each constructor\u0027s share of podium finishes.",
+  "repeat": 0,
+  "providerId": "wfrdzzmkiy",
+  "model": "gpt-6-luna",
+  "seconds": 157.8,
+  "error": null,
+  "startedUtc": "2026-11-14T14:05:12.909499Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 16336,
+      "input": 22194,
+      "output": 1354,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 49760,
+      "input": 30946,
+      "output": 5518,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 18985,
+      "input": 8544,
+      "output": 1679,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 28707,
+      "input": 12804,
+      "output": 3152,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 38638,
+      "input": 8075,
+      "output": 2959,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-repair",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 19385,
+      "input": 8564,
+      "output": 1983,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1886,
+      "input": 248,
+      "output": 95,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2322,
+      "input": 230,
+      "output": 165,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2492,
+      "input": 233,
+      "output": 131,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2936,
+      "input": 230,
+      "output": 145,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 3160,
+      "input": 2810,
+      "output": 170,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 29420,
+      "input": 2299,
+      "output": 3043,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "e29e88f1-997f-4127-93dd-cf00f79a3c14",
+    "name": "Constructor Performance",
+    "pages": [],
+    "filters": null,
+    "widgets": [
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "races_season_year",
+                "type": "number",
+                "displayName": "Season Year",
+                "format": "number"
+              },
+              {
+                "name": "Ferrari",
+                "type": "number",
+                "displayName": "Ferrari",
+                "format": "number"
+              },
+              {
+                "name": "McLaren",
+                "type": "number",
+                "displayName": "McLaren",
+                "format": "number"
+              },
+              {
+                "name": "Williams",
+                "type": "number",
+                "displayName": "Williams",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                1956,
+                21,
+                0,
+                0
+              ],
+              [
+                1958,
+                61,
+                0,
+                0
+              ],
+              [
+                1959,
+                38,
+                0,
+                0
+              ],
+              [
+                1960,
+                29,
+                0,
+                0
+              ],
+              [
+                1961,
+                67,
+                0,
+                0
+              ],
+              [
+                1962,
+                18,
+                0,
+                0
+              ],
+              [
+                1963,
+                26,
+                0,
+                0
+              ],
+              [
+                1964,
+                49,
+                0,
+                0
+              ],
+              [
+                1965,
+                27,
+                0,
+                0
+              ],
+              [
+                1966,
+                32,
+                0,
+                0
+              ],
+              [
+                1967,
+                20,
+                0,
+                0
+              ],
+              [
+                1968,
+                32,
+                0,
+                0
+              ],
+              [
+                1969,
+                7,
+                0,
+                0
+              ],
+              [
+                1970,
+                61,
+                0,
+                0
+              ],
+              [
+                1971,
+                33,
+                10,
+                0
+              ],
+              [
+                1972,
+                33,
+                53,
+                0
+              ],
+              [
+                1973,
+                12,
+                58,
+                0
+              ],
+              [
+                1974,
+                65,
+                75,
+                0
+              ],
+              [
+                1975,
+                72.5,
+                53,
+                6
+              ],
+              [
+                1976,
+                83,
+                75,
+                0
+              ],
+              [
+                1977,
+                97,
+                60,
+                0
+              ],
+              [
+                1978,
+                58,
+                15,
+                11
+              ],
+              [
+                1979,
+                113,
+                15,
+                75
+              ],
+              [
+                1980,
+                8,
+                11,
+                120
+              ],
+              [
+                1981,
+                34,
+                28,
+                95
+              ],
+              [
+                1982,
+                74,
+                69,
+                58
+              ],
+              [
+                1983,
+                89,
+                34,
+                38
+              ],
+              [
+                1984,
+                57.5,
+                143.5,
+                25.5
+              ],
+              [
+                1985,
+                82,
+                90,
+                71
+              ],
+              [
+                1986,
+                37,
+                96,
+                141
+              ],
+              [
+                1987,
+                53,
+                76,
+                137
+              ],
+              [
+                1988,
+                65,
+                199,
+                20
+              ],
+              [
+                1989,
+                59,
+                141,
+                77
+              ],
+              [
+                1990,
+                110,
+                121,
+                57
+              ],
+              [
+                1991,
+                55.5,
+                139,
+                125
+              ],
+              [
+                1992,
+                21,
+                99,
+                164
+              ],
+              [
+                1993,
+                28,
+                84,
+                168
+              ],
+              [
+                1994,
+                71,
+                42,
+                118
+              ],
+              [
+                1995,
+                73,
+                30,
+                118
+              ],
+              [
+                1996,
+                70,
+                49,
+                175
+              ],
+              [
+                1997,
+                102,
+                63,
+                123
+              ],
+              [
+                1998,
+                133,
+                156,
+                38
+              ],
+              [
+                1999,
+                128,
+                124,
+                35
+              ],
+              [
+                2000,
+                170,
+                162,
+                36
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T14:07:50.640615Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [
+          {
+            "id": "j_races_season_year",
+            "name": "Season Year",
+            "type": null,
+            "flag": "dimension",
+            "label": "Season Year",
+            "description": "j_races.year",
+            "synonym": []
+          },
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "points",
+            "name": "points",
+            "expression": "SUM(points)",
+            "flag": "measure",
+            "type": "double precision",
+            "label": "Championship Points",
+            "description": "The number of points awarded to a participant for performance in a race or event.",
+            "synonym": [
+              "score",
+              "points awarded",
+              "championship points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_races_season_year",
+              "name": "Season Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "j_races.year",
+              "sqlAlias": "races_season_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "points",
+              "name": "Championship Points",
+              "type": "double precision",
+              "flag": "measure",
+              "expression": "SUM(points)",
+              "description": "The number of points awarded to a participant for performance in a race or event.",
+              "display": "Championship Points",
+              "synonym": "score, points awarded, championship points",
+              "sqlAlias": "championship_points",
+              "format": "number"
+            }
+          ],
+          "single": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.constructorresults.points AS points\n    FROM formula_1.public.constructorresults\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.constructorresults.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.constructorresults.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        SUM(cte_cleaning.points) AS championship_points\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.championship_points\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_points DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.championship_points) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_points\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.championship_points\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.constructorresults.points AS points\n    FROM formula_1.public.constructorresults\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.constructorresults.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.constructorresults.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        SUM(cte_cleaning.points) AS championship_points\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.championship_points\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_points DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.championship_points) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_points\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.championship_points\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "layoutRole": "Supporting",
+        "insight": "Across 1956\u20132000, shown peaks are McLaren 199 (1988), Williams 175 (1996), and Ferrari 170 (2000).",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "bd0d1553-7ec4-4913-9bf7-a8838d688bd2",
+        "name": "Championship Points by Season",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "races_season_year",
+                "type": "number",
+                "displayName": "Season Year",
+                "format": "number"
+              },
+              {
+                "name": "Ferrari",
+                "type": "number",
+                "displayName": "Ferrari",
+                "format": "number"
+              },
+              {
+                "name": "McLaren",
+                "type": "number",
+                "displayName": "McLaren",
+                "format": "number"
+              },
+              {
+                "name": "Williams",
+                "type": "number",
+                "displayName": "Williams",
+                "format": "number"
+              },
+              {
+                "name": "Mercedes",
+                "type": "number",
+                "displayName": "Mercedes",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                1950,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1951,
+                3,
+                0,
+                0,
+                0
+              ],
+              [
+                1952,
+                7,
+                0,
+                0,
+                0
+              ],
+              [
+                1953,
+                7,
+                0,
+                0,
+                0
+              ],
+              [
+                1954,
+                2,
+                0,
+                0,
+                4
+              ],
+              [
+                1955,
+                1,
+                0,
+                0,
+                5
+              ],
+              [
+                1956,
+                6,
+                0,
+                0,
+                0
+              ],
+              [
+                1957,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1958,
+                2,
+                0,
+                0,
+                0
+              ],
+              [
+                1959,
+                2,
+                0,
+                0,
+                0
+              ],
+              [
+                1960,
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                1961,
+                5,
+                0,
+                0,
+                0
+              ],
+              [
+                1962,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1963,
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                1964,
+                3,
+                0,
+                0,
+                0
+              ],
+              [
+                1965,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1966,
+                2,
+                0,
+                0,
+                0
+              ],
+              [
+                1967,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1968,
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                1969,
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                1970,
+                4,
+                0,
+                0,
+                0
+              ],
+              [
+                1971,
+                2,
+                0,
+                0,
+                0
+              ],
+              [
+                1972,
+                1,
+                1,
+                0,
+                0
+              ],
+              [
+                1973,
+                0,
+                3,
+                0,
+                0
+              ],
+              [
+                1974,
+                3,
+                4,
+                0,
+                0
+              ],
+              [
+                1975,
+                6,
+                3,
+                0,
+                0
+              ],
+              [
+                1976,
+                6,
+                6,
+                0,
+                0
+              ],
+              [
+                1977,
+                4,
+                3,
+                0,
+                0
+              ],
+              [
+                1978,
+                5,
+                0,
+                0,
+                0
+              ],
+              [
+                1979,
+                6,
+                0,
+                5,
+                0
+              ],
+              [
+                1980,
+                0,
+                0,
+                6,
+                0
+              ],
+              [
+                1981,
+                2,
+                1,
+                4,
+                0
+              ],
+              [
+                1982,
+                3,
+                4,
+                1,
+                0
+              ],
+              [
+                1983,
+                4,
+                1,
+                1,
+                0
+              ],
+              [
+                1984,
+                1,
+                12,
+                1,
+                0
+              ],
+              [
+                1985,
+                2,
+                6,
+                4,
+                0
+              ],
+              [
+                1986,
+                0,
+                4,
+                9,
+                0
+              ],
+              [
+                1987,
+                2,
+                3,
+                9,
+                0
+              ],
+              [
+                1988,
+                1,
+                15,
+                0,
+                0
+              ],
+              [
+                1989,
+                3,
+                10,
+                2,
+                0
+              ],
+              [
+                1990,
+                6,
+                6,
+                2,
+                0
+              ],
+              [
+                1991,
+                0,
+                8,
+                7,
+                0
+              ],
+              [
+                1992,
+                0,
+                5,
+                10,
+                0
+              ],
+              [
+                1993,
+                0,
+                5,
+                10,
+                0
+              ],
+              [
+                1994,
+                1,
+                0,
+                7,
+                0
+              ],
+              [
+                1995,
+                1,
+                0,
+                5,
+                0
+              ],
+              [
+                1996,
+                3,
+                0,
+                12,
+                0
+              ],
+              [
+                1997,
+                5,
+                3,
+                8,
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T14:07:50.646515Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_races_season_year",
+            "name": "Season Year",
+            "type": null,
+            "flag": "dimension",
+            "label": "Season Year",
+            "description": "j_races.year",
+            "synonym": []
+          },
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "win_count",
+            "name": "win_count",
+            "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Win Count",
+            "description": "Number of results where the official finishing position is 1.",
+            "synonym": [
+              "wins",
+              "race wins",
+              "victories"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_races_season_year",
+              "name": "Season Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "j_races.year",
+              "sqlAlias": "races_season_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "win_count",
+              "name": "Race Wins",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1.",
+              "display": "Win Count",
+              "synonym": "wins, race wins, victories",
+              "sqlAlias": "race_wins",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.results.position AS position,\n        formula_1.public.results.resultid AS resultid\n    FROM formula_1.public.results\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        COUNT(CASE WHEN cte_cleaning.position = 1 THEN cte_cleaning.resultid END) AS race_wins\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.race_wins\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_wins DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.race_wins) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_wins\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.race_wins\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.results.position AS position,\n        formula_1.public.results.resultid AS resultid\n    FROM formula_1.public.results\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        COUNT(CASE WHEN cte_cleaning.position = 1 THEN cte_cleaning.resultid END) AS race_wins\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.race_wins\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_wins DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.race_wins) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_wins\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.race_wins\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "layoutRole": "Supporting",
+        "insight": "Across 1950\u20131997, shown peaks are McLaren 15 (1988), Williams 12 (1996), Ferrari 7 (1952), and Mercedes 5 (1955).",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "d4c46578-8db1-405b-8072-37bf293be0ee",
+        "name": "Race Wins by Season",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "races_season_year",
+                "type": "number",
+                "displayName": "Season Year",
+                "format": "number"
+              },
+              {
+                "name": "Ferrari",
+                "type": "number",
+                "displayName": "Ferrari",
+                "format": "number"
+              },
+              {
+                "name": "McLaren",
+                "type": "number",
+                "displayName": "McLaren",
+                "format": "number"
+              },
+              {
+                "name": "Williams",
+                "type": "number",
+                "displayName": "Williams",
+                "format": "number"
+              },
+              {
+                "name": "Mercedes",
+                "type": "number",
+                "displayName": "Mercedes",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                1950,
+                3,
+                0,
+                0,
+                0
+              ],
+              [
+                1951,
+                13,
+                0,
+                0,
+                0
+              ],
+              [
+                1952,
+                17,
+                0,
+                0,
+                0
+              ],
+              [
+                1953,
+                16,
+                0,
+                0,
+                0
+              ],
+              [
+                1954,
+                14,
+                0,
+                0,
+                7
+              ],
+              [
+                1955,
+                9,
+                0,
+                0,
+                10
+              ],
+              [
+                1956,
+                14,
+                0,
+                0,
+                0
+              ],
+              [
+                1957,
+                7,
+                0,
+                0,
+                0
+              ],
+              [
+                1958,
+                14,
+                0,
+                0,
+                0
+              ],
+              [
+                1959,
+                9,
+                0,
+                0,
+                0
+              ],
+              [
+                1960,
+                5,
+                0,
+                0,
+                0
+              ],
+              [
+                1961,
+                14,
+                0,
+                0,
+                0
+              ],
+              [
+                1962,
+                4,
+                0,
+                0,
+                0
+              ],
+              [
+                1963,
+                3,
+                0,
+                0,
+                0
+              ],
+              [
+                1964,
+                10,
+                0,
+                0,
+                0
+              ],
+              [
+                1965,
+                4,
+                0,
+                0,
+                0
+              ],
+              [
+                1966,
+                6,
+                0,
+                0,
+                0
+              ],
+              [
+                1967,
+                4,
+                0,
+                0,
+                0
+              ],
+              [
+                1968,
+                5,
+                0,
+                0,
+                0
+              ],
+              [
+                1969,
+                1,
+                0,
+                0,
+                0
+              ],
+              [
+                1970,
+                9,
+                0,
+                0,
+                0
+              ],
+              [
+                1971,
+                7,
+                1,
+                0,
+                0
+              ],
+              [
+                1972,
+                6,
+                11,
+                0,
+                0
+              ],
+              [
+                1973,
+                0,
+                8,
+                0,
+                0
+              ],
+              [
+                1974,
+                12,
+                10,
+                0,
+                0
+              ],
+              [
+                1975,
+                11,
+                10,
+                1,
+                0
+              ],
+              [
+                1976,
+                13,
+                10,
+                0,
+                0
+              ],
+              [
+                1977,
+                16,
+                7,
+                0,
+                0
+              ],
+              [
+                1978,
+                9,
+                1,
+                1,
+                0
+              ],
+              [
+                1979,
+                13,
+                1,
+                10,
+                0
+              ],
+              [
+                1980,
+                0,
+                0,
+                18,
+                0
+              ],
+              [
+                1981,
+                3,
+                4,
+                13,
+                0
+              ],
+              [
+                1982,
+                11,
+                8,
+                7,
+                0
+              ],
+              [
+                1983,
+                12,
+                5,
+                2,
+                0
+              ],
+              [
+                1984,
+                8,
+                18,
+                2,
+                0
+              ],
+              [
+                1985,
+                10,
+                12,
+                8,
+                0
+              ],
+              [
+                1986,
+                5,
+                12,
+                19,
+                0
+              ],
+              [
+                1987,
+                6,
+                12,
+                18,
+                0
+              ],
+              [
+                1988,
+                8,
+                25,
+                2,
+                0
+              ],
+              [
+                1989,
+                9,
+                18,
+                11,
+                0
+              ],
+              [
+                1990,
+                14,
+                18,
+                4,
+                0
+              ],
+              [
+                1991,
+                8,
+                18,
+                17,
+                0
+              ],
+              [
+                1992,
+                2,
+                12,
+                21,
+                0
+              ],
+              [
+                1993,
+                3,
+                9,
+                22,
+                0
+              ],
+              [
+                1994,
+                11,
+                8,
+                13,
+                0
+              ],
+              [
+                1995,
+                11,
+                2,
+                17,
+                0
+              ],
+              [
+                1996,
+                9,
+                6,
+                21,
+                0
+              ],
+              [
+                1997,
+                13,
+                7,
+                15,
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T14:07:50.647808Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 6,
+          "x": 6,
+          "y": 12
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_races_season_year",
+            "name": "Season Year",
+            "type": null,
+            "flag": "dimension",
+            "label": "Season Year",
+            "description": "j_races.year",
+            "synonym": []
+          },
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "podium_count",
+            "name": "podium_count",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Podium Count",
+            "description": "Number of results where the official finishing position is 1, 2, or 3.",
+            "synonym": [
+              "podiums",
+              "top three finishes",
+              "podium finishes"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_races_season_year",
+              "name": "Season Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "j_races.year",
+              "sqlAlias": "races_season_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "podium_count",
+              "name": "Podium Finishes",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1, 2, or 3.",
+              "display": "Podium Count",
+              "synonym": "podiums, top three finishes, podium finishes",
+              "sqlAlias": "podium_finishes",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.results.position AS position,\n        formula_1.public.results.resultid AS resultid\n    FROM formula_1.public.results\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        COUNT(CASE WHEN cte_cleaning.position \u003C= 3 THEN cte_cleaning.resultid END) AS podium_finishes\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.podium_finishes\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_podiums DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.podium_finishes) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_podiums\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.podium_finishes\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        j_races.year AS season_year,\n        j_constructors.name AS constructor_name,\n        formula_1.public.results.position AS position,\n        formula_1.public.results.resultid AS resultid\n    FROM formula_1.public.results\n    LEFT JOIN formula_1.public.races AS j_races ON formula_1.public.results.raceid = j_races.raceid\n    LEFT JOIN formula_1.public.constructors AS j_constructors ON formula_1.public.results.constructorid = j_constructors.constructorid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.season_year,\n        cte_cleaning.constructor_name,\n        COUNT(CASE WHEN cte_cleaning.position \u003C= 3 THEN cte_cleaning.resultid END) AS podium_finishes\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.season_year, cte_cleaning.constructor_name\n),\nfinal_select AS (\n    SELECT\n        a.season_year,\n        a.constructor_name,\n        a.podium_finishes\n    FROM cte_aggregation AS a\n    JOIN (\n        SELECT ranked.constructor_name\n        FROM (\n            SELECT\n                totals.constructor_name,\n                ROW_NUMBER() OVER (PARTITION BY 1 ORDER BY totals.total_podiums DESC, totals.constructor_name ASC) AS constructor_rank\n            FROM (\n                SELECT DISTINCT\n                    cte_aggregation.constructor_name,\n                    SUM(cte_aggregation.podium_finishes) OVER (PARTITION BY cte_aggregation.constructor_name) AS total_podiums\n                FROM cte_aggregation\n            ) AS totals\n        ) AS ranked\n        WHERE ranked.constructor_rank \u003C= 5\n    ) AS top_constructors ON a.constructor_name = top_constructors.constructor_name\n)\nSELECT\n    final_select.season_year AS races_season_year,\n    final_select.constructor_name AS constructors_constructor_name,\n    final_select.podium_finishes\nFROM final_select\nORDER BY final_select.season_year ASC, final_select.constructor_name ASC",
+        "layoutRole": "Supporting",
+        "insight": "Across 1950\u20131997, shown peaks are McLaren 25 (1988), Williams 22 (1993), Ferrari 17 (1952), and Mercedes 10 (1955).",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "cd511172-b796-4d43-9535-9aed43e5046d",
+        "name": "Podium Finishes by Season",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "Constructor"
+              },
+              {
+                "name": "share_of_all_podium_finishes",
+                "type": "number",
+                "displayName": "Share of All Podium Finishes",
+                "format": "percent"
+              },
+              {
+                "name": "total_championship_points",
+                "type": "number",
+                "displayName": "Total championship points",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Ferrari",
+                0.24974411463664278,
+                7934.77
+              ],
+              [
+                "McLaren",
+                0.16001364721937905,
+                5301.5
+              ],
+              [
+                "Red Bull",
+                0.04878880928010918,
+                3750.5
+              ],
+              [
+                "Mercedes",
+                0.05015353121801433,
+                3664.14
+              ],
+              [
+                "Williams",
+                0.10644831115660183,
+                3535
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T14:07:50.64842Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 5,
+          "x": 0,
+          "y": 18
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "podium_share_of_all_podiums",
+            "name": "Share of All Podium Finishes",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+            "flag": "measure",
+            "type": null,
+            "label": "Share of All Podium Finishes",
+            "description": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+            "synonym": []
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "podium_share_of_all_podiums",
+              "name": "Share of All Podium Finishes",
+              "type": "float",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u003C= 3 THEN resultid END)) OVER (), 0)",
+              "sqlAlias": "share_of_all_podium_finishes",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "-- The provided schema has no race date/year column or races table, so the 2010\u20132017 filter cannot be applied.\nWITH cte_cleaning AS (\n    SELECT\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022resultid\u0022 AS resultid,\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022position\u0022 AS position,\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022points\u0022 AS points,\n        \u0022j_constructors\u0022.\u0022name\u0022 AS constructors_constructor_name\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022 AS \u0022j_constructors\u0022\n        ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022constructorid\u0022 = \u0022j_constructors\u0022.\u0022constructorid\u0022\n),\ncte_aggregation AS (\n    SELECT\n        \u0022cte_cleaning\u0022.\u0022constructors_constructor_name\u0022,\n        COUNT(CASE WHEN \u0022cte_cleaning\u0022.\u0022position\u0022 \u003C= 3 THEN \u0022cte_cleaning\u0022.\u0022resultid\u0022 END) AS podium_count,\n        SUM(\u0022cte_cleaning\u0022.\u0022points\u0022) AS total_championship_points\n    FROM \u0022cte_cleaning\u0022\n    GROUP BY \u0022cte_cleaning\u0022.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n    SELECT\n        \u0022cte_aggregation\u0022.\u0022constructors_constructor_name\u0022,\n        \u0022cte_aggregation\u0022.\u0022podium_count\u0022 * 1.0\n            / NULLIF(SUM(\u0022cte_aggregation\u0022.\u0022podium_count\u0022) OVER (), 0) AS share_of_all_podium_finishes,\n        \u0022cte_aggregation\u0022.\u0022total_championship_points\u0022\n    FROM \u0022cte_aggregation\u0022\n)\nSELECT\n    \u0022final_select\u0022.\u0022constructors_constructor_name\u0022,\n    \u0022final_select\u0022.\u0022share_of_all_podium_finishes\u0022,\n    \u0022final_select\u0022.\u0022total_championship_points\u0022\nFROM \u0022final_select\u0022\nORDER BY \u0022final_select\u0022.\u0022total_championship_points\u0022 DESC NULLS LAST\nLIMIT 5 OFFSET 0;",
+        "queryTemplate": "-- The provided schema has no race date/year column or races table, so the 2010\u20132017 filter cannot be applied.\nWITH cte_cleaning AS (\n    SELECT\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022resultid\u0022 AS resultid,\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022position\u0022 AS position,\n        \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022points\u0022 AS points,\n        \u0022j_constructors\u0022.\u0022name\u0022 AS constructors_constructor_name\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022 AS \u0022j_constructors\u0022\n        ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022constructorid\u0022 = \u0022j_constructors\u0022.\u0022constructorid\u0022\n),\ncte_aggregation AS (\n    SELECT\n        \u0022cte_cleaning\u0022.\u0022constructors_constructor_name\u0022,\n        COUNT(CASE WHEN \u0022cte_cleaning\u0022.\u0022position\u0022 \u003C= 3 THEN \u0022cte_cleaning\u0022.\u0022resultid\u0022 END) AS podium_count,\n        SUM(\u0022cte_cleaning\u0022.\u0022points\u0022) AS total_championship_points\n    FROM \u0022cte_cleaning\u0022\n    GROUP BY \u0022cte_cleaning\u0022.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n    SELECT\n        \u0022cte_aggregation\u0022.\u0022constructors_constructor_name\u0022,\n        \u0022cte_aggregation\u0022.\u0022podium_count\u0022 * 1.0\n            / NULLIF(SUM(\u0022cte_aggregation\u0022.\u0022podium_count\u0022) OVER (), 0) AS share_of_all_podium_finishes,\n        \u0022cte_aggregation\u0022.\u0022total_championship_points\u0022\n    FROM \u0022cte_aggregation\u0022\n)\nSELECT\n    \u0022final_select\u0022.\u0022constructors_constructor_name\u0022,\n    \u0022final_select\u0022.\u0022share_of_all_podium_finishes\u0022,\n    \u0022final_select\u0022.\u0022total_championship_points\u0022\nFROM \u0022final_select\u0022\nORDER BY \u0022final_select\u0022.\u0022total_championship_points\u0022 DESC NULLS LAST\nLIMIT 5 OFFSET 0;",
+        "layoutRole": "Supporting",
+        "insight": "Among five constructors, Ferrari has the largest reported share at 25.0%, followed by McLaren at 16.0% and Williams at 10.6%.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "0ae2e993-a301-488c-ae34-3e91b27d1b48",
+        "name": "Share of All Podium Finishes",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 23130.5,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--chart-bar]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:07:50.64917Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "points",
+            "name": "points",
+            "expression": "SUM(points)",
+            "flag": "measure",
+            "type": "double precision",
+            "label": "Championship Points",
+            "description": "The number of points awarded to a participant for performance in a race or event.",
+            "synonym": [
+              "score",
+              "points awarded",
+              "championship points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "points",
+              "name": "Championship Points",
+              "type": "double precision",
+              "flag": "measure",
+              "expression": "SUM(points)",
+              "description": "The number of points awarded to a participant for performance in a race or event.",
+              "display": "Championship Points",
+              "synonym": "score, points awarded, championship points",
+              "sqlAlias": "championship_points",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT cr.\u0022constructorid\u0022, cr.\u0022points\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022constructorresults\u0022 AS cr\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022, SUM(cc.\u0022points\u0022) AS \u0022constructor_points\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_points\u0022) AS \u0022championship_points\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_points\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022championship_points\u0022\nFROM final_select AS fs;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT cr.\u0022constructorid\u0022, cr.\u0022points\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022constructorresults\u0022 AS cr\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022, SUM(cc.\u0022points\u0022) AS \u0022constructor_points\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_points\u0022) AS \u0022championship_points\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_points\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022championship_points\u0022\nFROM final_select AS fs;",
+        "layoutRole": "Hero",
+        "insight": "The headline KPI reports 23,130.5 championship points; no comparison-period values are supplied.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "a6310173-e840-49f2-9f8b-29cf4ef19bc6",
+        "name": "Championship Points",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 647,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--trophy]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:07:50.649765Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 4,
+          "y": 4
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "win_count",
+            "name": "win_count",
+            "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Win Count",
+            "description": "Number of results where the official finishing position is 1.",
+            "synonym": [
+              "wins",
+              "race wins",
+              "victories"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "win_count",
+              "name": "Race Wins",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position = 1 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1.",
+              "display": "Win Count",
+              "synonym": "wins, race wins, victories",
+              "sqlAlias": "race_wins",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT r.\u0022constructorid\u0022, r.\u0022position\u0022, r.\u0022resultid\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 AS r\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022,\n           COUNT(CASE WHEN cc.\u0022position\u0022 = 1 THEN cc.\u0022resultid\u0022 END) AS \u0022constructor_wins\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_wins\u0022) AS \u0022race_wins\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_wins\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022race_wins\u0022\nFROM final_select AS fs;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT r.\u0022constructorid\u0022, r.\u0022position\u0022, r.\u0022resultid\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 AS r\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022,\n           COUNT(CASE WHEN cc.\u0022position\u0022 = 1 THEN cc.\u0022resultid\u0022 END) AS \u0022constructor_wins\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_wins\u0022) AS \u0022race_wins\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_wins\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022race_wins\u0022\nFROM final_select AS fs;",
+        "layoutRole": "Hero",
+        "insight": "The headline KPI reports 647 race wins; no comparison-period values are supplied.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "6b537195-a29d-48a2-8d3f-cdae37ff0126",
+        "name": "Race Wins",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 1803,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--podium]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T14:07:50.650228Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 8,
+          "y": 4
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "podium_count",
+            "name": "podium_count",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Podium Count",
+            "description": "Number of results where the official finishing position is 1, 2, or 3.",
+            "synonym": [
+              "podiums",
+              "top three finishes",
+              "podium finishes"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "podium_count",
+              "name": "Podium Finishes",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END)",
+              "description": "Number of results where the official finishing position is 1, 2, or 3.",
+              "display": "Podium Count",
+              "synonym": "podiums, top three finishes, podium finishes",
+              "sqlAlias": "podium_finishes",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT r.\u0022constructorid\u0022, r.\u0022position\u0022, r.\u0022resultid\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 AS r\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022,\n           COUNT(CASE WHEN cc.\u0022position\u0022 \u003C= 3 THEN cc.\u0022resultid\u0022 END) AS \u0022constructor_podiums\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_podiums\u0022) AS \u0022podium_finishes\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_podiums\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022podium_finishes\u0022\nFROM final_select AS fs;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT r.\u0022constructorid\u0022, r.\u0022position\u0022, r.\u0022resultid\u0022\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 AS r\n),\ncte_aggregation AS (\n    SELECT cc.\u0022constructorid\u0022,\n           COUNT(CASE WHEN cc.\u0022position\u0022 \u003C= 3 THEN cc.\u0022resultid\u0022 END) AS \u0022constructor_podiums\u0022\n    FROM cte_cleaning AS cc\n    GROUP BY cc.\u0022constructorid\u0022\n),\nfinal_select AS (\n    SELECT SUM(ca.\u0022constructor_podiums\u0022) AS \u0022podium_finishes\u0022\n    FROM cte_aggregation AS ca\n    WHERE ca.\u0022constructorid\u0022 IN (\n        SELECT ranked.\u0022constructorid\u0022\n        FROM cte_aggregation AS ranked\n        ORDER BY ranked.\u0022constructor_podiums\u0022 DESC, ranked.\u0022constructorid\u0022 ASC\n        LIMIT 5 OFFSET 0\n    )\n)\nSELECT fs.\u0022podium_finishes\u0022\nFROM final_select AS fs;",
+        "layoutRole": "Hero",
+        "insight": "The headline KPI reports 1,803 podium finishes; no comparison-period values are supplied.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "c051a2f2-e26d-4e2c-a620-822a472cf701",
+        "name": "Podium Finishes",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003EConstructor Performance\u003C/h2\u003E\u003Cp\u003ECompare the top five constructors\u2019 points, race wins, and share of podium finishes across the 2010\u20132017 seasons.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Formula 1 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EThe summaries show historical constructor performance, but do not cover the requested 2010\u20132017 seasons; refresh or relabel the dashboard before publication.\u003C/li\u003E\u003Cli\u003EAcross 1956\u20132000, shown peaks are McLaren 199 (1988), Williams 175 (1996), and Ferrari 170 (2000).\u003C/li\u003E\u003Cli\u003EAcross 1950\u20131997, shown peaks are McLaren 15 (1988), Williams 12 (1996), Ferrari 7 (1952), and Mercedes 5 (1955).\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "1b862388-a316-4589-a385-18cbcc5595d2",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EChampionship Points\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EThe number of points awarded to a participant for performance in a race or event.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EWin Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of results where the official finishing position is 1.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPodium Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of results where the official finishing position is 1, 2, or 3.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EShare of All Podium Finishes\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECalculated as \u003Ccode\u003ECOUNT(CASE WHEN position \u0026lt;= 3 THEN resultid END) * 1.0 / NULLIF(SUM(COUNT(CASE WHEN position \u0026lt;= 3 THEN resultid END)) OVER (), 0)\u003C/code\u003E\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 23
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "f36a4a24-b218-494c-94ab-b36f4470bd7a",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

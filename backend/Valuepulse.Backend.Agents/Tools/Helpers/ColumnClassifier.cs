@@ -179,7 +179,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
                 if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out _))
                     numericCount++;
-                else if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _))
+                else if (ViewBuilderHelper.LooksLikeDate(s))
                     temporalCount++;
             }
 

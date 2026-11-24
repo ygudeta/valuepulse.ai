@@ -60,7 +60,7 @@ export const JobUpdate: m.ClosureComponent<JobUpdate> = ({ attrs }) => {
                         {/** Name */}
                         {m(FormInput, { title: $L.l064, target: payload, field: "name" })}
                         {/** Schedule */}
-                        {m(FormSchedule, { title: $L.l333, target: payload, field: "schedule", placement: "right" })}
+                        {m(FormSchedule, { title: $L.l333, target: payload, field: "schedule" })}
                         {/** Note */}
                         {m(FormTextarea, {
                             title: $L.l069,

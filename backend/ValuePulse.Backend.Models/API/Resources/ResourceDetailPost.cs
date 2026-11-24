@@ -73,6 +73,10 @@ namespace ValuePulse.Backend.Models.API.Resources
         public string? ApiUrl { get; set; }
         [JsonProperty("workspace")]
         public string? Workspace { get; set; }
+
+        /// <summary>Storage connections: folder inside the bucket/container.</summary>
+        [JsonProperty("prefix")]
+        public string? Prefix { get; set; }
         [JsonProperty("url")]
         public string? Url { get; set; } // For Salesforce Callback URL
         [JsonProperty("source")]

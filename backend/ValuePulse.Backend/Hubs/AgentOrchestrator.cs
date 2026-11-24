@@ -313,18 +313,18 @@ public class AgentOrchestrator
             };
         }
 
-        if (result.Success && result.Output != null)
-        {
-            await PersistThreadAsync(context, result);
-        }
-
-        // 3. POST-PROCESSING (Lineage)
+        // 3. POST-PROCESSING (Lineage and ontology tabs), before saving: a reopened chat shows the same tabs as the live answer
         if (result.Success && result.Output is RichAgentResult &&
             (context.IntentInfo.Intent == Intent.DataAnalysis ||
              context.IntentInfo.Intent == Intent.DrillDown ||
              context.IntentInfo.Intent == Intent.DataInvestigation))
         {
             await TryAttachLineageAsync(context, result, explicitTableKey: null);
+        }
+
+        if (result.Success && result.Output != null)
+        {
+            await PersistThreadAsync(context, result);
         }
 
         // 4. FINALIZE 
@@ -553,6 +553,7 @@ public class AgentOrchestrator
                     Name = summary?.Name ?? "New Thread",
                     Note = summary?.Note ?? "",
                     Created = DateTime.UtcNow,
+                    Updated = DateTime.UtcNow,
                     OwnerId = _currentUser.UserId,
                     CompanyId = threadCompanyId,
                     Conversations = new List<Conversation> { userConversation, assistantConversation }
@@ -570,6 +571,7 @@ public class AgentOrchestrator
                 {
                     existingThread.Conversations.Add(userConversation);
                     existingThread.Conversations.Add(assistantConversation);
+                    existingThread.Updated = DateTime.UtcNow;
                     await _graphService.UpdateVertexAsync("Threads", context.ThreadId, existingThread);
                 }
                 else

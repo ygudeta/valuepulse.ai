@@ -463,3 +463,27 @@ export const flushWidgetHtml = (widget: VPTypeBI.WidgetCompound) => {
 };
 
 export const widgetHtmlMarkup = (widget: VPTypeBI.WidgetCompound, live = false) => htmlValue(widget, live);
+
+const RATE_COL = /rate|factor|ratio|pct|percent|share|margin|utili[sz]ation|occupancy/i,
+    MONEY_COL = /revenue|sales|fare|price|cost|amount|spend|income|profit|value_usd|usd|\$/i,
+    RAW_NUM = /^-?\d+(\.\d+)?$/;
+/**
+ * A table cell as people read it: 0.8129999999999914 in a "load_factor" column → 81.3%, 18755263.769999832 in
+ * "revenue" → $18,755,264, 2621 → 2,621. Cells the query already formatted ("$899,983", "BOS-LGA") stay as they are.
+ */
+export const tableCellText = (cell: unknown, column: string, columnCells: Array<unknown>) => {
+    const raw = String(cell ?? "").trim();
+    if (!RAW_NUM.test(raw)) return raw;
+    const n = Number(raw);
+    const nums = columnCells.map((c) => Number(String(c ?? "").trim())).filter((x) => Number.isFinite(x));
+    if (RATE_COL.test(column) && nums.every((x) => Math.abs(x) <= 1.5))
+        return `${(n * 100).toLocaleString([], { maximumFractionDigits: 1 })}%`;
+    if (MONEY_COL.test(column))
+        return n.toLocaleString([], {
+            style: "currency",
+            currency: "USD",
+            maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2,
+        });
+    if (/^(id|.*_id|year|code)$/i.test(column)) return raw;
+    return n.toLocaleString([], { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 2 });
+};

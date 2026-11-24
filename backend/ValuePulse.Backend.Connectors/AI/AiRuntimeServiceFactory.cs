@@ -40,9 +40,13 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
                 Temperature = request.Temperature,
                 TopP = request.TopP,
                 Seed = request.Seed,
+                OnDelta = request.OnDelta,
+                Attachments = request.Attachments,
             };
         }
 
+        if (request.Attachments is { Count: > 0 } && runtime.Kind is not (AiProviderKind.Anthropic or AiProviderKind.OpenAi or AiProviderKind.OpenAiCompatible))
+            throw new InvalidOperationException("The model picked for this feature can't read images or PDFs. Pick a Claude or OpenAI model for it on the AI Models page.");
         var (text, usage) = runtime.Kind switch
         {
             AiProviderKind.OpenAi or AiProviderKind.OpenAiCompatible => await CompleteOpenAiCompatibleAsync(request, context, runtime, cancellationToken),
@@ -207,28 +211,65 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         var endpoint = RequireEndpoint(runtime);
         var apiKey = RequireApiKey(context, runtime);
         var modelId = RequireModelId(context);
-        var response = await PostJsonAsync(
-            $"{endpoint}/chat/completions",
-            new
+        // local model servers: queue here (a few at a time) with a long timeout instead of flooding the server
+        var local = AiProviderIds.IsKeyless(runtime.ProviderId);
+        var gate = local ? LocalGates.GetOrAdd(endpoint, _ => new SemaphoreSlim(Math.Max(1, _options.LocalModelConcurrency))) : null;
+        if (gate != null) await gate.WaitAsync(cancellationToken);
+        try
+        {
+        // images go as data URLs in a content array (OpenAI vision); PDFs aren't read by this API
+        if (request.Attachments?.Any(a => a.IsPdf) == true)
+            throw new InvalidOperationException("This model can't read PDF files. Pick a Claude model for dashboards on the AI Models page, or attach images instead.");
+        object userContent = request.Attachments is { Count: > 0 }
+            ? request.Attachments.Select(a => (object)new { type = "image_url", image_url = new { url = $"data:{a.MediaType};base64,{a.Base64}" } })
+                .Append(new { type = "text", text = request.Prompt }).ToArray()
+            : request.Prompt;
+        // OpenAI reasoning models (o-series, gpt-5, gpt-6...) reject max_tokens and any non-default sampling
+        object body = runtime.Kind == AiProviderKind.OpenAi && IsOpenAiReasoningModel(modelId)
+            ? new
             {
                 model = modelId,
-                messages = new[] { new { role = "user", content = request.Prompt } },
+                messages = new[] { new { role = "user", content = userContent } },
+                max_completion_tokens = request.MaxTokens,
+                seed = request.Seed
+            }
+            : new
+            {
+                model = modelId,
+                messages = new[] { new { role = "user", content = userContent } },
                 max_tokens = request.MaxTokens,
                 temperature = request.Temperature,
-                top_p = request.TopP,
+                // Claude models (on Databricks, Bedrock gateways...) reject temperature and top_p together
+                top_p = request.Temperature != null ? null : request.TopP,
                 seed = request.Seed
-            },
+            };
+        var response = await PostJsonAsync(
+            $"{endpoint}/chat/completions",
+            body,
             message =>
             {
                 message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             },
-            cancellationToken);
+            cancellationToken,
+            local ? TimeSpan.FromMinutes(Math.Max(1, _options.LocalModelTimeoutMinutes)) : null);
 
         using var document = await ReadJsonAsync(response, cancellationToken);
         var root = document.RootElement;
         var text = ReadOpenAiText(root);
         var usage = TryReadOpenAiUsage(root) ?? EstimateUsage(request.Prompt, text);
         return (text, usage);
+        }
+        finally { gate?.Release(); }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> LocalGates = new();
+
+    /// <summary>OpenAI models that take max_completion_tokens and only default sampling.</summary>
+    internal static bool IsOpenAiReasoningModel(string? modelId)
+    {
+        var m = (modelId ?? "").Trim().ToLowerInvariant();
+        if (m.Contains("chat-latest")) return false; // gpt-5-chat-latest is a non-reasoning chat model
+        return System.Text.RegularExpressions.Regex.IsMatch(m, @"^(o\d|gpt-5|gpt-6)");
     }
 
     private async Task<(string Text, AiTokenUsage Usage)> CompleteAzureAsync(
@@ -283,7 +324,7 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
             Model = model,
             MaxTokens = request.MaxTokens is > 0 ? Math.Max(request.MaxTokens.Value, 1024) : _options.AnthropicDefaultMaxTokens,
             OutputConfig = new AnthropicBeta.BetaOutputConfig { Effort = ParseEffort(_options.AnthropicEffort) },
-            Messages = [new AnthropicBeta.BetaUserMessageParam { Content = request.Prompt }],
+            Messages = [new AnthropicBeta.BetaUserMessageParam { Content = AnthropicContent(request) }],
         };
         // Optional fields are only assigned when used: assigning null would send an explicit JSON null.
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
@@ -298,6 +339,10 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
                 Fallbacks = new AnthropicBeta.Default(),
             };
         }
+
+        // streamed when the caller watches the text arrive (Work mode's live writing)
+        if (request.OnDelta != null)
+            return await StreamAnthropicAsync(client, parameters, model, request.OnDelta, cancellationToken);
 
         AnthropicBeta.BetaMessage response;
         try
@@ -331,14 +376,87 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         return (text, usage);
     }
 
+    /// <summary>The prompt, with any images and PDFs before it (Claude reads files best placed first).</summary>
+    private static AnthropicBeta.BetaMessageContentParam AnthropicContent(AiChatCompletionRequest request)
+    {
+        if (request.Attachments is not { Count: > 0 }) return request.Prompt;
+        var blocks = new List<AnthropicBeta.BetaContentBlockParam>();
+        foreach (var a in request.Attachments)
+        {
+            if (a.IsPdf)
+                blocks.Add(new AnthropicBeta.BetaRequestDocumentBlock { Source = new AnthropicBeta.BetaBase64PdfSource { Data = a.Base64 }, Title = a.Name });
+            else
+                blocks.Add(new AnthropicBeta.BetaImageBlockParam
+                {
+                    Source = new AnthropicBeta.BetaBase64ImageSource
+                    {
+                        Data = a.Base64,
+                        MediaType = a.MediaType.ToLowerInvariant() switch
+                        {
+                            "image/jpeg" or "image/jpg" => AnthropicBeta.MediaType.ImageJpeg,
+                            "image/gif" => AnthropicBeta.MediaType.ImageGif,
+                            "image/webp" => AnthropicBeta.MediaType.ImageWebP,
+                            _ => AnthropicBeta.MediaType.ImagePng,
+                        },
+                    },
+                });
+        }
+        blocks.Add(new AnthropicBeta.BetaTextBlockParam { Text = request.Prompt });
+        return blocks;
+    }
+
     // One SDK client per (key, base URL), reused across requests so HTTP connections are pooled
     // instead of paying a new TCP + TLS handshake on every AI call.
+    private static async Task<(string Text, AiTokenUsage Usage)> StreamAnthropicAsync(AnthropicClient client, AnthropicBeta.MessageCreateParams parameters, string model,
+        Func<string, Task> onDelta, CancellationToken cancellationToken)
+    {
+        var text = new System.Text.StringBuilder();
+        var usage = new AiTokenUsage { IsEstimated = false };
+        string? stop = null;
+        var starts = 0;
+        try
+        {
+            await foreach (var ev in client.Beta.Messages.CreateStreaming(parameters, cancellationToken))
+            {
+                if (ev.TryPickContentBlockDelta(out var d) && d != null && d.Delta.TryPickText(out var t) && t != null)
+                {
+                    text.Append(t.Text);
+                    try { await onDelta(t.Text); } catch { /* the listener's problem, not the answer's */ }
+                }
+                else if (ev.TryPickStart(out var st) && st != null)
+                {
+                    // a second start: the message began again (a server-side fallback); what came before is not part of it
+                    if (++starts > 1) { Console.Error.WriteLine($"Anthropic stream restarted after {text.Length} characters"); text.Clear(); try { await onDelta("\u0000RESTART"); } catch { } }
+                    usage.InputTokens = (int)st.Message.Usage.InputTokens;
+                    usage.CacheReadTokens = (int)(st.Message.Usage.CacheReadInputTokens ?? 0);
+                    usage.CacheWriteTokens = (int)(st.Message.Usage.CacheCreationInputTokens ?? 0);
+                }
+                else if (ev.TryPickDelta(out var md) && md != null)
+                {
+                    usage.OutputTokens = (int)md.Usage.OutputTokens;
+                    stop = md.Delta.StopReason?.ToString();
+                }
+            }
+        }
+        catch (AnthropicApiException ex)
+        {
+            throw new InvalidOperationException($"Anthropic request failed for model '{model}': {ex.Message}", ex);
+        }
+        if (stop != null && stop.Contains("refusal", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Claude declined this request.");
+        return (text.ToString(), usage);
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Key, string? BaseUrl), AnthropicClient> AnthropicClients = new();
 
     internal static AnthropicClient GetAnthropicClient(string apiKey, string? baseUrl) =>
         AnthropicClients.GetOrAdd((apiKey, baseUrl), k => k.BaseUrl is null
-            ? new AnthropicClient { ApiKey = k.Key }
-            : new AnthropicClient { ApiKey = k.Key, BaseUrl = k.BaseUrl });
+            // explicit limits: with the SDK defaults one stalled call could hold a chat or research step ~30 min
+            ? new AnthropicClient { ApiKey = k.Key, Timeout = AnthropicCallTimeout, MaxRetries = 1 }
+            : new AnthropicClient { ApiKey = k.Key, BaseUrl = k.BaseUrl, Timeout = AnthropicCallTimeout, MaxRetries = 1 });
+
+    /// <summary>Longest a single Anthropic call may take (16K output tokens fit comfortably).</summary>
+    internal static readonly TimeSpan AnthropicCallTimeout = TimeSpan.FromMinutes(6);
 
     /// <summary>The catalog stores "https://api.anthropic.com/v1"; the SDK wants the host root. Null = SDK default.</summary>
     private static string? ToAnthropicBaseUrl(string? endpoint)
@@ -495,9 +613,11 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         string url,
         object payload,
         Action<HttpRequestMessage> configure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeout = null)
     {
         var client = _httpClientFactory.CreateClient();
+        if (timeout != null) client.Timeout = timeout.Value;
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(
@@ -608,6 +728,9 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         if (context.ProviderSettings.TryGetValue(runtime.ApiKeySettingKey, out var value) &&
             !string.IsNullOrWhiteSpace(value))
             return value;
+
+        if (AiProviderIds.IsKeyless(runtime.ProviderId))
+            return "local"; // local model servers (Ollama, LM Studio) accept any key
 
         throw new InvalidOperationException($"AI provider '{runtime.ProviderId}' credential '{runtime.ApiKeySettingKey}' is missing.");
     }

@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.3.0" />
     <PackageReference Include="Dapper" Version="2.1.66" />
+    <PackageReference Include="Google.Cloud.BigQuery.Storage.V1" Version="3.20.0" />
     <PackageReference Include="Google.Cloud.BigQuery.V2" Version="3.12.0" />
     <PackageReference Include="Grpc.Net.Client" Version="2.76.0" />
     <PackageReference Include="Grpc.Tools" Version="2.76.0">
@@ -29,7 +30,6 @@
     <PackageReference Include="MySql.Data" Version="9.3.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
     <PackageReference Include="OpenAI" Version="2.2.0" />
-    <PackageReference Include="OpenSearch.Client" Version="1.8.0" />
     <PackageReference Include="Oracle.EntityFrameworkCore" Version="9.23.80" />
     <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.8.0" />
     <PackageReference Include="Polly" Version="8.6.4" />

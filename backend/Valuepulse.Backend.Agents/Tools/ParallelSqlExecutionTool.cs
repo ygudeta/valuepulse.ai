@@ -141,7 +141,7 @@ namespace Valuepulse.Backend.Agents.Tools
             return connection.PlatformName?.ToLowerInvariant() switch
             {
                 "databricks" => _databricksRepository.ExecuteQuery(connection, req, token),
-                "postgres" => _postgresRepository.ExecutePostgresQueryAsync(connection, req, token),
+                "postgres" or "postgresql" => _postgresRepository.ExecutePostgresQueryAsync(connection, req, token),
                 "mysql" => _mysqlRepository.ExecuteMySqlQueryAsync(connection, req, token),
                 "oracledb" => _oraclRepository.ExecuteOracleQueryAsync(connection, req, token),
                 "mssql" => _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, req, token),
@@ -257,7 +257,7 @@ namespace Valuepulse.Backend.Agents.Tools
             }
             else if (kind == "Time")
             {
-                if (DateTime.TryParse(strVal, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime dtParsed))
+                if (Helpers.ViewBuilderHelper.LooksLikeDate(strVal) && DateTime.TryParse(strVal, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out DateTime dtParsed))
                 {
                     return dtParsed.ToString("yyyy-MM-dd");
                 }

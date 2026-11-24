@@ -84,7 +84,7 @@ namespace Valuepulse.Backend.Agents.Agents.Profile
         {
             // Step 1: Use LLM to intelligently detect the user's target (table or column)
             var targetDetectionPrompt = BuildTargetDetectionPrompt(context.Message, context.ScopedMetadata);
-            var rawTargetResponse = await _openAIService.GetChatCompletionAsync(targetDetectionPrompt);
+            var rawTargetResponse = await _openAIService.GetChatCompletionAsync(targetDetectionPrompt, context.AiFor("profiling-agent", "Profiling Agent", "tier2"));
             var target = ParseTargetDetectionResponse(rawTargetResponse);
 
             var tableToProfile = context.ScopedMetadata.FirstOrDefault(t => t.TableVertex.FullName.Equals(target.TableName, StringComparison.OrdinalIgnoreCase));
@@ -229,7 +229,7 @@ namespace Valuepulse.Backend.Agents.Agents.Profile
             // For production, you'd need a more complex switch statement for each dialect's percentile function.
             string percentileFunc = nd switch
             {
-                "postgres" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName})",
+                "postgres" or "postgresql" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName})",
                 "tsql" => $"PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY {quotedColName}) OVER ()",
                 "snowflake" => $"MEDIAN({quotedColName})",
                 _ => $"NULL" // Default for MySQL, Oracle, etc., which require more complex queries
@@ -311,7 +311,7 @@ namespace Valuepulse.Backend.Agents.Agents.Profile
             return connection.PlatformName?.ToLowerInvariant() switch
             {
                 "databricks" => await _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
-                "postgres" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
+                "postgres" or "postgresql" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
                 "mysql" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracle" => await _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),

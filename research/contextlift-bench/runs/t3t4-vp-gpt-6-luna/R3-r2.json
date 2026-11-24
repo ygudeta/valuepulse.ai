@@ -1,0 +1,3114 @@
+{
+  "id": "R3",
+  "kind": "research",
+  "product": 136,
+  "prompt": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?",
+  "repeat": 2,
+  "providerId": "wfrdzzmkiy",
+  "model": "gpt-6-luna",
+  "seconds": 85.5,
+  "error": null,
+  "startedUtc": "2026-11-14T14:33:25.652477Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14551,
+      "input": 3092,
+      "output": 1453,
+      "cacheRead": 3089
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7228,
+      "input": 24180,
+      "output": 674,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5651,
+      "input": 20769,
+      "output": 620,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2412,
+      "input": 907,
+      "output": 221,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 25056,
+      "input": 24169,
+      "output": 2877,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12141,
+      "input": 21131,
+      "output": 1351,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 40088,
+      "input": 24156,
+      "output": 4850,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9046,
+      "input": 21074,
+      "output": 948,
+      "cacheRead": 0
+    },
+    {
+      "component": "suggestion-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11910,
+      "input": 21147,
+      "output": 1135,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 3160,
+      "input": 941,
+      "output": 287,
+      "cacheRead": 0
+    },
+    {
+      "component": "intelligent-dash-chart-selection-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 4686,
+      "input": 1226,
+      "output": 440,
+      "cacheRead": 0
+    },
+    {
+      "component": "research-report",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14568,
+      "input": 1445,
+      "output": 1597,
+      "cacheRead": 0
+    },
+    {
+      "component": "summary-tool",
+      "model": "gpt-6-luna",
+      "provider": "wfrdzzmkiy",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1617,
+      "input": 418,
+      "output": 86,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "## Formula 1 Pit Stop Speed\n\n\u003Cul data-key-figures\u003E\u003Cli data-accent=\u0022true\u0022\u003E\u003Csmall\u003E2011 median\u003C/small\u003E\u003Cb\u003E22,387 ms\u003C/b\u003E\u003Cspan\u003E1,114 stops\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003E2017 median\u003C/small\u003E\u003Cb\u003E24,337 ms\u003C/b\u003E\u003Cspan\u003E513 stops\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003E2016 average\u003C/small\u003E\u003Cb\u003E124,357 ms\u003C/b\u003E\u003Cspan\u003EHighest annual average\u003C/span\u003E\u003C/li\u003E\u003Cli\u003E\u003Csmall\u003EMatched constructors\u003C/small\u003E\u003Cb\u003E17 of 208\u003C/b\u003E\u003Cspan\u003EAt least one matched stop\u003C/span\u003E\u003C/li\u003E\u003C/ul\u003E\n\nAcross the available 2011\u20132017 data, median pit stop duration did not improve overall: it rose from 22,387 ms in 2011 to 24,337 ms in 2017. Constructor rankings cannot be established because the attribution query failed; 17 of 208 listed constructors had at least one matched pit stop.",
+        "id": "b3e4f008-6de9-456f-ae19-6b43cd824751",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Pit stop trend\n\nThe median was lowest in 2012 at 22,255 ms and highest in 2017 at 24,337 ms. Annual averages were much more volatile, reaching 124,357 ms in 2016.\n\n- In 2011, 1,114 stops had a median duration of 22,387 ms and an average of 24,449 ms. \u003Csup data-cite\u003E1\u003C/sup\u003E\n- In 2017, 513 stops had a median duration of 24,337 ms and an average of 68,911 ms. \u003Csup data-cite\u003E1\u003C/sup\u003E\n",
+        "id": "1d1afc78-33de-43e0-864e-3294e0c4931a",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "tabs",
+        "data": [
+          {
+            "type": "chart",
+            "data": {
+              "option": null,
+              "view": {
+                "type": "area",
+                "dataset": {
+                  "dimensions": [
+                    {
+                      "name": "average_pit_stop_milliseconds",
+                      "type": "number",
+                      "displayName": "average_pit_stop_milliseconds",
+                      "format": "number"
+                    }
+                  ],
+                  "source": [
+                    [
+                      24448.85
+                    ],
+                    [
+                      23283.77
+                    ],
+                    [
+                      24121.32
+                    ],
+                    [
+                      55088.63
+                    ],
+                    [
+                      25500.21
+                    ],
+                    [
+                      124357.19
+                    ],
+                    [
+                      68911.39
+                    ]
+                  ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null,
+                "emphasis": null
+              },
+              "action": null
+            },
+            "chunks": null,
+            "id": "8c93f2c7-a2bf-4fc3-9c7a-a560ac67a0f4",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "table",
+            "data": {
+              "columns": [
+                "year",
+                "average_pit_stop_milliseconds",
+                "median_pit_stop_milliseconds",
+                "number_of_stops"
+              ],
+              "rows": [
+                [
+                  "2011",
+                  "24448.85",
+                  "22387",
+                  "1114"
+                ],
+                [
+                  "2012",
+                  "23283.77",
+                  "22255",
+                  "946"
+                ],
+                [
+                  "2013",
+                  "24121.32",
+                  "22884",
+                  "951"
+                ],
+                [
+                  "2014",
+                  "55088.63",
+                  "24321.5",
+                  "816"
+                ],
+                [
+                  "2015",
+                  "25500.21",
+                  "24259",
+                  "741"
+                ],
+                [
+                  "2016",
+                  "124357.19",
+                  "24093",
+                  "989"
+                ],
+                [
+                  "2017",
+                  "68911.39",
+                  "24337",
+                  "513"
+                ]
+              ],
+              "limit": 200,
+              "executedSql": "WITH cte_cleaning AS (\n    SELECT\n        pitstops.\u0022milliseconds\u0022 AS milliseconds,\n        races.\u0022year\u0022 AS year\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022\n    LEFT JOIN formula_1.public.races ON formula_1.public.pitstops.raceid = formula_1.public.races.raceid\n    WHERE races.\u0022year\u0022 IS NOT NULL\n),\ncte_aggregation AS (\n    SELECT\n        year,\n        AVG(milliseconds) AS average_pit_stop_milliseconds,\n        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY milliseconds) AS median_pit_stop_milliseconds,\n        COUNT(*) AS number_of_stops\n    FROM cte_cleaning\n    GROUP BY year\n),\nfinal_select AS (\n    SELECT\n        year,\n        average_pit_stop_milliseconds,\n        median_pit_stop_milliseconds,\n        number_of_stops\n    FROM cte_aggregation\n)\nSELECT\n    year,\n    average_pit_stop_milliseconds,\n    median_pit_stop_milliseconds,\n    number_of_stops\nFROM final_select\nORDER BY year ASC;"
+            },
+            "chunks": null,
+            "id": "f19c2faf-d892-4f7f-a97d-689c34534e66",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "sql",
+            "data": "WITH \u0022cte_cleaning\u0022 AS (\n  SELECT\n    \u0022pitstops\u0022.\u0022milliseconds\u0022 AS \u0022milliseconds\u0022,\n    \u0022races\u0022.\u0022year\u0022 AS \u0022year\u0022\n  FROM\n    \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022\n  WHERE\n    \u0022races\u0022.\u0022year\u0022 IS NOT NULL\n),\n\u0022cte_aggregation\u0022 AS (\n  SELECT\n    \u0022year\u0022,\n    AVG(\u0022milliseconds\u0022) AS \u0022average_pit_stop_milliseconds\u0022,\n    PERCENTILE_CONT(0.5) WITHIN GROUP (\n      ORDER BY\n        \u0022milliseconds\u0022\n    ) AS \u0022median_pit_stop_milliseconds\u0022,\n    COUNT(*) AS \u0022number_of_stops\u0022\n  FROM\n    \u0022cte_cleaning\u0022\n  GROUP BY\n    \u0022year\u0022\n),\n\u0022final_select\u0022 AS (\n  SELECT\n    \u0022year\u0022,\n    \u0022average_pit_stop_milliseconds\u0022,\n    \u0022median_pit_stop_milliseconds\u0022,\n    \u0022number_of_stops\u0022\n  FROM\n    \u0022cte_aggregation\u0022\n)\nSELECT\n  \u0022year\u0022,\n  \u0022average_pit_stop_milliseconds\u0022,\n  \u0022median_pit_stop_milliseconds\u0022,\n  \u0022number_of_stops\u0022\nFROM\n  \u0022final_select\u0022\nORDER BY\n  \u0022year\u0022 ASC\nLIMIT\n  1000 OFFSET 0",
+            "chunks": null,
+            "id": "3ea38c67-ba21-47ce-bf37-b87263fdd2bf",
+            "title": "",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "context",
+            "data": {
+              "question": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?",
+              "productId": 136,
+              "productName": "Formula 1 360",
+              "ontologyProductId": 136,
+              "assets": [
+                {
+                  "id": 130,
+                  "name": "Formula 1 Pit Stop Performance Data",
+                  "tableKey": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+                  "table": "pitstops",
+                  "entity": "Pit Stop",
+                  "used": true
+                },
+                {
+                  "id": 132,
+                  "name": "Formula 1 Race Calendar History",
+                  "tableKey": "xGdLkENN-1Yf_DgKmLpzdnsthR-pkwy3LhmXPHhPPLU",
+                  "table": "races",
+                  "entity": "Race",
+                  "used": true
+                },
+                {
+                  "id": 124,
+                  "name": "Constructor Race Points Results",
+                  "tableKey": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+                  "table": "constructorresults",
+                  "entity": "Constructor Result",
+                  "used": false
+                },
+                {
+                  "id": 123,
+                  "name": "Formula 1 Circuit Reference Catalog",
+                  "tableKey": "_ilcPfaAevTiPmT4f_Js5SMHtRQYlf4HZBklm2SZc9U",
+                  "table": "circuits",
+                  "entity": "Circuit",
+                  "used": false
+                },
+                {
+                  "id": 126,
+                  "name": "Formula 1 Constructor Championship Standings History",
+                  "tableKey": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+                  "table": "constructorstandings",
+                  "entity": "Constructor Standing",
+                  "used": false
+                },
+                {
+                  "id": 125,
+                  "name": "Formula 1 Constructor Reference Directory",
+                  "tableKey": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg",
+                  "table": "constructors",
+                  "entity": "Constructor",
+                  "used": false
+                },
+                {
+                  "id": 128,
+                  "name": "Formula 1 Driver Championship Standings",
+                  "tableKey": "I-jxBtHVo52YxcgCfyP_Ah9Qc2j1ejob9Zd81zRt_Ww",
+                  "table": "driverstandings",
+                  "entity": "Driver Standing",
+                  "used": false
+                },
+                {
+                  "id": 127,
+                  "name": "Formula 1 Driver Reference Directory",
+                  "tableKey": "RxurrjlGkV8b52wnQvRFNmjKRGcB92vovsiSh2C0RuU",
+                  "table": "drivers",
+                  "entity": "Driver",
+                  "used": false
+                },
+                {
+                  "id": 131,
+                  "name": "Formula 1 Qualifying Session Results",
+                  "tableKey": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+                  "table": "qualifying",
+                  "entity": "Qualifying",
+                  "used": false
+                },
+                {
+                  "id": 129,
+                  "name": "Formula 1 Race Lap Timing History",
+                  "tableKey": "afsFXtV5GAqXuXdDDM8JjvCEfDG0DhE88lHCqyAADow",
+                  "table": "laptimes",
+                  "entity": "Lap Time",
+                  "used": false
+                },
+                {
+                  "id": 133,
+                  "name": "Formula 1 Race Results History",
+                  "tableKey": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+                  "table": "results",
+                  "entity": "Race Result",
+                  "used": false
+                },
+                {
+                  "id": 134,
+                  "name": "Formula 1 Season History",
+                  "tableKey": "4DbE1KLk5GjPjlJ3VvHvqMz-YTGUyE4GIx09j8JxNh0",
+                  "table": "seasons",
+                  "entity": "Season",
+                  "used": false
+                },
+                {
+                  "id": 135,
+                  "name": "Race Finish Status Reference",
+                  "tableKey": "J27FKGryGmk48eBSSxD5JDYEkueC5og5aWoNCCC-j8Y",
+                  "table": "status",
+                  "entity": "Finish Status",
+                  "used": false
+                }
+              ],
+              "concepts": [],
+              "basis": null,
+              "stages": [
+                {
+                  "title": "Mapped to your Formula 1 360 ontology",
+                  "stage": {
+                    "productId": 136,
+                    "productName": "Formula 1 360",
+                    "status": "draft, not yet certified",
+                    "certified": false,
+                    "domain": "Motorsport",
+                    "entities": [
+                      {
+                        "name": "Pit Stop",
+                        "description": "Driver pit stop during a race with lap, sequence and duration band.",
+                        "table": "Formula 1 Pit Stop Performance Data",
+                        "used": true
+                      },
+                      {
+                        "name": "Race",
+                        "description": "Grand Prix event held at a circuit as a round of a season.",
+                        "table": "Formula 1 Race Calendar History",
+                        "used": true
+                      },
+                      {
+                        "name": "Constructor Result",
+                        "description": "Points and status outcome achieved by a constructor team in a single race.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Constructor Standing",
+                        "description": "Constructor championship position after each race.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Driver",
+                        "description": "Racing driver competing in Formula 1 events.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Driver Standing",
+                        "description": "Driver championship position, points and wins after each race.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Circuit",
+                        "description": "Racing track venue hosting Grand Prix events.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Lap Time",
+                        "description": "Time and running position of a driver for each lap of a race.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Qualifying",
+                        "description": "Driver qualifying session outcome determining grid order.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Season",
+                        "description": "Championship year grouping a calendar of races.",
+                        "table": null,
+                        "used": false
+                      },
+                      {
+                        "name": "Race Result",
+                        "description": "Driver\u0027s finishing outcome in a race including grid, position, points flags and fastest lap.",
+                        "table": null,
+                        "used": false
+                      }
+                    ],
+                    "relationships": [
+                      {
+                        "from": "Race",
+                        "verb": "includes pit stop",
+                        "to": "Pit Stop",
+                        "cardinality": "1:N",
+                        "description": "A race includes pit stops made by drivers."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "produces constructor result",
+                        "to": "Constructor Result",
+                        "cardinality": "1:N",
+                        "description": "A race produces a result for each participating constructor."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "determines constructor standing",
+                        "to": "Constructor Standing",
+                        "cardinality": "1:N",
+                        "description": "A race determines the constructor championship standings recorded after it."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "determines driver standing",
+                        "to": "Driver Standing",
+                        "cardinality": "1:N",
+                        "description": "A race determines the driver championship standings recorded after it."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "includes lap",
+                        "to": "Lap Time",
+                        "cardinality": "1:N",
+                        "description": "A race includes lap times recorded by its drivers."
+                      },
+                      {
+                        "from": "Driver",
+                        "verb": "makes",
+                        "to": "Pit Stop",
+                        "cardinality": "1:N",
+                        "description": "A driver makes pit stops during races."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "has qualifying",
+                        "to": "Qualifying",
+                        "cardinality": "1:N",
+                        "description": "A race has qualifying outcomes that determine its starting grid."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "produces result",
+                        "to": "Race Result",
+                        "cardinality": "1:N",
+                        "description": "A race produces finishing results for its participating drivers."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "held at",
+                        "to": "Circuit",
+                        "cardinality": "N:1",
+                        "description": "A race is held at a single circuit, which may host many races."
+                      },
+                      {
+                        "from": "Race",
+                        "verb": "part of",
+                        "to": "Season",
+                        "cardinality": "N:1",
+                        "description": "A race is a round within a single championship season."
+                      }
+                    ],
+                    "stage": "model",
+                    "summary": "Uses Pit Stop and Race \u00B7 linked to Constructor Result, Constructor Standing, Driver and Driver Standing"
+                  }
+                }
+              ]
+            },
+            "id": "8e7d5416-82dc-48d6-beb5-2aa620c8c6da",
+            "title": null,
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "lineage",
+            "data": {
+              "icon": "vp:i-[mdi--timer]",
+              "color": "#10B981",
+              "friendlyName": "Formula 1 Race Pit Stop Performance",
+              "type": "Table",
+              "path": "formula_1.public.pitstops",
+              "figure": {
+                "label": "Rows",
+                "value": 6070
+              },
+              "platform": null,
+              "items": null,
+              "definitions": [
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.duration",
+                      "label": "Duration or age of a thing (hours, days, years)"
+                    },
+                    "kind": "measure",
+                    "unit": "ms",
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.9,
+                    "evidence": "Name and description describe elapsed time, and bigint values of 16,867 to 38,823 fit milliseconds.",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 7,
+                  "rules": [
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. The numeric duration is needed for timing analysis and should be populated.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "plausibility",
+                      "label": "Plausibility",
+                      "color": "cyan",
+                      "note": "milliseconds is the numeric pit stop duration. Typical stops last roughly 2 to 60 seconds, so a range of 1,000 ms to 600,000 ms is generous but still catches clear errors.",
+                      "conditions": [
+                        {
+                          "type": "number",
+                          "value": 1000,
+                          "min": null,
+                          "max": null,
+                          "id": "minValue",
+                          "label": "Minimum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 600000,
+                          "min": null,
+                          "max": null,
+                          "id": "maxValue",
+                          "label": "Maximum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "-2Z3CwdLEXthFzLHQECzS1UKnq827AhymL3bsFh4Op8",
+                  "name": "milliseconds",
+                  "note": "The elapsed duration of the event, recorded in milliseconds."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.duration",
+                      "label": "Duration or age of a thing (hours, days, years)"
+                    },
+                    "kind": "measure",
+                    "unit": "seconds",
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Description says elapsed time, and text values such as 23.280 with range 16.867 to 38.823 are seconds.",
+                    "method": "ai",
+                    "storageIssue": "Numbers stored as text: range checks and sums can\u0027t use it until the type is fixed",
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 6,
+                  "rules": [
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. The duration of the stop is a key measure and should be populated.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "conformity",
+                      "label": "Conformity",
+                      "color": "base",
+                      "note": "duration is stored as text representing pit stop time in seconds with millisecond precision (for example, 23.456). The format is inferred from domain knowledge.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "^\\d{1,3}\\.\\d{3}$",
+                          "id": "format",
+                          "label": "Required Format or Pattern",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "check",
+                          "value": [],
+                          "options": [],
+                          "id": "allowedValues",
+                          "label": "Allowed Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "XqBpMro9ceArU3hJ3Uj7P2fg7IqYGVHeblHSXDVvWXM",
+                  "name": "duration",
+                  "note": "The length of the event expressed as a text value, such as a formatted lap or pit stop time (stored as text, so it must be cast before numeric aggregation)."
+                },
+                {
+                  "type": "Varchar",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "digital_identity",
+                      "label": "Digital Identity"
+                    },
+                    "attribute": {
+                      "key": "class.ip_address",
+                      "label": "IP address (IPv4/IPv6)"
+                    },
+                    "kind": "datetime",
+                    "unit": null,
+                    "sensitivity": "confidential",
+                    "regulations": [
+                      "PII",
+                      "GDPR"
+                    ],
+                    "confidence": 0.99,
+                    "evidence": "100% of 100 sampled values are IP addresses",
+                    "method": "pattern",
+                    "storageIssue": "Dates stored as text: freshness checks and time filters can\u0027t use it until the type is fixed",
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 5,
+                  "rules": [
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. The race clock time of the stop is expected to be recorded for each row.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "conformity",
+                      "label": "Conformity",
+                      "color": "base",
+                      "note": "time stores the race clock time of the stop as a text value. The expected format is HH:MM:SS, so a regex is inferred from domain knowledge.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "^([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d$",
+                          "id": "format",
+                          "label": "Required Format or Pattern",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "check",
+                          "value": [],
+                          "options": [],
+                          "id": "allowedValues",
+                          "label": "Allowed Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "Vf6OPfO4ctVtF7xyeDht8q4Or8UOdi0KZbEqX1J09WE",
+                  "name": "time",
+                  "note": "The time-of-day or clock timestamp at which the event was recorded, stored as text."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.count",
+                      "label": "Count of things (seats, items, events)"
+                    },
+                    "kind": "measure",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.6,
+                    "evidence": "Description says sequential lap number, with integer values 1 to 52 counting race laps.",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 4,
+                  "rules": [
+                    {
+                      "id": "plausibility",
+                      "label": "Plausibility",
+                      "color": "cyan",
+                      "note": "Lap numbers start at 1 and typically do not exceed about 80 in a Grand Prix. A range of 1 to 100 gives a safe buffer.",
+                      "conditions": [
+                        {
+                          "type": "number",
+                          "value": 1,
+                          "min": null,
+                          "max": null,
+                          "id": "minValue",
+                          "label": "Minimum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 100,
+                          "min": null,
+                          "max": null,
+                          "id": "maxValue",
+                          "label": "Maximum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. The lap on which the stop occurred is a core attribute and should be populated.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "NfrFhieWZsQGnKHQUD5eynGnBE8O3Y64utEpjk3OWlo",
+                  "name": "lap",
+                  "note": "The sequential lap number within a race in which the event occurred."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "operational",
+                      "label": "Operational"
+                    },
+                    "attribute": {
+                      "key": "class.count",
+                      "label": "Count of things (seats, items, events)"
+                    },
+                    "kind": "measure",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.6,
+                    "evidence": "Description says sequential pit stop number, and integer values 1 to 4 count stops per driver.",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 3,
+                  "rules": [
+                    {
+                      "id": "plausibility",
+                      "label": "Plausibility",
+                      "color": "cyan",
+                      "note": "Stop numbers are sequential starting at 1. Drivers rarely make more than about 5 stops in a race, so a range of 1 to 10 allows for outliers while catching bad values.",
+                      "conditions": [
+                        {
+                          "type": "number",
+                          "value": 1,
+                          "min": null,
+                          "max": null,
+                          "id": "minValue",
+                          "label": "Minimum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 10,
+                          "min": null,
+                          "max": null,
+                          "id": "maxValue",
+                          "label": "Maximum Plausible Value",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "stop is the sequence number of the pit stop within a race for a driver and is required to identify each event.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "uXBsvvLJk5sMsMVYOOrojFarVFO5ISOpfROpfifHadU",
+                  "name": "stop",
+                  "note": "The sequential number of the pit stop for a driver during a given race."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Name and description identify a unique key, and integer values 1 to 816 are surrogate IDs with no personal data.",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 2,
+                  "rules": [
+                    {
+                      "id": "integrity",
+                      "label": "Integrity",
+                      "color": "muted",
+                      "note": "driverid is a foreign key. It should reference the drivers table to prevent orphaned pit stop records.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "drivers",
+                          "id": "fkReferenceTable",
+                          "label": "Reference Table",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "text",
+                          "value": "driverid",
+                          "id": "fkReferenceField",
+                          "label": "Reference Field",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. driverid identifies the driver who made the stop and should always be populated.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "2jbASjX-rdfvfg5hdN3-FulpBYntxZQzpg5gsSS1FEs",
+                  "name": "driverid",
+                  "note": "The unique system identifier for the driver associated with the record."
+                },
+                {
+                  "type": "Int",
+                  "tags": null,
+                  "classification": {
+                    "semantic": {
+                      "key": "identifiers",
+                      "label": "Identifiers"
+                    },
+                    "attribute": {
+                      "key": "class.identifier",
+                      "label": "Primary or surrogate keys"
+                    },
+                    "kind": "identifier",
+                    "unit": null,
+                    "sensitivity": "internal",
+                    "regulations": [],
+                    "confidence": 0.85,
+                    "evidence": "Name and description identify a race key, and integer values 841 to 842 are surrogate IDs.",
+                    "method": "ai",
+                    "storageIssue": null,
+                    "allowedValues": null
+                  },
+                  "stewardship": null,
+                  "ordinal": 1,
+                  "rules": [
+                    {
+                      "id": "integrity",
+                      "label": "Integrity",
+                      "color": "muted",
+                      "note": "raceid is a foreign key. Following the Formula 1 (Ergast-style) schema, it should reference races.raceid.",
+                      "conditions": [
+                        {
+                          "type": "text",
+                          "value": "races",
+                          "id": "fkReferenceTable",
+                          "label": "Reference Table",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "text",
+                          "value": "raceid",
+                          "id": "fkReferenceField",
+                          "label": "Reference Field",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    },
+                    {
+                      "id": "completeness",
+                      "label": "Completeness",
+                      "color": "success",
+                      "note": "Profiling is empty. raceid is a mandatory foreign key to the races table, so every pit stop must belong to a race. Null values are not valid.",
+                      "conditions": [
+                        {
+                          "type": "select",
+                          "value": "enabled",
+                          "options": [
+                            {
+                              "id": "enabled",
+                              "label": "Enabled"
+                            },
+                            {
+                              "id": "disabled",
+                              "label": "Disabled"
+                            }
+                          ],
+                          "id": "nullCheck",
+                          "label": "Check for Null Values",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        },
+                        {
+                          "type": "number",
+                          "value": 0,
+                          "min": null,
+                          "max": null,
+                          "id": "maxMissing",
+                          "label": "Maximum Missing Fields Allowed",
+                          "note": null,
+                          "passed": 0,
+                          "failed": 0,
+                          "warning": 0,
+                          "suspicious": 0
+                        }
+                      ]
+                    }
+                  ],
+                  "id": "jDgSuomIDAsxSparxXjhB-Lbm7NiCP3-Kfc_WjpPbMM",
+                  "name": "raceid",
+                  "note": "The unique system identifier for the race in which the event occurred."
+                }
+              ],
+              "permissions": [],
+              "grants": [],
+              "id": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+              "name": "pitstops",
+              "note": "This table records individual pit stop events during Formula 1 races, capturing when each stop occurred and how long it took, across roughly 6,000 recorded stops. It supports performance analysis of pit crew efficiency, race strategy evaluation, and comparisons of stop duration across teams, drivers, and circuits. Analysts can use it to track trends in pit stop speed, identify strategic patterns such as stop frequency and timing, and correlate stop performance with race outcomes."
+            },
+            "chunks": null,
+            "id": "64cbebfa-eb69-4d37-af1d-19fe9cb79935",
+            "title": null,
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "names": [
+          "Chart",
+          "Table",
+          "SQL",
+          "Ontology",
+          "Lineage"
+        ],
+        "widget": {
+          "title": "Pit Stop Trend",
+          "description": "Compare average and median pit-stop duration alongside annual stop counts across race years.",
+          "sql": "WITH \u0022cte_cleaning\u0022 AS (SELECT \u0022pitstops\u0022.\u0022milliseconds\u0022 AS \u0022milliseconds\u0022, \u0022races\u0022.\u0022year\u0022 AS \u0022year\u0022 FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022 LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022 WHERE \u0022races\u0022.\u0022year\u0022 IS NOT NULL), \u0022cte_aggregation\u0022 AS (SELECT \u0022year\u0022, AVG(\u0022milliseconds\u0022) AS \u0022average_pit_stop_milliseconds\u0022, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY \u0022milliseconds\u0022) AS \u0022median_pit_stop_milliseconds\u0022, COUNT(*) AS \u0022number_of_stops\u0022 FROM \u0022cte_cleaning\u0022 GROUP BY \u0022year\u0022), \u0022final_select\u0022 AS (SELECT \u0022year\u0022, \u0022average_pit_stop_milliseconds\u0022, \u0022median_pit_stop_milliseconds\u0022, \u0022number_of_stops\u0022 FROM \u0022cte_aggregation\u0022) SELECT \u0022year\u0022, \u0022average_pit_stop_milliseconds\u0022, \u0022median_pit_stop_milliseconds\u0022, \u0022number_of_stops\u0022 FROM \u0022final_select\u0022 ORDER BY \u0022year\u0022 ASC LIMIT 1000 OFFSET 0",
+          "chartType": "area",
+          "x": "year",
+          "y": [
+            "average_pit_stop_milliseconds"
+          ],
+          "series": "",
+          "size": null,
+          "columns": [
+            "year",
+            "average_pit_stop_milliseconds",
+            "median_pit_stop_milliseconds",
+            "number_of_stops"
+          ],
+          "measures": [],
+          "dimensions": []
+        },
+        "id": "6b40423e-14f9-4a5c-835b-7e6e665a2f58",
+        "title": "[1] Pit Stop Trend",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "### Fastest constructors\n\nThe evidence does not identify which constructors were fastest. The requested ranking could not be generated because no declared join connected pit stops to results by both driver and race.\n\n- The ranking required constructors with at least 100 pit stops, but the attribution query returned an error rather than a ranking. \u003Csup data-cite\u003E2\u003C/sup\u003E\n- Of 208 listed constructors, 17 had at least one pit stop attributed through a matched driver-and-race result. \u003Csup data-cite\u003E3\u003C/sup\u003E\n",
+        "id": "e54561f2-b0b1-4d0e-af58-32011f185f4c",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "markdown",
+        "data": "\n### Caveats\n\n- Pit stop trend data covers 2011\u20132017, the years with pit stop data in this result.\n- The constructor ranking failed because the required join was not declared; the 17 constructors with any matched stop does not establish which meet the 100-stop ranking threshold.\n- Annual stop counts include pit stop records with null duration; averages and medians ignore null durations.\n",
+        "id": "cf8db706-3700-482d-b3e3-78f53825d142",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "evidence",
+        "data": [
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "error"
+                  ],
+                  "rows": [
+                    [
+                      "Cannot generate the requested ranking: no declared join connects pitstops to results on both driver and race."
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "SELECT \u0027Cannot generate the requested ranking: no declared join connects pitstops to results on both driver and race.\u0027::text AS error;"
+                },
+                "chunks": null,
+                "id": "bd211919-0b18-4ce4-98f6-933390b44c5c",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "SELECT\n  CAST(\n    \u0027Cannot generate the requested ranking: no declared join connects pitstops to results on both driver and race.\u0027 AS TEXT\n  ) AS \u0022error\u0022\nLIMIT\n  1000 OFFSET 0",
+                "chunks": null,
+                "id": "ab045f88-9b53-469a-8616-ad67b35f9e9d",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?",
+                  "productId": 136,
+                  "productName": "Formula 1 360",
+                  "ontologyProductId": 136,
+                  "assets": [
+                    {
+                      "id": 124,
+                      "name": "Constructor Race Points Results",
+                      "tableKey": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+                      "table": "constructorresults",
+                      "entity": "Constructor Result",
+                      "used": false
+                    },
+                    {
+                      "id": 123,
+                      "name": "Formula 1 Circuit Reference Catalog",
+                      "tableKey": "_ilcPfaAevTiPmT4f_Js5SMHtRQYlf4HZBklm2SZc9U",
+                      "table": "circuits",
+                      "entity": "Circuit",
+                      "used": false
+                    },
+                    {
+                      "id": 126,
+                      "name": "Formula 1 Constructor Championship Standings History",
+                      "tableKey": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+                      "table": "constructorstandings",
+                      "entity": "Constructor Standing",
+                      "used": false
+                    },
+                    {
+                      "id": 125,
+                      "name": "Formula 1 Constructor Reference Directory",
+                      "tableKey": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg",
+                      "table": "constructors",
+                      "entity": "Constructor",
+                      "used": false
+                    },
+                    {
+                      "id": 128,
+                      "name": "Formula 1 Driver Championship Standings",
+                      "tableKey": "I-jxBtHVo52YxcgCfyP_Ah9Qc2j1ejob9Zd81zRt_Ww",
+                      "table": "driverstandings",
+                      "entity": "Driver Standing",
+                      "used": false
+                    },
+                    {
+                      "id": 127,
+                      "name": "Formula 1 Driver Reference Directory",
+                      "tableKey": "RxurrjlGkV8b52wnQvRFNmjKRGcB92vovsiSh2C0RuU",
+                      "table": "drivers",
+                      "entity": "Driver",
+                      "used": false
+                    },
+                    {
+                      "id": 130,
+                      "name": "Formula 1 Pit Stop Performance Data",
+                      "tableKey": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+                      "table": "pitstops",
+                      "entity": "Pit Stop",
+                      "used": false
+                    },
+                    {
+                      "id": 131,
+                      "name": "Formula 1 Qualifying Session Results",
+                      "tableKey": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+                      "table": "qualifying",
+                      "entity": "Qualifying",
+                      "used": false
+                    },
+                    {
+                      "id": 132,
+                      "name": "Formula 1 Race Calendar History",
+                      "tableKey": "xGdLkENN-1Yf_DgKmLpzdnsthR-pkwy3LhmXPHhPPLU",
+                      "table": "races",
+                      "entity": "Race",
+                      "used": false
+                    },
+                    {
+                      "id": 129,
+                      "name": "Formula 1 Race Lap Timing History",
+                      "tableKey": "afsFXtV5GAqXuXdDDM8JjvCEfDG0DhE88lHCqyAADow",
+                      "table": "laptimes",
+                      "entity": "Lap Time",
+                      "used": false
+                    },
+                    {
+                      "id": 133,
+                      "name": "Formula 1 Race Results History",
+                      "tableKey": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+                      "table": "results",
+                      "entity": "Race Result",
+                      "used": false
+                    },
+                    {
+                      "id": 134,
+                      "name": "Formula 1 Season History",
+                      "tableKey": "4DbE1KLk5GjPjlJ3VvHvqMz-YTGUyE4GIx09j8JxNh0",
+                      "table": "seasons",
+                      "entity": "Season",
+                      "used": false
+                    },
+                    {
+                      "id": 135,
+                      "name": "Race Finish Status Reference",
+                      "tableKey": "J27FKGryGmk48eBSSxD5JDYEkueC5og5aWoNCCC-j8Y",
+                      "table": "status",
+                      "entity": "Finish Status",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Formula 1 360 ontology",
+                      "stage": {
+                        "productId": 136,
+                        "productName": "Formula 1 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Motorsport",
+                        "entities": [],
+                        "relationships": [],
+                        "stage": "model",
+                        "summary": "The answer doesn\u0027t map to an ontology entity"
+                      }
+                    }
+                  ]
+                },
+                "id": "8c8f9eb5-7df3-4635-bb36-03a3e85d011c",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Table",
+              "SQL",
+              "Ontology"
+            ],
+            "widget": {
+              "title": "Fastest Constructors",
+              "description": "The ranking cannot be generated because no declared join connects pitstops to results on both driver and race.",
+              "sql": "SELECT CAST(\u0027Cannot generate the requested ranking: no declared join connects pitstops to results on both driver and race.\u0027 AS TEXT) AS \u0022error\u0022 LIMIT 1000 OFFSET 0",
+              "chartType": "table",
+              "x": "",
+              "y": [],
+              "series": "",
+              "size": null,
+              "columns": [
+                "error"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "b91ae3eb-e7dd-490b-9bb6-794367bca449",
+            "title": "[2] Fastest Constructors",
+            "symbol": null,
+            "color": null
+          },
+          {
+            "type": "tabs",
+            "data": [
+              {
+                "type": "chart",
+                "data": {
+                  "option": null,
+                  "view": {
+                    "type": "line",
+                    "dataset": {
+                      "dimensions": [
+                        {
+                          "name": "constructors_with_at_least_one_pit_stop",
+                          "type": "number",
+                          "displayName": "constructors_with_at_least_one_pit_stop",
+                          "format": "number"
+                        }
+                      ],
+                      "source": [
+                        [
+                          17
+                        ]
+                      ]
+                    },
+                    "tree": null,
+                    "graph": null,
+                    "encode": null,
+                    "emphasis": null
+                  },
+                  "action": null
+                },
+                "chunks": null,
+                "id": "2b61e124-e6eb-4390-9177-84a7e0e0f13a",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "table",
+                "data": {
+                  "columns": [
+                    "constructors_listed",
+                    "constructors_with_at_least_one_pit_stop"
+                  ],
+                  "rows": [
+                    [
+                      "208",
+                      "17"
+                    ]
+                  ],
+                  "limit": 200,
+                  "executedSql": "WITH cte_cleaning AS (\n    SELECT\n        formula_1.public.constructors.constructorid,\n        formula_1.public.pitstops.driverid AS pitstop_driverid\n    FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022\n    LEFT JOIN formula_1.public.results ON formula_1.public.constructors.constructorid = formula_1.public.results.constructorid\n    LEFT JOIN formula_1.public.drivers ON formula_1.public.results.driverid = formula_1.public.drivers.driverid\n    LEFT JOIN formula_1.public.races ON formula_1.public.results.raceid = formula_1.public.races.raceid\n    LEFT JOIN formula_1.public.pitstops ON formula_1.public.drivers.driverid = formula_1.public.pitstops.driverid AND formula_1.public.races.raceid = formula_1.public.pitstops.raceid\n),\ncte_aggregation AS (\n    SELECT\n        cte_cleaning.constructorid,\n        MAX(CASE WHEN cte_cleaning.pitstop_driverid IS NOT NULL THEN 1 ELSE 0 END) AS has_pit_stop\n    FROM cte_cleaning\n    GROUP BY cte_cleaning.constructorid\n),\nfinal_select AS (\n    SELECT\n        COUNT(ca.constructorid) AS constructors_listed,\n        COUNT(CASE WHEN ca.has_pit_stop = 1 THEN ca.constructorid END) AS constructors_with_at_least_one_pit_stop\n    FROM cte_aggregation AS ca\n)\nSELECT\n    final_select.constructors_listed,\n    final_select.constructors_with_at_least_one_pit_stop\nFROM final_select;"
+                },
+                "chunks": null,
+                "id": "aad76ff9-e550-4455-b729-2611cdecf841",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "sql",
+                "data": "WITH \u0022cte_cleaning\u0022 AS (\n  SELECT\n    \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022.\u0022constructorid\u0022,\n    \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022driverid\u0022 AS \u0022pitstop_driverid\u0022\n  FROM\n    \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022.\u0022constructorid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022constructorid\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022driverid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022.\u0022driverid\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022\n    LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022.\u0022driverid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022driverid\u0022\n    AND \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022raceid\u0022\n),\n\u0022cte_aggregation\u0022 AS (\n  SELECT\n    \u0022cte_cleaning\u0022.\u0022constructorid\u0022,\n    MAX(\n      CASE\n        WHEN \u0022cte_cleaning\u0022.\u0022pitstop_driverid\u0022 IS NOT NULL THEN 1\n        ELSE 0\n      END\n    ) AS \u0022has_pit_stop\u0022\n  FROM\n    \u0022cte_cleaning\u0022\n  GROUP BY\n    \u0022cte_cleaning\u0022.\u0022constructorid\u0022\n),\n\u0022final_select\u0022 AS (\n  SELECT\n    COUNT(\u0022ca\u0022.\u0022constructorid\u0022) AS \u0022constructors_listed\u0022,\n    COUNT(\n      CASE\n        WHEN \u0022ca\u0022.\u0022has_pit_stop\u0022 = 1 THEN \u0022ca\u0022.\u0022constructorid\u0022\n      END\n    ) AS \u0022constructors_with_at_least_one_pit_stop\u0022\n  FROM\n    \u0022cte_aggregation\u0022 AS \u0022ca\u0022\n)\nSELECT\n  \u0022final_select\u0022.\u0022constructors_listed\u0022,\n  \u0022final_select\u0022.\u0022constructors_with_at_least_one_pit_stop\u0022\nFROM\n  \u0022final_select\u0022\nLIMIT\n  1000 OFFSET 0",
+                "chunks": null,
+                "id": "930a7d76-4030-4f55-ad0c-7c2df94cacc7",
+                "title": "",
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "context",
+                "data": {
+                  "question": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?",
+                  "productId": 136,
+                  "productName": "Formula 1 360",
+                  "ontologyProductId": 136,
+                  "assets": [
+                    {
+                      "id": 125,
+                      "name": "Formula 1 Constructor Reference Directory",
+                      "tableKey": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg",
+                      "table": "constructors",
+                      "entity": "Constructor",
+                      "used": true
+                    },
+                    {
+                      "id": 127,
+                      "name": "Formula 1 Driver Reference Directory",
+                      "tableKey": "RxurrjlGkV8b52wnQvRFNmjKRGcB92vovsiSh2C0RuU",
+                      "table": "drivers",
+                      "entity": "Driver",
+                      "used": true
+                    },
+                    {
+                      "id": 130,
+                      "name": "Formula 1 Pit Stop Performance Data",
+                      "tableKey": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+                      "table": "pitstops",
+                      "entity": "Pit Stop",
+                      "used": true
+                    },
+                    {
+                      "id": 132,
+                      "name": "Formula 1 Race Calendar History",
+                      "tableKey": "xGdLkENN-1Yf_DgKmLpzdnsthR-pkwy3LhmXPHhPPLU",
+                      "table": "races",
+                      "entity": "Race",
+                      "used": true
+                    },
+                    {
+                      "id": 133,
+                      "name": "Formula 1 Race Results History",
+                      "tableKey": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+                      "table": "results",
+                      "entity": "Race Result",
+                      "used": true
+                    },
+                    {
+                      "id": 124,
+                      "name": "Constructor Race Points Results",
+                      "tableKey": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+                      "table": "constructorresults",
+                      "entity": "Constructor Result",
+                      "used": false
+                    },
+                    {
+                      "id": 123,
+                      "name": "Formula 1 Circuit Reference Catalog",
+                      "tableKey": "_ilcPfaAevTiPmT4f_Js5SMHtRQYlf4HZBklm2SZc9U",
+                      "table": "circuits",
+                      "entity": "Circuit",
+                      "used": false
+                    },
+                    {
+                      "id": 126,
+                      "name": "Formula 1 Constructor Championship Standings History",
+                      "tableKey": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+                      "table": "constructorstandings",
+                      "entity": "Constructor Standing",
+                      "used": false
+                    },
+                    {
+                      "id": 128,
+                      "name": "Formula 1 Driver Championship Standings",
+                      "tableKey": "I-jxBtHVo52YxcgCfyP_Ah9Qc2j1ejob9Zd81zRt_Ww",
+                      "table": "driverstandings",
+                      "entity": "Driver Standing",
+                      "used": false
+                    },
+                    {
+                      "id": 131,
+                      "name": "Formula 1 Qualifying Session Results",
+                      "tableKey": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+                      "table": "qualifying",
+                      "entity": "Qualifying",
+                      "used": false
+                    },
+                    {
+                      "id": 129,
+                      "name": "Formula 1 Race Lap Timing History",
+                      "tableKey": "afsFXtV5GAqXuXdDDM8JjvCEfDG0DhE88lHCqyAADow",
+                      "table": "laptimes",
+                      "entity": "Lap Time",
+                      "used": false
+                    },
+                    {
+                      "id": 134,
+                      "name": "Formula 1 Season History",
+                      "tableKey": "4DbE1KLk5GjPjlJ3VvHvqMz-YTGUyE4GIx09j8JxNh0",
+                      "table": "seasons",
+                      "entity": "Season",
+                      "used": false
+                    },
+                    {
+                      "id": 135,
+                      "name": "Race Finish Status Reference",
+                      "tableKey": "J27FKGryGmk48eBSSxD5JDYEkueC5og5aWoNCCC-j8Y",
+                      "table": "status",
+                      "entity": "Finish Status",
+                      "used": false
+                    }
+                  ],
+                  "concepts": [],
+                  "basis": null,
+                  "stages": [
+                    {
+                      "title": "Mapped to your Formula 1 360 ontology",
+                      "stage": {
+                        "productId": 136,
+                        "productName": "Formula 1 360",
+                        "status": "draft, not yet certified",
+                        "certified": false,
+                        "domain": "Motorsport",
+                        "entities": [
+                          {
+                            "name": "Constructor",
+                            "description": "Formula 1 team that builds and enters cars in races.",
+                            "table": "Formula 1 Constructor Reference Directory",
+                            "used": true
+                          },
+                          {
+                            "name": "Driver",
+                            "description": "Racing driver competing in Formula 1 events.",
+                            "table": "Formula 1 Driver Reference Directory",
+                            "used": true
+                          },
+                          {
+                            "name": "Pit Stop",
+                            "description": "Driver pit stop during a race with lap, sequence and duration band.",
+                            "table": "Formula 1 Pit Stop Performance Data",
+                            "used": true
+                          },
+                          {
+                            "name": "Race",
+                            "description": "Grand Prix event held at a circuit as a round of a season.",
+                            "table": "Formula 1 Race Calendar History",
+                            "used": true
+                          },
+                          {
+                            "name": "Race Result",
+                            "description": "Driver\u0027s finishing outcome in a race including grid, position, points flags and fastest lap.",
+                            "table": "Formula 1 Race Results History",
+                            "used": true
+                          },
+                          {
+                            "name": "Constructor Result",
+                            "description": "Points and status outcome achieved by a constructor team in a single race.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Constructor Standing",
+                            "description": "Constructor championship position after each race.",
+                            "table": null,
+                            "used": false
+                          },
+                          {
+                            "name": "Qualifying",
+                            "description": "Driver qualifying session outcome determining grid order.",
+                            "table": null,
+                            "used": false
+                          }
+                        ],
+                        "relationships": [
+                          {
+                            "from": "Constructor",
+                            "verb": "fields car in",
+                            "to": "Race Result",
+                            "cardinality": "1:N",
+                            "description": "A constructor fields the car with which a driver obtains a race result."
+                          },
+                          {
+                            "from": "Driver",
+                            "verb": "makes",
+                            "to": "Pit Stop",
+                            "cardinality": "1:N",
+                            "description": "A driver makes pit stops during races."
+                          },
+                          {
+                            "from": "Race",
+                            "verb": "includes pit stop",
+                            "to": "Pit Stop",
+                            "cardinality": "1:N",
+                            "description": "A race includes pit stops made by drivers."
+                          },
+                          {
+                            "from": "Driver",
+                            "verb": "obtains",
+                            "to": "Race Result",
+                            "cardinality": "1:N",
+                            "description": "A driver obtains a finishing result in each race entered."
+                          },
+                          {
+                            "from": "Race",
+                            "verb": "produces result",
+                            "to": "Race Result",
+                            "cardinality": "1:N",
+                            "description": "A race produces finishing results for its participating drivers."
+                          },
+                          {
+                            "from": "Constructor",
+                            "verb": "achieves",
+                            "to": "Constructor Result",
+                            "cardinality": "1:N",
+                            "description": "A constructor achieves a result in each race it enters."
+                          },
+                          {
+                            "from": "Race",
+                            "verb": "produces constructor result",
+                            "to": "Constructor Result",
+                            "cardinality": "1:N",
+                            "description": "A race produces a result for each participating constructor."
+                          },
+                          {
+                            "from": "Constructor",
+                            "verb": "holds standing",
+                            "to": "Constructor Standing",
+                            "cardinality": "1:N",
+                            "description": "A constructor holds a championship standing after each race."
+                          },
+                          {
+                            "from": "Race",
+                            "verb": "determines constructor standing",
+                            "to": "Constructor Standing",
+                            "cardinality": "1:N",
+                            "description": "A race determines the constructor championship standings recorded after it."
+                          },
+                          {
+                            "from": "Constructor",
+                            "verb": "enters qualifying",
+                            "to": "Qualifying",
+                            "cardinality": "1:N",
+                            "description": "A constructor enters cars in qualifying sessions, producing qualifying outcomes."
+                          }
+                        ],
+                        "stage": "model",
+                        "summary": "Uses Constructor, Driver, Pit Stop, Race and Race Result \u00B7 linked to Constructor Result, Constructor Standing and Qualifying"
+                      }
+                    }
+                  ]
+                },
+                "id": "4004f058-5ea6-4299-8ae6-2cdd244d7c28",
+                "title": null,
+                "symbol": null,
+                "color": null
+              },
+              {
+                "type": "lineage",
+                "data": {
+                  "icon": "vp:i-[mdi--car-wrench]",
+                  "color": "#6366F1",
+                  "friendlyName": "Formula 1 Constructor Reference Directory",
+                  "type": "Table",
+                  "path": "formula_1.public.constructors",
+                  "figure": {
+                    "label": "Rows",
+                    "value": 208
+                  },
+                  "platform": null,
+                  "items": null,
+                  "definitions": [
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.text",
+                          "label": "Free-form text"
+                        },
+                        "kind": "text",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.6,
+                        "evidence": "Values are Wikipedia URLs and no dedicated URL class exists, so free text is the closest fit",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 5,
+                      "rules": [
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "Each constructor is expected to have its own reference page, so URLs should be unique. Some sources may share a page, so this rule is not strict.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "url",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Inferred from domain knowledge. Values should be well-formed HTTP or HTTPS URLs with no embedded whitespace.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^https?://\\S\u002B$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The url column stores the reference link for each constructor. It is typically expected to be populated, though a missing link would not invalidate the record.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0.02,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "qextIgaRcJdz9WhJdWnJQ51qxYXyCvCAHeOSm8xQJAw",
+                      "name": "url",
+                      "note": "The web address of the constructor\u0027s external reference page, typically its Wikipedia article."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.category",
+                          "label": "A categorical value from a set of options"
+                        },
+                        "kind": "category",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.6,
+                        "evidence": "Values are nationality adjectives (British, Italian, French) with 21 distinct options, not country names",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 4,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Inferred from domain knowledge. Nationality values are demonyms (e.g., \u0027British\u0027, \u0027Italian\u0027, \u0027Swiss-American\u0027) written in title case. No profiling data is available to derive an exhaustive allowed list.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^[A-Z][a-z]\u002B(-[A-Z][a-z]\u002B)*$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "Nationality is a core attribute of each constructor. It should be populated for every row.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "TeG__spoO26lN1qudpbGJb2XYJkWN6i9arQSQMlz7HM",
+                      "name": "nationality",
+                      "note": "The country or nation under which the constructor is registered or identified."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "operational",
+                          "label": "Operational"
+                        },
+                        "attribute": {
+                          "key": "class.text",
+                          "label": "Free-form text"
+                        },
+                        "kind": "text",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.6,
+                        "evidence": "Description states an official team or manufacturer name, which is not a personal name, so generic text fits",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 3,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Inferred from domain knowledge. Names should not contain leading or trailing whitespace, which often comes from manual or CSV-based data entry.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^\\S(.*\\S)?$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "The constructor name is the primary human-readable identifier and is required for reporting and display.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "5ZjXnx-PAbhwVE6F8UGnxeehyBF_V3x7lHwFyuRqCfU",
+                      "name": "name",
+                      "note": "The official name of the constructor team."
+                    },
+                    {
+                      "type": "Varchar",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.7,
+                        "evidence": "Description says it is a unique reference code and all 100 values are distinct slugs",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 2,
+                      "rules": [
+                        {
+                          "id": "conformity",
+                          "label": "Conformity",
+                          "color": "base",
+                          "note": "Inferred from domain knowledge. Reference slugs are expected to be lowercase alphanumerics with underscores, with no spaces or uppercase letters.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "^[a-z0-9_]\u002B$",
+                              "id": "format",
+                              "label": "Required Format or Pattern",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "check",
+                              "value": [],
+                              "options": [],
+                              "id": "allowedValues",
+                              "label": "Allowed Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "constructorref is a natural key for constructors. Duplicate refs would break joins and lookups, so it should be unique.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "constructorref",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "constructorref is the business reference key (a lowercase slug such as \u0027ferrari\u0027 or \u0027red_bull\u0027) used to join constructor records. It should be fully populated.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "uYjl48KsRjLc8XgSMnM-rACjppdLwPbk_8Yiv1MPeSc",
+                      "name": "constructorref",
+                      "note": "A unique text-based reference code that identifies the constructor in external systems or data sources."
+                    },
+                    {
+                      "type": "Int",
+                      "tags": null,
+                      "classification": {
+                        "semantic": {
+                          "key": "identifiers",
+                          "label": "Identifiers"
+                        },
+                        "attribute": {
+                          "key": "class.identifier",
+                          "label": "Primary or surrogate keys"
+                        },
+                        "kind": "identifier",
+                        "unit": null,
+                        "sensitivity": "internal",
+                        "regulations": [],
+                        "confidence": 0.95,
+                        "evidence": "Description says it is the unique record identifier and all values are distinct integers",
+                        "method": "ai",
+                        "storageIssue": null,
+                        "allowedValues": null
+                      },
+                      "stewardship": null,
+                      "ordinal": 1,
+                      "rules": [
+                        {
+                          "id": "plausibility",
+                          "label": "Plausibility",
+                          "color": "cyan",
+                          "note": "Surrogate IDs are positive integers starting at 1. Values at or below zero indicate a generation or load error.",
+                          "conditions": [
+                            {
+                              "type": "number",
+                              "value": 1,
+                              "min": null,
+                              "max": null,
+                              "id": "minValue",
+                              "label": "Minimum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 9.223372036854776E+18,
+                              "min": null,
+                              "max": null,
+                              "id": "maxValue",
+                              "label": "Maximum Plausible Value",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "uniqueness",
+                          "label": "Uniqueness",
+                          "color": "error",
+                          "note": "constructorid is a bigint surrogate key and should uniquely identify each constructor row. No duplicates are tolerated.",
+                          "conditions": [
+                            {
+                              "type": "text",
+                              "value": "constructorid",
+                              "id": "uniqueFields",
+                              "label": "Fields to Enforce Uniqueness",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxDuplicatePercent",
+                              "label": "Repeated values allowed (%)",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        },
+                        {
+                          "id": "completeness",
+                          "label": "Completeness",
+                          "color": "success",
+                          "note": "No profiling data is available (SampleCount = 0). constructorid is the primary key of a reference table, so it must never be null.",
+                          "conditions": [
+                            {
+                              "type": "select",
+                              "value": "enabled",
+                              "options": [
+                                {
+                                  "id": "enabled",
+                                  "label": "Enabled"
+                                },
+                                {
+                                  "id": "disabled",
+                                  "label": "Disabled"
+                                }
+                              ],
+                              "id": "nullCheck",
+                              "label": "Check for Null Values",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            },
+                            {
+                              "type": "number",
+                              "value": 0,
+                              "min": null,
+                              "max": null,
+                              "id": "maxMissing",
+                              "label": "Maximum Missing Fields Allowed",
+                              "note": null,
+                              "passed": 0,
+                              "failed": 0,
+                              "warning": 0,
+                              "suspicious": 0
+                            }
+                          ]
+                        }
+                      ],
+                      "id": "R6niTSZ00xiIGxS33_bgHev2BTJfLnmQHOM7Geg2SEE",
+                      "name": "constructorid",
+                      "note": "The unique numeric identifier for each constructor record in the database."
+                    }
+                  ],
+                  "permissions": [],
+                  "grants": [],
+                  "id": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg",
+                  "name": "constructors",
+                  "note": "This table is a reference directory of Formula 1 constructors, the teams that build and enter cars in the championship, with 208 records covering the sport\u0027s history. It supports analysis of team participation, competitive performance, and longevity across seasons. Analysts commonly use it to enrich race results and standings with team names and nationalities, and to compare constructor success over time."
+                },
+                "chunks": null,
+                "id": "7b490871-e2f7-487c-a532-548b79cc7b61",
+                "title": null,
+                "symbol": null,
+                "color": null
+              }
+            ],
+            "names": [
+              "Chart",
+              "Table",
+              "SQL",
+              "Ontology",
+              "Lineage"
+            ],
+            "widget": {
+              "title": "Constructor Data Coverage",
+              "description": "208 constructors are listed; 17 have at least one attributed pit stop. The profile contains only two aggregate counts, so it has no dimension for a meaningful line axis.",
+              "sql": "WITH \u0022cte_cleaning\u0022 AS (SELECT \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022.\u0022constructorid\u0022, \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022driverid\u0022 AS \u0022pitstop_driverid\u0022 FROM \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022 LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022constructors\u0022.\u0022constructorid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022constructorid\u0022 LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022driverid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022.\u0022driverid\u0022 LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022results\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022 LEFT JOIN \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022 ON \u0022formula_1\u0022.\u0022public\u0022.\u0022drivers\u0022.\u0022driverid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022driverid\u0022 AND \u0022formula_1\u0022.\u0022public\u0022.\u0022races\u0022.\u0022raceid\u0022 = \u0022formula_1\u0022.\u0022public\u0022.\u0022pitstops\u0022.\u0022raceid\u0022), \u0022cte_aggregation\u0022 AS (SELECT \u0022cte_cleaning\u0022.\u0022constructorid\u0022, MAX(CASE WHEN \u0022cte_cleaning\u0022.\u0022pitstop_driverid\u0022 IS NOT NULL THEN 1 ELSE 0 END) AS \u0022has_pit_stop\u0022 FROM \u0022cte_cleaning\u0022 GROUP BY \u0022cte_cleaning\u0022.\u0022constructorid\u0022), \u0022final_select\u0022 AS (SELECT COUNT(\u0022ca\u0022.\u0022constructorid\u0022) AS \u0022constructors_listed\u0022, COUNT(CASE WHEN \u0022ca\u0022.\u0022has_pit_stop\u0022 = 1 THEN \u0022ca\u0022.\u0022constructorid\u0022 END) AS \u0022constructors_with_at_least_one_pit_stop\u0022 FROM \u0022cte_aggregation\u0022 AS \u0022ca\u0022) SELECT \u0022final_select\u0022.\u0022constructors_listed\u0022, \u0022final_select\u0022.\u0022constructors_with_at_least_one_pit_stop\u0022 FROM \u0022final_select\u0022 LIMIT 1000 OFFSET 0",
+              "chartType": "line",
+              "x": "",
+              "y": [
+                "constructors_with_at_least_one_pit_stop"
+              ],
+              "series": "",
+              "size": null,
+              "columns": [
+                "constructors_listed",
+                "constructors_with_at_least_one_pit_stop"
+              ],
+              "measures": [],
+              "dimensions": []
+            },
+            "id": "1285f9ef-c434-460c-9725-600b7a06546a",
+            "title": "[3] Constructor Data Coverage",
+            "symbol": null,
+            "color": null
+          }
+        ],
+        "id": "27840c6e-97f7-4c86-96c1-70372ab80be1",
+        "title": "Evidence: 2 more steps",
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "context",
+        "data": {
+          "question": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?",
+          "productId": 136,
+          "productName": "Formula 1 360",
+          "ontologyProductId": 136,
+          "assets": [
+            {
+              "id": 125,
+              "name": "Formula 1 Constructor Reference Directory",
+              "tableKey": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg",
+              "table": "constructors",
+              "entity": "Constructor",
+              "used": true
+            },
+            {
+              "id": 127,
+              "name": "Formula 1 Driver Reference Directory",
+              "tableKey": "RxurrjlGkV8b52wnQvRFNmjKRGcB92vovsiSh2C0RuU",
+              "table": "drivers",
+              "entity": "Driver",
+              "used": true
+            },
+            {
+              "id": 130,
+              "name": "Formula 1 Pit Stop Performance Data",
+              "tableKey": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+              "table": "pitstops",
+              "entity": "Pit Stop",
+              "used": true
+            },
+            {
+              "id": 132,
+              "name": "Formula 1 Race Calendar History",
+              "tableKey": "xGdLkENN-1Yf_DgKmLpzdnsthR-pkwy3LhmXPHhPPLU",
+              "table": "races",
+              "entity": "Race",
+              "used": true
+            },
+            {
+              "id": 133,
+              "name": "Formula 1 Race Results History",
+              "tableKey": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+              "table": "results",
+              "entity": "Race Result",
+              "used": true
+            },
+            {
+              "id": 124,
+              "name": "Constructor Race Points Results",
+              "tableKey": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+              "table": "constructorresults",
+              "entity": "Constructor Result",
+              "used": false
+            },
+            {
+              "id": 123,
+              "name": "Formula 1 Circuit Reference Catalog",
+              "tableKey": "_ilcPfaAevTiPmT4f_Js5SMHtRQYlf4HZBklm2SZc9U",
+              "table": "circuits",
+              "entity": "Circuit",
+              "used": false
+            },
+            {
+              "id": 126,
+              "name": "Formula 1 Constructor Championship Standings History",
+              "tableKey": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+              "table": "constructorstandings",
+              "entity": "Constructor Standing",
+              "used": false
+            },
+            {
+              "id": 128,
+              "name": "Formula 1 Driver Championship Standings",
+              "tableKey": "I-jxBtHVo52YxcgCfyP_Ah9Qc2j1ejob9Zd81zRt_Ww",
+              "table": "driverstandings",
+              "entity": "Driver Standing",
+              "used": false
+            },
+            {
+              "id": 131,
+              "name": "Formula 1 Qualifying Session Results",
+              "tableKey": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+              "table": "qualifying",
+              "entity": "Qualifying",
+              "used": false
+            },
+            {
+              "id": 129,
+              "name": "Formula 1 Race Lap Timing History",
+              "tableKey": "afsFXtV5GAqXuXdDDM8JjvCEfDG0DhE88lHCqyAADow",
+              "table": "laptimes",
+              "entity": "Lap Time",
+              "used": false
+            },
+            {
+              "id": 134,
+              "name": "Formula 1 Season History",
+              "tableKey": "4DbE1KLk5GjPjlJ3VvHvqMz-YTGUyE4GIx09j8JxNh0",
+              "table": "seasons",
+              "entity": "Season",
+              "used": false
+            },
+            {
+              "id": 135,
+              "name": "Race Finish Status Reference",
+              "tableKey": "J27FKGryGmk48eBSSxD5JDYEkueC5og5aWoNCCC-j8Y",
+              "table": "status",
+              "entity": "Finish Status",
+              "used": false
+            }
+          ],
+          "concepts": [],
+          "basis": null,
+          "stages": [
+            {
+              "title": "Found the right data",
+              "stage": {
+                "used": 5,
+                "available": 13,
+                "sources": [
+                  {
+                    "name": "Formula 1 Constructor Reference Directory",
+                    "entity": "Constructor",
+                    "tableId": "HKkmmSAKy1HXwkGilCC4mNayv7MofPiC2Ob6txoXoeg"
+                  },
+                  {
+                    "name": "Formula 1 Driver Reference Directory",
+                    "entity": "Driver",
+                    "tableId": "RxurrjlGkV8b52wnQvRFNmjKRGcB92vovsiSh2C0RuU"
+                  },
+                  {
+                    "name": "Formula 1 Pit Stop Performance Data",
+                    "entity": "Pit Stop",
+                    "tableId": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8"
+                  },
+                  {
+                    "name": "Formula 1 Race Calendar History",
+                    "entity": "Race",
+                    "tableId": "xGdLkENN-1Yf_DgKmLpzdnsthR-pkwy3LhmXPHhPPLU"
+                  },
+                  {
+                    "name": "Formula 1 Race Results History",
+                    "entity": "Race Result",
+                    "tableId": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU"
+                  }
+                ],
+                "businessMetrics": 64,
+                "withFormula": 27,
+                "glossaries": 6,
+                "ontology": "draft, not yet certified",
+                "stage": "data",
+                "summary": "Read 5 of 13 datasets: Constructor, Driver, Pit Stop, Race, Race Result"
+              }
+            },
+            {
+              "title": "Planned the research",
+              "stage": {
+                "sections": [
+                  {
+                    "name": "Research plan",
+                    "widgets": [
+                      {
+                        "title": "[1] Pit Stop Trend",
+                        "metrics": [
+                          "Pit stop duration"
+                        ],
+                        "breakdowns": [
+                          "Headline"
+                        ]
+                      },
+                      {
+                        "title": "[2] Fastest Constructors",
+                        "metrics": [],
+                        "breakdowns": [
+                          "Breakdown"
+                        ]
+                      },
+                      {
+                        "title": "[3] Constructor Data Coverage",
+                        "metrics": [
+                          "Constructor count and constructors with a matched pit stop"
+                        ],
+                        "breakdowns": [
+                          "Coverage"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "stage": "plan",
+                "summary": "3 steps: Pit Stop Trend \u00B7 Fastest Constructors \u00B7 Constructor Data Coverage"
+              }
+            },
+            {
+              "title": "Applied your business definitions",
+              "stage": {
+                "metrics": [
+                  {
+                    "name": "Fastest Stop Time",
+                    "kind": "business",
+                    "source": "glossary \u002B semantic measure",
+                    "meaning": null,
+                    "formula": "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY milliseconds)",
+                    "table": "Formula 1 Pit Stop Performance Data",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Constructor Count",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Total number of constructor records in the directory.",
+                    "formula": "COUNT(constructorid)",
+                    "table": "Formula 1 Constructor Reference Directory",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Total Pit Stops",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Count of recorded pit stop events.",
+                    "formula": "COUNT(*)",
+                    "table": "Formula 1 Pit Stop Performance Data",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Average Pit Stop Duration (ms)",
+                    "kind": "semantic",
+                    "source": "the semantic layer",
+                    "meaning": "Average elapsed pit stop time in milliseconds.",
+                    "formula": "AVG(milliseconds)",
+                    "table": "Formula 1 Pit Stop Performance Data",
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Has pit stop",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "MAX(CASE WHEN cte_cleaning.pitstop_driverid IS NOT NULL THEN 1 ELSE 0 END)",
+                    "table": null,
+                    "usedIn": []
+                  },
+                  {
+                    "name": "Constructors with at least one pit stop",
+                    "kind": "composed",
+                    "source": "AI, for this answer only",
+                    "meaning": null,
+                    "formula": "COUNT(CASE WHEN ca.has_pit_stop = 1 THEN ca.constructorid END)",
+                    "table": null,
+                    "usedIn": []
+                  }
+                ],
+                "rules": [
+                  {
+                    "table": "Formula 1 Constructor Reference Directory",
+                    "text": "Data grain: One row equals one constructor team. A team should appear only once in this dataset, even though it competes across many seasons."
+                  },
+                  {
+                    "table": "Formula 1 Constructor Reference Directory",
+                    "text": "Key standard: constructorid is the surrogate key used for all joins. constructorref is a stable business reference that should be used when integrating with external systems or when readable codes ar\u2026"
+                  },
+                  {
+                    "table": "Formula 1 Constructor Reference Directory",
+                    "text": "Nationality meaning: Nationality reflects the team\u0027s country of origin as recorded at the time of entry. It is not updated automatically when ownership or base location changes, so it should be inter\u2026"
+                  },
+                  {
+                    "table": "Formula 1 Driver Reference Directory",
+                    "text": "Grain: One row equals one driver. Each driver appears only once, identified by driverid. Driver identity must not be duplicated when new race data is loaded."
+                  },
+                  {
+                    "table": "Formula 1 Driver Reference Directory",
+                    "text": "Null meaning: A blank race number means no permanent number has been assigned to that driver. It does not mean zero or unknown performance. Only a small share of records currently carry a number, so \u2026"
+                  },
+                  {
+                    "table": "Formula 1 Driver Reference Directory",
+                    "text": "Standardization: Codes are uppercase three-letter values, driverref is lowercase, and nationality uses the adjective form. Any reporting that shows country names must use a mapping table rather than \u2026"
+                  },
+                  {
+                    "table": "Formula 1 Race Calendar History",
+                    "text": "Grain: One row equals one race event in one championship season. The unique key is raceid. The combination of year and round should also be unique."
+                  },
+                  {
+                    "table": "Formula 1 Race Calendar History",
+                    "text": "Round sequencing: Round numbers run consecutively within each season. A gap in round numbers usually signals a missing or cancelled event that needs review."
+                  },
+                  {
+                    "table": "Formula 1 Race Calendar History",
+                    "text": "Local time standard: time is recorded in the local time zone of the circuit, not in UTC or the user\u0027s time zone. Conversions must be applied before cross-region reporting."
+                  },
+                  {
+                    "table": "Formula 1 Race Results History",
+                    "text": "Data grain: Each record represents one driver\u0027s result in one race. A driver can have one result per race, and the same driver appears across many races."
+                  },
+                  {
+                    "table": "Formula 1 Race Results History",
+                    "text": "Null meaning: A blank position means the driver was not classified, usually because they retired or did not complete enough of the race distance. Use positionorder for a full ranking that includes th\u2026"
+                  },
+                  {
+                    "table": "Formula 1 Race Results History",
+                    "text": "Time standardization: The time field holds the winner\u0027s total race time for the leader. For all other finishers it holds the gap to the winner, prefixed with \u0022\u002B\u0022. Use milliseconds for any numerical c\u2026"
+                  }
+                ],
+                "conflicts": [],
+                "stage": "definitions",
+                "summary": "Fastest Stop Time (business definition); Constructor Count, Total Pit Stops and Average Pit Stop Duration (ms) (semantic layer, not certified); Has pit stop and Constructors with at least one pit stop (composed by AI)"
+              }
+            },
+            {
+              "title": "Mapped to your Formula 1 360 ontology",
+              "stage": {
+                "productId": 136,
+                "productName": "Formula 1 360",
+                "status": "draft, not yet certified",
+                "certified": false,
+                "domain": "Motorsport",
+                "entities": [
+                  {
+                    "name": "Constructor",
+                    "description": "Formula 1 team that builds and enters cars in races.",
+                    "table": "Formula 1 Constructor Reference Directory",
+                    "used": true
+                  },
+                  {
+                    "name": "Driver",
+                    "description": "Racing driver competing in Formula 1 events.",
+                    "table": "Formula 1 Driver Reference Directory",
+                    "used": true
+                  },
+                  {
+                    "name": "Pit Stop",
+                    "description": "Driver pit stop during a race with lap, sequence and duration band.",
+                    "table": "Formula 1 Pit Stop Performance Data",
+                    "used": true
+                  },
+                  {
+                    "name": "Race",
+                    "description": "Grand Prix event held at a circuit as a round of a season.",
+                    "table": "Formula 1 Race Calendar History",
+                    "used": true
+                  },
+                  {
+                    "name": "Race Result",
+                    "description": "Driver\u0027s finishing outcome in a race including grid, position, points flags and fastest lap.",
+                    "table": "Formula 1 Race Results History",
+                    "used": true
+                  },
+                  {
+                    "name": "Constructor Result",
+                    "description": "Points and status outcome achieved by a constructor team in a single race.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Constructor Standing",
+                    "description": "Constructor championship position after each race.",
+                    "table": null,
+                    "used": false
+                  },
+                  {
+                    "name": "Qualifying",
+                    "description": "Driver qualifying session outcome determining grid order.",
+                    "table": null,
+                    "used": false
+                  }
+                ],
+                "relationships": [
+                  {
+                    "from": "Constructor",
+                    "verb": "fields car in",
+                    "to": "Race Result",
+                    "cardinality": "1:N",
+                    "description": "A constructor fields the car with which a driver obtains a race result."
+                  },
+                  {
+                    "from": "Driver",
+                    "verb": "makes",
+                    "to": "Pit Stop",
+                    "cardinality": "1:N",
+                    "description": "A driver makes pit stops during races."
+                  },
+                  {
+                    "from": "Race",
+                    "verb": "includes pit stop",
+                    "to": "Pit Stop",
+                    "cardinality": "1:N",
+                    "description": "A race includes pit stops made by drivers."
+                  },
+                  {
+                    "from": "Driver",
+                    "verb": "obtains",
+                    "to": "Race Result",
+                    "cardinality": "1:N",
+                    "description": "A driver obtains a finishing result in each race entered."
+                  },
+                  {
+                    "from": "Race",
+                    "verb": "produces result",
+                    "to": "Race Result",
+                    "cardinality": "1:N",
+                    "description": "A race produces finishing results for its participating drivers."
+                  },
+                  {
+                    "from": "Constructor",
+                    "verb": "achieves",
+                    "to": "Constructor Result",
+                    "cardinality": "1:N",
+                    "description": "A constructor achieves a result in each race it enters."
+                  },
+                  {
+                    "from": "Race",
+                    "verb": "produces constructor result",
+                    "to": "Constructor Result",
+                    "cardinality": "1:N",
+                    "description": "A race produces a result for each participating constructor."
+                  },
+                  {
+                    "from": "Constructor",
+                    "verb": "holds standing",
+                    "to": "Constructor Standing",
+                    "cardinality": "1:N",
+                    "description": "A constructor holds a championship standing after each race."
+                  },
+                  {
+                    "from": "Race",
+                    "verb": "determines constructor standing",
+                    "to": "Constructor Standing",
+                    "cardinality": "1:N",
+                    "description": "A race determines the constructor championship standings recorded after it."
+                  },
+                  {
+                    "from": "Constructor",
+                    "verb": "enters qualifying",
+                    "to": "Qualifying",
+                    "cardinality": "1:N",
+                    "description": "A constructor enters cars in qualifying sessions, producing qualifying outcomes."
+                  }
+                ],
+                "stage": "model",
+                "summary": "Uses Constructor, Driver, Pit Stop, Race and Race Result \u00B7 linked to Constructor Result, Constructor Standing and Qualifying"
+              }
+            },
+            {
+              "title": "Checked the findings",
+              "stage": {
+                "headline": "Across the available 2011\u20132017 data, median pit stop duration did not improve overall: it rose from 22,387 ms in 2011 to 24,337 ms in 2017. Constructor rankings cannot be established because the attribution query failed; 17 of 208 listed constructors had at least one matched pit stop.",
+                "warnings": [],
+                "findings": [
+                  "In 2011, 1,114 stops had a median duration of 22,387 ms and an average of 24,449 ms.",
+                  "In 2017, 513 stops had a median duration of 24,337 ms and an average of 68,911 ms.",
+                  "The ranking required constructors with at least 100 pit stops, but the attribution query returned an error rather than a ranking.",
+                  "Of 208 listed constructors, 17 had at least one pit stop attributed through a matched driver-and-race result."
+                ],
+                "checks": [
+                  "Pit stop trend data covers 2011\u20132017, the years with pit stop data in this result.",
+                  "The constructor ranking failed because the required join was not declared; the 17 constructors with any matched stop does not establish which meet the 100-stop ranking threshold.",
+                  "Annual stop counts include pit stop records with null duration; averages and medians ignore null durations."
+                ],
+                "stage": "analysis",
+                "summary": "4 findings"
+              }
+            },
+            {
+              "title": "Wrote the report",
+              "stage": {
+                "built": 0,
+                "planned": 0,
+                "fixed": 0,
+                "skipped": [],
+                "stage": "results",
+                "summary": "Ran 3 of 3 research steps"
+              }
+            }
+          ]
+        },
+        "id": "5bdd1e3b-f1d4-4625-9454-37678e850911",
+        "title": null,
+        "symbol": null,
+        "color": null
+      },
+      {
+        "type": "buttons",
+        "data": [
+          {
+            "html": "Can the pit stop-to-result join be declared using both driver and race so constructor rankings can be calculated?",
+            "action": {
+              "type": "followup",
+              "prompt": "Can the pit stop-to-result join be declared using both driver and race so constructor rankings can be calculated?",
+              "reference": "Can the pit stop-to-result join be declared using both driver and race so constructor rankings can be calculated?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "Which constructors rank fastest by median duration among those with at least 100 attributed pit stops?",
+            "action": {
+              "type": "followup",
+              "prompt": "Which constructors rank fastest by median duration among those with at least 100 attributed pit stops?",
+              "reference": "Which constructors rank fastest by median duration among those with at least 100 attributed pit stops?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          },
+          {
+            "html": "How do constructor pit stop medians change by season?",
+            "action": {
+              "type": "followup",
+              "prompt": "How do constructor pit stop medians change by season?",
+              "reference": "How do constructor pit stop medians change by season?",
+              "value": null,
+              "target": null
+            },
+            "color": null
+          }
+        ],
+        "justify": "left",
+        "id": "cd767ef8-395e-4196-b9d3-e0cb4e1b9832",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

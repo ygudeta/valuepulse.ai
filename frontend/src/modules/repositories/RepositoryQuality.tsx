@@ -1,4 +1,5 @@
 import m from "mithril";
+import { scheduleText } from "@core/schedule";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -41,19 +42,8 @@ type Reports = {
     reports: Summary[];
 };
 
-/** "Every day at 06:00" from the schedule's cron. */
-export const cadenceText = (cron?: string) => {
-    const c = (cron ?? "").trim();
-    if (!c) return $L.l1680;
-    if (c == "@daily") return $L.l1519;
-    if (c == "@weekly") return $L.l1520;
-    if (c == "@monthly") return $L.l1521;
-    const [min, hour, dom, , dow] = c.split(/\s+/),
-        at = /^\d+$/.test(hour) && /^\d+$/.test(min) ? ` ${$L.l1681} ${hour.padStart(2, "0")}:${min.padStart(2, "0")}` : "";
-    if (dom != "*" && dom) return `${$L.l1521}${at}`;
-    if (dow != "*" && dow) return `${$L.l1520}${at}`;
-    return `${$L.l1519}${at}`;
-};
+/** "Every day at 6:00 AM" from the schedule (the same sentence the schedule picker shows). */
+export const cadenceText = (cron?: string, timezone?: string) => (cron ? scheduleText(cron, timezone) : $L.l1680);
 
 /**
  * The Quality tab: the table's quality report. Its definition (what, for whom, when) on top; on the left the history
@@ -126,7 +116,7 @@ export const RepositoryQuality: m.ClosureComponent<RepositoryQuality> = ({ attrs
                         <div>
                             <b>{def.name}</b>
                             <small>
-                                {cadenceText(def.schedule?.cron)}
+                                {cadenceText(def.schedule?.cron, def.schedule?.timezone)}
                                 {def.nextRun && ` · ${$L.l1686.replace("%t%", new Date(def.nextRun).toLocaleString())}`}
                                 {def.owner && ` · ${$L.l1625.replace("%n%", def.owner)}`}
                                 {def.audience && ` · ${$L.l1687.replace("%a%", def.audience)}`}

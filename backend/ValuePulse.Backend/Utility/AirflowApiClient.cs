@@ -49,7 +49,16 @@ namespace ValuePulse.Backend.API.Utility
         //    _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         //}
 
-        public AirflowApiClient(ILogger<AirflowApiClient> logger, string baseUrl = "http://172.191.188.214:8080/api/v1", string username = "airflow", string password = "***REMOVED***@")
+        /// <summary>Airflow REST API (v1) from configuration: Airflow:BaseUrl, Airflow:Username, Airflow:Password.</summary>
+        public AirflowApiClient(ILogger<AirflowApiClient> logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
+            : this(logger,
+                configuration["Airflow:BaseUrl"] ?? "http://localhost:8080/api/v1",
+                configuration["Airflow:Username"] ?? "airflow",
+                configuration["Airflow:Password"] ?? "")
+        {
+        }
+
+        public AirflowApiClient(ILogger<AirflowApiClient> logger, string baseUrl, string username, string password)
         {
             _logger = logger;
 

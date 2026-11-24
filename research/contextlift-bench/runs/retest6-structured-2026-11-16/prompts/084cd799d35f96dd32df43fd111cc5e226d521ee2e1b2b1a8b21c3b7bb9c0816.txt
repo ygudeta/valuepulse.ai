@@ -1,0 +1,1016 @@
+# Database: european_football_2
+
+## Schema
+CREATE TABLE `Country` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`name`	TEXT UNIQUE
+);
+
+CREATE TABLE `League` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`country_id`	INTEGER,
+	`name`	TEXT UNIQUE,
+	FOREIGN KEY(`country_id`) REFERENCES `country`(`id`)
+);
+
+CREATE TABLE "Match"
+(
+    id               INTEGER
+        primary key autoincrement,
+    country_id       INTEGER
+        references Country,
+    league_id        INTEGER
+        references League,
+    season           TEXT,
+    stage            INTEGER,
+    date             TEXT,
+    match_api_id     INTEGER
+        unique,
+    home_team_api_id INTEGER
+        references Team (team_api_id),
+    away_team_api_id INTEGER
+        references Team (team_api_id),
+    home_team_goal   INTEGER,
+    away_team_goal   INTEGER,
+    home_player_X1   INTEGER,
+    home_player_X2   INTEGER,
+    home_player_X3   INTEGER,
+    home_player_X4   INTEGER,
+    home_player_X5   INTEGER,
+    home_player_X6   INTEGER,
+    home_player_X7   INTEGER,
+    home_player_X8   INTEGER,
+    home_player_X9   INTEGER,
+    home_player_X10  INTEGER,
+    home_player_X11  INTEGER,
+    away_player_X1   INTEGER,
+    away_player_X2   INTEGER,
+    away_player_X3   INTEGER,
+    away_player_X4   INTEGER,
+    away_player_X5   INTEGER,
+    away_player_X6   INTEGER,
+    away_player_X7   INTEGER,
+    away_player_X8   INTEGER,
+    away_player_X9   INTEGER,
+    away_player_X10  INTEGER,
+    away_player_X11  INTEGER,
+    home_player_Y1   INTEGER,
+    home_player_Y2   INTEGER,
+    home_player_Y3   INTEGER,
+    home_player_Y4   INTEGER,
+    home_player_Y5   INTEGER,
+    home_player_Y6   INTEGER,
+    home_player_Y7   INTEGER,
+    home_player_Y8   INTEGER,
+    home_player_Y9   INTEGER,
+    home_player_Y10  INTEGER,
+    home_player_Y11  INTEGER,
+    away_player_Y1   INTEGER,
+    away_player_Y2   INTEGER,
+    away_player_Y3   INTEGER,
+    away_player_Y4   INTEGER,
+    away_player_Y5   INTEGER,
+    away_player_Y6   INTEGER,
+    away_player_Y7   INTEGER,
+    away_player_Y8   INTEGER,
+    away_player_Y9   INTEGER,
+    away_player_Y10  INTEGER,
+    away_player_Y11  INTEGER,
+    home_player_1    INTEGER
+        references Player (player_api_id),
+    home_player_2    INTEGER
+        references Player (player_api_id),
+    home_player_3    INTEGER
+        references Player (player_api_id),
+    home_player_4    INTEGER
+        references Player (player_api_id),
+    home_player_5    INTEGER
+        references Player (player_api_id),
+    home_player_6    INTEGER
+        references Player (player_api_id),
+    home_player_7    INTEGER
+        references Player (player_api_id),
+    home_player_8    INTEGER
+        references Player (player_api_id),
+    home_player_9    INTEGER
+        references Player (player_api_id),
+    home_player_10   INTEGER
+        references Player (player_api_id),
+    home_player_11   INTEGER
+        references Player (player_api_id),
+    away_player_1    INTEGER
+        references Player (player_api_id),
+    away_player_2    INTEGER
+        references Player (player_api_id),
+    away_player_3    INTEGER
+        references Player (player_api_id),
+    away_player_4    INTEGER
+        references Player (player_api_id),
+    away_player_5    INTEGER
+        references Player (player_api_id),
+    away_player_6    INTEGER
+        references Player (player_api_id),
+    away_player_7    INTEGER
+        references Player (player_api_id),
+    away_player_8    INTEGER
+        references Player (player_api_id),
+    away_player_9    INTEGER
+        references Player (player_api_id),
+    away_player_10   INTEGER
+        references Player (player_api_id),
+    away_player_11   INTEGER
+        references Player (player_api_id),
+    goal             TEXT,
+    shoton           TEXT,
+    shotoff          TEXT,
+    foulcommit       TEXT,
+    card             TEXT,
+    "cross"          TEXT,
+    corner           TEXT,
+    possession       TEXT,
+    B365H            REAL,
+    B365D            REAL,
+    B365A            REAL,
+    BWH              REAL,
+    BWD              REAL,
+    BWA              REAL,
+    IWH              REAL,
+    IWD              REAL,
+    IWA              REAL,
+    LBH              REAL,
+    LBD              REAL,
+    LBA              REAL,
+    PSH              REAL,
+    PSD              REAL,
+    PSA              REAL,
+    WHH              REAL,
+    WHD              REAL,
+    WHA              REAL,
+    SJH              REAL,
+    SJD              REAL,
+    SJA              REAL,
+    VCH              REAL,
+    VCD              REAL,
+    VCA              REAL,
+    GBH              REAL,
+    GBD              REAL,
+    GBA              REAL,
+    BSH              REAL,
+    BSD              REAL,
+    BSA              REAL
+);
+
+CREATE TABLE `Player` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`player_api_id`	INTEGER UNIQUE,
+	`player_name`	TEXT,
+	`player_fifa_api_id`	INTEGER UNIQUE,
+	`birthday`	TEXT,
+	`height`	INTEGER,
+	`weight`	INTEGER
+);
+
+CREATE TABLE "Player_Attributes" (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`player_fifa_api_id`	INTEGER,
+	`player_api_id`	INTEGER,
+	`date`	TEXT,
+	`overall_rating`	INTEGER,
+	`potential`	INTEGER,
+	`preferred_foot`	TEXT,
+	`attacking_work_rate`	TEXT,
+	`defensive_work_rate`	TEXT,
+	`crossing`	INTEGER,
+	`finishing`	INTEGER,
+	`heading_accuracy`	INTEGER,
+	`short_passing`	INTEGER,
+	`volleys`	INTEGER,
+	`dribbling`	INTEGER,
+	`curve`	INTEGER,
+	`free_kick_accuracy`	INTEGER,
+	`long_passing`	INTEGER,
+	`ball_control`	INTEGER,
+	`acceleration`	INTEGER,
+	`sprint_speed`	INTEGER,
+	`agility`	INTEGER,
+	`reactions`	INTEGER,
+	`balance`	INTEGER,
+	`shot_power`	INTEGER,
+	`jumping`	INTEGER,
+	`stamina`	INTEGER,
+	`strength`	INTEGER,
+	`long_shots`	INTEGER,
+	`aggression`	INTEGER,
+	`interceptions`	INTEGER,
+	`positioning`	INTEGER,
+	`vision`	INTEGER,
+	`penalties`	INTEGER,
+	`marking`	INTEGER,
+	`standing_tackle`	INTEGER,
+	`sliding_tackle`	INTEGER,
+	`gk_diving`	INTEGER,
+	`gk_handling`	INTEGER,
+	`gk_kicking`	INTEGER,
+	`gk_positioning`	INTEGER,
+	`gk_reflexes`	INTEGER,
+	FOREIGN KEY(`player_fifa_api_id`) REFERENCES `Player`(`player_fifa_api_id`),
+	FOREIGN KEY(`player_api_id`) REFERENCES `Player`(`player_api_id`)
+);
+
+CREATE TABLE "Team" (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`team_api_id`	INTEGER UNIQUE,
+	`team_fifa_api_id`	INTEGER,
+	`team_long_name`	TEXT,
+	`team_short_name`	TEXT
+);
+
+CREATE TABLE `Team_Attributes` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`team_fifa_api_id`	INTEGER,
+	`team_api_id`	INTEGER,
+	`date`	TEXT,
+	`buildUpPlaySpeed`	INTEGER,
+	`buildUpPlaySpeedClass`	TEXT,
+	`buildUpPlayDribbling`	INTEGER,
+	`buildUpPlayDribblingClass`	TEXT,
+	`buildUpPlayPassing`	INTEGER,
+	`buildUpPlayPassingClass`	TEXT,
+	`buildUpPlayPositioningClass`	TEXT,
+	`chanceCreationPassing`	INTEGER,
+	`chanceCreationPassingClass`	TEXT,
+	`chanceCreationCrossing`	INTEGER,
+	`chanceCreationCrossingClass`	TEXT,
+	`chanceCreationShooting`	INTEGER,
+	`chanceCreationShootingClass`	TEXT,
+	`chanceCreationPositioningClass`	TEXT,
+	`defencePressure`	INTEGER,
+	`defencePressureClass`	TEXT,
+	`defenceAggression`	INTEGER,
+	`defenceAggressionClass`	TEXT,
+	`defenceTeamWidth`	INTEGER,
+	`defenceTeamWidthClass`	TEXT,
+	`defenceDefenderLineClass`	TEXT,
+	FOREIGN KEY(`team_fifa_api_id`) REFERENCES `Team`(`team_fifa_api_id`),
+	FOREIGN KEY(`team_api_id`) REFERENCES `Team`(`team_api_id`)
+);
+
+## Business context
+semantic_models:
+  - table_name: Country
+    name: "European Football Country Reference"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - ID (NUMBER): The unique system-generated identifier for the record.
+        observed: 11 rows, 0% empty, 11 distinct, range 1 .. 24558
+      - NAME (CLOB): The descriptive name or label of the record, which may contain personal or entity names.
+        observed: 11 rows, 0% empty, 11 distinct
+    joins:
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.COUNTRY.ID = EUROPEAN_FOOTBALL_2.MATCH.COUNTRY_ID"
+        cardinality: many_to_one
+      - target_table: League
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.LEAGUE ON EUROPEAN_FOOTBALL_2.COUNTRY.ID = EUROPEAN_FOOTBALL_2.LEAGUE.COUNTRY_ID"
+        cardinality: many_to_one
+  - table_name: League
+    name: "European Football League Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - COUNTRY_ID (NUMBER): The unique numeric identifier of the country associated with the record, typically a foreign key to a country reference table.
+        observed: 11 rows, 0% empty, 11 distinct, range 1 .. 24558
+      - ID (NUMBER): The unique numeric identifier for each record in the table.
+        observed: 11 rows, 0% empty, 11 distinct, range 1 .. 24558
+      - NAME (CLOB): The descriptive name of the record, such as the name of a country or other reference entity.
+        observed: 11 rows, 0% empty, 11 distinct, range Belgium Jupiler League .. Switzerland Super League
+    joins:
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.LEAGUE.ID = EUROPEAN_FOOTBALL_2.MATCH.LEAGUE_ID"
+        cardinality: many_to_one
+      - target_table: Country
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.COUNTRY ON EUROPEAN_FOOTBALL_2.LEAGUE.COUNTRY_ID = EUROPEAN_FOOTBALL_2.COUNTRY.ID"
+        cardinality: many_to_one
+  - table_name: Match
+    name: "European Football Match Results"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - AWAY_PLAYER_1 (NUMBER)
+        observed: 25,979 rows, 4.7% empty, 926 distinct, range 2796 .. 698273
+      - AWAY_PLAYER_10 (NUMBER)
+        observed: 25,979 rows, 5.5% empty, 3,891 distinct, range 2770 .. 722766
+      - AWAY_PLAYER_11 (NUMBER)
+        observed: 25,979 rows, 6% empty, 3,040 distinct, range 2802 .. 726956
+      - AWAY_PLAYER_2 (NUMBER)
+        observed: 25,979 rows, 4.9% empty, 2,504 distinct, range 2790 .. 748432
+      - AWAY_PLAYER_3 (NUMBER)
+        observed: 25,979 rows, 5% empty, 2,470 distinct, range 2752 .. 705484
+      - AWAY_PLAYER_4 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 2,657 distinct, range 2752 .. 728414
+      - AWAY_PLAYER_5 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 2,884 distinct, range 2790 .. 746419
+      - AWAY_PLAYER_6 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 3,930 distinct, range 2625 .. 722766
+      - AWAY_PLAYER_7 (NUMBER)
+        observed: 25,979 rows, 4.8% empty, 3,620 distinct, range 2625 .. 750435
+      - AWAY_PLAYER_8 (NUMBER)
+        observed: 25,979 rows, 5.2% empty, 4,249 distinct, range 2625 .. 717248
+      - AWAY_PLAYER_9 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 4,319 distinct, range 2625 .. 722766
+      - AWAY_PLAYER_X1 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 3 distinct, range 1 .. 6
+        values: '1' (24,144) = Goalkeeper's lateral grid slot; '2' (2) = Lateral grid slot within player's row; '6' (1) = Lateral grid slot within player's row
+      - AWAY_PLAYER_X10 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_X11 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 3 .. 8
+        values: '5' (10,043) = Lateral grid slot within player's row; '6' (9,322) = Lateral grid slot within player's row; '7' (4,664) = Lateral grid slot within player's row; '4' (61) = Lateral grid slot within player's row; '3' (49) = Lateral grid slot within player's row; '8' (1) = Lateral grid slot within player's row
+      - AWAY_PLAYER_X2 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 8 distinct, range 1 .. 8
+      - AWAY_PLAYER_X3 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 8 distinct, range 2 .. 9
+      - AWAY_PLAYER_X4 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 8 distinct, range 1 .. 8
+      - AWAY_PLAYER_X5 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_X6 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_X7 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_X8 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_X9 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - AWAY_PLAYER_Y1 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 2 distinct, range 1 .. 3
+        values: '1' (24,144) = Goalkeeper depth row; '3' (3) = Defensive line depth row
+      - AWAY_PLAYER_Y10 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 6 .. 11
+        values: '10' (13,145) = Attacking line depth row, close to opponent goal; '8' (7,173) = Advanced midfield depth row; '7' (1,575) = Midfield depth row; '9' (1,518) = Attacking-midfield depth row; '11' (655) = Front-most attacking depth row; '6' (80) = Midfield depth row, deeper
+      - AWAY_PLAYER_Y11 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 4 distinct, range 7 .. 11
+        values: '10' (13,145) = Attacking line depth row, close to opponent goal; '11' (10,993) = Front-most attacking depth row; '8' (1) = Advanced midfield depth row; '7' (1) = Midfield depth row
+      - AWAY_PLAYER_Y2 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 1 distinct, range 3 .. 3
+        values: '3' (24,147) = Common depth row for away player slot
+      - AWAY_PLAYER_Y3 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 2 distinct, range 3 .. 7
+        values: '3' (24,146) = Defensive line depth row; '7' (1) = Midfield depth row
+      - AWAY_PLAYER_Y4 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 3 distinct, range 3 .. 7
+        values: '3' (24,145) = Defensive line depth row; '5' (1) = Deep midfield depth row; '7' (1) = Midfield depth row
+      - AWAY_PLAYER_Y5 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 5 distinct, range 3 .. 9
+        values: '3' (22,645) = Defensive line depth row; '7' (1,448) = Midfield depth row; '5' (38) = Deep midfield depth row; '6' (15) = Midfield depth row, deeper; '9' (1) = Attacking-midfield depth row
+      - AWAY_PLAYER_Y6 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 3 .. 10
+      - AWAY_PLAYER_Y7 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 3 .. 10
+      - AWAY_PLAYER_Y8 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 3 .. 10
+      - AWAY_PLAYER_Y9 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 5 .. 11
+      - AWAY_TEAM_API_ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 299 distinct, range 1601 .. 274581
+      - AWAY_TEAM_GOAL (NUMBER)
+        observed: 25,979 rows, 0% empty, 10 distinct, range 0 .. 9
+      - B365A (BINARY_DOUBLE)
+        observed: 25,979 rows, 13% empty, 115 distinct, range 1.08 .. 51
+      - B365D (BINARY_DOUBLE)
+        observed: 25,979 rows, 13% empty, 72 distinct, range 1.4 .. 17
+      - B365H (BINARY_DOUBLE)
+        observed: 25,979 rows, 13% empty, 121 distinct, range 1.04 .. 26
+      - BSA (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 96 distinct, range 1.12 .. 34
+      - BSD (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 59 distinct, range 1.33 .. 13
+      - BSH (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 101 distinct, range 1.04 .. 17
+      - BWA (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 261 distinct, range 1.1 .. 51
+      - BWD (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 133 distinct, range 1.65 .. 19.5
+      - BWH (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 237 distinct, range 1.03 .. 34
+      - CARD (CLOB)
+        observed: 25,979 rows, 45.3% empty, 13,777 distinct, range <card /> .. <card><value><comment>y</comment><stats><ycards>1</ycards></...
+      - CORNER (CLOB)
+        observed: 25,979 rows, 45.3% empty, 8,465 distinct, range <corner /> .. <corner><value><stats><corners>1</corners></stats><event_inc...
+      - COUNTRY_ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 11 distinct, range 1 .. 24558
+      - cross (CLOB)
+        observed: 25,979 rows, 45.3% empty, 8,466 distinct, range <cross /> .. <cross><value><stats><crosses>1</crosses></stats><event_inci...
+      - date (CLOB)
+        observed: 25,979 rows, 0% empty, 1,694 distinct, range 2008-07-18 00:00:00 .. 2016-05-25 00:00:00, format YYYY-MM-DD hh:mm:ss
+      - FOULCOMMIT (CLOB)
+        observed: 25,979 rows, 45.3% empty, 8,466 distinct, range <foulcommit /> .. <foulcommit><value><stats><foulscommitted>1</foulscommitted>...
+      - GBA (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 172 distinct, range 1.12 .. 34
+      - GBD (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 84 distinct, range 1.45 .. 11
+      - GBH (BINARY_DOUBLE)
+        observed: 25,979 rows, 45.5% empty, 159 distinct, range 1.05 .. 21
+      - GOAL (CLOB)
+        observed: 25,979 rows, 45.3% empty, 13,225 distinct, range <goal /> .. <goal><value><comment>rp</comment><event_incident_typefk>486...
+      - HOME_PLAYER_1 (NUMBER)
+        observed: 25,979 rows, 4.7% empty, 906 distinct, range 2984 .. 698273
+      - HOME_PLAYER_10 (NUMBER)
+        observed: 25,979 rows, 5.5% empty, 3,642 distinct, range 2625 .. 742405
+      - HOME_PLAYER_11 (NUMBER)
+        observed: 25,979 rows, 6% empty, 2,890 distinct, range 2802 .. 726956
+      - HOME_PLAYER_2 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 2,414 distinct, range 2802 .. 748432
+      - HOME_PLAYER_3 (NUMBER)
+        observed: 25,979 rows, 4.9% empty, 2,375 distinct, range 2752 .. 705484
+      - HOME_PLAYER_4 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 2,606 distinct, range 2752 .. 723037
+      - HOME_PLAYER_5 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 2,769 distinct, range 2752 .. 733787
+      - HOME_PLAYER_6 (NUMBER)
+        observed: 25,979 rows, 5.1% empty, 3,798 distinct, range 2625 .. 750584
+      - HOME_PLAYER_7 (NUMBER)
+        observed: 25,979 rows, 4.7% empty, 3,422 distinct, range 2625 .. 692984
+      - HOME_PLAYER_8 (NUMBER)
+        observed: 25,979 rows, 5% empty, 4,076 distinct, range 2625 .. 693171
+      - HOME_PLAYER_9 (NUMBER)
+        observed: 25,979 rows, 4.9% empty, 4,114 distinct, range 2625 .. 730065
+      - HOME_PLAYER_X1 (NUMBER)
+        observed: 25,979 rows, 7% empty, 3 distinct, range 0 .. 2
+        values: '1' (24,146) = Forward-back grid line for home player 1, likely goalkeeper; '0' (11) = No forward-back position recorded for this player; '2' (1) = Unusual forward-back grid line for home player 1
+      - HOME_PLAYER_X10 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_X11 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 1 .. 7
+        values: '6' (9,796) = Lateral grid slot within player's row; '5' (9,571) = Lateral grid slot within player's row; '7' (4,654) = Lateral grid slot within player's row; '4' (65) = Lateral grid slot within player's row; '3' (59) = Lateral grid slot within player's row; '1' (2) = Lateral grid slot within player's row
+      - HOME_PLAYER_X2 (NUMBER)
+        observed: 25,979 rows, 7% empty, 9 distinct, range 0 .. 8
+      - HOME_PLAYER_X3 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 8 distinct, range 1 .. 8
+      - HOME_PLAYER_X4 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 2 .. 8
+      - HOME_PLAYER_X5 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_X6 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_X7 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_X8 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_X9 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 9 distinct, range 1 .. 9
+      - HOME_PLAYER_Y1 (NUMBER)
+        observed: 25,979 rows, 7% empty, 3 distinct, range 0 .. 3
+        values: '1' (24,146) = Sideways lane position for home player 1, likely goalkeeper; '0' (11) = No lane position recorded for this player; '3' (1) = Unusual sideways lane position for home player 1
+      - HOME_PLAYER_Y10 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 3 .. 11
+      - HOME_PLAYER_Y11 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 4 distinct, range 1 .. 11
+        values: '10' (13,567) = Attacking line depth row, close to opponent goal; '11' (10,577) = Front-most attacking depth row; '1' (2) = Goalkeeper depth row; '3' (1) = Defensive line depth row
+      - HOME_PLAYER_Y2 (NUMBER)
+        observed: 25,979 rows, 7% empty, 2 distinct, range 0 .. 3
+        values: '3' (24,147) = Sideways lane position for home player 2 (most entries); '0' (11) = No lane position recorded for this player
+      - HOME_PLAYER_Y3 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 2 distinct, range 3 .. 5
+        values: '3' (24,146) = Defensive line depth row; '5' (1) = Deep midfield depth row
+      - HOME_PLAYER_Y4 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 2 distinct, range 3 .. 5
+        values: '3' (24,142) = Defensive line depth row; '5' (5) = Deep midfield depth row
+      - HOME_PLAYER_Y5 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 5 distinct, range 3 .. 8
+        values: '3' (22,691) = Defensive line depth row; '7' (1,403) = Midfield depth row; '5' (45) = Deep midfield depth row; '6' (7) = Midfield depth row, deeper; '8' (1) = Advanced midfield depth row
+      - HOME_PLAYER_Y6 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 3 .. 9
+        values: '7' (14,027) = Midfield depth row; '6' (7,967) = Midfield depth row, deeper; '5' (1,793) = Deep midfield depth row; '3' (288) = Defensive line depth row; '8' (69) = Advanced midfield depth row; '9' (3) = Attacking-midfield depth row
+      - HOME_PLAYER_Y7 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 3 .. 9
+        values: '7' (15,634) = Midfield depth row; '6' (7,016) = Midfield depth row, deeper; '5' (795) = Deep midfield depth row; '8' (694) = Advanced midfield depth row; '9' (5) = Attacking-midfield depth row; '3' (3) = Defensive line depth row
+      - HOME_PLAYER_Y8 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 7 distinct, range 3 .. 10
+      - HOME_PLAYER_Y9 (NUMBER)
+        observed: 25,979 rows, 7.1% empty, 6 distinct, range 1 .. 10
+        values: '7' (10,024) = Midfield depth row; '8' (8,041) = Advanced midfield depth row; '10' (4,772) = Attacking line depth row, close to opponent goal; '9' (1,247) = Attacking-midfield depth row; '6' (62) = Midfield depth row, deeper; '1' (1) = Goalkeeper depth row
+      - HOME_TEAM_API_ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 299 distinct, range 1601 .. 274581
+      - HOME_TEAM_GOAL (NUMBER)
+        observed: 25,979 rows, 0% empty, 11 distinct, range 0 .. 10
+      - ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 25,979 distinct, range 1 .. 25979
+      - IWA (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.3% empty, 159 distinct, range 1.1 .. 25
+      - IWD (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.3% empty, 73 distinct, range 1.5 .. 11
+      - IWH (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.3% empty, 147 distinct, range 1.03 .. 20
+      - LBA (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.2% empty, 128 distinct, range 1.1 .. 51
+      - LBD (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.2% empty, 72 distinct, range 1.4 .. 19
+      - LBH (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.2% empty, 129 distinct, range 1.04 .. 26
+      - LEAGUE_ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 11 distinct, range 1 .. 24558
+      - MATCH_API_ID (NUMBER)
+        observed: 25,979 rows, 0% empty, 25,979 distinct, range 483129 .. 2216672
+      - POSSESSION (CLOB) [unit: %]
+        observed: 25,979 rows, 45.3% empty, 8,420 distinct, range <possession /> .. <possession><value><comment>92</comment><stats><homepos>92</..., unit %
+      - PSA (BINARY_DOUBLE)
+        observed: 25,979 rows, 57% empty, 1,475 distinct, range 1.09 .. 47.5
+      - PSD (BINARY_DOUBLE)
+        observed: 25,979 rows, 57% empty, 665 distinct, range 2.2 .. 29
+      - PSH (BINARY_DOUBLE)
+        observed: 25,979 rows, 57% empty, 948 distinct, range 1.04 .. 36
+      - SEASON (CLOB)
+        observed: 25,979 rows, 0% empty, 8 distinct, range 2008/2009 .. 2015/2016
+        values: '2008/2009' (3,326) = Football season running August 2008 to May 2009; '2015/2016' (3,326) = Football season running August 2015 to May 2016; '2014/2015' (3,325) = Football season running August 2014 to May 2015; '2010/2011' (3,260) = Football season running August 2010 to May 2011; '2012/2013' (3,260) = Football season running August 2012 to May 2013; '2009/2010' (3,230) = Football season running August 2009 to May 2010; '2011/2012' (3,220) = Football season running August 2011 to May 2012; '2013/2014' (3,032) = Football season running August 2013 to May 2014
+      - SHOTOFF (CLOB)
+        observed: 25,979 rows, 45.3% empty, 8,464 distinct, range <shotoff /> .. <shotoff><value><stats><shotoff>1</shotoff></stats><event_in...
+      - SHOTON (CLOB)
+        observed: 25,979 rows, 45.3% empty, 8,464 distinct, range <shoton /> .. <shoton><value><stats><shoton>1</shoton></stats><event_incid...
+      - SJA (BINARY_DOUBLE)
+        observed: 25,979 rows, 34.2% empty, 132 distinct, range 1.1 .. 41
+      - SJD (BINARY_DOUBLE)
+        observed: 25,979 rows, 34.2% empty, 79 distinct, range 1.4 .. 15
+      - SJH (BINARY_DOUBLE)
+        observed: 25,979 rows, 34.2% empty, 137 distinct, range 1.04 .. 23
+      - STAGE (NUMBER)
+        observed: 25,979 rows, 0% empty, 38 distinct, range 1 .. 38
+      - VCA (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 151 distinct, range 1.08 .. 67
+      - VCD (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 82 distinct, range 1.62 .. 26
+      - VCH (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 160 distinct, range 1.03 .. 36
+      - WHA (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 136 distinct, range 1.08 .. 51
+      - WHD (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 78 distinct, range 1.02 .. 17
+      - WHH (BINARY_DOUBLE)
+        observed: 25,979 rows, 13.1% empty, 125 distinct, range 1.02 .. 26
+    joins:
+      - target_table: League
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.LEAGUE ON EUROPEAN_FOOTBALL_2.MATCH.LEAGUE_ID = EUROPEAN_FOOTBALL_2.LEAGUE.ID"
+        cardinality: many_to_one
+      - target_table: Country
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.COUNTRY ON EUROPEAN_FOOTBALL_2.MATCH.COUNTRY_ID = EUROPEAN_FOOTBALL_2.COUNTRY.ID"
+        cardinality: many_to_one
+      - target_table: Team
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM ON EUROPEAN_FOOTBALL_2.MATCH.HOME_TEAM_API_ID = EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID"
+        cardinality: many_to_one
+      - target_table: Team
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_TEAM_API_ID = EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_1 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_2 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_3 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_4 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_5 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_6 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_7 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_8 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_9 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_10 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_11 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_1 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_2 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_3 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_4 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_5 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_6 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_7 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_8 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_9 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_10 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_11 = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+    measures:
+      - id: home_goals
+        expr: "SUM(HOME_TEAM_GOAL)"
+        synonyms: [home team goals, goals scored at home]
+        desc: "Sum of goals scored by home teams."
+      - id: away_goals
+        expr: "SUM(AWAY_TEAM_GOAL)"
+        synonyms: [away team goals, goals scored away]
+        desc: "Sum of goals scored by away teams."
+      - id: avg_home_goals
+        expr: "AVG(HOME_TEAM_GOAL)"
+        synonyms: [home goals per match, average home team goals]
+        desc: "Mean goals scored by the home team per match."
+      - id: avg_away_goals
+        expr: "AVG(AWAY_TEAM_GOAL)"
+        synonyms: [away goals per match, average away team goals]
+        desc: "Mean goals scored by the away team per match."
+      - id: home_win_count
+        expr: "SUM(CASE WHEN HOME_TEAM_GOAL > AWAY_TEAM_GOAL THEN 1 ELSE 0 END)"
+        synonyms: [home victories, home team wins]
+        desc: "Number of matches where the home team scored more goals than the away team."
+      - id: away_win_count
+        expr: "SUM(CASE WHEN AWAY_TEAM_GOAL > HOME_TEAM_GOAL THEN 1 ELSE 0 END)"
+        synonyms: [away victories, away team wins]
+        desc: "Number of matches where the away team scored more goals than the home team."
+  - table_name: Player
+    name: "European Football Player Profiles"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - BIRTHDAY (CLOB): The player's date of birth, used to derive age and track player demographics.
+        observed: 11,060 rows, 0% empty, 5,762 distinct
+      - HEIGHT (NUMBER) [unit: cm]: The player's standing height, typically recorded in centimeters in the source data.
+        observed: 11,060 rows, 0% empty, 20 distinct, range 157.48 .. 208.28, unit cm
+        values: '182.88' (1,954) = Player height of 182.88 cm, i.e. 72 inches; '177.8' (1,489) = Player height of 177.8 cm, i.e. 70 inches; '180.34' (1,388) = Player height of 180.34 cm, i.e. 71 inches; '187.96' (1,305) = Player height of 187.96 cm, i.e. 74 inches; '185.42' (1,278) = Player height of 185.42 cm, i.e. 73 inches; '175.26' (1,188) = Player height of 175.26 cm, i.e. 69 inches; '190.5' (652) = Player height of 190.5 cm, i.e. 75 inches; '172.72' (530) = Player height of 172.72 cm, i.e. 68 inches; '193.04' (470) = Player height of 193.04 cm, i.e. 76 inches; '170.18' (403) = Player height of 170.18 cm, i.e. 67 inches; '195.58' (129) = Player height of 195.58 cm, i.e. 77 inches; '167.64' (118) = Player height of 167.64 cm, i.e. 66 inches; '165.1' (62) = Player height of 165.1 cm, i.e. 65 inches; '198.12' (60) = Player height of 198.12 cm, i.e. 78 inches; '203.2' (12) = Player height of 203.2 cm, i.e. 80 inches; '200.66' (9) = Player height of 200.66 cm, i.e. 79 inches; '162.56' (9) = Player height of 162.56 cm, i.e. 64 inches; '160.02' (2) = Player height of 160.02 cm, i.e. 63 inches; '157.48' (1) = Player height of 157.48 cm, i.e. 62 inches; '208.28' (1) = Player height of 208.28 cm, i.e. 82 inches
+      - ID (NUMBER): The internal unique record identifier for each row in the player table.
+        observed: 11,060 rows, 0% empty, 11,060 distinct, range 1 .. 11075
+      - PLAYER_API_ID (NUMBER): The unique identifier assigned to a player in the primary API data source.
+        observed: 11,060 rows, 0% empty, 11,060 distinct, range 2625 .. 750584
+      - PLAYER_FIFA_API_ID (NUMBER): The unique identifier assigned to a player in the FIFA API data source.
+        observed: 11,060 rows, 0% empty, 11,060 distinct, range 2 .. 234141
+      - PLAYER_NAME (CLOB): The full name of the football player as recorded in the system.
+        observed: 11,060 rows, 0% empty, 10,848 distinct
+      - WEIGHT (NUMBER) [unit: lbs]: The player's body weight, typically recorded in pounds in the source data.
+        observed: 11,060 rows, 0% empty, 50 distinct, range 117 .. 243, unit lbs
+    joins:
+      - target_table: Player_Attributes
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player_Attributes
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_FIFA_API_ID = EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES.PLAYER_FIFA_API_ID"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_1"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_2"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_3"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_4"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_5"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_6"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_7"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_8"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_9"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_10"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_PLAYER_11"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_1"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_2"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_3"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_4"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_5"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_6"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_7"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_8"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_9"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_10"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_PLAYER_11"
+        cardinality: many_to_one
+  - table_name: Player_Attributes
+    name: "Football Player Performance Attributes"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - ACCELERATION (NUMBER): Rating of how quickly a player reaches top speed from a standing or slow start.
+        observed: 183,978 rows, 0.5% empty, 86 distinct, range 10 .. 97
+      - AGGRESSION (NUMBER): Rating of a player's willingness and intensity in challenging for the ball.
+        observed: 183,978 rows, 0.5% empty, 91 distinct, range 6 .. 97
+      - AGILITY (NUMBER): Rating of a player's ability to change direction quickly and move with control.
+        observed: 183,978 rows, 1.5% empty, 81 distinct, range 11 .. 96
+      - ATTACKING_WORK_RATE (CLOB): Categorical rating of the level of effort a player commits to attacking duties.
+        observed: 183,978 rows, 1.8% empty, 8 distinct, range None .. y
+        values: 'medium' (125,070) = Moderate effort on attacking duties; 'high' (42,823) = Intense effort on attacking duties; 'low' (8,569) = Minimal effort on attacking duties; 'None' (3,639) = No attacking work rate recorded; 'norm' (348) = Truncated 'normal' label; likely moderate effort; 'y' (106); 'le' (104); 'stoc' (89)
+      - BALANCE (NUMBER): Rating of a player's ability to stay upright and steady when challenged or changing direction.
+        observed: 183,978 rows, 1.5% empty, 81 distinct, range 12 .. 96
+      - BALL_CONTROL (NUMBER): Rating of a player's ability to receive, trap, and keep possession of the ball under pressure.
+        observed: 183,978 rows, 0.5% empty, 93 distinct, range 5 .. 97
+      - CROSSING (NUMBER): Rating of a player's accuracy when delivering crosses from wide areas into the penalty box.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 1 .. 95
+      - CURVE (NUMBER): Rating of a player's ability to bend the ball around obstacles when shooting or passing.
+        observed: 183,978 rows, 1.5% empty, 92 distinct, range 2 .. 94
+      - date (CLOB): The date on which the player's attribute record was captured or last updated.
+        observed: 183,978 rows, 0% empty, 197 distinct, range 2007-02-22 00:00:00 .. 2016-07-07 00:00:00, format YYYY-MM-DD hh:mm:ss
+      - DEFENSIVE_WORK_RATE (CLOB): Categorical rating of the level of effort a player commits to defensive duties.
+        observed: 183,978 rows, 0.5% empty, 19 distinct, range 0 .. tocky
+        values: 'medium' (130,846) = Moderate effort on defensive duties; 'high' (27,041) = Intense effort on defensive duties; 'low' (18,432) = Minimal effort on defensive duties; '_0' (2,394); 'o' (1,550); '1' (441); 'ormal' (348) = Truncated 'normal' label; likely moderate effort; '2' (342); '3' (258); '5' (234); '7' (217); '0' (197); '6' (197); '9' (152); '4' (116); 'es' (106); 'ean' (104); 'tocky' (89); '8' (78)
+      - DRIBBLING (NUMBER): Rating of a player's ability to carry the ball past opponents while maintaining control.
+        observed: 183,978 rows, 0.5% empty, 97 distinct, range 1 .. 97
+      - FINISHING (NUMBER): Rating of a player's composure and accuracy when converting chances into goals.
+        observed: 183,978 rows, 0.5% empty, 97 distinct, range 1 .. 97
+      - FREE_KICK_ACCURACY (NUMBER): Rating of a player's precision when taking direct free kicks.
+        observed: 183,978 rows, 0.5% empty, 97 distinct, range 1 .. 97
+      - GK_DIVING (NUMBER): Rating of a goalkeeper's ability to dive and save shots directed to the sides of the goal.
+        observed: 183,978 rows, 0.5% empty, 93 distinct, range 1 .. 94
+      - GK_HANDLING (NUMBER): Rating of a goalkeeper's ability to catch and control the ball securely.
+        observed: 183,978 rows, 0.5% empty, 90 distinct, range 1 .. 93
+      - GK_KICKING (NUMBER): Rating of a goalkeeper's accuracy and power when kicking or distributing the ball.
+        observed: 183,978 rows, 0.5% empty, 97 distinct, range 1 .. 97
+      - GK_POSITIONING (NUMBER): Rating of a goalkeeper's ability to position themselves correctly to cover the goal.
+        observed: 183,978 rows, 0.5% empty, 94 distinct, range 1 .. 96
+      - GK_REFLEXES (NUMBER): Rating of a goalkeeper's ability to react quickly to close-range shots and saves.
+        observed: 183,978 rows, 0.5% empty, 92 distinct, range 1 .. 96
+      - HEADING_ACCURACY (NUMBER): Rating of a player's precision when directing the ball with their head.
+        observed: 183,978 rows, 0.5% empty, 96 distinct, range 1 .. 98
+      - ID (NUMBER): The unique identifier for each individual player attribute record.
+        observed: 183,978 rows, 0% empty, 183,978 distinct, range 1 .. 183978
+      - INTERCEPTIONS (NUMBER): Rating of a player's ability to anticipate and cut out passes from opponents.
+        observed: 183,978 rows, 0.5% empty, 96 distinct, range 1 .. 96
+      - JUMPING (NUMBER): Rating of a player's vertical leap ability for aerial contests and headers.
+        observed: 183,978 rows, 1.5% empty, 79 distinct, range 14 .. 96
+      - LONG_PASSING (NUMBER): Rating of a player's accuracy when delivering passes over long distances.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 3 .. 97
+      - LONG_SHOTS (NUMBER): Rating of a player's ability to score or threaten from distance outside the penalty area.
+        observed: 183,978 rows, 0.5% empty, 96 distinct, range 1 .. 96
+      - MARKING (NUMBER): Rating of a player's ability to track and stay close to an opponent to prevent their play.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 1 .. 96
+      - OVERALL_RATING (NUMBER): Composite score summarizing a player's current overall ability across all attributes.
+        observed: 183,978 rows, 0.5% empty, 61 distinct, range 33 .. 94
+      - PENALTIES (NUMBER): Rating of a player's composure and accuracy when taking penalty kicks.
+        observed: 183,978 rows, 0.5% empty, 94 distinct, range 2 .. 96
+      - PLAYER_API_ID (NUMBER): The unique identifier for a player in the source data system's API.
+        observed: 183,978 rows, 0% empty, 11,060 distinct, range 2625 .. 750584
+      - PLAYER_FIFA_API_ID (NUMBER): The unique identifier for a player within the FIFA API dataset.
+        observed: 183,978 rows, 0% empty, 11,062 distinct, range 2 .. 234141
+      - POSITIONING (NUMBER): Rating of a player's ability to find optimal on-field positions for attacking or defending.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 2 .. 96
+      - POTENTIAL (NUMBER): Projected maximum overall rating a player is expected to reach in their career.
+        observed: 183,978 rows, 0.5% empty, 56 distinct, range 39 .. 97
+      - PREFERRED_FOOT (CLOB): The foot (left or right) a player primarily uses when kicking or controlling the ball.
+        observed: 183,978 rows, 0.5% empty, 2 distinct, range left .. right
+        values: 'right' (138,409) = Player favors kicking with right foot; 'left' (44,733) = Player favors kicking with left foot
+      - REACTIONS (NUMBER): Rating of a player's speed of response to changes in play and the ball's movement.
+        observed: 183,978 rows, 0.5% empty, 78 distinct, range 17 .. 96
+      - SHORT_PASSING (NUMBER): Rating of a player's accuracy and efficiency when delivering short passes.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 3 .. 97
+      - SHOT_POWER (NUMBER): Rating of the force a player can generate when striking the ball on goal.
+        observed: 183,978 rows, 0.5% empty, 96 distinct, range 2 .. 97
+      - SLIDING_TACKLE (NUMBER): Rating of a player's effectiveness at winning the ball using sliding tackles.
+        observed: 183,978 rows, 1.5% empty, 94 distinct, range 2 .. 95
+      - SPRINT_SPEED (NUMBER): Rating of a player's maximum running speed over short distances.
+        observed: 183,978 rows, 0.5% empty, 85 distinct, range 12 .. 97
+      - STAMINA (NUMBER): Rating of a player's ability to sustain physical effort throughout a full match.
+        observed: 183,978 rows, 0.5% empty, 84 distinct, range 10 .. 96
+      - STANDING_TACKLE (NUMBER): Rating of a player's effectiveness at winning the ball by tackling without sliding.
+        observed: 183,978 rows, 0.5% empty, 95 distinct, range 1 .. 95
+      - STRENGTH (NUMBER): Rating of a player's physical power for shielding the ball and winning physical duels.
+        observed: 183,978 rows, 0.5% empty, 82 distinct, range 10 .. 96
+      - VISION (NUMBER): Rating of a player's awareness of teammates and open space to make effective passes.
+        observed: 183,978 rows, 1.5% empty, 97 distinct, range 1 .. 97
+      - VOLLEYS (NUMBER): Rating of a player's ability to strike the ball cleanly in mid-air before it touches the ground.
+        observed: 183,978 rows, 1.5% empty, 93 distinct, range 1 .. 93
+    joins:
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES.PLAYER_API_ID = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_API_ID"
+        cardinality: many_to_one
+      - target_table: Player
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.PLAYER ON EUROPEAN_FOOTBALL_2.PLAYER_ATTRIBUTES.PLAYER_FIFA_API_ID = EUROPEAN_FOOTBALL_2.PLAYER.PLAYER_FIFA_API_ID"
+        cardinality: many_to_one
+    measures:
+      - id: LONG_SHOTS
+        expr: "AVG(LONG_SHOTS)"
+        synonyms: [long-range shooting, distance shooting score, outside-the-box shooting]
+        desc: "Rating of a player's ability to score or threaten from distance outside the penalty area."
+      - id: REACTIONS
+        expr: "AVG(REACTIONS)"
+        synonyms: [reaction speed, response time score, reflex rating]
+        desc: "Rating of a player's speed of response to changes in play and the ball's movement."
+      - id: SPRINT_SPEED
+        expr: "AVG(SPRINT_SPEED)"
+        synonyms: [running speed, top speed, pace rating]
+        desc: "Rating of a player's maximum running speed over short distances."
+      - id: ACCELERATION
+        expr: "AVG(ACCELERATION)"
+        synonyms: [burst speed, explosiveness, initial speed score]
+        desc: "Rating of how quickly a player reaches top speed from a standing or slow start."
+      - id: LONG_PASSING
+        expr: "AVG(LONG_PASSING)"
+        synonyms: [long ball accuracy, long-range passing, distance passing score]
+        desc: "Rating of a player's accuracy when delivering passes over long distances."
+      - id: avg_long_passing
+        expr: "AVG(LONG_PASSING)"
+        synonyms: [avg long pass, long ball rating]
+        desc: "Average rating for long-distance pass accuracy."
+  - table_name: Team
+    name: "European Football Team Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - ID (NUMBER): The unique system-generated primary key identifying each team record.
+        observed: 299 rows, 0% empty, 299 distinct, range 1 .. 51606
+      - TEAM_API_ID (NUMBER): The unique identifier assigned to a team in the source data API.
+        observed: 299 rows, 0% empty, 299 distinct, range 1601 .. 274581
+      - TEAM_FIFA_API_ID (NUMBER): The identifier assigned to a team by the FIFA API for cross-referencing with FIFA data sources.
+        observed: 299 rows, 3.7% empty, 285 distinct, range 1 .. 112513
+      - TEAM_LONG_NAME (CLOB): The full official name of a sports team.
+        observed: 299 rows, 0% empty, 296 distinct, range 1. FC Kaiserslautern .. Śląsk Wrocław
+      - TEAM_SHORT_NAME (CLOB): The abbreviated or short-form name of a sports team.
+        observed: 299 rows, 0% empty, 259 distinct, range AAR .. ZWO
+    joins:
+      - target_table: Team_Attributes
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES ON EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID = EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES.TEAM_API_ID"
+        cardinality: many_to_one
+      - target_table: Team_Attributes
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES ON EUROPEAN_FOOTBALL_2.TEAM.TEAM_FIFA_API_ID = EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES.TEAM_FIFA_API_ID"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID = EUROPEAN_FOOTBALL_2.MATCH.HOME_TEAM_API_ID"
+        cardinality: many_to_one
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID = EUROPEAN_FOOTBALL_2.MATCH.AWAY_TEAM_API_ID"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_long_name_count
+        expr: "COUNT(DISTINCT TEAM_LONG_NAME)"
+        synonyms: [unique full team names, distinct official club names]
+        desc: "Counts unique full official team names."
+      - id: team_count
+        expr: "COUNT(*)"
+        synonyms: [number of teams, team total, club count]
+        desc: "Counts all team records in the table."
+      - id: distinct_team_api_id_count
+        expr: "COUNT(DISTINCT TEAM_API_ID)"
+        synonyms: [unique team API IDs, distinct source team count]
+        desc: "Counts unique source-API team identifiers, which should match the row count if each team is listed once."
+      - id: distinct_fifa_api_id_count
+        expr: "COUNT(DISTINCT TEAM_FIFA_API_ID)"
+        synonyms: [unique FIFA team IDs, distinct FIFA club count]
+        desc: "Counts unique FIFA API team identifiers, excluding null values."
+      - id: teams_with_fifa_id
+        expr: "COUNT(TEAM_FIFA_API_ID)"
+        synonyms: [teams linked to FIFA, FIFA-mapped teams]
+        desc: "Counts teams that have a non-null FIFA API identifier available for cross-referencing."
+      - id: teams_missing_fifa_id
+        expr: "COUNT(*) - COUNT(TEAM_FIFA_API_ID)"
+        synonyms: [unmapped FIFA teams, teams without FIFA link]
+        desc: "Counts teams with no FIFA API identifier, which cannot be linked to FIFA data sources."
+  - table_name: Team_Attributes
+    name: "Football Team Attribute Ratings"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - BUILDUPPLAYDRIBBLING (NUMBER): Numeric rating (typically 0-100) of the team's dribbling tendency and effectiveness during build-up play.
+        observed: 1,458 rows, 66.5% empty, 49 distinct, range 24 .. 77
+      - BUILDUPPLAYDRIBBLINGCLASS (CLOB): Categorical label describing how much the team relies on dribbling during build-up play.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Little .. Normal
+        values: 'Little' (1,004) = Team rarely relies on dribbling during build-up play.; 'Normal' (433) = Team uses dribbling at a standard level during build-up.; 'Lots' (21) = Team relies heavily on dribbling during build-up play.
+      - BUILDUPPLAYPASSING (NUMBER): Numeric rating (typically 0-100) of the team's passing effectiveness during build-up play.
+        observed: 1,458 rows, 0% empty, 58 distinct, range 20 .. 80
+      - BUILDUPPLAYPASSINGCLASS (CLOB): Categorical label describing the team's passing style during build-up play.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Long .. Short
+        values: 'Mixed' (1,236) = Team combines short and long passing during build-up.; 'Short' (128) = Team builds attacks mainly through short passes.; 'Long' (94) = Team builds attacks mainly through long passes.
+      - BUILDUPPLAYPOSITIONINGCLASS (CLOB): Categorical label describing how the team positions itself during build-up play from defence.
+        observed: 1,458 rows, 0% empty, 2 distinct, range Free Form .. Organised
+        values: 'Organised' (1,386) = Players hold structured, set positions during build-up play.; 'Free Form' (72) = Players move freely and rotate positions during build-up play.
+      - BUILDUPPLAYSPEED (NUMBER): Numeric rating (typically 0-100) of the tempo at which the team progresses the ball during build-up play.
+        observed: 1,458 rows, 0% empty, 57 distinct, range 20 .. 80
+      - BUILDUPPLAYSPEEDCLASS (CLOB): Categorical label describing the tempo of the team's build-up play (e.g., Slow, Balanced, Fast).
+        observed: 1,458 rows, 0% empty, 3 distinct, range Balanced .. Slow
+        values: 'Balanced' (1,184) = Build-up tempo is moderate, neither rushed nor patient.; 'Fast' (172) = Team moves the ball quickly during build-up play.; 'Slow' (102) = Team builds up patiently at a slower tempo.
+      - CHANCECREATIONCROSSING (NUMBER): Numeric rating (typically 0-100) of the team's effectiveness at creating chances through crosses.
+        observed: 1,458 rows, 0% empty, 56 distinct, range 20 .. 80
+      - CHANCECREATIONCROSSINGCLASS (CLOB): Categorical label describing the team's crossing tendency when creating chances.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Little .. Normal
+        values: 'Normal' (1,195) = Standard tendency to cross the ball into the box.; 'Lots' (211) = Team crosses the ball into the box frequently.; 'Little' (52) = Team rarely crosses the ball into the box.
+      - CHANCECREATIONPASSING (NUMBER): Numeric rating (typically 0-100) of the team's effectiveness at creating chances through passing.
+        observed: 1,458 rows, 0% empty, 50 distinct, range 21 .. 80
+      - CHANCECREATIONPASSINGCLASS (CLOB): Categorical label describing the team's passing style when creating scoring opportunities.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Normal .. Safe
+        values: 'Normal' (1,231) = Standard passing style when creating chances.; 'Risky' (171) = Team attempts higher-risk, more ambitious passes to create chances.; 'Safe' (56) = Team favours low-risk, secure passes when creating chances.
+      - CHANCECREATIONPOSITIONINGCLASS (CLOB): Categorical label describing the team's positional play strategy when creating scoring chances.
+        observed: 1,458 rows, 0% empty, 2 distinct, range Free Form .. Organised
+        values: 'Organised' (1,309) = Players hold structured, set positions when creating chances.; 'Free Form' (149) = Players move freely and rotate positions when creating chances.
+      - CHANCECREATIONSHOOTING (NUMBER): Numeric rating (typically 0-100) of the team's tendency and ability to create chances through shooting.
+        observed: 1,458 rows, 0% empty, 57 distinct, range 22 .. 80
+      - CHANCECREATIONSHOOTINGCLASS (CLOB): Categorical label describing how frequently the team takes shots when creating chances.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Little .. Normal
+        values: 'Normal' (1,224) = Standard tendency to shoot when creating chances.; 'Lots' (197) = Team takes many shots when creating chances.; 'Little' (37) = Team takes few shots when creating chances.
+      - date (CLOB): The calendar date on which the team's tactical attributes were recorded or became effective (stored as text).
+        observed: 1,458 rows, 0% empty, 6 distinct, range 2010-02-22 00:00:00 .. 2015-09-10 00:00:00, format YYYY-MM-DD hh:mm:ss
+      - DEFENCEAGGRESSION (NUMBER): Numeric rating (typically 0-100) of the team's defensive aggressiveness in winning the ball back.
+        observed: 1,458 rows, 0% empty, 47 distinct, range 24 .. 72
+      - DEFENCEAGGRESSIONCLASS (CLOB): Categorical label describing how aggressively the team pressures or challenges opponents defensively.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Contain .. Press
+        values: 'Press' (1,274) = Team actively pressures opponents to win the ball back.; 'Double' (99) = Two defenders team up to challenge the same opponent.; 'Contain' (85) = Team delays and holds shape rather than challenging directly.
+      - DEFENCEDEFENDERLINECLASS (CLOB): Categorical label describing the team's defensive line height strategy (e.g., Cover or Offside Trap).
+        observed: 1,458 rows, 0% empty, 2 distinct, range Cover .. Offside Trap
+        values: 'Cover' (1,362) = Defensive line sits deeper, covering space behind for protection.; 'Offside Trap' (96) = Defensive line pushed high to catch attackers offside.
+      - DEFENCEPRESSURE (NUMBER): Numeric rating (typically 0-100) of how much pressure the team exerts on opponents when defending.
+        observed: 1,458 rows, 0% empty, 48 distinct, range 23 .. 72
+      - DEFENCEPRESSURECLASS (CLOB): Categorical label indicating the level of pressure the team applies to opponents in possession.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Deep .. Medium
+        values: 'Medium' (1,243) = Moderate level of pressure applied in defensive phase.; 'Deep' (154) = Team defends closer to its own goal, applying less pressure.; 'High' (61) = Team applies intense pressure high up the pitch.
+      - DEFENCETEAMWIDTH (NUMBER): Numeric rating (typically 0-100) of how widely the team spreads across the pitch when defending.
+        observed: 1,458 rows, 0% empty, 43 distinct, range 29 .. 73
+      - DEFENCETEAMWIDTHCLASS (CLOB): Categorical label indicating how wide or narrow the team positions itself when defending.
+        observed: 1,458 rows, 0% empty, 3 distinct, range Narrow .. Wide
+        values: 'Normal' (1,286) = Standard team width when defending, neither compact nor stretched.; 'Wide' (111) = Team spreads across the full width of the pitch when defending.; 'Narrow' (61) = Team stays compact through the centre when defending.
+      - ID (NUMBER): The unique system-generated primary key for each team attribute record.
+        observed: 1,458 rows, 0% empty, 1,458 distinct, range 1 .. 1458
+      - TEAM_API_ID (NUMBER): The external API identifier that uniquely references a team in the source data system.
+        observed: 1,458 rows, 0% empty, 288 distinct, range 1601 .. 274581
+      - TEAM_FIFA_API_ID (NUMBER): The identifier that links a team to its corresponding record in the FIFA video game API dataset.
+        observed: 1,458 rows, 0% empty, 285 distinct, range 1 .. 112513
+    joins:
+      - target_table: Team
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM ON EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES.TEAM_API_ID = EUROPEAN_FOOTBALL_2.TEAM.TEAM_API_ID"
+        cardinality: many_to_one
+      - target_table: Team
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.TEAM ON EUROPEAN_FOOTBALL_2.TEAM_ATTRIBUTES.TEAM_FIFA_API_ID = EUROPEAN_FOOTBALL_2.TEAM.TEAM_FIFA_API_ID"
+        cardinality: many_to_one
+    measures:
+      - id: BUILDUPPLAYSPEED
+        expr: "AVG(BUILDUPPLAYSPEED)"
+        synonyms: [build-up tempo score, play speed rating, possession pace value]
+        desc: "Numeric rating (typically 0-100) of the tempo at which the team progresses the ball during build-up play."
+      - id: team_count
+        expr: "COUNT(ID)"
+        synonyms: [record count, attribute records, number of observations]
+        desc: "Count of team tactical attribute records."
+      - id: distinct_teams
+        expr: "COUNT(DISTINCT TEAM_API_ID)"
+        synonyms: [team count, unique teams, number of teams]
+        desc: "Count of distinct teams with tactical attribute records."
+      - id: avg_defence_team_width
+        expr: "AVG(DEFENCETEAMWIDTH)"
+        synonyms: [average defensive width, avg defensive width score, defensive spread rating]
+        desc: "Average numeric rating (0-100) of how widely the team spreads across the pitch when defending."
+      - id: avg_buildup_speed
+        expr: "AVG(BUILDUPPLAYSPEED)"
+        synonyms: [average tempo rating, avg build-up tempo, build-up pace score]
+        desc: "Average numeric rating (0-100) of the tempo at which the team progresses the ball during build-up play."
+
+## Question
+List down the long name for slow speed class team.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

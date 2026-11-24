@@ -47,6 +47,12 @@ namespace ValuePulse.Backend.Models.Graph
         [JsonPropertyName("isValid")]
         public bool IsValid { get; set; }
 
+        /// <summary>A person approved this KPI as the business definition. Certified KPIs are always offered to PulseIQ
+        /// (SQL and research) and preferred over generated measures.</summary>
+        public bool Certified { get; set; }
+        public string? CertifiedBy { get; set; }
+        public DateTime? CertifiedAt { get; set; }
+
         [JsonPropertyName("validationErrors")]
         public List<string> ValidationErrors { get; set; } = new();
 

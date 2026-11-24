@@ -207,6 +207,24 @@ declare global {
             chunks?: Array<VPTypeAIChats.ChunkCompound>;
         };
 
+        /** Explorer SQL assistant answer card */
+        type ChunkSqlInsight = {
+            id: string;
+            type: "sql_insight";
+            headline?: string;
+            summary?: string;
+            steps?: Array<string>;
+            tables?: Array<{ name: string; why?: string }>;
+            assumptions?: Array<string>;
+            fixes?: Array<string>;
+            checks?: Array<{ label: string; status: "ok" | "warn" | "info"; detail?: string }>;
+            /** what stands out in the result, after the query ran */
+            highlights?: Array<string>;
+            caveat?: string;
+            /** business definitions used: KPIs, glossary terms, ontology entities and relationships, rules */
+            context?: Array<{ kind: "kpi" | "term" | "entity" | "relationship" | "rule"; name: string; detail?: string }>;
+        };
+
         type ChunkIntroduction = {
             id: string;
             type: "introduction";
@@ -308,6 +326,23 @@ declare global {
             title?: string;
             symbol?: string;
             color?: string;
+            /** the visual as a PulseBI widget (its SQL and chart settings) */
+            widget?: VPTypeAIChats.AnswerWidget;
+        };
+
+        /** An answer's visual, ready to add to a dashboard as a live widget */
+        type AnswerWidget = {
+            title?: string;
+            description?: string;
+            sql: string;
+            chartType: string;
+            x?: string;
+            y?: Array<string>;
+            series?: string;
+            size?: string;
+            columns?: Array<string>;
+            measures?: Array<string>;
+            dimensions?: Array<string>;
         };
 
         type ChunkCompound =
@@ -323,6 +358,7 @@ declare global {
             | VPTypeAIChats.ChunkLineage
             | VPTypeAIChats.ChunkMap
             | VPTypeAIChats.ChunkSQL
+            | VPTypeAIChats.ChunkSqlInsight
             | VPTypeAIChats.ChunkTabs
             | VPTypeAIChats.ChunkRecords
             | VPTypeAIChats.ChunkQuality
@@ -338,6 +374,14 @@ declare global {
             chunks: Array<VPTypeAIChats.ChunkCompound>;
             referenece?: string; //ID of prompt
             created?: VPTypeApp.DateTime;
+            /** where PulseIQ's supervisor sent the question (Auto mode) */
+            route?: {
+                targets: Array<"product" | "enterprise" | "web" | "connectors">;
+                product?: { id: string; name: string };
+                reason?: string;
+            };
+            /** the saved thread the answer belongs to */
+            thread?: string;
         };
 
         type Prompt = {
@@ -371,6 +415,8 @@ declare global {
 
         type ThreadLight = VPTypeEntities.Basic & {
             created?: VPTypeApp.DateTime;
+            /** last question asked */
+            updated?: VPTypeApp.DateTime;
             owner?: VPTypeUsers.UserLight;
             counts?: {
                 conversations: number;
@@ -394,6 +440,10 @@ declare global {
         type ChatAnnex = {
             source?: VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "repository" | "product" | "biwidget">;
             mode?: "enterprise" | "websearch";
+            /** no mode or source picked = PulseIQ's supervisor chooses per question (the PulseIQ page) */
+            auto?: boolean;
+            /** connected apps picked for this chat (the question goes to them) */
+            connectors?: Array<number>;
             /** Deep research: a planned, multi-step analysis with a cited report (product chats) */
             research?: boolean;
             /** Omit - only for UI */

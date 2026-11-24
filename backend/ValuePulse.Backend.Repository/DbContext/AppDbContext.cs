@@ -43,8 +43,37 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessEventDb> AccessEvents { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
+        public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
+        public DbSet<WorkIqFileDb> WorkIqFiles { get; set; }
+        public DbSet<WorkIqShareDb> WorkIqShares { get; set; }
+        public DbSet<WorkIqAccessRequestDb> WorkIqAccessRequests { get; set; }
+        public DbSet<WorkIqCommentDb> WorkIqComments { get; set; }
+        public DbSet<WorkIqFileVersionDb> WorkIqFileVersions { get; set; }
+        public DbSet<WorkIqUserFileDb> WorkIqUserFiles { get; set; }
+        public DbSet<WorkIqLabelDb> WorkIqLabels { get; set; }
+        public DbSet<WorkIqFileLabelDb> WorkIqFileLabels { get; set; }
+        public DbSet<WorkIqDeviceDb> WorkIqDevices { get; set; }
+        public DbSet<WorkIqTemplateDb> WorkIqTemplates { get; set; }
+        public DbSet<AssetLinkDb> AssetLinks { get; set; }
+        public DbSet<WriteBackDb> WriteBacks { get; set; }
+        public DbSet<WikiSpaceDb> WikiSpaces { get; set; }
+        public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
+        public DbSet<WikiPageDb> WikiPages { get; set; }
+        public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+        public DbSet<UserConnectorDB> UserConnectors { get; set; }
+        public DbSet<CollabMeetingDb> CollabMeetings { get; set; }
+        public DbSet<CollabMailboxDb> CollabMailboxes { get; set; }
+        public DbSet<CollabSnoozeDb> CollabSnoozes { get; set; }
+        public DbSet<CollabChannelDb> CollabChannels { get; set; }
+        public DbSet<CollabChannelMemberDb> CollabChannelMembers { get; set; }
+        public DbSet<CollabMessageDb> CollabMessages { get; set; }
+        public DbSet<CollabReactionDb> CollabReactions { get; set; }
+        public DbSet<CollabRecordingDb> CollabRecordings { get; set; }
+        public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
+        public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
+        public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -106,6 +135,132 @@ namespace ValuePulse.Backend.Repository
                     v => JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions))
                 .HasColumnType("jsonb");
 
+            modelBuilder.Entity<WorkIqStorageSettingsDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.CompanyId).IsUnique();
+                entity.Property(e => e.Settings)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<Dictionary<string, string?>>(v, jsonOptions) ?? new Dictionary<string, string?>())
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CollabSnoozeDb>(e => { e.HasIndex(x => new { x.DoneAt, x.Until }); });
+            modelBuilder.Entity<CollabMeetingDb>().HasIndex(x => x.SeriesId);
+            modelBuilder.Entity<CollabMailboxDb>(e => { e.HasIndex(x => x.Address).IsUnique(); e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabChannelDb>(e => { e.HasIndex(x => new { x.CompanyId, x.Kind }); e.HasIndex(x => x.MeetingId); });
+            modelBuilder.Entity<CollabChannelMemberDb>(e => { e.HasIndex(x => new { x.ChannelId, x.UserId }).IsUnique(); e.HasIndex(x => x.UserId); });
+            modelBuilder.Entity<CollabMessageDb>(e => { e.HasIndex(x => new { x.ChannelId, x.Id }); e.HasIndex(x => x.ParentId); });
+            modelBuilder.Entity<CollabReactionDb>(e => { e.HasIndex(x => new { x.MessageId, x.UserId, x.Emoji }).IsUnique(); });
+            modelBuilder.Entity<CollabRecordingDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId, x.StartedAt }); });
+            modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
+            modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabMeetingDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.StartsAt });
+                entity.HasIndex(e => e.Uid).IsUnique();
+                entity.Property(e => e.Attendees)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabAttendee>>(v, jsonOptions) ?? new List<CollabAttendee>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabAttendee>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<WorkIqFileDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.OwnerUserId, e.ParentId });
+                entity.HasIndex(e => e.PublicToken).IsUnique();
+            });
+            modelBuilder.Entity<AssetLinkDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.SourceKind, e.SourceId });
+                entity.HasIndex(e => new { e.CompanyId, e.TargetKind, e.TargetId });
+                entity.HasIndex(e => new { e.CompanyId, e.SourceKind, e.SourceId, e.TargetKind, e.TargetId }).IsUnique();
+            });
+            modelBuilder.Entity<WorkIqTemplateDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind });
+            });
+            modelBuilder.Entity<WorkIqDeviceDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+                entity.HasIndex(e => e.PairCode);
+                entity.HasIndex(e => e.TokenHash);
+            });
+            modelBuilder.Entity<WikiSpaceDb>(entity => { entity.HasKey(e => e.Id); entity.HasIndex(e => e.CompanyId); });
+            modelBuilder.Entity<WikiSpaceMemberDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.UserId }).IsUnique();
+                entity.HasOne(e => e.Space).WithMany().HasForeignKey(e => e.SpaceId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.ParentId, e.Order });
+                entity.HasOne(e => e.Space).WithMany().HasForeignKey(e => e.SpaceId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageVersionDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
+                entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqUserFileDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique();
+                entity.HasIndex(e => e.UserId);
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqLabelDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+            });
+            modelBuilder.Entity<WorkIqFileLabelDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.LabelId, e.FileId }).IsUnique();
+                entity.HasOne(e => e.Label).WithMany().HasForeignKey(e => e.LabelId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqFileVersionDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.Version }).IsUnique();
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqShareDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.UserId }).IsUnique().HasFilter("\"TeamKey\" IS NULL");
+                entity.HasIndex(e => new { e.FileId, e.TeamKey }).IsUnique().HasFilter("\"TeamKey\" IS NOT NULL");
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+                entity.HasIndex(e => new { e.CompanyId, e.TeamKey });
+                entity.HasOne(e => e.File).WithMany().HasForeignKey(e => e.FileId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WorkIqCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.CreatedDate });
+                entity.HasIndex(e => new { e.CompanyId, e.AssigneeId });
+            });
+            modelBuilder.Entity<WorkIqAccessRequestDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.FileId, e.Status });
+                entity.HasIndex(e => new { e.CompanyId, e.RequesterId });
+            });
             modelBuilder.Entity<AiProviderConfigurationDb>(entity =>
             {
                 entity.HasKey(e => e.Id);

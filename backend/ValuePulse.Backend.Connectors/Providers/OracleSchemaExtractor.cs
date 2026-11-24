@@ -270,7 +270,7 @@ namespace DatabaseSchemaExtractor
                             var row = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
                             for (int i = 0; i < reader.FieldCount; i++)
                             {
-                                row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                                row[reader.GetName(i)] = reader.IsDBNull(i) ? null : SafeValue(reader, i);
                             }
                             results.Add(row);
                         }
@@ -581,5 +581,15 @@ namespace DatabaseSchemaExtractor
             _connection?.Close(); // Ensure connection is closed before disposing
             _connection?.Dispose();
         }
-    }
+    
+        /// <summary>Oracle NUMBER beyond 28 digits (an average) read as OracleDecimal rounded to 28 digits, instead of throwing.</summary>
+        private static object SafeValue(System.Data.Common.DbDataReader reader, int i)
+        {
+            try { return reader.GetValue(i); }
+            catch (InvalidCastException) when (reader is Oracle.ManagedDataAccess.Client.OracleDataReader oracle)
+            {
+                return Oracle.ManagedDataAccess.Types.OracleDecimal.SetPrecision(oracle.GetOracleDecimal(i), 28).Value;
+            }
+        }
+}
 }

@@ -1,0 +1,138 @@
+{
+ "policy": "1. Strip the engine's catalog/schema prefix from table names (`financial.dbo.account` -> `account`).\n2. Replace internal table IDs with table names (`target_table: <hash>` -> `target_table: disp`; `table_id` lines dropped).\n3. Translate each `expr` / `logic` / join `condition` from the source dialect to SQLite with sqlglot. Each expression is\n   test-run against the native SQLite table (`SELECT <expr> FROM <table> LIMIT 1`): the translation is kept if it runs,\n   else the original if that runs, else the translation (counted as invalid). Content is never added or annotated.",
+ "sqlglot": "30.31.0",
+ "databases": {
+  "formula_1": {
+   "product_id": 136,
+   "engine": "postgresql",
+   "raw_sha256": "207a83e034718932ee20848319cedd3968cb977384caf429881db453d5f7fedd",
+   "context_sha256": "2ffa5c98ffdb948647a5e2bcc88ed6c108435f40025fcdd9912053e8e84090b1",
+   "raw_chars": 75593,
+   "context_chars": 71375,
+   "expressions": 308,
+   "translated": 29,
+   "valid_sqlite": 296,
+   "invalid_sqlite": 12
+  },
+  "superhero": {
+   "product_id": 147,
+   "engine": "mysql",
+   "raw_sha256": "39d03a42f7bd991d71671ec3aea09542e062bac1c57520054967e3ca534b3a90",
+   "context_sha256": "eab5b6e47f176d2bde4cb968d80c33c728c8501f419cd62e9da7d017771628c0",
+   "raw_chars": 25919,
+   "context_chars": 24115,
+   "expressions": 92,
+   "translated": 10,
+   "valid_sqlite": 68,
+   "invalid_sqlite": 24
+  },
+  "codebase_community": {
+   "product_id": 156,
+   "engine": "mssql",
+   "raw_sha256": "f7ce4da057ef0670e9cb92a3dfc3d3d3dbdd0db8ef308338d4e41a6ca9e63564",
+   "context_sha256": "993dd12d75a153399c856fe75bc7d85ca443a46d7973d99cfbeca35aae690d2d",
+   "raw_chars": 67146,
+   "context_chars": 64180,
+   "expressions": 261,
+   "translated": 108,
+   "valid_sqlite": 234,
+   "invalid_sqlite": 27
+  },
+  "financial": {
+   "product_id": 165,
+   "engine": "mssql",
+   "raw_sha256": "983227f0b16f065fb028eb1d90a8b4777feb6f0260ca1b7e1abdb73de6fcff66",
+   "context_sha256": "36a0c38ead242b0a46552d4e78885fd37a61dc0d18e7a88670a30dea232c190f",
+   "raw_chars": 53877,
+   "context_chars": 51804,
+   "expressions": 196,
+   "translated": 51,
+   "valid_sqlite": 174,
+   "invalid_sqlite": 22
+  },
+  "student_club": {
+   "product_id": 174,
+   "engine": "mysql",
+   "raw_sha256": "e256f1ea6cdf504ade7a49bc6a595f615ec051d6bd866986a301502775bb8043",
+   "context_sha256": "de65684fde92e1b1cd711ad8f00f48b5b5617c751b8a013fbc4d78589a808211",
+   "raw_chars": 32636,
+   "context_chars": 31465,
+   "expressions": 122,
+   "translated": 30,
+   "valid_sqlite": 92,
+   "invalid_sqlite": 30
+  },
+  "european_football_2": {
+   "product_id": 182,
+   "engine": "oracledb",
+   "raw_sha256": "71aa5b016a715ee0fda943c87561c14dd4e23d3c4ef3bad7aedb9282f8f6ee76",
+   "context_sha256": "ba42fe583fead33bcdbed506af8e851d1f9740a6f7fb8c455a6ad8038882abe7",
+   "raw_chars": 67806,
+   "context_chars": 65450,
+   "expressions": 256,
+   "translated": 52,
+   "valid_sqlite": 181,
+   "invalid_sqlite": 75
+  },
+  "card_games": {
+   "product_id": 189,
+   "engine": "mssql",
+   "raw_sha256": "b8c2e3ca85d539f868aee8533a3ab59df7658cbe73ede4cf13d2c6653ff37d9a",
+   "context_sha256": "cda4198b833802f841d5443d1e11140f2878ab8fccb4dce19bf2a411fea0de08",
+   "raw_chars": 48676,
+   "context_chars": 46616,
+   "expressions": 196,
+   "translated": 57,
+   "valid_sqlite": 187,
+   "invalid_sqlite": 9
+  },
+  "debit_card_specializing": {
+   "product_id": 195,
+   "engine": "mysql",
+   "raw_sha256": "408e06d6e03c753a6c16c10291d9d03585877947faaa74f40fb738ffbb541e9d",
+   "context_sha256": "deeb840a16405fdc70b5750b763932d9831c7cb48f80c192c91c666cf26c167d",
+   "raw_chars": 19804,
+   "context_chars": 19017,
+   "expressions": 78,
+   "translated": 20,
+   "valid_sqlite": 61,
+   "invalid_sqlite": 17
+  },
+  "toxicology": {
+   "product_id": 200,
+   "engine": "oracledb",
+   "raw_sha256": "fa9a79b68da9e23d83dd11ac7fb840fb52f8756cea7cc2749b74f4283cb9bd6c",
+   "context_sha256": "51c4c16fdf8af63e014a38cde46d728f1dfef656fbfc7dd76cb30142916ef2de",
+   "raw_chars": 11725,
+   "context_chars": 11086,
+   "expressions": 39,
+   "translated": 5,
+   "valid_sqlite": 29,
+   "invalid_sqlite": 10
+  },
+  "california_schools": {
+   "product_id": 204,
+   "engine": "postgresql",
+   "raw_sha256": "6655e095dc125d13fb779503e8dc303c6dd047f50fb3b7e322dcb085ce6e8405",
+   "context_sha256": "db844f0fca354feba3cc7c432aa08f529865116b2d5a0cbd3aa59d12fb8fbfaf",
+   "raw_chars": 34673,
+   "context_chars": 33505,
+   "expressions": 123,
+   "translated": 3,
+   "valid_sqlite": 111,
+   "invalid_sqlite": 12
+  },
+  "thrombosis_prediction": {
+   "product_id": 208,
+   "engine": "postgresql",
+   "raw_sha256": "128f79b04e75ea04c8c89388e04ec3e3d23dec2921eb3145c875b8ad6ddcb799",
+   "context_sha256": "20cb1df3a5d007c4ec7802e2dd2a709dbf447b9c8913ce8a7b6c76fd72f2fc6f",
+   "raw_chars": 28845,
+   "context_chars": 27976,
+   "expressions": 126,
+   "translated": 11,
+   "valid_sqlite": 113,
+   "invalid_sqlite": 13
+  }
+ }
+}

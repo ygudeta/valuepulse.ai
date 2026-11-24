@@ -1,0 +1,62 @@
+{
+ "run_id": "retest3-large-2026-11-14",
+ "split": "final3",
+ "arms": [
+  "C0",
+  "C1",
+  "C2",
+  "C4c",
+  "C4l"
+ ],
+ "models": [
+  "claude-sonnet-5-5",
+  "gpt-6.1-sol"
+ ],
+ "evidence": [
+  "off"
+ ],
+ "repeats": 1,
+ "cap_usd": 40.0,
+ "concurrency": 2,
+ "prompt_version": "sql-v1",
+ "system_prompt": "You are a text-to-SQL system. Given a SQLite database description and a question, write one SQLite query that answers the question. Return only a JSON object with two string fields: \"sql\" (the query) and \"answer_basis\" (one sentence on which tables, columns and filters the query relies on). No markdown.",
+ "prices": {
+  "claude-sonnet-5-5": [
+   2.0,
+   10.0,
+   0.2
+  ],
+  "gpt-6.1-sol": [
+   2.0,
+   10.0,
+   0.1
+  ]
+ },
+ "prices_read": "2026-11-13",
+ "settings": {
+  "claude-sonnet-5-5": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "temperature: provider default (Haiku 5.5 rejects sampling settings)"
+   ]
+  },
+  "gpt-6.1-sol": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "temperature: fixed by OpenAI for reasoning models"
+   ]
+  }
+ },
+ "python": "3.12.13",
+ "started": "2026-11-15T01:22:52.748802+00:00",
+ "mock": false,
+ "finished": "2026-11-15T01:51:30.648906+00:00",
+ "spent_usd": 25.11176,
+ "stopped_by_budget": false,
+ "records_written": 1250,
+ "records_total": 1250
+}

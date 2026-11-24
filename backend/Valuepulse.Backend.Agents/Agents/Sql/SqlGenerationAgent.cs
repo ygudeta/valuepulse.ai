@@ -74,7 +74,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         public async Task<SqlGenerationResult> GenerateSqlWithExplanationAsync(string userRequest, string metadataContext)
         {
             var prompt = BuildEnhancedPrompt(userRequest, metadataContext, "databricks");
-            var output = await _openAIService.GetChatCompletionAsync(prompt);
+            var output = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "sql-generation-agent", ComponentName = "Sql Generation Agent", TierKey = "tier1" });
 
             var result = ParseEnhancedOutput(output);
             result.PromptUsed = prompt;
@@ -86,7 +86,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                                                                                ConnectionDB connection, CancellationToken cancellationToken)
         {
             var prompt = BuildEnhancedPrompt(userRequest, metadataContext, SqlDialectMapper.MapPlatformToSqlDialectString(connection.PlatformName));
-            var output = await _openAIService.GetChatCompletionAsync(prompt);
+            var output = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "sql-generation-agent", ComponentName = "Sql Generation Agent", TierKey = "tier1" });
 
             var result = ParseEnhancedOutput(output);
             result.PromptUsed = prompt;
@@ -104,7 +104,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                                                                   ConnectionDB connection, CancellationToken cancellationToken)
         {
             var prompt = BuildProfilingPrompt(tableName, metadataContext, SqlDialectMapper.MapPlatformToSqlDialectString(connection.PlatformName));
-            var output = await _openAIService.GetChatCompletionAsync(prompt);
+            var output = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "sql-generation-agent", ComponentName = "Sql Generation Agent", TierKey = "tier1" });
 
             var result = ParseEnhancedOutput(output);
             result.PromptUsed = prompt;
@@ -379,7 +379,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             {
                 "databricks" =>
                      await _databricksRepository.ExecuteQuery(connection, request, new CancellationToken()),
-                "postgres" =>
+                "postgres" or "postgresql" =>
                     await _postgresRepository.ExecutePostgresQueryAsync(connection, request, new CancellationToken()),
                 "mysql" =>
                    await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, new CancellationToken()),

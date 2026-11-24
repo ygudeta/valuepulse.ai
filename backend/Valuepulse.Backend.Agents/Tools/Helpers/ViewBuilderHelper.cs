@@ -133,7 +133,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     var c = cols[i];
                     if (c.Kind == "Metric" || IsNumeric(c.Type))
                         newRow.Add(FormatTableNumber(VizDataHelper.ExtractDouble(r[i]), GetTableFormatString(ctx, c.Name)));
-                    else if (c.Kind == "Time" && DateTime.TryParse(r[i]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt))
+                    else if (c.Kind == "Time" && LooksLikeDate(r[i]?.ToString()) && DateTime.TryParse(r[i]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var dt))
                         newRow.Add(dt.ToString("yyyy-MM-dd"));
                     else
                         newRow.Add(r[i]?.ToString() ?? "");
@@ -203,7 +203,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     { "symbol", ctx.Directive?.Icon },
                     { "color", randomColor },
                     { "format", ValueFormat(selectedCol, rows, idx, displayTitle) },
-                    { "compare", AlignComparison(ctx.Comparison, val) }
+                    { "compare", ComparableTo(AlignComparison(ctx.Comparison, val), ValueFormat(selectedCol, rows, idx, displayTitle)) }
                 }
             };
         }
@@ -701,6 +701,10 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     break;
             }
 
+            // the rows the question is about (the worst / best / top N) stand out; the rest are context
+            if (ctx.Directive?.Emphasis is > 0 && view.Dataset?.Dimensions?.Count == 2 && (view.Dataset.Source?.Count ?? 0) > ctx.Directive.Emphasis)
+                view.Emphasis = ctx.Directive.Emphasis;
+
             // a missing category reads as "Unspecified", never as a blank legend entry or slice
             if (view.Dataset?.Source != null && view.Dataset.Dimensions?.Count > 0 && view.Dataset.Dimensions[0].Type != "number")
                 foreach (var row in view.Dataset.Source)
@@ -721,6 +725,17 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         /// scaled it (x100 for a percentage). Put the comparison on the headline value's scale so "Last 30 days"
         /// and the change are read in the same units as the number above them.
         /// </summary>
+        /// <summary>
+        /// A rate's "vs previous 30 days" must be a rate too: a comparison outside the headline's scale (a count of
+        /// 4,532 under a 0.95 share) measures something else and is dropped rather than shown as "453200%".
+        /// </summary>
+        public static KpiComparison? ComparableTo(KpiComparison? cmp, string format)
+        {
+            if (cmp?.Current == null || cmp.Previous == null) return cmp;
+            var limit = format == "percent" ? 1.5 : format == "percent100" ? 150 : double.MaxValue;
+            return Math.Abs(cmp.Current.Value) > limit || Math.Abs(cmp.Previous.Value) > limit ? null : cmp;
+        }
+
         public static KpiComparison AlignComparison(KpiComparison cmp, double headline)
         {
             if (cmp?.Current == null || cmp.Previous == null || double.IsNaN(headline)) return cmp;
@@ -839,7 +854,8 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     .Concat(series.Select(sname => new ChartDimension { Name = sname, DisplayName = Readable(sname), Type = "number", Format = valueDim.Format }))
                     .ToList(),
                 Source = xs.Select(x => new List<object> { x }
-                        .Concat(series.Select(sname => (object)(cells[Key(x)].TryGetValue(sname, out var v) ? v : 0d)))
+                        // a missing cell is a gap, not a zero, for rates (a 0% dive that never happened); amounts are 0
+                        .Concat(series.Select(sname => cells[Key(x)].TryGetValue(sname, out var v) ? (object)v : additive ? 0d : null!))
                         .ToList())
                     .ToList(),
             };
@@ -1303,6 +1319,15 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
         public enum DetectedValueType { Number, Time, String }
 
+        /// <summary>
+        /// A date or timestamp: it parses AND has a date part (a 4-digit year or a month name). A time of day such as
+        /// "14:29:00" parses too, but as today's date, so it stays text.
+        /// </summary>
+        public static bool LooksLikeDate(string? s) =>
+            !string.IsNullOrWhiteSpace(s)
+            && System.Text.RegularExpressions.Regex.IsMatch(s, @"\d{4}|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _);
+
         public static DetectedValueType DetectValueType(object value)
         {
             if (value == null) return DetectedValueType.String;
@@ -1311,7 +1336,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var s = value.ToString()?.Trim();
             if (string.IsNullOrEmpty(s)) return DetectedValueType.String;
             if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out _)) return DetectedValueType.Number;
-            if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _)) return DetectedValueType.Time;
+            if (LooksLikeDate(s)) return DetectedValueType.Time;
             return DetectedValueType.String;
         }
 
@@ -1323,7 +1348,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var s = value.ToString()?.Trim();
             if (string.IsNullOrEmpty(s)) return null;
             if (double.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var num)) return num;
-            if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)) return time.ToString("yyyy-MM-dd");
+            if (LooksLikeDate(s) && DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var time)) return time.ToString("yyyy-MM-dd");
             return s;
         }
 

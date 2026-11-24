@@ -55,24 +55,60 @@ export const $V = {
             light: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
                 labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-                options: { maxZoom: 16, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 16,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors',
+                },
             },
             dark: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
                 labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-                options: { maxZoom: 16, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 16,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, &copy; OpenStreetMap contributors',
+                },
             },
             /** roads and places, Tableau's "Streets" */
             streets: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
                 labels: undefined as string | undefined,
-                options: { maxZoom: 19, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors',
+                },
+            },
+            /** aerial imagery with borders and place names on top, Tableau's "Satellite" */
+            satellite: {
+                url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, Maxar, Earthstar Geographics',
+                },
+            },
+            /** sea floor and coasts, for maritime and coastal data */
+            ocean: {
+                url: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}",
+                labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}",
+                options: {
+                    maxZoom: 13,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, GEBCO, NOAA, Garmin',
+                },
             },
             /** relief and terrain, Tableau's "Outdoors" */
             terrain: {
                 url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
                 labels: undefined as string | undefined,
-                options: { maxZoom: 19, attribution: 'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors' },
+                options: {
+                    maxZoom: 19,
+                    attribution:
+                        'Tiles &copy; <a href="https://www.esri.com" target="_blank">Esri</a>, HERE, Garmin, USGS, &copy; OpenStreetMap contributors',
+                },
             },
         },
     },
@@ -115,6 +151,9 @@ export const $V = {
             connections: "/connections",
             efficiency: "/efficiency",
             explorer: "/explorer",
+            decisioniq: "/decisioniq",
+            decisioniqproduct: "/decisioniq/:id",
+            decisioniqscenario: "/decisioniq/:id/:scenario",
             governance: "/governance",
             home: "/",
             jobs: "/jobs",
@@ -122,7 +161,17 @@ export const $V = {
             repositories: "/repositories",
             roles: "/roles",
             users: "/users",
+            access: "/access",
+            accesssection: "/access/:section",
+            accessitem: "/access/:section/:id",
             workflows: "/workflows",
+            collab: "/collab",
+            collabapp: "/collab/:app",
+            workiq: "/workiq",
+            workiqfile: "/workiq/file/:id",
+            workiqpublic: "/w/:token",
+            wiki: "/workiq/wiki",
+            wikipage: "/workiq/wiki/page/:id",
             test: "/test",
         },
     },
@@ -343,6 +392,8 @@ export const $V = {
                 components: "/proto/data/aimodels.components.json",
                 providers: "/proto/data/aimodels.providers.json",
                 models: "/proto/data/aimodels.models.json",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 me: "/proto/data/users.document.json",
@@ -404,6 +455,18 @@ export const $V = {
                 semantics: "/proto/data/products.semantics.json",
                 ontology: "/proto/data/products.ontology.json",
                 ontologyReview: "/proto/data/products.ontology.json",
+                ontologyRules: "/products/:id/ontology/rules",
+                ontologyRuleCatalog: "/ontology/rule-catalog",
+                ontologyRulesExtract: "/products/:id/ontology/rules/extract",
+                ontologyExport: "/products/:id/ontology/export",
+                ontologyTemplatePreview: "/products/:id/ontology/template/preview",
+                ontologyTemplateApply: "/products/:id/ontology/template/apply",
+                decisions: "/products/:id/decisioniq",
+                decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionScenario: "/products/:id/decisioniq/scenarios/:key",
+                decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
+                decisionRun: "/products/:id/decisioniq/runs/:run",
+                decisionPromote: "/products/:id/decisioniq/scenarios/:key/promote",
                 ontologyCertify: "/proto/data/products.ontology.json",
                 ontologyUncertify: "/proto/data/products.ontology.json",
                 ontologyData: "/proto/data/:key",
@@ -419,6 +482,15 @@ export const $V = {
                 operate: "/proto/data/workflows.document.asset.json",
                 permissions: "/proto/data/workflows.permissions.json",
                 audit: "/proto/data/workflows.audit.json",
+            },
+            engines: {
+                collection: "/composable-engines",
+                document: "/composable-engines/:key",
+                test: "/composable-engines/:key/test",
+            },
+            decisioniq: {
+                products: "/decisioniq/products",
+                scenarios: "/decisioniq/scenarios",
             },
             explorer: {
                 collection: "/proto/data/explorer.collection.json",
@@ -473,6 +545,7 @@ export const $V = {
                 suggestions: "/proto/data/bi.document.json",
                 widgets: "/proto/data/bi.widgets.json",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
             },
             threads: {
                 collection: "/proto/data/threads.collection.json",
@@ -532,6 +605,8 @@ export const $V = {
                 components: "/aimodels/components",
                 providers: "/aimodels/providers",
                 models: "/aimodels/providers/:id",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 meX: "/proto/data/users.document.json",
@@ -600,6 +675,18 @@ export const $V = {
                 semantics: "/products/:id/semantics",
                 ontology: "/products/:id/ontology",
                 ontologyReview: "/products/:id/ontology/review",
+                ontologyRules: "/products/:id/ontology/rules",
+                ontologyRuleCatalog: "/ontology/rule-catalog",
+                ontologyRulesExtract: "/products/:id/ontology/rules/extract",
+                ontologyExport: "/products/:id/ontology/export",
+                ontologyTemplatePreview: "/products/:id/ontology/template/preview",
+                ontologyTemplateApply: "/products/:id/ontology/template/apply",
+                decisions: "/products/:id/decisioniq",
+                decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionScenario: "/products/:id/decisioniq/scenarios/:key",
+                decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
+                decisionRun: "/products/:id/decisioniq/runs/:run",
+                decisionPromote: "/products/:id/decisioniq/scenarios/:key/promote",
                 ontologyCertify: "/products/:id/ontology/certify",
                 ontologyUncertify: "/products/:id/ontology/uncertify",
                 ontologyData: "/products/:id/ontology/data/:key",
@@ -618,6 +705,15 @@ export const $V = {
                 operate: "/workflows/:id/operate",
                 permissions: "/workflows/:id/permissions",
                 audit: "/workflows/:id/audit",
+            },
+            engines: {
+                collection: "/composable-engines",
+                document: "/composable-engines/:key",
+                test: "/composable-engines/:key/test",
+            },
+            decisioniq: {
+                products: "/decisioniq/products",
+                scenarios: "/decisioniq/scenarios",
             },
             explorer: {
                 Xcollection: "/proto/data/explorer.collection.json",
@@ -684,6 +780,7 @@ export const $V = {
                 suggestions: "/bi/suggestions",
                 widgets: "/bi/:id/widgets",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
             },
             threads: {
                 collection: "/threads",
@@ -736,6 +833,8 @@ export const $V = {
                 components: "/aimodels/components",
                 providers: "/aimodels/providers",
                 models: "/aimodels/providers/:id",
+                providerSettings: "/aimodels/providers/:id/settings",
+                providerTest: "/aimodels/providers/:id/test",
             },
             users: {
                 me: "/users/me",
@@ -796,6 +895,18 @@ export const $V = {
                 semantics: "/products/:id/semantics",
                 ontology: "/products/:id/ontology",
                 ontologyReview: "/products/:id/ontology/review",
+                ontologyRules: "/products/:id/ontology/rules",
+                ontologyRuleCatalog: "/ontology/rule-catalog",
+                ontologyRulesExtract: "/products/:id/ontology/rules/extract",
+                ontologyExport: "/products/:id/ontology/export",
+                ontologyTemplatePreview: "/products/:id/ontology/template/preview",
+                ontologyTemplateApply: "/products/:id/ontology/template/apply",
+                decisions: "/products/:id/decisioniq",
+                decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionScenario: "/products/:id/decisioniq/scenarios/:key",
+                decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
+                decisionRun: "/products/:id/decisioniq/runs/:run",
+                decisionPromote: "/products/:id/decisioniq/scenarios/:key/promote",
                 ontologyCertify: "/products/:id/ontology/certify",
                 ontologyUncertify: "/products/:id/ontology/uncertify",
                 ontologyData: "/products/:id/ontology/data/:key",
@@ -811,6 +922,15 @@ export const $V = {
                 operate: "/workflows/:id/operate",
                 permissions: "/workflows/:id/permissions",
                 audit: "/workflows/:id/audit",
+            },
+            engines: {
+                collection: "/composable-engines",
+                document: "/composable-engines/:key",
+                test: "/composable-engines/:key/test",
+            },
+            decisioniq: {
+                products: "/decisioniq/products",
+                scenarios: "/decisioniq/scenarios",
             },
             explorer: {
                 collection: "/explorer",
@@ -859,6 +979,7 @@ export const $V = {
                 permissions: "/bi/:id/permissions",
                 audit: "/bi/:id/audit",
                 widget: "/bi/:id/widget/:id",
+                fromAnswer: "/bi/from-answer",
                 documentFilter: "/bi/:id/filter",
             },
             threads: {

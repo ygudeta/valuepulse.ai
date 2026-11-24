@@ -18,6 +18,10 @@ namespace ValuePulse.Backend.Models.API.Threads
         public CompanyLight Company { get; set; }
         public Counts Counts { get; set; }
         public List<Conversation> Conversations { get; set; }
+        /// <summary>the signed-in user owns it (others see a shared, read-only copy until they ask further)</summary>
+        public bool Mine { get; set; }
+        public bool LinkShared { get; set; }
+        public int SharedCount { get; set; }
     }
 
     public class Counts
@@ -69,6 +73,39 @@ namespace ValuePulse.Backend.Models.API.Threads
         [JsonPropertyName("chunks")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<FormatCompoundBaseDto> Chunks { get; set; }
+
+        /// <summary>where PulseIQ's supervisor sent the question (Auto mode): the agents asked and why</summary>
+        [JsonPropertyName("route")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ConversationRoute Route { get; set; }
+
+        /// <summary>the saved thread this answer belongs to (so the client can list it and continue it)</summary>
+        [JsonPropertyName("thread")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string ThreadId { get; set; }
+    }
+
+    public class ConversationRoute
+    {
+        /// <summary>product | enterprise | web; more than one = broadcast</summary>
+        [JsonPropertyName("targets")]
+        public List<string> Targets { get; set; } = new();
+
+        [JsonPropertyName("product")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public RouteProduct Product { get; set; }
+
+        [JsonPropertyName("reason")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Reason { get; set; }
+    }
+
+    public class RouteProduct
+    {
+        [JsonPropertyName("id")]
+        public string Id { get; set; }
+        [JsonPropertyName("name")]
+        public string Name { get; set; }
     }
 
     public class Modality

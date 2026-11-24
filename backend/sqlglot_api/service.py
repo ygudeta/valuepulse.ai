@@ -36,7 +36,8 @@ class SqlGlotService:
 
     def extract_lineage(self, sql: str, target_column: str, dialect: str = "mysql"):
         try:
-            lineage_graph = lineage(target_column, sql, dialect=dialect)
+            # sqlglot ≥ 30 takes schema positionally (None = resolve without a catalog)
+            lineage_graph = lineage(target_column, sql, None, dialect=dialect)
             upstream_columns = []
             for node in lineage_graph.walk():
                 node_info = f"{node.name}"
@@ -54,6 +55,46 @@ class SqlGlotService:
             }
         except Exception as e:
             return {"error": f"Error extracting lineage for column '{target_column}': {e}"}
+
+    def column_lineage(self, sql: str, dialect: str = "mysql", schema=None):
+        """
+        Column-level lineage of one statement that builds a table or view (CREATE … AS SELECT, INSERT … SELECT, or a
+        plain SELECT): for each output column, the source table columns it is computed from, and the expression.
+        Sources are leaf nodes of sqlglot's lineage graph that sit on a physical table.
+        """
+        from sqlglot import exp
+        try:
+            parsed = parse_one(sql, read=dialect)
+        except Exception as e:
+            return {"columns": [], "error": f"could not parse: {e}"}
+        query = parsed.expression if isinstance(parsed, (exp.Create, exp.Insert)) and isinstance(parsed.expression, exp.Query) else parsed
+        target = None
+        if isinstance(parsed, (exp.Create, exp.Insert)):
+            t = parsed.this.find(exp.Table) if parsed.this is not None else None
+            if t is not None:
+                target = ".".join(x for x in (t.catalog, t.db, t.name) if x)
+        if not isinstance(query, exp.Query):
+            return {"columns": [], "error": "not a query"}
+        try:
+            graphs = lineage(None, query, schema, dialect=dialect)
+        except Exception as e:
+            return {"columns": [], "error": str(e)}
+        projections = {p.alias_or_name: p for p in query.selects}
+        columns = []
+        for name, node in graphs.items():
+            sources, seen = [], set()
+            for n in node.walk():
+                if n.downstream or not isinstance(n.source, exp.Table):
+                    continue
+                t = n.source
+                table = ".".join(x for x in (t.catalog, t.db, t.name) if x)
+                column = n.name.split(".")[-1]
+                if (table, column) not in seen:
+                    seen.add((table, column))
+                    sources.append({"table": table, "column": column})
+            p = projections.get(name)
+            columns.append({"column": name, "sources": sources, "expression": p.sql(dialect=dialect) if p is not None else None})
+        return {"columns": columns, "target": target, "error": None}
 
     def parse_tree(self, sql: str, dialect: str = "mysql"):
         return parse_one(sql, read=dialect)
@@ -151,17 +192,24 @@ class SqlGlotService:
         try:
             tree = parse_one(sql, read=dialect)
 
-            # If an ORDER BY clause already exists, we don't need to add one.
-            # Pagination will be applied to the existing order.
-            if not tree.args.get('order'):
-                # For query structures like UNION, INTERSECT, EXCEPT, or VALUES, the
-                # safest and most universally compatible way to add a default order
-                # is by the position of the first column.
-                # sqlglot represents `ORDER BY 1` as a numeric literal.
+            # A query that already bounds its own rows (LIMIT 1 for "the highest", TOP 5, FETCH FIRST 3 ROWS,
+            # LIMIT 1 OFFSET 2 for "the third") IS the answer: replacing its limit with the page size would return
+            # the whole ranking. Keep it, unless it asks for more rows than a page and has no offset of its own.
+            own_limit = tree.args.get('limit') or tree.args.get('fetch')
+            own_offset = tree.args.get('offset')
+            if own_limit is not None or own_offset is not None:
+                try:
+                    n = int((own_limit.expression if own_limit is not None else None).name) if own_limit is not None else None
+                except Exception:
+                    n = None
+                if own_offset is not None or offset > 0 or n is None or n <= limit:
+                    return sql
+
+            # OFFSET ... FETCH needs an ORDER BY in T-SQL (and reads best ordered in Oracle); elsewhere the query's own
+            # row order is kept rather than re-sorted by its first column.
+            if not tree.args.get('order') and dialect in ('tsql', 'oracle'):
                 tree = tree.order_by(exp.Literal.number(1))
 
-            # Apply limit and offset. sqlglot is smart and will overwrite any
-            # existing limit or offset clauses, preventing syntax errors.
             paginated_tree = tree.limit(limit).offset(offset)
 
             return paginated_tree.sql(dialect=dialect)

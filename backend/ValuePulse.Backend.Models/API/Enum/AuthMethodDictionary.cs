@@ -54,6 +54,19 @@ namespace ValuePulse.Backend.Models.API.Enum
         {
             var authMethods = new List<AuthMethod>
             {
+                // Storage: Amazon S3
+                new AuthMethod { Method = "accesskey", Label = "Access key", Credentials = new List<AuthCredential> {
+                    new AuthCredential { Key = "accessKeyId", Label = "Access key ID", Required = true },
+                    new AuthCredential { Key = "secretAccessKey", Label = "Secret access key", Required = true } } },
+                new AuthMethod { Method = "iamrole", Label = "Server IAM role", Credentials = new List<AuthCredential>() },
+                // Storage: Azure Data Lake Storage / Blob
+                new AuthMethod { Method = "accountkey", Label = "Account key", Credentials = new List<AuthCredential> {
+                    new AuthCredential { Key = "accountKey", Label = "Account key", Required = true } } },
+                new AuthMethod { Method = "sastoken", Label = "SAS token", Credentials = new List<AuthCredential> {
+                    new AuthCredential { Key = "sasToken", Label = "SAS token", Required = true } } },
+                new AuthMethod { Method = "connectionstring", Label = "Connection string", Credentials = new List<AuthCredential> {
+                    new AuthCredential { Key = "connectionString", Label = "Connection string", Required = true } } },
+
                 // Populate "userpass"
                 new AuthMethod
                 {
@@ -63,6 +76,18 @@ namespace ValuePulse.Backend.Models.API.Enum
                     {
                         new AuthCredential { Key = "username", Label = "Username", Required = true },
                         new AuthCredential { Key = "password", Label = "Password", Required = true }
+                    }
+                },
+
+                // Key pair (Snowflake service users: the private key signs a JWT, no password)
+                new AuthMethod
+                {
+                    Method = "keypair",
+                    Label = "Key Pair",
+                    Credentials = new List<AuthCredential>
+                    {
+                        new AuthCredential { Key = "username", Label = "Username", Required = true },
+                        new AuthCredential { Key = "privateKey", Label = "Private Key (PEM)", Required = true }
                     }
                 },
 

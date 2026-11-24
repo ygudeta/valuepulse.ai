@@ -595,6 +595,30 @@ FOR db IN Database
             return (await TraverseGraphAsync(traversal)).ToList();
         }
 
+        /// <summary>A table found by name under a database (estimates): its key, full name and row count.</summary>
+        public sealed class TableSizeDto
+        {
+            public string Key { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string? FullName { get; set; }
+            public long? RowCount { get; set; }
+        }
+
+        /// <summary>Tables of a database (through its schemas) whose name is one of these, case-insensitive.</summary>
+        public async Task<List<TableSizeDto>> TablesNamedInDatabaseAsync(string databaseId, IEnumerable<string> names)
+        {
+            var lower = names.Select(n => n.ToLowerInvariant()).Distinct().ToList();
+            if (lower.Count == 0) return new();
+            var response = await _client.Cursor.PostCursorAsync<TableSizeDto>(new PostCursorBody
+            {
+                Query = @"FOR v IN 2..2 OUTBOUND @db HasSchema, HasTable
+                            FILTER IS_SAME_COLLECTION('Table', v) AND v.removedAt == null AND LOWER(v.name) IN @names
+                            RETURN { Key: v._key, Name: v.name, FullName: v.fullName, RowCount: v.rowCount }",
+                BindVars = new Dictionary<string, object> { ["db"] = databaseId, ["names"] = lower },
+            });
+            return response.Result?.ToList() ?? new();
+        }
+
         public async Task<List<TableVertex>> GetTablesForSchema(string schemaId)
         {
             var traversal = new GraphTraversal<TableVertex>
@@ -891,23 +915,18 @@ FOR db IN Database
             // 1. Sanitize the input to match how we now save data (No backticks, trimmed)
             var cleanName = fullName.Replace("`", "").Trim();
 
-            var traversal = new GraphTraversal<TableVertex>
-            {
-                GraphName = "MetadataGraph",
-                ReturnExpression = "t", 
-                VertexFilter = "t.fullName == @fullName OR t.FullName == @fullName",
-
-                Limit = 1,
-                BindVars = new Dictionary<string, object> { { "fullName", cleanName } },
-                CollectionName = "Table"
-            };
-
-            return (await TraverseGraphAsync(traversal)).FirstOrDefault();
+            // the same full name can exist more than once (a connection deleted and added again leaves its old graph):
+            // the copy seen most recently by a catalog scan is the live one
+            var result = await _client.Cursor.PostCursorAsync<TableVertex>(
+                @"FOR t IN Table FILTER t.fullName == @fullName OR t.FullName == @fullName
+                  SORT t.LastSeenAt DESC LIMIT 1 RETURN t",
+                new Dictionary<string, object> { { "fullName", cleanName } });
+            return result.Result.FirstOrDefault();
         }
 
         public async Task<TableWithColumnsDto> GetTableWithColumnsByFullNameAsync(string fullName)
         {
-            var query = @"FOR t IN Table FILTER t.FullName == @fullName LIMIT 1 LET columns = (FOR col IN 1..1 OUTBOUND t._id HasColumn RETURN col) RETURN { table: t, columns: columns }";
+            var query = @"FOR t IN Table FILTER t.FullName == @fullName SORT t.LastSeenAt DESC LIMIT 1 LET columns = (FOR col IN 1..1 OUTBOUND t._id HasColumn RETURN col) RETURN { table: t, columns: columns }";
             var result = await _client.Cursor.PostCursorAsync<TableWithColumnsDto>(
                 new PostCursorBody { Query = query, BindVars = new Dictionary<string, object> { { "fullName", fullName } } });
             return result.Result.FirstOrDefault();
@@ -973,6 +992,22 @@ FOR db IN Database
             var response = await _client.Cursor.PostCursorAsync<TableColumnsRawDto>(
                 new PostCursorBody { Query = query, BindVars = new Dictionary<string, object> { { "id", fullId } } });
             return response.Result;
+        }
+
+        /// <summary>The tables of the same database as a table (every schema), for Explorer lookups: id, name, full name.</summary>
+        public async Task<List<SiblingTableDto>> GetSiblingTablesAsync(string tableKey, int limit = 1000)
+        {
+            const string query = @"LET t = DOCUMENT(CONCAT('Table/', @key))
+                FOR s IN 1..1 INBOUND t._id HasTable
+                FOR d IN 1..1 INBOUND s._id HasSchema
+                FOR s2 IN 1..1 OUTBOUND d._id HasSchema
+                FOR x IN 1..1 OUTBOUND s2._id HasTable
+                LIMIT @limit
+                SORT x.lastSeenAt DESC
+                RETURN { Id: x._key, Name: x.name, FullName: x.fullName, Schema: x.schemaName }";
+            var response = await _client.Cursor.PostCursorAsync<SiblingTableDto>(
+                new PostCursorBody { Query = query, BindVars = new Dictionary<string, object> { { "key", tableKey }, { "limit", limit } } });
+            return response.Result.ToList();
         }
 
         public async Task<IEnumerable<KPIVertex>> GetKpisByConnectionIdAsync(string connectionId)
@@ -2604,7 +2639,7 @@ FOR db IN Database
         /// <summary>
         /// Counts thread documents for a tenant after optional Arango-side name search.
         /// </summary>
-        public async Task<long> CountThreadsAsync(long? companyId, string? search)
+        public async Task<long> CountThreadsAsync(long? companyId, string? search, long? ownerId = null, long? sharedWith = null, bool? work = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
@@ -2614,6 +2649,9 @@ FOR db IN Database
                     FOR t IN Threads
                         FILTER (@hasCompany == false OR t.companyId == @companyId OR t.CompanyId == @companyId)
                         FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
+                        FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
+                        FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
+                        FILTER (@work == null OR (CONTAINS(TO_STRING(t.conversations || t.Conversations || []), '""type"":""document""') == @work))
                         RETURN 1
                 )";
 
@@ -2622,7 +2660,12 @@ FOR db IN Database
                 ["hasCompany"] = companyId.HasValue,
                 ["companyId"] = companyId ?? 0L,
                 ["hasSearch"] = hasSearch,
-                ["searchLower"] = searchLower
+                ["searchLower"] = searchLower,
+                ["hasOwner"] = ownerId.HasValue,
+                ["ownerId"] = ownerId ?? 0L,
+                ["hasShared"] = sharedWith.HasValue,
+                ["sharedWith"] = sharedWith ?? 0L,
+                ["work"] = work!
             };
 
             var response = await _client.Cursor.PostCursorAsync<long>(new PostCursorBody
@@ -2644,23 +2687,34 @@ FOR db IN Database
             long? companyId,
             string? search,
             string sortField,
-            bool descending)
+            bool descending,
+            long? ownerId = null,
+            long? sharedWith = null,
+            bool pinnedOnly = false,
+            bool? work = null)
         {
             var hasSearch = !string.IsNullOrWhiteSpace(search);
             var searchLower = hasSearch ? search!.Trim().ToLowerInvariant() : string.Empty;
 
             var sort = !string.IsNullOrEmpty(sortField) && sortField.Equals("name", StringComparison.OrdinalIgnoreCase)
                 ? "sName"
-                : "sCreated";
+                : !string.IsNullOrEmpty(sortField) && sortField.Equals("updated", StringComparison.OrdinalIgnoreCase)
+                    ? "sUpdated"
+                    : "sCreated";
             var dir = descending ? "DESC" : "ASC";
 
             var query = $@"
                 FOR t IN Threads
                     FILTER (@hasCompany == false OR t.companyId == @companyId OR t.CompanyId == @companyId)
                     FILTER (@hasSearch == false OR CONTAINS(LOWER(t.name || t.Name), @searchLower))
+                    FILTER (@hasOwner == false OR t.ownerId == @ownerId OR t.OwnerId == @ownerId)
+                    FILTER (@hasShared == false OR POSITION(t.sharedWith || t.SharedWith || [], @sharedWith))
+                    FILTER (@pinnedOnly == false OR (t.pinned || t.Pinned) == true)
+                    FILTER (@work == null OR (CONTAINS(TO_STRING(t.conversations || t.Conversations || []), '""type"":""document""') == @work))
 
                     LET sName = t.name || t.Name
                     LET sCreated = t.created || t.Created
+                    LET sUpdated = t.updated || t.Updated || t.created || t.Created
 
                     SORT {sort} {dir}
                     LIMIT @skip, @limit
@@ -2669,16 +2723,32 @@ FOR db IN Database
                     LET total = LENGTH(convs)
                     LET prompts = LENGTH(FOR c IN convs FILTER c.type == 'prompt' OR c.Type == 'prompt' RETURN 1)
                     LET answers = LENGTH(FOR c IN convs FILTER c.type == 'response' OR c.Type == 'response' RETURN 1)
+                    // Work threads (PulseIQ made a document, deck or workbook): the latest file's kind and the data
+                    // product it was built from (a source linking to /products/ID); the sidebar files them by product
+                    LET docs = (FOR c IN convs FOR k IN (c.chunks || c.Chunks || []) FILTER (k.type || k.Type) == 'document'
+                                LET d = IS_STRING(k.data || k.Data) ? JSON_PARSE(k.data || k.Data) : (k.data || k.Data) RETURN d)
+                    LET lastDoc = LAST(docs)
+                    LET product = FIRST(FOR d IN REVERSE(docs) FOR s IN (d.sources || [])
+                                  LET m = REGEX_MATCHES(s.url || '', '/products/([0-9]+)')
+                                  FILTER LENGTH(m) > 1
+                                  RETURN {{ id: m[1], name: REGEX_REPLACE(s.title || '', '\\s*\\([^)]*\\)\\s*$', '') }})
 
                     RETURN {{
                         Key: t._key,
                         Name: t.name || t.Name,
                         Note: t.note || t.Note,
                         Created: t.created || t.Created,
+                        Updated: sUpdated,
+                        Shared: LENGTH(t.sharedWith || t.SharedWith || []) > 0 OR (t.linkShared || t.LinkShared) == true,
+                        Pinned: (t.pinned || t.Pinned) == true,
                         OwnerId: t.ownerId || t.OwnerId,
                         ConversationCount: total,
                         PromptCount: prompts,
-                        AnswerCount: answers
+                        AnswerCount: answers,
+                        IsWork: LENGTH(docs) > 0,
+                        WorkKind: lastDoc.kind,
+                        WorkProductId: product.id,
+                        WorkProduct: product.name
                     }}";
 
             var bindVars = new Dictionary<string, object>
@@ -2687,6 +2757,12 @@ FOR db IN Database
                 ["companyId"] = companyId ?? 0L,
                 ["hasSearch"] = hasSearch,
                 ["searchLower"] = searchLower,
+                ["hasOwner"] = ownerId.HasValue,
+                ["ownerId"] = ownerId ?? 0L,
+                ["hasShared"] = sharedWith.HasValue,
+                ["sharedWith"] = sharedWith ?? 0L,
+                ["pinnedOnly"] = pinnedOnly,
+                ["work"] = work!,
                 ["skip"] = skip,
                 ["limit"] = limit
             };
@@ -2934,6 +3010,14 @@ FOR db IN Database
                 TableStatsVertex = null
             }).ToList();
         }
+    }
+
+    public class SiblingTableDto
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string FullName { get; set; }
+        public string Schema { get; set; }
     }
 
     public class TableColumnsRawDto

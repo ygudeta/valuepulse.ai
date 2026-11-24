@@ -29,6 +29,8 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         public List<FormatCompoundBaseDto> ComplexSuggestions { get; set; } = new List<FormatCompoundBaseDto>();
         public string VisualizationType { get; set; }
         public bool IsChartable { get; set; } = true;
+        /// <summary>The visual as a dashboard widget (query + chart settings).</summary>
+        public AnswerWidgetDto? Widget { get; set; }
     }
 
     public class TableDataPayload
@@ -333,6 +335,19 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 string errorMsg = queryModel?.ErrorMessage ?? "An unknown database error occurred.";
                 errorHistory.Add((sqlToExecute, errorMsg));
 
+                // deterministic first: a column written as 'Some Column' is text, not a column; quote it and retry
+                // before spending a model call on the repair
+                if (attempt <= maxRetries)
+                {
+                    var quoteFixed = ValuePulse.Backend.DialectRules.QuotedColumnFixer.Fix(sqlToExecute, KnownColumns(context), dialect);
+                    if (!string.Equals(quoteFixed, sqlToExecute, StringComparison.Ordinal))
+                    {
+                        _logger.LogInformation("SQL failed ({Error}); retrying with single-quoted column names fixed", errorMsg);
+                        sqlToExecute = quoteFixed;
+                        continue;
+                    }
+                }
+
                 if (attempt <= maxRetries)
                 {
                     await context.ReportProgressAsync("Refining the query for better results...", "working", null);
@@ -345,7 +360,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                         AVAILABLE SCHEMA:
                         {repairSchemaContext}
 
-                        INSTRUCTIONS: Analyze the error using the schema above and return ONLY the corrected SQL query.";
+                        INSTRUCTIONS: Analyze the error using the schema above and return ONLY the corrected SQL query.{RepairHint(errorMsg)}";
 
                     var repairedSql = await _sqlGenerationTool.ExecuteAsync(new Dictionary<string, object> { { "user_request", repairPrompt } }, context) as string;
                     if (!string.IsNullOrWhiteSpace(repairedSql))
@@ -385,6 +400,19 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 };
             }
 
+            // 1b. An empty answer is rarely what was asked: when a cut-off the question didn't state ("load factor under
+            // 60%") filtered everything out, answer with the closest results instead and say so.
+            string? emptyNote = null;
+            if (queryModel.Output?.Rows?.Data is { Count: 0 })
+            {
+                var relaxed = await RelaxEmptyAsync(context, sqlToExecute, context.Message);
+                if (relaxed != null)
+                {
+                    (sqlToExecute, queryModel) = relaxed.Value;
+                    emptyNote = EmptyNote;
+                }
+            }
+
             // 2. UPGRADED Visualization & Intelligence Flow
             await FillCoverageAsync(context, queryModel);
 
@@ -409,7 +437,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
 
             var suggestionResult = await _suggestionTool.ExecuteAsync(new Dictionary<string, object>
             {
-                { "user_request", context.Message },
+                { "user_request", emptyNote == null ? context.Message : $"{context.Message}\n\n(Note for the summary: {emptyNote} Say this first, then describe the closest results.)" },
                 { "sample_data", sampleDataJson }
             }, context) as StructuredSuggestionResult;
 
@@ -496,10 +524,92 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 },
                 ExecutedSql = queryModel.ExecutedSql,
                 ExecutionTimeMs = queryModel.ExecutionTimeMs,
-                ComplexSuggestions = new List<FormatCompoundBaseDto>()
+                ComplexSuggestions = new List<FormatCompoundBaseDto>(),
+                Widget = WidgetOf(queryModel, vizContext, finalComponent?.Type, isChartable, title),
             };
             return finalPayload;
 
+        }
+
+        /// <summary>A known database error with a known fix, said plainly to the repair step.</summary>
+        /// <summary>Column names of every table in the chat's scope (semantic views and graph metadata).</summary>
+        internal static List<string> KnownColumns(OrchestrationContext context)
+        {
+            var names = new List<string>();
+            foreach (var v in context.SemanticViews ?? new())
+                names.AddRange(global::SemanticModelMapper.ColumnNamesOf(v, context.ScopedMetadata));
+            foreach (var m in context.ScopedMetadata ?? new())
+                if (m.ColumnVertices != null) names.AddRange(m.ColumnVertices.Select(c => c.Name));
+            return names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static string RepairHint(string? error)
+        {
+            var e = error ?? "";
+            if (e.Contains("ORA-22848") || (e.Contains("ORA-00932") && e.Contains("CLOB", StringComparison.OrdinalIgnoreCase)))
+                return "\n                        HINT: a CLOB column was compared, joined, grouped or sorted. Wrap EVERY use of a CLOB column (type CLOB in the schema) in `=`, IN, JOIN ON, GROUP BY, ORDER BY, DISTINCT or UNION as DBMS_LOB.SUBSTR(col, 4000, 1), on both sides of a join.";
+            if (e.Contains("Conversion failed when converting", StringComparison.OrdinalIgnoreCase))
+                return "\n                        HINT: a text column holds values that don't convert. Use TRY_CONVERT / TRY_CAST and filter out NULL results.";
+            return "";
+        }
+
+        public const string EmptyNote = "Nothing met the cut-off in the original query, so this shows the closest results, ranked.";
+
+        /// <summary>
+        /// A query that ran but returned no rows, rewritten once as a ranking without the cut-offs the question didn't
+        /// state. Returns the new SQL and result when it has rows; otherwise null and the context is left as it was.
+        /// </summary>
+        public async Task<(string Sql, QueryModel Result)?> RelaxEmptyAsync(OrchestrationContext context, string sql, string request)
+        {
+            var basis = context.AnswerBasis;
+            try
+            {
+                await context.ReportProgressAsync("No rows matched; looking for the closest results instead...", "working", null);
+                var prompt = $@"{request}
+
+The SQL below ran without error but returned NO rows:
+{sql}
+
+A cut-off made the answer empty. Rewrite it to answer the same question as a ranking: keep the same grouping, measures, joins and definitions, but remove thresholds on measures that the question did not give as an exact number (for example HAVING AVG(load_factor) < 0.6, a rate below a constant, or a minimum volume the data doesn't reach). Keep filters that define the population (not cancelled, operated flights, date range). Order by the main measure in the direction the question points to (lowest first for half-empty, worst, underperforming, slowest; highest first otherwise) and return at most 20 rows.";
+                var relaxed = await _sqlGenerationTool.ExecuteAsync(new Dictionary<string, object> { { "user_request", prompt } }, context) as string;
+                if (string.IsNullOrWhiteSpace(relaxed) || relaxed.Trim() == sql.Trim()) { context.AnswerBasis = basis; return null; }
+                var exec = await _sqlExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "sql", relaxed } }, context) as RichAgentResult;
+                var result = (exec?.MainOutput as SqlGenerationResult)?.QueryResult;
+                if (result?.Success != true || result.Output?.Rows?.Data is not { Count: > 0 }) { context.AnswerBasis = basis; return null; }
+                context.AnswerBasis ??= basis;
+                if (context.AnswerBasis != null && !context.AnswerBasis.Assumptions.Contains(EmptyNote)) context.AnswerBasis.Assumptions.Insert(0, EmptyNote);
+                return (relaxed, result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Relaxing an empty result failed.");
+                context.AnswerBasis = basis;
+                return null;
+            }
+        }
+
+        /// <summary>The answer's visual as a PulseBI widget: the same SQL, chart type and axes, so a dashboard can re-run it.</summary>
+        public static AnswerWidgetDto? WidgetOf(QueryModel q, ExecutedQueryContext? viz, string? visualType, bool chartable, string? title)
+        {
+            var sql = q?.ExecutedSql;
+            if (string.IsNullOrWhiteSpace(sql)) return null;
+            var d = viz?.Directive;
+            var type = (chartable ? visualType ?? d?.ChartType ?? q!.RecommendedChartType : "table") ?? "table";
+            if (string.Equals(type, "empty", StringComparison.OrdinalIgnoreCase)) type = "table";
+            return new AnswerWidgetDto
+            {
+                Title = !string.IsNullOrWhiteSpace(d?.WidgetTitle) ? d!.WidgetTitle : q!.Title ?? title,
+                Description = d?.HeadlineInsight,
+                Sql = sql!,
+                ChartType = type.ToLowerInvariant(),
+                X = d?.AxisMapping?.XAxisColumn,
+                Y = d?.AxisMapping?.YAxisColumns?.Where(c => !string.IsNullOrWhiteSpace(c)).ToList() ?? new(),
+                Series = d?.AxisMapping?.SeriesColumn,
+                Size = d?.AxisMapping?.SizeColumn,
+                Columns = q!.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new(),
+                Measures = viz?.Metrics?.Select(m => m.SqlAlias ?? m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList() ?? new(),
+                Dimensions = viz?.Dimensions?.Select(m => m.SqlAlias ?? m.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList() ?? new(),
+            };
         }
 
         private static readonly System.Text.RegularExpressions.Regex SkipStat =
@@ -509,13 +619,21 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         public static string Unlimited(string sql)
         {
             var s = (sql ?? "").Trim().TrimEnd(';').Trim();
+            // only the page cap is removed: a query's own limit ("LIMIT 1" for "the highest") is part of the answer, and
+            // the figures describe that answer, not every row it ranked
+            var own = ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient.OuterRowLimit(s);
+            if (own.HasLimit && own.Limit < PageCap) return s;
             s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+LIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+OFFSET\s+\d+\s*(ROWS)?\s*(FETCH\s+(NEXT|FIRST)\s+\d+\s+ROWS\s+ONLY)?\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+FETCH\s+(NEXT|FIRST)\s+\d+\s+ROWS\s+ONLY\s*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             // a trailing ORDER BY (outside any parentheses) is not allowed inside a CTE in every dialect
             var m = System.Text.RegularExpressions.Regex.Match(s, @"\s+ORDER\s+BY\s+[^()]*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (m.Success) s = s[..m.Index];
             return s;
         }
+
+        /// <summary>The most rows a page of results returns (the repositories cap pagination at this).</summary>
+        public const int PageCap = 1000;
 
         /// <summary>
         /// The figures a summary needs, computed in the warehouse over the FULL answer (no row limit): how many rows,
@@ -688,8 +806,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 {
                     foreach (var view in context.SemanticViews)
                     {
-                        var physicalTable = context.ScopedMetadata?
-                            .FirstOrDefault(m => m.TableVertex.Id == view.TableId || m.TableVertex.Name == view.TableId);
+                        var physicalTable = context.ScopedMetadata?.FirstOrDefault(m => global::SemanticModelMapper.IsTable(m, view.TableId));
 
                         viewsWithProfiles.Add(new SemanticViewWithProfilesDto
                         {

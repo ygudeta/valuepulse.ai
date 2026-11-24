@@ -25,8 +25,23 @@ declare global {
             [key: string]: any;
         };
 
+        /** One stored value of a categorical column (value dictionary). */
+        type ColumnValue = {
+            value: string | null;
+            count: number;
+            meaning?: string | null;
+            /** "ai" (draft) or "person" (certified) */
+            meaningBy?: string | null;
+            meaningByName?: string | null;
+            meaningAt?: string | null;
+        };
+
         type RepositoryDefinitionFull = VPTypeRepositories.RepositoryDefinitionLight & {
             ordinal?: number;
+            /** Value dictionary of a categorical column (stored values, counts, meanings) */
+            values?: Array<VPTypeRepositories.ColumnValue> | null;
+            /** Structured description: short label and rule of use (AI draft or confirmed by a person) */
+            facts?: { label?: string | null; rule?: string | null; by?: string | null; byName?: string | null } | null;
             tags?: Array<string>;
             classification?: {
                 /**

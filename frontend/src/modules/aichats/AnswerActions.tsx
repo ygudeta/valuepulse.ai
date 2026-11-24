@@ -1,10 +1,13 @@
 import m from "mithril";
+
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { DialogControls } from "@elements/DialogControls";
-import { formatFigure } from "@modules/aichats/AnswerContext";
+import { formatFigure, answerTitleText } from "@modules/aichats/AnswerContext";
+import { ResearchSlides } from "@modules/aichats/ResearchSlides";
+import { AddToDashboard, answerVisuals } from "@modules/aichats/AddToDashboard";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -41,6 +44,12 @@ const download = (name: string, content: string, type: string) => {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/** "## Title" at the top of a research report */
+const reportTitle = (conversation: any) => {
+    const first = (conversation?.chunks ?? []).find((c: any) => c?.type == "markdown" || c?.type == "html");
+    return /^##\s+(.+)$/m.exec(String(first?.data ?? ""))?.[1]?.trim() ?? "";
 };
 
 const canManage = () => $U.auth.can($A.permissions.productUpdate, $A.scopes.products);
@@ -123,7 +132,8 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
     return {
         view: ({ attrs }) => {
             if (!attrs.context?.productId) return null;
-            const parts = answerParts(attrs.conversation);
+            const parts = answerParts(attrs.conversation),
+                visuals = answerVisuals(attrs.conversation?.chunks ?? []);
             return (
                 <div data-answer-actions>
                     <div>
@@ -167,6 +177,62 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                                 onclick={() => download("pulseiq-answer.csv", csv(parts.table!), "text/csv")}
                             >
                                 <i class="vp:i-[hugeicons--download-04]" />
+                            </button>
+                        )}
+                        {/* research as a deck (with PDF download), and any answer's visuals onto a PulseBI dashboard */}
+                        {(parts.research || visuals.length > 0) && (
+                            <button
+                                type="button"
+                                data-labelled
+                                title={$L.l1902}
+                                onclick={() =>
+                                    $U.dialog.open(ResearchSlides, {
+                                        chunks: attrs.conversation?.chunks ?? [],
+                                        question: attrs.question,
+                                        product: attrs.context.productName,
+                                        title: reportTitle(attrs.conversation) || answerTitleText(attrs.context) || attrs.question,
+                                        research: parts.research,
+                                    })
+                                }
+                            >
+                                <i class="vp:i-[hugeicons--presentation-bar-chart-01]" />
+                                <span>{$L.l1902}</span>
+                            </button>
+                        )}
+                        {/* the answer as a PowerPoint or PDF in the person's WorkIQ drive */}
+                        <button
+                            type="button"
+                            data-labelled
+                            title={$L.l2852}
+                            onclick={() =>
+                                $U.dialog.open(ResearchSlides, {
+                                    chunks: attrs.conversation?.chunks ?? [],
+                                    question: attrs.question,
+                                    product: attrs.context.productName,
+                                    title: reportTitle(attrs.conversation) || answerTitleText(attrs.context) || attrs.question,
+                                    research: parts.research,
+                                    save: true,
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--cloud-upload]" />
+                            <span>{$L.l2523}</span>
+                        </button>
+                        {visuals.length > 0 && (
+                            <button
+                                type="button"
+                                data-labelled
+                                title={$L.l1904}
+                                onclick={() =>
+                                    $U.dialog.open(AddToDashboard, {
+                                        productId: attrs.context.productId!,
+                                        title: reportTitle(attrs.conversation) || answerTitleText(attrs.context) || attrs.question,
+                                        visuals,
+                                    })
+                                }
+                            >
+                                <i class="vp:i-[hugeicons--dashboard-square-add]" />
+                                <span>{$L.l1904}</span>
                             </button>
                         )}
                         {canManage() && rating == "up" && (

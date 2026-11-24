@@ -9,6 +9,7 @@ import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { DefinitionRules } from "@modules/repositories/DefinitionRules";
 import { DefinitionUpdate } from "@modules/repositories/DefinitionUpdate";
+import { ColumnValues } from "@modules/repositories/ColumnValues";
 import { ClassificationChips, needsReview } from "@modules/repositories/ClassificationChips";
 import { FormTextarea } from "@elements/FormTextarea";
 
@@ -45,10 +46,16 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                     params: { id: entity.id },
                     body: {
                         note: only ? undefined : repository?.note,
-                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification }) => ({
+                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification, values, facts }) => ({
                             id,
                             note,
                             tags,
+                            // only value meanings a person edited or confirmed (they become certified)
+                            values: only
+                                ? values?.filter((v: any) => v._certify).map(({ value, meaning }: any) => ({ value, meaning }))
+                                : undefined,
+                            // label and rule only when a person edited or confirmed them (they become certified)
+                            facts: only && (only as any)._certifyFacts && facts ? { label: facts.label, rule: facts.rule } : undefined,
                             rules: rules?.map(({ id, conditions }) => ({
                                 id,
                                 conditions: conditions?.map(({ id, value }) => ({ id, value })),
@@ -320,7 +327,21 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                                                 })}
                                             </th>
                                             {/** Note (description) */}
-                                            <td>{definition.note}</td>
+                                            <td>
+                                                {definition.note}
+                                                {definition.facts?.rule && (
+                                                    <p data-column-rule>
+                                                        <b>{$L.l1943}:</b> {definition.facts.rule}{" "}
+                                                        {definition.facts.by === "person" ? (
+                                                            <i class="vp:i-[tabler--rosette-discount-check] vp:text-success" title={$L.l1936} />
+                                                        ) : (
+                                                            <em>{$L.l1946}</em>
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {!isGenerated &&
+                                                    m(ColumnValues, { definition })}
+                                            </td>
                                             {/** Classification */}
                                             <td>
                                                 <div data-class-cell>

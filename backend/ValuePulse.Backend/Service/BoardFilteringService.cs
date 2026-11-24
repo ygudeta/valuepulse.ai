@@ -47,7 +47,26 @@ namespace ValuePulse.Backend.Services
         /// <summary>
         /// Applies filters to query templates, executes them, updates the widgets, and returns the FULL board.
         /// </summary>
-        public async Task<BoardVertex> ApplyFiltersAndGetBoardAsync(string boardId, Dictionary<string, List<string>> activeFilters)
+        /// <summary>One widget's SQL as the filter path would run it (the board's filters and page scope applied, saved-query CTEs
+        /// added), with the connection it runs on: the browser streams it as Arrow into DuckDB-WASM instead of the whole board
+        /// coming back as JSON.</summary>
+        public async Task<(BoardVertex Board, string Sql, ValuePulse.Backend.Models.DB.ConnectionDB Connection)?> PrepareWidgetQueryAsync(string boardId, string widgetId, Dictionary<string, List<string>>? activeFilters)
+        {
+            string dbId = boardId.Contains("/") ? boardId : $"Board/{boardId}";
+            var board = await _graphService.GetBoardByIdAsync(dbId);
+            if (board == null) return null;
+            var w = board.Widgets?.FirstOrDefault(x => x.Id == widgetId);
+            if (w == null || (string.IsNullOrWhiteSpace(w.Query) && string.IsNullOrWhiteSpace(w.QueryTemplate))) return (board, "", null!);
+            var context = await RehydrateContextForBoard(board);
+            if (context?.Connection == null) return (board, "", null!);
+            var raw = !string.IsNullOrWhiteSpace(w.QueryTemplate) ? w.QueryTemplate : w.Query;
+            raw = DashboardSqlGenerationTool.WithVirtualCtes(raw, context);
+            var sql = TokenReplacementHelper.HydrateTokens(raw, DashboardPages.ScopeFilters(board, w, activeFilters ?? new(), DashboardPages.FilterPages(board)));
+            return (board, sql, context.Connection);
+        }
+
+        /// <param name="onlyWidget">re-run just this widget (a map refreshed beside widgets that stream as Arrow)</param>
+        public async Task<BoardVertex> ApplyFiltersAndGetBoardAsync(string boardId, Dictionary<string, List<string>> activeFilters, string? onlyWidget = null)
         {
             string dbId = boardId.Contains("/") ? boardId : $"Board/{boardId}";
 
@@ -66,6 +85,7 @@ namespace ValuePulse.Backend.Services
             // 3. Identify & Hydrate Widgets
             var widgetsToProcess = board.Widgets?
                 .Where(w => !string.IsNullOrWhiteSpace(w.Query) || !string.IsNullOrWhiteSpace(w.QueryTemplate))
+                .Where(w => onlyWidget == null || w.Id == onlyWidget)
                 .ToList();
 
             if (widgetsToProcess == null || !widgetsToProcess.Any())
@@ -145,11 +165,8 @@ namespace ValuePulse.Backend.Services
 
                 for (int i = 0; i < hydratedComponents.Count; i++)
                 {
-                    if (i < vizComponentsList.Count && string.Equals(vizComponentsList[i].Type, "map", StringComparison.OrdinalIgnoreCase))
-                    {
-                        // Replace the entire hydrated component with the one from the visualization tool for maps
-                        hydratedComponents[i] = vizComponentsList[i];
-                    }
+                    // maps keep the hydrated component: ViewBuilderHelper builds the map view the widget draws (layer, regions,
+                    // points, flows); the visualization tool's map is an older {columns, rows} shape the map shows as "no locations"
                     if (i < vizComponentsList.Count && string.Equals(vizComponentsList[i].Type, "kpi", StringComparison.OrdinalIgnoreCase))
                     {
                         // Replace the entire hydrated component with the one from the visualization tool for maps

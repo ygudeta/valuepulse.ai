@@ -18,12 +18,19 @@ import { useCtrlKQuickSearch } from "@elements/QuickSearch";
 import { ProductsList } from "@modules/products/ProductsList";
 import { AIModelsPage } from "@modules/aimodels/AIModelsPage";
 import { ExplorerPage } from "@modules/explorer/ExplorerPage";
+import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
+import { AccessManagementPage } from "@modules/access/AccessManagementPage";
 import { CompanyUpdate } from "@modules/company/CompanyUpdate";
 import { WorkflowsList } from "@modules/workflows/WorkflowsList";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
 import { GovernancePage } from "@modules/governance/GovernancePage";
 import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
+import { WorkIqPage } from "@modules/workiq/WorkIqPage";
+import { CollabPage } from "@modules/collab/CollabPage";
+import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
+import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
+import { WikiPage } from "@modules/workiq/WikiPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -41,6 +48,7 @@ const routes = $V.routes.list,
 m.route(document.body, routes.home, {
     /** Public Facing */
     [routes.auth]: resolve(AuthPage, $L.l685),
+    [routes.workiqpublic]: resolve(WorkIqPublic, $L.l1947),
     /** Back Office (Management) */
     [routes.boCompanies]: resolve(CompaniesList, $L.l742),
     [routes.boAdmins]: resolve(AdminsList, $L.l743),
@@ -50,11 +58,17 @@ m.route(document.body, routes.home, {
     [routes.test]: resolve(TestPage, $L.l048),
     [routes.bi]: resolve(BIBoardsList, $L.l008),
     [routes.roles]: resolve(RolesList, $L.l036),
+    [routes.access]: resolve(AccessManagementPage, $L.l4395),
+    [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),
+    [routes.accessitem]: resolve(AccessManagementPage, $L.l4395),
     [routes.users]: resolve(UsersList, $L.l037),
     [routes.biboard]: resolve(BIBoardView, $L.l593),
     [routes.threads]: resolve(ThreadsList, $L.l018),
     [routes.company]: resolve(CompanyUpdate, $L.l035),
     [routes.explorer]: resolve(ExplorerPage, $L.l010),
+    [routes.decisioniq]: resolve(DecisionIqPage, $L.l3723),
+    [routes.decisioniqproduct]: resolve(DecisionIqPage, $L.l3723),
+    [routes.decisioniqscenario]: resolve(DecisionIqPage, $L.l3723),
     [routes.products]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
@@ -62,6 +76,12 @@ m.route(document.body, routes.home, {
     [routes.governance]: resolve(GovernancePage, $L.l020),
     [routes.connections]: resolve(ConnectionsList, $L.l033),
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
+    [routes.collab]: resolve(CollabPage, "CollabIQ"),
+    [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.workiq]: resolve(WorkIqPage, $L.l1947),
+    [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
+    [routes.wiki]: resolve(WikiPage, $L.l2322),
+    [routes.wikipage]: resolve(WikiPage, $L.l2322),
 });
 
 //For debug

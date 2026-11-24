@@ -43,6 +43,12 @@ const RepositoryItems: m.Component<RepositoryItems> = {
             {list?.map((item) => {
                 const items = item.items,
                     { name, path, note, type, figure, platform } = item,
+                    /** a table's columns (Explorer lists them under it, and they drag into the editor) */
+                    columns = ((item as any).definitions ?? []) as Array<{
+                        name: string;
+                        type?: string;
+                        note?: string;
+                    }>,
                     isExpanded = item._expanded,
                     isTabular = $U.data.isTabular(item),
                     isFoundation = $U.data.isFoundation(item),
@@ -57,6 +63,11 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                             options: { mode: "tooltip", placement: noToolip ? undefined : tooltip },
                             anchor: (
                                 <a
+                                    // drag a table into the editor: its full name
+                                    draggable={isFoundation && !!path}
+                                    ondragstart={(e: DragEvent) =>
+                                        e.dataTransfer?.setData("text/plain", path ?? name ?? "")
+                                    }
                                     data-repository-active={active?.(item)}
                                     data-repository-disabled={disable?.(item)}
                                     onclick={(event: PointerEvent) => {
@@ -71,11 +82,47 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                                 class={isExpanded ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight}
                                             />
                                         ))}
+                                    {isFoundation && columns.length > 0 && (
+                                        <i
+                                            data-columns-toggle
+                                            title={$L.l2204}
+                                            class={
+                                                (item as any)._columns
+                                                    ? $A.icons.ui.chevronDown
+                                                    : $A.icons.ui.chevronRight
+                                            }
+                                            onclick={(e: Event) => {
+                                                // only the list opens: the row's own click picks the table
+                                                e.stopPropagation();
+                                                (item as any)._columns = !(item as any)._columns;
+                                            }}
+                                        />
+                                    )}
                                     <i
                                         class={$A.safe.icon("repository", type)}
                                         style={`--color:var(${$A.safe.color("repository", type)});`}
                                     />
                                     <span>{name}</span>
+                                    {/* medallion layer (bronze / silver / gold), read from the schema's name */}
+                                    {!isFoundation &&
+                                        (() => {
+                                            const layer = /(?:^|_)(bronze|silver|gold)$/i
+                                                .exec(name ?? "")?.[1]
+                                                ?.toLowerCase();
+                                            // a schema named just "SILVER" already says it: the badge only repeats the name
+                                            return layer && layer != name?.toLowerCase() ? <em data-layer={layer}>{layer}</em> : null;
+                                        })()}
+                                    {/* a schema with nothing in it: say so, rather than an arrow-less row that looks broken */}
+                                    {!isFoundation && Array.isArray(items) && !items.length && (
+                                        <small data-repository-empty>{$L.l3170}</small>
+                                    )}
+                                    {/* how many schemas / tables it holds, as Snowflake's "DECISIONIQ (12)" */}
+                                    {!isFoundation && Array.isArray(items) && items.length > 0 && (
+                                        <small data-repository-count>{items.length}</small>
+                                    )}
+                                    {isFoundation && figure?.value != null && (
+                                        <small data-repository-figure>{$U.number.humanized(figure.value)}</small>
+                                    )}
                                     {isFoundation &&
                                         options &&
                                         m(RepositoryOptions, { entity: item, omit, callbacks, propagate: false })}
@@ -96,6 +143,21 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                 </div>
                             ),
                         })}
+                        {isFoundation && (item as any)._columns && columns.length > 0 && (
+                            <ul data-columns>
+                                {columns.map((c) => (
+                                    <li
+                                        draggable={true}
+                                        title={`${c.name}${c.type ? ` · ${c.type}` : ""}${c.note ? `\n${c.note}` : ""}\n${$L.l3186}`}
+                                        ondragstart={(e: DragEvent) => e.dataTransfer?.setData("text/plain", c.name)}
+                                    >
+                                        <i class="vp:i-[solar--hashtag-square-linear]" />
+                                        <span>{c.name}</span>
+                                        {c.type && <small>{String(c.type).toLowerCase()}</small>}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                         {isFoundation ||
                             (isExpanded &&
                                 m(RepositoryItems, {
@@ -184,7 +246,7 @@ export const RepositoriesTree: m.ClosureComponent<RepositoriesTree> = ({
                 <div class={`RepositoriesTree ${className}`.trim()}>
                     {/** Search */}
                     <div data-repository-search>
-                        <label class="ListSearch vp:input vp:input-sm vp:w-full">
+                        <label class="ListSearch vp:input vp:w-full vp:input-sm">
                             <i class={$A.icons.ui.searchLens} />
                             <input
                                 type="text"

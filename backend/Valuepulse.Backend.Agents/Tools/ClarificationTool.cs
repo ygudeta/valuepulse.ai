@@ -53,7 +53,7 @@ namespace Valuepulse.Backend.Agents.Tools
             string userRequest, string errors, string schemaContext)
         {
             var prompt = BuildPrompt(userRequest, errors, schemaContext);
-            var raw = await _openAIService.GetChatCompletionAsync(prompt);
+            var raw = await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext { ComponentId = "clarification-tool", ComponentName = "Clarification Tool", TierKey = "tier2" });
 
             try
             {

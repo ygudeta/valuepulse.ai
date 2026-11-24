@@ -54,7 +54,7 @@ namespace Valuepulse.Backend.Agents.Tools
             var prompt = BuildRootCausePrompt(dialect, anomalyStr, originalSql, metadataContext, dialectRules);
 
             // 4. CALL LLM
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("root-cause-analysis-tool", "Root Cause Analysis Tool", "tier1"));
 
             try
             {

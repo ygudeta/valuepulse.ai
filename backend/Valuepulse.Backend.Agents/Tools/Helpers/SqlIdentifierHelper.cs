@@ -34,7 +34,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 "snowflake" => FormatSnowflakeIdentifier(name),
                 "databricks" or "bigquery" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 "tsql" => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]",
-                "oracle" or "postgres" => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
+                "oracle" or "postgres" or "postgresql" => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
                 "mysql" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 _ => name
             };
@@ -59,6 +59,17 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         public static string BuildQuotedFullName(string databaseName, string schemaName, string tableName, string dialect)
         {
             var d = string.IsNullOrWhiteSpace(dialect) ? null : DialectNormalizer.NormalizeForRules(dialect);
+
+            // MySQL has no catalog level: a database IS a schema, so a name is schema.table (database.schema.table is a syntax error)
+            if (d == "mysql")
+            {
+                var schema = !string.IsNullOrWhiteSpace(schemaName) ? schemaName : databaseName;
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(schema)) parts.Add(schema);
+                if (!string.IsNullOrWhiteSpace(tableName)) parts.Add(tableName);
+                if (parts.Count == 0) return "";
+                return TableNameQuoter.Quote(string.Join(".", parts), dialect);
+            }
 
             if (d == "oracle")
             {

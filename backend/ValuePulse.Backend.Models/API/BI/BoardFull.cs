@@ -44,6 +44,15 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("filters")]
         public List<object>? Filters { get; set; }
 
+        /// <summary>What-if parameters (sliders) the board's widgets use in the browser: {id, name, value, min, max, step, format}.</summary>
+        [JsonPropertyName("parameters")]
+        public List<System.Text.Json.JsonElement>? Parameters { get; set; }
+
+        /// <summary>live: widgets query the source when the board opens | extract: the board opens with the data saved at its
+        /// last scheduled refresh (Tableau's live connection vs extract).</summary>
+        [JsonPropertyName("dataMode")]
+        public string? DataMode { get; set; }
+
         [JsonPropertyName("globalFilterCandidates")]
         public List<GlobalFilterDefinition>? GlobalFilterCandidates { get; set; }
 

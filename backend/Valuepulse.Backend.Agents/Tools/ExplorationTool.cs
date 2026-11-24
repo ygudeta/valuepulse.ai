@@ -295,7 +295,7 @@ namespace Valuepulse.Backend.Agents.Tools
             return connection.PlatformName?.ToLowerInvariant() switch
             {
                 "databricks" => _databricksRepository.ExecuteQuery(connection, req, ct),
-                "postgres" => _postgresRepository.ExecutePostgresQueryAsync(connection, req, ct),
+                "postgres" or "postgresql" => _postgresRepository.ExecutePostgresQueryAsync(connection, req, ct),
                 "mysql" => _mysqlRepository.ExecuteMySqlQueryAsync(connection, req, ct),
                 "oracledb" or "oracle" => _oracleRepository.ExecuteOracleQueryAsync(connection, req, ct),
                 "mssql" or "sqlserver" => _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, req, ct),

@@ -33,6 +33,44 @@ namespace Valuepulse.Backend.Agents.Pipeline
             _arangoGraphService = arangoGraphService;
         }
 
+        /// <summary>
+        /// Certified KPIs of each view's table become business metrics on the view ("certified KPI"): PulseIQ's SQL context
+        /// always keeps them and research plans prefer them. In-memory only; views are not saved.
+        /// </summary>
+        /// <summary>Experiments only (ContextLift): false = do not attach certified KPIs.</summary>
+        public static bool AttachCertifiedKpis { get; set; } = true;
+
+        private async Task AttachCertifiedKpisAsync(List<SemanticViewVertex> views)
+        {
+            if (!AttachCertifiedKpis) return;
+            foreach (var view in views ?? new())
+            {
+                var key = (view.TableId ?? "").Split('/').Last();
+                if (string.IsNullOrWhiteSpace(key)) continue;
+                List<ValuePulse.Backend.Models.Graph.KPIVertex> kpis;
+                try
+                {
+                    kpis = await _arangoGraphService.QueryAsync<ValuePulse.Backend.Models.Graph.KPIVertex>(
+                        "FOR t IN Table FILTER t._key == @k FOR kpi IN OUTBOUND t HasKpi FILTER kpi.certified == true RETURN kpi",
+                        new Dictionary<string, object> { ["k"] = key });
+                }
+                catch { continue; }
+                view.Measures ??= new();
+                foreach (var kpi in kpis.Where(k => !string.IsNullOrWhiteSpace(k.Expression)))
+                {
+                    var name = System.Text.RegularExpressions.Regex.Replace((kpi.Title ?? "kpi").ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
+                    var same = view.Measures.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals((m.Expression ?? "").Replace(" ", ""), kpi.Expression.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+                    if (same != null) { same.BusinessSource = "certified KPI"; same.Label ??= kpi.Title; continue; }
+                    view.Measures.Add(new Measure
+                    {
+                        Name = name, Label = kpi.Title, Description = kpi.Description, Expression = kpi.Expression,
+                        BusinessSource = "certified KPI", IsValid = true, Synonyms = new List<string>(),
+                    });
+                }
+            }
+        }
+
         public async Task<OrchestrationContext> GetActiveContextForRequestAsync(UserMessageRequest request, string connectionId)
         {
             var sessionState = await _memoryService.GetStateAsync(request.SessionId);
@@ -187,13 +225,40 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
                                     product = await _dbContext.Products
                                         .Include(p => p.Connection)
-                                        .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId);
+                                        .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                                 }
                                 else if (long.TryParse(entityStr, out var productId))
                                 {
                                     product = await _dbContext.Products
                                         .Include(p => p.Connection)
-                                        .FirstOrDefaultAsync(p => p.Id == productId);
+                                        .FirstOrDefaultAsync(p => p.Id == productId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
+                                }
+
+                                // a table outside any data product (an Explorer chart added to a dashboard): its own
+                                // connection and columns, as the Explorer session loads them
+                                if (product == null && source.From?.ToLower() == "repository" && !string.IsNullOrEmpty(entityStr))
+                                {
+                                    var cleanRepoId = entityStr.Contains("/") ? entityStr.Split('/')[1] : entityStr;
+                                    var hierarchy = await _arangoGraphService.GetTableHierarchyByIdAsync("Table/" + cleanRepoId);
+                                    if (hierarchy?.Database?.ConnectionId != null && long.TryParse(hierarchy.Database.ConnectionId, out var tableConnectionId))
+                                    {
+                                        activeConnection ??= await _dbContext.Connections.FindAsync(tableConnectionId);
+                                        if (hierarchy.Schema?.Id != null)
+                                        {
+                                            var schemaTables = await _arangoGraphService.GetTablesWithFullContextByAnyIdAsync(hierarchy.Schema.Id.Split('/')[1], "Schema");
+                                            var own = schemaTables.Where(t => t.TableVertex?.Key == cleanRepoId).ToList();
+                                            metaDatas.AddRange(own);
+                                            var views = await _arangoGraphService.GetSemanticViewsForTablesAsync(own.Select(t => t.TableVertex.Id).ToList());
+                                            semanticViews.AddRange(views.SelectMany(kv => kv.Value));
+                                        }
+                                        datasets.Add(new DatasetReference
+                                        {
+                                            Id = cleanRepoId,
+                                            Name = hierarchy.Table?.FullName ?? cleanRepoId,
+                                            Type = "physical",
+                                            Source = new SourceRecord { ["from"] = "repository", ["entity"] = cleanRepoId }
+                                        });
+                                    }
                                 }
 
                                 if (product != null)
@@ -227,7 +292,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                     }
 
                     var primaryProduct = await _dbContext.Products
-                        .FirstOrDefaultAsync(p => p.Id == request.ProductId);
+                        .FirstOrDefaultAsync(p => p.Id == request.ProductId && (request.TenantId <= 0 || p.CompanyId == request.TenantId)); // never another company's product
 
                     bool is360Product = primaryProduct != null &&
                                         string.Equals(primaryProduct.Kit, "360", StringComparison.OrdinalIgnoreCase);
@@ -236,6 +301,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         ? await _arangoGraphService.GetOntologyConceptsByProductIdAsync(primaryProduct.Id.ToString())
                         : new List<OntologyConceptVertex>();
 
+                    await AttachCertifiedKpisAsync(semanticViews);
                     contextToProcess = new OrchestrationContext
                     {
                         SessionId = request.SessionId,
@@ -290,7 +356,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                     {
                         product = await _dbContext.Products
                             .Include(p => p.Connection)
-                            .FirstOrDefaultAsync(p => p.Id == request.ProductId);
+                            .FirstOrDefaultAsync(p => p.Id == request.ProductId && (request.TenantId <= 0 || p.CompanyId == request.TenantId)); // never another company's product
 
                         if (product != null)
                         {
@@ -311,13 +377,13 @@ namespace Valuepulse.Backend.Agents.Pipeline
                                 var cleanRepoId = entityStr.Contains("/") ? entityStr.Split('/')[1] : entityStr;
                                 product = await _dbContext.Products
                                     .Include(p => p.Connection)
-                                    .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId);
+                                    .FirstOrDefaultAsync(p => p.RepositoryId == cleanRepoId && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                             }
                             else if (long.TryParse(entityStr, out var pid))
                             {
                                 product = await _dbContext.Products
                                     .Include(p => p.Connection)
-                                    .FirstOrDefaultAsync(p => p.Id == pid);
+                                    .FirstOrDefaultAsync(p => p.Id == pid && (request.TenantId <= 0 || p.CompanyId == request.TenantId));
                             }
 
                             if (product != null)
@@ -367,6 +433,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
                         ? await _arangoGraphService.GetOntologyConceptsByProductIdAsync(product.Id.ToString())
                         : new List<OntologyConceptVertex>();
 
+                    await AttachCertifiedKpisAsync(semanticViews);
                     contextToProcess = new OrchestrationContext
                     {
 
@@ -567,6 +634,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
             // ==========================================================
             // 4. Finalize Context
             // ==========================================================
+            await AttachCertifiedKpisAsync(semanticViews);
             var context = new OrchestrationContext
             {
                 SessionId = sessionId,

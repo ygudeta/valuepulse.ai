@@ -1,13 +1,18 @@
 import m from "mithril";
+import { $L } from "@core/locales";
 
 interface ResizePanels {
     orientation?: "horizontal" | "vertical";
     target?: "previous" | "next";
     minimum?: number;
+    /** remember the first panel's size under this key (a drag is kept; double-click forgets it) */
+    persist?: string;
+    /** double-click on the handle: the panels go back to their own sizing */
+    onReset?: () => void;
 }
 
 export const ResizePanels: m.ClosureComponent<ResizePanels> = ({
-    attrs: { orientation = "vertical", minimum = 48, target },
+    attrs: { orientation = "vertical", minimum = 48, target, persist, onReset },
 }) => {
     let resizeHandle: HTMLElement,
         previousPanel: null | Element,
@@ -66,6 +71,12 @@ export const ResizePanels: m.ClosureComponent<ResizePanels> = ({
         stopResize = (event?: PointerEvent) => {
             if (!isResizing) return;
             isResizing = false;
+            if (persist && Number.isFinite(previousAppliedSize))
+                try {
+                    localStorage.setItem(persist, String(Math.round(previousAppliedSize)));
+                } catch {
+                    /* the size still applies */
+                }
             resizeHandle.removeAttribute("data-resize-active");
             document.body.style.userSelect = "auto";
             event?.pointerId != null &&
@@ -88,12 +99,7 @@ export const ResizePanels: m.ClosureComponent<ResizePanels> = ({
                 if ((!target || target == "previous") && capturedPreviousPanel) {
                     previousAppliedSize = commitSize(
                         capturedPreviousPanel,
-                        boundedSize(
-                            previousStartSize + delta,
-                            "previous",
-                            previousStartSize,
-                            nextStartSize,
-                        ),
+                        boundedSize(previousStartSize + delta, "previous", previousStartSize, nextStartSize),
                         previousAppliedSize,
                     );
                 }
@@ -106,14 +112,32 @@ export const ResizePanels: m.ClosureComponent<ResizePanels> = ({
                 }
             });
         };
+    /** double-click: forget the dragged size, the panels size themselves again */
+    const reset = () => {
+        try {
+            persist && localStorage.removeItem(persist);
+        } catch {
+            /* nothing kept */
+        }
+        for (const panel of [
+            resizeHandle.previousElementSibling,
+            resizeHandle.nextElementSibling,
+        ] as Array<HTMLElement | null>) {
+            if (!panel) continue;
+            panel.style.removeProperty(sizeAxis);
+            panel.style.removeProperty("flex-shrink");
+        }
+        onReset?.();
+    };
     return {
-        view: () => <div data-resize-panels={orientation}></div>,
+        view: () => <div data-resize-panels={orientation} title={persist ? $L.l3169 : undefined}></div>,
         oncreate: ({ dom }) => {
             resizeHandle = dom as HTMLElement;
             resizeHandle.addEventListener("pointerdown", startResize);
             resizeHandle.addEventListener("pointermove", dragResize);
             resizeHandle.addEventListener("pointerup", stopResize);
             resizeHandle.addEventListener("pointercancel", stopResize);
+            resizeHandle.addEventListener("dblclick", reset);
         },
         onremove: () => {
             stopResize();
@@ -121,6 +145,7 @@ export const ResizePanels: m.ClosureComponent<ResizePanels> = ({
             resizeHandle.removeEventListener("pointermove", dragResize);
             resizeHandle.removeEventListener("pointerup", stopResize);
             resizeHandle.removeEventListener("pointercancel", stopResize);
+            resizeHandle.removeEventListener("dblclick", reset);
         },
     };
 };

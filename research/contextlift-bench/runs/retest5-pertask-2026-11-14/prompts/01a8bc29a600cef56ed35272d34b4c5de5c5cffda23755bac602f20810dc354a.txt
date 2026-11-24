@@ -1,0 +1,483 @@
+# Database: financial
+
+## Schema
+CREATE TABLE account
+(
+    account_id  INTEGER default 0 not null
+        primary key,
+    district_id INTEGER default 0 not null,
+    frequency   TEXT   not null,
+    date        DATE          not null,
+    foreign key (district_id) references district (district_id)
+);
+
+CREATE TABLE card
+(
+    card_id INTEGER default 0 not null
+        primary key,
+    disp_id INTEGER           not null,
+    type    TEXT    not null,
+    issued  DATE          not null,
+    foreign key (disp_id) references disp (disp_id)
+);
+
+CREATE TABLE client
+(
+    client_id   INTEGER        not null
+        primary key,
+    gender      TEXT not null,
+    birth_date  DATE       not null,
+    district_id INTEGER        not null,
+    foreign key (district_id) references district (district_id)
+);
+
+CREATE TABLE disp
+(
+    disp_id    INTEGER        not null
+        primary key,
+    client_id  INTEGER        not null,
+    account_id INTEGER        not null,
+    type      TEXT not null,
+    foreign key (account_id) references account (account_id),
+    foreign key (client_id) references client (client_id)
+);
+
+CREATE TABLE district
+(
+    district_id INTEGER default 0 not null
+        primary key,
+    A2          TEXT   not null,
+    A3          TEXT   not null,
+    A4          TEXT       not null,
+    A5          TEXT           not null,
+    A6          TEXT           not null,
+    A7          TEXT           not null,
+    A8          INTEGER        not null,
+    A9          INTEGER           not null,
+    A10         REAL not null,
+    A11         INTEGER           not null,
+    A12         REAL null,
+    A13         REAL not null,
+    A14         INTEGER           not null,
+    A15         INTEGER        null,
+    A16         INTEGER          not null
+);
+
+CREATE TABLE loan
+(
+    loan_id    INTEGER default 0 not null
+        primary key,
+    account_id INTEGER           not null,
+    date       DATE          not null,
+    amount     INTEGER           not null,
+    duration   INTEGER           not null,
+    payments   REAL not null,
+    status     TEXT    not null,
+    foreign key (account_id) references account (account_id)
+);
+
+CREATE TABLE `order`
+(
+    order_id   INTEGER default 0 not null
+        primary key,
+    account_id INTEGER           not null,
+    bank_to    TEXT    not null,
+    account_to INTEGER           not null,
+    amount     REAL not null,
+    k_symbol   TEXT    not null,
+    foreign key (account_id) references account (account_id)
+);
+
+CREATE TABLE trans
+(
+    trans_id   INTEGER default 0    not null
+        primary key,
+    account_id INTEGER default 0    not null,
+    date       DATE             not null,
+    type       TEXT       not null,
+    operation  TEXT      null,
+    amount     INTEGER              not null,
+    balance    INTEGER             not null,
+    k_symbol   TEXT      null,
+    bank       TEXT       null,
+    account    INTEGER          null,
+    foreign key (account_id) references account (account_id)
+);
+
+## Business context
+semantic_models:
+  - table_name: account
+    name: "Financial Account Register"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - account_id (bigint): The unique identifier for a bank account.
+        observed: 4,500 rows, 0% empty, 4,500 distinct
+      - date (nvarchar): The date associated with the account record, stored as a text value.
+        observed: 4,500 rows, 0% empty, 1,535 distinct, range 1993-01-01 .. 1997-12-29, format YYYY-MM-DD
+      - district_id (bigint): The unique identifier of the geographic district where the account is held.
+        observed: 4,500 rows, 0% empty, 77 distinct, range 1 .. 77
+      - frequency (nvarchar): The statement issuance frequency for the account, such as monthly or after each transaction.
+        observed: 4,500 rows, 0% empty, 3 distinct, range POPLATEK MESICNE .. POPLATEK TYDNE
+        values: 'POPLATEK MESICNE' (4,167) = Monthly statement issuance (Czech: 'monthly fee'); 'POPLATEK TYDNE' (240) = Weekly statement issuance (Czech: 'weekly fee'); 'POPLATEK PO OBRATU' (93) = Statement issued after each transaction (Czech: 'after turnover')
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON account.account_id = disp.account_id"
+        cardinality: many_to_one
+      - target_table: district
+        condition: "LEFT JOIN district ON account.district_id = district.district_id"
+        cardinality: many_to_one
+      - target_table: trans
+        condition: "LEFT JOIN trans ON account.account_id = trans.account_id"
+        cardinality: many_to_one
+      - target_table: order
+        condition: "LEFT JOIN order ON account.account_id = order.account_id"
+        cardinality: many_to_one
+      - target_table: loan
+        condition: "LEFT JOIN loan ON account.account_id = loan.account_id"
+        cardinality: many_to_one
+    measures:
+      - id: earliest_account_date
+        expr: "MIN(DATE(date))"
+        synonyms: [first account date, earliest open date, minimum account date]
+        desc: "Earliest account date in the selected set, parsed from the text date column."
+      - id: latest_account_date
+        expr: "MAX(DATE(date))"
+        synonyms: [most recent account date, latest open date, maximum account date]
+        desc: "Latest account date in the selected set, parsed from the text date column."
+      - id: total_accounts
+        expr: "COUNT(DISTINCT account_id)"
+        synonyms: [account count, number of accounts, active accounts, account total]
+        desc: "Count of distinct account records in the table."
+      - id: monthly_statement_accounts
+        expr: "SUM(CASE WHEN frequency = 'POPLATEK MESICNE' THEN 1 ELSE 0 END)"
+        synonyms: [monthly statement count, monthly fee accounts, monthly accounts]
+        desc: "Count of accounts whose statements are issued monthly (frequency 'POPLATEK MESICNE')."
+      - id: weekly_statement_accounts
+        expr: "SUM(CASE WHEN frequency = 'POPLATEK TYDNE' THEN 1 ELSE 0 END)"
+        synonyms: [weekly statement count, weekly fee accounts, weekly accounts]
+        desc: "Count of accounts whose statements are issued weekly (frequency 'POPLATEK TYDNE')."
+      - id: per_transaction_statement_accounts
+        expr: "SUM(CASE WHEN frequency = 'POPLATEK PO OBRATU' THEN 1 ELSE 0 END)"
+        synonyms: [after-transaction statement accounts, transaction statement count, after turnover accounts]
+        desc: "Count of accounts whose statements are issued after each transaction (frequency 'POPLATEK PO OBRATU')."
+  - table_name: card
+    name: "Payment Card Portfolio Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - card_id (bigint): The unique identifier for a payment card issued to a customer.
+        observed: 892 rows, 0% empty, 892 distinct, range 1 .. 1247
+      - disp_id (bigint): The unique identifier linking a client to an account with disposition rights, such as owner or user.
+        observed: 892 rows, 0% empty, 892 distinct, range 9 .. 13660
+      - issued (nvarchar): The date on which the payment card was issued to the account holder, stored as text.
+        observed: 892 rows, 0% empty, 607 distinct, range 1993-11-07 .. 1998-12-29, format YYYY-MM-DD
+      - type (nvarchar): The product tier or category of the payment card, such as classic, junior, or gold.
+        observed: 892 rows, 0% empty, 3 distinct, range classic .. junior
+        values: 'classic' (659) = Standard everyday card product tier; 'junior' (145) = Youth card tier for younger account holders; 'gold' (88) = Premium card product tier
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON card.disp_id = disp.disp_id"
+        cardinality: many_to_one
+    measures:
+      - id: disposition_link_count
+        expr: "COUNT(DISTINCT disp_id)"
+        synonyms: [disposition count, linked account holders, card holder links]
+        desc: "Number of distinct client-to-account disposition links that have a card attached."
+      - id: first_issue_date
+        expr: "MIN(DATE(issued))"
+        synonyms: [earliest issue date, start of issuance]
+        desc: "Earliest card issue date in the selection."
+      - id: latest_issue_date
+        expr: "MAX(DATE(issued))"
+        synonyms: [last issue date, most recent issuance]
+        desc: "Most recent card issue date in the selection."
+  - table_name: client
+    name: "Financial Client Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - birth_date (nvarchar): The date on which the client was born, stored as text and used to derive client age.
+        observed: 5,369 rows, 0% empty, 4,738 distinct
+      - client_id (bigint): The unique identifier assigned to each client in the system.
+        observed: 5,369 rows, 0% empty, 5,369 distinct, range 1 .. 13998
+      - district_id (bigint): The unique identifier of the geographic district to which a client is assigned.
+        observed: 5,369 rows, 0% empty, 77 distinct, range 1 .. 77
+      - gender (nvarchar): The self-reported gender identity of the client.
+        observed: 5,369 rows, 0% empty, 2 distinct
+        values: 'M' (2,724) = Male client; 'F' (2,645) = Female client
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON client.client_id = disp.client_id"
+        cardinality: many_to_one
+      - target_table: district
+        condition: "LEFT JOIN district ON client.district_id = district.district_id"
+        cardinality: many_to_one
+  - table_name: disp
+    name: "Customer Account Ownership Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - account_id (bigint): The unique identifier for a bank account.
+        observed: 5,369 rows, 0% empty, 4,500 distinct
+      - client_id (bigint): The unique identifier for a bank client, linking the client to their accounts and dispositions.
+        observed: 5,369 rows, 0% empty, 5,369 distinct
+      - disp_id (bigint): The unique identifier for a disposition record that links a client to an account and its access role.
+        observed: 5,369 rows, 0% empty, 5,369 distinct, range 1 .. 13690
+      - type (nvarchar): The relationship type between a client and an account, such as owner or authorized disponent.
+        observed: 5,369 rows, 0% empty, 2 distinct, range DISPONENT .. OWNER
+        values: 'OWNER' (4,500) = Client is the primary owner of the account; 'DISPONENT' (869) = Client is an authorized user with delegated access to the account
+    joins:
+      - target_table: client
+        condition: "LEFT JOIN client ON disp.client_id = client.client_id"
+        cardinality: many_to_one
+      - target_table: account
+        condition: "LEFT JOIN account ON disp.account_id = account.account_id"
+        cardinality: many_to_one
+      - target_table: trans
+        condition: "LEFT JOIN trans ON disp.account_id = trans.account_id"
+        cardinality: many_to_one
+      - target_table: order
+        condition: "LEFT JOIN order ON disp.account_id = order.account_id"
+        cardinality: many_to_one
+      - target_table: loan
+        condition: "LEFT JOIN loan ON disp.account_id = loan.account_id"
+        cardinality: many_to_one
+      - target_table: card
+        condition: "LEFT JOIN card ON disp.disp_id = card.disp_id"
+        cardinality: many_to_one
+    measures:
+      - id: total_dispositions
+        expr: "COUNT(*)"
+        synonyms: [disposition count, total client-account links, total access records]
+        desc: "Count of all client-to-account disposition records."
+      - id: distinct_clients
+        expr: "COUNT(DISTINCT client_id)"
+        synonyms: [unique clients, client count, customers with accounts]
+        desc: "Count of unique clients linked to at least one account through a disposition."
+      - id: distinct_accounts
+        expr: "COUNT(DISTINCT account_id)"
+        synonyms: [unique accounts, account count, active linked accounts]
+        desc: "Count of unique bank accounts that have at least one linked client disposition."
+      - id: avg_clients_per_account
+        expr: "COUNT(*) * 1.0 / NULLIF(COUNT(DISTINCT account_id), 0)"
+        synonyms: [clients per account, customers per account, average account holders]
+        desc: "Average number of client dispositions per linked account, calculated as total dispositions divided by distinct accounts."
+      - id: account_ownership_coverage
+        expr: "COUNT(DISTINCT CASE WHEN type = 'OWNER' THEN account_id END) * 1.0 / NULLIF(COUNT(DISTINCT account_id), 0)"
+        synonyms: [owner coverage, percent of accounts with owner, ownership rate]
+        desc: "Share of distinct accounts that have at least one client recorded as OWNER."
+      - id: delegated_access_account_share
+        expr: "COUNT(DISTINCT CASE WHEN type = 'DISPONENT' THEN account_id END) * 1.0 / NULLIF(COUNT(DISTINCT account_id), 0)"
+        synonyms: [share of accounts with authorized users, delegated access rate, accounts with disponents percent]
+        desc: "Share of distinct accounts that have at least one DISPONENT (authorized user with delegated access)."
+  - table_name: district
+    name: "Regional Financial Districts Reference"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - A10 (float) [unit: %]: The share of the district's inhabitants who live in urban areas, likely expressed as a percentage or ratio.
+        observed: 77 rows, 0% empty, 70 distinct, range 33.9 .. 100, unit %
+      - A11 (bigint) [unit: CZK]: The average salary earned by residents of the district, likely in local currency.
+        observed: 77 rows, 0% empty, 76 distinct, range 8110 .. 12541, unit CZK
+      - A12 (float) [unit: %]: The unemployment rate in the district for the first reference year, likely expressed as a percentage.
+        observed: 77 rows, 1.3% empty, 41 distinct, range 0.2 .. 7.3, unit %
+      - A13 (float) [unit: %]: The unemployment rate in the district for the second reference year, likely expressed as a percentage.
+        observed: 77 rows, 0% empty, 73 distinct, range 0.43 .. 9.4, unit %
+      - A14 (bigint) [unit: per 1000]: The number of entrepreneurs per 1,000 inhabitants in the district.
+        observed: 77 rows, 0% empty, 44 distinct, range 81 .. 167, unit per 1000
+      - A15 (bigint): The number of crimes recorded in the district for the first reference year.
+        observed: 77 rows, 1.3% empty, 75 distinct, range 818 .. 85677
+      - A16 (bigint): The number of crimes recorded in the district for the second reference year.
+        observed: 77 rows, 0% empty, 76 distinct, range 888 .. 99107
+      - A2 (nvarchar): The name of the district, likely identifying the locality or administrative area it covers.
+        observed: 77 rows, 0% empty, 77 distinct, range Benesov .. Znojmo
+      - A3 (nvarchar): The broader geographic region to which the district belongs.
+        observed: 77 rows, 0% empty, 8 distinct, range central Bohemia .. west Bohemia
+        values: 'south Moravia' (14) = South Moravia region (Jihomoravský kraj), southeastern Czech Republic; 'central Bohemia' (12) = Central Bohemia region (Středočeský kraj), surrounding Prague; 'east Bohemia' (11) = East Bohemia region (Východočeský kraj), northeastern Czech Republic; 'north Moravia' (11) = North Moravia region, northeastern Czech Republic; 'north Bohemia' (10) = North Bohemia region (Ústí nad Labem area), northern Czech Republic; 'west Bohemia' (10) = West Bohemia region (Plzeň area), western Czech Republic; 'south Bohemia' (8) = South Bohemia region (České Budějovice area), southern Czech Republic; 'Prague' (1) = Prague, the Czech capital city district
+      - A4 (nvarchar): The total number of inhabitants in the district. Stored as text, so it should be cast to a numeric type before aggregation.
+        observed: 77 rows, 0% empty, 77 distinct, range 102609 .. 95907
+      - A5 (nvarchar): The count of municipalities in the district with fewer than 500 inhabitants. Stored as text, so it should be cast to a numeric type before aggregation.
+        observed: 77 rows, 0% empty, 53 distinct, range 0 .. 99
+      - A6 (nvarchar): The count of municipalities in the district with between 500 and 1,999 inhabitants. Stored as text, so it should be cast to a numeric type before aggregation.
+        observed: 77 rows, 0% empty, 36 distinct, range 0 .. 8
+      - A7 (nvarchar): The count of municipalities in the district with between 2,000 and 9,999 inhabitants. Stored as text, so it should be cast to a numeric type before aggregation.
+        observed: 77 rows, 0% empty, 17 distinct, range 0 .. 9
+        values: '4' (12) = Four municipalities with 2,000 to 9,999 inhabitants; '6' (11) = Six municipalities with 2,000 to 9,999 inhabitants; '7' (10) = Seven municipalities with 2,000 to 9,999 inhabitants; '5' (9) = Five municipalities with 2,000 to 9,999 inhabitants; '10' (5) = Ten municipalities with 2,000 to 9,999 inhabitants; '3' (5) = Three municipalities with 2,000 to 9,999 inhabitants; '8' (5) = Eight municipalities with 2,000 to 9,999 inhabitants; '0' (4) = No municipalities with 2,000 to 9,999 inhabitants; '2' (3) = Two municipalities with 2,000 to 9,999 inhabitants; '1' (3) = One municipality with 2,000 to 9,999 inhabitants; '13' (2) = Thirteen municipalities with 2,000 to 9,999 inhabitants; '12' (2) = Twelve municipalities with 2,000 to 9,999 inhabitants; '18' (2) = Eighteen municipalities with 2,000 to 9,999 inhabitants; '9' (1) = Nine municipalities with 2,000 to 9,999 inhabitants; '20' (1) = Twenty municipalities with 2,000 to 9,999 inhabitants; '14' (1) = Fourteen municipalities with 2,000 to 9,999 inhabitants; '11' (1) = Eleven municipalities with 2,000 to 9,999 inhabitants
+      - A8 (bigint): The count of municipalities in the district with more than 10,000 inhabitants.
+        observed: 77 rows, 0% empty, 6 distinct, range 0 .. 5
+        values: '1' (34) = One municipality above 10,000 inhabitants; '2' (23) = Two municipalities above 10,000 inhabitants; '3' (12) = Three municipalities above 10,000 inhabitants; '0' (4) = No municipalities above 10,000 inhabitants; '4' (3) = Four municipalities above 10,000 inhabitants; '5' (1) = Five municipalities above 10,000 inhabitants
+      - A9 (bigint): The total number of cities located within the district.
+        observed: 77 rows, 0% empty, 11 distinct, range 1 .. 11
+        values: '6' (14) = Six cities located within the district; '4' (12) = Four cities located within the district; '7' (11) = Seven cities located within the district; '5' (10) = Five cities located within the district; '10' (7) = Ten cities located within the district; '9' (7) = Nine cities located within the district; '8' (7) = Eight cities located within the district; '1' (4) = One city located within the district; '11' (2) = Eleven cities located within the district; '3' (2) = Three cities located within the district; '2' (1) = Two cities located within the district
+      - district_id (bigint): The unique identifier for a district.
+        observed: 77 rows, 0% empty, 77 distinct, range 1 .. 77
+    joins:
+      - target_table: client
+        condition: "LEFT JOIN client ON district.district_id = client.district_id"
+        cardinality: many_to_one
+      - target_table: account
+        condition: "LEFT JOIN account ON district.district_id = account.district_id"
+        cardinality: many_to_one
+  - table_name: loan
+    name: "Loan Portfolio Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - account_id (bigint): The unique identifier for the bank account associated with the loan.
+        observed: 682 rows, 0% empty, 682 distinct
+      - amount (bigint): The total principal amount of money lent to the borrower under the loan.
+        observed: 682 rows, 0% empty, 645 distinct
+      - date (nvarchar): The date on which the loan was granted or the associated record was created, stored as text.
+        observed: 682 rows, 0% empty, 559 distinct, range 1993-07-05 .. 1998-12-08, format YYYY-MM-DD
+      - duration (bigint) [unit: months]: The total term length of the loan, typically measured in months.
+        observed: 682 rows, 0% empty, 5 distinct, range 12 .. 60, unit months
+        values: '60' (145) = Loan term of 60 months (five years); '48' (138) = Loan term of 48 months (four years); '24' (138) = Loan term of 24 months (two years); '12' (131) = Loan term of 12 months (one year); '36' (130) = Loan term of 36 months (three years)
+      - loan_id (bigint): The unique identifier for an individual loan record.
+        observed: 682 rows, 0% empty, 682 distinct
+      - payments (float): The scheduled periodic repayment amount due on the loan.
+        observed: 682 rows, 0% empty, 577 distinct
+      - status (nvarchar): The current state of the loan contract, such as active, finished, or in default.
+        observed: 682 rows, 0% empty, 4 distinct, range A .. D
+        values: 'C' (403) = Running contract, payments up to date; 'A' (203) = Finished contract, fully repaid without problems; 'D' (45) = Running contract, client in debt (confirmed by a person); 'B' (31) = Finished contract, loan not repaid
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON loan.account_id = disp.account_id"
+        cardinality: many_to_one
+      - target_table: account
+        condition: "LEFT JOIN account ON loan.account_id = account.account_id"
+        cardinality: many_to_one
+    measures:
+      - id: amount
+        expr: "SUM(amount)"
+        synonyms: [loan amount, principal, loan principal]
+        desc: "The total principal amount of money lent to the borrower under the loan."
+      - id: total_loan_amount
+        expr: "SUM(amount)"
+        synonyms: [total principal, total lent, loan volume amount, credit extended]
+        desc: "Sum of principal amounts lent across all loans."
+      - id: average_loan_amount
+        expr: "AVG(CAST(amount AS REAL))"
+        synonyms: [average principal, mean loan size, avg loan amount]
+        desc: "Average principal amount per loan."
+      - id: max_loan_amount
+        expr: "MAX(amount)"
+        synonyms: [maximum loan, biggest loan, peak loan size]
+        desc: "Largest principal amount of any single loan."
+      - id: average_loan_term_months
+        expr: "AVG(CAST(duration AS REAL))"
+        synonyms: [average term, mean duration, avg loan length]
+        desc: "Average total term length of loans in months."
+      - id: current_loan_count
+        expr: "COUNT(CASE WHEN status = 'C' THEN loan_id END)"
+        synonyms: [performing loans, loans in good standing, up-to-date loans]
+        desc: "Number of running loans with payments up to date (status C)."
+  - table_name: order
+    name: "Customer Order Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - account_id (bigint): The unique internal identifier of the bank account associated with a transaction or order.
+        observed: 6,471 rows, 0% empty, 3,758 distinct, range 1 .. 11362
+      - account_to (bigint): The account number of the counterparty receiving funds in a transaction.
+        observed: 6,471 rows, 0% empty, 6,446 distinct
+      - amount (float): The monetary value of a transaction, typically in the bank's base currency.
+        observed: 6,471 rows, 0% empty, 4,412 distinct
+      - bank_to (nvarchar): The code of the bank holding the counterparty account that receives a transaction.
+        observed: 6,471 rows, 0% empty, 13 distinct, range AB .. YZ
+        values: 'QR' (531); 'YZ' (521); 'AB' (519); 'WX' (515); 'ST' (511); 'KL' (500); 'UV' (499); 'IJ' (496); 'GH' (487); 'OP' (485); 'EF' (483); 'MN' (466); 'CD' (458)
+      - k_symbol (nvarchar): A code classifying the purpose or category of a bank transaction, such as insurance payment, sanction interest, or household expense.
+        observed: 6,471 rows, 21.3% empty, 4 distinct, range LEASING .. UVER
+        values: 'SIPO' (3,502) = Household expense payment (Czech 'domácnost'); 'UVER' (717) = Loan payment (Czech 'úvěr'); 'POJISTNE' (532) = Insurance payment (Czech 'pojistné'); 'LEASING' (341) = Leasing payment
+      - order_id (bigint): The unique identifier for a standing (permanent) payment order linked to an account.
+        observed: 6,471 rows, 0% empty, 6,471 distinct, range 29401 .. 46338
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON order.account_id = disp.account_id"
+        cardinality: many_to_one
+      - target_table: account
+        condition: "LEFT JOIN account ON order.account_id = account.account_id"
+        cardinality: many_to_one
+    measures:
+      - id: min_order_amount
+        expr: "MIN(amount)"
+        synonyms: [smallest order, min amount, lowest order value]
+        desc: "Smallest single order amount in the selected set."
+      - id: amount
+        expr: "SUM(amount)"
+        synonyms: [transaction amount, payment value, transaction value]
+        desc: "The monetary value of a transaction, typically in the bank's base currency."
+      - id: total_order_amount
+        expr: "SUM(amount)"
+        synonyms: [total amount, order value total, total transaction value, sum of amount]
+        desc: "Sum of the monetary amount across all order records."
+      - id: average_order_amount
+        expr: "AVG(amount)"
+        synonyms: [avg order value, mean amount, average transaction amount]
+        desc: "Mean monetary amount per order record."
+      - id: max_order_amount
+        expr: "MAX(amount)"
+        synonyms: [largest order, max amount, highest order value]
+        desc: "Largest single order amount in the selected set."
+      - id: distinct_account_count
+        expr: "COUNT(DISTINCT account_id)"
+        synonyms: [unique accounts, active accounts, account count]
+        desc: "Number of unique internal accounts associated with orders."
+  - table_name: trans
+    name: "Account Transaction Activity Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - account (bigint): The account number associated with the banking transaction or balance record.
+        observed: 1,056,320 rows, 72% empty, 7,665 distinct
+      - account_id (bigint): The internal system key uniquely identifying an account record.
+        observed: 1,056,320 rows, 0% empty, 4,500 distinct, range 1 .. 11382
+      - amount (bigint): The monetary value of the transaction.
+        observed: 1,056,320 rows, 0% empty, 35,890 distinct
+      - balance (bigint): The account balance recorded after the transaction was processed.
+        observed: 1,056,320 rows, 0% empty, 111,042 distinct
+      - bank (nvarchar): The code identifying the bank that holds the account or processed the transaction.
+        observed: 1,056,320 rows, 74.1% empty, 13 distinct, range AB .. YZ
+        values: 'QR' (22,285); 'AB' (21,720); 'ST' (21,711); 'YZ' (21,582); 'GH' (21,499); 'EF' (21,293); 'KL' (21,234); 'UV' (21,167); 'OP' (21,094); 'IJ' (20,525); 'WX' (20,178); 'MN' (19,623); 'CD' (19,597)
+      - date (nvarchar): The calendar date on which the transaction or record occurred, stored as text.
+        observed: 1,056,320 rows, 0% empty, 2,191 distinct, range 1993-01-01 .. 1998-12-31, format YYYY-MM-DD
+      - k_symbol (nvarchar): The classification code describing the purpose or category of a transaction, such as insurance payment, interest, or household expense.
+        observed: 1,056,320 rows, 45.6% empty, 8 distinct, range   .. UVER
+        values: 'UROK' (183,114) = Interest credited to the account; 'SLUZBY' (155,832) = Payment for statement or bank service fees; 'SIPO' (118,065) = Household expense payment; ' ' (53,433) = No classification recorded; 'DUCHOD' (30,338) = Pension payment received; 'POJISTNE' (18,500) = Insurance payment; 'UVER' (13,580) = Loan repayment; 'SANKC. UROK' (1,577) = Penalty interest charged
+      - operation (nvarchar): The method or channel used to execute the transaction, such as cash deposit, credit card withdrawal, or bank transfer.
+        observed: 1,056,320 rows, 17.3% empty, 5 distinct, range PREVOD NA UCET .. VYBER KARTOU
+        values: 'VYBER' (434,918) = Cash withdrawal at teller or ATM; 'PREVOD NA UCET' (208,283) = Transfer out to another account; 'VKLAD' (156,743) = Cash deposit into account; 'PREVOD Z UCTU' (65,226) = Transfer in from another account; 'VYBER KARTOU' (8,036) = Credit card cash withdrawal
+      - trans_id (bigint): The unique identifier for an individual banking transaction.
+        observed: 1,056,320 rows, 0% empty, 1,056,320 distinct, range 1 .. 3682987
+      - type (nvarchar): The direction of the transaction, indicating whether funds were credited to or withdrawn from the account.
+        observed: 1,056,320 rows, 0% empty, 3 distinct, range PRIJEM .. VYDAJ
+        values: 'VYDAJ' (634,571) = Debit: funds withdrawn or spent from account; 'PRIJEM' (405,083) = Credit: funds received into account; 'VYBER' (16,666) = Withdrawal: cash taken out of account
+    joins:
+      - target_table: disp
+        condition: "LEFT JOIN disp ON trans.account_id = disp.account_id"
+        cardinality: many_to_one
+      - target_table: account
+        condition: "LEFT JOIN account ON trans.account_id = account.account_id"
+        cardinality: many_to_one
+    measures:
+      - id: loan_repayment_amount
+        expr: "SUM(CASE WHEN k_symbol = 'UVER' THEN amount ELSE 0 END)"
+        synonyms: [loan payments, debt repayments]
+        desc: "Sum of amounts classified as loan repayments (k_symbol UVER)."
+      - id: balance
+        expr: "AVG(balance)"
+        synonyms: [account balance, running balance, closing balance]
+        desc: "The account balance recorded after the transaction was processed."
+      - id: amount
+        expr: "SUM(amount)"
+        synonyms: [transaction amount, transaction value, payment amount]
+        desc: "The monetary value of the transaction."
+      - id: total_amount
+        expr: "SUM(amount)"
+        synonyms: [total transaction value, gross transaction volume, total amount moved]
+        desc: "Sum of the monetary value of all transactions, regardless of direction."
+      - id: average_transaction_amount
+        expr: "AVG(CAST(amount AS REAL(18, 2)))"
+        synonyms: [average transaction value, mean transaction size, avg transaction amount]
+        desc: "Mean monetary value per transaction."
+      - id: total_credit_amount
+        expr: "SUM(CASE WHEN type = 'PRIJEM' THEN amount ELSE 0 END)"
+        synonyms: [total deposits, inflow amount, money received, credits]
+        desc: "Sum of amounts where funds were received into the account (type PRIJEM)."
+
+## Question
+Among the accounts who have loan validity more than 24 months, list out the accounts that have the lowest approved amount and have account opening date before 1997.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

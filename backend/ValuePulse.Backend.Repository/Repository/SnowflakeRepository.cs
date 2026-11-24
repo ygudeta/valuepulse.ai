@@ -44,7 +44,6 @@ namespace ValuePulse.Backend.Repository.Repository
         public AppDbContext _context { get; set; }
         public ArangoGraphService _graphService { get; set; }
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
         private readonly ITableJobScheduler _tableJobScheduler;
 
         public SnowflakeRepository(
@@ -53,7 +52,6 @@ namespace ValuePulse.Backend.Repository.Repository
             ArangoGraphService graphService,
             ILogger<SnowflakeRepository> logger,
             SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService,
             ITableJobScheduler tableJobScheduler)
         {
             _context = context;
@@ -61,7 +59,6 @@ namespace ValuePulse.Backend.Repository.Repository
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
             _tableJobScheduler = tableJobScheduler;
         }
 
@@ -89,6 +86,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 Account = authConnection.Resource.Account,
                 Username = authConnection.Auth.Credentials.Username,
                 Password = authConnection.Auth.Credentials.Password,
+                PrivateKey = PrivateKeyOf(authConnection),
                 Role = authConnection.Resource.Role,
                 Warehouse = authConnection.Resource.Warehouse,
                 Database = authConnection.Resource.Database
@@ -221,6 +219,9 @@ namespace ValuePulse.Backend.Repository.Repository
                                 if (snowFlakeLineage.Any())
                                 {
                                     var tableLineage = MapSnowflakeLineageToResponse(snowFlakeLineage, tableFullName);
+                                    tableLineage.ColumnLineage = await SqlColumnLineage.ForTableAsync(_sqlGlotClient,
+                                        await BuildStatementsAsync(snoflakeConnectionString, dbName, schemaName, table.Name),
+                                        "snowflake", dbName, schemaName, table.Name, tableLineage.Upstreams, CancellationToken.None);
                                     string lineageKey = GenerateDeterministicKey("snowflake", connIdString, dbName, schemaName, table.Name, "lineage");
                                     var lineageVertex = new TableLineageVertex
                                     {
@@ -281,6 +282,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 Account = authConnection.Resource.Account,
                 Username = authConnection.Auth.Credentials.Username,
                 Password = authConnection.Auth.Credentials.Password,
+                PrivateKey = PrivateKeyOf(authConnection),
                 Role = authConnection.Resource.Role,
                 Warehouse = authConnection.Resource.Warehouse,
                 Database = authConnection.Resource.Database
@@ -291,7 +293,7 @@ namespace ValuePulse.Backend.Repository.Repository
             try
             {
                 await using var snowflakeDbConnection = new SnowflakeDbConnection(snowflakeConnectionString);
-                await snowflakeDbConnection.OpenAsync(cancellationToken);
+                await OpenResilientAsync(snowflakeDbConnection, cancellationToken);
                 return true;
             }
             catch (Exception ex)
@@ -299,6 +301,37 @@ namespace ValuePulse.Backend.Repository.Repository
                 _logger.LogError(ex, "Snowflake connection test failed.");
                 throw;
             }
+        }
+
+        /// <summary>
+        /// The statements that built a table or view, newest first: the view's DDL, and CREATE … AS SELECT / INSERT /
+        /// MERGE statements naming it in the database's query history (INFORMATION_SCHEMA keeps 7 days).
+        /// </summary>
+        private async Task<List<string>> BuildStatementsAsync(string connectionString, string db, string schema, string table)
+        {
+            var list = new List<string>();
+            try
+            {
+                await using var conn = new SnowflakeDbConnection(connectionString);
+                await OpenResilientAsync(conn, CancellationToken.None);
+                var full = $"\"{db}\".\"{schema}\".\"{table}\"";
+                try
+                {
+                    await using var ddl = conn.CreateCommand();
+                    ddl.CommandText = $"SELECT GET_DDL('VIEW', '{full.Replace("'", "''")}')";
+                    if (await ddl.ExecuteScalarAsync() is string v && v.Length > 0) list.Add(v);
+                }
+                catch { /* not a view */ }
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $@"SELECT query_text FROM TABLE(""{db.Replace("\"", "")}"".INFORMATION_SCHEMA.QUERY_HISTORY(RESULT_LIMIT => 10000))
+                    WHERE execution_status = 'SUCCESS' AND query_type IN ('CREATE_TABLE_AS_SELECT', 'INSERT', 'MERGE', 'CREATE_VIEW')
+                      AND query_text ILIKE '%{table.Replace("'", "''").Replace("%", "")}%'
+                    ORDER BY start_time DESC LIMIT 20";
+                await using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync()) if (!r.IsDBNull(0)) list.Add(r.GetString(0));
+            }
+            catch (Exception ex) { _logger.LogWarning("Snowflake statements for column lineage of {Table}: {Error}", table, ex.Message); }
+            return list;
         }
 
         public TableLineageResponse MapSnowflakeLineageToResponse(List<LineageRelationship> relationships, string centralObjectName)
@@ -378,6 +411,79 @@ namespace ValuePulse.Backend.Repository.Repository
             return new TableInfo { Name = objectName ?? "" };
         }
 
+        /// <summary>The PEM private key of a key-pair connection (credentials.privateKey), or null.</summary>
+        public static string PrivateKeyOf(ConnectionDB c) => PrivateKeyOf(c.Auth?.Credentials);
+        public static string PrivateKeyOf(ConnectionPost c) => PrivateKeyOf(c.Auth?.Credentials);
+        private static string PrivateKeyOf(Credentials creds) =>
+            creds?.ExtensionData != null && creds.ExtensionData.TryGetValue("privateKey", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
+                ? v.GetString() : null;
+
+        private static string ConnectionStringOf(ConnectionDB c) => new SnowflakeConnectionParameters
+        {
+            Account = c.Resource.Account, Username = c.Auth.Credentials.Username, Password = c.Auth.Credentials.Password,
+            PrivateKey = PrivateKeyOf(c), Role = c.Resource.Role, Warehouse = c.Resource.Warehouse, Database = c.Resource.Database
+        }.BuildConnectionString();
+
+        /// <summary>An unopened connection to the source (bulk loading a WorkIQ sheet as a table).</summary>
+        /// <summary>
+        /// Opens a connection; when the driver answers "Unable to connect" (270001) from a stuck pooled session (the account
+        /// and network are fine: it lasts until the pool is dropped), the pool is cleared and the open tried once more.
+        /// </summary>
+        internal static async Task OpenResilientAsync(SnowflakeDbConnection connection, CancellationToken ct)
+        {
+            try { await connection.OpenAsync(ct); }
+            catch (Exception ex) when (ex.Message.Contains("Unable to connect", StringComparison.OrdinalIgnoreCase) ||
+                                       (ex is Snowflake.Data.Client.SnowflakeDbException sf && sf.ErrorCode == 270001))
+            {
+                Snowflake.Data.Client.SnowflakeDbConnectionPool.ClearAllPools();
+                await connection.OpenAsync(ct);
+            }
+        }
+
+        public System.Data.Common.DbConnection CreateConnection(ConnectionDB authConnection) => new SnowflakeDbConnection(ConnectionStringOf(authConnection));
+
+        /// <summary>Runs one statement that returns no rows (write-back DDL). The caller validates it.</summary>
+        public async Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken)
+        {
+            await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
+            await OpenResilientAsync(connection, cancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = 600;
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        /// <summary>A query whose rows are read as they arrive (large results, Arrow streaming), with the regular normalisation, safety check and a higher row cap.</summary>
+        public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
+        {
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.Snowflake);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
+            var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "snowflake", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected.");
+            var stopwatch = Stopwatch.StartNew();
+            var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
+            await OpenResilientAsync(connection, cancellationToken);
+            var command = connection.CreateCommand();
+            command.CommandText = paged.PaginatedSql;
+            command.CommandTimeout = 600;
+            System.Data.Common.DbDataReader reader;
+            try { reader = await command.ExecuteReaderAsync(cancellationToken); }
+            catch (Exception ex)
+            {
+                await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, transpiled.TranspiledSql);
+                throw;
+            }
+            return new StreamingQuery(reader, paged.PaginatedSql, async (rows, ok, error) =>
+            {
+                stopwatch.Stop();
+                await reader.DisposeAsync(); await command.DisposeAsync(); await connection.DisposeAsync();
+                await LogQueryAsync(request, stopwatch.Elapsed, rows, ok, error, transpiled.TranspiledSql);
+            });
+        }
+
         public async Task<QueryModel> ExecuteQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
             var snowflakeParameters = new SnowflakeConnectionParameters
@@ -385,6 +491,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 Account = authConnection.Resource.Account,
                 Username = authConnection.Auth.Credentials.Username,
                 Password = authConnection.Auth.Credentials.Password,
+                PrivateKey = PrivateKeyOf(authConnection),
                 Role = authConnection.Resource.Role,
                 Warehouse = authConnection.Resource.Warehouse,
                 Database = authConnection.Resource.Database,
@@ -439,6 +546,37 @@ namespace ValuePulse.Backend.Repository.Repository
                 }
 
                 request.Input = finalQuery.PaginatedSql;
+                if (!string.IsNullOrWhiteSpace(snowflakeParameters.PrivateKey))
+                {
+                    // key-pair service users: the SQL REST API wants a bearer token; the driver signs its own JWT
+                    // (as streaming and write-back do), so dashboards and the JSON query path work too
+                    await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
+                    await OpenResilientAsync(connection, cancellationToken);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = finalQuery.PaginatedSql;
+                    command.CommandTimeout = 600;
+                    await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+                    for (var i = 0; i < reader.FieldCount; i++)
+                        columns.Add(new ColumnInfo { Name = reader.GetName(i), Type = reader.GetDataTypeName(i) });
+                    while (await reader.ReadAsync(cancellationToken))
+                    {
+                        var row = new List<object>(reader.FieldCount);
+                        for (var i = 0; i < reader.FieldCount; i++)
+                            row.Add(await reader.IsDBNullAsync(i, cancellationToken) ? null : reader.GetValue(i));
+                        rows.Add(row);
+                    }
+                    queryModel.ExecutedSql = finalQuery.PaginatedSql;
+                    queryModel.Output = new OutputModel
+                    {
+                        Columns = new ColumnDataModel { Total = columns.Count, Data = columns },
+                        Rows = new RowDataModel { Total = rows.Count.ToString(), Data = rows }
+                    };
+                    queryModel.ExecutionTimeMs = stopwatch.Elapsed.TotalMilliseconds;
+                    queryModel.EndTimeUtc = DateTime.UtcNow;
+                    success = true;
+                }
+                else
+                {
                 var result = await sqlRunner.ExecuteQueryAsync(request, snowflakeParameters.Warehouse, snowflakeParameters.Database, snowflakeParameters.Schema);
 
                 queryModel.ExecutedSql = finalQuery.PaginatedSql;
@@ -449,6 +587,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 rows = result.Output?.Rows?.Data ?? new List<List<object>>();
                 columns = result.Output?.Columns?.Data ?? new List<ColumnInfo>();
                 success = true;
+                }
             }
             catch (Exception ex)
             {

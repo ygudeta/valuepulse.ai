@@ -1,0 +1,3 @@
+snapshot: 0 overrides
+set 51 components to bkx4e4x0gr/claude-haiku-5-5
+R1 r0: 96.2s, 16 calls (0 failed), models [claude-haiku-5-5] 

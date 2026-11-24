@@ -15,17 +15,38 @@ COMMON=(--exclude .DS_Store --exclude '*.log' --exclude .idea/ --exclude .vs/ --
 rsync -a --delete "${COMMON[@]}" \
   --exclude bin/ --exclude obj/ --exclude .venv/ --exclude __pycache__/ --exclude TestResults/ \
   --exclude '*.pem' --exclude '*.p8' --exclude '*.pfx' --exclude Snowflake.Key/ \
-  --exclude ValuePulse.Backend.GroundTests/ \
+  --exclude ValuePulse.Backend.GroundTests/ --exclude App_Data/ \
   "$WS/ValuePulse.Backend-master/" "$REPO/backend/"
 
 rsync -a --delete "${COMMON[@]}" \
   --exclude node_modules/ --exclude dist/ --exclude coverage/ --exclude test-results/ --exclude playwright-report/ \
-  --exclude .env.local --exclude tests/harness/ \
+  --exclude .env.local --exclude tests/harness/ --exclude public/workiq/ \
   "$WS/web-spa-client-prod/" "$REPO/frontend/"
 
+# WorkIQ desktop sync client (Computers): source only
+if [ -d "$WS/workiq-desktop" ]; then
+  rsync -a --delete "${COMMON[@]}" --exclude bin/ --exclude obj/ --exclude publish/ "$WS/workiq-desktop/" "$REPO/workiq-desktop/"
+fi
+
 mkdir -p "$REPO/local-dev"
-for f in run-backend.sh start-db.sh package.json package-lock.json scopes.json; do
+for f in run-backend.sh dev-env.sh start-db.sh package.json package-lock.json scopes.json; do
   [ -f "$WS/local-dev/$f" ] && cp "$WS/local-dev/$f" "$REPO/local-dev/$f"
+done
+# project skills (how PulseIQ / Work should build things, e.g. data-rich-work)
+if [ -d "$WS/.claude/skills" ]; then
+  mkdir -p "$REPO/.claude/skills"
+  rsync -a --delete "${COMMON[@]}" "$WS/.claude/skills/" "$REPO/.claude/skills/"
+fi
+
+# patches to vendored editors (their built bundles under public/workiq/ stay out of git; these record our changes)
+if [ -d "$WS/local-dev/patches" ]; then
+  mkdir -p "$REPO/local-dev/patches"
+  rsync -a --delete "${COMMON[@]}" --include '*.patch' --include '*.md' --exclude '*' "$WS/local-dev/patches/" "$REPO/local-dev/patches/"
+fi
+# local services (no secrets: credentials stay in local-dev/.env.services)
+mkdir -p "$REPO/local-dev/services"
+for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do
+  [ -f "$WS/local-dev/services/$f" ] && cp "$WS/local-dev/services/$f" "$REPO/local-dev/services/$f"
 done
 
 if [ -n "$TESTS" ]; then

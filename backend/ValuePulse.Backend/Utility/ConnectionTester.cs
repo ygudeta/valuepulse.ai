@@ -66,6 +66,14 @@ namespace ValuePulse.Backend.API.Utility
                 {
                     ok = await _bigQueryRepository.TestConnection(request, cancellationToken);
                 }
+                else if (ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.IsStoragePlatform(request.Platform))
+                {
+                    // storage (WorkIQ): write, read back and delete a probe object
+                    var store = ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.FromConnection(
+                        request.Platform, request.Resource, request.Auth?.Method, request.Auth?.Credentials);
+                    try { await store.TestAsync(cancellationToken); ok = true; }
+                    finally { (store as IDisposable)?.Dispose(); }
+                }
                 else
                 {
                     return ConnectionTestResult.Fail($"Unsupported platform: {request.Platform}");

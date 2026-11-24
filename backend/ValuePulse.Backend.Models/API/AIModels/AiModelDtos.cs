@@ -139,6 +139,28 @@ public sealed class AiComponentDto
 
     [JsonPropertyName("isFallback"), JsonProperty("isFallback")]
     public bool IsFallback { get; set; }
+
+    /// <summary>Where the model comes from: override (this component), company (company default), routing (platform routing), default (platform default).</summary>
+    [JsonPropertyName("source"), JsonProperty("source")]
+    public string Source { get; set; } = "default";
+
+    [JsonPropertyName("sourceLabel"), JsonProperty("sourceLabel")]
+    public string SourceLabel { get; set; } = "";
+
+    /// <summary>The model this component uses when nothing is overridden here (what "Reset" goes back to).</summary>
+    [JsonPropertyName("inherited"), JsonProperty("inherited", NullValueHandling = NullValueHandling.Ignore)]
+    public AiInheritedModelDto? Inherited { get; set; }
+
+    /// <summary>Max output tokens set by an admin for this component (null = automatic).</summary>
+    [JsonPropertyName("maxTokens"), JsonProperty("maxTokens", NullValueHandling = NullValueHandling.Ignore)]
+    public int? MaxTokens { get; set; }
+
+    [JsonPropertyName("maxTokensSource"), JsonProperty("maxTokensSource", NullValueHandling = NullValueHandling.Ignore)]
+    public string? MaxTokensSource { get; set; }
+
+    /// <summary>Real usage over the last 30 days.</summary>
+    [JsonPropertyName("usage"), JsonProperty("usage")]
+    public AiComponentUsageDto Usage { get; set; } = new();
 }
 
 public sealed class AiProviderSettingsPayload
@@ -187,4 +209,41 @@ public sealed class AiUsageGroupDto : AiUsageSummaryDto
 
     [JsonPropertyName("label"), JsonProperty("label")]
     public string Label { get; set; } = "";
+}
+
+public sealed class AiInheritedModelDto
+{
+    [JsonPropertyName("model"), JsonProperty("model")]
+    public AiModelDto? Model { get; set; }
+
+    [JsonPropertyName("provider"), JsonProperty("provider")]
+    public AiProviderDto? Provider { get; set; }
+
+    [JsonPropertyName("sourceLabel"), JsonProperty("sourceLabel")]
+    public string SourceLabel { get; set; } = "";
+}
+
+public sealed class AiComponentUsageDto
+{
+    [JsonPropertyName("days"), JsonProperty("days")]
+    public int Days { get; set; } = 30;
+
+    [JsonPropertyName("requests"), JsonProperty("requests")]
+    public int Requests { get; set; }
+
+    [JsonPropertyName("inputTokens"), JsonProperty("inputTokens")]
+    public long InputTokens { get; set; }
+
+    [JsonPropertyName("outputTokens"), JsonProperty("outputTokens")]
+    public long OutputTokens { get; set; }
+
+    [JsonPropertyName("cost"), JsonProperty("cost")]
+    public decimal Cost { get; set; }
+
+    [JsonPropertyName("lastUsedAt"), JsonProperty("lastUsedAt", NullValueHandling = NullValueHandling.Ignore)]
+    public DateTime? LastUsedAt { get; set; }
+
+    /// <summary>Model that actually answered last (API id), to confirm the configuration.</summary>
+    [JsonPropertyName("lastModel"), JsonProperty("lastModel", NullValueHandling = NullValueHandling.Ignore)]
+    public string? LastModel { get; set; }
 }

@@ -10,6 +10,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatMarkdownDto), "markdown")]
     [JsonDerivedType(typeof(FormatListDto), "list")]
     [JsonDerivedType(typeof(FormatSqlDto), "sql")]
+    [JsonDerivedType(typeof(FormatSqlInsightDto), "sql_insight")]
     [JsonDerivedType(typeof(FormatButtonsDto), "buttons")]
     [JsonDerivedType(typeof(FormatCardsDto), "cards")]
     [JsonDerivedType(typeof(FormatDisksDto), "disks")]
@@ -34,6 +35,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatDashboardDto), "dashboard")]
     [JsonDerivedType(typeof(FormatMapDto), "map")]
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
+    [JsonDerivedType(typeof(FormatDocumentDto), "document")]
     public abstract class FormatCompoundBaseDto
     {
         [JsonPropertyName("id")]
@@ -79,6 +81,13 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         public string Data { get; set; }
     }
 
+    /// <summary>A deck or report written in Work mode: the document as JSON (slides or sections, sources), previewed in the chat and built as .pptx / .docx / .pdf.</summary>
+    public class FormatDocumentDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public string Data { get; set; } = "{}";
+    }
+
     public class FormatMarkdownDto : FormatCompoundBaseDto
     {
         [JsonPropertyName("data")]
@@ -120,6 +129,48 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     }
 
     // Matches TypeAIChat.FormatSQL  
+    /// <summary>
+    /// Explorer SQL assistant answer card: what the query returns, how it works, the data it uses, how ambiguous parts
+    /// were read, what was fixed, and checks (dialect, valid, read-only).
+    /// </summary>
+    public class FormatSqlInsightDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("headline")] public string? Headline { get; set; }
+        [JsonPropertyName("summary")] public string? Summary { get; set; }
+        [JsonPropertyName("steps")] public List<string> Steps { get; set; } = new();
+        [JsonPropertyName("tables")] public List<SqlInsightTable> Tables { get; set; } = new();
+        [JsonPropertyName("assumptions")] public List<string> Assumptions { get; set; } = new();
+        [JsonPropertyName("fixes")] public List<string> Fixes { get; set; } = new();
+        [JsonPropertyName("checks")] public List<SqlInsightCheck> Checks { get; set; } = new();
+        /// <summary>What stands out in the result (after the query ran).</summary>
+        [JsonPropertyName("highlights")] public List<string> Highlights { get; set; } = new();
+        /// <summary>Business definitions the answer used: KPIs, glossary terms, ontology entities and relationships, rules.</summary>
+        [JsonPropertyName("context")] public List<SqlInsightContext> Context { get; set; } = new();
+        [JsonPropertyName("caveat")] public string? Caveat { get; set; }
+    }
+
+    public class SqlInsightTable
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("why")] public string? Why { get; set; }
+    }
+
+    public class SqlInsightContext
+    {
+        /// <summary>kpi | term | entity | relationship | rule</summary>
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
+    }
+
+    public class SqlInsightCheck
+    {
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        /// <summary>ok | warn | info</summary>
+        [JsonPropertyName("status")] public string Status { get; set; } = "ok";
+        [JsonPropertyName("detail")] public string? Detail { get; set; }
+    }
+
     public class FormatSqlDto : FormatCompoundBaseDto
     {
         [JsonPropertyName("data")]
@@ -142,6 +193,10 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
             [JsonPropertyName("color")]
             public string? Color { get; set; }
+
+            /// <summary>small | large | full</summary>
+            [JsonPropertyName("size")]
+            public string? Size { get; set; }
         }
 
         [JsonPropertyName("data")]
@@ -530,6 +585,27 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
         [JsonPropertyName("names")]
         public List<string>? Names { get; set; }
+
+        /// <summary>How to rebuild this visual as a live PulseBI widget (its SQL and chart settings), so it can be added to a dashboard without asking again.</summary>
+        [JsonPropertyName("widget")]
+        public AnswerWidgetDto? Widget { get; set; }
+    }
+
+    /// <summary>An answer's visual as a dashboard widget: the query and how it is drawn.</summary>
+    public class AnswerWidgetDto
+    {
+        [JsonPropertyName("title")] public string? Title { get; set; }
+        [JsonPropertyName("description")] public string? Description { get; set; }
+        [JsonPropertyName("sql")] public string Sql { get; set; } = "";
+        /// <summary>bar, line, pie, map, kpi, table, ...</summary>
+        [JsonPropertyName("chartType")] public string ChartType { get; set; } = "table";
+        [JsonPropertyName("x")] public string? X { get; set; }
+        [JsonPropertyName("y")] public List<string> Y { get; set; } = new();
+        [JsonPropertyName("series")] public string? Series { get; set; }
+        [JsonPropertyName("size")] public string? Size { get; set; }
+        [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
+        [JsonPropertyName("measures")] public List<string> Measures { get; set; } = new();
+        [JsonPropertyName("dimensions")] public List<string> Dimensions { get; set; } = new();
     }
 
 

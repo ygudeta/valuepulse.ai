@@ -62,12 +62,52 @@ namespace Valuepulse.Backend.Agents.Tools
             // 3. FORMAT HISTORY
             var historyText = FormatHistory(context.ConversationHistory);
 
-            // 4. Build Prompt
-            string prompt = BuildPromptSimple(dialect, userRequest, currentSql, metadataContext, dialectRules, historyText);
+            // 4. Build Prompt (with the business definitions: glossary terms, KPI formulas, ontology, rules)
+            var businessContext = parameters.TryGetValue("business_context", out var bc) ? bc?.ToString() : null;
+            var definitions = parameters.TryGetValue("definitions", out var df) ? df?.ToString() : null;
+            string prompt = BuildPromptSimple(dialect, userRequest, currentSql, metadataContext, dialectRules, historyText, businessContext, definitions);
 
             // 5. Call AI
-            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt);
+            var rawResponse = await _openAIService.GetChatCompletionAsync(prompt, context.AiFor("sql-assistant-tool", "Sql Assistant Tool", "tier1"));
             return ParseOutput(rawResponse);
+        }
+
+        /// <summary>
+        /// "What stands out" in a query result, for a business reader. Only facts computed over the whole result
+        /// (totals, min/max with the row they occur in) and a sample of rows are given, and every number in the answer
+        /// must come from them.
+        /// </summary>
+        public async Task<ResultInsight> ExplainResultAsync(string question, string sql, string factsJson, string sampleJson, OrchestrationContext context)
+        {
+            var sb = new StringBuilder(4096);
+            sb.AppendLine("You are reading the result of a SQL query for a business user.");
+            sb.AppendLine($"Their question: {question}");
+            sb.AppendLine("SQL that produced the result:");
+            sb.AppendLine(sql);
+            sb.AppendLine();
+            sb.AppendLine("Facts computed over the WHOLE result (exact):");
+            sb.AppendLine(factsJson);
+            sb.AppendLine();
+            sb.AppendLine("First rows of the result (sample):");
+            sb.AppendLine(sampleJson);
+            sb.AppendLine();
+            sb.AppendLine("Write what stands out. Rules: use ONLY numbers that appear in the facts or rows above (round sensibly, keep units; rates between 0 and 1 are percentages);");
+            sb.AppendLine("do not invent totals, trends or causes that the data does not show; name the actual categories/rows; plain business language, no SQL.");
+            sb.AppendLine("Return JSON: {\"headline\": \"the single most important finding, max 14 words\", \"highlights\": [\"3-5 short findings, each with a concrete number\"], \"caveat\": \"one limitation of this result if there is a real one (e.g. only the first rows were shown, a small sample), else empty\"}");
+            var raw = await _openAIService.GetChatCompletionAsync(sb.ToString(), context.AiFor("sql-result-insight", "SQL Result Insight", "tier1"));
+            try
+            {
+                var json = LlmJsonHelper.ExtractJsonBlock(raw);
+                return JsonSerializer.Deserialize<ResultInsight>(json ?? "{}", new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new ResultInsight();
+            }
+            catch { return new ResultInsight { Headline = raw?.Trim() }; }
+        }
+
+        public class ResultInsight
+        {
+            public string? Headline { get; set; }
+            public List<string>? Highlights { get; set; }
+            public string? Caveat { get; set; }
         }
 
         // --- Helper to Format History ---
@@ -94,7 +134,7 @@ namespace Valuepulse.Backend.Agents.Tools
                 if (string.IsNullOrWhiteSpace(jsonContent))
                     throw new JsonException("No JSON block found.");
 
-                var result = JsonSerializer.Deserialize<SqlGenerationResult>(jsonContent, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                var result = JsonSerializer.Deserialize<SqlGenerationResult>(jsonContent, new JsonSerializerOptions { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
 
                 if (result == null) throw new JsonException("Result was null.");
 
@@ -118,7 +158,7 @@ namespace Valuepulse.Backend.Agents.Tools
             }
         }
 
-        private string BuildPromptSimple(string dialect, string userRequest, string currentSql, string metadataContext, string dialectRules, string history)
+        private string BuildPromptSimple(string dialect, string userRequest, string currentSql, string metadataContext, string dialectRules, string history, string? businessContext = null, string? definitions = null)
         {
             var sb = new StringBuilder(2048);
 
@@ -133,6 +173,23 @@ namespace Valuepulse.Backend.Agents.Tools
                 sb.AppendLine(metadataContext);
                 sb.AppendLine();
                 sb.AppendLine("TABLE NAMES: Use table names EXACTLY as shown in the `table_name` fields. They are already properly quoted.");
+                sb.AppendLine();
+            }
+
+            // ---- BUSINESS CONTEXT (glossary, KPI formulas, ontology, rules): the company's own definitions ----
+            if (!string.IsNullOrWhiteSpace(businessContext))
+            {
+                sb.AppendLine("Business context (the company's definitions; when the request uses one of these terms or KPIs, follow its formula and rules, and mention it in 'assumptions'):");
+                sb.AppendLine(businessContext.Length > 7000 ? businessContext[..7000] : businessContext);
+                sb.AppendLine();
+            }
+
+            // ---- DEFINITIONS MATCHED TO THIS REQUEST: binding when the request asks for that measure ----
+            if (!string.IsNullOrWhiteSpace(definitions))
+            {
+                sb.AppendLine("Company definitions that may match this request (certified/tested KPIs first):");
+                sb.AppendLine(definitions);
+                sb.AppendLine("If the request asks for one of these measures (by name or meaning, e.g. 'on-time rate' = On-Time Performance), you MUST compute it with exactly that formula (only adapt table aliases and dialect) instead of inventing another definition, and put its name in business_terms. Ignore the ones the request does not ask for.");
                 sb.AppendLine();
             }
 
@@ -167,14 +224,26 @@ namespace Valuepulse.Backend.Agents.Tools
             sb.AppendLine();
 
             // ---- OUTPUT FORMAT (Enforcing JSON) ----
+            // The explanation is shown to business users as a card, so it is structured and written for them:
+            // what the result answers, how the query gets there, what data it uses and what it assumed.
             sb.AppendLine("Return the response as JSON using this structure:");
             sb.AppendLine("{");
             sb.AppendLine("  \"sql\": \"...\",");
-            sb.AppendLine("  \"explanation\": \"...\"");
+            sb.AppendLine("  \"headline\": \"what the query returns, max 8 words, e.g. Top 3 brands per region in 1997\",");
+            sb.AppendLine("  \"summary\": \"one or two plain sentences for a business user: the question the result answers and how to read it\",");
+            sb.AppendLine("  \"steps\": [\"how the query works, in order, one short sentence each (filter, join, aggregate, rank...), 2-5 items\"],");
+            sb.AppendLine("  \"tables\": [{\"name\": \"table name as written in the SQL, without quotes\", \"why\": \"what it contributes, few words\"}],");
+            sb.AppendLine("  \"assumptions\": [\"how you interpreted anything ambiguous in the request (definitions, date ranges, which status counts); empty if none\"],");
+            sb.AppendLine("  \"fixes\": [\"ONLY when the request asks to fix, correct or change the current SQL: what was wrong and what you changed. A new question is not a fix: leave this empty and do not mention the current SQL anywhere\"],");
+            sb.AppendLine("  \"business_terms\": [\"exact names of the KPIs or glossary terms from the Business context that this SQL follows; empty if none\"],");
+            sb.AppendLine("  \"followups\": [\"2-3 natural next questions the user could ask about this data, phrased as requests\"],");
+            sb.AppendLine("  \"explanation\": \"the summary again, one sentence\"");
             sb.AppendLine("}");
             sb.AppendLine();
+            sb.AppendLine("Write the text fields for a business reader: no SQL keywords, no mention of these instructions or of the schema format.");
+            sb.AppendLine("If the request asks for a map or is about places (airports, stores, cities): when the result has one row per place (\"per airport\", \"by store\") and that place's table has latitude and longitude columns, you MUST select them (as latitude and longitude, and group by them), so each place is drawn as its own point; a state or country column alone would shade whole regions instead. Only when there are no coordinates, or the request is per state/country, select the state/country column.");
             sb.AppendLine("CRITICAL: If the request is impossible or ambiguous, do NOT output conversational text.");
-            sb.AppendLine("Return the JSON structure above. Put a SQL comment in 'sql' and your reasoning in 'explanation'.");
+            sb.AppendLine("Return the JSON structure above. Put a SQL comment in 'sql' and say what is missing in 'summary'.");
 
             return sb.ToString();
         }

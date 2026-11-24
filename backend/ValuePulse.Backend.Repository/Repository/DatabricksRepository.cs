@@ -55,22 +55,19 @@ namespace ValuePulse.Backend.Repository.Repository
         // REMOVED: OpenAiConnector, QdrantVectorService (Moved to Pipeline Service)
 
         private readonly SqlGlotClient _sqlGlotClient;
-        private readonly IOpenSearchService _openSearchService;
 
         public DatabricksRepository(
             AppDbContext context,
             IServiceProvider serviceProvider,
             ArangoGraphService graphService,
             ILogger<DatabricksRepository> logger,
-            SqlGlotClient sqlGlotClient,
-            IOpenSearchService openSearchService)
+            SqlGlotClient sqlGlotClient)
         {
             _context = context;
             _serviceProvider = serviceProvider;
             _graphService = graphService;
             _logger = logger;
             _sqlGlotClient = sqlGlotClient;
-            _openSearchService = openSearchService;
         }
 
         private string GenerateDeterministicKey(string canonicalString)
@@ -675,6 +672,38 @@ namespace ValuePulse.Backend.Repository.Repository
                 await LogQueryAsync(request, stopwatch.Elapsed, rows.Count, success, errorMessage, rows, columns, transpiledQuery);
             }
             return queryModel;
+        }
+
+        /// <summary>
+        /// A query whose result comes back as Arrow chunks (cloud fetch) for the canvas grid: same normalisation, safety
+        /// check and paging as <see cref="ExecuteQuery"/>, with a higher row cap. Each chunk goes to <paramref name="onChunk"/>.
+        /// </summary>
+        /// <summary>Runs one statement that returns no rows (write-back DDL) on the connection's SQL warehouse.</summary>
+        public Task ExecuteStatementAsync(ConnectionDB authConnection, string sql, CancellationToken cancellationToken) =>
+            new DatabricksSqlExecutor(authConnection.Resource.Host, authConnection.Auth.Credentials.Password).ExecuteStatementAsync(sql, authConnection.Resource.Cluster, cancellationToken);
+
+        public async Task<long> StreamArrowAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, Func<System.IO.Stream, CancellationToken, Task> onChunk, CancellationToken cancellationToken)
+        {
+            var runner = new DatabricksSqlExecutor(authConnection.Resource.Host, authConnection.Auth.Credentials.Password);
+            var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.Databricks);
+            request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, "databricks");
+            var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
+            var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(paged.PaginatedSql, request.Dialect ?? "databricks", cancellationToken))
+                throw new InvalidOperationException("Unsafe SQL query detected. Execution has been blocked.");
+            var stopwatch = Stopwatch.StartNew();
+            long rows = 0;
+            try
+            {
+                rows = await runner.FetchArrowChunksAsync(paged.PaginatedSql, authConnection.Resource.Cluster, maxRows, onChunk, cancellationToken);
+                await LogQueryAsync(request, stopwatch.Elapsed, (int)Math.Min(rows, int.MaxValue), true, null, new List<List<object>>(), new List<ColumnInfo>(), transpiled.TranspiledSql);
+                return rows;
+            }
+            catch (Exception ex)
+            {
+                await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, new List<List<object>>(), new List<ColumnInfo>(), transpiled.TranspiledSql);
+                throw;
+            }
         }
 
         public async Task<QueryModel> ExecuteQueryWithoutPaging(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)

@@ -1,0 +1,94 @@
+{
+  "id": "R5",
+  "kind": "research",
+  "product": 204,
+  "prompt": "Do charter schools score better on the SAT than non-charter schools in the same county, once free and reduced-price meal eligibility is taken into account?",
+  "repeat": 0,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 33.8,
+  "error": null,
+  "startedUtc": "2026-11-14T06:23:17.116791Z",
+  "calls": [
+    {
+      "component": "research-planner",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9652,
+      "input": 1673,
+      "output": 1802,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6234,
+      "input": 19716,
+      "output": 1243,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6277,
+      "input": 19683,
+      "output": 1215,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 7702,
+      "input": 19740,
+      "output": 1598,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12086,
+      "input": 19718,
+      "output": 1882,
+      "cacheRead": 0
+    },
+    {
+      "component": "sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 5711,
+      "input": 19666,
+      "output": 932,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "type": "response",
+    "modalities": [],
+    "chunks": [
+      {
+        "type": "markdown",
+        "data": "None of the research steps could run against this data. No query could be written for this step.",
+        "id": "c2035848-393b-4f2b-bc0c-f5065063bbe8",
+        "title": null,
+        "symbol": null,
+        "color": null
+      }
+    ]
+  }
+}

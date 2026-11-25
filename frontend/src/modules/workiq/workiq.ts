@@ -650,7 +650,8 @@ export const WorkIq = {
         const q = new URLSearchParams({ host: "parent" });
         author && q.set("author", author);
         // WorkIQ shows the name and owns sharing: the editors leave out their own title bar / Share / community button
-        if (app != "deckcraft") q.set("chrome", "none");
+        // spreadsheets: WorkIQ's own toolbar (the ribbon comes back with ui.hostRibbon, "All tools")
+        q.set("chrome", app == "gridcraft" || app == "deckcraft" ? "workiq" : "none");
         if (app == "pdfcraft") q.set("control", "1"); // PdfCraft's page API (window.pdfcraft) is opt-in
         return `/workiq/${app}/index.html?${q.toString()}`;
     },

@@ -2026,3 +2026,13 @@
 [data-side]:has(> [data-side-tabs][hidden]) > aside > header > b:first-of-type {
     @apply vp:inline-block;
 }
+/** spreadsheets: the selection bar sits at the bottom of the sheet, with the selection's address and totals */
+[data-selbar][data-dock] {
+    @apply vp:bottom-14 vp:left-1/2 vp:-translate-x-1/2;
+}
+[data-selbar] [data-summary] {
+    @apply vp:px-2.5 vp:font-mono vp:text-xs vp:whitespace-nowrap vp:text-white/80;
+    & + * {
+        @apply vp:border-l vp:border-white/15 vp:pl-2;
+    }
+}

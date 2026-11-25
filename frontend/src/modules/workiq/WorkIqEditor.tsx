@@ -7,7 +7,14 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
-import { CommandBox, Rail, SelectionBar, flattenMenus, type SelectionTool } from "@modules/workiq/WorkIqCanvas";
+import {
+    CommandBox,
+    Rail,
+    SelectionBar,
+    flattenMenus,
+    type RailItem,
+    type SelectionTool,
+} from "@modules/workiq/WorkIqCanvas";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -220,7 +227,13 @@ export const WorkIqEditor: m.ClosureComponent = () => {
      * Comments pane), it closes and the WorkIQ panel opens instead, with mentions, assignment and emails.
      */
     /** WorkIQ's own surface (command box, rail, selection toolbar) over the editor in Focus: documents for now */
-    const canvasOn = () => WorkIq.editorFor(state.file?.name ?? "") == "wordcraft" && !state.allTools;
+    const canvasOn = () =>
+        ["wordcraft", "gridcraft", "deckcraft"].includes(WorkIq.editorFor(state.file?.name ?? "") ?? "") &&
+        !state.allTools;
+    /** presentations: the deck's themes for the rail's Design menu */
+    let deckThemes: Array<string> = [];
+    /** spreadsheets: the selection's address and totals for the docked bar */
+    let gridRibbonFor = "";
     const word = () => (frame?.contentWindow as any)?.wordcraft;
     const insertImage = () => {
         const input = document.createElement("input");
@@ -244,6 +257,48 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     };
     const selPoll = window.setInterval(async () => {
         if (document.hidden || !canvasOn() || WorkIq.rank(state.file?.role) < 2) return;
+        if (WorkIq.editorFor(state.file?.name ?? "") == "deckcraft") {
+            const d = (frame?.contentWindow as any)?.deckcraft;
+            if (!d?.docInspect) return;
+            const doc: any = await d.docInspect({}).catch(() => null);
+            if (!deckThemes.length)
+                d.execute("design.themes", {})
+                    .then(
+                        (r: any) =>
+                            (deckThemes = (r?.themes ?? [])
+                                .map((t: any) => t?.name ?? t)
+                                .filter(Boolean)
+                                .slice(0, 12)),
+                    )
+                    .catch(() => undefined);
+            const n = (doc?.selection?.shapes ?? []).length;
+            const slide = Number(doc?.selection?.slide ?? 0);
+            if (!n) {
+                if (state.sel) ((state.sel = null), m.redraw());
+                return;
+            }
+            const text = `${$L.l4536.replace("%n%", String(slide + 1))} · ${n == 1 ? $L.l4594 : $L.l4595.replace("%n%", String(n))}`;
+            if (!state.sel || state.sel.text != text) ((state.sel = { x: 0, y: 0, text, fmt: { slide } }), m.redraw());
+            return;
+        }
+        if (WorkIq.editorFor(state.file?.name ?? "") == "gridcraft") {
+            const g = (frame?.contentWindow as any)?.gridcraft;
+            if (!g?.docInspect) return;
+            const d: any = await g.docInspect({}).catch(() => null);
+            const stats: any = await g.request?.("selection.stats", {}).catch(() => null);
+            const range = String(d?.selection ?? d?.activeCell ?? "");
+            if (!range) return;
+            const nf = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+            const text =
+                range +
+                (stats?.numeric > 1
+                    ? ` · ${$L.l4574} ${nf(stats.sum)} · ${$L.l4575} ${nf(stats.average)}`
+                    : stats?.count > 1
+                      ? ` · ${$L.l4576} ${stats.count}`
+                      : "");
+            if (!state.sel || state.sel.text != text) ((state.sel = { x: 0, y: 0, text, fmt: { range } }), m.redraw());
+            return;
+        }
         const ed = word();
         if (!ed?.execute) return;
         const s: any = await ed.execute("document.selection", {}).catch(() => null);
@@ -274,8 +329,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         if (document.hidden || !f) return;
         const app = WorkIq.editorFor(f.name);
         const ed = (frame?.contentWindow as any)?.[app ?? ""];
-        if (!ed?.uiInspect || (app != "wordcraft" && app != "deckcraft")) return;
+        if (!ed?.uiInspect || (app != "wordcraft" && app != "deckcraft" && app != "gridcraft")) return;
         const ui: any = await ed.uiInspect({}).catch(() => null);
+        if ((app == "gridcraft" || app == "deckcraft") && ed?.execute) {
+            const want = `${state.frameKey}:${state.allTools}`;
+            if (gridRibbonFor != want) {
+                gridRibbonFor = want;
+                await ed.execute("ui.hostRibbon", { on: state.allTools }).catch(() => undefined);
+            }
+        }
         // WorkIQ's surface: the editor in Focus (no ribbon); "All tools" brings the ribbon back
         if (app == "wordcraft" && ui?.view && !!ui.view.focusMode != canvasOn())
             await ed.execute("view.focus", {}).catch(() => undefined);
@@ -515,6 +577,384 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             pick: pick ?? state.visuals[0],
         } as any);
 
+    /** the tool rail for the file type (editors and owners) */
+    const deckRail = (): Array<RailItem> => [
+        {
+            id: "slide",
+            label: $L.l4596,
+            icon: "vp:i-[solar--add-square-linear]",
+            menu: [
+                { label: $L.l4597, run: () => exec("slide.new", { layout: "titleAndContent" }) },
+                { label: $L.l4598, run: () => exec("slide.new", { layout: "title" }) },
+                { label: $L.l4599, run: () => exec("slide.new", { layout: "sectionHeader" }) },
+                { label: $L.l4600, run: () => exec("slide.new", { layout: "twoContent" }) },
+                { label: $L.l4601, run: () => exec("slide.duplicate") },
+            ],
+        },
+        { id: "text", label: $L.l4602, text: "T", run: () => exec("insert.textBox", { text: $L.l4603 }) },
+        {
+            id: "image",
+            label: $L.l4558,
+            icon: "vp:i-[solar--gallery-linear]",
+            run: () => {
+                const input = document.createElement("input");
+                input.type = "file";
+                input.accept = "image/png,image/jpeg,image/gif,image/webp";
+                input.onchange = async () => {
+                    const file = input.files?.[0];
+                    if (!file) return;
+                    const b64 = await new Promise<string>((ok) => {
+                        const r = new FileReader();
+                        r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                        r.readAsDataURL(file);
+                    });
+                    exec("insert.picture", { data: b64, name: file.name });
+                };
+                input.click();
+            },
+        },
+        {
+            id: "table",
+            label: $L.l4557,
+            icon: "vp:i-[solar--widget-4-linear]",
+            run: () => exec("insert.table", { rows: 3, cols: 3 }),
+        },
+        {
+            id: "design",
+            label: $L.l4604,
+            icon: "vp:i-[solar--pallete-2-linear]",
+            menu: [
+                ...[0, 1, 2, 3].map((i) => ({
+                    label: $L.l4605.replace("%n%", String(i + 1)),
+                    run: () => exec("design.variant", { index: i }),
+                })),
+                ...deckThemes.map((name) => ({
+                    label: name,
+                    hint: $L.l4606,
+                    run: () => exec("design.theme", { name }),
+                })),
+            ],
+        },
+        "divider",
+        { id: "chart", label: $L.l4559, icon: "vp:i-[solar--chart-2-linear]", data: true, run: () => pulse($L.l4607) },
+        { id: "ask", label: $L.l4585, icon: "vp:i-[octicon--sparkle-fill-24]", data: true, run: () => pulse($L.l4608) },
+        "spacer",
+        {
+            id: "all",
+            label: state.allTools ? $L.l4562 : $L.l4563,
+            icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
+            active: state.allTools,
+            run: () => ((state.allTools = !state.allTools), (state.sel = null)),
+        },
+    ];
+    const deckTools = (rank: number): Array<SelectionTool> => [
+        ...(rank >= 3
+            ? ([
+                  { id: "b", label: $L.l4564, text: "B", class: "vp:font-bold", run: () => exec("format.bold") },
+                  {
+                      id: "i",
+                      label: $L.l4565,
+                      text: "I",
+                      class: "vp:italic vp:font-serif",
+                      run: () => exec("format.italic"),
+                  },
+                  { id: "grow", label: $L.l4609, text: "A+", run: () => exec("format.grow") },
+                  { id: "shrink", label: $L.l4610, text: "A−", run: () => exec("format.shrink") },
+                  {
+                      id: "center",
+                      label: $L.l4611,
+                      icon: "vp:i-[solar--align-horizontal-center-linear]",
+                      run: () => exec("format.alignCenter"),
+                  },
+                  "divider",
+              ] as Array<SelectionTool>)
+            : []),
+        {
+            id: "comment",
+            label: $L.l4497,
+            icon: "vp:i-[solar--chat-round-line-linear]",
+            text: $L.l4496,
+            run: addComment,
+        },
+        {
+            id: "ask",
+            label: $L.l4568,
+            icon: "vp:i-[octicon--sparkle-fill-24]",
+            text: rank >= 3 ? $L.l4612 : $L.l4570,
+            ai: true,
+            run: () =>
+                pulse((rank >= 3 ? $L.l4613 : $L.l4614).replace("%n%", String((state.sel?.fmt?.slide ?? 0) + 1))),
+        },
+    ];
+    const railFor = (app: string | null): Array<RailItem> =>
+        app == "deckcraft"
+            ? deckRail()
+            : app == "gridcraft"
+              ? [
+                    {
+                        id: "sum",
+                        label: $L.l4577,
+                        text: "Σ",
+                        menu: [
+                            { label: $L.l4574, run: () => exec("formulas.autoSum", { function: "SUM" }) },
+                            { label: $L.l4575, run: () => exec("formulas.autoSum", { function: "AVERAGE" }) },
+                            { label: $L.l4576, run: () => exec("formulas.autoSum", { function: "COUNT" }) },
+                            { label: "Max", run: () => exec("formulas.autoSum", { function: "MAX" }) },
+                            { label: "Min", run: () => exec("formulas.autoSum", { function: "MIN" }) },
+                            { label: $L.l4578, run: () => exec("formulas.insertFunction") },
+                        ],
+                    },
+                    {
+                        id: "filter",
+                        label: $L.l4579,
+                        icon: "vp:i-[solar--filter-linear]",
+                        run: () => exec("data.filter"),
+                    },
+                    {
+                        id: "sort",
+                        label: $L.l4580,
+                        icon: "vp:i-[solar--sort-vertical-linear]",
+                        menu: [
+                            { label: $L.l4581, run: () => exec("data.sortAscending") },
+                            { label: $L.l4582, run: () => exec("data.sortDescending") },
+                        ],
+                    },
+                    {
+                        id: "pivot",
+                        label: $L.l4583,
+                        icon: "vp:i-[solar--widget-5-linear]",
+                        run: () => exec("insert.pivotTable", { destination: "new" }),
+                    },
+                    {
+                        id: "chart",
+                        label: $L.l4584,
+                        icon: "vp:i-[solar--chart-2-linear]",
+                        run: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+                    },
+                    "divider",
+                    {
+                        id: "load",
+                        label: $L.l2517,
+                        icon: "vp:i-[solar--database-linear]",
+                        data: true,
+                        run: () => loadFromDataSource(() => editor() as any, state.file!.id),
+                    },
+                    {
+                        id: "save",
+                        label: $L.l2527,
+                        icon: "vp:i-[solar--upload-square-linear]",
+                        data: true,
+                        run: () =>
+                            saveSheetToDatabase(
+                                state.file!.id,
+                                () => editor() as any,
+                                async () => undefined,
+                            ),
+                    },
+                    {
+                        id: "ask",
+                        label: $L.l4585,
+                        icon: "vp:i-[octicon--sparkle-fill-24]",
+                        data: true,
+                        run: () => pulse($L.l4586),
+                    },
+                    "spacer",
+                    {
+                        id: "all",
+                        label: state.allTools ? $L.l4562 : $L.l4563,
+                        icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
+                        active: state.allTools,
+                        run: () => ((state.allTools = !state.allTools), (state.sel = null)),
+                    },
+                ]
+              : [
+                    {
+                        id: "styles",
+                        label: $L.l4549,
+                        text: "Aa",
+                        menu: [
+                            { label: $L.l4550, run: () => exec("para.style", { style: "Title" }) },
+                            { label: $L.l4551, hint: "⌘⌥1", run: () => exec("para.heading1") },
+                            { label: $L.l4552, hint: "⌘⌥2", run: () => exec("para.heading2") },
+                            { label: $L.l4553, hint: "⌘⌥3", run: () => exec("para.heading3") },
+                            { label: $L.l4554, run: () => exec("para.normal") },
+                        ],
+                    },
+                    {
+                        id: "bullets",
+                        label: $L.l4555,
+                        icon: "vp:i-[solar--list-linear]",
+                        run: () => exec("para.bullets"),
+                    },
+                    {
+                        id: "numbers",
+                        label: $L.l4556,
+                        icon: "vp:i-[solar--list-arrow-down-linear]",
+                        run: () => exec("para.numbering"),
+                    },
+                    {
+                        id: "table",
+                        label: $L.l4557,
+                        icon: "vp:i-[solar--widget-4-linear]",
+                        run: () => exec("insert.table", { rows: 3, cols: 3 }),
+                    },
+                    {
+                        id: "image",
+                        label: $L.l4558,
+                        icon: "vp:i-[solar--gallery-linear]",
+                        run: insertImage,
+                    },
+                    {
+                        id: "link",
+                        label: $L.l2167,
+                        icon: "vp:i-[solar--link-linear]",
+                        run: askLink,
+                    },
+                    "divider",
+                    {
+                        id: "chart",
+                        label: $L.l4559,
+                        icon: "vp:i-[solar--chart-2-linear]",
+                        data: true,
+                        run: () => pulse($L.l4560),
+                    },
+                    { id: "data", label: $L.l4561, text: "@", data: true, run: () => pulse("@") },
+                    "spacer",
+                    {
+                        id: "all",
+                        label: state.allTools ? $L.l4562 : $L.l4563,
+                        icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
+                        active: state.allTools,
+                        run: () => ((state.allTools = !state.allTools), (state.sel = null)),
+                    },
+                ];
+    /** the selection toolbar for the file type */
+    const selFor = (app: string | null, rank: number): Array<SelectionTool> =>
+        app == "deckcraft"
+            ? deckTools(rank)
+            : app == "gridcraft"
+              ? [
+                    ...(rank >= 3
+                        ? ([
+                              {
+                                  id: "b",
+                                  label: $L.l4564,
+                                  text: "B",
+                                  class: "vp:font-bold",
+                                  run: () => exec("home.bold"),
+                              },
+                              {
+                                  id: "cur",
+                                  label: $L.l4587,
+                                  text: "$",
+                                  run: () => exec("home.numberFormat", { format: "Currency" }),
+                              },
+                              {
+                                  id: "pct",
+                                  label: $L.l4588,
+                                  text: "%",
+                                  run: () => exec("home.numberFormat", { format: "Percentage" }),
+                              },
+                              { id: "dec", label: $L.l4589, text: ".0", run: () => exec("home.decreaseDecimal") },
+                              { id: "inc", label: $L.l4590, text: ".00", run: () => exec("home.increaseDecimal") },
+                              {
+                                  id: "fill",
+                                  label: $L.l4591,
+                                  icon: "vp:i-[solar--paint-roller-linear]",
+                                  run: () => exec("home.fillColor", { color: "#FFF2CC" }),
+                              },
+                              "divider",
+                          ] as Array<SelectionTool>)
+                        : []),
+                    {
+                        id: "comment",
+                        label: $L.l4497,
+                        icon: "vp:i-[solar--chat-round-line-linear]",
+                        text: $L.l4496,
+                        run: addComment,
+                    },
+                    rank >= 3
+                        ? {
+                              id: "chart",
+                              label: $L.l4592,
+                              icon: "vp:i-[solar--chart-2-linear]",
+                              text: $L.l4592,
+                              ai: true,
+                              run: () => exec("insert.chart", { type: "column" }),
+                          }
+                        : {
+                              id: "ask",
+                              label: $L.l4568,
+                              icon: "vp:i-[octicon--sparkle-fill-24]",
+                              text: $L.l4570,
+                              ai: true,
+                              run: () => pulse($L.l4593.replace("%range%", String(state.sel?.fmt?.range ?? ""))),
+                          },
+                ]
+              : [
+                    ...(rank >= 3
+                        ? ([
+                              {
+                                  id: "b",
+                                  label: $L.l4564,
+                                  text: "B",
+                                  class: "vp:font-bold",
+                                  active: !!state.sel?.fmt?.bold,
+                                  run: () => exec("format.bold"),
+                              },
+                              {
+                                  id: "i",
+                                  label: $L.l4565,
+                                  text: "I",
+                                  class: "vp:italic vp:font-serif",
+                                  active: !!state.sel?.fmt?.italic,
+                                  run: () => exec("format.italic"),
+                              },
+                              {
+                                  id: "u",
+                                  label: $L.l4566,
+                                  text: "U",
+                                  class: "vp:underline",
+                                  active: !!state.sel?.fmt?.underline,
+                                  run: () => exec("format.underline"),
+                              },
+                              {
+                                  id: "hl",
+                                  label: $L.l4567,
+                                  icon: "vp:i-[solar--pen-2-linear]",
+                                  active: !!state.sel?.fmt?.highlight,
+                                  run: () =>
+                                      exec(
+                                          "format.highlight",
+                                          state.sel?.fmt?.highlight ? { color: "none" } : { color: "yellow" },
+                                      ),
+                              },
+                              {
+                                  id: "link",
+                                  label: $L.l2167,
+                                  icon: "vp:i-[solar--link-linear]",
+                                  run: askLink,
+                              },
+                              "divider",
+                          ] as Array<SelectionTool>)
+                        : []),
+                    {
+                        id: "comment",
+                        label: $L.l4497,
+                        icon: "vp:i-[solar--chat-round-line-linear]",
+                        text: $L.l4496,
+                        run: addComment,
+                    },
+                    {
+                        id: "ask",
+                        label: $L.l4568,
+                        icon: "vp:i-[octicon--sparkle-fill-24]",
+                        text: rank >= 3 ? $L.l4569 : $L.l4570,
+                        ai: true,
+                        run: () =>
+                            pulse((rank >= 3 ? $L.l4571 : $L.l4572).replace("%text%", state.sel!.text.slice(0, 600))),
+                    },
+                ];
     return {
         onremove: () => {
             link?.disconnect();
@@ -1011,151 +1451,18 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
-                            {app == "wordcraft" &&
-                                (canvasOn() || state.allTools) &&
+                            {(app == "wordcraft" || app == "gridcraft" || app == "deckcraft") &&
                                 rank >= 3 &&
-                                m(Rail, {
-                                    items: [
-                                        {
-                                            id: "styles",
-                                            label: $L.l4549,
-                                            text: "Aa",
-                                            menu: [
-                                                { label: $L.l4550, run: () => exec("para.style", { style: "Title" }) },
-                                                { label: $L.l4551, hint: "⌘⌥1", run: () => exec("para.heading1") },
-                                                { label: $L.l4552, hint: "⌘⌥2", run: () => exec("para.heading2") },
-                                                { label: $L.l4553, hint: "⌘⌥3", run: () => exec("para.heading3") },
-                                                { label: $L.l4554, run: () => exec("para.normal") },
-                                            ],
-                                        },
-                                        {
-                                            id: "bullets",
-                                            label: $L.l4555,
-                                            icon: "vp:i-[solar--list-linear]",
-                                            run: () => exec("para.bullets"),
-                                        },
-                                        {
-                                            id: "numbers",
-                                            label: $L.l4556,
-                                            icon: "vp:i-[solar--list-arrow-down-linear]",
-                                            run: () => exec("para.numbering"),
-                                        },
-                                        {
-                                            id: "table",
-                                            label: $L.l4557,
-                                            icon: "vp:i-[solar--widget-4-linear]",
-                                            run: () => exec("insert.table", { rows: 3, cols: 3 }),
-                                        },
-                                        {
-                                            id: "image",
-                                            label: $L.l4558,
-                                            icon: "vp:i-[solar--gallery-linear]",
-                                            run: insertImage,
-                                        },
-                                        {
-                                            id: "link",
-                                            label: $L.l2167,
-                                            icon: "vp:i-[solar--link-linear]",
-                                            run: askLink,
-                                        },
-                                        "divider",
-                                        {
-                                            id: "chart",
-                                            label: $L.l4559,
-                                            icon: "vp:i-[solar--chart-2-linear]",
-                                            data: true,
-                                            run: () => pulse($L.l4560),
-                                        },
-                                        { id: "data", label: $L.l4561, text: "@", data: true, run: () => pulse("@") },
-                                        "spacer",
-                                        {
-                                            id: "all",
-                                            label: state.allTools ? $L.l4562 : $L.l4563,
-                                            icon: state.allTools
-                                                ? "vp:i-[solar--minimize-square-linear]"
-                                                : "vp:i-[solar--menu-dots-bold]",
-                                            active: state.allTools,
-                                            run: () => ((state.allTools = !state.allTools), (state.sel = null)),
-                                        },
-                                    ],
-                                })}
+                                m(Rail, { items: railFor(app) })}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
                                 {state.sel &&
                                     canvasOn() &&
                                     m(SelectionBar, {
                                         x: state.sel.x,
                                         y: state.sel.y,
-                                        tools: [
-                                            ...(rank >= 3
-                                                ? ([
-                                                      {
-                                                          id: "b",
-                                                          label: $L.l4564,
-                                                          text: "B",
-                                                          class: "vp:font-bold",
-                                                          active: !!state.sel.fmt?.bold,
-                                                          run: () => exec("format.bold"),
-                                                      },
-                                                      {
-                                                          id: "i",
-                                                          label: $L.l4565,
-                                                          text: "I",
-                                                          class: "vp:italic vp:font-serif",
-                                                          active: !!state.sel.fmt?.italic,
-                                                          run: () => exec("format.italic"),
-                                                      },
-                                                      {
-                                                          id: "u",
-                                                          label: $L.l4566,
-                                                          text: "U",
-                                                          class: "vp:underline",
-                                                          active: !!state.sel.fmt?.underline,
-                                                          run: () => exec("format.underline"),
-                                                      },
-                                                      {
-                                                          id: "hl",
-                                                          label: $L.l4567,
-                                                          icon: "vp:i-[solar--pen-2-linear]",
-                                                          active: !!state.sel.fmt?.highlight,
-                                                          run: () =>
-                                                              exec(
-                                                                  "format.highlight",
-                                                                  state.sel?.fmt?.highlight
-                                                                      ? { color: "none" }
-                                                                      : { color: "yellow" },
-                                                              ),
-                                                      },
-                                                      {
-                                                          id: "link",
-                                                          label: $L.l2167,
-                                                          icon: "vp:i-[solar--link-linear]",
-                                                          run: askLink,
-                                                      },
-                                                      "divider",
-                                                  ] as Array<SelectionTool>)
-                                                : []),
-                                            {
-                                                id: "comment",
-                                                label: $L.l4497,
-                                                icon: "vp:i-[solar--chat-round-line-linear]",
-                                                text: $L.l4496,
-                                                run: addComment,
-                                            },
-                                            {
-                                                id: "ask",
-                                                label: $L.l4568,
-                                                icon: "vp:i-[octicon--sparkle-fill-24]",
-                                                text: rank >= 3 ? $L.l4569 : $L.l4570,
-                                                ai: true,
-                                                run: () =>
-                                                    pulse(
-                                                        (rank >= 3 ? $L.l4571 : $L.l4572).replace(
-                                                            "%text%",
-                                                            state.sel!.text.slice(0, 600),
-                                                        ),
-                                                    ),
-                                            },
-                                        ],
+                                        dock: app == "gridcraft" || app == "deckcraft",
+                                        summary: app == "gridcraft" || app == "deckcraft" ? state.sel.text : undefined,
+                                        tools: selFor(app, rank),
                                     })}
                                 {[
                                     <iframe
@@ -1229,7 +1536,14 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             </div>
                             {state.panel && f && (
                                 <div data-side>
-                                    <nav data-side-tabs role="tablist" hidden={[rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3].filter(Boolean).length < 2}>
+                                    <nav
+                                        data-side-tabs
+                                        role="tablist"
+                                        hidden={
+                                            [rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3].filter(Boolean)
+                                                .length < 2
+                                        }
+                                    >
                                         {rank >= 2 && (
                                             <button
                                                 type="button"

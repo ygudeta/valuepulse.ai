@@ -165,9 +165,16 @@ export type SelectionTool =
     | { id: string; label: string; icon?: string; text?: string; class?: string; active?: boolean; primary?: boolean; ai?: boolean; run: () => unknown };
 
 /** The toolbar beside the selection (placed by the editor page, which knows where the selection is). */
-export const SelectionBar: m.Component<{ x: number; y: number; tools: Array<SelectionTool> }> = {
+export const SelectionBar: m.Component<{ x?: number; y?: number; dock?: boolean; summary?: string; tools: Array<SelectionTool> }> = {
     view: ({ attrs }) => (
-        <div data-selbar role="toolbar" style={`left:${attrs.x}px;top:${attrs.y}px`} onmousedown={(e: Event) => e.preventDefault()}>
+        <div
+            data-selbar
+            data-dock={attrs.dock ? "" : undefined}
+            role="toolbar"
+            style={attrs.dock ? undefined : `left:${attrs.x}px;top:${attrs.y}px`}
+            onmousedown={(e: Event) => e.preventDefault()}
+        >
+            {attrs.summary && <span data-summary>{attrs.summary}</span>}
             {attrs.tools.map((t) =>
                 t == "divider" ? (
                     <span data-sep />

@@ -7,6 +7,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
+import { CommandBox, Rail, SelectionBar, flattenMenus, type SelectionTool } from "@modules/workiq/WorkIqCanvas";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -51,6 +52,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         /** open comment threads (the header badge) and a counter that starts a new comment in the panel */
         openComments: 0,
         compose: 0,
+        /** the editor's own Office ribbon instead of WorkIQ's surface ("All tools") */
+        allTools: false,
+        /** the selection toolbar: where, and the text's formatting */
+        sel: null as null | { x: number; y: number; text: string; fmt: any },
         seed: { text: "", n: 0 },
         frameKey: 0,
         downloadNext: "" as "" | "pdf",
@@ -98,18 +103,32 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         // a link from an access-request email: the owner lands in sharing with the person ready to add
         const who = Number(m.route.param("share"));
         if (who && WorkIq.rank(f.role) >= 4)
-            $U.dialog.open(WorkIqShare, { entity: f, callback: reload, prefill: { userId: who, role: m.route.param("role") } });
+            $U.dialog.open(WorkIqShare, {
+                entity: f,
+                callback: reload,
+                prefill: { userId: who, role: m.route.param("role") },
+            });
         // the Comments badge (open threads), for anyone who can comment
         if (WorkIq.rank(f.role) >= 2)
             $U.http
-                .query<Array<{ resolved: boolean }>>({ method: "GET", url: "/workiq/files/:id/threads", params: { id: f.id }, background: true })
+                .query<Array<{ resolved: boolean }>>({
+                    method: "GET",
+                    url: "/workiq/files/:id/threads",
+                    params: { id: f.id },
+                    background: true,
+                })
                 .then((t) => ((state.openComments = t.filter((x) => !x.resolved).length), m.redraw()))
                 .catch(() => undefined);
         // PDFs for viewers: the browser's reader, not the editor
         if (WorkIq.rank(f.role) < 2 && /\.pdf$/i.test(f.name))
             WorkIq.api
                 .content(f.id)
-                .then((buf) => ((state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }))), m.redraw()))
+                .then(
+                    (buf) => (
+                        (state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }))),
+                        m.redraw()
+                    ),
+                )
                 .catch(() => undefined);
     });
     /** like Docs: a role change reaches an open file within seconds (the editor reopens in the new mode) */
@@ -126,7 +145,11 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 state.frameKey++;
                 $U.toast.open({
                     type: up ? "success" : "info",
-                    message: $L.l4494.replace("%role%", ({ viewer: $L.l1997, commenter: $L.l1998, editor: $L.l1999, owner: $L.l2040 } as any)[x.role] ?? x.role),
+                    message: $L.l4494.replace(
+                        "%role%",
+                        ({ viewer: $L.l1997, commenter: $L.l1998, editor: $L.l1999, owner: $L.l2040 } as any)[x.role] ??
+                            x.role,
+                    ),
                 });
                 m.redraw();
             })
@@ -145,27 +168,131 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             const block = sel?.anchor?.story == "body" ? sel?.anchor?.path?.[0] : undefined;
             const text: string = (sel?.text || doc.blocks?.find((b: any) => b.index == block)?.text || "").trim();
             const quote = text.length > 160 ? text.slice(0, 160) + "…" : text;
-            return { kind: "word", label: quote ? `"${quote}"` : "", quote: text.slice(0, 1000), sel: { anchor: sel?.anchor, focus: sel?.focus } };
+            return {
+                kind: "word",
+                label: quote ? `"${quote}"` : "",
+                quote: text.slice(0, 1000),
+                sel: { anchor: sel?.anchor, focus: sel?.focus },
+            };
         }
         if (app == "gridcraft") {
             const sheets: Array<any> = doc.sheets ?? [];
-            const sh = sheets[doc.activeSheet]?.name ?? sheets.find((x: any) => x.name == doc.activeSheet)?.name ?? String(doc.activeSheet ?? "");
+            const sh =
+                sheets[doc.activeSheet]?.name ??
+                sheets.find((x: any) => x.name == doc.activeSheet)?.name ??
+                String(doc.activeSheet ?? "");
             const range = String(doc.selection ?? doc.activeCell ?? "A1");
             return { kind: "cell", label: `${sh ? sh + "!" : ""}${range}`, sheet: sh, range };
         }
         if (app == "deckcraft") {
             const n = Number(doc.selection?.slide ?? 0);
             const title = doc.slides?.[n]?.title;
-            return { kind: "slide", label: $L.l4536.replace("%n%", String(n + 1)) + (title ? ` · ${title}` : ""), slide: n };
+            return {
+                kind: "slide",
+                label: $L.l4536.replace("%n%", String(n + 1)) + (title ? ` · ${title}` : ""),
+                slide: n,
+            };
+        }
+        if (app == "pdfcraft") {
+            const n = Number(doc.active?.page ?? 1);
+            return { kind: "page", label: $L.l4543.replace("%n%", String(n)), page: n };
         }
         return { kind: "file", label: "" };
     };
     /** select what a comment points at */
     const commentJump = (a: CommentAnchor) => {
         if (a.kind == "word" && (a.sel as any)?.anchor) exec("select.range", a.sel);
-        else if (a.kind == "cell" && a.range) exec("selection.set", { range: a.range, sheet: a.sheet || undefined });
+        else if (a.kind == "word" && a.block != null) {
+            const at = { off: 0, path: [a.block], story: "body" };
+            exec("select.range", { anchor: at, focus: at }).then(() => exec("select.paragraph"));
+        } else if (a.kind == "cell" && a.range) exec("selection.set", { range: a.range, sheet: a.sheet || undefined });
         else if (a.kind == "slide" && a.slide != null) exec("slide.go", { index: a.slide });
+        else if (a.kind == "page" && a.page != null)
+            (
+                (frame?.contentWindow as any)?.pdfcraft?.request?.("ui.set", {
+                    key: "page",
+                    value: a.page,
+                }) as Promise<unknown>
+            )?.catch?.(() => undefined);
     };
+    /**
+     * One place for comments: when an editor's own comments pane opens (Word's Comments / New Comment, PowerPoint's
+     * Comments pane), it closes and the WorkIQ panel opens instead, with mentions, assignment and emails.
+     */
+    /** WorkIQ's own surface (command box, rail, selection toolbar) over the editor in Focus: documents for now */
+    const canvasOn = () => WorkIq.editorFor(state.file?.name ?? "") == "wordcraft" && !state.allTools;
+    const word = () => (frame?.contentWindow as any)?.wordcraft;
+    const insertImage = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/jpeg,image/gif,image/webp";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            exec("insert.picture", { data: b64, alt: file.name });
+        };
+        input.click();
+    };
+    const askLink = async () => {
+        const url = await WorkIqDialog.ask({ title: $L.l2167, value: "https://" });
+        if (url && url != "https://") exec("insert.link", { url });
+    };
+    const selPoll = window.setInterval(async () => {
+        if (document.hidden || !canvasOn() || WorkIq.rank(state.file?.role) < 2) return;
+        const ed = word();
+        if (!ed?.execute) return;
+        const s: any = await ed.execute("document.selection", {}).catch(() => null);
+        const text = String(s?.text ?? "").trim();
+        if (!text) {
+            if (state.sel) ((state.sel = null), m.redraw());
+            return;
+        }
+        const ui: any = await ed.uiInspect({}).catch(() => null);
+        const fmt = WorkIq.rank(state.file?.role) >= 3 ? await ed.execute("format.state", {}).catch(() => null) : null;
+        const caret = ui?.caret;
+        if (!caret) return;
+        const wrap = frame?.parentElement?.getBoundingClientRect();
+        const x = Math.max(8, Math.min((wrap?.width ?? 1200) - 440, caret.x - 180));
+        const y = Math.max(8, caret.y - 56);
+        if (
+            !state.sel ||
+            state.sel.x != x ||
+            state.sel.y != y ||
+            state.sel.text != text ||
+            JSON.stringify(state.sel.fmt) != JSON.stringify(fmt)
+        )
+            ((state.sel = { x, y, text, fmt }), m.redraw());
+    }, 350);
+    let markupHiddenFor = -1;
+    const nativeWatch = window.setInterval(async () => {
+        const f = state.file;
+        if (document.hidden || !f) return;
+        const app = WorkIq.editorFor(f.name);
+        const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        if (!ed?.uiInspect || (app != "wordcraft" && app != "deckcraft")) return;
+        const ui: any = await ed.uiInspect({}).catch(() => null);
+        // WorkIQ's surface: the editor in Focus (no ribbon); "All tools" brings the ribbon back
+        if (app == "wordcraft" && ui?.view && !!ui.view.focusMode != canvasOn())
+            await ed.execute("view.focus", {}).catch(() => undefined);
+        // the comments are listed in the WorkIQ panel: the page shows the document without Word's balloons
+        if (app == "wordcraft" && ui?.view && markupHiddenFor != state.frameKey) {
+            markupHiddenFor = state.frameKey;
+            if (ui.view.showMarkup) await ed.execute("review.showMarkup", {}).catch(() => undefined);
+        }
+        if (WorkIq.rank(f.role) < 2) return;
+        if (app == "wordcraft" && ui?.view?.commentsPane) {
+            await ed.execute("view.commentsPane", {}).catch(() => undefined);
+            addComment();
+        } else if (app == "deckcraft" && ui?.ui?.pane == "comments") {
+            await ed.execute("view.pane", { pane: null }).catch(() => undefined);
+            addComment();
+        }
+    }, 800);
     /** commenters (and everyone else who can comment): the Comments panel with a new comment started */
     const addComment = () => {
         state.panel = "comments";
@@ -182,7 +309,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         WorkIq.api
             .requestAccess(state.file!.id, state.requestRole, state.requestMessage)
             .then((r) => {
-                $U.toast.open({ type: r.sent ? "success" : "warning", message: r.sent ? $L.l4477 : r.reason || $L.l104 });
+                $U.toast.open({
+                    type: r.sent ? "success" : "warning",
+                    message: r.sent ? $L.l4477 : r.reason || $L.l104,
+                });
                 if (r.sent) ((state.requesting = false), (state.requestMessage = ""), (state.requested = true));
             })
             .catch(() => undefined)
@@ -391,6 +521,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             clearInterval(showPoll);
             clearInterval(visualPoll);
             clearInterval(roleWatch);
+            clearInterval(nativeWatch);
+            clearInterval(selPoll);
             document.removeEventListener("fullscreenchange", onFullscreen);
             document.removeEventListener("keydown", onKey);
         },
@@ -504,7 +636,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             {f ? <i class={WorkIq.kindIcon[f.kind]} /> : <i class="vp:i-[solar--arrow-left-linear]" />}
                         </a>
                         <div data-doc-titles>
-                            <div data-doc-title>
+                            <div data-doc-title title={f && !f.isOwner ? `${$L.l2040}: ${f.owner}` : undefined}>
                                 {/** Name: click to rename (editors and owners) */}
                                 {f && state.renaming ? (
                                     <input
@@ -599,8 +731,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     </small>
                                 )}
                             </div>
-                            {/** Menu bar */}
-                            <nav data-doc-menubar>
+                            {/** Menu bar (the editor's own surface: All tools) */}
+                            <nav data-doc-menubar hidden={!!app && canvasOn()}>
                                 {menus.map(([title, items]) =>
                                     m(FloatingPopper, {
                                         options: { placement: "bottom-start" },
@@ -611,6 +743,14 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 )}
                             </nav>
                         </div>
+                        {f &&
+                            app &&
+                            canvasOn() &&
+                            m(CommandBox, {
+                                actions: () => flattenMenus(menus as any),
+                                ask: (q: string) => pulse(q),
+                                placeholder: $L.l4546,
+                            })}
                         <div data-doc-actions>
                             {f && app == "deckcraft" && (
                                 <div data-slideshow>
@@ -686,17 +826,35 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     <span>{$L.l2118}</span>
                                 </button>
                             )}
-                            {f && rank == 2 && app && app != "pdfcraft" && (
-                                <button type="button" data-add-comment data-pulse={state.pulse ? "" : undefined} onclick={addComment}>
+                            {f && rank == 2 && app && (
+                                <button
+                                    type="button"
+                                    data-add-comment
+                                    data-pulse={state.pulse ? "" : undefined}
+                                    onclick={addComment}
+                                >
                                     <i class="vp:i-[solar--chat-square-like-linear]" /> {$L.l4497}
                                 </button>
                             )}
                             {f && rank < 3 && (
-                                <button type="button" data-request-access data-pulse={state.pulse && rank < 2 ? "" : undefined} disabled={state.requested} onclick={() => ((state.requesting = true), (state.requestRole = "editor"))}>
-                                    {state.requested ? <><i class="vp:i-[solar--check-circle-linear]" /> {$L.l4485}</> : $L.l4471}
+                                <button
+                                    type="button"
+                                    data-request-access
+                                    data-pulse={state.pulse && rank < 2 ? "" : undefined}
+                                    disabled={state.requested}
+                                    onclick={() => ((state.requesting = true), (state.requestRole = "editor"))}
+                                >
+                                    {state.requested ? (
+                                        <>
+                                            <i class="vp:i-[solar--check-circle-linear]" /> {$L.l4485}
+                                        </>
+                                    ) : (
+                                        $L.l4471
+                                    )}
                                 </button>
                             )}
-                            {f && state.requesting &&
+                            {f &&
+                                state.requesting &&
                                 m(
                                     Modal,
                                     {
@@ -705,11 +863,21 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         icon: "vp:i-[solar--key-linear]",
                                         onclose: () => (state.requesting = false),
                                         footer: [
-                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (state.requesting = false)}>
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:btn-ghost vp:btn-sm"
+                                                onclick={() => (state.requesting = false)}
+                                            >
                                                 {$L.l4312}
                                             </button>,
-                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={state.requestBusy} onclick={sendRequest}>
-                                                {state.requestBusy && <i class="vp:i-[svg-spinners--ring-resize]" />} {$L.l4476}
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                                disabled={state.requestBusy}
+                                                onclick={sendRequest}
+                                            >
+                                                {state.requestBusy && <i class="vp:i-[svg-spinners--ring-resize]" />}{" "}
+                                                {$L.l4476}
                                             </button>,
                                         ],
                                     },
@@ -717,7 +885,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         {rank < 2 && (
                                             <div data-segment role="radiogroup">
                                                 {(["editor", "commenter"] as const).map((r) => (
-                                                    <button type="button" role="radio" aria-checked={state.requestRole == r ? "true" : "false"} onclick={() => (state.requestRole = r)}>
+                                                    <button
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={state.requestRole == r ? "true" : "false"}
+                                                        onclick={() => (state.requestRole = r)}
+                                                    >
                                                         <b>{r == "editor" ? $L.l4473 : $L.l4474}</b>
                                                     </button>
                                                 ))}
@@ -729,7 +902,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 class="vp:textarea vp:w-full"
                                                 rows={3}
                                                 value={state.requestMessage}
-                                                oninput={(e: Event) => (state.requestMessage = (e.target as HTMLTextAreaElement).value)}
+                                                oninput={(e: Event) =>
+                                                    (state.requestMessage = (e.target as HTMLTextAreaElement).value)
+                                                }
                                             />
                                         </label>
                                     </div>,
@@ -776,7 +951,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                             maxlength={1000}
                                             placeholder={$L.l4475}
                                             value={state.askMessage}
-                                            oninput={(e: Event) => (state.askMessage = (e.target as HTMLTextAreaElement).value)}
+                                            oninput={(e: Event) =>
+                                                (state.askMessage = (e.target as HTMLTextAreaElement).value)
+                                            }
                                         />
                                         <button
                                             type="button"
@@ -821,11 +998,165 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app && rank < 2 && /\.pdf$/i.test(f.name) ? (
                         <div data-editor-body>
-                            {state.pdfUrl ? <iframe data-pdf-reader title={f.name} src={`${state.pdfUrl}#toolbar=0&navpanes=0`} oncontextmenu={(e: Event) => e.preventDefault()} /> : <p class="vp:skeleton vp:m-6 vp:h-96" />}
+                            {state.pdfUrl ? (
+                                <iframe
+                                    data-pdf-reader
+                                    title={f.name}
+                                    src={`${state.pdfUrl}#toolbar=0&navpanes=0`}
+                                    oncontextmenu={(e: Event) => e.preventDefault()}
+                                />
+                            ) : (
+                                <p class="vp:m-6 vp:h-96 vp:skeleton" />
+                            )}
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
+                            {app == "wordcraft" &&
+                                (canvasOn() || state.allTools) &&
+                                rank >= 3 &&
+                                m(Rail, {
+                                    items: [
+                                        {
+                                            id: "styles",
+                                            label: $L.l4549,
+                                            text: "Aa",
+                                            menu: [
+                                                { label: $L.l4550, run: () => exec("para.style", { style: "Title" }) },
+                                                { label: $L.l4551, hint: "⌘⌥1", run: () => exec("para.heading1") },
+                                                { label: $L.l4552, hint: "⌘⌥2", run: () => exec("para.heading2") },
+                                                { label: $L.l4553, hint: "⌘⌥3", run: () => exec("para.heading3") },
+                                                { label: $L.l4554, run: () => exec("para.normal") },
+                                            ],
+                                        },
+                                        {
+                                            id: "bullets",
+                                            label: $L.l4555,
+                                            icon: "vp:i-[solar--list-linear]",
+                                            run: () => exec("para.bullets"),
+                                        },
+                                        {
+                                            id: "numbers",
+                                            label: $L.l4556,
+                                            icon: "vp:i-[solar--list-arrow-down-linear]",
+                                            run: () => exec("para.numbering"),
+                                        },
+                                        {
+                                            id: "table",
+                                            label: $L.l4557,
+                                            icon: "vp:i-[solar--widget-4-linear]",
+                                            run: () => exec("insert.table", { rows: 3, cols: 3 }),
+                                        },
+                                        {
+                                            id: "image",
+                                            label: $L.l4558,
+                                            icon: "vp:i-[solar--gallery-linear]",
+                                            run: insertImage,
+                                        },
+                                        {
+                                            id: "link",
+                                            label: $L.l2167,
+                                            icon: "vp:i-[solar--link-linear]",
+                                            run: askLink,
+                                        },
+                                        "divider",
+                                        {
+                                            id: "chart",
+                                            label: $L.l4559,
+                                            icon: "vp:i-[solar--chart-2-linear]",
+                                            data: true,
+                                            run: () => pulse($L.l4560),
+                                        },
+                                        { id: "data", label: $L.l4561, text: "@", data: true, run: () => pulse("@") },
+                                        "spacer",
+                                        {
+                                            id: "all",
+                                            label: state.allTools ? $L.l4562 : $L.l4563,
+                                            icon: state.allTools
+                                                ? "vp:i-[solar--minimize-square-linear]"
+                                                : "vp:i-[solar--menu-dots-bold]",
+                                            active: state.allTools,
+                                            run: () => ((state.allTools = !state.allTools), (state.sel = null)),
+                                        },
+                                    ],
+                                })}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
+                                {state.sel &&
+                                    canvasOn() &&
+                                    m(SelectionBar, {
+                                        x: state.sel.x,
+                                        y: state.sel.y,
+                                        tools: [
+                                            ...(rank >= 3
+                                                ? ([
+                                                      {
+                                                          id: "b",
+                                                          label: $L.l4564,
+                                                          text: "B",
+                                                          class: "vp:font-bold",
+                                                          active: !!state.sel.fmt?.bold,
+                                                          run: () => exec("format.bold"),
+                                                      },
+                                                      {
+                                                          id: "i",
+                                                          label: $L.l4565,
+                                                          text: "I",
+                                                          class: "vp:italic vp:font-serif",
+                                                          active: !!state.sel.fmt?.italic,
+                                                          run: () => exec("format.italic"),
+                                                      },
+                                                      {
+                                                          id: "u",
+                                                          label: $L.l4566,
+                                                          text: "U",
+                                                          class: "vp:underline",
+                                                          active: !!state.sel.fmt?.underline,
+                                                          run: () => exec("format.underline"),
+                                                      },
+                                                      {
+                                                          id: "hl",
+                                                          label: $L.l4567,
+                                                          icon: "vp:i-[solar--pen-2-linear]",
+                                                          active: !!state.sel.fmt?.highlight,
+                                                          run: () =>
+                                                              exec(
+                                                                  "format.highlight",
+                                                                  state.sel?.fmt?.highlight
+                                                                      ? { color: "none" }
+                                                                      : { color: "yellow" },
+                                                              ),
+                                                      },
+                                                      {
+                                                          id: "link",
+                                                          label: $L.l2167,
+                                                          icon: "vp:i-[solar--link-linear]",
+                                                          run: askLink,
+                                                      },
+                                                      "divider",
+                                                  ] as Array<SelectionTool>)
+                                                : []),
+                                            {
+                                                id: "comment",
+                                                label: $L.l4497,
+                                                icon: "vp:i-[solar--chat-round-line-linear]",
+                                                text: $L.l4496,
+                                                run: addComment,
+                                            },
+                                            {
+                                                id: "ask",
+                                                label: $L.l4568,
+                                                icon: "vp:i-[octicon--sparkle-fill-24]",
+                                                text: rank >= 3 ? $L.l4569 : $L.l4570,
+                                                ai: true,
+                                                run: () =>
+                                                    pulse(
+                                                        (rank >= 3 ? $L.l4571 : $L.l4572).replace(
+                                                            "%text%",
+                                                            state.sel!.text.slice(0, 600),
+                                                        ),
+                                                    ),
+                                            },
+                                        ],
+                                    })}
                                 {[
                                     <iframe
                                         key={state.frameKey}
@@ -896,42 +1227,80 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     </button>
                                 )}
                             </div>
-                            {state.panel == "ai" &&
-                                m(WorkIqAssistant, {
-                                    file: f,
-                                    app,
-                                    frame: () => frame,
-                                    close: () => setPanel("ai"),
-                                    reopen: async () => {
-                                        await reload();
-                                        state.frameKey++;
-                                        m.redraw();
-                                    },
-                                    seed: state.seed,
-                                })}
-                            {state.panel == "comments" &&
-                                f &&
-                                rank >= 2 &&
-                                m(WorkIqComments, {
-                                    file: f,
-                                    anchor: commentAnchor,
-                                    jump: commentJump,
-                                    focus: m.route.param("comment"),
-                                    compose: state.compose,
-                                    close: () => setPanel("comments"),
-                                    count: (n) => ((state.openComments = n), m.redraw()),
-                                })}
-                            {state.panel == "versions" &&
-                                m(WorkIqVersions, {
-                                    file: f,
-                                    close: () => setPanel("versions"),
-                                    restored: async () => {
-                                        // the editor reopens on the restored version
-                                        await reload();
-                                        state.frameKey++;
-                                        m.redraw();
-                                    },
-                                })}
+                            {state.panel && f && (
+                                <div data-side>
+                                    <nav data-side-tabs role="tablist" hidden={[rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3].filter(Boolean).length < 2}>
+                                        {rank >= 2 && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "comments"}
+                                                onclick={() => (state.panel = "comments")}
+                                            >
+                                                {$L.l4507}
+                                                {state.openComments > 0 && <small>{state.openComments}</small>}
+                                            </button>
+                                        )}
+                                        {WorkIq.can("workiqAIAssist") && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "ai"}
+                                                data-ai
+                                                onclick={() => (state.panel = "ai")}
+                                            >
+                                                PulseIQ
+                                            </button>
+                                        )}
+                                        {rank >= 3 && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "versions"}
+                                                onclick={() => (state.panel = "versions")}
+                                            >
+                                                {$L.l4573}
+                                            </button>
+                                        )}
+                                    </nav>
+                                    {state.panel == "ai" &&
+                                        m(WorkIqAssistant, {
+                                            file: f,
+                                            app,
+                                            frame: () => frame,
+                                            close: () => setPanel("ai"),
+                                            reopen: async () => {
+                                                await reload();
+                                                state.frameKey++;
+                                                m.redraw();
+                                            },
+                                            seed: state.seed,
+                                        })}
+                                    {state.panel == "comments" &&
+                                        f &&
+                                        rank >= 2 &&
+                                        m(WorkIqComments, {
+                                            file: f,
+                                            anchor: commentAnchor,
+                                            jump: commentJump,
+                                            focus: m.route.param("comment"),
+                                            compose: state.compose,
+                                            close: () => setPanel("comments"),
+                                            count: (n) => ((state.openComments = n), m.redraw()),
+                                        })}
+                                    {state.panel == "versions" &&
+                                        m(WorkIqVersions, {
+                                            file: f,
+                                            close: () => setPanel("versions"),
+                                            restored: async () => {
+                                                // the editor reopens on the restored version
+                                                await reload();
+                                                state.frameKey++;
+                                                m.redraw();
+                                            },
+                                        })}
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <div class="vp:m-4 vp:grow vp:skeleton vp:rounded-xl" />

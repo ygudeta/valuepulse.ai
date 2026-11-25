@@ -823,11 +823,36 @@ public sealed class WorkIqService
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
             content = await CommentsOnlyAsync(f, content, ct, name ?? "");
         }
+        // comments typed in the editors' own comment boxes: @mentions there email people too (after the save)
+        byte[]? before = null, after = null;
+        if (Path.GetExtension(f.Name).ToLowerInvariant() is ".docx" or ".xlsx" or ".pptx" or ".pdf")
+        {
+            var buf = new MemoryStream();
+            await CopyLimitedAsync(content, buf, ct);
+            after = buf.ToArray();
+            content = new MemoryStream(after);
+            try
+            {
+                var (old, _, _) = await OpenAsync(f, ct);
+                await using (old) { var m = new MemoryStream(); await old.CopyToAsync(m, ct); before = m.ToArray(); }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { before = null; }
+        }
         await WriteAsync(f, content, ct, userId); f.UpdatedBy = userId;
+        if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
         await TouchAsync(f.Id, userId, false, true, ct);
         await _db.SaveChangesAsync(ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
+    }
+
+    /// <summary>The stored bytes of a file the person can comment on (the Comments panel reads in-file comments).</summary>
+    public async Task<(WorkIqFileDb File, byte[] Bytes)> BytesForCommentsAsync(long companyId, long userId, Guid id, CancellationToken ct)
+    {
+        var (f, _) = await AccessAsync(companyId, userId, id, Commenter, ct);
+        if (f.Kind == "folder" || f.StorageKey == null) return (f, Array.Empty<byte>());
+        var (stream, _, _) = await OpenAsync(f, ct);
+        await using (stream) { using var ms = new MemoryStream(); await stream.CopyToAsync(ms, ct); return (f, ms.ToArray()); }
     }
 
     /// <summary>Adds one comment (commenters and up) by writing it into the stored file: nothing else changes, and the

@@ -159,7 +159,7 @@ public sealed class WorkIqNotify
             if (!string.IsNullOrWhiteSpace(threadText) && why == "replied")
                 body.Append($"<p style=\"font-size:13px;color:#5f6368;margin:0 0 10px;white-space:pre-wrap\">{E(threadText.Length > 400 ? threadText[..400] + "…" : threadText)}</p>");
             body.Append($"<div style=\"background:#f1f3f4;border-radius:8px;padding:12px 14px;margin:0 0 20px\"><b style=\"font-size:13px\">{E(from.Name)}</b><p style=\"font-size:14px;line-height:20px;margin:6px 0 0;white-space:pre-wrap\">{E(text)}</p></div>");
-            body.Append($"<a href=\"{E($"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
+            body.Append($"<a href=\"{E(threadId == Guid.Empty ? $"{App}/workiq/file/{f.Id}" : $"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
             body.Append("<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">You got this because of a comment in WorkIQ. Reply in the file.</p></div>");
             await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = body.ToString() }, ct);
             return null;

@@ -5,7 +5,7 @@ import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 
 export type CommentAnchor = {
-    kind: "word" | "cell" | "slide" | "file";
+    kind: "word" | "cell" | "slide" | "page" | "file";
     /** what the chip says: the quoted text, "Sheet1!B3", "Slide 2" */
     label: string;
     quote?: string;
@@ -13,6 +13,9 @@ export type CommentAnchor = {
     sheet?: string;
     range?: string;
     slide?: number;
+    page?: number;
+    /** a Word body block (in-file comments) */
+    block?: number;
 };
 type Person = { id: number; name: string; email: string };
 type Comment = {
@@ -34,6 +37,8 @@ type Thread = {
     assignee?: Person | null;
     comments: Array<Comment>;
     forYou: boolean;
+    /** stored inside the file (written in the editor or a PDF annotation): shown here, read-only */
+    inFile?: boolean;
 };
 type Filter = "all" | "open" | "resolved" | "you";
 
@@ -314,8 +319,23 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
             .catch(() => undefined);
         $U.toast.open({ type: "success", message: $L.l4535 });
     };
+    /** in reading order, like Docs: by paragraph / sheet + cell / slide / page, then time */
+    const pos = (t: Thread) => {
+        const a = t.anchor as any;
+        const sel = a?.sel?.anchor?.path?.[0];
+        const cell = /^([A-Z]+)(\d+)/.exec(a?.range ?? "");
+        const col = cell ? [...cell[1]!].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) : 0;
+        return [a?.slide ?? a?.page ?? sel ?? a?.block ?? 1e6, a?.sheet ?? "", cell ? Number(cell[2]) * 1000 + col : 0];
+    };
+    const ordered = () =>
+        [...state.threads].sort((x, y) => {
+            const [a1, a2, a3] = pos(x),
+                [b1, b2, b3] = pos(y);
+            return (a1 as number) - (b1 as number) || String(a2).localeCompare(String(b2)) || (a3 as number) - (b3 as number) ||
+                new Date(x.comments[0]?.createdDate ?? 0).getTime() - new Date(y.comments[0]?.createdDate ?? 0).getTime();
+        });
     const shown = () =>
-        state.threads.filter((t) =>
+        ordered().filter((t) =>
             state.filter == "open" ? !t.resolved : state.filter == "resolved" ? t.resolved : state.filter == "you" ? t.forYou : true,
         );
 
@@ -331,17 +351,23 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                     {c.editedAt ? ` ${$L.l4526}` : ""}
                 </small>
             </span>
+            {first && t.inFile && (
+                <span data-cm-infile title={$L.l4545}>
+                    {$L.l4544}
+                </span>
+            )}
             {first &&
+                !t.inFile &&
                 (t.resolved ? (
                     <button type="button" data-cm-icon title={$L.l4519} onclick={(e: Event) => (e.stopPropagation(), resolve(t, false))}>
                         <i class="vp:i-[solar--restart-linear]" />
                     </button>
                 ) : (
                     <button type="button" data-cm-icon data-cm-resolve title={$L.l4518} onclick={(e: Event) => (e.stopPropagation(), resolve(t, true))}>
-                        <i class="vp:i-[solar--check-read-linear]" />
+                        <i class="vp:i-[solar--check-circle-linear]" />
                     </button>
                 ))}
-            {(c.mine || c.canDelete || first) && (
+            {!t.inFile && (c.mine || c.canDelete || first) && (
                 <span class="vp:relative">
                     <button
                         type="button"
@@ -522,6 +548,8 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                                         ? "vp:i-[solar--widget-4-linear]"
                                                         : t.anchor.kind == "slide"
                                                           ? "vp:i-[solar--presentation-graph-linear]"
+                                                          : t.anchor.kind == "page"
+                                                            ? "vp:i-[solar--document-linear]"
                                                           : "vp:i-[solar--text-selection-linear]"
                                                 }
                                             />
@@ -552,7 +580,8 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                               submit: (text, mentions, assignee) => create(text, mentions, assignee, t.id),
                                               cancel: () => (state.replying = ""),
                                           })
-                                        : active && (
+                                        : active &&
+                                          !t.inFile && (
                                               <button
                                                   type="button"
                                                   data-cm-reply

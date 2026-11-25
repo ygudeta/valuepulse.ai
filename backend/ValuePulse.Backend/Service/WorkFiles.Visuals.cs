@@ -37,6 +37,63 @@ public static partial class WorkFiles
                 "table" => FillTable(v, tables),
                 _ => false,
             }).ToList();
+        EnsureCharts(doc, tables);
+    }
+
+    /// <summary>
+    /// A report shows at least two charts when its data allows (data-rich-work: 2–4). The writer sometimes asks for one;
+    /// the rest come from data tables no chart uses yet: a label column that tells the rows apart, the measure that matters
+    /// most (shares, rates, averages, totals), placed in the section that shows or names the table. Values come from the
+    /// query results, like every other visual.
+    /// </summary>
+    private static void EnsureCharts(WorkDoc doc, List<WorkDataTable> tables)
+    {
+        if (doc.Sections.Count == 0 || tables.Count == 0) return;
+        int Charts() => doc.Sections.Sum(x => x.Visuals.Count(v => v.Kind == "chart"));
+        var used = doc.Sections.SelectMany(x => x.Visuals).Where(v => v.Kind == "chart").Select(v => v.Chart?.FromTable)
+            .Where(x => x != null).Select(x => TableOf(x, tables)?.Id).ToHashSet();
+        foreach (var t in tables)
+        {
+            if (Charts() >= 2) break;
+            if (used.Contains(t.Id) || t.Rows.Count < 2) continue;
+            bool Numeric(int c) => t.Rows.Count(r => c < r.Count && Number(r[c]) != null && !Regex.IsMatch(r[c] ?? "", @"^\d{4}-\d{2}")) >= t.Rows.Count * 0.8;
+            int Distinct(int c) => t.Rows.Select(r => c < r.Count ? r[c] : "").Distinct().Count();
+            var cols = Enumerable.Range(0, t.Columns.Count).ToList();
+            var labels = cols.Where(c => !Numeric(c) && Distinct(c) > 1).OrderByDescending(Distinct).ToList();
+            var x = labels.FirstOrDefault(c => Distinct(c) == t.Rows.Count, labels.Count > 0 ? labels[0] : -1);
+            if (x < 0) continue;
+            var measures = cols.Where(c => c != x && Numeric(c) && Distinct(c) > 1 && !Regex.IsMatch(t.Columns[c], @"(^|_)(id|key|corr)", RegexOptions.IgnoreCase)).ToList();
+            if (measures.Count == 0) continue;
+            var y = measures.OrderBy(c =>
+            {
+                var n = t.Columns[c].ToLowerInvariant();
+                return Regex.IsMatch(n, "share|pct|percent|rate|%") ? 0 : Regex.IsMatch(n, "avg|average|mean") ? 1 : Regex.IsMatch(n, "total|sum|amount|count") ? 2 : 3;
+            }).First();
+            var overTime = Regex.IsMatch(t.Columns[x], "date|month|year|quarter|week|period", RegexOptions.IgnoreCase)
+                           || t.Rows.All(r => Regex.IsMatch(x < r.Count ? r[x] ?? "" : "", @"^\d{4}"));
+            var chart = new WorkChart
+            {
+                FromTable = t.Id, X = t.Columns[x], Y = new() { t.Columns[y] },
+                Type = overTime ? "line" : t.Rows.Count > 6 ? "bar" : "column",
+                Top = overTime || t.Rows.Count <= 10 ? null : 10,
+                Title = $"{Readable(t.Columns[y])} by {Regex.Replace(Readable(t.Columns[x]).ToLowerInvariant(), @"\s+(name|label|desc)$", "")}",
+            };
+            if (!FillChart(chart, tables)) continue;
+            // where the table is shown, else where its title is talked about, else the middle of the report
+            var words = Regex.Matches(t.Title.ToLowerInvariant(), "[a-z]{4,}").Select(m => m.Value).ToList();
+            var home = doc.Sections.FirstOrDefault(sx => sx.Visuals.Any(v => v.Kind == "table" && TableOf(v.FromTable, tables)?.Id == t.Id))
+                       ?? doc.Sections.Skip(1).OrderByDescending(sx => words.Count(w => (sx.Heading + " " + sx.Markdown).ToLowerInvariant().Contains(w))).FirstOrDefault()
+                       ?? doc.Sections[doc.Sections.Count / 2];
+            var at = home.Visuals.FindIndex(v => v.Kind == "table");
+            var visual = new WorkVisual
+            {
+                Kind = "chart", Title = chart.Title, Chart = chart,
+                Note = $"Based on: {t.Title}, {t.Rows.Count} rows of the data product's query results.",
+            };
+            if (at >= 0) home.Visuals.Insert(at, visual); else home.Visuals.Add(visual);
+            used.Add(t.Id);
+            Console.Error.WriteLine($"Work visuals: added chart \"{chart.Title}\" from {t.Id} (the writer asked for {Charts() - 1})");
+        }
     }
 
     private static WorkDataTable? TableOf(string? id, List<WorkDataTable> tables) =>

@@ -50,7 +50,8 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
     const ed = a.rank >= 3;
     const isWord = app == "wordcraft",
         isSheet = app == "gridcraft",
-        isDeck = app == "deckcraft";
+        isDeck = app == "deckcraft",
+        isPdf = app == "pdfcraft";
     const sub = (label: string, icon: string | undefined, items: Array<Item>): Item =>
         items.some((i) => i && i != "divider")
             ? ({ label, icon, items: items.filter(Boolean) as Array<WorkIqMenuItem> } as WorkIqMenuItem)
@@ -965,12 +966,74 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
         { label: $L.l4979, icon: "vp:i-[octicon--sparkle-fill-24]", run: () => a.pulse($L.l4980) },
     ];
 
+    // ---------------------------------------------------------------- PDF: the annotation and page tools as menus
+    const pdfInsert: Array<Item> =
+        isPdf && ed
+            ? [
+                  ...(
+                      [
+                          [$L.l4698, "note", "vp:i-[solar--notes-linear]"],
+                          [$L.l4602, "freetext", "vp:i-[solar--text-square-linear]"],
+                          [$L.l5032, "callout", "vp:i-[solar--chat-square-linear]"],
+                      ] as Array<[string, string, string]>
+                  ).map(([label, id, icon]) => ({ label, icon, run: run(`comment.${id}`) })),
+                  sub($L.l5033, "vp:i-[solar--pen-2-linear]", [
+                      { label: $L.l4567, run: run("comment.highlight") },
+                      { label: $L.l4566, run: run("comment.underline") },
+                      { label: $L.l4639, run: run("comment.strikeout") },
+                      { label: $L.l5034, run: run("comment.squiggly") },
+                      { label: $L.l5035, run: run("comment.freehand_highlight") },
+                  ]),
+                  sub($L.l5036, "vp:i-[solar--pen-new-square-linear]", [
+                      { label: $L.l4697, run: run("comment.ink") },
+                      { label: $L.l5004, run: run("comment.line") },
+                      { label: $L.l4674, run: run("comment.arrow") },
+                      { label: $L.l5037, run: run("comment.square") },
+                      { label: $L.l5038, run: run("comment.circle") },
+                      { label: $L.l5039, run: run("comment.polygon") },
+                      { label: $L.l5040, run: run("comment.cloud") },
+                  ]),
+                  { label: $L.l5041, icon: "vp:i-[solar--stamp-linear]", run: run("comment.stamp") },
+                  { label: $L.l5042, icon: "vp:i-[solar--document-add-linear]", run: run("page.insert_blank") },
+              ]
+            : [];
+    const pdfPages: Array<Item> =
+        isPdf && ed
+            ? [
+                  { label: $L.l5043, icon: "vp:i-[solar--restart-linear]", run: run("page.rotate") },
+                  { label: $L.l5044, icon: "vp:i-[solar--undo-left-round-linear]", run: run("page.rotate_ccw") },
+                  { label: $L.l5045, icon: "vp:i-[solar--copy-linear]", run: run("page.duplicate") },
+                  { label: $L.l5042, icon: "vp:i-[solar--document-add-linear]", run: run("page.insert_blank") },
+                  { label: $L.l5046, icon: "vp:i-[solar--trash-bin-minimalistic-linear]", run: run("page.delete") },
+              ]
+            : [];
+    const pdfEdit: Array<Item> =
+        isPdf && ed ? [{ label: $L.l4699, icon: "vp:i-[solar--eraser-linear]", run: run("comment.eraser") }] : [];
+    const pdfView: Array<Item> = isPdf
+        ? [
+              {
+                  label: $L.l5047,
+                  icon: "vp:i-[solar--arrow-to-down-right-linear]",
+                  run: run("view.fit_width_scrolling"),
+              },
+              { label: $L.l5048, icon: "vp:i-[solar--document-linear]", run: run("view.fit_one_page") },
+              {
+                  label: $L.l5049,
+                  icon: "vp:i-[solar--maximize-square-minimalistic-linear]",
+                  run: run("view.fit_visible"),
+              },
+              { label: $L.l5050, icon: "vp:i-[solar--list-down-linear]", run: run("view.continuous") },
+              { label: $L.l5051, icon: "vp:i-[solar--cursor-linear]", run: run("view.select_tool") },
+              { label: $L.l5052, icon: "vp:i-[solar--hand-stars-linear]", run: run("view.hand_tool") },
+          ]
+        : [];
+
     // ---------------------------------------------------------------- merge into the base menus
     const extra: Record<string, Array<Item>> = {
         [$L.l2226]: file,
-        [$L.l2227]: edit,
-        [$L.l2228]: view,
-        [$L.l2229]: insert,
+        [$L.l2227]: [...edit, ...pdfEdit],
+        [$L.l2228]: [...view, ...pdfView],
+        [$L.l2229]: [...insert, ...pdfInsert],
         [$L.l2230]: format,
         [$L.l4666]: data,
         [$L.l4665]: slide,
@@ -1004,6 +1067,19 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
             const rest = add.filter((x) => !keptNames.has(label(x)));
             return [title, rest.length ? [...kept, "divider", ...rest] : kept];
         });
+    // menus the base doesn't have for this editor (a PDF's View, Insert and Pages) go in Google's order
+    const order = [$L.l2226, $L.l2227, $L.l2228, $L.l2229, $L.l5053];
+    for (const [title, items] of [
+        [$L.l2228, pdfView],
+        [$L.l2229, pdfInsert],
+        [$L.l5053, pdfPages],
+    ] as Array<[string, Array<Item>]>) {
+        if (!items.some((i) => i && i != "divider") || merged.some(([t]) => t == title)) continue;
+        const before = order.slice(0, order.indexOf(title));
+        let at = 0;
+        merged.forEach(([t], i) => before.includes(t) && (at = i + 1));
+        merged.splice(at, 0, [title, items]);
+    }
     const toolsAt = merged.findIndex(([t]) => t == $L.l2231);
     merged.splice(toolsAt < 0 ? merged.length - 1 : toolsAt + 1, 0, ["PulseIQ", pulse]);
     return merged.filter(([, items]) => items.some((i) => i && i != "divider"));

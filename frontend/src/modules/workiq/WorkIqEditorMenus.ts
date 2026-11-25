@@ -576,6 +576,58 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
           ]
         : [];
 
+    // Google Slides' Arrange menu
+    const arrange: Array<WorkIqMenuItem | false> =
+        isDeck && ed
+            ? [
+                  {
+                      label: $L.l4677,
+                      icon: "vp:i-[solar--layers-linear]",
+                      items: [
+                          { label: $L.l4678, run: run("arrange.bringToFront") },
+                          { label: $L.l4679, run: run("arrange.bringForward") },
+                          { label: $L.l4680, run: run("arrange.sendBackward") },
+                          { label: $L.l4681, run: run("arrange.sendToBack") },
+                      ],
+                  },
+                  {
+                      label: $L.l4682,
+                      icon: "vp:i-[solar--align-left-linear]",
+                      items: (
+                          [
+                              [$L.l4629, "left"],
+                              [$L.l4611, "center"],
+                              [$L.l4630, "right"],
+                              [$L.l4647, "top"],
+                              [$L.l4648, "middle"],
+                              [$L.l4649, "bottom"],
+                          ] as Array<[string, string]>
+                      ).map(([l, edge]) => ({ label: l, run: run("arrange.align", { edge }) })),
+                  },
+                  {
+                      label: $L.l4683,
+                      icon: "vp:i-[solar--distribute-horizontally-linear]",
+                      items: [
+                          { label: $L.l4684, run: run("arrange.distribute", { dir: "horizontal" }) },
+                          { label: $L.l4685, run: run("arrange.distribute", { dir: "vertical" }) },
+                      ],
+                  },
+                  {
+                      label: $L.l4686,
+                      icon: "vp:i-[solar--restart-linear]",
+                      items: [
+                          { label: $L.l4687, run: run("arrange.rotateRight") },
+                          { label: $L.l4688, run: run("arrange.rotateLeft") },
+                          { label: $L.l4689, run: run("arrange.flipHorizontal") },
+                          { label: $L.l4690, run: run("arrange.flipVertical") },
+                      ],
+                  },
+                  "divider",
+                  { label: $L.l4691, icon: "vp:i-[solar--add-folder-linear]", run: run("arrange.group") },
+                  { label: $L.l4692, icon: "vp:i-[solar--folder-error-linear]", run: run("arrange.ungroup") },
+              ]
+            : [];
+
     return (
         [
             [$L.l2226, file],
@@ -583,7 +635,12 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
             [$L.l2228, view],
             [$L.l2229, insert],
             [$L.l2230, format],
-            ...(isDeck ? [[$L.l4665, slide]] : []),
+            ...(isDeck
+                ? [
+                      [$L.l4665, slide],
+                      [$L.l4676, arrange],
+                  ]
+                : []),
             ...(isSheet ? [[$L.l4666, data]] : []),
             [$L.l2231, tools],
             [$L.l4667, [{ label: "PulseIQ", icon: "vp:i-[octicon--sparkle-fill-24] vp:text-primary", items: pulse }]],

@@ -222,7 +222,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
      */
     /** WorkIQ's own surface (command box, rail, selection toolbar) over the editor in Focus: documents for now */
     const canvasOn = () =>
-        ["wordcraft", "gridcraft", "deckcraft"].includes(WorkIq.editorFor(state.file?.name ?? "") ?? "") &&
+        ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(WorkIq.editorFor(state.file?.name ?? "") ?? "") &&
         !state.allTools;
     /** presentations: the deck's themes for the rail's Design menu */
     let deckThemes: Array<string> = [];
@@ -251,8 +251,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     /** what the toolbar shows: the selection's formatting (font, size, bold…), polled from the editor */
     const selPoll = window.setInterval(async () => {
         const f = state.file;
-        if (document.hidden || !f || !canvasOn() || WorkIq.rank(f.role) < 3) return;
+        if (document.hidden || !f || !canvasOn()) return;
         const app = WorkIq.editorFor(f.name);
+        if (WorkIq.rank(f.role) < (app == "pdfcraft" ? 2 : 3)) return;
         const ed = (frame?.contentWindow as any)?.[app ?? ""];
         if (!ed?.execute) return;
         let fmt: any = null;
@@ -265,6 +266,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             const cell = d?.activeCell;
             const c: any = cell ? await ed.request?.("cell.get", { cell }).catch(() => null) : null;
             fmt = { style: c?.style ?? {}, cell, range: d?.selection ?? cell };
+        } else if (app == "pdfcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            fmt = { page: Number(d?.active?.page ?? 1), tool: d?.quick_tool ?? null };
         } else if (app == "deckcraft") {
             const d: any = await ed.docInspect({}).catch(() => null);
             fmt = { slide: d?.selection?.slide ?? 0, shapes: (d?.selection?.shapes ?? []).length };
@@ -289,6 +293,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         if (document.hidden || !f) return;
         const app = WorkIq.editorFor(f.name);
         const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        if (app == "pdfcraft" && ed?.docInspect) {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            if (d && !!(d.hidden_interface?.toolbar || d.hidden_interface?.menubar) != canvasOn())
+                await ed.execute("view.toggle_interface", {}).catch(() => undefined);
+            return;
+        }
         if (!ed?.uiInspect || (app != "wordcraft" && app != "deckcraft" && app != "gridcraft")) return;
         const ui: any = await ed.uiInspect({}).catch(() => null);
         if ((app == "gridcraft" || app == "deckcraft") && ed?.execute) {
@@ -647,7 +657,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             id: "style",
             label: $L.l4549,
             width: "7.5rem",
-            value: "Normal",
+            value: ((st: string) =>
+                ["Title", "Subtitle", "Heading1", "Heading2", "Heading3"].includes(st) ? st : "Normal")(
+                String(fmt?.style ?? "").replace(/\s+/g, ""),
+            ),
             options: [
                 { label: $L.l4554, value: "Normal" },
                 { label: $L.l4550, value: "Title", style: "font-size:1.35rem" },
@@ -804,9 +817,25 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const size: number | null = (typeof font == "object" ? font?.size : null) ?? st.size ?? st.fontSize ?? null;
         const bold = !!(st.bold ?? (typeof font == "object" && font?.bold));
         const italic = !!(st.italic ?? (typeof font == "object" && font?.italic));
+        const strike = !!(typeof font == "object" && font?.strike);
+        const rgb = (c: any) =>
+            typeof c?.Rgb == "number"
+                ? (c.Rgb & 0xffffff).toString(16).padStart(6, "0").toUpperCase()
+                : typeof c == "string" && /^[0-9a-f]{6,8}$/i.test(c)
+                  ? c.slice(-6)
+                  : null;
+        const textColor = rgb(typeof font == "object" ? font?.color : null) ?? "000000";
+        const fillColor = st.fill?.pattern && st.fill.pattern != "None" ? rgb(st.fill?.fg) : null;
         return [
             ...undoRedo,
             printItem,
+            {
+                kind: "button",
+                id: "paint",
+                label: $L.l4623,
+                icon: "vp:i-[solar--paint-roller-linear]",
+                run: () => exec("edit.formatPainter"),
+            },
             zoomItem("gridcraft", null),
             "|",
             {
@@ -889,6 +918,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 label: $L.l4639,
                 text: "S",
                 cls: "vp:line-through",
+                active: strike,
                 run: () => exec("home.strikethrough"),
             },
             {
@@ -896,7 +926,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 id: "color",
                 label: $L.l4627,
                 text: "A",
-                swatch: "000000",
+                swatch: textColor,
                 colors: PALETTE,
                 pick: (c) => exec("home.fontColor", { color: c ? `#${c}` : "auto" }),
             },
@@ -906,7 +936,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 id: "fill",
                 label: $L.l4591,
                 icon: "vp:i-[solar--paint-roller-linear]",
-                swatch: null,
+                swatch: fillColor,
                 colors: PALETTE,
                 pick: (c) => exec("home.fillColor", { color: c ? `#${c}` : "none" }),
             },
@@ -1063,6 +1093,22 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             icon: "vp:i-[solar--widget-4-linear]",
             run: () => exec("insert.table", { rows: 3, cols: 3 }),
         },
+        {
+            kind: "menu",
+            id: "shape",
+            label: $L.l4669,
+            icon: "vp:i-[solar--figma-linear]",
+            items: (
+                [
+                    [$L.l4670, "rect", "vp:i-[solar--stop-linear]"],
+                    [$L.l4671, "roundRect", "vp:i-[solar--widget-linear]"],
+                    [$L.l4672, "ellipse", "vp:i-[solar--record-linear]"],
+                    [$L.l4673, "triangle", "vp:i-[solar--play-linear]"],
+                    [$L.l4674, "rightArrow", "vp:i-[solar--arrow-right-linear]"],
+                    [$L.l4675, "star5", "vp:i-[solar--star-linear]"],
+                ] as Array<[string, string, string]>
+            ).map(([label, preset, icon]) => ({ label, icon, run: () => exec("shape.insert", { preset }) })),
+        },
         commentItem,
         "|",
         ...(fmt?.shapes
@@ -1175,16 +1221,85 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                   },
               ] as Array<TbItem>)),
     ];
+    /** PDFs: Drive-like reading controls plus the annotation tools (how a PDF is commented on) */
+    const pdfToolbar = (fmt: any): Array<TbItem> => {
+        const page = Number(fmt?.page ?? 1);
+        const go = (n: number) =>
+            (
+                (frame?.contentWindow as any)?.pdfcraft?.request?.("ui.set", {
+                    key: "page",
+                    value: Math.max(1, n),
+                }) as Promise<unknown>
+            )?.catch?.(() => undefined);
+        const tool = (id: string, label: string, icon: string): TbItem => ({
+            kind: "button",
+            id,
+            label,
+            icon,
+            active: fmt?.tool == id,
+            run: () => exec(`comment.${id}`),
+        });
+        return [
+            ...undoRedo,
+            {
+                kind: "select",
+                id: "zoom",
+                label: $L.l4619,
+                width: "7rem",
+                value: "width",
+                options: [
+                    { label: $L.l4693, value: "width" },
+                    { label: $L.l4694, value: "page" },
+                ],
+                pick: (v) => exec(v == "page" ? "view.fit_one_page" : "view.fit_width_scrolling"),
+            },
+            "|",
+            {
+                kind: "button",
+                id: "prev",
+                label: $L.l4695,
+                icon: "vp:i-[solar--alt-arrow-up-linear]",
+                disabled: page <= 1,
+                run: () => go(page - 1),
+            },
+            {
+                kind: "button",
+                id: "page",
+                label: $L.l4543.replace("%n%", String(page)),
+                text: String(page),
+                run: () => undefined,
+            },
+            {
+                kind: "button",
+                id: "next",
+                label: $L.l4696,
+                icon: "vp:i-[solar--alt-arrow-down-linear]",
+                run: () => go(page + 1),
+            },
+            "|",
+            tool("highlight", $L.l4567, "vp:i-[solar--pen-2-linear]"),
+            tool("underline", $L.l4566, "vp:i-[solar--text-underline-linear]"),
+            tool("strikeout", $L.l4639, "vp:i-[solar--text-cross-linear]"),
+            tool("freetext", $L.l4602, "vp:i-[solar--text-square-linear]"),
+            tool("ink", $L.l4697, "vp:i-[solar--pen-linear]"),
+            tool("note", $L.l4698, "vp:i-[solar--notes-linear]"),
+            tool("eraser", $L.l4699, "vp:i-[solar--eraser-linear]"),
+            "|",
+            commentItem,
+        ];
+    };
     const toolbarFor = (app: string | null, rank: number, fmt: any): Array<TbItem> =>
-        rank < 3
-            ? rank >= 2
-                ? [printItem, zoomItem(app, null), "|", commentItem]
-                : [zoomItem(app, null)]
-            : app == "gridcraft"
-              ? sheetToolbar(fmt)
-              : app == "deckcraft"
-                ? slideToolbar(fmt)
-                : docToolbar(fmt);
+        app == "pdfcraft" && rank >= 2
+            ? pdfToolbar(fmt)
+            : rank < 3
+              ? rank >= 2
+                  ? [printItem, zoomItem(app, null), "|", commentItem]
+                  : [zoomItem(app, null)]
+              : app == "gridcraft"
+                ? sheetToolbar(fmt)
+                : app == "deckcraft"
+                  ? slideToolbar(fmt)
+                  : docToolbar(fmt);
     return {
         onremove: () => {
             link?.disconnect();
@@ -1290,7 +1405,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                       })
                     : [];
             // the editor's full Office-style toolbar, for anything the WorkIQ toolbar leaves out (View menu)
-            if (app && ["wordcraft", "gridcraft", "deckcraft"].includes(app)) {
+            if (app && ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(app)) {
                 const view = (menus as Array<[string, Array<any>]>).find(([t]) => t == $L.l2228);
                 view?.[1].push("divider", {
                     label: state.allTools ? $L.l4562 : $L.l4563,

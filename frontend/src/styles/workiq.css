@@ -2121,3 +2121,29 @@
 [data-doc-toolbar] [data-tb-mode] {
     @apply vp:ml-auto vp:flex vp:shrink-0 vp:items-center vp:gap-1.5 vp:rounded-full vp:px-3 vp:py-1 vp:text-[13px] vp:font-medium vp:text-[#444746];
 }
+[data-tb-more] {
+    @apply vp:right-0 vp:left-auto vp:flex vp:max-w-[32rem] vp:flex-wrap vp:items-center vp:gap-0.5 vp:overflow-visible vp:rounded-xl vp:p-2 vp:text-[13px];
+    & > button,
+    & > div > button,
+    & [data-tb-size] > button {
+        @apply vp:flex vp:h-7 vp:min-w-7 vp:items-center vp:justify-center vp:gap-1 vp:rounded-md vp:px-1.5 vp:hover:bg-black/6;
+        & i {
+            @apply vp:text-[18px];
+        }
+    }
+    & [data-tb-sep] {
+        @apply vp:mx-1 vp:h-5 vp:w-px vp:bg-[#c7c7c7];
+    }
+    & [data-tb-size] {
+        @apply vp:flex vp:items-center vp:gap-0.5;
+        & input {
+            @apply vp:h-6 vp:w-9 vp:rounded vp:border vp:border-[#747775] vp:text-center;
+        }
+    }
+    & [data-tb-color] {
+        @apply vp:flex-col vp:gap-0;
+        & > span {
+            @apply vp:-mt-0.5 vp:h-[3px] vp:w-4 vp:rounded-sm;
+        }
+    }
+}

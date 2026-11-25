@@ -7,14 +7,8 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
-import {
-    CommandBox,
-    Rail,
-    SelectionBar,
-    flattenMenus,
-    type RailItem,
-    type SelectionTool,
-} from "@modules/workiq/WorkIqCanvas";
+import { CommandBox, flattenMenus } from "@modules/workiq/WorkIqCanvas";
+import { Toolbar, PALETTE, FONTS, ZOOMS, type TbItem } from "@modules/workiq/WorkIqToolbar";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -61,8 +55,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         compose: 0,
         /** the editor's own Office ribbon instead of WorkIQ's surface ("All tools") */
         allTools: false,
-        /** the selection toolbar: where, and the text's formatting */
-        sel: null as null | { x: number; y: number; text: string; fmt: any },
+        /** the selection's formatting, for the toolbar */
+        fmt: null as any,
         seed: { text: "", n: 0 },
         frameKey: 0,
         downloadNext: "" as "" | "pdf",
@@ -234,7 +228,6 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     let deckThemes: Array<string> = [];
     /** spreadsheets: the selection's address and totals for the docked bar */
     let gridRibbonFor = "";
-    const word = () => (frame?.contentWindow as any)?.wordcraft;
     const insertImage = () => {
         const input = document.createElement("input");
         input.type = "file";
@@ -255,14 +248,28 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const url = await WorkIqDialog.ask({ title: $L.l2167, value: "https://" });
         if (url && url != "https://") exec("insert.link", { url });
     };
+    /** what the toolbar shows: the selection's formatting (font, size, bold…), polled from the editor */
     const selPoll = window.setInterval(async () => {
-        if (document.hidden || !canvasOn() || WorkIq.rank(state.file?.role) < 2) return;
-        if (WorkIq.editorFor(state.file?.name ?? "") == "deckcraft") {
-            const d = (frame?.contentWindow as any)?.deckcraft;
-            if (!d?.docInspect) return;
-            const doc: any = await d.docInspect({}).catch(() => null);
+        const f = state.file;
+        if (document.hidden || !f || !canvasOn() || WorkIq.rank(f.role) < 3) return;
+        const app = WorkIq.editorFor(f.name);
+        const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        if (!ed?.execute) return;
+        let fmt: any = null;
+        if (app == "wordcraft") {
+            const st: any = await ed.execute("format.state", {}).catch(() => null);
+            const ui: any = await ed.uiInspect({}).catch(() => null);
+            fmt = st && { ...st, zoom: Math.round((ui?.view?.zoom ?? 1) * 100) };
+        } else if (app == "gridcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            const cell = d?.activeCell;
+            const c: any = cell ? await ed.request?.("cell.get", { cell }).catch(() => null) : null;
+            fmt = { style: c?.style ?? {}, cell, range: d?.selection ?? cell };
+        } else if (app == "deckcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            fmt = { slide: d?.selection?.slide ?? 0, shapes: (d?.selection?.shapes ?? []).length };
             if (!deckThemes.length)
-                d.execute("design.themes", {})
+                ed.execute("design.themes", {})
                     .then(
                         (r: any) =>
                             (deckThemes = (r?.themes ?? [])
@@ -271,59 +278,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 .slice(0, 12)),
                     )
                     .catch(() => undefined);
-            const n = (doc?.selection?.shapes ?? []).length;
-            const slide = Number(doc?.selection?.slide ?? 0);
-            if (!n) {
-                if (state.sel) ((state.sel = null), m.redraw());
-                return;
-            }
-            const text = `${$L.l4536.replace("%n%", String(slide + 1))} · ${n == 1 ? $L.l4594 : $L.l4595.replace("%n%", String(n))}`;
-            if (!state.sel || state.sel.text != text) ((state.sel = { x: 0, y: 0, text, fmt: { slide } }), m.redraw());
-            return;
         }
-        if (WorkIq.editorFor(state.file?.name ?? "") == "gridcraft") {
-            const g = (frame?.contentWindow as any)?.gridcraft;
-            if (!g?.docInspect) return;
-            const d: any = await g.docInspect({}).catch(() => null);
-            const stats: any = await g.request?.("selection.stats", {}).catch(() => null);
-            const range = String(d?.selection ?? d?.activeCell ?? "");
-            if (!range) return;
-            const nf = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
-            const text =
-                range +
-                (stats?.numeric > 1
-                    ? ` · ${$L.l4574} ${nf(stats.sum)} · ${$L.l4575} ${nf(stats.average)}`
-                    : stats?.count > 1
-                      ? ` · ${$L.l4576} ${stats.count}`
-                      : "");
-            if (!state.sel || state.sel.text != text) ((state.sel = { x: 0, y: 0, text, fmt: { range } }), m.redraw());
-            return;
-        }
-        const ed = word();
-        if (!ed?.execute) return;
-        const s: any = await ed.execute("document.selection", {}).catch(() => null);
-        const text = String(s?.text ?? "").trim();
-        if (!text) {
-            if (state.sel) ((state.sel = null), m.redraw());
-            return;
-        }
-        const ui: any = await ed.uiInspect({}).catch(() => null);
-        const fmt = WorkIq.rank(state.file?.role) >= 3 ? await ed.execute("format.state", {}).catch(() => null) : null;
-        const caret = ui?.caret;
-        if (!caret) return;
-        const wrap = frame?.parentElement?.getBoundingClientRect();
-        const x = Math.max(8, Math.min((wrap?.width ?? 1200) - 440, caret.x - 180));
-        const y = Math.max(8, caret.y - 56);
-        if (
-            !state.sel ||
-            state.sel.x != x ||
-            state.sel.y != y ||
-            state.sel.text != text ||
-            JSON.stringify(state.sel.fmt) != JSON.stringify(fmt)
-        )
-            ((state.sel = { x, y, text, fmt }), m.redraw());
-    }, 350);
+        if (JSON.stringify(fmt) != JSON.stringify(state.fmt)) ((state.fmt = fmt), m.redraw());
+    }, 400);
+
     let markupHiddenFor = -1;
+    let zoomSetFor = -1;
     const nativeWatch = window.setInterval(async () => {
         const f = state.file;
         if (document.hidden || !f) return;
@@ -341,6 +301,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         // WorkIQ's surface: the editor in Focus (no ribbon); "All tools" brings the ribbon back
         if (app == "wordcraft" && ui?.view && !!ui.view.focusMode != canvasOn())
             await ed.execute("view.focus", {}).catch(() => undefined);
+        if (app == "wordcraft" && ui?.view?.focusMode && zoomSetFor != state.frameKey) {
+            zoomSetFor = state.frameKey;
+            await ed.execute("view.zoom", { value: 100 }).catch(() => undefined);
+        }
         // the comments are listed in the WorkIQ panel: the page shows the document without Word's balloons
         if (app == "wordcraft" && ui?.view && markupHiddenFor != state.frameKey) {
             markupHiddenFor = state.frameKey;
@@ -578,12 +542,488 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         } as any);
 
     /** the tool rail for the file type (editors and owners) */
-    const deckRail = (): Array<RailItem> => [
+    const HL: Record<string, string> = {
+        FFFF00: "yellow",
+        "00FF00": "brightGreen",
+        "00FFFF": "turquoise",
+        FF00FF: "pink",
+        "0000FF": "blue",
+        FF0000: "red",
+        "000080": "darkBlue",
+        "008080": "teal",
+        "008000": "green",
+        "800080": "violet",
+        "800000": "darkRed",
+        "808000": "darkYellow",
+        "808080": "darkGray",
+        C0C0C0: "lightGray",
+        "000000": "black",
+    };
+    const zoomItem = (app: string | null, value: number | null): TbItem => ({
+        kind: "select",
+        id: "zoom",
+        label: $L.l4619,
+        width: "5.4rem",
+        value: value ? String(value) : "100",
+        options: [
+            ...(value && !ZOOMS.includes(String(value)) ? [{ label: `${value}%`, value: String(value) }] : []),
+            ...ZOOMS.map((z) => ({ label: `${z}%`, value: z })),
+            { label: $L.l4620, value: "fit" },
+        ],
+        pick: (v) =>
+            app == "wordcraft"
+                ? exec("view.zoom", { value: v == "fit" ? "pageWidth" : Number(v) })
+                : app == "deckcraft" && v == "fit"
+                  ? exec("view.fit")
+                  : exec("view.zoom", { percent: v == "fit" ? 100 : Number(v) }),
+    });
+    const printItem: TbItem = {
+        kind: "button",
+        id: "print",
+        label: $L.l2143,
+        icon: "vp:i-[solar--printer-linear]",
+        run: () => exec("file.print"),
+    };
+    const undoRedo: Array<TbItem> = [
         {
-            id: "slide",
+            kind: "button",
+            id: "undo",
+            label: $L.l4621,
+            icon: "vp:i-[solar--undo-left-linear]",
+            run: () => exec("edit.undo"),
+        },
+        {
+            kind: "button",
+            id: "redo",
+            label: $L.l4622,
+            icon: "vp:i-[solar--undo-right-linear]",
+            run: () => exec("edit.redo"),
+        },
+    ];
+    const commentItem: TbItem = {
+        kind: "button",
+        id: "comment",
+        label: $L.l4497,
+        icon: "vp:i-[solar--chat-square-like-linear]",
+        run: addComment,
+    };
+    const fontOptions = (current?: string | null) =>
+        [...new Set([...(current ? [current] : []), ...FONTS])].map((n) => ({
+            label: n,
+            value: n,
+            style: `font-family:'${n}'`,
+        }));
+    const pickImage = (then: (b64: string, name: string) => unknown) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/jpeg,image/gif,image/webp";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            then(b64, file.name);
+        };
+        input.click();
+    };
+    /** Google Docs' toolbar */
+    const docToolbar = (fmt: any): Array<TbItem> => [
+        ...undoRedo,
+        printItem,
+        {
+            kind: "button",
+            id: "paint",
+            label: $L.l4623,
+            icon: "vp:i-[solar--paint-roller-linear]",
+            run: () => exec("edit.formatPainter"),
+        },
+        zoomItem("wordcraft", fmt?.zoom ?? null),
+        "|",
+        {
+            kind: "select",
+            id: "style",
+            label: $L.l4549,
+            width: "7.5rem",
+            value: "Normal",
+            options: [
+                { label: $L.l4554, value: "Normal" },
+                { label: $L.l4550, value: "Title", style: "font-size:1.35rem" },
+                { label: $L.l4624, value: "Subtitle", style: "font-size:1.05rem;color:#666" },
+                { label: $L.l4551, value: "Heading1", style: "font-size:1.25rem" },
+                { label: $L.l4552, value: "Heading2", style: "font-size:1.1rem" },
+                { label: $L.l4553, value: "Heading3", style: "font-size:1rem;font-weight:600" },
+            ],
+            pick: (v) =>
+                v == "Normal"
+                    ? exec("para.normal")
+                    : v.startsWith("Heading")
+                      ? exec(`para.heading${v.slice(-1)}`)
+                      : exec("para.style", { style: v }),
+        },
+        "|",
+        {
+            kind: "select",
+            id: "font",
+            label: $L.l4625,
+            width: "7.5rem",
+            value: fmt?.font ?? "Calibri",
+            options: fontOptions(fmt?.font),
+            pick: (v) => exec("format.font", { name: v }),
+        },
+        "|",
+        {
+            kind: "size",
+            id: "size",
+            label: $L.l4626,
+            value: fmt?.size ?? null,
+            set: (n) => exec("format.size", { size: n }),
+        },
+        "|",
+        {
+            kind: "button",
+            id: "b",
+            label: $L.l4564,
+            text: "B",
+            cls: "vp:font-bold",
+            active: !!fmt?.bold,
+            run: () => exec("format.bold"),
+        },
+        {
+            kind: "button",
+            id: "i",
+            label: $L.l4565,
+            text: "I",
+            cls: "vp:italic vp:font-serif",
+            active: !!fmt?.italic,
+            run: () => exec("format.italic"),
+        },
+        {
+            kind: "button",
+            id: "u",
+            label: $L.l4566,
+            text: "U",
+            cls: "vp:underline",
+            active: !!fmt?.underline && fmt.underline != "none",
+            run: () => exec("format.underline"),
+        },
+        {
+            kind: "color",
+            id: "color",
+            label: $L.l4627,
+            text: "A",
+            swatch: fmt?.color && fmt.color != "auto" ? fmt.color : "000000",
+            colors: PALETTE,
+            pick: (c) => exec("format.color", { color: c ?? "auto" }),
+        },
+        {
+            kind: "color",
+            id: "hl",
+            label: $L.l4567,
+            icon: "vp:i-[solar--pen-2-linear]",
+            swatch: Object.entries(HL).find(([, n]) => n == fmt?.highlight)?.[0] ?? null,
+            colors: Object.keys(HL),
+            pick: (c) => exec("format.highlight", { color: c ? HL[c] : "none" }),
+        },
+        "|",
+        { kind: "button", id: "link", label: $L.l2167, icon: "vp:i-[solar--link-linear]", run: askLink },
+        commentItem,
+        { kind: "button", id: "image", label: $L.l4558, icon: "vp:i-[solar--gallery-linear]", run: insertImage },
+        "|",
+        {
+            kind: "menu",
+            id: "align",
+            label: $L.l4628,
+            icon: "vp:i-[solar--align-left-linear]",
+            items: [
+                { label: $L.l4629, icon: "vp:i-[solar--align-left-linear]", run: () => exec("para.alignLeft") },
+                {
+                    label: $L.l4611,
+                    icon: "vp:i-[solar--align-horizontal-center-linear]",
+                    run: () => exec("para.alignCenter"),
+                },
+                { label: $L.l4630, icon: "vp:i-[solar--align-right-linear]", run: () => exec("para.alignRight") },
+                { label: $L.l4631, icon: "vp:i-[solar--hamburger-menu-linear]", run: () => exec("para.justify") },
+            ],
+        },
+        {
+            kind: "menu",
+            id: "spacing",
+            label: $L.l4632,
+            icon: "vp:i-[solar--sort-vertical-linear]",
+            items: [
+                { label: $L.l4633, run: () => exec("para.single") },
+                { label: "1.15", run: () => exec("para.lineSpacing", { value: 1.15 }) },
+                { label: "1.5", run: () => exec("para.oneAndHalf") },
+                { label: $L.l4634, run: () => exec("para.double") },
+            ],
+        },
+        {
+            kind: "button",
+            id: "bullets",
+            label: $L.l4555,
+            icon: "vp:i-[solar--list-linear]",
+            run: () => exec("para.bullets"),
+        },
+        {
+            kind: "button",
+            id: "numbers",
+            label: $L.l4556,
+            icon: "vp:i-[solar--list-arrow-down-linear]",
+            run: () => exec("para.numbering"),
+        },
+        {
+            kind: "button",
+            id: "outdent",
+            label: $L.l4635,
+            icon: "vp:i-[solar--alt-arrow-left-linear]",
+            run: () => exec("para.outdent"),
+        },
+        {
+            kind: "button",
+            id: "indent",
+            label: $L.l4636,
+            icon: "vp:i-[solar--alt-arrow-right-linear]",
+            run: () => exec("para.indent"),
+        },
+        {
+            kind: "button",
+            id: "clear",
+            label: $L.l4637,
+            icon: "vp:i-[solar--eraser-linear]",
+            run: () => exec("format.clear"),
+        },
+    ];
+    /** Google Sheets' toolbar */
+    const sheetToolbar = (fmt: any): Array<TbItem> => {
+        const st = fmt?.style ?? {};
+        const font = st.font ?? st.fontName;
+        const fontName: string | undefined = typeof font == "object" ? font?.name : font;
+        const size: number | null = (typeof font == "object" ? font?.size : null) ?? st.size ?? st.fontSize ?? null;
+        const bold = !!(st.bold ?? (typeof font == "object" && font?.bold));
+        const italic = !!(st.italic ?? (typeof font == "object" && font?.italic));
+        return [
+            ...undoRedo,
+            printItem,
+            zoomItem("gridcraft", null),
+            "|",
+            {
+                kind: "button",
+                id: "cur",
+                label: $L.l4587,
+                text: "$",
+                run: () => exec("home.numberFormat", { format: "Currency" }),
+            },
+            {
+                kind: "button",
+                id: "pct",
+                label: $L.l4588,
+                text: "%",
+                run: () => exec("home.numberFormat", { format: "Percentage" }),
+            },
+            { kind: "button", id: "dec", label: $L.l4589, text: ".0", run: () => exec("home.decreaseDecimal") },
+            { kind: "button", id: "inc", label: $L.l4590, text: ".00", run: () => exec("home.increaseDecimal") },
+            {
+                kind: "menu",
+                id: "numfmt",
+                label: $L.l4638,
+                text: "123",
+                items: [
+                    "General",
+                    "Number",
+                    "Currency",
+                    "Accounting",
+                    "Percentage",
+                    "Scientific",
+                    "Short Date",
+                    "Long Date",
+                    "Time",
+                    "Text",
+                ].map((x) => ({
+                    label: x,
+                    run: () => exec("home.numberFormat", { format: x }),
+                })),
+            },
+            "|",
+            {
+                kind: "select",
+                id: "font",
+                label: $L.l4625,
+                width: "7rem",
+                value: fontName ?? "Calibri",
+                options: fontOptions(fontName),
+                pick: (v) => exec("home.fontName", { name: v }),
+            },
+            "|",
+            {
+                kind: "size",
+                id: "size",
+                label: $L.l4626,
+                value: size ?? 11,
+                set: (n) => exec("home.fontSize", { size: n }),
+            },
+            "|",
+            {
+                kind: "button",
+                id: "b",
+                label: $L.l4564,
+                text: "B",
+                cls: "vp:font-bold",
+                active: bold,
+                run: () => exec("home.bold"),
+            },
+            {
+                kind: "button",
+                id: "i",
+                label: $L.l4565,
+                text: "I",
+                cls: "vp:italic vp:font-serif",
+                active: italic,
+                run: () => exec("home.italic"),
+            },
+            {
+                kind: "button",
+                id: "s",
+                label: $L.l4639,
+                text: "S",
+                cls: "vp:line-through",
+                run: () => exec("home.strikethrough"),
+            },
+            {
+                kind: "color",
+                id: "color",
+                label: $L.l4627,
+                text: "A",
+                swatch: "000000",
+                colors: PALETTE,
+                pick: (c) => exec("home.fontColor", { color: c ? `#${c}` : "auto" }),
+            },
+            "|",
+            {
+                kind: "color",
+                id: "fill",
+                label: $L.l4591,
+                icon: "vp:i-[solar--paint-roller-linear]",
+                swatch: null,
+                colors: PALETTE,
+                pick: (c) => exec("home.fillColor", { color: c ? `#${c}` : "none" }),
+            },
+            {
+                kind: "menu",
+                id: "borders",
+                label: $L.l4640,
+                icon: "vp:i-[solar--widget-4-linear]",
+                items: [
+                    { label: $L.l4641, run: () => exec("home.borders", { preset: "all" }) },
+                    { label: $L.l4642, run: () => exec("home.borders", { preset: "outside" }) },
+                    { label: $L.l4643, run: () => exec("home.borders", { preset: "bottom" }) },
+                    { label: $L.l4644, run: () => exec("home.borders", { preset: "none" }) },
+                ],
+            },
+            {
+                kind: "button",
+                id: "merge",
+                label: $L.l4645,
+                icon: "vp:i-[solar--maximize-square-minimalistic-linear]",
+                run: () => exec("home.mergeCenter"),
+            },
+            "|",
+            {
+                kind: "menu",
+                id: "halign",
+                label: $L.l4628,
+                icon: "vp:i-[solar--align-left-linear]",
+                items: [
+                    { label: $L.l4629, icon: "vp:i-[solar--align-left-linear]", run: () => exec("home.alignLeft") },
+                    {
+                        label: $L.l4611,
+                        icon: "vp:i-[solar--align-horizontal-center-linear]",
+                        run: () => exec("home.alignCenter"),
+                    },
+                    { label: $L.l4630, icon: "vp:i-[solar--align-right-linear]", run: () => exec("home.alignRight") },
+                ],
+            },
+            {
+                kind: "menu",
+                id: "valign",
+                label: $L.l4646,
+                icon: "vp:i-[solar--align-vertical-center-linear]",
+                items: [
+                    { label: $L.l4647, run: () => exec("home.alignTop") },
+                    { label: $L.l4648, run: () => exec("home.alignMiddle") },
+                    { label: $L.l4649, run: () => exec("home.alignBottom") },
+                ],
+            },
+            {
+                kind: "button",
+                id: "wrap",
+                label: $L.l4650,
+                icon: "vp:i-[solar--text-field-linear]",
+                run: () => exec("home.wrapText"),
+            },
+            {
+                kind: "menu",
+                id: "rotate",
+                label: $L.l4651,
+                icon: "vp:i-[solar--restart-linear]",
+                items: [
+                    { label: $L.l4652, run: () => exec("home.orientation", { angle: 0 }) },
+                    { label: $L.l4653, run: () => exec("home.orientation", { angle: 45 }) },
+                    { label: $L.l4654, run: () => exec("home.orientation", { angle: -45 }) },
+                    { label: $L.l4655, run: () => exec("home.orientation", { angle: "vertical" }) },
+                ],
+            },
+            "|",
+            {
+                kind: "button",
+                id: "link",
+                label: $L.l2167,
+                icon: "vp:i-[solar--link-linear]",
+                run: async () => {
+                    const url = await WorkIqDialog.ask({ title: $L.l2167, value: "https://" });
+                    if (url && url != "https://") exec("insert.link", { target: url });
+                },
+            },
+            commentItem,
+            {
+                kind: "button",
+                id: "chart",
+                label: $L.l4584,
+                icon: "vp:i-[solar--chart-2-linear]",
+                run: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+            },
+            {
+                kind: "button",
+                id: "filter",
+                label: $L.l4579,
+                icon: "vp:i-[solar--filter-linear]",
+                run: () => exec("data.filter"),
+            },
+            {
+                kind: "menu",
+                id: "fx",
+                label: $L.l4577,
+                text: "Σ",
+                items: [
+                    ...["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].map((fn) => ({
+                        label: fn,
+                        run: () => exec("formulas.autoSum", { function: fn }),
+                    })),
+                    { label: $L.l4578, run: () => exec("formulas.insertFunction") },
+                ],
+            },
+        ];
+    };
+    /** Google Slides' toolbar: object tools, then text tools when something is selected, else slide tools */
+    const slideToolbar = (fmt: any): Array<TbItem> => [
+        {
+            kind: "menu",
+            id: "new",
             label: $L.l4596,
             icon: "vp:i-[solar--add-square-linear]",
-            menu: [
+            items: [
                 { label: $L.l4597, run: () => exec("slide.new", { layout: "titleAndContent" }) },
                 { label: $L.l4598, run: () => exec("slide.new", { layout: "title" }) },
                 { label: $L.l4599, run: () => exec("slide.new", { layout: "sectionHeader" }) },
@@ -591,370 +1031,160 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 { label: $L.l4601, run: () => exec("slide.duplicate") },
             ],
         },
-        { id: "text", label: $L.l4602, text: "T", run: () => exec("insert.textBox", { text: $L.l4603 }) },
+        ...undoRedo,
+        printItem,
         {
+            kind: "button",
+            id: "paint",
+            label: $L.l4623,
+            icon: "vp:i-[solar--paint-roller-linear]",
+            run: () => exec("format.painter"),
+        },
+        zoomItem("deckcraft", null),
+        "|",
+        {
+            kind: "button",
+            id: "text",
+            label: $L.l4602,
+            icon: "vp:i-[solar--text-square-linear]",
+            run: () => exec("insert.textBox", { text: $L.l4603 }),
+        },
+        {
+            kind: "button",
             id: "image",
             label: $L.l4558,
             icon: "vp:i-[solar--gallery-linear]",
-            run: () => {
-                const input = document.createElement("input");
-                input.type = "file";
-                input.accept = "image/png,image/jpeg,image/gif,image/webp";
-                input.onchange = async () => {
-                    const file = input.files?.[0];
-                    if (!file) return;
-                    const b64 = await new Promise<string>((ok) => {
-                        const r = new FileReader();
-                        r.onload = () => ok(String(r.result).split(",")[1] ?? "");
-                        r.readAsDataURL(file);
-                    });
-                    exec("insert.picture", { data: b64, name: file.name });
-                };
-                input.click();
-            },
+            run: () => pickImage((data, name) => exec("insert.picture", { data, name })),
         },
         {
+            kind: "button",
             id: "table",
             label: $L.l4557,
             icon: "vp:i-[solar--widget-4-linear]",
             run: () => exec("insert.table", { rows: 3, cols: 3 }),
         },
-        {
-            id: "design",
-            label: $L.l4604,
-            icon: "vp:i-[solar--pallete-2-linear]",
-            menu: [
-                ...[0, 1, 2, 3].map((i) => ({
-                    label: $L.l4605.replace("%n%", String(i + 1)),
-                    run: () => exec("design.variant", { index: i }),
-                })),
-                ...deckThemes.map((name) => ({
-                    label: name,
-                    hint: $L.l4606,
-                    run: () => exec("design.theme", { name }),
-                })),
-            ],
-        },
-        "divider",
-        { id: "chart", label: $L.l4559, icon: "vp:i-[solar--chart-2-linear]", data: true, run: () => pulse($L.l4607) },
-        { id: "ask", label: $L.l4585, icon: "vp:i-[octicon--sparkle-fill-24]", data: true, run: () => pulse($L.l4608) },
-        "spacer",
-        {
-            id: "all",
-            label: state.allTools ? $L.l4562 : $L.l4563,
-            icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
-            active: state.allTools,
-            run: () => ((state.allTools = !state.allTools), (state.sel = null)),
-        },
-    ];
-    const deckTools = (rank: number): Array<SelectionTool> => [
-        ...(rank >= 3
+        commentItem,
+        "|",
+        ...(fmt?.shapes
             ? ([
-                  { id: "b", label: $L.l4564, text: "B", class: "vp:font-bold", run: () => exec("format.bold") },
                   {
+                      kind: "select",
+                      id: "font",
+                      label: $L.l4625,
+                      width: "7rem",
+                      value: "Calibri",
+                      options: fontOptions(null),
+                      pick: (v) => exec("format.font", { family: v }),
+                  },
+                  {
+                      kind: "button",
+                      id: "shrink",
+                      label: $L.l4610,
+                      icon: "vp:i-[solar--minus-square-linear]",
+                      run: () => exec("format.shrink"),
+                  },
+                  {
+                      kind: "button",
+                      id: "grow",
+                      label: $L.l4609,
+                      icon: "vp:i-[solar--add-square-linear]",
+                      run: () => exec("format.grow"),
+                  },
+                  "|",
+                  {
+                      kind: "button",
+                      id: "b",
+                      label: $L.l4564,
+                      text: "B",
+                      cls: "vp:font-bold",
+                      run: () => exec("format.bold"),
+                  },
+                  {
+                      kind: "button",
                       id: "i",
                       label: $L.l4565,
                       text: "I",
-                      class: "vp:italic vp:font-serif",
+                      cls: "vp:italic vp:font-serif",
                       run: () => exec("format.italic"),
                   },
-                  { id: "grow", label: $L.l4609, text: "A+", run: () => exec("format.grow") },
-                  { id: "shrink", label: $L.l4610, text: "A−", run: () => exec("format.shrink") },
                   {
-                      id: "center",
-                      label: $L.l4611,
-                      icon: "vp:i-[solar--align-horizontal-center-linear]",
-                      run: () => exec("format.alignCenter"),
+                      kind: "button",
+                      id: "u",
+                      label: $L.l4566,
+                      text: "U",
+                      cls: "vp:underline",
+                      run: () => exec("format.underline"),
                   },
-                  "divider",
-              ] as Array<SelectionTool>)
-            : []),
-        {
-            id: "comment",
-            label: $L.l4497,
-            icon: "vp:i-[solar--chat-round-line-linear]",
-            text: $L.l4496,
-            run: addComment,
-        },
-        {
-            id: "ask",
-            label: $L.l4568,
-            icon: "vp:i-[octicon--sparkle-fill-24]",
-            text: rank >= 3 ? $L.l4612 : $L.l4570,
-            ai: true,
-            run: () =>
-                pulse((rank >= 3 ? $L.l4613 : $L.l4614).replace("%n%", String((state.sel?.fmt?.slide ?? 0) + 1))),
-        },
+                  {
+                      kind: "color",
+                      id: "color",
+                      label: $L.l4627,
+                      text: "A",
+                      swatch: "000000",
+                      colors: PALETTE,
+                      pick: (c) => exec("format.color", { color: c ? `#${c}` : "tx1" }),
+                  },
+                  "|",
+                  {
+                      kind: "menu",
+                      id: "align",
+                      label: $L.l4628,
+                      icon: "vp:i-[solar--align-left-linear]",
+                      items: [
+                          { label: $L.l4629, run: () => exec("format.alignLeft") },
+                          { label: $L.l4611, run: () => exec("format.alignCenter") },
+                          { label: $L.l4630, run: () => exec("format.alignRight") },
+                      ],
+                  },
+              ] as Array<TbItem>)
+            : ([
+                  {
+                      kind: "menu",
+                      id: "layout",
+                      label: $L.l4656,
+                      text: $L.l4656,
+                      items: [
+                          { label: $L.l4597, run: () => exec("slide.layout", { layout: "titleAndContent" }) },
+                          { label: $L.l4598, run: () => exec("slide.layout", { layout: "title" }) },
+                          { label: $L.l4599, run: () => exec("slide.layout", { layout: "sectionHeader" }) },
+                          { label: $L.l4600, run: () => exec("slide.layout", { layout: "twoContent" }) },
+                      ],
+                  },
+                  {
+                      kind: "menu",
+                      id: "theme",
+                      label: $L.l4606,
+                      text: $L.l4606,
+                      items: [
+                          ...[0, 1, 2, 3].map((i) => ({
+                              label: $L.l4605.replace("%n%", String(i + 1)),
+                              run: () => exec("design.variant", { index: i }),
+                          })),
+                          ...deckThemes.map((name) => ({ label: name, run: () => exec("design.theme", { name }) })),
+                      ],
+                  },
+                  {
+                      kind: "menu",
+                      id: "transition",
+                      label: $L.l4657,
+                      text: $L.l4657,
+                      items: ["none", "fade", "push", "wipe", "split", "reveal", "morph"].map((k) => ({
+                          label: k == "none" ? $L.l4618 : k[0]!.toUpperCase() + k.slice(1),
+                          run: () => exec("transition.set", { kind: k }),
+                      })),
+                  },
+              ] as Array<TbItem>)),
     ];
-    const railFor = (app: string | null): Array<RailItem> =>
-        app == "deckcraft"
-            ? deckRail()
+    const toolbarFor = (app: string | null, rank: number, fmt: any): Array<TbItem> =>
+        rank < 3
+            ? rank >= 2
+                ? [printItem, zoomItem(app, null), "|", commentItem]
+                : [zoomItem(app, null)]
             : app == "gridcraft"
-              ? [
-                    {
-                        id: "sum",
-                        label: $L.l4577,
-                        text: "Σ",
-                        menu: [
-                            { label: $L.l4574, run: () => exec("formulas.autoSum", { function: "SUM" }) },
-                            { label: $L.l4575, run: () => exec("formulas.autoSum", { function: "AVERAGE" }) },
-                            { label: $L.l4576, run: () => exec("formulas.autoSum", { function: "COUNT" }) },
-                            { label: "Max", run: () => exec("formulas.autoSum", { function: "MAX" }) },
-                            { label: "Min", run: () => exec("formulas.autoSum", { function: "MIN" }) },
-                            { label: $L.l4578, run: () => exec("formulas.insertFunction") },
-                        ],
-                    },
-                    {
-                        id: "filter",
-                        label: $L.l4579,
-                        icon: "vp:i-[solar--filter-linear]",
-                        run: () => exec("data.filter"),
-                    },
-                    {
-                        id: "sort",
-                        label: $L.l4580,
-                        icon: "vp:i-[solar--sort-vertical-linear]",
-                        menu: [
-                            { label: $L.l4581, run: () => exec("data.sortAscending") },
-                            { label: $L.l4582, run: () => exec("data.sortDescending") },
-                        ],
-                    },
-                    {
-                        id: "pivot",
-                        label: $L.l4583,
-                        icon: "vp:i-[solar--widget-5-linear]",
-                        run: () => exec("insert.pivotTable", { destination: "new" }),
-                    },
-                    {
-                        id: "chart",
-                        label: $L.l4584,
-                        icon: "vp:i-[solar--chart-2-linear]",
-                        run: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
-                    },
-                    "divider",
-                    {
-                        id: "load",
-                        label: $L.l2517,
-                        icon: "vp:i-[solar--database-linear]",
-                        data: true,
-                        run: () => loadFromDataSource(() => editor() as any, state.file!.id),
-                    },
-                    {
-                        id: "save",
-                        label: $L.l2527,
-                        icon: "vp:i-[solar--upload-square-linear]",
-                        data: true,
-                        run: () =>
-                            saveSheetToDatabase(
-                                state.file!.id,
-                                () => editor() as any,
-                                async () => undefined,
-                            ),
-                    },
-                    {
-                        id: "ask",
-                        label: $L.l4585,
-                        icon: "vp:i-[octicon--sparkle-fill-24]",
-                        data: true,
-                        run: () => pulse($L.l4586),
-                    },
-                    "spacer",
-                    {
-                        id: "all",
-                        label: state.allTools ? $L.l4562 : $L.l4563,
-                        icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
-                        active: state.allTools,
-                        run: () => ((state.allTools = !state.allTools), (state.sel = null)),
-                    },
-                ]
-              : [
-                    {
-                        id: "styles",
-                        label: $L.l4549,
-                        text: "Aa",
-                        menu: [
-                            { label: $L.l4550, run: () => exec("para.style", { style: "Title" }) },
-                            { label: $L.l4551, hint: "⌘⌥1", run: () => exec("para.heading1") },
-                            { label: $L.l4552, hint: "⌘⌥2", run: () => exec("para.heading2") },
-                            { label: $L.l4553, hint: "⌘⌥3", run: () => exec("para.heading3") },
-                            { label: $L.l4554, run: () => exec("para.normal") },
-                        ],
-                    },
-                    {
-                        id: "bullets",
-                        label: $L.l4555,
-                        icon: "vp:i-[solar--list-linear]",
-                        run: () => exec("para.bullets"),
-                    },
-                    {
-                        id: "numbers",
-                        label: $L.l4556,
-                        icon: "vp:i-[solar--list-arrow-down-linear]",
-                        run: () => exec("para.numbering"),
-                    },
-                    {
-                        id: "table",
-                        label: $L.l4557,
-                        icon: "vp:i-[solar--widget-4-linear]",
-                        run: () => exec("insert.table", { rows: 3, cols: 3 }),
-                    },
-                    {
-                        id: "image",
-                        label: $L.l4558,
-                        icon: "vp:i-[solar--gallery-linear]",
-                        run: insertImage,
-                    },
-                    {
-                        id: "link",
-                        label: $L.l2167,
-                        icon: "vp:i-[solar--link-linear]",
-                        run: askLink,
-                    },
-                    "divider",
-                    {
-                        id: "chart",
-                        label: $L.l4559,
-                        icon: "vp:i-[solar--chart-2-linear]",
-                        data: true,
-                        run: () => pulse($L.l4560),
-                    },
-                    { id: "data", label: $L.l4561, text: "@", data: true, run: () => pulse("@") },
-                    "spacer",
-                    {
-                        id: "all",
-                        label: state.allTools ? $L.l4562 : $L.l4563,
-                        icon: state.allTools ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--menu-dots-bold]",
-                        active: state.allTools,
-                        run: () => ((state.allTools = !state.allTools), (state.sel = null)),
-                    },
-                ];
-    /** the selection toolbar for the file type */
-    const selFor = (app: string | null, rank: number): Array<SelectionTool> =>
-        app == "deckcraft"
-            ? deckTools(rank)
-            : app == "gridcraft"
-              ? [
-                    ...(rank >= 3
-                        ? ([
-                              {
-                                  id: "b",
-                                  label: $L.l4564,
-                                  text: "B",
-                                  class: "vp:font-bold",
-                                  run: () => exec("home.bold"),
-                              },
-                              {
-                                  id: "cur",
-                                  label: $L.l4587,
-                                  text: "$",
-                                  run: () => exec("home.numberFormat", { format: "Currency" }),
-                              },
-                              {
-                                  id: "pct",
-                                  label: $L.l4588,
-                                  text: "%",
-                                  run: () => exec("home.numberFormat", { format: "Percentage" }),
-                              },
-                              { id: "dec", label: $L.l4589, text: ".0", run: () => exec("home.decreaseDecimal") },
-                              { id: "inc", label: $L.l4590, text: ".00", run: () => exec("home.increaseDecimal") },
-                              {
-                                  id: "fill",
-                                  label: $L.l4591,
-                                  icon: "vp:i-[solar--paint-roller-linear]",
-                                  run: () => exec("home.fillColor", { color: "#FFF2CC" }),
-                              },
-                              "divider",
-                          ] as Array<SelectionTool>)
-                        : []),
-                    {
-                        id: "comment",
-                        label: $L.l4497,
-                        icon: "vp:i-[solar--chat-round-line-linear]",
-                        text: $L.l4496,
-                        run: addComment,
-                    },
-                    rank >= 3
-                        ? {
-                              id: "chart",
-                              label: $L.l4592,
-                              icon: "vp:i-[solar--chart-2-linear]",
-                              text: $L.l4592,
-                              ai: true,
-                              run: () => exec("insert.chart", { type: "column" }),
-                          }
-                        : {
-                              id: "ask",
-                              label: $L.l4568,
-                              icon: "vp:i-[octicon--sparkle-fill-24]",
-                              text: $L.l4570,
-                              ai: true,
-                              run: () => pulse($L.l4593.replace("%range%", String(state.sel?.fmt?.range ?? ""))),
-                          },
-                ]
-              : [
-                    ...(rank >= 3
-                        ? ([
-                              {
-                                  id: "b",
-                                  label: $L.l4564,
-                                  text: "B",
-                                  class: "vp:font-bold",
-                                  active: !!state.sel?.fmt?.bold,
-                                  run: () => exec("format.bold"),
-                              },
-                              {
-                                  id: "i",
-                                  label: $L.l4565,
-                                  text: "I",
-                                  class: "vp:italic vp:font-serif",
-                                  active: !!state.sel?.fmt?.italic,
-                                  run: () => exec("format.italic"),
-                              },
-                              {
-                                  id: "u",
-                                  label: $L.l4566,
-                                  text: "U",
-                                  class: "vp:underline",
-                                  active: !!state.sel?.fmt?.underline,
-                                  run: () => exec("format.underline"),
-                              },
-                              {
-                                  id: "hl",
-                                  label: $L.l4567,
-                                  icon: "vp:i-[solar--pen-2-linear]",
-                                  active: !!state.sel?.fmt?.highlight,
-                                  run: () =>
-                                      exec(
-                                          "format.highlight",
-                                          state.sel?.fmt?.highlight ? { color: "none" } : { color: "yellow" },
-                                      ),
-                              },
-                              {
-                                  id: "link",
-                                  label: $L.l2167,
-                                  icon: "vp:i-[solar--link-linear]",
-                                  run: askLink,
-                              },
-                              "divider",
-                          ] as Array<SelectionTool>)
-                        : []),
-                    {
-                        id: "comment",
-                        label: $L.l4497,
-                        icon: "vp:i-[solar--chat-round-line-linear]",
-                        text: $L.l4496,
-                        run: addComment,
-                    },
-                    {
-                        id: "ask",
-                        label: $L.l4568,
-                        icon: "vp:i-[octicon--sparkle-fill-24]",
-                        text: rank >= 3 ? $L.l4569 : $L.l4570,
-                        ai: true,
-                        run: () =>
-                            pulse((rank >= 3 ? $L.l4571 : $L.l4572).replace("%text%", state.sel!.text.slice(0, 600))),
-                    },
-                ];
+              ? sheetToolbar(fmt)
+              : app == "deckcraft"
+                ? slideToolbar(fmt)
+                : docToolbar(fmt);
     return {
         onremove: () => {
             link?.disconnect();
@@ -1059,6 +1289,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                           canCreate: WorkIq.can("workiqFileCreate"),
                       })
                     : [];
+            // the editor's full Office-style toolbar, for anything the WorkIQ toolbar leaves out (View menu)
+            if (app && ["wordcraft", "gridcraft", "deckcraft"].includes(app)) {
+                const view = (menus as Array<[string, Array<any>]>).find(([t]) => t == $L.l2228);
+                view?.[1].push("divider", {
+                    label: state.allTools ? $L.l4562 : $L.l4563,
+                    icon: "vp:i-[solar--widget-6-linear]",
+                    run: () => (state.allTools = !state.allTools),
+                });
+            }
             return m(
                 PageWrapper,
                 { className: "WorkIqEditor", scroll: false },
@@ -1172,7 +1411,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 )}
                             </div>
                             {/** Menu bar (the editor's own surface: All tools) */}
-                            <nav data-doc-menubar hidden={!!app && canvasOn()}>
+                            <nav data-doc-menubar>
                                 {menus.map(([title, items]) =>
                                     m(FloatingPopper, {
                                         options: { placement: "bottom-start" },
@@ -1183,14 +1422,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 )}
                             </nav>
                         </div>
-                        {f &&
-                            app &&
-                            canvasOn() &&
-                            m(CommandBox, {
-                                actions: () => flattenMenus(menus as any),
-                                ask: (q: string) => pulse(q),
-                                placeholder: $L.l4546,
-                            })}
+
                         <div data-doc-actions>
                             {f && app == "deckcraft" && (
                                 <div data-slideshow>
@@ -1369,6 +1601,23 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             )}
                         </div>
                     </header>
+                    {f &&
+                        app &&
+                        canvasOn() &&
+                        m(Toolbar, {
+                            items: toolbarFor(app, rank, state.fmt),
+                            mode:
+                                rank >= 3
+                                    ? { label: $L.l4660, icon: "vp:i-[solar--pen-linear]" }
+                                    : rank == 2
+                                      ? { label: $L.l4661, icon: "vp:i-[solar--chat-line-linear]" }
+                                      : { label: $L.l4662, icon: "vp:i-[solar--eye-linear]" },
+                            search: m(CommandBox, {
+                                actions: () => flattenMenus(menus as any),
+                                ask: (q: string) => pulse(q),
+                                placeholder: $L.l4659,
+                            }),
+                        })}
                     {state.noAccess ? (
                         <div data-need-access>
                             <div data-need-access-card>
@@ -1451,19 +1700,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
-                            {(app == "wordcraft" || app == "gridcraft" || app == "deckcraft") &&
-                                rank >= 3 &&
-                                m(Rail, { items: railFor(app) })}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
-                                {state.sel &&
-                                    canvasOn() &&
-                                    m(SelectionBar, {
-                                        x: state.sel.x,
-                                        y: state.sel.y,
-                                        dock: app == "gridcraft" || app == "deckcraft",
-                                        summary: app == "gridcraft" || app == "deckcraft" ? state.sel.text : undefined,
-                                        tools: selFor(app, rank),
-                                    })}
                                 {[
                                     <iframe
                                         key={state.frameKey}

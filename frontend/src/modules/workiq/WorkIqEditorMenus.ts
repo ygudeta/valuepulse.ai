@@ -127,11 +127,11 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
         isWord && ed && { label: $L.l2142, icon: "vp:i-[solar--document-linear]", run: run("layout.pageSetup") },
         app != "pdfcraft" &&
             dl && {
-            label: $L.l2143,
-            icon: "vp:i-[solar--printer-linear]",
-            shortcut: k("⌘P", "Ctrl+P"),
-            run: run("file.print"),
-        },
+                label: $L.l2143,
+                icon: "vp:i-[solar--printer-linear]",
+                shortcut: k("⌘P", "Ctrl+P"),
+                run: run("file.print"),
+            },
     ];
 
     const edit: Array<WorkIqMenuItem | false> = [
@@ -513,6 +513,69 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
         { label: $L.l2225, icon: "vp:i-[solar--keyboard-linear]", run: a.shortcuts },
     ];
 
+    // Google Sheets' Data menu
+    const data: Array<WorkIqMenuItem | false> = isSheet
+        ? [
+              ed && {
+                  label: $L.l4581,
+                  icon: "vp:i-[solar--sort-from-top-to-bottom-linear]",
+                  run: run("data.sortAscending"),
+              },
+              ed && {
+                  label: $L.l4582,
+                  icon: "vp:i-[solar--sort-from-bottom-to-top-linear]",
+                  run: run("data.sortDescending"),
+              },
+              "divider",
+              ed && { label: $L.l4663, icon: "vp:i-[solar--filter-linear]", run: run("data.filter") },
+              ed && {
+                  label: $L.l4583,
+                  icon: "vp:i-[solar--widget-5-linear]",
+                  run: run("insert.pivotTable", { destination: "new" }),
+              },
+              "divider",
+              ed && !!a.loadData && { label: $L.l2517, icon: "vp:i-[solar--database-linear]", run: a.loadData! },
+              ed &&
+                  !!a.saveToDatabase && {
+                      label: $L.l2527,
+                      icon: "vp:i-[solar--upload-square-linear]",
+                      run: a.saveToDatabase!,
+                  },
+          ]
+        : [];
+    // Google Slides' Slide menu
+    const layouts: Array<[string, string]> = [
+        [$L.l4597, "titleAndContent"],
+        [$L.l4598, "title"],
+        [$L.l4599, "sectionHeader"],
+        [$L.l4600, "twoContent"],
+    ];
+    const slide: Array<WorkIqMenuItem | false> = isDeck
+        ? [
+              ed && {
+                  label: $L.l4596,
+                  icon: "vp:i-[solar--add-square-linear]",
+                  items: layouts.map(([l, k]) => ({ label: l, run: run("slide.new", { layout: k }) })),
+              },
+              ed && { label: $L.l4601, icon: "vp:i-[solar--copy-linear]", run: run("slide.duplicate") },
+              ed && { label: $L.l4664, icon: "vp:i-[solar--trash-bin-minimalistic-linear]", run: run("slide.delete") },
+              "divider",
+              ed && {
+                  label: $L.l4656,
+                  icon: "vp:i-[solar--widget-2-linear]",
+                  items: layouts.map(([l, k]) => ({ label: l, run: run("slide.layout", { layout: k }) })),
+              },
+              ed && {
+                  label: $L.l4657,
+                  icon: "vp:i-[solar--transfer-horizontal-linear]",
+                  items: ["none", "fade", "push", "wipe", "split", "reveal", "morph"].map((k) => ({
+                      label: k == "none" ? $L.l4618 : k[0]!.toUpperCase() + k.slice(1),
+                      run: run("transition.set", { kind: k }),
+                  })),
+              },
+          ]
+        : [];
+
     return (
         [
             [$L.l2226, file],
@@ -520,8 +583,10 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
             [$L.l2228, view],
             [$L.l2229, insert],
             [$L.l2230, format],
+            ...(isDeck ? [[$L.l4665, slide]] : []),
+            ...(isSheet ? [[$L.l4666, data]] : []),
             [$L.l2231, tools],
-            ["PulseIQ", pulse],
+            [$L.l4667, [{ label: "PulseIQ", icon: "vp:i-[octicon--sparkle-fill-24] vp:text-primary", items: pulse }]],
             [$L.l2232, help],
         ] as Menus
     ).filter(([, items]) => items.some((i) => i && i != "divider"));

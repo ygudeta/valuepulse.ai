@@ -2678,3 +2678,47 @@
 [data-da-domainrow] {
     @apply vp:flex vp:items-center vp:gap-2;
 }
+
+[data-sens-pick] {
+    @apply vp:grid vp:gap-1.5;
+    legend {
+        @apply vp:mb-1.5 vp:text-sm vp:font-medium;
+    }
+    label {
+        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2.5 vp:rounded-field vp:border vp:border-base-content/12 vp:px-3 vp:py-2;
+        input {
+            @apply vp:radio vp:radio-sm vp:radio-primary;
+        }
+        span {
+            @apply vp:w-24 vp:shrink-0 vp:text-sm vp:font-medium;
+        }
+        small {
+            @apply vp:text-xs vp:text-base-content/65;
+        }
+        &[data-checked] {
+            @apply vp:border-primary/50 vp:bg-primary/5;
+        }
+    }
+    &:disabled label {
+        @apply vp:cursor-not-allowed vp:opacity-60;
+    }
+}
+
+.ProductsList [data-card-actions] {
+    @apply vp:flex vp:flex-col vp:items-end vp:gap-1.5;
+}
+[data-card-sens] {
+    @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:px-2 vp:py-0.5 vp:text-[11px] vp:font-medium vp:leading-4;
+    i {
+        @apply vp:size-3.5;
+    }
+    &[data-card-sens="internal"] {
+        @apply vp:bg-success/10 vp:text-success;
+    }
+    &[data-card-sens="confidential"] {
+        @apply vp:bg-warning/15 vp:text-warning-content;
+    }
+    &[data-card-sens="restricted"] {
+        @apply vp:bg-error/10 vp:text-error;
+    }
+}

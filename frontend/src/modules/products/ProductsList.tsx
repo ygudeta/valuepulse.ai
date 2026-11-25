@@ -76,6 +76,16 @@ export const ProductsList: m.ClosureComponent = () => {
                 allowed: () => true,
             },
             {
+                field: "sensitivity",
+                title: $L.l1475,
+                options: [
+                    { id: "internal", name: $L.l1468, color: "success" },
+                    { id: "confidential", name: $L.l1469, color: "warning" },
+                    { id: "restricted", name: $L.l960, color: "error" },
+                ],
+                allowed: () => true,
+            },
+            {
                 field: "department",
                 title: $L.l073,
                 pick: {
@@ -233,22 +243,57 @@ export const ProductsList: m.ClosureComponent = () => {
                                                         {product.department?.name}
                                                     </small>
                                                 </div>
-                                                <div class="vp:join">
-                                                    {/** Details */}
-                                                    {canDetailsRead && (
-                                                        <button class="vp:join-item vp:btn vp:pl-2 vp:btn-sm">
-                                                            <i class={$A.icons.ui.note} />
-                                                            {$L.l041}
-                                                        </button>
-                                                    )}
-                                                    {/** Options Menu */}
-                                                    {m(ProductOptions, {
-                                                        entity: product,
-                                                        omit: ["details"],
-                                                        compact: true,
-                                                        propagate: false,
-                                                        callbacks,
-                                                    })}
+                                                <div data-card-actions>
+                                                    <div class="vp:join">
+                                                        {/** Details */}
+                                                        {canDetailsRead && (
+                                                            <button class="vp:join-item vp:btn vp:pl-2 vp:btn-sm">
+                                                                <i class={$A.icons.ui.note} />
+                                                                {$L.l041}
+                                                            </button>
+                                                        )}
+                                                        {/** Options Menu */}
+                                                        {m(ProductOptions, {
+                                                            entity: product,
+                                                            omit: ["details"],
+                                                            compact: true,
+                                                            propagate: false,
+                                                            callbacks,
+                                                        })}
+                                                    </div>
+                                                    {/** Sensitivity */}
+                                                    {(() => {
+                                                        const v = product.sensitivity ?? "internal",
+                                                            [label, hint, icon] =
+                                                                v == "restricted"
+                                                                    ? [
+                                                                          $L.l960,
+                                                                          $L.l5129,
+                                                                          "vp:i-[hugeicons--square-lock-02]",
+                                                                      ]
+                                                                    : v == "confidential"
+                                                                      ? [
+                                                                            $L.l1469,
+                                                                            $L.l5128,
+                                                                            "vp:i-[hugeicons--view-off-slash]",
+                                                                        ]
+                                                                      : [
+                                                                            $L.l1468,
+                                                                            $L.l5127,
+                                                                            "vp:i-[hugeicons--building-03]",
+                                                                        ];
+                                                        return (
+                                                            <span
+                                                                data-card-sens={v}
+                                                                title={$L.l5159
+                                                                    .replace("%level%", label)
+                                                                    .replace("%hint%", hint)}
+                                                            >
+                                                                <i class={icon} />
+                                                                {label}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </div>
                                             </div>
                                             {/** Middle */}

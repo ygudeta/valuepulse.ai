@@ -4974,5 +4974,6 @@ export const $L = {
     l5156: "Domains (Finance, Flight Operations…) are managed in Access › Domains: add, edit or delete them and choose who can find and read their data. Picking an industry adds its suggested domains when you save.",
     l5157: "Details",
     l5158: "Groups with access",
+    l5159: "Sensitivity: %level% · %hint%",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

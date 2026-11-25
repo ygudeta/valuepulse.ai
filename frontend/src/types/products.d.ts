@@ -11,6 +11,8 @@ declare global {
             kit: VPTypeProducts.Kit;
             department: VPTypeCompanies.Department;
             certification?: VPTypeEntities.Operation;
+            /** internal (default), confidential or restricted */
+            sensitivity?: "internal" | "confidential" | "restricted";
             archival?: VPTypeEntities.Operation;
             symbol?: string;
             color?: string;

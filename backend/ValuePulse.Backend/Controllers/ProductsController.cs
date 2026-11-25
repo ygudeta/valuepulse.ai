@@ -115,9 +115,31 @@ namespace ValuePulse.Backend.API.Controllers
                 dbQuery = dbQuery.Where(p => filter.Department.Contains(p.Department));
             }
 
+            if (filter?.Lifecycle?.Any() == true)
+            {
+                // the cards' condition: archived (status), certified (certification), otherwise draft
+                var lc = filter.Lifecycle.Select(x => x.Trim().ToLower()).ToList();
+                bool cert = lc.Contains("certified"), arch = lc.Contains("archived"), draft = lc.Contains("draft");
+                dbQuery = dbQuery.Where(p =>
+                    (arch && p.Status == "archived")
+                    || (cert && p.Status != "archived" && p.CertificationJson != null && (EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))
+                    || (draft && p.Status != "archived" && (p.CertificationJson == null || !(EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))));
+            }
+
+            if (filter?.Sensitivity?.Any() == true)
+            {
+                // internal is stored as null (the default)
+                var sens = filter.Sensitivity.Select(x => x.Trim().ToLower()).ToList();
+                var withInternal = sens.Contains("internal");
+                dbQuery = dbQuery.Where(p => (withInternal && (p.Sensitivity == null || p.Sensitivity == "internal")) || (p.Sensitivity != null && sens.Contains(p.Sensitivity)));
+            }
+
             if (filter?.Certified.HasValue == true)
             {
-                dbQuery = dbQuery.Where(p => (p.Certification != null && p.Certification.Status == "certified") == filter.Certified.Value);
+                // Certification is a computed property over CertificationJson; filter on the stored JSON
+                dbQuery = filter.Certified.Value
+                    ? dbQuery.Where(p => p.CertificationJson != null && (EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))
+                    : dbQuery.Where(p => p.CertificationJson == null || !(EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)));
             }
 
             // Existing Relationship Filters
@@ -269,6 +291,7 @@ namespace ValuePulse.Backend.API.Controllers
                             ChatContext = aiResult.ChatContext,
                             Status = assetPayload.Status,
                             Department = assetPayload.Department,
+                            Sensitivity = SensitivityOf(payload),
                             Approvals = assetPayload.Approvals,
                             Custodians = custodians,
                             OwnerId = _currentUser.UserId,
@@ -355,6 +378,7 @@ namespace ValuePulse.Backend.API.Controllers
                         ChatContext = aiResult.ChatContext,
                         Status = threeSixtyPayload.Status,
                         Department = threeSixtyPayload.Department,
+                        Sensitivity = SensitivityOf(payload),
                         Approvals = threeSixtyPayload.Approvals,
                         Custodians = custodians,
                         OwnerId = _currentUser.UserId,
@@ -402,6 +426,11 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 return BadRequest("The 'kit' query parameter ('asset' or '360') is required.");
             }
+
+            // sensitivity from the edit form (owner or access managers only; others keep the current label)
+            if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("sensitivity", out var sensEl) && sensEl.ValueKind == JsonValueKind.String
+                && CanChangeAudience(productDb))
+                productDb.Sensitivity = SensitivityOf(payload);
 
             // --- Change Detection Logic (Optimization) ---
             // We capture the old state to decide if we need to run the heavy discovery job later.
@@ -486,6 +515,7 @@ namespace ValuePulse.Backend.API.Controllers
                                 ChatContext = aiResult.ChatContext,
                                 Status = assetPayload.Status,
                                 Department = assetPayload.Department,
+                                Sensitivity = productDb.Sensitivity,
                                 Approvals = assetPayload.Approvals,
                                 Custodians = custodians,
                                 OwnerId = productDb.OwnerId,
@@ -1010,6 +1040,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = assetLight.Status,
                     Kit = assetLight.Kit,
                     Certification = assetLight.Certification,
+                    Sensitivity = assetLight.Sensitivity,
                     Department = assetLight.Department,
                     Connection = assetLight.Connection,
                     Repository = assetLight.Repository,
@@ -1032,6 +1063,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = threeSixtyLight.Status,
                     Kit = threeSixtyLight.Kit,
                     Certification = threeSixtyLight.Certification,
+                    Sensitivity = threeSixtyLight.Sensitivity,
                     Department = threeSixtyLight.Department,
                     Assets = threeSixtyLight.Assets,
                     Sla = product.Sla,
@@ -1090,6 +1122,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = product.Status,
                     Kit = product.Kit,
                     Certification = certification,
+                    Sensitivity = product.Sensitivity ?? "internal",
                     Department = department,
                     Connection = product.Connection != null ? MapConnectionDbToLight(product.Connection) : null,
 
@@ -1120,6 +1153,7 @@ namespace ValuePulse.Backend.API.Controllers
                 Status = product.Status,
                 Kit = product.Kit,
                 Certification = certification,
+                Sensitivity = product.Sensitivity ?? "internal",
                 Department = department,
                 Assets = assetProducts
 
@@ -1199,6 +1233,18 @@ namespace ValuePulse.Backend.API.Controllers
         }
 
         private AccessTeamService? _teams => HttpContext.RequestServices.GetService(typeof(AccessTeamService)) as AccessTeamService;
+
+        /// <summary>CertificationJson (jsonb) of a certified product: {"Status":"certified",…} (camelCase too).</summary>
+        private const string CertifiedJson = "{\"Status\":\"certified\"}";
+        private const string CertifiedJsonLower = "{\"status\":\"certified\"}";
+
+        /// <summary>The form's sensitivity: internal (stored as null, the default), confidential or restricted.</summary>
+        private static string? SensitivityOf(JsonElement payload)
+        {
+            if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("sensitivity", out var el) || el.ValueKind != JsonValueKind.String) return null;
+            var v = (el.GetString() ?? "").Trim().ToLowerInvariant();
+            return v is "confidential" or "restricted" ? v : null;
+        }
 
         private bool CanChangeAudience(ProductDB p) =>
             p.OwnerId == _currentUser.UserId || JwtScopeClaims.HasScope(User, "products", "productPermissionCreate");

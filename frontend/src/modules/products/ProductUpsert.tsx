@@ -49,6 +49,8 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
             status: "active",
             department: null as null | VPTypeProducts.BaseFull["department"],
             kit: isKit360 ? "360" : "asset",
+            /** Who finds it and how its data is given (Access › Domains legend) */
+            sensitivity: "internal" as "internal" | "confidential" | "restricted",
             note: "" as undefined | string,
             approvals: [] as VPTypeProducts.BaseFull["approvals"],
             custodians: [] as VPTypeProducts.BaseFull["custodians"],
@@ -115,11 +117,22 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                     payload.note = generated.note;
                 });
     dialog._screen.size = "small";
+    let canSetSensitivity = !entity;
     entity &&
         productState.get().then((response: any) => {
             response.repository = [response.repository];
             $U.object.populate(payload, response);
         });
+    entity &&
+        $U.http
+            .query({ url: `/products/${entity.id}/audience`, method: "GET" } as any)
+            .then((r: any) => {
+                const a = r?.data ?? r;
+                payload.sensitivity = a?.sensitivity ?? "internal";
+                canSetSensitivity = !!a?.canChange;
+            })
+            .catch(() => undefined)
+            .finally(() => m.redraw());
     return {
         view: () => {
             const isBusy = attrs._status?.busy || status.save.busy || status.generate.busy,
@@ -210,6 +223,29 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                     attached: "departments",
                                     profiles: { anchor: { border: true }, floating: { border: true } },
                                 })}
+                                {/** Sensitivity: who finds it, how its data is given */}
+                                <fieldset data-sens-pick disabled={!canSetSensitivity || isBusy}>
+                                    <legend>{$L.l1475}</legend>
+                                    {(
+                                        [
+                                            ["internal", $L.l1468, $L.l5127],
+                                            ["confidential", $L.l1469, $L.l5128],
+                                            ["restricted", $L.l960, $L.l5129],
+                                        ] as const
+                                    ).map(([v, label, hint]) => (
+                                        <label data-checked={payload.sensitivity == v ? "true" : undefined}>
+                                            <input
+                                                type="radio"
+                                                name="sensitivity"
+                                                value={v}
+                                                checked={payload.sensitivity == v}
+                                                onchange={() => (payload.sensitivity = v)}
+                                            />
+                                            <span data-sens={v}>{label}</span>
+                                            <small>{hint}</small>
+                                        </label>
+                                    ))}
+                                </fieldset>
                                 {/** Note */}
                                 {m(FormTextarea, {
                                     title: $L.l069,

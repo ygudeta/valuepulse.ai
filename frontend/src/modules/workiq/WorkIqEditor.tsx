@@ -314,6 +314,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     }, 400);
 
     let markupHiddenFor = -1;
+    let modeSyncedFor = -1;
     let zoomSetFor = -1;
     const nativeWatch = window.setInterval(async () => {
         const f = state.file;
@@ -346,6 +347,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         if (app == "wordcraft" && ui?.view && markupHiddenFor != state.frameKey) {
             markupHiddenFor = state.frameKey;
             if (ui.view.showMarkup) await ed.execute("review.showMarkup", {}).catch(() => undefined);
+        }
+        // the mode chip follows the file: a document saved with tracked changes on opens in Suggesting
+        if (app == "wordcraft" && modeSyncedFor != state.frameKey && WorkIq.rank(f.role) >= 3) {
+            modeSyncedFor = state.frameKey;
+            const d: any = await ed.docInspect({}).catch(() => null);
+            const tc = d?.trackChanges;
+            const on = tc === true || !!(tc && typeof tc == "object" && (tc.on ?? tc.enabled ?? tc.tracking));
+            if (on && state.mode == "editing") ((state.mode = "suggesting"), m.redraw());
+            else if (!on && state.mode == "suggesting") ((state.mode = "editing"), m.redraw());
         }
         if (WorkIq.rank(f.role) < 2) return;
         if (app == "wordcraft" && ui?.view?.commentsPane) {

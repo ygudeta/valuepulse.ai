@@ -4845,5 +4845,7 @@ export const $L = {
     l5027: "Move up",
     l5028: "Move down",
     l5029: "This tab only (.docx)",
+    l5030: "Summary",
+    l5031: "Written from the data: KPI tiles, charts and a table from the query results, each with what it is based on. Undo with version history.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

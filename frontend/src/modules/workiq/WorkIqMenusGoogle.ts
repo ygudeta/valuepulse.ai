@@ -278,6 +278,46 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
         { label: $L.l873, run: a.dataChip },
         isWord && { label: $L.l2630, run: run("insert.dateField") },
     ]);
+    // Insert › Symbols: the base item called the editor with no character (it needs one)
+    const symbols = sub(
+        $L.l2169,
+        "vp:i-[solar--star-linear]",
+        [
+            "©",
+            "®",
+            "™",
+            "°",
+            "±",
+            "×",
+            "÷",
+            "€",
+            "£",
+            "¥",
+            "§",
+            "¶",
+            "•",
+            "…",
+            "—",
+            "→",
+            "←",
+            "↑",
+            "↓",
+            "≤",
+            "≥",
+            "≠",
+            "∞",
+            "√",
+            "∑",
+            "π",
+            "Ω",
+            "µ",
+            "✓",
+            "★",
+        ].map((c) => ({
+            label: c,
+            run: run("insert.symbol", isDeck ? { text: c } : { char: c }),
+        })),
+    );
     const emoji = sub(
         $L.l3359,
         "vp:i-[solar--smile-circle-linear]",
@@ -310,6 +350,7 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
                 ]),
                 chips,
                 emoji,
+                symbols,
                 sub($L.l4782, "vp:i-[solar--scissors-linear]", [
                     { label: $L.l2172, run: run("layout.break", { kind: "page" }) },
                     { label: $L.l4783, run: run("layout.break", { kind: "column" }) },
@@ -422,6 +463,7 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
                   },
                   chips,
                   emoji,
+                  symbols,
               ]
             : isDeck
               ? [
@@ -483,6 +525,7 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
                     },
                     chips,
                     emoji,
+                    symbols,
                 ]
               : [];
 

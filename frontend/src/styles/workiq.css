@@ -2239,3 +2239,30 @@
 [data-workiq-editor] [data-editor-body] {
     @apply vp:relative;
 }
+/* side panels never get wider than their column: long quotes and headings end in "…" */
+[data-side] {
+    @apply vp:overflow-x-hidden;
+}
+[data-workiq-comments] > *,
+[data-cm-list],
+[data-cm-thread],
+[data-cm-composer] {
+    @apply vp:min-w-0;
+}
+[data-cm-anchor] {
+    @apply vp:min-w-0 vp:overflow-hidden;
+    & > span {
+        @apply vp:min-w-0;
+    }
+}
+[data-doc-tabs] {
+    @apply vp:overflow-x-hidden;
+    & ul,
+    & ol {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    & li,
+    & [data-tab-row] {
+        @apply vp:min-w-0;
+    }
+}

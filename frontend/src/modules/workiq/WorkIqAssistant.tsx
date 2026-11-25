@@ -1,4 +1,5 @@
 import m from "mithril";
+import { parseDoc } from "@modules/home/WorkPreview";
 import { marked } from "marked";
 import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
 import { $L } from "@core/locales";
@@ -386,28 +387,73 @@ export const WorkIqAssistant: m.ClosureComponent<{
                 await ed.execute("edit.paste", { html: msg.html });
             } else if (attrs.app == "gridcraft") {
                 const list = tables.length ? tables : htmlTables(msg.html);
-                if (!list.length) {
-                    // no table: the text goes down column A of a new sheet
-                    await ed.execute("home.insertSheet", { name: "PulseIQ" }).catch(() => undefined);
-                    const lines = new DOMParser()
-                        .parseFromString(msg.html, "text/html")
-                        .body.innerText.split("\n")
-                        .filter((l) => l.trim());
+                const info: any = await ed.docInspect({}).catch(() => null);
+                const before: Array<any> = info?.sheets ?? [];
+                const names = new Set(before.map((x: any) => String(x.name).toLowerCase()));
+                // a sheet name Excel accepts, without the section numbering ("4. Demand…"), unique in the workbook
+                const sheetName = (raw: string, fallback: string) => {
+                    let n =
+                        (raw || fallback)
+                            .replace(/[\[\]:*?/\\]/g, " ")
+                            .replace(/^\s*\(?\d+[).:]?\s+/, "")
+                            .replace(/\s+/g, " ")
+                            .trim()
+                            .slice(0, 31) || fallback;
+                    for (let k = 2; names.has(n.toLowerCase()); k++) n = `${n.slice(0, 27)} (${k})`;
+                    names.add(n.toLowerCase());
+                    return n;
+                };
+                // each new sheet goes after the others, in the order PulseIQ wrote them
+                let count = before.length;
+                const addSheet = async (name: string) => {
+                    await ed.execute("home.insertSheet", { name }).catch(() => undefined);
+                    await ed.execute("sheet.move", { sheet: name, to: count }).catch(() => undefined);
+                    await ed.execute("sheet.activate", { sheet: name }).catch(() => undefined);
+                    count++;
+                };
+                // the summary (headline figures and findings) first, down column A
+                const lines = new DOMParser()
+                    .parseFromString(msg.html, "text/html")
+                    .body.innerText.split("\n")
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                    .slice(0, 60);
+                if (lines.length) {
+                    await addSheet(sheetName(list.length ? $L.l5030 : "PulseIQ", "PulseIQ"));
                     await ed.execute("range.setValues", { range: "A1", values: lines.map((l) => [l]), parse: false });
+                    await ed.execute("home.bold", {}).catch(() => undefined);
                 }
                 for (const [i, t] of list.entries()) {
-                    await ed
-                        .execute("home.insertSheet", {
-                            name: (t.title || `PulseIQ ${i + 1}`).replace(/[\[\]:*?/\\]/g, " ").slice(0, 31),
-                        })
-                        .catch(() => undefined);
+                    await addSheet(sheetName(t.title, `PulseIQ ${i + 1}`));
                     await ed.execute("range.setValues", { range: "A1", values: [t.columns, ...t.rows] });
-                    await ed
-                        .execute("insert.table", {
-                            range: `A1:${String.fromCharCode(64 + Math.min(t.columns.length, 26))}${t.rows.length + 1}`,
-                        })
-                        .catch(() => undefined);
+                    const last = `${String.fromCharCode(64 + Math.min(t.columns.length, 26))}${t.rows.length + 1}`;
+                    await ed.execute("insert.table", { range: `A1:${last}` }).catch(() => undefined);
+                    // a chart beside a table that has numbers (a line over time, else columns)
+                    const numeric = t.columns.some(
+                        (_, c) =>
+                            t.rows.length > 1 &&
+                            t.rows.every((r) => r[c] == "" || !isNaN(Number(String(r[c]).replace(/[,$%]/g, "")))) &&
+                            c > 0,
+                    );
+                    if (numeric && t.rows.length >= 2 && t.rows.length <= 60) {
+                        const overTime = /month|year|date|quarter|week|day|period/i.test(t.columns[0] ?? "");
+                        await ed
+                            .execute("insert.chart", {
+                                range: `A1:${last}`,
+                                type: overTime ? "line" : "column",
+                                title: t.title,
+                            })
+                            .catch(() => undefined);
+                    }
                 }
+                // a new workbook's empty first sheet isn't needed once PulseIQ has written its own
+                const blank = before.length == 1 && !before[0].used && !before[0].usedRange && !before[0].dimension;
+                if (blank && count > 1)
+                    await ed.execute("home.deleteSheet", { sheet: before[0].name }).catch(() => undefined);
+                if (count > before.length)
+                    await ed
+                        .execute("sheet.activate", { sheet: before.length == 1 && blank ? 0 : before.length })
+                        .catch(() => undefined);
             } else if (attrs.app == "deckcraft") {
                 // one slide per section (h2/h3 → title, list items and paragraphs → bullets)
                 const doc = new DOMParser().parseFromString(msg.html, "text/html");
@@ -470,6 +516,79 @@ export const WorkIqAssistant: m.ClosureComponent<{
             );
         }
         return { html: parts.join("\n"), tables, sql };
+    };
+
+    /** Nothing written in the open file yet (a new document, workbook or deck). */
+    const isEmpty = async () => {
+        const d: any = await editor()
+            ?.docInspect({})
+            .catch(() => null);
+        if (!d) return false;
+        if (attrs.app == "wordcraft") return !d.words && (d.blocks ?? []).length <= 2;
+        if (attrs.app == "gridcraft")
+            return (d.sheets ?? []).every((x: any) => !x.used && !x.usedRange && !x.dimension);
+        // a new deck: one slide whose placeholders are still empty
+        if (attrs.app == "deckcraft")
+            return (
+                (d.slides ?? []).length <= 1 &&
+                !(d.slides ?? []).some((x: any) => String(x.title ?? "").trim() || x.notes)
+            );
+        return false;
+    };
+    /**
+     * The Work writer (PulseIQ's Work mode) on the first added product: deep research, then the file written with the
+     * data-rich rules (WorkStyle.DataAnalysis); the server builds the native file and it replaces the empty one.
+     */
+    const workWrite = async (prompt: string, answer: Message) => {
+        const s = state.sources[0];
+        if (!s) return null;
+        const connection = await connect();
+        const work = attrs.app == "gridcraft" ? "sheet" : attrs.app == "deckcraft" ? "slides" : "document";
+        const format = attrs.app == "gridcraft" ? "xlsx" : attrs.app == "deckcraft" ? "pptx" : "docx";
+        const conv = await connection.invoke($V.api.hub.methods.search, {
+            sessionId: `${session}-work-${s.id}`,
+            query: prompt,
+            mode: 0,
+            source: { from: s.kit == "asset" ? "asset" : "product", entity: String(s.id) },
+            parentContextId: null,
+            research: true,
+            work,
+        });
+        const find = (x: any): any =>
+            !x || typeof x != "object"
+                ? null
+                : x.type == "document" && x.data
+                  ? x
+                  : (Array.isArray(x) ? x : Object.values(x)).reduce((hit: any, v: any) => hit ?? find(v), null);
+        const doc = parseDoc(find(conv)?.data);
+        if (!doc) return null;
+        const res = await fetch($V.api.endpoints.root + "/pulseiq/work/file", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ doc, format }),
+        });
+        if (!res.ok) return null;
+        await WorkIq.api.saveContent(attrs.file.id, await res.arrayBuffer());
+        const parts = (doc as any).sections ?? (doc as any).slides ?? (doc as any).sheets ?? [];
+        answer.html =
+            `<p><strong>${esc((doc as any).title ?? "")}</strong></p>` +
+            (parts.length
+                ? `<ul>${parts
+                      .slice(0, 12)
+                      .map((x: any) => `<li>${esc(x.title ?? x.heading ?? x.name ?? "")}</li>`)
+                      .join("")}</ul>`
+                : "") +
+            `<p>${esc($L.l5031)}</p>`;
+        answer.inserted = true;
+        const sql: Array<string> = [];
+        JSON.stringify(conv ?? {}).replace(
+            /"executedSql":"((?:[^"\\]|\\.)*)"/gi,
+            (_, q) => (sql.push(JSON.parse(`"${q}"`)), ""),
+        );
+        // the editor reopens on the written file
+        attrs.reopen?.();
+        return { sql };
     };
 
     /** Polish the open file the way its type takes it (Word on the server; sheets in place; decks rebuilt). */
@@ -834,6 +953,15 @@ export const WorkIqAssistant: m.ClosureComponent<{
                         answer.html = `<p>${esc($L.l2248)}</p>`;
                         state.pending = prompt;
                         break;
+                    }
+                    // a new, empty file: PulseIQ's Work writer builds it whole from the product's data (KPI tiles,
+                    // native charts and a table from the query results, each with a "Based on" line)
+                    if (canEdit() && attrs.app != "pdfcraft" && (await isEmpty())) {
+                        const made = await workWrite(prompt, answer);
+                        if (made) {
+                            recordSources("research", made.sql);
+                            break;
+                        }
                     }
                     const r = await queryProducts(prompt, state.research);
                     answer.html = r.html || `<p>${esc($L.l2097)}</p>`;

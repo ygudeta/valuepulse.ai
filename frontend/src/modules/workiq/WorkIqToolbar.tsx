@@ -73,7 +73,14 @@ export const ZOOMS = ["50", "75", "90", "100", "125", "150", "200"];
 export const Toolbar: m.ClosureComponent<{
     items: Array<TbItem>;
     search?: m.Children;
-    mode?: { label: string; icon: string };
+    mode?: {
+        label: string;
+        icon: string;
+        /** a switch (Editing / Suggesting / Viewing), as in Docs */
+        options?: Array<{ label: string; sub?: string; value: string }>;
+        value?: string;
+        pick?: (v: string) => unknown;
+    };
 }> = () => {
     let open = "";
     /** the "⋮" overflow panel (a dropdown inside it can open as well) */
@@ -283,12 +290,38 @@ export const Toolbar: m.ClosureComponent<{
                             )}
                         </div>
                     )}
-                    {attrs.mode && (
-                        <span data-tb-mode>
-                            <i class={attrs.mode.icon} />
-                            {attrs.mode.label}
-                        </span>
-                    )}
+                    {attrs.mode &&
+                        (attrs.mode.options?.length ? (
+                            <div class="vp:relative vp:ml-auto" data-tb-mode-wrap>
+                                <button type="button" data-tb-trigger data-tb-mode onclick={() => toggle("mode")}>
+                                    <i class={attrs.mode.icon} />
+                                    {attrs.mode.label}
+                                    <i class="vp:i-[solar--alt-arrow-down-linear] vp:text-xs" />
+                                </button>
+                                {open == "mode" && (
+                                    <ul data-tb-pop data-tb-modes>
+                                        {attrs.mode.options.map((o) => (
+                                            <li aria-selected={o.value == attrs.mode!.value}>
+                                                <button
+                                                    type="button"
+                                                    onclick={() => (close(), attrs.mode!.pick?.(o.value))}
+                                                >
+                                                    <span class="vp:grid">
+                                                        <b>{o.label}</b>
+                                                        {o.sub && <small>{o.sub}</small>}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        ) : (
+                            <span data-tb-mode>
+                                <i class={attrs.mode.icon} />
+                                {attrs.mode.label}
+                            </span>
+                        ))}
                 </div>
             );
         },

@@ -170,4 +170,28 @@ public sealed class WorkIqNotify
             return "The notification couldn't be sent.";
         }
     }
+
+    /// <summary>File › Email collaborators: the sender's message to everyone who can open the file (Docs style).
+    /// Returns how many got it.</summary>
+    public async Task<int> CollaboratorsAsync(long companyId, long fromUserId, Guid fileId, IEnumerable<long> people, string subject, string message, CancellationToken ct)
+    {
+        var sent = 0;
+        try
+        {
+            var f = await _db.WorkIqFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == fileId && x.CompanyId == companyId, ct);
+            var from = await _db.Users.AsNoTracking().Where(u => u.Id == fromUserId).Select(u => new { u.Name }).FirstOrDefaultAsync(ct);
+            if (f == null || from == null) return 0;
+            var noun = Noun(f.Kind, f.Name);
+            var html = Card(E(subject), $"{E(from.Name)} sent this to the people who work on the {noun}:", Icon(f.Kind, f.Name), f.Name, message, "Open", $"{App}/workiq/file/{f.Id}");
+            foreach (var to in people.Distinct().Where(p => p != fromUserId))
+            {
+                var toAddress = await MailboxOfAsync(companyId, to, ct);
+                if (toAddress == null) continue;
+                await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = html }, ct);
+                sent++;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning("WorkIQ: collaborator email for {File}: {Message}", fileId, ex.Message); }
+        return sent;
+    }
 }

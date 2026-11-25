@@ -7,7 +7,9 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
-import { CommandBox, flattenMenus } from "@modules/workiq/WorkIqCanvas";
+import { CommandBox, flattenMenus, PickDialog } from "@modules/workiq/WorkIqCanvas";
+import { googleMenus } from "@modules/workiq/WorkIqMenusGoogle";
+import { deckExport } from "@modules/workiq/workiqExport";
 import { Toolbar, PALETTE, FONTS, ZOOMS, type TbItem } from "@modules/workiq/WorkIqToolbar";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
@@ -59,7 +61,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         fmt: null as any,
         seed: { text: "", n: 0 },
         frameKey: 0,
-        downloadNext: "" as "" | "pdf",
+        downloadNext: "" as string,
+        /** Docs' modes: Editing, Suggesting (tracked changes) or Viewing (read-only for this person, on this page) */
+        mode: "editing" as "editing" | "suggesting" | "viewing",
         /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
         presenting: "" as "" | "full" | "presenter",
         /** the "Request edit access" button pulses when a viewer tries to change something */
@@ -367,9 +371,27 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     message: `${$L.l2213}: ${r.words ?? r.wordCount ?? JSON.stringify(r).slice(0, 80)}`,
                 });
         } catch (e: any) {
-            $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+            const raw = String(e?.message ?? e);
+            // the deck's emoji/symbol needs a text cursor: with none, the emoji goes in a new text box
+            if (command == "insert.symbol" && /insertion point/i.test(raw) && (params as any)?.text)
+                return exec("insert.textBox", { text: (params as any).text });
+            $U.toast.open({ type: "info", message: friendlyError(raw) });
         }
     };
+    /** the editors' own messages are written for scripts: say what to do instead */
+    const friendlyError = (raw: string) =>
+        /nothing selected|no selection|select (a|an|some)/i.test(raw)
+            ? $L.l5008
+            : /insertion point|cursor|caret/i.test(raw)
+              ? $L.l5009
+              : /not available right now/i.test(raw)
+                ? $L.l5010
+                : /invalid parameters/i.test(raw)
+                  ? $L.l5011
+                  : raw
+                        .replace(/`[a-z]+\.[A-Za-z.]+`/g, "")
+                        .replace(/\s+/g, " ")
+                        .slice(0, 160);
     /**
      * A file still called "Untitled …" gets a real name once it has content (typed, or written by PulseIQ): a title
      * PulseIQ suggests from it (its own heading when that's a good one). Once per visit, and never over a name the
@@ -423,10 +445,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
-    const download = async (format: "original" | "pdf") => {
+    const download = async (format: "original" | "pdf"): Promise<unknown> => {
         const f = state.file!;
         if (WorkIq.rank(f.role) < 2) return blockedNudge();
         if (format == "original") return saveBlob(await WorkIq.api.content(f.id), f.name);
+        const which = WorkIq.editorFor(f.name);
+        if ((which == "deckcraft" || which == "gridcraft") && state.downloadNext != "pdf") return downloadAs("pdf");
         // the editor exports a PDF; the next copy it hands over goes to the browser instead of WorkIQ
         state.downloadNext = "pdf";
         const base = f.name.replace(/\.[^.]+$/, "");
@@ -436,6 +460,220 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             app == "deckcraft" ? { path: `${base}.pdf`, format: "pdf" } : { path: `${base}.pdf` },
         );
     };
+    /** File › Download in every format the editor can write */
+    const downloadAs = async (ext: string): Promise<unknown> => {
+        const f = state.file!;
+        if (WorkIq.rank(f.role) < 2) return blockedNudge();
+        const app = WorkIq.editorFor(f.name);
+        const base = f.name.replace(/\.[^.]+$/, "");
+        const own = (f.name.split(".").pop() ?? "").toLowerCase();
+        if (ext == own) return saveBlob(await WorkIq.api.content(f.id), f.name);
+        const ed: any = editor();
+        try {
+            if (app == "deckcraft") {
+                const out = await deckExport(ed, ext, state.fmt?.slide ?? 0);
+                if (out) return saveBlob(out.bytes.buffer as ArrayBuffer, `${base}.${out.ext}`);
+            }
+            if (app == "gridcraft" && ext == "pdf") {
+                const r: any = await ed.execute("file.exportPdf", { sheets: "active", fitToPage: true });
+                const bin = Uint8Array.from(atob(r?.base64 ?? ""), (c) => c.charCodeAt(0));
+                return saveBlob(bin.buffer as ArrayBuffer, `${base}.pdf`);
+            }
+            if (app == "gridcraft" && ["csv", "tsv", "html", "json", "xlsx"].includes(ext)) {
+                const r: any = await ed.execute("file.saveBytes", { format: ext });
+                const bin = Uint8Array.from(atob(r?.base64 ?? r?.data ?? ""), (c) => c.charCodeAt(0));
+                return saveBlob(bin.buffer as ArrayBuffer, `${base}.${ext}`);
+            }
+            state.downloadNext = ext;
+            if (ext == "pdf") return await download("pdf");
+            if (app == "deckcraft")
+                return await exec("file.export", { path: `${base}.${ext == "jpeg" ? "jpg" : ext}`, format: ext });
+            await exec("file.saveAs", { path: `${base}.${ext}` });
+        } catch (e: any) {
+            state.downloadNext = "";
+            $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+        }
+    };
+    const pickFile = (accept: string, then: (file: globalThis.File, b64: string) => unknown) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = accept;
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            then(file, b64);
+        };
+        input.click();
+    };
+    const imageFor = (b64: string, name: string, mime: string) => {
+        const app = WorkIq.editorFor(state.file?.name ?? "");
+        if (app == "gridcraft") return exec("insert.picture", { base64: b64, mime, alt: name });
+        if (app == "deckcraft") return exec("insert.picture", { data: b64, name });
+        return exec("insert.picture", { data: b64, alt: name });
+    };
+    const imageUrl = async () => {
+        const url = await WorkIqDialog.ask({ title: $L.l4983, value: "https://" });
+        if (!url || url == "https://") return;
+        try {
+            const res = await fetch(url);
+            const blob = await res.blob();
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(blob);
+            });
+            imageFor(b64, url.split("/").pop() ?? "image", blob.type || "image/png");
+        } catch {
+            $U.toast.open({ type: "warning", message: $L.l4984 });
+        }
+    };
+    const importFile = () =>
+        pickFile(".docx,.xlsx,.pptx,.pdf,.csv,.txt,.md,.odt,.rtf", async (file) => {
+            const made: any = await WorkIq.api.upload([file], state.file?.parentId ?? null);
+            const id = (Array.isArray(made) ? made[0] : made)?.id;
+            if (id) m.route.set($V.routes.list.workiqfile, { id });
+        });
+    const emailCollaborators = async () => {
+        const message = await WorkIqDialog.ask({
+            title: $L.l4985,
+            message: $L.l4986,
+            value: "",
+            multiline: true,
+            ok: $L.l4470,
+        });
+        if (!message) return;
+        const r: any = await $U.http
+            .query({
+                method: "POST",
+                url: "/workiq/files/:id/email",
+                params: { id: state.file!.id },
+                body: { message },
+            })
+            .catch(() => null);
+        if (r) $U.toast.open({ type: "success", message: $L.l4987.replace("%n%", String(r.sent ?? 0)) });
+    };
+    const nameVersion = async () => {
+        const list: any = await $U.http
+            .query<any>({ method: "GET", url: "/workiq/files/:id/versions", params: { id: state.file!.id } })
+            .catch(() => null);
+        const current = (list ?? []).find((v: any) => v.current) ?? (list ?? [])[0];
+        if (!current) return;
+        const note = await WorkIqDialog.ask({
+            title: $L.l4988,
+            value: current.note && current.note != "saved" ? current.note : "",
+            ok: $L.l047,
+        });
+        if (note == null) return;
+        await $U.http.query({
+            method: "PATCH",
+            url: "/workiq/files/:id/versions/:v",
+            params: { id: state.file!.id, v: current.version },
+            body: { note },
+        });
+        $U.toast.open({ type: "success", message: $L.l4989.replace("%n%", String(current.version)) });
+    };
+    const setMode = (mode: "editing" | "suggesting" | "viewing") => {
+        const was = state.mode;
+        if (was == mode) return;
+        state.mode = mode;
+        if (WorkIq.editorFor(state.file?.name ?? "") == "wordcraft" && (mode == "suggesting" || was == "suggesting"))
+            exec("review.trackChanges", { value: mode == "suggesting" });
+        // into or out of Viewing: the editor reopens read-only (or editable again)
+        if (mode == "viewing" || was == "viewing")
+            Promise.resolve(link && link.isDirty() ? link.saveNow() : undefined).then(
+                () => (state.frameKey++, m.redraw()),
+            );
+        m.redraw();
+    };
+    /** Insert › Smart chips: a person (who gets an email), a WorkIQ file or a data product, as a link */
+    const insertLink = (url: string, text: string) => {
+        const app = WorkIq.editorFor(state.file?.name ?? "");
+        if (app == "gridcraft") return exec("insert.link", { target: url, text });
+        if (app == "deckcraft") return exec("insert.textBox", { text });
+        // a space after the chip, so the next one (or typing) doesn't run into it
+        return exec("insert.link", { url, text }).then(() => exec("text.insert", { text: " " }));
+    };
+    const mention = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4990,
+            load: async (q: string) =>
+                (await WorkIq.api.people(q)).map((p) => ({
+                    label: p.name,
+                    sub: p.email,
+                    icon: "vp:i-[solar--user-linear]",
+                    value: p,
+                })),
+            pick: async (p: any) => {
+                await insertLink(`mailto:${p.email}`, `@${p.name}`);
+                const r: any = await $U.http
+                    .query({
+                        method: "POST",
+                        url: "/workiq/files/:id/mention",
+                        params: { id: state.file!.id },
+                        body: { userId: p.id },
+                    })
+                    .catch(() => null);
+                if (r?.noAccess && WorkIq.rank(state.file?.role) >= 4) {
+                    if (
+                        await WorkIqDialog.confirm({
+                            title: $L.l4991.replace("%name%", p.name),
+                            message: $L.l4992,
+                            ok: $L.l4532,
+                        })
+                    ) {
+                        await WorkIq.api.share(state.file!.id, p.id, "commenter");
+                        await $U.http
+                            .query({
+                                method: "POST",
+                                url: "/workiq/files/:id/mention",
+                                params: { id: state.file!.id },
+                                body: { userId: p.id },
+                            })
+                            .catch(() => null);
+                    }
+                } else if (r?.noAccess) $U.toast.open({ type: "info", message: $L.l5012.replace("%name%", p.name) });
+                else if (r?.emailed) $U.toast.open({ type: "success", message: $L.l4993.replace("%name%", p.name) });
+            },
+        } as any);
+    const fileChip = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4994,
+            load: async (q: string) =>
+                ((await WorkIq.api.list(q ? { q } : { view: "recent" }))?.items ?? [])
+                    .filter((x: any) => x.kind != "folder" && x.id != state.file?.id)
+                    .map((x: any) => ({
+                        label: x.name,
+                        sub: x.location,
+                        icon: WorkIq.kindIcon[x.kind as keyof typeof WorkIq.kindIcon],
+                        value: x,
+                    })),
+            pick: (x: any) => insertLink(`${location.origin}/workiq/file/${x.id}`, x.name),
+        } as any);
+    const dataChip = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4995,
+            load: async (q: string) =>
+                (
+                    (await $U.http
+                        .query<any>({
+                            method: "GET",
+                            url: `/workiq/data/products?q=${encodeURIComponent(q)}`,
+                            background: true,
+                        })
+                        .catch(() => [])) ?? []
+                ).map((p: any) => ({
+                    label: p.name,
+                    sub: p.department ?? p.kind ?? "",
+                    icon: "vp:i-[solar--database-linear]",
+                    value: p,
+                })),
+            pick: (p: any) => insertLink(`${location.origin}/products/${p.id}`, p.name),
+        } as any);
     const label = () =>
         ({
             loading: $L.l1993,
@@ -645,6 +883,13 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         printItem,
         {
             kind: "button",
+            id: "spell",
+            label: $L.l5000,
+            icon: "vp:i-[solar--text-field-focus-linear]",
+            run: () => exec("review.spelling"),
+        },
+        {
+            kind: "button",
             id: "paint",
             label: $L.l4623,
             icon: "vp:i-[solar--paint-roller-linear]",
@@ -775,10 +1020,27 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         },
         {
             kind: "button",
+            id: "checklist",
+            label: $L.l5001,
+            icon: "vp:i-[solar--checklist-minimalistic-linear]",
+            run: () => exec("para.bullets", { kind: "☐" }),
+        },
+        {
+            kind: "button",
             id: "bullets",
             label: $L.l4555,
             icon: "vp:i-[solar--list-linear]",
             run: () => exec("para.bullets"),
+        },
+        {
+            kind: "menu",
+            id: "bulletStyles",
+            label: $L.l5002,
+            text: "",
+            items: ["•", "○", "■", "➢", "✓", "–"].map((c) => ({
+                label: `${c}  ${c}  ${c}`,
+                run: () => exec("para.bullets", { kind: c == "•" ? "bullet" : c }),
+            })),
         },
         {
             kind: "button",
@@ -786,6 +1048,21 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             label: $L.l4556,
             icon: "vp:i-[solar--list-arrow-down-linear]",
             run: () => exec("para.numbering"),
+        },
+        {
+            kind: "menu",
+            id: "numberStyles",
+            label: $L.l5003,
+            text: "",
+            items: (
+                [
+                    ["1. 2. 3.", "numbered"],
+                    ["1) 2) 3)", "numberedParen"],
+                    ["A. B. C.", "upperLetter"],
+                    ["a. b. c.", "lowerLetter"],
+                    ["i. ii. iii.", "lowerRoman"],
+                ] as Array<[string, string]>
+            ).map(([label, kind]) => ({ label, run: () => exec("para.numbering", { kind }) })),
         },
         {
             kind: "button",
@@ -1109,6 +1386,29 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 ] as Array<[string, string, string]>
             ).map(([label, preset, icon]) => ({ label, icon, run: () => exec("shape.insert", { preset }) })),
         },
+        {
+            kind: "menu",
+            id: "line",
+            label: $L.l5004,
+            icon: "vp:i-[solar--pen-linear]",
+            items: (
+                [
+                    [$L.l5004, "line"],
+                    [$L.l4674, "straightConnector1"],
+                    [$L.l5005, "bentConnector3"],
+                    [$L.l5006, "curvedConnector3"],
+                ] as Array<[string, string]>
+            ).map(([label, preset]) => ({ label, run: () => exec("shape.insert", { preset }) })),
+        },
+        {
+            kind: "color",
+            id: "background",
+            label: $L.l5007,
+            icon: "vp:i-[solar--palette-linear]",
+            swatch: null,
+            colors: PALETTE,
+            pick: (c) => exec("design.background", c ? { color: `#${c}` } : { reset: true }),
+        },
         commentItem,
         "|",
         ...(fmt?.shapes
@@ -1300,6 +1600,41 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 : app == "deckcraft"
                   ? slideToolbar(fmt)
                   : docToolbar(fmt);
+    const googleActions = (rank: number, canSwitch: boolean) => ({
+        canSwitch,
+        run: exec,
+        ask: (title: string, value?: string, multiline?: boolean) =>
+            WorkIqDialog.ask({ title, value: value ?? "", multiline, ok: "OK" }),
+        rank,
+        canDownload: rank >= 2,
+        canCreate: WorkIq.can("workiqFileCreate"),
+        download: downloadAs,
+        importFile,
+        emailCollaborators,
+        nameVersion,
+        versions: () => setPanel("versions"),
+        share: () => $U.dialog.open(WorkIqShare, { entity: state.file!, callback: reload }),
+        searchMenus: () => (document.querySelector("[data-cmdbox] input") as HTMLInputElement | null)?.focus(),
+        mode: state.mode,
+        setMode,
+        image: () =>
+            pickFile("image/png,image/jpeg,image/gif,image/webp", (file, b64) => imageFor(b64, file.name, file.type)),
+        imageUrl,
+        media: (kind: "video" | "audio") =>
+            pickFile(kind == "video" ? "video/*" : "audio/*", (file, b64) =>
+                exec(`insert.${kind}`, { data: b64, name: file.name }),
+            ),
+        mention,
+        fileChip,
+        dataChip,
+        activeCell: () => state.fmt?.cell ?? null,
+        pulse,
+        pulseBar: () => setPanel("ai"),
+        present: () => present("start"),
+        themes: () => deckThemes,
+        shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
+        comments: () => setPanel("comments"),
+    });
     return {
         onremove: () => {
             link?.disconnect();
@@ -1314,95 +1649,106 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         view: () => {
             const f = state.file,
                 app = f ? WorkIq.editorFor(f.name) : null,
-                rank = WorkIq.rank(f?.role);
+                rank = WorkIq.rank(f?.role),
+                // Viewing mode: an editor sees the reader's menus (View › Mode still switches back)
+                menuRank = state.mode == "viewing" ? Math.min(rank, 2) : rank;
             const menus =
                 f && app
-                    ? editorMenus(app, {
-                          run: exec,
-                          ask: (q, d, multiline) => WorkIqDialog.ask({ title: q, value: d ?? "", multiline, ok: "OK" }),
-                          newFile: async (kind, template) => {
-                              if (template)
-                                  return $U.dialog.open(WorkIqTemplatePicker, {
-                                      kind,
-                                      pick: async (t: string | null) =>
-                                          m.route.set($V.routes.list.workiqfile, {
-                                              id: (await WorkIq.api.newFile(kind, null, t)).id,
-                                          }),
+                    ? googleMenus(
+                          app,
+                          googleActions(menuRank, rank >= 3),
+                          editorMenus(app, {
+                              run: exec,
+                              ask: (q, d, multiline) =>
+                                  WorkIqDialog.ask({ title: q, value: d ?? "", multiline, ok: "OK" }),
+                              newFile: async (kind, template) => {
+                                  if (template)
+                                      return $U.dialog.open(WorkIqTemplatePicker, {
+                                          kind,
+                                          pick: async (t: string | null) =>
+                                              m.route.set($V.routes.list.workiqfile, {
+                                                  id: (await WorkIq.api.newFile(kind, null, t)).id,
+                                              }),
+                                      });
+                                  const x = await WorkIq.api.newFile(kind, null);
+                                  window.open(`/workiq/file/${x.id}`, "_blank");
+                              },
+                              openDrive: () =>
+                                  m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {}),
+                              copy: async () => {
+                                  const x = await WorkIq.api.duplicate(f.id);
+                                  $U.toast.open({ type: "success", message: `${$L.l2037}: ${x.name}` });
+                              },
+                              share: () => $U.dialog.open(WorkIqShare, { entity: f, callback: reload }),
+                              copyLink: async () => {
+                                  await navigator.clipboard
+                                      .writeText(
+                                          f.publicToken
+                                              ? WorkIq.publicUrl(f.publicToken)
+                                              : location.href.split("?")[0]!,
+                                      )
+                                      .catch(() => undefined);
+                                  $U.toast.open({ type: "success", message: $L.l2001 });
+                              },
+                              download,
+                              rename: startRename,
+                              move: () => $U.dialog.open(WorkIqMove, { files: [f], callback: reload }),
+                              trash: async () => {
+                                  await WorkIq.api.patch(f.id, { trashed: true });
+                                  m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {});
+                              },
+                              saveToDatabase: () =>
+                                  saveSheetToDatabase(
+                                      f.id,
+                                      () => editor() as any,
+                                      async () => {
+                                          // the server reads the stored file: the latest edits first
+                                          if (link?.isDirty()) {
+                                              await link.saveNow();
+                                              for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                                  await new Promise((r) => setTimeout(r, 250));
+                                          }
+                                      },
+                                  ),
+                              canTemplate: state.canTemplate && app != "pdfcraft",
+                              saveAsTemplate: async () => {
+                                  const name = await WorkIqDialog.ask({
+                                      title: $L.l2409,
+                                      message: $L.l2434,
+                                      value: f.name.replace(/\.[^.]+$/, ""),
+                                      placeholder: $L.l2410,
+                                      ok: $L.l047,
                                   });
-                              const x = await WorkIq.api.newFile(kind, null);
-                              window.open(`/workiq/file/${x.id}`, "_blank");
-                          },
-                          openDrive: () => m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {}),
-                          copy: async () => {
-                              const x = await WorkIq.api.duplicate(f.id);
-                              $U.toast.open({ type: "success", message: `${$L.l2037}: ${x.name}` });
-                          },
-                          share: () => $U.dialog.open(WorkIqShare, { entity: f, callback: reload }),
-                          copyLink: async () => {
-                              await navigator.clipboard
-                                  .writeText(
-                                      f.publicToken ? WorkIq.publicUrl(f.publicToken) : location.href.split("?")[0]!,
-                                  )
-                                  .catch(() => undefined);
-                              $U.toast.open({ type: "success", message: $L.l2001 });
-                          },
-                          download,
-                          rename: startRename,
-                          move: () => $U.dialog.open(WorkIqMove, { files: [f], callback: reload }),
-                          trash: async () => {
-                              await WorkIq.api.patch(f.id, { trashed: true });
-                              m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {});
-                          },
-                          saveToDatabase: () =>
-                              saveSheetToDatabase(
-                                  f.id,
-                                  () => editor() as any,
-                                  async () => {
-                                      // the server reads the stored file: the latest edits first
-                                      if (link?.isDirty()) {
-                                          await link.saveNow();
-                                          for (let i = 0; i < 40 && state.save != "saved"; i++)
-                                              await new Promise((r) => setTimeout(r, 250));
-                                      }
-                                  },
-                              ),
-                          canTemplate: state.canTemplate && app != "pdfcraft",
-                          saveAsTemplate: async () => {
-                              const name = await WorkIqDialog.ask({
-                                  title: $L.l2409,
-                                  message: $L.l2434,
-                                  value: f.name.replace(/\.[^.]+$/, ""),
-                                  placeholder: $L.l2410,
-                                  ok: $L.l047,
-                              });
-                              if (!name) return;
-                              // the latest edits first, so the template matches what's on screen
-                              if (link?.isDirty()) {
-                                  await link.saveNow();
-                                  for (let i = 0; i < 40 && state.save != "saved"; i++)
-                                      await new Promise((r) => setTimeout(r, 250));
-                              }
-                              await WorkIq.api
-                                  .templateFromFile(f.id, name)
-                                  .then(() => $U.toast.open({ type: "success", message: $L.l2411 }))
-                                  .catch((e: any) =>
-                                      $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 }),
-                                  );
-                          },
-                          charts: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
-                          visuals: state.visualsAll.length ? () => openVisuals() : undefined,
-                          loadData: () => loadFromDataSource(() => editor() as any, f.id),
-                          versions: () => setPanel("versions"),
-                          details: () =>
-                              m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
-                          pulse,
-                          pulseBar: () => setPanel("ai"),
-                          shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
-                          canEdit: rank >= 3,
-                          canManage: rank >= 4,
-                          canDownload: rank >= 2,
-                          canCreate: WorkIq.can("workiqFileCreate"),
-                      })
+                                  if (!name) return;
+                                  // the latest edits first, so the template matches what's on screen
+                                  if (link?.isDirty()) {
+                                      await link.saveNow();
+                                      for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                          await new Promise((r) => setTimeout(r, 250));
+                                  }
+                                  await WorkIq.api
+                                      .templateFromFile(f.id, name)
+                                      .then(() => $U.toast.open({ type: "success", message: $L.l2411 }))
+                                      .catch((e: any) =>
+                                          $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 }),
+                                      );
+                              },
+                              charts: () =>
+                                  $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+                              visuals: state.visualsAll.length ? () => openVisuals() : undefined,
+                              loadData: () => loadFromDataSource(() => editor() as any, f.id),
+                              versions: () => setPanel("versions"),
+                              details: () =>
+                                  m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
+                              pulse,
+                              pulseBar: () => setPanel("ai"),
+                              shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
+                              canEdit: menuRank >= 3,
+                              canManage: rank >= 4,
+                              canDownload: rank >= 2,
+                              canCreate: WorkIq.can("workiqFileCreate"),
+                          }),
+                      )
                     : [];
             // the editor's full Office-style toolbar, for anything the WorkIQ toolbar leaves out (View menu)
             if (app && ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(app)) {
@@ -1720,10 +2066,32 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         app &&
                         canvasOn() &&
                         m(Toolbar, {
-                            items: toolbarFor(app, rank, state.fmt),
+                            items: toolbarFor(app, state.mode == "viewing" ? Math.min(rank, 2) : rank, state.fmt),
                             mode:
                                 rank >= 3
-                                    ? { label: $L.l4660, icon: "vp:i-[solar--pen-linear]" }
+                                    ? {
+                                          label:
+                                              state.mode == "viewing"
+                                                  ? $L.l4662
+                                                  : state.mode == "suggesting"
+                                                    ? $L.l4996
+                                                    : $L.l4660,
+                                          icon:
+                                              state.mode == "viewing"
+                                                  ? "vp:i-[solar--eye-linear]"
+                                                  : state.mode == "suggesting"
+                                                    ? "vp:i-[solar--chat-square-like-linear]"
+                                                    : "vp:i-[solar--pen-linear]",
+                                          options: [
+                                              { label: $L.l4660, sub: $L.l4997, value: "editing" },
+                                              ...(app == "wordcraft"
+                                                  ? [{ label: $L.l4996, sub: $L.l4998, value: "suggesting" }]
+                                                  : []),
+                                              { label: $L.l4662, sub: $L.l4999, value: "viewing" },
+                                          ],
+                                          value: state.mode,
+                                          pick: (v: string) => setMode(v as any),
+                                      }
                                     : rank == 2
                                       ? { label: $L.l4661, icon: "vp:i-[solar--chat-line-linear]" }
                                       : { label: $L.l4662, icon: "vp:i-[solar--eye-linear]" },
@@ -1822,7 +2190,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         title={f.name}
                                         onload={(e: Event) =>
                                             // viewers: read-only, no download; commenters (not PDFs, which annotate with the mouse): read-only + Add comment
-                                            (rank < 2 || (rank == 2 && app != "pdfcraft")) &&
+                                            (rank < 2 || (rank == 2 && app != "pdfcraft") || state.mode == "viewing") &&
                                             WorkIq.guardViewOnly(e.target as HTMLIFrameElement, blockedNudge, rank < 2)
                                         }
                                         src={WorkIq.editorSrc(app, $V.user.me?.name)}

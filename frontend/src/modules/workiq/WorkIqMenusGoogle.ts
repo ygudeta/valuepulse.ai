@@ -36,6 +36,10 @@ export interface GoogleActions {
     themes: () => Array<string>;
     shortcuts: () => void;
     comments: () => void;
+    toggleTabs: () => void;
+    tabsOpen: boolean;
+    /** Docs: the document's tabs (Download offers "This tab only" when there are several) */
+    tabCount: number;
 }
 
 type Item = WorkIqMenuItem | false;
@@ -107,11 +111,10 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
             { label: $L.l4726, run: a.emailCollaborators },
         ]),
         a.canDownload &&
-            sub(
-                $L.l2036,
-                "vp:i-[solar--download-linear]",
-                formats.map(([l, ext]) => ({ label: l, run: () => a.download(ext) })),
-            ),
+            sub($L.l2036, "vp:i-[solar--download-linear]", [
+                ...formats.map(([l, ext]) => ({ label: l, run: () => a.download(ext) })),
+                isWord && a.tabCount > 1 && { label: $L.l5029, run: () => a.download("tab-docx") },
+            ]),
         sub($L.l2140, "vp:i-[solar--history-linear]", [
             ed && { label: $L.l4727, run: a.nameVersion },
             ed && { label: $L.l2141, run: a.versions },
@@ -199,6 +202,12 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
     ];
     const view: Array<Item> = isWord
         ? [
+              {
+                  label: $L.l5026,
+                  icon: "vp:i-[solar--list-linear]",
+                  badge: a.tabsOpen ? "✓" : undefined,
+                  run: a.toggleTabs,
+              },
               sub($L.l371, "vp:i-[solar--pen-linear]", modes),
               sub($L.l4656, "vp:i-[solar--document-linear]", [
                   { label: $L.l4751, run: run("view.printLayout") },
@@ -928,7 +937,17 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
     };
     const label = (i: Item) => (i && i != "divider" ? i.label : null);
     // base items the Google-style ones replace (Page break → Insert › Break; Line spacing → Line & paragraph spacing…)
-    const superseded = new Set([$L.l2172, $L.l2203, $L.l2205, $L.l2159, $L.l2160, $L.l2161, $L.l2162, $L.l2164]);
+    const superseded = new Set([
+        $L.l2154,
+        $L.l2172,
+        $L.l2203,
+        $L.l2205,
+        $L.l2159,
+        $L.l2160,
+        $L.l2161,
+        $L.l2162,
+        $L.l2164,
+    ]);
     const merged: Menus = base
         .filter(([title]) => title != $L.l4667) // Extensions held only PulseIQ: it gets its own menu
         .map(([title, items]) => {

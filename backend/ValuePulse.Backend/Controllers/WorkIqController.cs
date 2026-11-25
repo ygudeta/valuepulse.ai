@@ -596,7 +596,8 @@ public class WorkIqController : ControllerBase
 
     public sealed class WorkIqEmailPayload { public string? Subject { get; set; } public string Message { get; set; } = ""; }
     public sealed class WorkIqMentionPayload { public long UserId { get; set; } public string? Text { get; set; } }
-    public sealed class WorkIqVersionNote { public string? Note { get; set; } }
+    public sealed class WorkIqTabPayload { public string? Name { get; set; } public int? Move { get; set; } }
+public sealed class WorkIqVersionNote { public string? Note { get; set; } }
 
     /// <summary>File › Email collaborators: a message to everyone who can open the file (anyone who can open it may send).</summary>
     [HttpPost("files/{id:guid}/email")]
@@ -629,6 +630,40 @@ public class WorkIqController : ControllerBase
     });
 
     /// <summary>File › Version history › Name current version (editors).</summary>
+    // ---------------------------------------------------------------- document tabs
+    [HttpGet("files/{id:guid}/tabs")]
+    public Task<ActionResult> Tabs(Guid id, CancellationToken ct) => Run(() => _svc.TabsAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    [HttpPost("files/{id:guid}/tabs")]
+    public Task<ActionResult> AddTab(Guid id, [FromBody] WorkIqTabPayload p, CancellationToken ct) =>
+        Run(() => _svc.AddTabAsync(_user.CompanyId, _user.UserId, id, p.Name, ct));
+
+    [HttpPatch("files/{id:guid}/tabs/{tabId:guid}")]
+    public Task<ActionResult> UpdateTab(Guid id, Guid tabId, [FromBody] WorkIqTabPayload p, CancellationToken ct) =>
+        Run(async () =>
+        {
+            if (p.Name != null) await _svc.RenameTabAsync(_user.CompanyId, _user.UserId, id, tabId, p.Name, ct);
+            if (p.Move is int by && by != 0) await _svc.MoveTabAsync(_user.CompanyId, _user.UserId, id, tabId, by, ct);
+            return await _svc.TabsAsync(_user.CompanyId, _user.UserId, id, ct);
+        });
+
+    [HttpDelete("files/{id:guid}/tabs/{tabId:guid}")]
+    public Task<ActionResult> DeleteTab(Guid id, Guid tabId, CancellationToken ct) =>
+        Run(async () => { await _svc.DeleteTabAsync(_user.CompanyId, _user.UserId, id, tabId, ct); return new { deleted = true }; });
+
+    /// <summary>The whole document as one Word file: every tab, each from a new page.</summary>
+    [HttpGet("files/{id:guid}/combined")]
+    public async Task<ActionResult> Combined(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var (bytes, name) = await _svc.CombinedAsync(_user.CompanyId, _user.UserId, id, ct);
+            Response.Headers.CacheControl = "no-store";
+            return File(bytes, WorkIqService.ContentTypeOf(name), name);
+        }
+        catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+    }
+
     [HttpPatch("files/{id:guid}/versions/{version:int}")]
     public Task<ActionResult> NameVersion(Guid id, int version, [FromBody] WorkIqVersionNote p, CancellationToken ct) => Run(async () =>
     {

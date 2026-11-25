@@ -10,6 +10,7 @@ import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqCommen
 import { CommandBox, flattenMenus, PickDialog } from "@modules/workiq/WorkIqCanvas";
 import { googleMenus } from "@modules/workiq/WorkIqMenusGoogle";
 import { deckExport } from "@modules/workiq/workiqExport";
+import { DocTabs, jumpToHeading, type DocTab } from "@modules/workiq/WorkIqDocTabs";
 import { Toolbar, PALETTE, FONTS, ZOOMS, type TbItem } from "@modules/workiq/WorkIqToolbar";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
@@ -64,6 +65,17 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         downloadNext: "" as string,
         /** Docs' modes: Editing, Suggesting (tracked changes) or Viewing (read-only for this person, on this page) */
         mode: "editing" as "editing" | "suggesting" | "viewing",
+        /** the open document tab (its own file); null = the first tab, which is the document itself */
+        tab: (m.route.param("tab") || null) as string | null,
+        tabs: [] as Array<DocTab>,
+        /** Docs' "Document tabs" panel on the left (remembered per person) */
+        tabsOpen: (() => {
+            try {
+                return localStorage.getItem("workiq.docTabs") != "0";
+            } catch {
+                return true;
+            }
+        })(),
         /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
         presenting: "" as "" | "full" | "presenter",
         /** the "Request edit access" button pulses when a viewer tries to change something */
@@ -95,7 +107,18 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     const reload = () =>
         WorkIq.api
             .get(id())
-            .then((f) => ((state.file = f), (document.title = `${f.name} - ${$L.l1947}`)))
+            .then((f) => {
+                // a tab's own link (a comment email, search) opens its document on that tab
+                if ((f as any).tabOfId) {
+                    const params: Record<string, string> = { id: (f as any).tabOfId, tab: f.id };
+                    const c = m.route.param("comment");
+                    if (c) params.comment = c;
+                    m.route.set($V.routes.list.workiqfile, params, { replace: true });
+                    return;
+                }
+                state.file = f;
+                document.title = `${f.name} - ${$L.l1947}`;
+            })
             .catch((e) =>
                 e?.code == 404 || e?.code == 403
                     ? (state.noAccess = true)
@@ -467,6 +490,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const app = WorkIq.editorFor(f.name);
         const base = f.name.replace(/\.[^.]+$/, "");
         const own = (f.name.split(".").pop() ?? "").toLowerCase();
+        if (ext == "tab-docx") {
+            const name = state.tabs.find((t) => t.id == (state.tab ?? f.id))?.name ?? "Tab";
+            return saveBlob(await WorkIq.api.content(state.tab ?? f.id), `${base} - ${name}.docx`);
+        }
+        if (ext == own && app == "wordcraft" && state.tabs.length > 1) {
+            if (link && link.isDirty()) await link.saveNow();
+            const bytes = await WorkIq.api.combined(f.id);
+            return saveBlob(bytes, f.name);
+        }
         if (ext == own) return saveBlob(await WorkIq.api.content(f.id), f.name);
         const ed: any = editor();
         try {
@@ -559,7 +591,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     };
     const nameVersion = async () => {
         const list: any = await $U.http
-            .query<any>({ method: "GET", url: "/workiq/files/:id/versions", params: { id: state.file!.id } })
+            .query<any>({ method: "GET", url: "/workiq/files/:id/versions", params: { id: tabFile()!.id } })
             .catch(() => null);
         const current = (list ?? []).find((v: any) => v.current) ?? (list ?? [])[0];
         if (!current) return;
@@ -572,7 +604,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         await $U.http.query({
             method: "PATCH",
             url: "/workiq/files/:id/versions/:v",
-            params: { id: state.file!.id, v: current.version },
+            params: { id: tabFile()!.id, v: current.version },
             body: { note },
         });
         $U.toast.open({ type: "success", message: $L.l4989.replace("%n%", String(current.version)) });
@@ -1600,7 +1632,38 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 : app == "deckcraft"
                   ? slideToolbar(fmt)
                   : docToolbar(fmt);
+    /** the file the editor shows: the open tab's, else the document's */
+    const tabFile = () =>
+        state.file && state.tab && state.tab != state.file.id ? { ...state.file, id: state.tab } : state.file;
+    const openTab = async (tabId: string, heading?: string) => {
+        const f = state.file;
+        if (!f) return;
+        const next = tabId == f.id ? null : tabId;
+        if (next != state.tab) {
+            if (link && link.isDirty()) await link.saveNow();
+            state.tab = next;
+            // the address follows the tab (a reload or a shared link opens it), without reopening the page
+            const url = new URL(location.href);
+            next ? url.searchParams.set("tab", next) : url.searchParams.delete("tab");
+            url.searchParams.delete("comment");
+            history.replaceState(history.state, "", url);
+            state.frameKey++;
+            m.redraw();
+        }
+        if (heading) jumpToHeading(() => (frame?.contentWindow as any)?.wordcraft, heading);
+    };
+    const toggleTabs = () => {
+        state.tabsOpen = !state.tabsOpen;
+        try {
+            localStorage.setItem("workiq.docTabs", state.tabsOpen ? "1" : "0");
+        } catch {
+            /* private window */
+        }
+    };
     const googleActions = (rank: number, canSwitch: boolean) => ({
+        toggleTabs,
+        tabsOpen: state.tabsOpen,
+        tabCount: state.tabs.length,
         canSwitch,
         run: exec,
         ask: (title: string, value?: string, multiline?: boolean) =>
@@ -2183,10 +2246,35 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
+                            {app == "wordcraft" &&
+                                canvasOn() &&
+                                (state.tabsOpen
+                                    ? m(DocTabs, {
+                                          docId: f.id,
+                                          current: state.tab ?? f.id,
+                                          editor: () => (frame?.contentWindow as any)?.wordcraft,
+                                          canEdit: rank >= 3 && state.mode != "viewing",
+                                          open: openTab,
+                                          ask: (title: string, value?: string) =>
+                                              WorkIqDialog.ask({ title, value: value ?? "", ok: "OK" }),
+                                          confirm: (title: string, message: string, ok: string) =>
+                                              WorkIqDialog.confirm({ title, message, ok }),
+                                          close: toggleTabs,
+                                          changed: (tabs: Array<DocTab>) => {
+                                              state.tabs = tabs;
+                                              // the open tab was deleted elsewhere: back to the first
+                                              if (state.tab && !tabs.some((t) => t.id == state.tab)) openTab(f.id);
+                                          },
+                                      })
+                                    : m(
+                                          "button[type=button][data-tabs-open]",
+                                          { title: $L.l5026, "aria-label": $L.l5026, onclick: toggleTabs },
+                                          m("i.vp:i-[solar--list-linear]"),
+                                      ))}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
                                 {[
                                     <iframe
-                                        key={state.frameKey}
+                                        key={`${state.frameKey}:${state.tab ?? ""}`}
                                         title={f.name}
                                         onload={(e: Event) =>
                                             // viewers: read-only, no download; commenters (not PDFs, which annotate with the mouse): read-only + Add comment
@@ -2202,20 +2290,24 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 frame: dom as HTMLIFrameElement,
                                                 app,
                                                 name: f.name,
-                                                load: () => WorkIq.api.content(f.id),
+                                                load: () => WorkIq.api.content(state.tab ?? f.id),
                                                 // viewers and commenters open a read-only session: nothing is saved back (commenters add comments through the server)
                                                 save:
                                                     rank >= 3
-                                                        ? (bytes) =>
-                                                              WorkIq.api.saveContent(f.id, bytes).then(
-                                                                  (x) =>
-                                                                      (state.file = {
-                                                                          ...state.file!,
-                                                                          ...x,
-                                                                          role: state.file!.role,
-                                                                          owner: x.owner || state.file!.owner,
-                                                                      }),
-                                                              )
+                                                        ? (
+                                                              (cid: string) => (bytes: ArrayBuffer) =>
+                                                                  WorkIq.api.saveContent(cid, bytes).then(
+                                                                      (x) =>
+                                                                          // a tab's save: the document's own record is unchanged
+                                                                          cid != f.id ||
+                                                                          (state.file = {
+                                                                              ...state.file!,
+                                                                              ...x,
+                                                                              role: state.file!.role,
+                                                                              owner: x.owner || state.file!.owner,
+                                                                          }),
+                                                                  )
+                                                          )(state.tab ?? f.id)
                                                         : null,
                                                 saveCopy: async (name, bytes) => {
                                                     // viewers: no copies and no downloads (Save as, Export, Download in the editor)
@@ -2314,7 +2406,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         f &&
                                         rank >= 2 &&
                                         m(WorkIqComments, {
-                                            file: f,
+                                            file: tabFile()!,
                                             anchor: commentAnchor,
                                             jump: commentJump,
                                             focus: m.route.param("comment"),
@@ -2324,7 +2416,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         })}
                                     {state.panel == "versions" &&
                                         m(WorkIqVersions, {
-                                            file: f,
+                                            file: tabFile()!,
                                             close: () => setPanel("versions"),
                                             restored: async () => {
                                                 // the editor reopens on the restored version

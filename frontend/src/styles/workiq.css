@@ -2180,3 +2180,62 @@
         }
     }
 }
+/* Docs: "Document tabs" panel on the left, as in Google Docs */
+[data-doc-tabs] {
+    @apply vp:flex vp:w-64 vp:shrink-0 vp:flex-col vp:gap-1 vp:overflow-y-auto vp:bg-base-200/40 vp:px-3 vp:py-3;
+    & > header button {
+        @apply vp:grid vp:size-9 vp:place-items-center vp:rounded-full vp:bg-base-100 vp:text-lg vp:shadow-sm vp:hover:bg-base-300/60;
+    }
+    & [data-tabs-title] {
+        @apply vp:mt-3 vp:flex vp:items-center vp:justify-between vp:px-2 vp:text-sm;
+        & button {
+            @apply vp:grid vp:size-8 vp:place-items-center vp:rounded-full vp:text-lg vp:hover:bg-base-300/60;
+        }
+    }
+    & > ul {
+        @apply vp:mt-1 vp:grid vp:gap-1;
+    }
+    & [data-tab-row] {
+        @apply vp:flex vp:items-center vp:rounded-full vp:pr-1 vp:hover:bg-base-300/50;
+    }
+    & [data-tab][aria-current="true"] > [data-tab-row] {
+        @apply vp:bg-primary/15 vp:text-primary;
+    }
+    & [data-tab-name] {
+        @apply vp:flex vp:min-w-0 vp:grow vp:items-center vp:gap-2 vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:font-medium;
+    }
+    & [data-tab-more] {
+        @apply vp:grid vp:size-7 vp:place-items-center vp:rounded-full vp:opacity-0 vp:hover:bg-base-300;
+    }
+    & [data-tab-row]:hover [data-tab-more],
+    & [data-tab][aria-current="true"] [data-tab-more] {
+        @apply vp:opacity-100;
+    }
+    & [data-tab-menu] {
+        @apply vp:absolute vp:top-8 vp:right-0 vp:z-30;
+    }
+    & [data-tab-headings] {
+        @apply vp:my-1 vp:ml-5 vp:grid vp:border-l vp:border-base-300;
+        & button {
+            @apply vp:block vp:w-full vp:truncate vp:rounded-r-md vp:py-1.5 vp:pr-2 vp:pl-4 vp:text-left vp:text-sm vp:text-base-content/75 vp:hover:bg-base-300/50;
+            &[aria-current="true"] {
+                @apply vp:font-medium vp:text-primary;
+            }
+        }
+        & li[data-level="2"] button {
+            @apply vp:pl-7;
+        }
+        & li[data-level="3"] button {
+            @apply vp:pl-10 vp:text-xs;
+        }
+    }
+    & [data-tabs-hint] {
+        @apply vp:px-2 vp:text-xs vp:text-base-content/55;
+    }
+}
+[data-workiq-editor] [data-editor-body] > [data-tabs-open] {
+    @apply vp:absolute vp:top-3 vp:left-3 vp:z-10 vp:grid vp:size-9 vp:place-items-center vp:rounded-full vp:bg-base-100 vp:text-lg vp:shadow vp:hover:bg-base-200;
+}
+[data-workiq-editor] [data-editor-body] {
+    @apply vp:relative;
+}

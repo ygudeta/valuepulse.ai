@@ -2158,6 +2158,16 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<int>("SyncedVersion")
                         .HasColumnType("integer");
 
+                    b.Property<string>("TabName")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid?>("TabOfId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("TabOrder")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("TrashedAt")
                         .HasColumnType("timestamp without time zone");
 

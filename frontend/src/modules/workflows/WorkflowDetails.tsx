@@ -42,7 +42,7 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                 <th>{$L.l179}</th>
                                 <td>
                                     {approval?.expiry ? (
-                                        <span class="vp:text-ash vp:line-through">
+                                        <span class={new Date(approval.expiry) < new Date() ? "vp:text-ash vp:line-through" : ""}>
                                             {$U.date.local(approval.expiry)}
                                         </span>
                                     ) : (
@@ -60,81 +60,109 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                 <th>{$L.l175}</th>
                                 <td>{m(ProductProfile, { entity: product })}</td>
                             </tr>
-                            {/** Expected gains */}
-                            <tr>
-                                <th>{$L.l567}</th>
-                                <td>
-                                    <ul data-workflow-expected>
-                                        {/* Monetary value */}
-                                        <li>
-                                            <i class={$A.icons.columns.money} />
-                                            <div class="vp:sh-row-info">
-                                                <p>
-                                                    <b>{roi.money.value}</b>{" "}
-                                                    <span>
-                                                        {
-                                                            Object.fromEntries(
-                                                                $A.currencies.map(({ id, name }) => [id, name]),
-                                                            )[roi.money.unit]
-                                                        }
-                                                    </span>
-                                                </p>
-                                                <small>{$L.l572}</small>
-                                            </div>
-                                        </li>
-                                        {/** Time to realize */}
-                                        <li>
-                                            <i class={$A.icons.columns.date} />
-                                            <div class="vp:sh-row-info">
-                                                <p>
-                                                    <b>{roi.time.value}</b>{" "}
-                                                    <span>
-                                                        {
-                                                            Object.fromEntries(
-                                                                $A.time.durations.map(({ id, name }) => [id, name]),
-                                                            )[roi.time.unit]
-                                                        }
-                                                    </span>
-                                                </p>
-                                                <small>{$L.l573}</small>
-                                            </div>
-                                        </li>
-                                        {/** Time savings */}
-                                        <li>
-                                            <i class={$A.icons.columns.timestamp} />
-                                            <div class="vp:sh-row-info">
-                                                <p>
-                                                    <b>{saving.time.value}</b>{" "}
-                                                    <span>
-                                                        {
-                                                            Object.fromEntries(
-                                                                $A.time.durations.map(({ id, name }) => [id, name]),
-                                                            )[saving.time.unit]
-                                                        }
-                                                        {" / "}
-                                                        {
-                                                            Object.fromEntries(
-                                                                $A.time.intervals.map(({ id, name }) => [id, name]),
-                                                            )[saving.frequency]
-                                                        }
-                                                    </span>
-                                                </p>
-                                                <small>{$L.l575}</small>
-                                            </div>
-                                        </li>
-                                        {/** People impacted */}
-                                        <li>
-                                            <i class={$A.icons.ui.users} />
-                                            <div class="vp:sh-row-info">
-                                                <p>
-                                                    <b>{saving.people}</b>
-                                                </p>
-                                                <small>{$L.l578}</small>
-                                            </div>
-                                        </li>
-                                    </ul>
-                                </td>
-                            </tr>
+                            {(workflow as any).type == "access" ? (
+                                [
+                                    <tr>
+                                        <th>{$L.l870}</th>
+                                        <td>
+                                            {$L.l5065} ·{" "}
+                                            {$L.l866.replace("%n%", String((workflow as any).requestedDays ?? ""))}
+                                        </td>
+                                    </tr>,
+                                    <tr>
+                                        <th>{$L.l920}</th>
+                                        <td class="vp:whitespace-pre-wrap">{justification}</td>
+                                    </tr>,
+                                    (workflow as any).grantId && (
+                                        <tr>
+                                            <th />
+                                            <td>
+                                                <a
+                                                    class="vp:link vp:link-primary"
+                                                    onclick={() => m.route.set("/access/data")}
+                                                >
+                                                    {$L.l5118}
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    ),
+                                ]
+                            ) : roi && saving ? (
+                                <tr>
+                                    <th>{$L.l567}</th>
+                                    <td>
+                                        <ul data-workflow-expected>
+                                            {/* Monetary value */}
+                                            <li>
+                                                <i class={$A.icons.columns.money} />
+                                                <div class="vp:sh-row-info">
+                                                    <p>
+                                                        <b>{roi.money.value}</b>{" "}
+                                                        <span>
+                                                            {
+                                                                Object.fromEntries(
+                                                                    $A.currencies.map(({ id, name }) => [id, name]),
+                                                                )[roi.money.unit]
+                                                            }
+                                                        </span>
+                                                    </p>
+                                                    <small>{$L.l572}</small>
+                                                </div>
+                                            </li>
+                                            {/** Time to realize */}
+                                            <li>
+                                                <i class={$A.icons.columns.date} />
+                                                <div class="vp:sh-row-info">
+                                                    <p>
+                                                        <b>{roi.time.value}</b>{" "}
+                                                        <span>
+                                                            {
+                                                                Object.fromEntries(
+                                                                    $A.time.durations.map(({ id, name }) => [id, name]),
+                                                                )[roi.time.unit]
+                                                            }
+                                                        </span>
+                                                    </p>
+                                                    <small>{$L.l573}</small>
+                                                </div>
+                                            </li>
+                                            {/** Time savings */}
+                                            <li>
+                                                <i class={$A.icons.columns.timestamp} />
+                                                <div class="vp:sh-row-info">
+                                                    <p>
+                                                        <b>{saving.time.value}</b>{" "}
+                                                        <span>
+                                                            {
+                                                                Object.fromEntries(
+                                                                    $A.time.durations.map(({ id, name }) => [id, name]),
+                                                                )[saving.time.unit]
+                                                            }
+                                                            {" / "}
+                                                            {
+                                                                Object.fromEntries(
+                                                                    $A.time.intervals.map(({ id, name }) => [id, name]),
+                                                                )[saving.frequency]
+                                                            }
+                                                        </span>
+                                                    </p>
+                                                    <small>{$L.l575}</small>
+                                                </div>
+                                            </li>
+                                            {/** People impacted */}
+                                            <li>
+                                                <i class={$A.icons.ui.users} />
+                                                <div class="vp:sh-row-info">
+                                                    <p>
+                                                        <b>{saving.people}</b>
+                                                    </p>
+                                                    <small>{$L.l578}</small>
+                                                </div>
+                                            </li>
+                                        </ul>
+                                    </td>
+                                </tr>
+                            ) : null}
                             {/** Timeline */}
                             <tr>
                                 <th>{$L.l194}</th>

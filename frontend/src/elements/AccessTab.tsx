@@ -261,6 +261,32 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
 
     load();
 
+    /** Products: who can find it and read its docs (organization, or restricted to those it's shared with) */
+    let audience: {
+        audience: string;
+        sensitivity: string;
+        department?: { id: string; name: string } | null;
+        groups?: Array<{ kind: string; id: string; name: string; level: string }>;
+        canChange: boolean;
+    } | null = null;
+    const loadAudience = () =>
+        target.kind == "product" &&
+        $U.http
+            .query<any>({ url: `/products/${entity.id}/audience`, background: true } as any)
+            .then((r: any) => ((audience = r?.data ?? r), m.redraw()))
+            .catch(() => undefined);
+    const setAudience = (value: string, field: "audience" | "sensitivity" = "audience") =>
+        $U.http
+            .query<any>({
+                url: `/products/${entity.id}/audience`,
+                method: "PUT",
+                body: { [field]: value },
+                background: true,
+            } as any)
+            .then((r: any) => ((audience = r?.data ?? r), m.redraw()))
+            .catch((e: any) => $U.toast.open({ type: "warning", message: e?.response?.message || $L.l104 }));
+    loadAudience();
+
     return {
         view: () => {
             const me = String(($V.user.me as any)?.id ?? ""),
@@ -359,6 +385,75 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
 
             return (
                 <div class="AccessTab" data-busy={busy ? "" : undefined}>
+                    {/* General access (products): organization or restricted */}
+                    {audience && (
+                        <section
+                            data-general-access
+                            data-restricted={audience.audience == "restricted" ? "" : undefined}
+                        >
+                            <i
+                                class={
+                                    audience.audience == "restricted"
+                                        ? "vp:i-[hugeicons--lock]"
+                                        : "vp:i-[hugeicons--building-03]"
+                                }
+                            />
+                            <div>
+                                <h4>{$L.l1994}</h4>
+                                <p>
+                                    {audience.sensitivity == "restricted"
+                                        ? $L.l5146
+                                        : audience.sensitivity == "confidential"
+                                          ? $L.l5145
+                                          : audience.audience == "restricted"
+                                            ? $L.l5121
+                                            : $L.l5120}
+                                </p>
+                                {audience.department && (
+                                    <p data-dept-groups>
+                                        <b>
+                                            {$L.l094}: {audience.department.name}
+                                        </b>
+                                        {" · "}
+                                        {audience.groups?.length
+                                            ? audience.groups
+                                                  .map((g) => `${g.name} (${g.level == "read" ? $L.l5123 : $L.l5124})`)
+                                                  .join(", ")
+                                            : $L.l5144}
+                                    </p>
+                                )}
+                            </div>
+                            <span data-ga-controls>
+                                <select
+                                    class="vp:select vp:select-sm"
+                                    aria-label={$L.l1475}
+                                    disabled={!audience.canChange}
+                                    onchange={(e: Event) =>
+                                        setAudience((e.target as HTMLSelectElement).value, "sensitivity")
+                                    }
+                                >
+                                    {(["internal", "confidential", "restricted"] as const).map((v) => (
+                                        <option value={v} selected={audience!.sensitivity == v}>
+                                            {v == "internal" ? $L.l1468 : v == "confidential" ? $L.l1469 : $L.l960}
+                                        </option>
+                                    ))}
+                                </select>
+                                <select
+                                    class="vp:select vp:select-sm"
+                                    aria-label={$L.l5122}
+                                    disabled={!audience.canChange}
+                                    onchange={(e: Event) => setAudience((e.target as HTMLSelectElement).value)}
+                                >
+                                    <option value="organization" selected={audience.audience != "restricted"}>
+                                        {$L.l5119}
+                                    </option>
+                                    <option value="restricted" selected={audience.audience == "restricted"}>
+                                        {$L.l960}
+                                    </option>
+                                </select>
+                            </span>
+                        </section>
+                    )}
                     {/* Applied policy */}
                     <section data-policy-card>
                         <div>

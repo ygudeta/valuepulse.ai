@@ -31,6 +31,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<RoleDB> Roles { get; set; }
         public DbSet<CompanyDB> Companies { get; set; }
         public DbSet<DepartmentDB> Departments { get; set; }
+        public DbSet<DepartmentGroupDb> DepartmentGroups { get; set; }
         public DbSet<BOCompany> BOCompanies { get; set; }
         public DbSet<BOAdmin> BOAdmins { get; set; }
         public DbSet<WorkflowDB> Workflows { get; set; }

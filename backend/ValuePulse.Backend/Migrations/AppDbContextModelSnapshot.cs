@@ -1163,6 +1163,48 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("Departments");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.DepartmentGroupDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DepartmentId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("GroupId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("GroupKind")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DepartmentGroups");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.EmailSubmission", b =>
                 {
                     b.Property<int>("Id")
@@ -1351,6 +1393,10 @@ namespace ValuePulse.Backend.API.Migrations
                     b.PrimitiveCollection<List<long>>("Assets")
                         .HasColumnType("bigint[]");
 
+                    b.Property<string>("Audience")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("CertificationJson")
                         .HasColumnType("jsonb");
 
@@ -1397,6 +1443,10 @@ namespace ValuePulse.Backend.API.Migrations
 
                     b.Property<string>("RepositoryJson")
                         .HasColumnType("jsonb");
+
+                    b.Property<string>("Sensitivity")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<double>("Sla")
                         .HasColumnType("double precision");
@@ -1445,6 +1495,9 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<long>("OwnerUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("RequestId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ResourceId")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -1454,6 +1507,10 @@ namespace ValuePulse.Backend.API.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2486,6 +2543,10 @@ namespace ValuePulse.Backend.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AccessLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Approval")
                         .HasColumnType("jsonb")
                         .HasColumnName("ApprovalJson");
@@ -2501,6 +2562,9 @@ namespace ValuePulse.Backend.API.Migrations
 
                     b.Property<double>("Escalated")
                         .HasColumnType("double precision");
+
+                    b.Property<Guid?>("GrantId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Initiative")
                         .IsRequired()
@@ -2520,6 +2584,9 @@ namespace ValuePulse.Backend.API.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("RejectionJson");
 
+                    b.Property<int?>("RequestedDays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Roi")
                         .HasColumnType("jsonb");
 
@@ -2529,6 +2596,11 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.HasKey("Id");
 

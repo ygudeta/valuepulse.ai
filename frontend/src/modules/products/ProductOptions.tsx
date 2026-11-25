@@ -157,6 +157,18 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
             ],
             workflow = [
+                /** Request data access: can see the product, not query it */
+                omit?.includes("request") ||
+                !entity?.id ||
+                $U.auth.can($A.permissions.productQuery, $A.scopes.products, entity) ||
+                !$U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity) ? undefined : (
+                    <li>
+                        <button onclick={() => m.route.set(`/access/requests?new=${entity.id}`)}>
+                            <i class="vp:i-[hugeicons--key-01]" />
+                            {$L.l5061}
+                        </button>
+                    </li>
+                ),
                 /** Request */
                 omit?.includes("request") ||
                 !$U.auth.can($A.permissions.productRequest, $A.scopes.products, entity) ? undefined : (

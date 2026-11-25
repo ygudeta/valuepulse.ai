@@ -35,9 +35,11 @@ namespace ValuePulse.Backend.API.Controllers
         private readonly IResourceGrantEmbedService _grantEmbed;
         private readonly IResourceAccessEvaluator _resourceAccess;
         private readonly IEffectivePermissionsService _effectivePermissions;
+        private readonly DataAccessRequests _dataAccess;
 
-        public WorkflowsController(ArangoGraphService arangoService, AppDbContext context, RepositoryService repositoryService, ICurrentUserContext currentUser, IResourceGrantService grantService, IResourceGrantEmbedService grantEmbed, IResourceAccessEvaluator resourceAccess, IEffectivePermissionsService effectivePermissions)
+        public WorkflowsController(ArangoGraphService arangoService, AppDbContext context, RepositoryService repositoryService, ICurrentUserContext currentUser, IResourceGrantService grantService, IResourceGrantEmbedService grantEmbed, IResourceAccessEvaluator resourceAccess, IEffectivePermissionsService effectivePermissions, DataAccessRequests dataAccess)
         {
+            _dataAccess = dataAccess;
             _arangoService = arangoService;
             _context = context;
             _repositoryService = repositoryService;
@@ -58,6 +60,7 @@ namespace ValuePulse.Backend.API.Controllers
                 .Include(w => w.Product).ThenInclude(p => p.Company)
                 .Where(w => w.CompanyId == _currentUser.CompanyId)
                 .AsQueryable();
+            // access requests carry people's reasons: only their requester and approvers see them
 
             // 2. Global Search (on Initiative)
             if (!string.IsNullOrEmpty(query?.Search))
@@ -116,6 +119,9 @@ namespace ValuePulse.Backend.API.Controllers
             // 6. Mapping
             var mappingTasks = workflowDbList.Select(w => MapWorkflowDbToLight(w));
             var workflowLightList = await Task.WhenAll(mappingTasks);
+            // others' access requests only for those who can decide them (their product's owner, or an access approver)
+            var visible = await _dataAccess.VisibleAsync(User, workflowDbList.Where(w => w.Type == "access").ToList(), HttpContext.RequestAborted);
+            workflowLightList = workflowLightList.Where(w => !workflowDbList.Any(d => d.Type == "access" && d.Id.ToString() == w.Id && !visible.Contains(d.Id))).ToArray();
 
             var workflowPerms = await _effectivePermissions.GetEffectiveForManyAsync(
                 ResourceGrantKinds.Workflow, workflowLightList.Select(w => w.Id).ToList(), User);
@@ -190,6 +196,10 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var workflowDb = await _context.Workflows.FirstOrDefaultAsync(w => w.Id == id && w.CompanyId == _currentUser.CompanyId);
             if (workflowDb == null) return NotFound();
+            // an access request: approving it gives the access (the same path as Access › Access requests)
+            if (workflowDb.Type == "access")
+                try { await _dataAccess.ApproveAsync(User, id, payload.Expiry, payload.Note, HttpContext.RequestAborted); return NoContent(); }
+                catch (DataAccessException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
             if (!await _resourceAccess.HasWorkflowPermissionAsync(id, "workflowApprove", User))
                 return Forbid();
             if (workflowDb.Status != "pending") return BadRequest("Workflow is not in a pending state.");
@@ -214,6 +224,9 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var workflowDb = await _context.Workflows.FirstOrDefaultAsync(w => w.Id == id && w.CompanyId == _currentUser.CompanyId);
             if (workflowDb == null) return NotFound();
+            if (workflowDb.Type == "access")
+                try { await _dataAccess.RejectAsync(User, id, payload.Note, HttpContext.RequestAborted); return NoContent(); }
+                catch (DataAccessException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
             if (!await _resourceAccess.HasWorkflowPermissionAsync(id, "workflowReject", User))
                 return Forbid();
             if (workflowDb.Status != "pending") return BadRequest("Workflow is not in a pending state.");
@@ -283,9 +296,13 @@ namespace ValuePulse.Backend.API.Controllers
 
             return new WorkflowLight
             {
+                Type = workflow.Type ?? "product",
+                AccessLevel = workflow.AccessLevel,
+                RequestedDays = workflow.RequestedDays,
+                GrantId = workflow.GrantId,
                 Id = workflow.Id.ToString(),
                 Status = workflow.Status,
-                Created = workflow.CreatedDate,
+                Created = DateTime.SpecifyKind(workflow.CreatedDate, DateTimeKind.Utc),
                 Expected = "roi", // Literal as per JSON sample
                 Initiative = workflow.Initiative,
                 Justification = workflow.Justification,
@@ -321,6 +338,10 @@ namespace ValuePulse.Backend.API.Controllers
                 Escalated = light.Escalated,
                 Owner = light.Owner,
                 Product = light.Product,
+                Type = light.Type,
+                AccessLevel = light.AccessLevel,
+                RequestedDays = light.RequestedDays,
+                GrantId = light.GrantId,
                 // In Full view, ROI and Saving are structured objects
                 Roi = workflow.Roi,
                 Saving = workflow.Saving,

@@ -496,7 +496,7 @@ namespace ValuePulse.Backend.API.Hubs
                 var html = string.Join("", locked.Select(p =>
                     $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You can see {System.Net.WebUtility.HtmlEncode(p.Name)}, but not its data yet</b>"
                     + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
-                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/products/{p.Id}\">Request access</a></div>"));
+                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={p.Id}\">Request access</a></div>"));
                 answer.Chunks.Insert(Math.Min(1, answer.Chunks.Count), new FormatHtmlDto { Data = html });
             }
 

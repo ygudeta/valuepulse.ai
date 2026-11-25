@@ -120,6 +120,7 @@ namespace ValuePulse.Backend
             builder.Services.Configure<ValuePulse.Backend.API.Services.ResourceGrants.AccessPolicyOptions>(builder.Configuration.GetSection("AccessPolicy"));
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TimeBoundAccessPolicy>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessRiskService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DataAccessRequests>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();

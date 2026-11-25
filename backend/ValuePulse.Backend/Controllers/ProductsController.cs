@@ -80,6 +80,17 @@ namespace ValuePulse.Backend.API.Controllers
                 .Where(p => p.CompanyId == _currentUser.CompanyId)
                 .AsQueryable();
 
+            // restricted products only for those they're shared with (and their owner and access managers)
+            var restrictedIds = await _context.Products.AsNoTracking()
+                .Where(p => p.CompanyId == _currentUser.CompanyId && (p.Audience == "restricted" || p.Sensitivity == "restricted")).Select(p => p.Id).ToListAsync();
+            if (restrictedIds.Count > 0)
+            {
+                var seen = await _resourceAccess.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product,
+                    restrictedIds.Select(x => x.ToString()).ToList(), new[] { "productsList" }, User);
+                var hidden = restrictedIds.Where(x => !(seen.TryGetValue(x.ToString(), out var k) && k.TryGetValue("productsList", out var ok) && ok)).ToList();
+                if (hidden.Count > 0) dbQuery = dbQuery.Where(p => !hidden.Contains(p.Id));
+            }
+
             // --- MULTI-VALUE FILTERING ---
             if (!string.IsNullOrEmpty(query?.Search))
             {
@@ -1140,6 +1151,57 @@ namespace ValuePulse.Backend.API.Controllers
                 Image = platformInfo?.Image
             };
         }
+
+        /// <summary>Who can find the product and read its docs: "organization" (everyone; data on request) or "restricted"
+        /// (only the people, roles and departments it's shared with). The owner and access managers can change it.</summary>
+        [HttpGet("{id:long}/audience")]
+        public async Task<ActionResult> GetAudience(long id)
+        {
+            var p = await _context.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _currentUser.CompanyId);
+            if (p == null || !await _resourceAccess.HasProductPermissionAsync(id, "productDetailsRead", User)) return NotFound();
+            var deps = (await _context.Companies.AsNoTracking().Where(c => c.Id == _currentUser.CompanyId).Select(c => c.Departments).FirstOrDefaultAsync()) ?? new();
+            var dep = deps.Where(d => d.Id == p.Department).Select(d => new { id = d.Id, name = d.Name }).FirstOrDefault();
+            var tags = dep == null ? new List<DepartmentGroupDb>() : await _context.DepartmentGroups.AsNoTracking().Where(d => d.CompanyId == _currentUser.CompanyId && d.DepartmentId == dep.id).ToListAsync();
+            var roleNames = await _context.Roles.AsNoTracking().Where(r => r.CompanyId == _currentUser.CompanyId).ToDictionaryAsync(r => r.Id.ToString(), r => r.Name);
+            var teamNames = _teams == null ? new Dictionary<string, string>() : (await _teams.ListAsync(_currentUser.CompanyId)).ToDictionary(t => t.Key, t => t.Name);
+            return Ok(new
+            {
+                audience = p.Audience ?? "organization",
+                sensitivity = p.Sensitivity ?? "internal",
+                department = dep,
+                groups = tags.Select(t => new { kind = t.GroupKind, id = t.GroupId, level = t.Level, name = (t.GroupKind == "role" ? roleNames : teamNames).GetValueOrDefault(t.GroupId, t.GroupId) }),
+                canChange = CanChangeAudience(p),
+            });
+        }
+
+        public sealed class ProductAudiencePayload { public string? Audience { get; set; } public string? Sensitivity { get; set; } }
+
+        [HttpPut("{id:long}/audience")]
+        public async Task<ActionResult> SetAudience(long id, [FromBody] ProductAudiencePayload payload)
+        {
+            var p = await _context.Products.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _currentUser.CompanyId);
+            if (p == null) return NotFound();
+            if (!CanChangeAudience(p)) return StatusCode(403, new { message = "Only the product's owner or an access manager can change who can find it." });
+            if (payload.Audience != null)
+            {
+                var a = payload.Audience.Trim().ToLowerInvariant();
+                if (a is not ("organization" or "restricted")) return BadRequest(new { message = "Audience is organization or restricted." });
+                p.Audience = a == "organization" ? null : a;
+            }
+            if (payload.Sensitivity != null)
+            {
+                var sv = payload.Sensitivity.Trim().ToLowerInvariant();
+                if (sv is not ("internal" or "confidential" or "restricted")) return BadRequest(new { message = "Sensitivity is internal, confidential or restricted." });
+                p.Sensitivity = sv == "internal" ? null : sv;
+            }
+            await _context.SaveChangesAsync();
+            return await GetAudience(id);
+        }
+
+        private AccessTeamService? _teams => HttpContext.RequestServices.GetService(typeof(AccessTeamService)) as AccessTeamService;
+
+        private bool CanChangeAudience(ProductDB p) =>
+            p.OwnerId == _currentUser.UserId || JwtScopeClaims.HasScope(User, "products", "productPermissionCreate");
 
         [HttpGet("{id}/permissions")]
         public async Task<ActionResult<IReadOnlyList<ResourceGrantDto>>> ListProductGrants(long id)

@@ -2476,3 +2476,205 @@
 [data-request-access]:disabled {
     @apply vp:cursor-default vp:border-success/40 vp:text-success vp:hover:bg-transparent;
 }
+
+/* ---- Access › Access requests and Data access */
+.AccessManagement,
+[data-am-modal] {
+    [data-kit] {
+        @apply vp:ml-1.5 vp:rounded-full vp:bg-primary/10 vp:px-1.5 vp:py-px vp:text-[10px] vp:font-semibold vp:not-italic vp:text-primary;
+        &[data-kit="asset"] {
+            @apply vp:bg-base-content/8 vp:text-base-content/65;
+        }
+    }
+    [data-da-product] {
+        @apply vp:font-medium;
+    }
+    [data-da-why] {
+        @apply vp:max-w-[22rem];
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    td[data-da-why] small,
+    [data-da-note] {
+        @apply vp:mt-0.5 vp:block vp:text-xs vp:text-base-content/55;
+    }
+    td small {
+        @apply vp:block;
+    }
+    [data-da-actions] {
+        @apply vp:whitespace-nowrap vp:text-right;
+        button + button {
+            @apply vp:ml-1;
+        }
+    }
+    [data-da-access="read"] {
+        @apply vp:rounded-full vp:bg-success/12 vp:px-2 vp:py-0.5 vp:text-xs vp:text-success;
+    }
+    [data-da-access="elevated"] {
+        @apply vp:rounded-full vp:bg-warning/15 vp:px-2 vp:py-0.5 vp:text-xs vp:text-warning-content;
+    }
+    [data-status="pending"]::before,
+    [data-status="expiring"]::before {
+        @apply vp:bg-warning;
+    }
+    [data-status="rejected"]::before,
+    [data-status="expired"]::before,
+    [data-status="revoked"]::before {
+        @apply vp:bg-error/70;
+    }
+    [data-status] small {
+        @apply vp:ml-1 vp:inline vp:normal-case;
+    }
+    tr[data-ended] td {
+        @apply vp:text-base-content/55;
+    }
+    [data-da-stats] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+        span {
+            @apply vp:rounded-field vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-xs vp:text-base-content/65;
+            b {
+                @apply vp:mr-1 vp:text-base vp:font-semibold vp:text-base-content;
+            }
+            &[data-tone="warn"] b {
+                @apply vp:text-warning;
+            }
+            &[data-tone="muted"] b {
+                @apply vp:text-base-content/55;
+            }
+        }
+    }
+    [data-da-form] {
+        @apply vp:flex vp:flex-col vp:gap-4;
+        label {
+            @apply vp:flex vp:flex-col vp:gap-1.5 vp:text-[13px];
+            > b {
+                @apply vp:font-medium;
+            }
+            > small {
+                @apply vp:text-xs vp:text-base-content/55;
+            }
+        }
+    }
+    [data-da-picked],
+    [data-da-level] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:rounded-field vp:border vp:border-base-content/10 vp:bg-base-200/40 vp:px-3 vp:py-2;
+        button {
+            @apply vp:ml-auto vp:rounded-full vp:p-1 vp:hover:bg-base-content/10;
+        }
+    }
+    [data-da-level] {
+        > span {
+            @apply vp:grid;
+        }
+        small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+        > i {
+            @apply vp:size-5 vp:text-success;
+        }
+    }
+    [data-da-search] ul {
+        @apply vp:mt-1 vp:grid vp:max-h-56 vp:overflow-auto;
+        button {
+            @apply vp:flex vp:w-full vp:items-center vp:gap-2 vp:rounded-field vp:px-2 vp:py-1.5 vp:text-left vp:hover:bg-base-content/5;
+        }
+    }
+    [data-da-quote] {
+        @apply vp:rounded-field vp:bg-base-content/5 vp:px-3 vp:py-2 vp:text-[13px] vp:whitespace-pre-wrap;
+    }
+}
+.AccessManagement [data-da-grants],
+.AccessManagement [data-da-requests] {
+    td {
+        @apply vp:whitespace-nowrap;
+    }
+    td:has([data-da-why]),
+    td[title] {
+        @apply vp:whitespace-normal;
+    }
+    [data-chips] em {
+        @apply vp:whitespace-nowrap;
+    }
+    [data-status] {
+        @apply vp:normal-case;
+    }
+}
+.AccessManagement {
+    [data-sens] {
+        @apply vp:rounded-full vp:px-2 vp:py-0.5 vp:text-[11px] vp:font-medium vp:not-italic;
+        &[data-sens="internal"] {
+            @apply vp:bg-success/12 vp:text-success;
+        }
+        &[data-sens="confidential"] {
+            @apply vp:bg-warning/15 vp:text-warning;
+        }
+        &[data-sens="restricted"] {
+            @apply vp:bg-error/12 vp:text-error;
+        }
+    }
+    [data-da-legend] {
+        @apply vp:flex vp:flex-wrap vp:gap-x-5 vp:gap-y-1 vp:text-xs vp:text-base-content/60;
+    }
+    [data-da-counts] {
+        @apply vp:flex vp:flex-wrap vp:gap-1.5;
+    }
+    [data-da-dept] {
+        @apply vp:flex vp:items-center vp:gap-2;
+        i {
+            @apply vp:size-2.5 vp:rounded-full;
+        }
+        small {
+            @apply vp:text-xs vp:text-base-content/50;
+        }
+    }
+    [data-chips] em[data-level] small {
+        @apply vp:ml-1 vp:inline vp:text-[10px] vp:text-base-content/55;
+    }
+    [data-chips] em[data-level="read"] {
+        @apply vp:bg-success/10;
+    }
+}
+[data-am-modal] [data-da-grouprows] {
+    @apply vp:grid vp:gap-1.5;
+    li {
+        @apply vp:flex vp:items-center vp:gap-2.5 vp:rounded-field vp:border vp:border-base-content/8 vp:px-3 vp:py-2;
+        > span {
+            @apply vp:grid vp:grow;
+        }
+        small {
+            @apply vp:text-xs vp:text-base-content/55;
+        }
+        select {
+            @apply vp:w-36;
+        }
+        button {
+            @apply vp:rounded-full vp:p-1 vp:hover:bg-base-content/10;
+        }
+    }
+}
+[data-company-domains] {
+    @apply vp:grid vp:grid-cols-1 vp:gap-1.5 vp:sm:grid-cols-2;
+    li {
+        @apply vp:flex vp:items-center vp:gap-2 vp:rounded-field vp:border vp:border-base-content/10 vp:px-3 vp:py-2 vp:text-sm;
+        i {
+            @apply vp:size-5;
+        }
+        small {
+            @apply vp:ml-auto vp:text-xs vp:text-base-content/55;
+        }
+        &[data-new-domain] {
+            @apply vp:border-primary/40 vp:bg-primary/5;
+        }
+    }
+}
+[data-da-dept] i[data-sym] {
+    @apply vp:size-5 vp:rounded-none;
+}
+[data-da-subhead] {
+    @apply vp:text-xs vp:font-semibold vp:tracking-wide vp:text-base-content/60 vp:uppercase;
+}
+[data-da-domainrow] {
+    @apply vp:flex vp:items-center vp:gap-2;
+}

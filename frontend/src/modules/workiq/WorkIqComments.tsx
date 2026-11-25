@@ -129,7 +129,11 @@ const Composer: m.ClosureComponent<{
             const ms = mentioned();
             const send = () => {
                 if (!st.text.trim() || attrs.busy) return;
-                attrs.submit(st.text.trim(), ms.map((p) => p.id), attrs.canAssign && st.assign && ms[0] ? ms[0].id : null);
+                attrs.submit(
+                    st.text.trim(),
+                    ms.map((p) => p.id),
+                    attrs.canAssign && st.assign && ms[0] ? ms[0].id : null,
+                );
             };
             return (
                 <div data-cm-composer>
@@ -150,10 +154,15 @@ const Composer: m.ClosureComponent<{
                         }}
                         onkeydown={(e: KeyboardEvent) => {
                             if (st.suggestions.length) {
-                                if (e.key == "ArrowDown") return (e.preventDefault(), (st.index = (st.index + 1) % st.suggestions.length));
+                                if (e.key == "ArrowDown")
+                                    return (e.preventDefault(), (st.index = (st.index + 1) % st.suggestions.length));
                                 if (e.key == "ArrowUp")
-                                    return (e.preventDefault(), (st.index = (st.index + st.suggestions.length - 1) % st.suggestions.length));
-                                if (e.key == "Enter" || e.key == "Tab") return (e.preventDefault(), pick(st.suggestions[st.index]!));
+                                    return (
+                                        e.preventDefault(),
+                                        (st.index = (st.index + st.suggestions.length - 1) % st.suggestions.length)
+                                    );
+                                if (e.key == "Enter" || e.key == "Tab")
+                                    return (e.preventDefault(), pick(st.suggestions[st.index]!));
                                 if (e.key == "Escape") return (e.preventDefault(), (st.suggestions = []));
                             }
                             if (e.key == "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), send());
@@ -163,7 +172,10 @@ const Composer: m.ClosureComponent<{
                     {st.suggestions.length > 0 && (
                         <ul data-cm-mentions>
                             {st.suggestions.map((p, i) => (
-                                <li data-active={i == st.index} onmousedown={(e: Event) => (e.preventDefault(), pick(p))}>
+                                <li
+                                    data-active={i == st.index}
+                                    onmousedown={(e: Event) => (e.preventDefault(), pick(p))}
+                                >
                                     <span data-cm-avatar style={`--h:${hue(p.name)}`}>
                                         {initials(p.name)}
                                     </span>
@@ -187,12 +199,16 @@ const Composer: m.ClosureComponent<{
                         </label>
                     )}
                     <footer>
-                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm vp:rounded-full" onclick={attrs.cancel}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                            onclick={attrs.cancel}
+                        >
                             {$L.l4517}
                         </button>
                         <button
                             type="button"
-                            class="vp:btn vp:btn-primary vp:btn-sm vp:rounded-full"
+                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
                             disabled={!st.text.trim() || attrs.busy}
                             onclick={send}
                         >
@@ -241,7 +257,12 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
     const isOwner = () => WorkIq.rank(attrs.file.role) >= 4;
     const load = () =>
         $U.http
-            .query<Array<Thread>>({ method: "GET", url: "/workiq/files/:id/threads", params: { id: attrs.file.id }, background: true })
+            .query<Array<Thread>>({
+                method: "GET",
+                url: "/workiq/files/:id/threads",
+                params: { id: attrs.file.id },
+                background: true,
+            })
             .then((t) => {
                 state.threads = t;
                 attrs.count?.(t.filter((x) => !x.resolved).length);
@@ -310,7 +331,11 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
     const remove = async (c: Comment, thread: boolean) => {
         if (!(await WorkIqDialog.confirm({ title: thread ? $L.l4534 : $L.l4540, ok: $L.l4521 }))) return;
         await act(() =>
-            $U.http.query({ method: "DELETE", url: "/workiq/files/:id/threads/:cid", params: { id: attrs.file.id, cid: c.id } }),
+            $U.http.query({
+                method: "DELETE",
+                url: "/workiq/files/:id/threads/:cid",
+                params: { id: attrs.file.id, cid: c.id },
+            }),
         );
     };
     const link = async (t: Thread) => {
@@ -331,12 +356,23 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
         [...state.threads].sort((x, y) => {
             const [a1, a2, a3] = pos(x),
                 [b1, b2, b3] = pos(y);
-            return (a1 as number) - (b1 as number) || String(a2).localeCompare(String(b2)) || (a3 as number) - (b3 as number) ||
-                new Date(x.comments[0]?.createdDate ?? 0).getTime() - new Date(y.comments[0]?.createdDate ?? 0).getTime();
+            return (
+                (a1 as number) - (b1 as number) ||
+                String(a2).localeCompare(String(b2)) ||
+                (a3 as number) - (b3 as number) ||
+                new Date(x.comments[0]?.createdDate ?? 0).getTime() -
+                    new Date(y.comments[0]?.createdDate ?? 0).getTime()
+            );
         });
     const shown = () =>
         ordered().filter((t) =>
-            state.filter == "open" ? !t.resolved : state.filter == "resolved" ? t.resolved : state.filter == "you" ? t.forYou : true,
+            state.filter == "open"
+                ? !t.resolved
+                : state.filter == "resolved"
+                  ? t.resolved
+                  : state.filter == "you"
+                    ? t.forYou
+                    : true,
         );
 
     const author = (c: Comment, t: Thread, first: boolean) => (
@@ -359,11 +395,22 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
             {first &&
                 !t.inFile &&
                 (t.resolved ? (
-                    <button type="button" data-cm-icon title={$L.l4519} onclick={(e: Event) => (e.stopPropagation(), resolve(t, false))}>
+                    <button
+                        type="button"
+                        data-cm-icon
+                        title={$L.l4519}
+                        onclick={(e: Event) => (e.stopPropagation(), resolve(t, false))}
+                    >
                         <i class="vp:i-[solar--restart-linear]" />
                     </button>
                 ) : (
-                    <button type="button" data-cm-icon data-cm-resolve title={$L.l4518} onclick={(e: Event) => (e.stopPropagation(), resolve(t, true))}>
+                    <button
+                        type="button"
+                        data-cm-icon
+                        data-cm-resolve
+                        title={$L.l4518}
+                        onclick={(e: Event) => (e.stopPropagation(), resolve(t, true))}
+                    >
                         <i class="vp:i-[solar--check-circle-linear]" />
                     </button>
                 ))}
@@ -441,7 +488,11 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                         <i class="vp:i-[solar--chat-round-line-linear] vp:text-xl" />
                         <b>{$L.l4507}</b>
                         <span class="vp:grow" />
-                        <button type="button" class="vp:btn vp:btn-primary vp:btn-sm vp:rounded-full" onclick={() => startCompose()}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                            onclick={() => startCompose()}
+                        >
                             <i class="vp:i-[solar--add-circle-linear]" /> {$L.l4512}
                         </button>
                         <button type="button" class="vp:btn vp:btn-square vp:btn-ghost vp:btn-sm" onclick={attrs.close}>
@@ -468,18 +519,26 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                             <div data-cm-noaccess>
                                 <i class="vp:i-[solar--lock-keyhole-minimalistic-linear]" />
                                 <div class="vp:grid vp:gap-2">
-                                    <span>{$L.l4531.replace("%names%", state.noAccess.map((p) => p.name).join(", "))}</span>
+                                    <span>
+                                        {$L.l4531.replace("%names%", state.noAccess.map((p) => p.name).join(", "))}
+                                    </span>
                                     {isOwner() ? (
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-primary vp:btn-xs vp:rounded-full vp:justify-self-start"
+                                            class="vp:btn vp:justify-self-start vp:rounded-full vp:btn-primary vp:btn-xs"
                                             onclick={async () => {
-                                                for (const p of state.noAccess) await WorkIq.api.share(attrs.file.id, p.id, "commenter");
                                                 for (const p of state.noAccess)
-                                                    await WorkIq.api.notify(attrs.file.id, p.id, "commenter").catch(() => undefined);
+                                                    await WorkIq.api.share(attrs.file.id, p.id, "commenter");
+                                                for (const p of state.noAccess)
+                                                    await WorkIq.api
+                                                        .notify(attrs.file.id, p.id, "commenter")
+                                                        .catch(() => undefined);
                                                 $U.toast.open({
                                                     type: "success",
-                                                    message: $L.l4466.replace("%names%", state.noAccess.map((p) => p.name).join(", ")),
+                                                    message: $L.l4466.replace(
+                                                        "%names%",
+                                                        state.noAccess.map((p) => p.name).join(", "),
+                                                    ),
                                                 });
                                                 state.noAccess = [];
                                                 m.redraw();
@@ -534,7 +593,9 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                     data-cm-thread
                                     data-active={active}
                                     data-resolved={t.resolved}
-                                    oncreate={({ dom }) => active && dom.scrollIntoView({ block: "center", behavior: "smooth" })}
+                                    oncreate={({ dom }) =>
+                                        active && dom.scrollIntoView({ block: "center", behavior: "smooth" })
+                                    }
                                     onclick={() => {
                                         state.active = t.id;
                                         if (t.anchor) attrs.jump(t.anchor);
@@ -550,7 +611,7 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                                           ? "vp:i-[solar--presentation-graph-linear]"
                                                           : t.anchor.kind == "page"
                                                             ? "vp:i-[solar--document-linear]"
-                                                          : "vp:i-[solar--text-selection-linear]"
+                                                            : "vp:i-[solar--text-selection-linear]"
                                                 }
                                             />
                                             <span class="vp:truncate">{t.anchor.label}</span>
@@ -577,7 +638,8 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                               canAssign: true,
                                               autofocus: true,
                                               busy: state.busy == t.id,
-                                              submit: (text, mentions, assignee) => create(text, mentions, assignee, t.id),
+                                              submit: (text, mentions, assignee) =>
+                                                  create(text, mentions, assignee, t.id),
                                               cancel: () => (state.replying = ""),
                                           })
                                         : active &&
@@ -599,4 +661,3 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
         },
     };
 };
-

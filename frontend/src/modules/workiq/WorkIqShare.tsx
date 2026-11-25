@@ -57,7 +57,11 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
     const prefillRole: WorkIq.ShareRole =
         want == "viewer" || want == "commenter" || want == "editor" ? (want as WorkIq.ShareRole) : "editor";
     if (attrs.prefill?.userId)
-        Promise.all([WorkIq.api.people(""), WorkIq.api.access(state.file.id), WorkIq.api.requests(state.file.id).catch(() => [])])
+        Promise.all([
+            WorkIq.api.people(""),
+            WorkIq.api.access(state.file.id),
+            WorkIq.api.requests(state.file.id).catch(() => []),
+        ])
             .then(([all, access, requests]) => {
                 state.requests = requests;
                 const uid = attrs.prefill!.userId;

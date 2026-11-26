@@ -83,6 +83,14 @@ namespace ValuePulse.Backend.API.Controllers
                     var catalogPermMap = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.Repository, catalogIds, User, ct);
                     foreach (var row in catalog.Data)
                         await ApplyRepositoryNodeAsync(row, catalogGrantMap, catalogPermMap, User, ct);
+                    // tables of hidden data products (Restricted, restricted audience, shared) the caller can't find
+                    var hiddenKeys = await HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>().HiddenTableKeysAsync(User, ct);
+                    if (hiddenKeys.Count > 0)
+                    {
+                        var before = catalog.Data.Count();
+                        catalog.Data = catalog.Data.Where(r => r.Id == null || !hiddenKeys.Contains(r.Id)).ToList();
+                        if (catalog.Meta != null) { var removed = before - catalog.Data.Count(); catalog.Meta.Total = (catalog.Meta.Total ?? 0) > removed ? (catalog.Meta.Total ?? 0) - removed : 0; }
+                    }
                     return Ok(catalog);
                 }
 
@@ -153,6 +161,8 @@ namespace ValuePulse.Backend.API.Controllers
                 foreach (var repo in result)
                     await ApplyRepositoryNodeAsync(repo, listGrantMap, listPermMap, User, ct);
 
+                var hidden = await HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>().HiddenTableKeysAsync(User, ct);
+                if (hidden.Count > 0) result = PruneHiddenTables(result, hidden).ToList();
                 return Ok(result);
             }
             catch (NotSupportedException ex)
@@ -162,6 +172,17 @@ namespace ValuePulse.Backend.API.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, ex.Message);
+            }
+        }
+
+        /// <summary>Drops tables in <paramref name="hidden"/> from a connection's database › schema › table tree.</summary>
+        private static IEnumerable<RepositoryBase> PruneHiddenTables(IEnumerable<RepositoryBase> nodes, HashSet<string> hidden)
+        {
+            foreach (var n in nodes)
+            {
+                if (n.Id != null && hidden.Contains(n.Id)) continue;
+                if (n.Items != null) n.Items = PruneHiddenTables(n.Items, hidden).ToList();
+                yield return n;
             }
         }
 

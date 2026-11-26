@@ -2679,24 +2679,46 @@
     @apply vp:flex vp:items-center vp:gap-2;
 }
 
+/* Publish product: sensitivity cards */
 [data-sens-pick] {
     @apply vp:grid vp:gap-1.5;
     legend {
         @apply vp:mb-1.5 vp:text-sm vp:font-medium;
     }
     label {
-        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2.5 vp:rounded-field vp:border vp:border-base-content/12 vp:px-3 vp:py-2;
+        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:rounded-field vp:border vp:border-base-content/12 vp:px-4 vp:py-2.5 vp:transition-colors;
         input {
             @apply vp:radio vp:radio-sm vp:radio-primary;
         }
         span {
-            @apply vp:w-24 vp:shrink-0 vp:text-sm vp:font-medium;
+            @apply vp:flex vp:w-36 vp:shrink-0 vp:items-center vp:gap-2 vp:text-sm vp:font-medium;
+            i {
+                @apply vp:size-4.5;
+            }
         }
         small {
-            @apply vp:text-xs vp:text-base-content/65;
+            @apply vp:flex-1 vp:text-xs vp:text-base-content/65;
+            em {
+                @apply vp:not-italic vp:text-primary;
+            }
+        }
+        mark {
+            @apply vp:shrink-0 vp:rounded-full vp:bg-primary/10 vp:px-2 vp:py-0.5 vp:text-[10px] vp:font-semibold vp:text-primary vp:uppercase;
+        }
+        &:hover {
+            @apply vp:border-base-content/30;
         }
         &[data-checked] {
             @apply vp:border-primary/50 vp:bg-primary/5;
+        }
+        &[data-level="internal"] span i {
+            @apply vp:text-success;
+        }
+        &[data-level="confidential"] span i {
+            @apply vp:text-warning;
+        }
+        &[data-level="restricted"] span i {
+            @apply vp:text-error;
         }
     }
     &:disabled label {
@@ -2720,5 +2742,76 @@
     }
     &[data-card-sens="restricted"] {
         @apply vp:bg-error/10 vp:text-error;
+    }
+}
+
+
+
+/* Publish product: "+ Add" pickers inside the form */
+.InlinePick {
+    @apply vp:grid vp:gap-2 vp:rounded-box vp:border vp:border-base-content/15 vp:p-2;
+    > header {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-2 vp:px-1;
+        > b {
+            @apply vp:text-xs vp:font-medium vp:text-base-content/60;
+        }
+    }
+    [data-ip-back] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-field vp:px-1.5 vp:py-1 vp:text-xs vp:text-base-content/65;
+        i {
+            @apply vp:size-3.5;
+        }
+        &:hover {
+            @apply vp:bg-base-200 vp:text-base-content;
+        }
+    }
+    [data-ip-search] {
+        @apply vp:flex vp:flex-1 vp:items-center vp:gap-2 vp:rounded-field vp:border vp:border-base-content/20 vp:px-2.5;
+        i {
+            @apply vp:size-4 vp:opacity-50;
+        }
+        input {
+            @apply vp:h-7 vp:w-full vp:bg-transparent vp:text-sm vp:outline-none;
+        }
+    }
+    [data-ip-empty] {
+        @apply vp:flex vp:items-center vp:justify-center vp:gap-2 vp:py-6 vp:text-sm vp:text-base-content/55;
+    }
+    [data-ip-conns],
+    [data-ip-assets] {
+        @apply vp:grid vp:max-h-[55dvh] vp:gap-0.5 vp:overflow-y-auto vp:overscroll-contain;
+        button {
+            @apply vp:flex vp:w-full vp:items-center vp:gap-2 vp:rounded-field vp:px-2 vp:py-1.5 vp:text-left;
+            > :first-child {
+                @apply vp:min-w-0 vp:flex-1;
+            }
+            small {
+                @apply vp:flex vp:shrink-0 vp:items-center vp:gap-2 vp:text-xs vp:text-base-content/50;
+                b {
+                    @apply vp:rounded-full vp:bg-primary/10 vp:px-1.5 vp:font-semibold vp:text-primary;
+                }
+            }
+            &:hover:not(:disabled) {
+                @apply vp:bg-base-200;
+            }
+            &:disabled {
+                @apply vp:cursor-default vp:bg-base-content/3 vp:text-base-content/50 vp:grayscale;
+            }
+        }
+    }
+    [data-ip-tree] {
+        @apply vp:grid vp:gap-2 vp:px-1;
+        > div {
+            @apply vp:max-h-[55dvh] vp:overflow-y-auto vp:overscroll-contain;
+        }
+    }
+}
+.InlinePick > footer {
+    @apply vp:flex vp:justify-end vp:border-t vp:border-base-content/10 vp:px-1 vp:pt-2;
+}
+.ProductUpsert footer [data-missing] {
+    @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:text-base-content/65;
+    i {
+        @apply vp:size-4 vp:text-warning;
     }
 }

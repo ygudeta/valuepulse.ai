@@ -155,8 +155,12 @@ public sealed class ChatResearchService
                     using var scope = _scopes.CreateScope();
                     var data = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
                         .GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>(scope.ServiceProvider);
-                    return (ValuePulse.Backend.Models.API.Semantic.InvestigationResult?)await data.InvestigateAsync(productId.Value.ToString(),
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var r = await data.InvestigateAsync(productId.Value.ToString(),
                         new ValuePulse.Backend.Models.API.Semantic.InvestigationRequest { Question = question, MinSteps = 1, Previous = previous }, default);
+                    _logger.LogInformation("Research trace in {Ms} ms: {Error} | {Path} | notInData {NotIn} | {Question}", sw.ElapsedMilliseconds,
+                        r?.Error ?? "ok", string.Join(" > ", r?.Steps.Select(x => $"{x.EntityName}({x.Count})") ?? Enumerable.Empty<string>()), r?.NotInData.Count ?? 0, question);
+                    return (ValuePulse.Backend.Models.API.Semantic.InvestigationResult?)r;
                 }
                 catch (Exception ex)
                 {
@@ -187,7 +191,17 @@ public sealed class ChatResearchService
         var productId = AgentOrchestrator.ProductOf(context);
         var traceGate = new SemaphoreSlim(3);
         var mainTrace = TraceAsync(productId, question, null, traceGate);
-        var stepTraces = steps.Select(st => TraceAsync(productId, st.Question, question, traceGate)).ToList();
+        // the question's own trace first: its counts and date spans are the facts every step builds on (the same
+        // hurricane window in every step, not one step guessing Sep 8-12 and another Sep 24-28)
+        string? facts = null;
+        if (productId != null)
+        {
+            await context.ReportProgressAsync("Establishing the facts through the ontology...", "working", null);
+            await Task.WhenAny(mainTrace, Task.Delay(TimeSpan.FromSeconds(50)));
+            if (mainTrace.IsCompletedSuccessfully && Usable(mainTrace.Result)) facts = TraceText(mainTrace.Result!);
+        }
+        var stepTraces = steps.Select(st => TraceAsync(productId, st.Question,
+            facts == null ? question : $"{question}\nAlready established:\n{facts}", traceGate)).ToList();
         var gate = new SemaphoreSlim(3);
         await context.ReportProgressAsync($"Running {steps.Count} research steps in parallel...", "working", null);
         var tasks = steps.Select(async (step, i) =>
@@ -197,7 +211,7 @@ public sealed class ChatResearchService
             {
                 var own = context.DeepCopy();
                 await context.ReportProgressAsync($"Step {i + 1} of {steps.Count}: {step.Title}...", "working", null);
-                return await RunStepAsync(own, question, step, i + 1);
+                return await RunStepAsync(own, question, step, i + 1, facts);
             }
             finally { gate.Release(); }
         }).ToList();
@@ -215,7 +229,7 @@ public sealed class ChatResearchService
                 Purpose = "headline",
                 Question = $"{question}. Use the table of business events (bookings, orders, transactions) and the declared joins; " +
                            $"do not use {string.Join(", ", TablesIn(headline.Sql).Select(t => t.Split('.').Last().Trim('`', '"')).Distinct())} as the source of the measure.",
-            }, number));
+            }, number, facts));
         }
 
         foreach (var r in runs) await AttachContextAsync(context, r);
@@ -397,10 +411,12 @@ Return JSON only:
 
     // ---------------------------------------------------------------- steps
 
-    private async Task<StepRun> RunStepAsync(OrchestrationContext context, string question, PlanStep step, int number)
+    private async Task<StepRun> RunStepAsync(OrchestrationContext context, string question, PlanStep step, int number, string? facts = null)
     {
         var run = new StepRun { Number = number, Step = step };
-        var request = $"{step.Question}\n\n(This is step {number} of a deeper analysis of: \"{question}\". Answer only this step.)";
+        var request = $"{step.Question}\n\n(This is step {number} of a deeper analysis of: \"{question}\". Answer only this step.)"
+                      + (facts == null ? "" : $"\n\nFacts already established through the product's ontology (use these dates, places and scope; " +
+                                               $"do not assume a different window or period):\n{facts}");
         try
         {
             context.AnswerBasis = null;
@@ -491,6 +507,7 @@ Return JSON only:
         {
             sb.Append($"- {st.EntityName}: {st.Count:N0} rows");
             if (st.Filters.Count > 0) sb.Append($" where {string.Join("; ", st.Filters)}");
+            if (!string.IsNullOrWhiteSpace(st.Dates)) sb.Append($" · dates: {st.Dates}");
             if (st.Measures.Count > 0) sb.Append(" · " + string.Join(", ", st.Measures.Where(m => m.Value != null).Select(m => $"{m.Label} = {m.Value:N2}")));
             sb.AppendLine();
         }
@@ -710,7 +727,9 @@ Return JSON only:
             }
             // the section's step traced through the ontology (a path worth a graph: 2+ steps or a ranking)
             var tracedRun = runs.FirstOrDefault(r => r.Number == section.VisualStep) ?? runs.FirstOrDefault(r => section.Bullets.Any(b => b.Steps.Contains(r.Number)));
-            if (tracedRun?.Trace is { } t && (t.Steps.Count > 1 || t.Ranking?.Rows?.Count > 0) && !ReferenceEquals(t, traced) && t.Question != traced?.Question)
+            // only a trace that answered its step fully (nothing it had to leave out): a partial one is noise under the chart
+            if (tracedRun?.Trace is { } t && (t.Steps.Count > 1 || t.Ranking?.Rows?.Count > 0) && t.NotInData.Count == 0
+                && !ReferenceEquals(t, traced) && t.Question != traced?.Question)
             {
                 chunks.Add(new FormatInvestigationDto { Title = $"[{tracedRun.Number}] {tracedRun.Step.Title}", ProductId = pid, Data = t });
                 tracedRun.Trace = null; // shown once

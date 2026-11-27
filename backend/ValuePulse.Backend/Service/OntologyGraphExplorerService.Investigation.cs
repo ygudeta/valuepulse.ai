@@ -264,12 +264,14 @@ namespace ValuePulse.Backend.API.Service
                 var statsTask = Gate(() => RunStatsAsync(connection, dialect, step));
                 var breakdownTasks = step.Breakdowns.Select(b => Gate(() => RunBreakdownAsync(connection, dialect, step, b))).ToList();
                 var examplesTask = Gate(() => RunRowsAsync(connection, dialect, step, InvestigationExamples, 0));
+                var datesTask = Gate(() => RunDateSpanAsync(connection, dialect, step));
 
                 var (count, measures) = await statsTask;
                 dto.Count = count;
                 dto.Measures = measures;
                 dto.Breakdowns = (await Task.WhenAll(breakdownTasks)).Where(b => b != null).ToList();
                 dto.Examples = await examplesTask;
+                dto.Dates = await datesTask;
                 var (tableTotal, caveat) = await integrityTask;
                 dto.TableTotal = tableTotal;
                 dto.Caveat = caveat;
@@ -1124,6 +1126,39 @@ CATALOG
             {
                 _logger.LogWarning(ex, "Investigation stats failed. SQL: {Sql}", sql);
                 return (null, measures.Select(m => new InvestigationMeasure { Label = m.Label }).ToList());
+            }
+        }
+
+        /// <summary>
+        /// The first and last date of the step's rows on its entity's main date column, so a reader (and research steps
+        /// built on this answer) know WHEN it happened: "start_local 2026-09-24 to 2026-09-26", not "in September".
+        /// </summary>
+        private async Task<string> RunDateSpanAsync(ConnectionDB connection, string dialect, CompiledStep step)
+        {
+            var cols = step.Source.Columns.Where(c => !string.IsNullOrEmpty(c.Name) && TemporalKind(c.DataType) != null && !step.Source.Hidden.Contains(c.Name)).ToList();
+            var col = cols.OrderBy(c => Regex.IsMatch(c.Name, "(^|_)(start|date|day)", RegexOptions.IgnoreCase) ? 0 : Regex.IsMatch(c.Name, "(created|updated|loaded|ingest)", RegexOptions.IgnoreCase) ? 2 : 1)
+                .FirstOrDefault();
+            if (col == null) return null;
+            var q = QuoteIdentifier(col.Name, dialect);
+            var sql = $"{step.With} SELECT MIN({q}) AS lo, MAX({q}) AS hi FROM {step.Cte}";
+            try
+            {
+                var res = await ExecuteRawSqlAsync(connection, sql, dialect, 1, 0);
+                var row = res?.Output?.Rows?.Data?.FirstOrDefault();
+                string Day(object v) => v switch
+                {
+                    null or DBNull => null,
+                    DateTime d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    DateTimeOffset o => o.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    _ => v.ToString() is { Length: >= 10 } t ? t[..10] : v.ToString(),
+                };
+                if (row == null || row.Count < 2 || Day(row[0]) is not { } lo || Day(row[1]) is not { } hi) return null;
+                return lo == hi ? $"{col.Name} {lo}" : $"{col.Name} {lo} to {hi}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Date span skipped. SQL: {Sql}", sql);
+                return null;
             }
         }
 

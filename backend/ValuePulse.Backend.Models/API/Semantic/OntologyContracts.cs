@@ -250,7 +250,7 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         /// <summary>Entity the user is looking at (a hint for where to start).</summary>
         [JsonPropertyName("entity")]
-        public string Entity { get; set; }
+        public string? Entity { get; set; }
 
         /// <summary>How many top rows the answer graph starts from (the graph's "root nodes" setting; 1-30, default 10).</summary>
         [JsonPropertyName("rows")]
@@ -424,6 +424,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
     public class InvestigationStep
     {
+        /// <summary>When the rows happened: the first and last value of the entity's main date column ("start_local 2026-09-24 to 2026-09-26").</summary>
+        [JsonPropertyName("dates")]
+        public string? Dates { get; set; }
+
         [JsonPropertyName("index")]
         public int Index { get; set; }
 

@@ -264,7 +264,10 @@ export const buildEvidenceGraph = (
             (known.add(n.entity), entities.push({ key: n.entity, name: n.entityName })),
     );
     (entity as any)._evidenceColors = Object.fromEntries(
-        entities.map(({ key }, i) => [key, graphPalette[i % graphPalette.length]]),
+        entities.map(({ key }, i) => {
+            const c = graphPalette[i % graphPalette.length];
+            return [key, isDark && c == "#505372" ? "#a3aed6" : c];
+        }),
     );
     const nameOf = new Map(entities.map((e) => [e.key, e.name])),
         /** a ranking's items are the answer (they may sit early in the path); else the last step's rows */
@@ -275,6 +278,8 @@ export const buildEvidenceGraph = (
         hi = Math.max(...measures),
         perStep = new Map<number, number>();
     graph.nodes.forEach((n) => perStep.set(n.step, (perStep.get(n.step) ?? 0) + 1));
+    /** the slate entry is unreadable on a dark background: a lighter tone there (same order, so colours don't shift) */
+    const palette = graphPalette.map((c) => (isDark && c == "#505372" ? "#a3aed6" : c));
     const size = (n: (typeof graph.nodes)[number]) =>
         n.step == last
             ? n.measure != null && hi > lo
@@ -287,7 +292,7 @@ export const buildEvidenceGraph = (
               : 12;
     return {
         backgroundColor: "transparent",
-        color: [...graphPalette],
+        color: palette,
         legend: [
             {
                 orient: "vertical",
@@ -387,12 +392,15 @@ export const buildEvidenceGraph = (
                         symbolSize: size(n),
                         itemStyle: top ? { borderColor: isDark ? "#fff" : "#1f2937", borderWidth: 2 } : undefined,
                         label: {
-                            show: true,
+                            // the answer's rows and lone context nodes are named; the rest name themselves on hover
+                            show: n.step == last || perStep.get(n.step) == 1 || top,
                             position: "right",
                             fontSize: n.step == last ? 12 : 11,
                             fontWeight: top ? "bold" : "normal",
                             fontFamily: "RobotoFlex",
-                            color: isDark ? "white" : "black",
+                            color: isDark ? (n.step == last ? "white" : "#cbd5e1") : n.step == last ? "black" : "#374151",
+                            width: 190,
+                            overflow: "truncate",
                             formatter:
                                 top && n.measure != null
                                     ? `${name} · ${measureText(n.measure)}${unit ? ` ${unit}` : ""}`
@@ -411,10 +419,12 @@ export const buildEvidenceGraph = (
                     },
                     emphasis: { label: { show: true } },
                 })),
+                // labels that would sit on top of each other are hidden (hover shows them)
+                labelLayout: { hideOverlap: true },
+                emphasis: { focus: "adjacency", label: { show: true }, lineStyle: { width: 3, opacity: 0.9 } },
                 edgeSymbol: ["none", "arrow"],
                 edgeSymbolSize: 6,
                 lineStyle: { color: "source", opacity: 0.45, width: 1.5, curveness: 0.05 },
-                emphasis: { focus: "adjacency", lineStyle: { width: 3, opacity: 0.9 } },
                 blur: {
                     itemStyle: { opacity: 0.2 },
                     lineStyle: { opacity: 0.08 },

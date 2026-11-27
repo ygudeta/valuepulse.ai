@@ -22,7 +22,8 @@ export const ChunkInvestigation: m.ClosureComponent<{
     const colors = ((entity as any)._evidenceColors ?? {}) as Record<string, string>;
     /** the Graph tab's layout, made to fit a chat card: zoom/pan on, pulled together; looser when maximized */
     const optionFor = (big: boolean) => {
-        const o = { ...base, series: (base.series ?? []).map((x: any) => ({ ...x })) };
+        // no legend: the step pills above the graph carry each entity's colour, so the graph gets the whole width
+        const o = { ...base, legend: [], series: (base.series ?? []).map((x: any) => ({ ...x })) };
         const g = o.series[0];
         if (g) {
             const n = g.data?.length ?? 0;

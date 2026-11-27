@@ -345,7 +345,7 @@ public class AgentOrchestrator
 
 
     /// <summary>The 360 product this chat is about (null for asset/repository chats).</summary>
-    private static long? ProductOf(OrchestrationContext context)
+    internal static long? ProductOf(OrchestrationContext context)
     {
         foreach (var s in context.Sources ?? new())
             if (string.Equals(s?.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(s.Entity?.ToString(), out var id))

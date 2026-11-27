@@ -33,6 +33,7 @@ public sealed class ChatResearchService
     private readonly Valuepulse.Backend.Agents.Agents.Sql.SqlAgent _sqlAgent;
     private readonly IAgentResponseMapper _mapper;
     private readonly RepositoryService _repositories;
+    private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _scopes;
 
     public ChatResearchService(
         SqlGenerationTool sqlGeneration,
@@ -43,8 +44,10 @@ public sealed class ChatResearchService
         ILogger<ChatResearchService> logger,
         Valuepulse.Backend.Agents.Agents.Sql.SqlAgent sqlAgent,
         IAgentResponseMapper mapper,
-        RepositoryService repositories)
+        RepositoryService repositories,
+        Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
     {
+        _scopes = scopes;
         _repositories = repositories;
         _sqlAgent = sqlAgent;
         _mapper = mapper;
@@ -131,7 +134,37 @@ public sealed class ChatResearchService
         /// <summary>Lineage of the step's main table.</summary>
         public ValuePulse.Backend.Models.API.Repository.RepositoryBase? Lineage { get; set; }
         public bool Ok => Result?.Success == true && Error == null;
+        /// <summary>The same step traced through the product's ontology (verified counts along a path, and its graph).</summary>
+        public ValuePulse.Backend.Models.API.Semantic.InvestigationResult? Trace { get; set; }
     }
+
+    /// <summary>A traced answer that found rows.</summary>
+    private static bool Usable(ValuePulse.Backend.Models.API.Semantic.InvestigationResult? t) =>
+        // the path's last step must have found rows (a path ending in 0 shows nothing), or a ranking must have items
+        t != null && t.Error == null && t.Steps.Count > 0 && (t.Steps[^1].Count > 0 || t.Ranking?.Rows?.Count > 0);
+
+    /// <summary>Traces a question through the product's ontology in its own scope (null when not possible).</summary>
+    private Task<ValuePulse.Backend.Models.API.Semantic.InvestigationResult?> TraceAsync(long? productId, string question, string? previous, SemaphoreSlim gate) =>
+        productId == null || string.IsNullOrWhiteSpace(question)
+            ? Task.FromResult<ValuePulse.Backend.Models.API.Semantic.InvestigationResult?>(null)
+            : Task.Run(async () =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    using var scope = _scopes.CreateScope();
+                    var data = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                        .GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>(scope.ServiceProvider);
+                    return (ValuePulse.Backend.Models.API.Semantic.InvestigationResult?)await data.InvestigateAsync(productId.Value.ToString(),
+                        new ValuePulse.Backend.Models.API.Semantic.InvestigationRequest { Question = question, MinSteps = 1, Previous = previous }, default);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogInformation(ex, "Research trace skipped: {Question}", question);
+                    return null;
+                }
+                finally { gate.Release(); }
+            });
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
@@ -150,6 +183,11 @@ public sealed class ChatResearchService
         // 2. run the steps in parallel (up to 3 at once), each on its own copy of the turn's context: SQL generation
         // and execution, warehouse figures and the visual. Ontology and lineage follow, one at a time.
         var steps = plan.Steps.Take(MaxSteps).ToList();
+        // the question and every step are also traced through the ontology (own scopes, 3 at a time), alongside the SQL
+        var productId = AgentOrchestrator.ProductOf(context);
+        var traceGate = new SemaphoreSlim(3);
+        var mainTrace = TraceAsync(productId, question, null, traceGate);
+        var stepTraces = steps.Select(st => TraceAsync(productId, st.Question, question, traceGate)).ToList();
         var gate = new SemaphoreSlim(3);
         await context.ReportProgressAsync($"Running {steps.Count} research steps in parallel...", "working", null);
         var tasks = steps.Select(async (step, i) =>
@@ -182,12 +220,27 @@ public sealed class ChatResearchService
 
         foreach (var r in runs) await AttachContextAsync(context, r);
 
+        // the traces (bounded wait: the SQL report never waits long for them)
+        ValuePulse.Backend.Models.API.Semantic.InvestigationResult? traced = null;
+        if (productId != null)
+        {
+            await context.ReportProgressAsync("Tracing the findings through the ontology...", "working", null);
+            var all = stepTraces.Prepend(mainTrace).ToList();
+            await Task.WhenAny(Task.WhenAll(all), Task.Delay(TimeSpan.FromSeconds(60)));
+            traced = mainTrace.IsCompletedSuccessfully && Usable(mainTrace.Result) ? mainTrace.Result : null;
+            for (var i = 0; i < stepTraces.Count; i++)
+            {
+                var run = runs.FirstOrDefault(r => r.Number == i + 1);
+                if (run != null && stepTraces[i].IsCompletedSuccessfully && Usable(stepTraces[i].Result)) run.Trace = stepTraces[i].Result;
+            }
+        }
+
         if (!runs.Any(r => r.Ok))
             return Fail("None of the research steps could run against this data. " + (runs.FirstOrDefault()?.Error ?? ""));
 
         // 3. report
         await context.ReportProgressAsync("Writing the report...", "working", null);
-        var report = await SynthesizeAsync(context, question, plan, runs);
+        var report = await SynthesizeAsync(context, question, plan, runs, traced);
 
         // 4. answer context: every table the steps read, the plan, the cross-checks
         AnswerContext? answer = null;
@@ -209,7 +262,7 @@ public sealed class ChatResearchService
         {
             Success = true,
             ShouldTerminate = true,
-            Output = new Conversation { Type = "response", Chunks = Chunks(report, runs, answer) },
+            Output = new Conversation { Type = "response", Chunks = Chunks(report, runs, answer, traced, productId) },
         };
     }
 
@@ -429,9 +482,32 @@ Return JSON only:
 
     // ---------------------------------------------------------------- report
 
-    private async Task<Report> SynthesizeAsync(OrchestrationContext context, string question, Plan plan, List<StepRun> runs)
+    private static string TraceText(ValuePulse.Backend.Models.API.Semantic.InvestigationResult t)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Ontology trace (counts verified along the ontology's links; use these for counts of the entities on the path):");
+        if (!string.IsNullOrWhiteSpace(t.Reading)) sb.AppendLine($"Read as: {t.Reading}");
+        foreach (var st in t.Steps)
+        {
+            sb.Append($"- {st.EntityName}: {st.Count:N0} rows");
+            if (st.Filters.Count > 0) sb.Append($" where {string.Join("; ", st.Filters)}");
+            if (st.Measures.Count > 0) sb.Append(" · " + string.Join(", ", st.Measures.Where(m => m.Value != null).Select(m => $"{m.Label} = {m.Value:N2}")));
+            sb.AppendLine();
+        }
+        if (t.Ranking?.Rows?.Count > 0)
+            sb.AppendLine($"Ranking ({t.Ranking.Label}): " + string.Join(", ", t.Ranking.Rows.Take(5).Select(r => $"{r.Name} {r.Value:N0}")));
+        return sb.ToString();
+    }
+
+    private async Task<Report> SynthesizeAsync(OrchestrationContext context, string question, Plan plan, List<StepRun> runs,
+        ValuePulse.Backend.Models.API.Semantic.InvestigationResult? traced = null)
     {
         var evidence = new StringBuilder();
+        if (traced != null)
+        {
+            evidence.AppendLine("## The question traced through the ontology");
+            evidence.AppendLine(TraceText(traced));
+        }
         foreach (var r in runs)
         {
             evidence.AppendLine($"## Step {r.Number}: {r.Step.Title} (purpose: {r.Step.Purpose})");
@@ -442,6 +518,7 @@ Return JSON only:
             var money = r.Result?.Output?.Columns?.Data?.Select(c => c.Name).Where(n => MoneyColumn.IsMatch(n ?? "")).ToList();
             if (money?.Count > 0) evidence.AppendLine($"Money columns (US dollars): {string.Join(", ", money)}");
             evidence.AppendLine(Table(r.Result!, RowsForModel));
+            if (r.Trace != null) evidence.AppendLine(TraceText(r.Trace));
         }
 
         var prompt = $@"You are a senior data analyst writing a short research report for a business reader.
@@ -466,6 +543,8 @@ are most exposed"", ""By disruption type""):
 - Totals, averages and shares come from the ""Computed in the warehouse"" figures; the listed rows are only the first and
   last rows of each result. Never say a ranking covers only the listed rows; never call a result a sample.
 - Never invent numbers. When one step returned no rows but another answers the question, answer from the one with data.
+- An ""Ontology trace"" counts rows along the ontology's real links (e.g. the flights a ground stop actually hit). When a
+  step's query and its trace count the same thing differently, prefer the trace for that count and say so in cross_checks.
 - Format every number for a business reader:
   money (the ""Money columns"" and anything named revenue, cost, price, fare, sales, spend) with a $ sign, compact when
   large: $99.1M, $4.13M, $872K, and exact when small: $1,240, $94; a negative amount as -$1.5M;
@@ -601,12 +680,16 @@ Return JSON only:
         }
     }
 
-    private List<FormatCompoundBaseDto> Chunks(Report report, List<StepRun> runs, AnswerContext? answer)
+    private List<FormatCompoundBaseDto> Chunks(Report report, List<StepRun> runs, AnswerContext? answer,
+        ValuePulse.Backend.Models.API.Semantic.InvestigationResult? traced = null, long? productId = null)
     {
         var chunks = new List<FormatCompoundBaseDto>
         {
             new FormatMarkdownDto { Data = $"## {report.Title}\n\n{KeyFiguresHtml(report.KeyFigures)}{report.Answer}" },
         };
+        var pid = productId?.ToString() ?? "";
+        // the whole question as a path with a KPI card per step and its answer graph
+        if (traced != null) chunks.Add(new FormatInvestigationDto { Title = "How the answer runs through the data", ProductId = pid, Data = traced });
         var shown = new HashSet<int>();
 
         // sections: the finding, then the chart or map that shows it
@@ -624,6 +707,13 @@ Return JSON only:
             {
                 tabs.Title = $"[{run.Number}] {run.Step.Title}";
                 chunks.Add(tabs);
+            }
+            // the section's step traced through the ontology (a path worth a graph: 2+ steps or a ranking)
+            var tracedRun = runs.FirstOrDefault(r => r.Number == section.VisualStep) ?? runs.FirstOrDefault(r => section.Bullets.Any(b => b.Steps.Contains(r.Number)));
+            if (tracedRun?.Trace is { } t && (t.Steps.Count > 1 || t.Ranking?.Rows?.Count > 0) && !ReferenceEquals(t, traced) && t.Question != traced?.Question)
+            {
+                chunks.Add(new FormatInvestigationDto { Title = $"[{tracedRun.Number}] {tracedRun.Step.Title}", ProductId = pid, Data = t });
+                tracedRun.Trace = null; // shown once
             }
         }
         // an older report shape (findings without sections) still reads

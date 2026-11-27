@@ -1659,6 +1659,7 @@
     > [data-traced] {
         @apply vp:flex vp:items-center vp:gap-2 vp:text-xs vp:text-ash;
         i { @apply vp:text-primary; }
+        b { @apply vp:font-semibold vp:text-base-content; }
         small { @apply vp:ml-auto vp:opacity-70; }
     }
     > [data-answer] {

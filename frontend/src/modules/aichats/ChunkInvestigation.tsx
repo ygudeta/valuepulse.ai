@@ -59,6 +59,7 @@ export const ChunkInvestigation: m.ClosureComponent<{
             <li data-chunk-investigation>
                 <header data-traced>
                     <i class="vp:i-[hugeicons--hierarchy-square-03]" />
+                    {chunk.title && <b>{chunk.title}</b>}
                     <span>
                         {$L.l5347.replace("%product%", chunk.productName || $L.l5348)}
                         {result.source ? ` · ${result.source}` : ""}

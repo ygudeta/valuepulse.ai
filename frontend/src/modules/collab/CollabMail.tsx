@@ -1658,7 +1658,9 @@ export const CollabMail: m.ClosureComponent = () => {
                                     return null;
                                 }
                                 return message(msg, isLast);
-                            })}
+                            })
+                            // keyed children can't have holes: drop the folded ones (else the thread never draws)
+                            .filter(Boolean)}
                         </div>
                         {last &&
                             Array.isArray(s.ideas[`${last.folder}/${last.uid}`]) &&

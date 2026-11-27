@@ -3,7 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import type { Collab } from "./collab";
-import { collabApi, hue, initials, shortDate } from "./collab";
+import { collabApi, collabLive, hue, initials, shortDate } from "./collab";
 import { joinMeeting, newMeeting } from "./CollabMeetings";
 import { mic, voiceBar } from "./CollabVoice";
 
@@ -890,7 +890,16 @@ export const CollabMail: m.ClosureComponent = () => {
         s.conv = null;
         s.snoozeFor = 0;
         try {
-            s.conv = await collabApi.conversation(folderOf(), c.row.uid);
+            // never spin forever: a thread that doesn't come back in time (server restarting, dropped connection)
+            // opens as the single message instead
+            const uid = c.row.uid,
+                folder = folderOf(),
+                late = new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 15000));
+            s.conv = await Promise.race([collabApi.conversation(folder, uid), late]).catch(async () => {
+                const one = await collabApi.message(folder, uid);
+                return { subject: (one as any).subject ?? "", items: [one] };
+            });
+            if (s.openUid != uid) return; // another message was opened meanwhile
             loadIdeas();
             // the newest message and any unread ones open; the rest are folded (as in Gmail)
             const items = s.conv.items;
@@ -1704,7 +1713,13 @@ export const CollabMail: m.ClosureComponent = () => {
         );
     };
 
-    let poll: number | undefined;
+    let poll: number | undefined, offMail: (() => void) | undefined;
+    /** New mail: unread counts at once; the list too unless a message is open (it refreshes when that closes) */
+    const arrived = () => {
+        if (!s.box?.address) return;
+        loadFolders();
+        if (!s.openUid && s.page == 0 && !s.q) loadList(true);
+    };
     const outside = (e: MouseEvent) => {
         if (
             s.snoozeFor &&
@@ -1716,19 +1731,15 @@ export const CollabMail: m.ClosureComponent = () => {
         oninit: () => {
             loadBox();
             collabApi.people().then((p) => (composer.people = p));
-            poll = window.setInterval(
-                () =>
-                    s.box?.address &&
-                    !document.hidden &&
-                    !s.openUid &&
-                    (loadFolders(), s.page == 0 && !s.q && loadList(true)),
-                30000,
-            );
+            // pushed the moment mail is delivered to this mailbox; polling stays as a fallback
+            offMail = collabLive.listen("collabMail", arrived);
+            poll = window.setInterval(() => !document.hidden && arrived(), 20000);
             document.addEventListener("keydown", keys);
             document.addEventListener("mousedown", outside);
         },
         onremove: () => (
             clearInterval(poll),
+            offMail?.(),
             document.removeEventListener("keydown", keys),
             document.removeEventListener("mousedown", outside)
         ),

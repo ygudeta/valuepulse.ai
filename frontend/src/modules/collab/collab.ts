@@ -417,7 +417,7 @@ const connect = () => {
         .configureLogging(LogLevel.Warning)
         .withAutomaticReconnect()
         .build();
-    for (const ev of ["collabMessage", "collabTyping", "collabPresence"])
+    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail"])
         hub.on(ev, (e) => {
             handlers[ev]?.forEach((h) => h(e));
             m.redraw();
@@ -428,7 +428,7 @@ const connect = () => {
 export const collabLive = {
     /** new or changed chat messages */
     on: (f: (e: Collab.ChatEvent) => void) => collabLive.listen("collabMessage", f),
-    listen: (event: "collabMessage" | "collabTyping" | "collabPresence", f: (e: any) => void) => {
+    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail", f: (e: any) => void) => {
         (handlers[event] ??= new Set()).add(f);
         connect();
         return () => handlers[event]!.delete(f);

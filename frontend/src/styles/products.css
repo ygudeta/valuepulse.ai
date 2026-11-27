@@ -3089,3 +3089,13 @@
     }
 }
 [data-actions-button] .vp\:badge { @apply vp:ml-1; }
+
+/* DecisionIQ: which rows a dataset uses */
+[data-binding] [data-row-filters] { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.4rem; }
+[data-binding] [data-row-filters-head] { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
+[data-binding] [data-row-filters-head] small { opacity: 0.6; }
+[data-binding] [data-row-filter] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+[data-binding] [data-row-filter] select:first-child { flex: 0 0 16rem !important; width: 16rem !important; }
+[data-binding] [data-row-filter] select:nth-child(2) { flex: 0 0 9rem !important; width: 9rem !important; }
+[data-binding] [data-row-filter] input { flex: 0 1 18rem !important; width: auto !important; min-width: 6rem; }
+[data-binding] [data-add-filter] { align-self: flex-start; }

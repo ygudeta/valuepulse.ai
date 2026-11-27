@@ -47,7 +47,7 @@ describe("Ontology review", () => {
     afterEach(() => root && cleanupComponent(root));
     beforeEach(() => {
         calls = [];
-        respond = (o) => Promise.resolve(graph({ version: 5 }));
+        respond = () => Promise.resolve(graph({ version: 5 }));
         vi.spyOn($U.http, "query").mockImplementation(((o: any) => (calls.push({ url: o.url, method: o.method, body: o.body }), respond(o))) as any);
         vi.spyOn($U.toast, "open").mockImplementation((() => undefined) as any);
     });

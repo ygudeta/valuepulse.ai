@@ -575,9 +575,26 @@ CATALOG
         private static string ExtractJsonObject(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return null;
+            // the first balanced object: replies sometimes add a second object or prose after it
             var start = raw.IndexOf('{');
+            if (start < 0) return null;
+            int depth = 0; bool inString = false, escaped = false;
+            for (var i = start; i < raw.Length; i++)
+            {
+                var ch = raw[i];
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (ch == '\\') escaped = true;
+                    else if (ch == '"') inString = false;
+                    continue;
+                }
+                if (ch == '"') inString = true;
+                else if (ch == '{') depth++;
+                else if (ch == '}' && --depth == 0) return raw.Substring(start, i - start + 1);
+            }
             var end = raw.LastIndexOf('}');
-            return start >= 0 && end > start ? raw.Substring(start, end - start + 1) : null;
+            return end > start ? raw.Substring(start, end - start + 1) : null;
         }
 
         private static string Truncate(string s, int max) => string.IsNullOrEmpty(s) || s.Length <= max ? s : s[..max] + "…";

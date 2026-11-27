@@ -477,6 +477,12 @@ def solve(problem: pulp.LpProblem, time_limit: float, gap_rel: float, mip: bool)
     if sid == "compare":
         rows, snapshots = [], {}
         for c in S.catalog(config):
+            if c["id"] == "cuopt_dbx" and c["available"]:
+                # a billed serverless GPU job of a minute or more: only when picked on its own, never as part of "compare"
+                rows.append({"solver": c["label"], "solverId": c["id"], "version": c.get("version", ""), "status": "Not applicable", "objective": None,
+                             "seconds": 0.0, "gap": None, "bound": None, "optimal": False,
+                             "note": "Not part of Compare all: it starts a billed Databricks GPU job. Pick it as the solver to run it."})
+                continue
             if not c["available"]:
                 rows.append({"solver": c["label"], "solverId": c["id"], "version": "", "status": "Not available", "objective": None,
                              "seconds": 0.0, "gap": None, "bound": None, "note": c["reason"], "optimal": False})

@@ -51,18 +51,21 @@ def tables(spark, name: str) -> list[str]:
     return sorted(out)
 
 
-def read(remote: str, cat: dict, namespace: str, table: str, columns: list[str], limit: int):
+def read(remote: str, cat: dict, namespace: str, table: str, columns: list[str], limit: int, where: str | None = None):
+    """`where` is the scenario's row filter, built and validated by the backend (never user-typed SQL)."""
     t0 = time.perf_counter()
     spark = session(remote)
     try:
         name = register(spark, cat)
         df = spark.table(f"{name}.{ident(namespace)}.{ident(table)}")
+        if where:
+            df = df.where(where)
         if columns:
             df = df.select(*[ident(c) for c in columns])
         tbl = df.limit(int(limit)).toArrow()
     finally:
         spark.stop()
-    sql = f"SELECT {', '.join(columns) or '*'} FROM {cat['name']}.{namespace}.{table} LIMIT {limit}"
+    sql = f"SELECT {', '.join(columns) or '*'} FROM {cat['name']}.{namespace}.{table}{(' WHERE ' + where) if where else ''} LIMIT {limit}"
     return tbl, sql, round((time.perf_counter() - t0) * 1000, 1)
 
 

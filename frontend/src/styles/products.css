@@ -141,6 +141,10 @@
             }
         }
         &[data-entity-preview="graph"] {
+            /* full screen: the panel fills the display with its own background */
+            &:fullscreen {
+                @apply vp:m-0 vp:h-screen vp:w-screen vp:max-w-none vp:rounded-none vp:bg-base-100 vp:p-4;
+            }
             min-width: calc(100% - 2.625rem);
             [data-graph-tools] {
                 @apply vp:absolute vp:bottom-5 vp:left-1/2 vp:w-md vp:-translate-x-1/2 vp:rounded-xl vp:border vp:border-base-content/7 vp:bg-base-100 vp:p-1 vp:shadow-xl;
@@ -190,6 +194,69 @@
                     [data-thinking] {
                         @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:text-ash;
                     }
+                }
+            }
+            /* the answer's panels sit inside the graph area, under the entity tabs */
+            [data-preview-body] {
+                @apply vp:relative;
+            }
+            /* answer beside the graph: the chat becomes a side panel, so the evidence stays visible */
+            [data-graph-tools][data-side] {
+                @apply vp:top-3 vp:right-3 vp:bottom-3 vp:left-auto vp:flex vp:translate-x-0 vp:flex-col vp:gap-1;
+                width: min(31rem, 45%) !important;
+                [data-graph-summary] {
+                    @apply vp:flex vp:min-h-0 vp:grow vp:flex-col;
+                    /* hide the panel: inside its top-left corner (the panel clips anything outside it) */
+                    & > button:not([data-chat-size]) {
+                        @apply vp:top-2 vp:right-auto vp:bottom-auto vp:left-2 vp:z-2 vp:h-7 vp:w-7 vp:translate-x-0 vp:translate-y-0 vp:rounded-md vp:border vp:bg-base-100;
+                    }
+                    & > ul {
+                        @apply vp:mt-1 vp:min-h-0 vp:grow vp:content-start;
+                        max-height: none;
+                    }
+                }
+                fieldset {
+                    @apply vp:shrink-0;
+                }
+                /* a narrow panel: path cards share the width instead of scrolling sideways */
+                [data-path] [data-step] {
+                    @apply vp:min-w-0 vp:shrink;
+                }
+            }
+            [data-graph-fullscreen] {
+                @apply vp:absolute vp:bottom-14 vp:left-2 vp:z-1;
+            }
+            [data-evidence-bar] {
+                @apply vp:absolute vp:top-3 vp:left-3 vp:z-1 vp:grid vp:max-w-[calc(100%-1.5rem)] vp:gap-1.5 vp:rounded-xl vp:border vp:border-base-content/7 vp:bg-base-100/90 vp:px-3 vp:py-2 vp:shadow-sm vp:backdrop-blur;
+                &[data-side] {
+                    max-width: calc(100% - min(31rem, 45%) - 2.5rem);
+                }
+                [data-eyebrow] {
+                    @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xsx vp:font-semibold vp:tracking-wide vp:text-primary vp:uppercase;
+                }
+                [data-evidence-path] {
+                    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
+                    button {
+                        @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-content/10 vp:bg-base-100 vp:px-2.5 vp:py-1 vp:text-xs vp:transition-colors vp:hover:border-primary/40;
+                        em {
+                            @apply vp:size-2.5 vp:rounded-full;
+                        }
+                        b {
+                            @apply vp:font-semibold vp:tabular-nums;
+                        }
+                        &[aria-pressed="true"] {
+                            @apply vp:border-primary vp:bg-primary/10;
+                        }
+                    }
+                    [data-explore-all] {
+                        @apply vp:ml-1 vp:border-dashed vp:text-ash;
+                    }
+                }
+                small {
+                    @apply vp:text-xsx vp:text-ash;
+                }
+                &[data-loading] > b {
+                    @apply vp:text-sm vp:font-medium;
                 }
             }
         }
@@ -403,6 +470,36 @@
 }
 /* ---------------------------------------------------------------- investigation answer card */
 [data-answer] {
+    [data-show-how] {
+        @apply vp:rounded-lg vp:border vp:border-base-content/8 vp:px-3 vp:py-2 vp:text-xs;
+        summary {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-1.5 vp:font-medium vp:text-ash vp:select-none;
+        }
+        [data-source] {
+            @apply vp:mt-2 vp:text-ash;
+        }
+        ol {
+            @apply vp:mt-2 vp:grid vp:gap-3 vp:border-0! vp:py-0!;
+            li {
+                @apply vp:flex! vp:flex-col! vp:items-stretch! vp:gap-0.5!;
+                b {
+                    @apply vp:flex vp:justify-between vp:gap-2;
+                    span {
+                        @apply vp:font-normal vp:text-ash vp:tabular-nums;
+                    }
+                }
+                small {
+                    @apply vp:text-ash;
+                }
+            }
+        }
+        [data-sql] {
+            @apply vp:mt-1 vp:grid vp:justify-items-end vp:gap-1 vp:opacity-100!;
+            pre {
+                @apply vp:max-h-40 vp:w-full vp:overflow-auto vp:rounded-md vp:bg-base-200 vp:p-2 vp:text-[0.6875rem] vp:leading-4 vp:break-all vp:whitespace-pre-wrap;
+            }
+        }
+    }
     @apply vp:grid vp:gap-4 vp:rounded-box vp:border vp:border-base-content/7 vp:bg-base-100 vp:p-4 vp:text-sm vp:leading-relaxed;
     section {
         @apply vp:grid vp:gap-2;
@@ -2865,5 +2962,33 @@
                 @apply vp:h-4 vp:w-4 vp:text-primary;
             }
         }
+    }
+}
+
+/* ---------------------------------------------------------------- Ontology editor: a relationship's join columns */
+.OntologyEntityEditor ol[data-rows] li div[data-join],
+.OntologyEntityEditor [data-join] {
+    /* the editor's row rule makes every div a flex row: this box stacks its lines */
+    @apply vp:mt-1 vp:grid! vp:grid-cols-1! vp:items-stretch! vp:gap-1! vp:rounded-field vp:border vp:border-dashed vp:border-base-content/15 vp:p-2;
+    [data-join-head] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-2;
+        small {
+            @apply vp:text-xs vp:font-medium vp:text-ash;
+        }
+    }
+    div[data-join-pair] {
+        @apply vp:flex! vp:w-full vp:flex-wrap vp:items-center vp:gap-1;
+        b {
+            @apply vp:text-xs vp:text-ash;
+        }
+        [data-join-evidence] {
+            @apply vp:basis-full vp:text-xsx vp:text-success vp:not-italic;
+        }
+    }
+    [data-join-note] {
+        @apply vp:text-xsx vp:text-ash;
+    }
+    [data-join-candidate] {
+        @apply vp:w-fit vp:rounded-full vp:border vp:border-base-content/12 vp:px-2 vp:py-0.5 vp:text-left vp:text-xsx vp:hover:border-primary/40;
     }
 }

@@ -345,6 +345,7 @@ public sealed class ConnectorService
     private async Task SaveAsync(long companyId, long userId, string provider, string name, string? serverUrl, string authKind, string? access, string? refresh,
         DateTime? expires, string? tokenEndpoint, string? clientId, string? clientSecret, CancellationToken ct, string? account = null, string? scopes = null)
     {
+        AttentionService.Forget(userId); // "Needs your attention" looks at the app again
         // one connection per app (a custom MCP server: per URL)
         var row = await _db.UserConnectors.FirstOrDefaultAsync(c => c.CompanyId == companyId && c.UserId == userId && c.Provider == provider
             && (provider != "custom" || c.ServerUrl == serverUrl), ct);
@@ -487,6 +488,7 @@ public sealed class ConnectorService
         var row = await _db.UserConnectors.FirstOrDefaultAsync(c => c.Id == id && c.CompanyId == companyId && c.UserId == userId, ct);
         if (row == null) return false;
         _db.UserConnectors.Remove(row);
+        AttentionService.Forget(userId);
         await _db.SaveChangesAsync(ct);
         return true;
     }

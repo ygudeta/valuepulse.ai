@@ -513,11 +513,42 @@ namespace ValuePulse.Backend.API.Controllers
             }
         }
 
+        /// <summary>
+        /// The engine the person picked for this ontology (?engine=key): data is read from the Iceberg tables by that
+        /// engine instead of the source. Absent or "source" = compute pushdown on the source (the default).
+        /// </summary>
+        private void UseEngine()
+        {
+            var e = Request.Query["engine"].ToString();
+            _graphExplorer.EngineKey = string.IsNullOrWhiteSpace(e) || e == "source" ? null : e;
+        }
+
+        /// <summary>Which columns join two entities, judged by how many values match in the data (relationship editor).</summary>
+        [HttpGet("/products/{id}/ontology/joins/suggest")]
+        public async Task<IActionResult> SuggestJoins(long id, [FromQuery] string source, [FromQuery] string target, CancellationToken ct)
+        {
+            UseEngine();
+            if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(target)) return BadRequest(new { error = "source and target are required" });
+            return Ok(await _graphExplorer.SuggestJoinsAsync(id.ToString(), source, target, ct));
+        }
+
+        /// <summary>Engines whose Iceberg catalog serves this product's data (the Ontology engine choice).</summary>
+        [HttpGet("/products/{id}/ontology/engines")]
+        public async Task<IActionResult> OntologyEngines(long id, [FromServices] ValuePulse.Backend.API.Services.Engines.ComposableEngineService engines, CancellationToken ct)
+        {
+            var ontology = await _arangoService.GetOntologyByProductIdAsync(id.ToString());
+            var tableId = ontology?.Content?.Entities?.SelectMany(e => e.MappedTableIds ?? new()).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+            if (tableId == null) return Ok(Array.Empty<object>());
+            try { return Ok(await engines.AvailableForTableAsync(tableId.Split('/').Last(), ct)); }
+            catch (Exception) { return Ok(Array.Empty<object>()); }
+        }
+
         [HttpGet("/products/{id}/ontology/data/{key}")]
         [ProducesResponseType(typeof(CollectionApiResponse<OntologyItemRow>), 200)]
         [ProducesResponseType(404)]
         public async Task<IActionResult> GetOntologyData(long id, string key, [FromQuery] string concept = null, [FromQuery] string item = null, [FromQuery] int skip = 0, [FromQuery] int limit = 50)
         {
+            UseEngine();
             var ontology = await _arangoService.GetOntologyByProductIdAsync(id.ToString());
             if (ontology?.Content == null)
                 return NotFound($"No ontology found for Product ID '{id}'.");
@@ -550,6 +581,7 @@ namespace ValuePulse.Backend.API.Controllers
         [ProducesResponseType(typeof(InvestigationResult), 200)]
         public async Task<IActionResult> InvestigateOntology(long id, [FromBody] InvestigationRequest request, CancellationToken ct)
         {
+            UseEngine();
             try
             {
                 return Ok(await _graphExplorer.InvestigateAsync(id.ToString(), request, ct));
@@ -564,6 +596,7 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpGet("/products/{id}/ontology/investigations/{investigation}/steps/{step:int}")]
         public async Task<IActionResult> GetInvestigationStep(long id, string investigation, int step, [FromQuery] int skip = 0, [FromQuery] int limit = 50)
         {
+            UseEngine();
             var (rows, total, notice) = await _graphExplorer.GetInvestigationStepRowsAsync(id.ToString(), investigation, step, skip, limit);
             if (rows == null)
                 return notice != null ? StatusCode(StatusCodes.Status410Gone, new { message = notice.Message, meta = new { notice } }) : NotFound();
@@ -581,6 +614,7 @@ namespace ValuePulse.Backend.API.Controllers
             [FromQuery] int limitbranch = 10,
             [FromQuery] string summary = "ai")
         {
+            UseEngine();
             var ontology = await _arangoService.GetOntologyByProductIdAsync(id.ToString());
             if (ontology?.Content == null)
                 return NotFound($"No ontology found for Product ID '{id}'.");

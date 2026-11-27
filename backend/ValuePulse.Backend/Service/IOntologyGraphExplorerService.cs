@@ -7,6 +7,10 @@ namespace ValuePulse.Backend.API.Service
 {
     public interface IOntologyGraphExplorerService
     {
+        /// <summary>Composable engine that reads the data instead of the source (null = compute pushdown on the source). Set per request.</summary>
+        string EngineKey { get; set; }
+        Task<List<OntologyGraphExplorerService.JoinSuggestion>> SuggestJoinsAsync(string productId, string sourceKey, string targetKey, CancellationToken ct = default);
+
         Task<OntologyGraphResponseDto> GetFullGraphAsync(string productId);
         Task<GraphTraverseResponseDto> TraverseAsync(string productId, GraphTraverseRequest request);
         Task<GraphQueryResponseDto> QueryAsync(string productId, string query, int limit = 50);

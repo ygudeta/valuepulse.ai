@@ -2815,3 +2815,37 @@
         @apply vp:size-4 vp:text-warning;
     }
 }
+/* "Access needed" panel: in place of a page the person can't read yet (calm, not an error) */
+.AccessNeeded {
+    @apply vp:mx-auto vp:my-16 vp:grid vp:w-full vp:max-w-xl vp:justify-items-center vp:gap-3 vp:px-6 vp:text-center;
+    &[data-loading] {
+        @apply vp:min-h-40;
+    }
+    [data-an-icon] {
+        @apply vp:grid vp:size-14 vp:place-items-center vp:rounded-2xl vp:bg-info/10 vp:text-info;
+        i {
+            @apply vp:size-7;
+        }
+    }
+    h3 {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:justify-center vp:gap-x-2.5 vp:gap-y-1;
+        b {
+            @apply vp:text-lg vp:font-semibold;
+        }
+    }
+    [data-an-domain] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:text-sm vp:text-base-content/60;
+        i {
+            @apply vp:size-4;
+        }
+    }
+    p {
+        @apply vp:max-w-md vp:text-sm vp:text-base-content/75;
+    }
+    [data-an-actions] {
+        @apply vp:mt-1 vp:flex vp:flex-wrap vp:justify-center vp:gap-2;
+    }
+    [data-an-link] {
+        @apply vp:text-sm vp:text-primary vp:hover:underline;
+    }
+}

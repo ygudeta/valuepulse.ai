@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -60,8 +62,10 @@ namespace ValuePulse.Backend.API.Service
             BigQueryRepository bigQueryRepo,
             ValuePulse.Backend.Connectors.AI.OpenAIService openAi,
             Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
-            ILogger<OntologyGraphExplorerService> logger)
+            ILogger<OntologyGraphExplorerService> logger,
+            IServiceProvider services)
         {
+            _services = services;
             _openAi = openAi;
             _cache = cache;
             _arango = arango;
@@ -760,7 +764,11 @@ namespace ValuePulse.Backend.API.Service
 
                     // Resolve the link pair BIDIRECTIONALLY -- the same resolver the graph uses.
                     // Every join path (e.g. a flight links to its departure AND arrival airport).
-                    var linkPairs = ResolveAllLinkColumns(
+                    var declared = (ontology.Content.Relationships ?? new())
+                        .Where(r => (r.SourceEntityId == entity.Id && r.TargetEntityId == sourceEntity.Id) || (r.SourceEntityId == sourceEntity.Id && r.TargetEntityId == entity.Id))
+                        .Select(r => DeclaredJoin(r, entity.Id, tableColumnVertices, sourceColumnVertices))
+                        .Where(x => x != null).SelectMany(x => x).Distinct().ToList();
+                    var linkPairs = declared.Count > 0 ? declared : ResolveAllLinkColumns(
                         tableColumnVertices, tableName, tableId, view,
                         sourceColumnVertices, sourceTableName, sourceTableId, sourceView);
 
@@ -913,6 +921,23 @@ namespace ValuePulse.Backend.API.Service
         // Working item: projected `Values` (for output, aligned to the entity's
         // declared attributes) plus a `Raw` column->value map used only for
         // FK-based edge linking. Raw is never serialized.
+        /// <summary>The row's columns as the source names them (our own helper columns left out).</summary>
+        private static Dictionary<string, object> SourceFields(ConceptItem item) =>
+            item.Raw?.Where(kv => !string.Equals(kv.Key, "vp_rn", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(kv => kv.Key, kv => kv.Value is DBNull ? null : kv.Value, StringComparer.OrdinalIgnoreCase);
+
+        private sealed class RelLoad
+        {
+            public SemanticEdge Rel { get; set; }
+            public string OtherId { get; set; }
+            public BusinessEntity OtherEntity { get; set; }
+            public string TableId { get; set; }
+            public string TableName { get; set; }
+            public SemanticViewVertex View { get; set; }
+            public IReadOnlyList<ColumnVertex> Columns { get; set; }
+            public List<(string RootCol, string OtherCol, List<ConceptItem> Items)> Paths { get; set; }
+        }
+
         private class ConceptItem
         {
             public string Key { get; set; }
@@ -1285,6 +1310,19 @@ namespace ValuePulse.Backend.API.Service
 
         public async Task<OntologyItemsGraph> GetConceptGraphAsync(string productId, string key, string query = null, int limitRoot = 10, int limitBranch = 10, bool includeScope = true)
         {
+            // Opening the Graph tab again (or coming back to an entity) shouldn't re-query the warehouse:
+            // the explore graph (no question) is kept for a few minutes.
+            if (!string.IsNullOrWhiteSpace(query) || includeScope)
+                return await BuildConceptGraphAsync(productId, key, query, limitRoot, limitBranch, includeScope);
+            var cacheKey = $"concept-graph:{productId}:{key}:{limitRoot}:{limitBranch}:{EngineKey}";
+            if (_cache.TryGetValue(cacheKey, out OntologyItemsGraph cached) && cached != null) return cached;
+            var built = await BuildConceptGraphAsync(productId, key, query, limitRoot, limitBranch, includeScope);
+            if (built != null && built.Nodes?.Count > 0) _cache.Set(cacheKey, built, TimeSpan.FromMinutes(5));
+            return built;
+        }
+
+        private async Task<OntologyItemsGraph> BuildConceptGraphAsync(string productId, string key, string query, int limitRoot, int limitBranch, bool includeScope)
+        {
             var ontology = await _arango.GetOntologyByProductIdAsync(productId);
             if (ontology?.Content == null)
                 return null;
@@ -1583,30 +1621,32 @@ namespace ValuePulse.Backend.API.Service
             foreach (var item in rootItems)
             {
                 if (!seenKeys.Add(item.Key)) continue;
-                nodes.Add(new OntologyItemNode { Key = item.Key, Name = item.Name, Values = item.Values, Entity = rootEntity.Id });
+                nodes.Add(new OntologyItemNode { Key = item.Key, Name = item.Name, Values = item.Values, Entity = rootEntity.Id, Fields = SourceFields(item) });
             }
 
             var directRels = allRelationships.Where(r => r.SourceEntityId == rootEntity.Id || r.TargetEntityId == rootEntity.Id).ToList();
             var seenEdges = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var loadedBranches = new Dictionary<string, LoadedBranch>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var rel in directRels)
+            // Every related entity loads at once (metadata + its branch rows); the results are then
+            // merged in the ontology's order, so the graph is the same as loading them one by one.
+            var relLoads = await Task.WhenAll(directRels.Select(async rel =>
             {
                 var otherId = rel.SourceEntityId == rootEntity.Id ? rel.TargetEntityId : rel.SourceEntityId;
-                if (!entityById.TryGetValue(otherId, out var otherEntity)) continue;
-                if (otherEntity.MappedTableIds?.Any() != true) continue;
-                if (scopedEntityIds != null && !scopedEntityIds.Contains(otherId)) continue;
+                if (!entityById.TryGetValue(otherId, out var otherEntity)) return null;
+                if (otherEntity.MappedTableIds?.Any() != true) return null;
+                if (scopedEntityIds != null && !scopedEntityIds.Contains(otherId)) return null;
 
                 var otherTableId = otherEntity.MappedTableIds.First();
                 var otherView = await _semanticViewRepo.GetLatestViewForTableAsync(otherTableId);
-                if (otherView == null) continue;
+                if (otherView == null) return null;
                 var otherTableName = await ResolveTableNameAsync(otherTableId, otherView);
                 var otherColumnVertices = await SafeGetColumnsForTableAsync(otherTableId);
                 var otherPkColName = ResolvePkColumnName(otherColumnVertices, otherView, otherTableName);
 
                 // Resolve every join path BEFORE fetching branch rows so each branch
                 // query is scoped to rows that reference a loaded root row.
-                var linkPairs = ResolveAllLinkColumns(
+                var linkPairs = DeclaredJoin(rel, rootEntity.Id, rootColumnVertices, otherColumnVertices) ?? ResolveAllLinkColumns(
                     rootColumnVertices, rootTableName, rootTableId, rootView,
                     otherColumnVertices, otherTableName, otherTableId, otherView);
 
@@ -1614,15 +1654,35 @@ namespace ValuePulse.Backend.API.Service
                     rootEntity.Name, otherEntity.Name, string.Join(", ", linkPairs.Select(p => $"{p.LeftCol}={p.RightCol}")),
                     rootItems.Count, otherPkColName ?? "(null)", dialect);
 
+                // Unscoped fallback stays disabled: without a resolvable join, no branch nodes.
+                var paths = rootItems.Any()
+                    ? await Task.WhenAll(linkPairs.Select(async pair => (pair.LeftCol, pair.RightCol,
+                        Items: await FetchBranchesPerRootParallelAsync(connection, dialect, otherTableName, pair.RightCol, pair.LeftCol, rootItems, limitBranch, otherEntity, otherPkColName, otherColumnVertices))))
+                    : Array.Empty<(string, string, List<ConceptItem>)>();
+                return new RelLoad
+                {
+                    Rel = rel, OtherId = otherId, OtherEntity = otherEntity, TableId = otherTableId, TableName = otherTableName,
+                    View = otherView, Columns = otherColumnVertices, Paths = paths.ToList(),
+                };
+            }));
+
+            foreach (var load in relLoads)
+            {
+                if (load == null) continue;
+                var rel = load.Rel;
+                var otherId = load.OtherId;
+                var otherEntity = load.OtherEntity;
+                var otherTableId = load.TableId;
+                var otherView = load.View;
+                var otherTableName = load.TableName;
+                var otherColumnVertices = load.Columns;
+
                 var otherItems = new List<ConceptItem>();
                 var otherSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var candidates = new List<(string Source, string Target)>();
 
-                // Unscoped fallback stays disabled: without a resolvable join, no branch nodes.
-                foreach (var (rootCol, otherCol) in linkPairs)
+                foreach (var (rootCol, otherCol, pathItems) in load.Paths)
                 {
-                    if (!rootItems.Any()) break;
-                    var pathItems = await FetchBranchesPerRootParallelAsync(connection, dialect, otherTableName, otherCol, rootCol, rootItems, limitBranch, otherEntity, otherPkColName, otherColumnVertices);
                     foreach (var it in pathItems)
                         if (otherSeen.Add(it.Key)) otherItems.Add(it);
 
@@ -1655,7 +1715,7 @@ namespace ValuePulse.Backend.API.Service
                 foreach (var item in otherItems)
                 {
                     if (seenKeys.Add(item.Key))
-                        nodes.Add(new OntologyItemNode { Key = item.Key, Name = item.Name, Values = item.Values, Entity = otherEntity.Id });
+                        nodes.Add(new OntologyItemNode { Key = item.Key, Name = item.Name, Values = item.Values, Entity = otherEntity.Id, Fields = SourceFields(item) });
                 }
 
                 foreach (var c in candidates)
@@ -1692,7 +1752,7 @@ namespace ValuePulse.Backend.API.Service
                 if (leftBranch.Items == null || rightBranch.Items == null) continue;
                 if (leftBranch.Items.Count == 0 || rightBranch.Items.Count == 0) continue;
 
-                var meshPairs = ResolveAllLinkColumns(
+                var meshPairs = DeclaredJoin(rel, rel.SourceEntityId, leftBranch.Columns, rightBranch.Columns) ?? ResolveAllLinkColumns(
                     leftBranch.Columns, leftBranch.TableName, leftBranch.TableId, leftBranch.View,
                     rightBranch.Columns, rightBranch.TableName, rightBranch.TableId, rightBranch.View);
 
@@ -1821,6 +1881,27 @@ namespace ValuePulse.Backend.API.Service
                 .ToList();
 
             if (rootKeyValues.Count == 0) return otherItems;
+
+            // One query for every root: up to limitBranch rows per root value (window function), instead of
+            // one query per root. On BigQuery/Snowflake/Databricks each round trip costs ~1-3 s.
+            var inClause = BuildInClause(otherCol, rootKeyValues, dialect);
+            if (inClause != null && dialect is not "oracle")
+            {
+                var col = QuoteIdentifier(otherCol, dialect);
+                var order = !string.IsNullOrEmpty(otherPkColName) ? QuoteIdentifier(otherPkColName, dialect) : col;
+                var windowed = $"SELECT * FROM (SELECT t.*, ROW_NUMBER() OVER (PARTITION BY {col} ORDER BY {order}) AS vp_rn " +
+                               $"FROM {QuoteIdentifier(otherTableName, dialect)} t WHERE {inClause.Replace(col, "t." + col)}) w WHERE vp_rn <= {limitBranch}";
+                try
+                {
+                    var res = await ExecuteRawSqlAsync(connection, windowed, dialect, limitBranch * rootKeyValues.Count, 0);
+                    if (res?.Output?.Rows?.Data != null)
+                        return BuildItemRows(res, otherEntity, otherTableName, otherPkColName, 0, otherColumnVertices);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogInformation(ex, "Windowed branch fetch failed on {Table}; falling back to per-root queries", otherTableName);
+                }
+            }
 
             var parallelOpts = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, rootKeyValues.Count) };
             var batchLock = new object();
@@ -1995,7 +2076,42 @@ namespace ValuePulse.Backend.API.Service
                 var legacy = ResolveLinkColumns(leftColumns, leftTableName, leftTableId, leftView, rightColumns, rightTableName, rightTableId, rightView);
                 Add(legacy.LeftCol, legacy.RightCol);
             }
+            // Tables that can't declare keys (Databricks managed Iceberg, many lakehouse tables) and have no saved view
+            // join: an identifier column with the same name on both sides (tail_number = tail_number,
+            // airport_code = airport_code). Only ever asked for relationships the ontology declares.
+            if (pairs.Count == 0)
+                foreach (var l in leftColumns ?? Array.Empty<ColumnVertex>())
+                {
+                    if (!IdentifierLike(l.Name)) continue;
+                    var r = (rightColumns ?? Array.Empty<ColumnVertex>()).FirstOrDefault(c => string.Equals(c.Name, l.Name, StringComparison.OrdinalIgnoreCase));
+                    if (r != null) Add(l.Name, r.Name);
+                }
             return pairs;
+        }
+
+        /// <summary>
+        /// The join columns set on the relationship itself, oriented as (column of <paramref name="leftEntityId"/>'s table,
+        /// column of the other table), keeping only columns both tables really have. Null when none are set, so the
+        /// caller resolves from declared keys and saved joins.
+        /// </summary>
+        public static List<(string LeftCol, string RightCol)> DeclaredJoin(SemanticEdge rel, string leftEntityId,
+            IReadOnlyList<ColumnVertex> leftColumns, IReadOnlyList<ColumnVertex> rightColumns)
+        {
+            if (rel?.JoinColumns == null || rel.JoinColumns.Count == 0) return null;
+            var leftIsSource = rel.SourceEntityId == leftEntityId;
+            string Real(IReadOnlyList<ColumnVertex> cols, string name) =>
+                cols?.FirstOrDefault(c => string.Equals(c.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name;
+            var pairs = rel.JoinColumns
+                .Select(j => leftIsSource ? (Real(leftColumns, j.SourceColumn), Real(rightColumns, j.TargetColumn))
+                                          : (Real(leftColumns, j.TargetColumn), Real(rightColumns, j.SourceColumn)))
+                .Where(p => p.Item1 != null && p.Item2 != null).Distinct().ToList();
+            return pairs.Count > 0 ? pairs : null;
+        }
+
+        private static bool IdentifierLike(string name)
+        {
+            var n = (name ?? "").ToLowerInvariant();
+            return n == "id" || System.Text.RegularExpressions.Regex.IsMatch(n, @"(^|_)(id|code|number|no|num|key|tail)$");
         }
 
         private static bool JoinTargets(string relTargetTableId, string joinExpression, string tableId, string tableIdTail, string tableName)
@@ -2076,8 +2192,46 @@ namespace ValuePulse.Backend.API.Service
             return null;
         }
 
+        private readonly IServiceProvider _services;
+        public string EngineKey { get; set; }
+        private ValuePulse.Backend.API.Services.Engines.ComposableEngineService.EnginePlan _enginePlan;
+        private readonly SemaphoreSlim _engineGate = new(1, 1);
+
+        /// <summary>The engine reading this request's data, prepared once (it touches the database; queries may run in parallel).</summary>
+        private async Task<ValuePulse.Backend.API.Services.Engines.ComposableEngineService.EnginePlan> EnginePlanAsync(ConnectionDB connection)
+        {
+            if (_enginePlan != null) return _enginePlan;
+            await _engineGate.WaitAsync();
+            try
+            {
+                return _enginePlan ??= await _services.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>()
+                    .PlanAsync(EngineKey, connection, default);
+            }
+            finally { _engineGate.Release(); }
+        }
+
+        /// <summary>"Local Trino (trino)" when an engine reads the data, else null (the source runs it).</summary>
+        private string EngineLabel => string.IsNullOrEmpty(EngineKey) ? null : _enginePlan?.Label;
+
         private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0)
         {
+            if (!string.IsNullOrEmpty(EngineKey))
+            {
+                // the same statement, read from the Iceberg tables by the chosen engine instead of the source
+                var plan = await EnginePlanAsync(connection);
+                var (cols, rows, ran) = await _services.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>()
+                    .QueryAsync(plan, sql, limit is > 0 ? limit.Value : 10_000, _services.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>(), default);
+                return new QueryModel
+                {
+                    Input = sql, ExecutedSql = ran,
+                    Output = new OutputModel
+                    {
+                        Columns = new ColumnDataModel { Total = cols.Count, Data = cols.Select(c => new ValuePulse.Backend.Models.API.Explorer.ColumnInfo { Name = c.Name, Type = c.Type }).ToList() },
+                        Rows = new RowDataModel { Total = rows.Count.ToString(), Data = rows.Select(r => r.Cast<object>().ToList()).ToList() },
+                    },
+                };
+            }
+
             var request = new QueryRequestModel { Input = sql, Dialect = dialect, Skip = skip };
             if (limit.HasValue)
                 request.Limit = limit.Value;

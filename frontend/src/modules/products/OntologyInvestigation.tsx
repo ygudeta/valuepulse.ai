@@ -1,4 +1,5 @@
 import m from "mithril";
+import { ontologyEngine } from "@modules/products/OntologyEngine";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -17,13 +18,18 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 type Result = VPTypeProducts.InvestigationResult;
 type Step = VPTypeProducts.InvestigationStep;
 
-export const investigate = (productId: string | number, question: string, entity?: string): Promise<Result> =>
+export const investigate = (
+    productId: string | number,
+    question: string,
+    entity?: string,
+    rows?: number,
+): Promise<Result> =>
     $U.http
         .query<Result>({
             url: $V.api.endpoints.products.ontologyInvestigate,
             method: "POST",
-            params: { id: productId },
-            body: { question, entity },
+            params: { id: productId, ...ontologyEngine.params(productId) },
+            body: { question, entity, rows },
             background: true,
         })
         .then((res: any) => (res?.data ?? res) as Result);
@@ -45,7 +51,13 @@ const share = (step: Step) =>
 const StepList: m.ClosureComponent<{ productId: string | number; investigation: string; step: Step }> = ({ attrs }) => {
     const state = $U.http.collection<VPTypeProducts.OntologyItemNode>({
         path: $V.api.endpoints.products.ontologyInvestigationStep,
-        params: { id: attrs.productId, investigation: attrs.investigation, step: attrs.step.index, limit: 20 },
+        params: {
+            id: attrs.productId,
+            investigation: attrs.investigation,
+            step: attrs.step.index,
+            limit: 20,
+            ...ontologyEngine.params(attrs.productId),
+        },
     });
     state.get({ drop: true, reset: false });
     return {
@@ -115,6 +127,14 @@ const StepDetail: m.ClosureComponent<{ productId: string | number; result: Resul
                                     <div>
                                         <small>{x.label}</small>
                                         <b>{compact(x.value)}</b>
+                                        {/* the figure rests on only some rows (the rest are empty): say so */}
+                                        {x.recorded != null && step.count != null && x.recorded < step.count && (
+                                            <em data-partial>
+                                                {$L.l5235
+                                                    .replace("%n%", fmt(x.recorded))
+                                                    .replace("%total%", fmt(step.count))}
+                                            </em>
+                                        )}
                                     </div>
                                 ))}
                         </div>
@@ -175,11 +195,15 @@ export const InvestigationAnswer: m.ClosureComponent<{
     productId: string | number;
     result: Result;
     onAsk?: (question: string) => void;
+    /** A path step was picked: the graph focuses its rows */
+    onStep?: (index: number) => void;
+    /** The pointer is on a sentence (null when it leaves): the graph lights up the rows it names */
+    onHover?: (text: string | null) => void;
 }> = ({ attrs }) => {
     // Open on the last step: that's what the question is about.
     let selected = Math.max(0, attrs.result.steps.length - 1);
     return {
-        view: ({ attrs: { productId, result, onAsk } }) => {
+        view: ({ attrs: { productId, result, onAsk, onStep, onHover } }) => {
             const step = result.steps.find((s) => s.index == selected) ?? result.steps.at(-1),
                 upperBound = result.steps.some((s) => s.caveat) || result.warnings.length > 0;
             return (
@@ -225,7 +249,7 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                                 data-step
                                                 data-caveat={s.caveat ? "" : undefined}
                                                 aria-pressed={String(s.index == step?.index)}
-                                                onclick={() => (selected = s.index)}
+                                                onclick={() => ((selected = s.index), onStep?.(s.index))}
                                             >
                                                 <small>{s.caveat ? $L.l846 : " "}</small>
                                                 <b>{compact(s.count)}</b>
@@ -256,7 +280,7 @@ export const InvestigationAnswer: m.ClosureComponent<{
                             <span data-eyebrow>{$L.l850}</span>
                             <ul data-highlights>
                                 {result.highlights.map((h) => (
-                                    <li>
+                                    <li onmouseenter={() => onHover?.(h)} onmouseleave={() => onHover?.(null)}>
                                         <i class="vp:i-[hugeicons--idea-01]" />
                                         <span>{h}</span>
                                     </li>
@@ -295,6 +319,53 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                 </div>
                             )}
                         </section>
+                    )}
+
+                    {/* Show how: the plan in plain words, where it ran and the SQL of every step */}
+                    {!!result.steps.length && (
+                        <details data-show-how>
+                            <summary>
+                                <i class="vp:i-[hugeicons--source-code]" />
+                                {$L.l5222}
+                            </summary>
+                            {result.source && (
+                                <p data-source>
+                                    {$L.l5223}: <b>{result.source}</b>
+                                </p>
+                            )}
+                            <ol>
+                                {result.steps.map((s) => (
+                                    <li>
+                                        <b>
+                                            {s.index + 1}. {s.entityName}
+                                            <span>{fmt(s.count)}</span>
+                                        </b>
+                                        {s.via && <small>{s.via}</small>}
+                                        {!!s.filters.length && <small>{s.filters.join(" · ")}</small>}
+                                        {s.rankedBy && (
+                                            <small>
+                                                {$L.l5225}: {s.rankedBy}
+                                            </small>
+                                        )}
+                                        {s.sql && (
+                                            <div data-sql>
+                                                <pre>
+                                                    <code>{s.sql}</code>
+                                                </pre>
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                    onclick={() => navigator.clipboard?.writeText(s.sql || "")}
+                                                >
+                                                    <i class="vp:i-[hugeicons--copy-01]" />
+                                                    {$L.l5227}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </li>
+                                ))}
+                            </ol>
+                        </details>
                     )}
                 </div>
             );

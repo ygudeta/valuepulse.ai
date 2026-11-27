@@ -1,4 +1,5 @@
 import m from "mithril";
+import { ontologyEngine } from "@modules/products/OntologyEngine";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -93,6 +94,7 @@ const trailKey = (trail: TypeTrail) => {
                         key: list.entity.key,
                         limit: $V.sizes.graph.limits.instances,
                         ...context,
+                        ...ontologyEngine.params(productId),
                     },
                 })),
             );
@@ -425,7 +427,10 @@ export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, 
                                                           options: { mode: "tooltip" },
                                                           anchor: (
                                                               <span class="vp:inline-flex vp:items-center vp:gap-1 vp:text-warning">
-                                                                  <i class="vp:i-[hugeicons--alert-02]" aria-label={$L.l831} />
+                                                                  <i
+                                                                      class="vp:i-[hugeicons--alert-02]"
+                                                                      aria-label={$L.l831}
+                                                                  />
                                                                   {name}
                                                               </span>
                                                           ),

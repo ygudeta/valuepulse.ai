@@ -48,6 +48,107 @@ namespace ValuePulse.Backend.API.Service
 
         // ------------------------------------------------------------------ public API
 
+        public sealed class JoinSuggestion
+        {
+            public string Source { get; set; }
+            public string Target { get; set; }
+            /// <summary>Distinct source values sampled, and how many of them exist in the target column.</summary>
+            public long Sampled { get; set; }
+            public long Matched { get; set; }
+            public double Overlap => Sampled == 0 ? 0 : Math.Round((double)Matched / Sampled, 3);
+            /// <summary>Safe to use as the join: almost every value matches, and for numbers the names agree too
+            /// (small numeric ids overlap by chance: flight_id 1..129 vs assignment_id 1..129).</summary>
+            public bool Strong { get; set; }
+        }
+
+        private static readonly HashSet<string> GenericTokens = new(StringComparer.OrdinalIgnoreCase)
+            { "id", "code", "number", "no", "num", "key", "name", "type", "status" };
+
+        /// <summary>The names point at each other: same name, a shared meaningful word (assigned_tail / tail_number),
+        /// or one names the other's table (aircraft_id in flight, airport_code in airport).</summary>
+        private static bool NamesRelated(string a, string b, string tableA, string tableB)
+        {
+            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+            static string[] Tokens(string x) => (x ?? "").ToLowerInvariant().Split('_', ' ', '.').Where(t => t.Length > 1).ToArray();
+            var ta = Tokens(a).Where(t => !GenericTokens.Contains(t)).ToHashSet();
+            var tb = Tokens(b).Where(t => !GenericTokens.Contains(t)).ToHashSet();
+            if (ta.Overlaps(tb)) return true;
+            string Base(string table) => (table ?? "").Split('.').Last().Trim('`', '"', '[', ']').ToLowerInvariant();
+            return ta.Contains(Base(tableB)) || tb.Contains(Base(tableA));
+        }
+
+        /// <summary>
+        /// Which columns join two entities, judged by the data: identifier-like column pairs of compatible types, each
+        /// tested on up to 200 distinct source values (how many exist in the target column). Best overlap first.
+        /// </summary>
+        public async Task<List<JoinSuggestion>> SuggestJoinsAsync(string productId, string sourceKey, string targetKey, CancellationToken ct = default)
+        {
+            var ontology = await _arango.GetOntologyByProductIdAsync(productId);
+            var connection = await GetProductConnectionAsync(productId);
+            if (ontology?.Content?.Entities == null || connection == null) return new();
+            BusinessEntity Find(string k) => ontology.Content.Entities.FirstOrDefault(e => e.ShortId == k || e.Id == k || e.Id == $"products.ontology.data.{k}.json");
+            var se = Find(sourceKey); var te = Find(targetKey);
+            if (se?.MappedTableIds?.Any() != true || te?.MappedTableIds?.Any() != true) return new();
+            var dialect = GetDialect(connection);
+            async Task<(string Table, IReadOnlyList<ColumnVertex> Cols)> Load(BusinessEntity e)
+            {
+                var id = e.MappedTableIds.First();
+                var view = await _semanticViewRepo.GetLatestViewForTableAsync(id);
+                return (await ResolveTableNameAsync(id, view), await SafeGetColumnsForTableAsync(id) ?? new List<ColumnVertex>());
+            }
+            var (st, sc) = await Load(se);
+            var (tt, tc) = await Load(te);
+            static string Family(string t) => IsNumericType(t) ? "num" : IsTextType(t) ? "text" : null;
+            // pairs of compatible type where at least one side looks like an identifier (flight.origin = airport.iata_code);
+            // both sides identifier-like first, then same-named, then the rest
+            var candidates = (from a in sc
+                              from b in tc
+                              let fa = Family(a.DataType)
+                              where fa != null && fa == Family(b.DataType)
+                              let ia = IdentifierLike(a.Name)
+                              let ib = IdentifierLike(b.Name)
+                              where ia || ib
+                              orderby (ia && ib ? 0 : 1), (string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                              select (a.Name, b.Name)).Distinct().Take(40).ToList();
+            using var gate = new SemaphoreSlim(4);
+            var results = await Task.WhenAll(candidates.Select(async c =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    string q(string x) => QuoteIdentifier(x, dialect);
+                    // values of `fromCol` (up to 200 distinct) that exist in `toCol`
+                    async Task<(long N, long M)> Check(string fromTable, string fromCol, string toTable, string toCol)
+                    {
+                        var sample = dialect == "sqlserver"
+                            ? $"SELECT DISTINCT TOP 200 {q(fromCol)} AS v FROM {q(fromTable)} WHERE {q(fromCol)} IS NOT NULL"
+                            : $"SELECT DISTINCT {q(fromCol)} AS v FROM {q(fromTable)} WHERE {q(fromCol)} IS NOT NULL LIMIT 200";
+                        var res = await ExecuteRawSqlAsync(connection, $"SELECT COUNT(*) AS n, COUNT(t.k) AS m FROM ({sample}) s LEFT JOIN (SELECT DISTINCT {q(toCol)} AS k FROM {q(toTable)}) t ON s.v = t.k", dialect, 1, 0);
+                        var row = res?.Output?.Rows?.Data?.FirstOrDefault();
+                        return row == null || row.Count < 2 ? (0, 0)
+                            : (long.TryParse(row[0]?.ToString(), out var n) ? n : 0, long.TryParse(row[1]?.ToString(), out var m) ? m : 0);
+                    }
+                    // checked both ways: the referencing side's values are all on the other side, not the reverse
+                    // (only a few of 2.7M flights appear in flight_event, but every flight_event.flight_id is a flight)
+                    var fwd = await Check(st, c.Item1, tt, c.Item2);
+                    var back = fwd.N > 0 && (double)fwd.M / fwd.N >= 0.9 ? (0, 0) : await Check(tt, c.Item2, st, c.Item1);
+                    var best = back.Item1 > 0 && (double)back.Item2 / back.Item1 > (fwd.N == 0 ? 0 : (double)fwd.M / fwd.N) ? back : fwd;
+                    var sug = new JoinSuggestion { Source = c.Item1, Target = c.Item2, Sampled = best.Item1, Matched = best.Item2 };
+                    var numeric = IsNumericType(sc.First(x => x.Name == c.Item1).DataType);
+                    sug.Strong = sug.Overlap >= 0.9 && sug.Sampled >= 3 && (!numeric || NamesRelated(c.Item1, c.Item2, st, tt));
+                    return sug;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogInformation(ex, "Join check {A} = {B} failed", c.Item1, c.Item2);
+                    return null;
+                }
+                finally { gate.Release(); }
+            }));
+            return results.Where(r => r != null && r.Matched > 0)
+                .OrderByDescending(r => r.Strong).ThenByDescending(r => r.Overlap).ThenByDescending(r => r.Matched).Take(6).ToList();
+        }
+
         public async Task<InvestigationResult> InvestigateAsync(string productId, InvestigationRequest request, CancellationToken ct = default)
         {
             var result = new InvestigationResult { Question = request?.Question?.Trim() };
@@ -65,11 +166,19 @@ namespace ValuePulse.Backend.API.Service
             var catalog = await BuildCatalogAsync(ontology.Content);
             if (catalog.Entities.Count == 0)
                 return Fail(result, "None of this ontology's entities are mapped to data yet.");
+            await AddValueListsAsync(catalog, connection, dialect);
 
             // Plan -> validate -> (re-plan with the errors) -> compile.
             CompiledInvestigation compiled = null;
             InvestigationPlan plan = null;
             var feedback = new List<string>();
+            var planKey = $"investigation-plan:{productId}:{request.Entity}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
+            if (_cache.TryGetValue(planKey, out InvestigationPlan cachedPlan) && cachedPlan != null)
+            {
+                var errors = new List<string>();
+                compiled = Compile(cachedPlan, catalog, dialect, errors);
+                if (compiled != null) plan = cachedPlan;
+            }
             for (var attempt = 0; attempt < MaxPlanAttempts && compiled == null; attempt++)
             {
                 plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct);
@@ -78,6 +187,7 @@ namespace ValuePulse.Backend.API.Service
                 var errors = new List<string>();
                 compiled = Compile(plan, catalog, dialect, errors);
                 if (compiled == null) feedback = errors;
+                else _cache.Set(planKey, plan, TimeSpan.FromHours(1));
             }
 
             result.Reading = plan?.Reading;
@@ -142,7 +252,16 @@ namespace ValuePulse.Backend.API.Service
             foreach (var s in result.Steps.Where(s => s.Count is long c && s.TableTotal is long t && t > 50 && c >= 0.8 * t))
                 result.Warnings.Add($"Step {s.Index + 1} reaches {s.Count:N0} of all {s.TableTotal:N0} {s.EntityName} rows ({100.0 * s.Count / s.TableTotal:F0}%), so the trail is too broad to single anything out.");
             result.Warnings.AddRange(compiled.Warnings);
+            foreach (var s in result.Steps)
+                s.Sql = RowsSql(dialect, compiled.Steps.First(c => c.Index == s.Index), 50, 0, null);
+            var system = SystemName(connection.Type, dialect);
+            result.Source = string.IsNullOrWhiteSpace(connection.Name) ? system
+                : string.IsNullOrWhiteSpace(system) || connection.Name.StartsWith(system, StringComparison.OrdinalIgnoreCase) ? connection.Name
+                : $"{system} · {connection.Name}";
+            var graphTask = BuildEvidenceGraphAsync(connection, dialect, compiled, Math.Clamp(request.Rows ?? EvidenceRows, 1, 30));
             result.Summary = await SummarizeInvestigationAsync(result, ct) ?? BuildInvestigationFallback(result);
+            result.Graph = await graphTask;
+            if (EngineLabel != null) result.Source = $"{EngineLabel} on the Iceberg tables of {result.Source}";
             result.Headline ??= result.Summary;
             return result;
         }
@@ -185,6 +304,56 @@ namespace ValuePulse.Backend.API.Service
             public SemanticViewVertex View { get; set; }
             public IReadOnlyList<ColumnVertex> Columns { get; set; }
             public string Pk { get; set; }
+            /// <summary>Every value of short-list text columns (impact: Origin, Destination), so filters use real values.</summary>
+            public Dictionary<string, List<string>> ValueLists { get; } = new(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private const int MaxValueList = 12;
+
+        /// <summary>
+        /// The complete value list of each text column that has few values (profiled values when the catalog has them,
+        /// else one grouped query per column, cached for 6 hours). The planner sees them and a filter on a value
+        /// that doesn't exist is sent back to it, instead of silently counting nothing.
+        /// </summary>
+        private async Task AddValueListsAsync(Catalog catalog, ConnectionDB connection, string dialect)
+        {
+            using var gate = new SemaphoreSlim(6);
+            var tasks = new List<Task>();
+            foreach (var ce in catalog.Entities)
+                foreach (var col in ce.Columns.Where(c => IsTextType(c.DataType) && !IdentifierLike(c.Name)).Take(15))
+                {
+                    if (col.Values != null && col.DistinctValues is > 0 and <= MaxValueList && col.Values.Count >= col.DistinctValues)
+                    {
+                        ce.ValueLists[col.Name] = col.Values.Where(v => v.Value != null).Select(v => v.Value).ToList();
+                        continue;
+                    }
+                    var key = $"value-list:{ce.TableId}:{col.Name}";
+                    if (_cache.TryGetValue(key, out List<string> cached))
+                    {
+                        if (cached != null) ce.ValueLists[col.Name] = cached;
+                        continue;
+                    }
+                    var (e, c) = (ce, col);
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        await gate.WaitAsync();
+                        try
+                        {
+                            var q = QuoteIdentifier(c.Name, dialect);
+                            var sql = dialect == "sqlserver"
+                                ? $"SELECT TOP {MaxValueList + 1} {q} AS v FROM {QuoteIdentifier(e.TableName, dialect)} WHERE {q} IS NOT NULL GROUP BY {q}"
+                                : $"SELECT {q} AS v FROM {QuoteIdentifier(e.TableName, dialect)} WHERE {q} IS NOT NULL GROUP BY {q} LIMIT {MaxValueList + 1}";
+                            var res = await ExecuteRawSqlAsync(connection, sql, dialect, MaxValueList + 1, 0);
+                            var vals = res?.Output?.Rows?.Data?.Select(r => r.FirstOrDefault()?.ToString()).Where(v => !string.IsNullOrEmpty(v)).ToList();
+                            var list = vals != null && vals.Count <= MaxValueList ? vals : null;
+                            _cache.Set(key, list, TimeSpan.FromHours(6));
+                            if (list != null) lock (e.ValueLists) e.ValueLists[c.Name] = list;
+                        }
+                        catch (Exception ex) { _logger.LogInformation(ex, "Value list for {Column} skipped", c.Name); }
+                        finally { gate.Release(); }
+                    }));
+                }
+            await Task.WhenAll(tasks);
         }
 
         private sealed class CatalogLink
@@ -193,6 +362,7 @@ namespace ValuePulse.Backend.API.Service
             public CatalogEntity To { get; set; }
             public string Verb { get; set; }
             public string Description { get; set; }
+            public SemanticEdge Rel { get; set; }
         }
 
         private sealed class Catalog
@@ -229,14 +399,15 @@ namespace ValuePulse.Backend.API.Service
                 var to = catalog.Entities.FirstOrDefault(x => x.Entity.Id == r.TargetEntityId);
                 if (from == null || to == null) continue;
                 // Only relationships the data can actually traverse are offered to the planner.
-                if (LinkPairs(from, to).Count == 0) continue;
-                catalog.Links.Add(new CatalogLink { From = from, To = to, Verb = r.RelationshipVerb, Description = r.Description });
+                if (LinkPairs(from, to, r).Count == 0) continue;
+                catalog.Links.Add(new CatalogLink { From = from, To = to, Verb = r.RelationshipVerb, Description = r.Description, Rel = r });
             }
             return catalog;
         }
 
         /// <summary>Join pairs (column in <paramref name="next"/>, column in <paramref name="prev"/>).</summary>
-        private static List<(string LeftCol, string RightCol)> LinkPairs(CatalogEntity next, CatalogEntity prev) =>
+        private static List<(string LeftCol, string RightCol)> LinkPairs(CatalogEntity next, CatalogEntity prev, SemanticEdge rel = null) =>
+            DeclaredJoin(rel, next.Entity.Id, next.Columns, prev.Columns) ??
             ResolveAllLinkColumns(next.Columns, next.TableName, next.TableId, next.View,
                                   prev.Columns, prev.TableName, prev.TableId, prev.View);
 
@@ -293,7 +464,12 @@ namespace ValuePulse.Backend.API.Service
                     .Where(c => !string.IsNullOrEmpty(c.Name))
                     .OrderBy(c => c.OrdinalPosition ?? int.MaxValue)
                     .Take(60)
-                    .Select(c => new { name = c.Name, type = c.DataType, label = c.SemanticProfile?.DisplayName }),
+                    .Select(c => new
+                    {
+                        name = c.Name, type = c.DataType, label = c.SemanticProfile?.DisplayName,
+                        // the complete list for short-list columns: filter on these exact values only
+                        values = e.ValueLists.TryGetValue(c.Name, out var vl) ? vl : null,
+                    }),
             });
             var links = catalog.Links.Select(l => new
             {
@@ -396,6 +572,13 @@ CATALOG
             /// <summary>Columns of the previous step this step was matched on (to check they identify one row).</summary>
             public List<string> MatchedOnPrevious { get; } = new();
             public CompiledStep Previous { get; set; }
+            /// <summary>Join pairs to the previous step: (column here, column in the previous step).</summary>
+            public List<(string LeftCol, string RightCol)> Pairs { get; } = new();
+            /// <summary>Relationship verb and whether the previous step is its source (edge direction).</summary>
+            public string Verb { get; set; }
+            public bool PreviousIsSource { get; set; }
+            /// <summary>The numeric column the step is ranked by (for sizing nodes).</summary>
+            public string RankColumn { get; set; }
         }
 
         private CompiledInvestigation Compile(InvestigationPlan plan, Catalog catalog, string dialect, List<string> errors)
@@ -430,8 +613,11 @@ CATALOG
                         continue;
                     }
                     cs.Via = $"{link.From.Entity.Name} {Humanize(link.Verb)} {link.To.Entity.Name}";
-                    var pairs = LinkPairs(ce, prev);
+                    var pairs = LinkPairs(ce, prev, link.Rel);
                     cs.MatchedOnPrevious.AddRange(pairs.Select(p => p.RightCol));
+                    cs.Pairs.AddRange(pairs);
+                    cs.Verb = link.Verb;
+                    cs.PreviousIsSource = link.From == prev;
                     cs.Previous = compiled.Steps.LastOrDefault();
                     conditions.Add("(" + string.Join(" OR ", pairs.Select(p =>
                         $"{QuoteIdentifier(p.LeftCol, dialect)} IN (SELECT {QuoteIdentifier(p.RightCol, dialect)} FROM s{i - 1} WHERE {QuoteIdentifier(p.RightCol, dialect)} IS NOT NULL)")) + ")");
@@ -472,6 +658,7 @@ CATALOG
                     {
                         var dir = string.Equals(ps.RankBy.Dir, "asc", StringComparison.OrdinalIgnoreCase) ? "ASC" : "DESC";
                         cs.OrderBy = $"{QuoteIdentifier(col.Name, dialect)} {dir}";
+                        if (IsNumericType(col.DataType)) cs.RankColumn = col.Name;
                         cs.RankLabel = $"{Label(col)} ({(dir == "DESC" ? "highest first" : "lowest first")})";
                     }
                 }
@@ -508,8 +695,21 @@ CATALOG
             var text = IsTextType(col.DataType);
             var label = Label(col);
             var values = JsonValues(f.Value);
-            string Lit(object v) => text ? ToSqlLiteral(v?.ToString()?.ToLowerInvariant()) : ToSqlLiteral(v);
+            // a short-list column only has these values: a filter that matches none of them would count nothing
+            if (text && ce.ValueLists.TryGetValue(col.Name, out var known) && known.Count > 0 && op is "=" or "in" or "contains")
+            {
+                var wanted = JsonValues(f.Value).Select(v => v?.ToString()?.Trim().ToLowerInvariant()).Where(v => !string.IsNullOrEmpty(v)).ToList();
+                bool Hit(string w) => op == "contains" ? known.Any(k => k.ToLowerInvariant().Contains(w)) : known.Any(k => k.ToLowerInvariant() == w);
+                if (wanted.Count > 0 && !wanted.Any(Hit))
+                    return (null, null, $"{Label(col)} ({col.Name}) has only these values: {string.Join(", ", known)}. Use one of them, or drop the filter.");
+            }
+            var temporal = TemporalKind(col.DataType);
+            string Lit(object v) => text ? ToSqlLiteral(v?.ToString()?.ToLowerInvariant())
+                : temporal != null && v is string sv && TryDay(sv, out _) ? TemporalLiteral(sv, temporal, dialect) : ToSqlLiteral(v);
             var lhs = text ? $"LOWER({q})" : q;
+            // a date-only bound on a date-and-time column means the whole day: "until July 31" includes July 31
+            bool DayOnTime(object v, out DateTime day) { day = default; return temporal is "datetime" or "timestamp" && v is string sv && sv.Trim().Length == 10 && TryDay(sv, out day); }
+            string NextDay(DateTime d) => TemporalLiteral(d.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), temporal, dialect);
 
             switch (op)
             {
@@ -527,13 +727,50 @@ CATALOG
                         $"{label} {(op == "in" ? "is one of" : "is not")} {string.Join(", ", values)}", null);
                 case "between":
                     if (values.Count != 2) return (null, null, $"\"between\" on {col.Name} needs two values.");
+                    if (DayOnTime(values[1], out var lastDay))
+                        return ($"{lhs} >= {Lit(values[0])} AND {lhs} < {NextDay(lastDay)}", $"{label} between {values[0]} and {values[1]}", null);
                     return ($"{lhs} BETWEEN {Lit(values[0])} AND {Lit(values[1])}", $"{label} between {values[0]} and {values[1]}", null);
                 default:
                     if (values.Count != 1 || values[0] == null) return (null, null, $"\"{op}\" on {col.Name} needs one value.");
                     var sqlOp = op == "!=" ? "<>" : op;
                     var word = op switch { "=" => "is", "!=" => "is not", ">" => "above", ">=" => "at least", "<" => "below", "<=" => "at most", _ => op };
+                    if (DayOnTime(values[0], out var d))
+                        switch (op)
+                        {
+                            // whole days on a date-and-time column
+                            case "=": return ($"{lhs} >= {Lit(values[0])} AND {lhs} < {NextDay(d)}", $"{label} is {values[0]}", null);
+                            case "<=": return ($"{lhs} < {NextDay(d)}", $"{label} at most {values[0]}", null);
+                            case ">": return ($"{lhs} >= {NextDay(d)}", $"{label} after {values[0]}", null);
+                        }
                     return ($"{lhs} {sqlOp} {Lit(values[0])}", $"{label} {word} {values[0]}", null);
             }
+        }
+
+        /// <summary>"date", "datetime" (no time zone) or "timestamp" for a date/time column type, else null.</summary>
+        private static string TemporalKind(string type)
+        {
+            var t = (type ?? "").ToLowerInvariant();
+            if (t.Contains("datetime") || t.Contains("timestamp_ntz") || t.Contains("without time zone") || t == "timestamp(6)") return "datetime";
+            if (t.Contains("timestamp")) return "timestamp";
+            if (t.Contains("date") && !t.Contains("update")) return "date";
+            return null;
+        }
+
+        private static bool TryDay(string s, out DateTime d) =>
+            DateTime.TryParse(s?.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out d);
+
+        /// <summary>
+        /// A typed date/time literal the source understands, so strict engines don't reject a string compared with a date
+        /// (Trino: flight_date BETWEEN '2026-09-24' ... fails). Transpiled per engine afterwards.
+        /// </summary>
+        private static string TemporalLiteral(string value, string kind, string dialect)
+        {
+            TryDay(value, out var d);
+            var date = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var stamp = d.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            if (kind == "date") return dialect == "sqlserver" ? $"CAST('{date}' AS DATE)" : $"DATE '{date}'";
+            if (dialect == "sqlserver") return $"CAST('{stamp}' AS DATETIME2)";
+            return kind == "datetime" && dialect == "bigquery" ? $"DATETIME '{stamp}'" : $"TIMESTAMP '{stamp}'";
         }
 
         private static List<object> JsonValues(JsonElement v)
@@ -583,6 +820,9 @@ CATALOG
             var measures = includeMeasures ? step.Measures : new List<(string Sql, string Label)>();
             var select = new List<string> { "COUNT(*) AS cnt" };
             select.AddRange(measures.Select((m, i) => $"{m.Sql} AS m{i}"));
+            // rows behind each sum/avg/min/max (empty values are skipped by the aggregate)
+            string Inner(string sqlExpr) => Regex.Match(sqlExpr, @"^(SUM|AVG|MIN|MAX)\((.*)\)$", RegexOptions.IgnoreCase) is { Success: true } mm ? mm.Groups[2].Value : null;
+            select.AddRange(measures.Select((m, i) => Inner(m.Sql) is { } inner ? $"COUNT({inner}) AS r{i}" : $"NULL AS r{i}"));
             var sql = $"{step.With} SELECT {string.Join(", ", select)} FROM {step.Cte}";
             try
             {
@@ -598,6 +838,7 @@ CATALOG
                 {
                     Label = m.Label,
                     Value = row.Count > i + 1 && double.TryParse(row[i + 1]?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 2) : null,
+                    Recorded = row.Count > 1 + measures.Count + i && long.TryParse(row[1 + measures.Count + i]?.ToString(), out var rc) ? rc : null,
                 }).ToList();
                 return (count, values);
             }
@@ -634,16 +875,150 @@ CATALOG
             }
         }
 
-        private async Task<List<OntologyItemRow>> RunRowsAsync(ConnectionDB connection, string dialect, CompiledStep step, int limit, int skip)
+        /// <summary>The rows of one step (optionally narrowed by <paramref name="where"/>), ordered by its ranking.</summary>
+        private static string RowsSql(string dialect, CompiledStep step, int limit, int skip, string where)
         {
             var order = step.OrderBy != null ? $" ORDER BY {step.OrderBy}" : "";
             var off = skip > 0 ? $" OFFSET {skip}" : "";
-            var sql = dialect switch
+            var w = string.IsNullOrEmpty(where) ? "" : $" WHERE {where}";
+            return dialect switch
             {
-                "sqlserver" => $"{step.With} SELECT * FROM {step.Cte}{(order.Length > 0 ? order : " ORDER BY (SELECT NULL)")} OFFSET {skip} ROWS FETCH NEXT {limit} ROWS ONLY",
-                "oracle" => $"{step.With} SELECT * FROM {step.Cte}{order} OFFSET {skip} ROWS FETCH NEXT {limit} ROWS ONLY",
-                _ => $"{step.With} SELECT * FROM {step.Cte}{order} LIMIT {limit}{off}",
+                "sqlserver" => $"{step.With} SELECT * FROM {step.Cte}{w}{(order.Length > 0 ? order : " ORDER BY (SELECT NULL)")} OFFSET {skip} ROWS FETCH NEXT {limit} ROWS ONLY",
+                "oracle" => $"{step.With} SELECT * FROM {step.Cte}{w}{order} OFFSET {skip} ROWS FETCH NEXT {limit} ROWS ONLY",
+                _ => $"{step.With} SELECT * FROM {step.Cte}{w}{order} LIMIT {limit}{off}",
             };
+        }
+
+        private static string SystemName(string type, string dialect)
+        {
+            var t = (type ?? dialect ?? "").ToLowerInvariant();
+            return t.Contains("postgres") ? "PostgreSQL" : t.Contains("snowflake") ? "Snowflake" : t.Contains("databricks") ? "Databricks"
+                : t.Contains("bigquery") ? "BigQuery" : t.Contains("mysql") ? "MySQL" : t.Contains("sqlserver") || t.Contains("mssql") ? "SQL Server"
+                : t.Contains("oracle") ? "Oracle" : t.Contains("redshift") ? "Redshift" : type;
+        }
+
+        private const int EvidenceRows = 10;
+
+        /// <summary>
+        /// The answer as a graph. It starts from what the question is about (the last step's top rows, in its
+        /// ranking) and walks back: each earlier step shows the rows those rows are linked to, joined on the same
+        /// verified columns as the path. Every node is a real row the answer counted; every edge is a real join.
+        /// </summary>
+        private async Task<InvestigationGraph> BuildEvidenceGraphAsync(ConnectionDB connection, string dialect, CompiledInvestigation compiled, int rows = EvidenceRows)
+        {
+            var graph = new InvestigationGraph();
+            try
+            {
+                var steps = compiled.Steps.OrderBy(s => s.Index).ToList();
+                List<ConceptItem> children = null;
+                CompiledStep childStep = null;
+                for (var i = steps.Count - 1; i >= 0; i--)
+                {
+                    var step = steps[i];
+                    List<ConceptItem> items;
+                    if (children == null)
+                        items = await RunItemsAsync(connection, dialect, step, rows, null);
+                    else
+                    {
+                        // the rows of this step that the rows below link to (child.LeftCol = this.RightCol)
+                        var ors = childStep.Pairs.Select(p =>
+                        {
+                            var numeric = IsNumericType(FindColumn(step.Source, p.RightCol)?.DataType);
+                            var vals = children.Select(x => x.Raw.TryGetValue(p.LeftCol, out var v) ? v : null)
+                                .Where(v => v != null && v is not DBNull && v.ToString() != "")
+                                .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)).Distinct().Take(200)
+                                .Where(v => !numeric || double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                                .Select(v => numeric ? v : ToSqlLiteral(v)).ToList();
+                            return vals.Count == 0 ? null : $"{QuoteIdentifier(p.RightCol, dialect)} IN ({string.Join(", ", vals)})";
+                        }).Where(x => x != null).ToList();
+                        if (ors.Count == 0) break;
+                        items = await RunItemsAsync(connection, dialect, step, Math.Min(200, children.Count * 3), "(" + string.Join(" OR ", ors) + ")");
+                    }
+
+                    var rank = 0;
+                    var kept = new List<ConceptItem>();
+                    foreach (var it in items)
+                    {
+                        var key = $"{step.Index}:{it.Key}";
+                        if (graph.Nodes.Any(n => n.Key == key)) continue;
+                        var links = children == null ? new List<string>() : children
+                            .Where(ch => childStep.Pairs.Any(p => Same(ch.Raw, p.LeftCol, it.Raw, p.RightCol)))
+                            .Select(ch => $"{childStep.Index}:{ch.Key}").ToList();
+                        if (children != null && links.Count == 0) continue;
+                        double? measure = null;
+                        if (step.RankColumn != null && it.Raw.TryGetValue(step.RankColumn, out var mv) && mv != null &&
+                            double.TryParse(Convert.ToString(mv, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
+                            measure = d;
+                        graph.Nodes.Add(new InvestigationNode
+                        {
+                            Key = key, Name = it.Name, Entity = step.Entity.Id, EntityName = step.Entity.Name, Step = step.Index,
+                            Rank = step.RankLabel != null ? rank : null, Measure = measure,
+                            Columns = step.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(), Values = it.Values,
+                            Fields = SourceFields(it),
+                        });
+                        rank++;
+                        // edge direction follows the relationship (e.g. Employee HAS_ROLE Staff Role)
+                        foreach (var l in links)
+                            graph.Edges.Add(childStep.PreviousIsSource
+                                ? new InvestigationEdge { Source = key, Target = l, Label = childStep.Verb }
+                                : new InvestigationEdge { Source = l, Target = key, Label = childStep.Verb });
+                        kept.Add(it);
+                    }
+                    if (i == steps.Count - 1) AddGroups(step, kept);
+                    children = kept;
+                    childStep = step;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Investigation evidence graph failed");
+            }
+            return graph;
+
+            // The answer breaks its rows down (by type, status...): each value becomes a node the rows hang on,
+            // sized by the full count from the breakdown query, so "by type" is visible in the graph.
+            void AddGroups(CompiledStep step, List<ConceptItem> rows)
+            {
+                if (step.Breakdowns.Count == 0 || rows.Count == 0) return;
+                var (col, label) = step.Breakdowns[0];
+                var groups = rows.GroupBy(r => r.Raw.TryGetValue(col, out var v) && v != null && v is not DBNull ? Convert.ToString(v, CultureInfo.InvariantCulture) : null)
+                    .Where(g => !string.IsNullOrWhiteSpace(g.Key)).ToList();
+                if (groups.Count < 1 || groups.Count > 12) return;
+                foreach (var g in groups)
+                {
+                    var gk = $"group:{step.Index}:{g.Key}";
+                    graph.Nodes.Add(new InvestigationNode
+                    {
+                        Key = gk, Name = g.Key, Kind = "group", Entity = "", EntityName = label, Step = step.Index, Count = g.LongCount(),
+                    });
+                    foreach (var r in g)
+                        graph.Edges.Add(new InvestigationEdge { Source = $"{step.Index}:{r.Key}", Target = gk, Label = label });
+                }
+            }
+
+            static bool Same(Dictionary<string, object> a, string ac, Dictionary<string, object> b, string bc) =>
+                a.TryGetValue(ac, out var x) && b.TryGetValue(bc, out var y) && x != null && y != null && x is not DBNull && y is not DBNull &&
+                string.Equals(Convert.ToString(x, CultureInfo.InvariantCulture), Convert.ToString(y, CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<List<ConceptItem>> RunItemsAsync(ConnectionDB connection, string dialect, CompiledStep step, int limit, string where)
+        {
+            var sql = RowsSql(dialect, step, limit, 0, where);
+            try
+            {
+                var res = await ExecuteRawSqlAsync(connection, sql, dialect, limit, 0);
+                return BuildItemRows(res, step.Entity, step.Source.TableName, step.Source.Pk, 0, step.Source.Columns);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Investigation evidence rows failed. SQL: {Sql}", sql);
+                return new List<ConceptItem>();
+            }
+        }
+
+        private async Task<List<OntologyItemRow>> RunRowsAsync(ConnectionDB connection, string dialect, CompiledStep step, int limit, int skip)
+        {
+            var sql = RowsSql(dialect, step, limit, skip, null);
             try
             {
                 var res = await ExecuteRawSqlAsync(connection, sql, dialect, limit, skip);
@@ -680,8 +1055,13 @@ CATALOG
                     {
                         // Only an id-like column is expected to identify one row; shared dimensions
                         // (airport_code, route_code) legitimately repeat and fan out by design.
+                        // the previous table's OWN id (its key, or <table>_id). A link table's reference to another table
+                        // (flight_event.flight_id) repeats by design and doesn't inflate anything: the next step counts
+                        // distinct rows through IN (...).
+                        var prevBase = step.Previous.Source.TableName.Split('.').Last().Trim('`', '"', '[', ']');
                         var idLike = string.Equals(col, step.Previous.Source.Pk, StringComparison.OrdinalIgnoreCase)
-                                     || col.EndsWith("_id", StringComparison.OrdinalIgnoreCase) && step.Previous.Source.TableName.Split('.').Last().Split('_').Any(w => col.StartsWith(w + "_", StringComparison.OrdinalIgnoreCase));
+                                     || string.Equals(col, prevBase + "_id", StringComparison.OrdinalIgnoreCase)
+                                     || string.Equals(col, prevBase.TrimEnd('s') + "_id", StringComparison.OrdinalIgnoreCase);
                         if (!idLike) continue;
                         var q = QuoteIdentifier(col, dialect);
                         var res = await ExecuteRawSqlAsync(connection,
@@ -724,7 +1104,12 @@ CATALOG
                     Count = s.Count,
                     OutOfAllInTable = s.TableTotal,
                     s.Caveat,
-                    Measures = s.Measures.Where(m => m.Value != null).Select(m => new { m.Label, m.Value }),
+                    Measures = s.Measures.Where(m => m.Value != null).Select(m => new
+                    {
+                        m.Label, m.Value,
+                        // say it when a figure rests on only some of the rows
+                        RecordedOn = m.Recorded is long rec && s.Count is long all && rec < all ? $"{rec} of {all} rows have a value" : null,
+                    }),
                     Breakdowns = s.Breakdowns.Select(b => new { b.Attribute, Values = b.Values.Select(v => new { v.Value, v.Count }) }),
                     RankedBy = s.RankedBy,
                     TopExamples = s.Examples.Take(3).Select(e => e.Name),

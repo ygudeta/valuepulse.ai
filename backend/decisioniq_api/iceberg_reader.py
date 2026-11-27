@@ -59,11 +59,13 @@ def tables(db: duckdb.DuckDBPyConnection, alias: str) -> list[str]:
     return [f"{s}.{t}" for s, t in rows]
 
 
-def read(db: duckdb.DuckDBPyConnection, cat: dict, namespace: str, table: str, columns: list[str], limit: int):
-    """Reads the given columns of one Iceberg table into an Arrow table."""
+def read(db: duckdb.DuckDBPyConnection, cat: dict, namespace: str, table: str, columns: list[str], limit: int, where: str | None = None):
+    """Reads the given columns of one Iceberg table into an Arrow table. `where` is the scenario's row filter, built and
+    validated by the backend from (column, operator, values); never user-typed SQL."""
     alias = attach(db, cat)
     cols = ", ".join(ident(c) for c in columns) if columns else "*"
-    sql = f"SELECT {cols} FROM {alias}.{ident(namespace)}.{ident(table)} LIMIT {int(limit)}"
+    cond = f" WHERE {where}" if where else ""
+    sql = f"SELECT {cols} FROM {alias}.{ident(namespace)}.{ident(table)}{cond} LIMIT {int(limit)}"
     t0 = time.perf_counter()
     tbl = db.sql(sql).to_arrow_table()  # DuckDB 2.0: relation API
     return tbl, sql, round((time.perf_counter() - t0) * 1000, 1)

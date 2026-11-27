@@ -37,6 +37,8 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("target")] public string? Target { get; set; }
         [JsonPropertyName("label")] public string? Label { get; set; }
         [JsonPropertyName("description")] public string? Description { get; set; }
+        /// <summary>Join columns; null keeps what's saved, an empty list clears them.</summary>
+        [JsonPropertyName("join")] public List<OntologyJoinColumn>? Join { get; set; }
     }
 
     public sealed class OntologyRulesSaveRequest
@@ -149,7 +151,8 @@ namespace ValuePulse.Backend.API.Service
                     Source = r.SourceEntityId,
                     Target = r.TargetEntityId,
                     Label = r.RelationshipVerb,
-                    Description = r.Description
+                    Description = r.Description,
+                    Join = r.JoinColumns?.Select(j => new OntologyJoinColumn { Source = j.SourceColumn, Target = j.TargetColumn }).ToList(),
                 }).ToList() ?? new List<OntologyEdge>(),
                 Rules = (content.Rules ?? new()).Select(r => new OntologyRuleDto
                 {
@@ -165,6 +168,10 @@ namespace ValuePulse.Backend.API.Service
             _grounding.DecorateAsync(ToGraph(ontology), ontology);
 
         // ---------------------------------------------------------------- edit
+
+        /// <summary>A relationship's join columns as text, to tell whether they changed.</summary>
+        private static string JoinPrint(SemanticEdge r) =>
+            string.Join(",", (r.JoinColumns ?? new()).Select(j => $"{j.SourceColumn}={j.TargetColumn}".ToLowerInvariant()).OrderBy(x => x));
 
         public async Task<OntologyEntitiesGraph> SaveAsync(long productId, OntologySaveRequest request, CancellationToken ct = default)
         {
@@ -234,6 +241,10 @@ namespace ValuePulse.Backend.API.Service
                     InverseVerb = old?.InverseVerb ?? "",
                     Description = Clean(r.Description),
                     Cardinality = old?.Cardinality ?? "N:1",
+                    JoinColumns = r.Join == null
+                        ? old?.JoinColumns
+                        : r.Join.Where(j => !string.IsNullOrWhiteSpace(j.Source) && !string.IsNullOrWhiteSpace(j.Target))
+                            .Select(j => new JoinColumnPair { SourceColumn = j.Source!.Trim(), TargetColumn = j.Target!.Trim() }).ToList(),
                 });
             }
 
@@ -279,8 +290,8 @@ namespace ValuePulse.Backend.API.Service
                     foreach (var a in entity.KeyAttributes)
                         a.Column = OntologyGrounding.Resolve(a.Name, a.Column, cols);
 
-                var edgesNow = edges.Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + r.Description).OrderBy(x => x);
-                var edgesBefore = (content.Relationships ?? new()).Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + (r.Description ?? "")).OrderBy(x => x);
+                var edgesNow = edges.Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + r.Description + "|" + JoinPrint(r)).OrderBy(x => x);
+                var edgesBefore = (content.Relationships ?? new()).Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + (r.Description ?? "") + "|" + JoinPrint(r)).OrderBy(x => x);
                 var isNew = old == null;
                 var isChanged = isNew || Fingerprint(old!, cols) != Fingerprint(entity, cols) || !edgesNow.SequenceEqual(edgesBefore);
                 if (isChanged && cols != null)
@@ -310,7 +321,9 @@ namespace ValuePulse.Backend.API.Service
             var edgesAdded = edges.Count(r => !oldEdgeIndex.ContainsKey(EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb)));
             var edgesRemoved = oldEdgeIndex.Keys.Count(id => !edges.Any(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) == id));
 
-            if (changed.Count == 0 && added.Count == 0 && removed.Count == 0 && edgesAdded == 0 && edgesRemoved == 0)
+            // join columns changed on a relationship (the entities themselves may be untouched)
+            var joinsChanged = edges.Count(r => oldEdgeIndex.TryGetValue(EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb), out var o) && JoinPrint(o) != JoinPrint(r));
+            if (changed.Count == 0 && added.Count == 0 && removed.Count == 0 && edgesAdded == 0 && edgesRemoved == 0 && joinsChanged == 0)
                 return await ToGroundedGraphAsync(ontology); // nothing to save
 
             content.Entities = newEntities;

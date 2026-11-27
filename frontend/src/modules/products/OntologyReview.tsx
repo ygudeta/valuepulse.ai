@@ -49,7 +49,8 @@ const fail = (ctx: OntologyReviewContext, e: any) => {
 const ungroundedOf = (entity?: Entity) => (entity?.attributes ?? []).filter((a) => a.grounded === false);
 const ungroundedCount = (graph?: Graph) => (graph?.entities ?? []).reduce((n, e) => n + ungroundedOf(e).length, 0);
 
-const reviewedCount = (graph?: Graph) => (graph?.entities ?? []).filter((e) => e.review?.status && e.review.status != "ai").length;
+const reviewedCount = (graph?: Graph) =>
+    (graph?.entities ?? []).filter((e) => e.review?.status && e.review.status != "ai").length;
 
 const shortDate = (d?: VPTypeApp.DateTime | null) =>
     d ? new Date(d as any).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
@@ -61,7 +62,12 @@ const toPayloadEntity = (e: Entity) => ({
     description: e.description ?? "",
     symbol: e.symbol,
     color: e.color,
-    attributes: (e.attributes ?? []).map(({ name, type, description, column }) => ({ name, type, description, column })),
+    attributes: (e.attributes ?? []).map(({ name, type, description, column }) => ({
+        name,
+        type,
+        description,
+        column,
+    })),
 });
 
 /** Maps a repository column type onto one of the ontology attribute types. */
@@ -172,11 +178,15 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                                 anchor: (
                                     <button
                                         type="button"
-                                        class="vp:btn vp:btn-xs vp:btn-primary"
+                                        class="vp:btn vp:btn-primary vp:btn-xs"
                                         disabled={busy || !canCertify}
                                         onclick={() => act(ctx, $V.api.endpoints.products.ontologyCertify)}
                                     >
-                                        <i class={busy ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--checkmark-badge-01]"} />
+                                        <i
+                                            class={
+                                                busy ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--checkmark-badge-01]"
+                                            }
+                                        />
                                         {$L.l793}
                                     </button>
                                 ),
@@ -186,7 +196,7 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                     {m(FloatingPopper, {
                         options: { placement: "bottom-end" },
                         anchor: (
-                            <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" aria-label={$L.l796}>
+                            <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" aria-label={$L.l796}>
                                 <i class="vp:i-[hugeicons--clock-01]" />
                             </button>
                         ),
@@ -241,7 +251,7 @@ export const OntologyReviewChip: m.ClosureComponent<{ ctx: OntologyReviewContext
                             {status != "edited" && (
                                 <button
                                     type="button"
-                                    class={`vp:btn vp:btn-xs ${reviewed ? "vp:btn-ghost" : "vp:btn-success vp:btn-soft"}`}
+                                    class={`vp:btn vp:btn-xs ${reviewed ? "vp:btn-ghost" : "vp:btn-soft vp:btn-success"}`}
                                     disabled={busy || (!reviewed && ungroundedOf(entity).length > 0)}
                                     title={!reviewed && ungroundedOf(entity).length > 0 ? $L.l835 : undefined}
                                     onclick={() => {
@@ -262,7 +272,11 @@ export const OntologyReviewChip: m.ClosureComponent<{ ctx: OntologyReviewContext
                                     {reviewed ? $L.l802 : $L.l801}
                                 </button>
                             )}
-                            <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ctx.editing = { key: entity.key })}>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-xs"
+                                onclick={() => (ctx.editing = { key: entity.key })}
+                            >
                                 <i class={$A.icons.ui.edit} />
                                 {$L.l803}
                             </button>
@@ -276,7 +290,25 @@ export const OntologyReviewChip: m.ClosureComponent<{ ctx: OntologyReviewContext
 
 /* ------------------------------------------------------------------ editor */
 
-type DraftLink = { id: string; dir: "out" | "in"; other: string; label: string; description: string };
+type DraftLink = {
+    id: string;
+    dir: "out" | "in";
+    other: string;
+    label: string;
+    description: string;
+    /** join columns: `mine` on this entity's table, `theirs` on the other entity's */
+    join: Array<{ mine: string; theirs: string; evidence?: string }>;
+    /** null: not asked; [] none found; else what the data check returned */
+    suggesting?: boolean;
+    suggested?: Array<{
+        source: string;
+        target: string;
+        sampled: number;
+        matched: number;
+        overlap: number;
+        strong?: boolean;
+    }> | null;
+};
 type Draft = {
     key: string;
     isNew: boolean;
@@ -319,6 +351,11 @@ const makeDraft = (graph: Graph, key?: string): Draft => {
                 other: e.source == entity.key ? e.target : e.source,
                 label: e.label,
                 description: e.description ?? "",
+                join: (e.join ?? []).map((j) =>
+                    e.source == entity.key
+                        ? { mine: j.source, theirs: j.target }
+                        : { mine: j.target, theirs: j.source },
+                ),
             })),
     };
 };
@@ -346,7 +383,12 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                 draft.attributes = (full?.definitions ?? [])
                     .slice()
                     .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0))
-                    .map((d) => ({ name: d.name, type: toAttributeType(d.type), description: d.note ?? "", column: "" }));
+                    .map((d) => ({
+                        name: d.name,
+                        type: toAttributeType(d.type),
+                        description: d.note ?? "",
+                        column: "",
+                    }));
                 sourceNote = $L.l828.replace("%name%", full?.path || name);
             })
             .catch(() => (sourceNote = $L.l830.replace("%name%", repository.name)))
@@ -357,6 +399,133 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
     };
 
     const close = (ctx: OntologyReviewContext) => (ctx.editing = null);
+
+    /** Which columns join this entity to the other one, checked against the data (values that exist on both sides). */
+    const suggestJoin = (ctx: OntologyReviewContext, l: DraftLink) => {
+        if (draft.isNew) return;
+        l.suggesting = true;
+        $U.http
+            .query<any>({
+                url: `/products/${ctx.productId()}/ontology/joins/suggest`,
+                params: { source: draft.key, target: l.other },
+                background: true,
+            } as any)
+            .then((res: any) => {
+                const list = (Array.isArray(res) ? res : (res?.data ?? [])) as NonNullable<DraftLink["suggested"]>;
+                l.suggested = list;
+                // the strong matches (almost every value exists on the other side) become the join
+                /** pairs are alternatives (OR): only matches on the same column of the other entity combine (origin and dest
+                 *  both → iata_code); otherwise the most specific match wins (tail_number over the airline code) */
+                const byTarget = new Map<string, typeof list>();
+                list.filter((s) => s.strong).forEach((s) =>
+                    byTarget.set(s.target, [...(byTarget.get(s.target) ?? []), s]),
+                );
+                const strong =
+                    [...byTarget.values()].sort(
+                        (a, b) => Math.max(...b.map((s) => s.sampled)) - Math.max(...a.map((s) => s.sampled)),
+                    )[0] ?? [];
+                if (strong.length)
+                    l.join = strong.map((s) => ({
+                        mine: s.source,
+                        theirs: s.target,
+                        evidence: $L.l5238.replace("%m%", String(s.matched)).replace("%n%", String(s.sampled)),
+                    }));
+            })
+            .catch(() => (l.suggested = []))
+            .finally(() => ((l.suggesting = false), m.redraw()));
+    };
+
+    const joinEditor = (
+        ctx: OntologyReviewContext,
+        l: DraftLink,
+        mine: VPTypeProducts.OntologyEntityNode["columns"] | null,
+        theirs: VPTypeProducts.OntologyEntityNode["columns"] | null,
+    ) => {
+        if (!mine?.length || !theirs?.length) return null;
+        const colSelect = (value: string, list: NonNullable<typeof mine>, set: (v: string) => void) => (
+            <select
+                class="vp:select vp:min-w-0 vp:flex-1 vp:select-xs"
+                value={value}
+                onchange={(e: Event) => set((e.target as HTMLSelectElement).value)}
+            >
+                <option value="" disabled>
+                    {$L.l834}
+                </option>
+                {list.map((c) => (
+                    <option value={c.name} title={c.label ?? ""}>
+                        {c.name}
+                    </option>
+                ))}
+            </select>
+        );
+        return (
+            <div data-join>
+                <span data-join-head>
+                    <small>{$L.l5236}</small>
+                    {!draft.isNew && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-ghost vp:btn-xs"
+                            disabled={l.suggesting}
+                            onclick={() => suggestJoin(ctx, l)}
+                        >
+                            <i class={l.suggesting ? $A.icons.ui.spinnerRing : $A.icons.ui.sparkleFill} />
+                            {$L.l5237}
+                        </button>
+                    )}
+                </span>
+                {l.join.map((j, i) => (
+                    <div data-join-pair>
+                        {colSelect(j.mine, mine, (v) => ((j.mine = v), (j.evidence = undefined)))}
+                        <b>=</b>
+                        {colSelect(j.theirs, theirs, (v) => ((j.theirs = v), (j.evidence = undefined)))}
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-square vp:btn-ghost vp:btn-xs"
+                            onclick={() => l.join.splice(i, 1)}
+                        >
+                            <i class={$A.icons.ui.delete} />
+                        </button>
+                        {j.evidence && <em data-join-evidence>{j.evidence}</em>}
+                    </div>
+                ))}
+                {l.suggesting && <small data-join-note>{$L.l5242}</small>}
+                {!l.suggesting && !l.join.length && (
+                    <small data-join-note>{l.suggested && !l.suggested.length ? $L.l5241 : $L.l5239}</small>
+                )}
+                {/* weaker matches the check found, to pick by hand */}
+                {!l.suggesting &&
+                    (l.suggested ?? [])
+                        .filter((s) => !s.strong && !l.join.some((j) => j.mine == s.source && j.theirs == s.target))
+                        .map((s) => (
+                            <button
+                                type="button"
+                                data-join-candidate
+                                onclick={() =>
+                                    l.join.push({
+                                        mine: s.source,
+                                        theirs: s.target,
+                                        evidence: $L.l5238
+                                            .replace("%m%", String(s.matched))
+                                            .replace("%n%", String(s.sampled)),
+                                    })
+                                }
+                            >
+                                {s.source} = {s.target} ·{" "}
+                                {$L.l5238.replace("%m%", String(s.matched)).replace("%n%", String(s.sampled))}
+                            </button>
+                        ))}
+                <button
+                    type="button"
+                    class="vp:btn vp:w-fit vp:btn-ghost vp:btn-xs"
+                    onclick={() => l.join.push({ mine: "", theirs: "" })}
+                >
+                    <i class={$A.icons.ui.plus} />
+                    {$L.l5240}
+                </button>
+            </div>
+        );
+    };
 
     const submit = (ctx: OntologyReviewContext, remove = false) => {
         const graph = ctx.data!;
@@ -390,6 +559,13 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                           target: l.dir == "out" ? l.other : draft.key,
                           label: l.label,
                           description: l.description,
+                          join: l.join
+                              .filter((j) => j.mine && j.theirs)
+                              .map((j) =>
+                                  l.dir == "out"
+                                      ? { source: j.mine, target: j.theirs }
+                                      : { source: j.theirs, target: j.mine },
+                              ),
                       })),
               ];
         saving = true;
@@ -419,8 +595,12 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
             const graph = ctx.data;
             if (!graph) return null;
             const types = [...new Set(graph.entities.map((e) => e.type).filter(Boolean))],
-                attrTypes = [...new Set([...ATTRIBUTE_TYPES, ...graph.entities.flatMap((e) => e.attributes.map((a) => a.type))])].filter(Boolean),
-                candidates = graph.entities.filter((e) => e.key != draft.key).sort((a, b) => a.name.localeCompare(b.name)),
+                attrTypes = [
+                    ...new Set([...ATTRIBUTE_TYPES, ...graph.entities.flatMap((e) => e.attributes.map((a) => a.type))]),
+                ].filter(Boolean),
+                candidates = graph.entities
+                    .filter((e) => e.key != draft.key)
+                    .sort((a, b) => a.name.localeCompare(b.name)),
                 /** Real columns of this entity's table: when present every attribute must point at one. */
                 columns = graph.entities.find((e) => e.key == draft.key)?.columns ?? null,
                 columnNames = new Set((columns ?? []).map((c) => c.name)),
@@ -450,7 +630,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                             type="button"
                                             role="radio"
                                             aria-checked={String(source == value)}
-                                            class={`vp:btn vp:btn-xs vp:join-item vp:flex-1 ${source == value ? "vp:btn-primary" : ""}`}
+                                            class={`vp:join-item vp:btn vp:flex-1 vp:btn-xs ${source == value ? "vp:btn-primary" : ""}`}
                                             onclick={() => {
                                                 source = value;
                                                 sourceNote = "";
@@ -463,7 +643,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                 {source == "asset" &&
                                     (assets.length ? (
                                         <select
-                                            class="vp:select vp:select-sm vp:w-full"
+                                            class="vp:select vp:w-full vp:select-sm"
                                             aria-label={$L.l826}
                                             disabled={sourceLoading}
                                             value={sourceAssetId}
@@ -479,7 +659,9 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                             {assets.map((a) => (
                                                 <option value={String(a.id)}>
                                                     {a.name}
-                                                    {a.repository?.name && a.repository.name != a.name ? ` · ${a.repository.name}` : ""}
+                                                    {a.repository?.name && a.repository.name != a.name
+                                                        ? ` · ${a.repository.name}`
+                                                        : ""}
                                                 </option>
                                             ))}
                                         </select>
@@ -489,7 +671,11 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                 {source == "connection" &&
                                     m(RepositoryPick, {
                                         anchor: (
-                                            <button type="button" class="vp:btn vp:btn-sm vp:w-full" disabled={sourceLoading}>
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:w-full vp:btn-sm"
+                                                disabled={sourceLoading}
+                                            >
                                                 <i class={$A.icons.ui.library} />
                                                 {$L.l827}
                                             </button>
@@ -514,7 +700,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                         <label>
                             <span>{$L.l806}</span>
                             <input
-                                class="vp:input vp:input-sm vp:w-full"
+                                class="vp:input vp:w-full vp:input-sm"
                                 required
                                 maxlength={80}
                                 value={draft.name}
@@ -524,7 +710,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                         <label>
                             <span>{$L.l807}</span>
                             <input
-                                class="vp:input vp:input-sm vp:w-full"
+                                class="vp:input vp:w-full vp:input-sm"
                                 list="ontology-entity-types"
                                 value={draft.type}
                                 oninput={(e: InputEvent) => (draft.type = (e.target as HTMLInputElement).value)}
@@ -538,10 +724,12 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                         <label>
                             <span>{$L.l808}</span>
                             <textarea
-                                class="vp:textarea vp:textarea-sm vp:w-full"
+                                class="vp:textarea vp:w-full vp:textarea-sm"
                                 rows={3}
                                 value={draft.description}
-                                oninput={(e: InputEvent) => (draft.description = (e.target as HTMLTextAreaElement).value)}
+                                oninput={(e: InputEvent) =>
+                                    (draft.description = (e.target as HTMLTextAreaElement).value)
+                                }
                             />
                         </label>
 
@@ -555,14 +743,14 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                 <li>
                                     <div class="vp:join vp:w-full">
                                         <input
-                                            class="vp:input vp:input-sm vp:join-item vp:flex-2"
+                                            class="vp:join-item vp:input vp:flex-2 vp:input-sm"
                                             placeholder={$L.l810}
                                             aria-label={$L.l810}
                                             value={a.name}
                                             oninput={(e: InputEvent) => (a.name = (e.target as HTMLInputElement).value)}
                                         />
                                         <select
-                                            class="vp:select vp:select-sm vp:join-item vp:flex-1"
+                                            class="vp:join-item vp:select vp:flex-1 vp:select-sm"
                                             aria-label={$L.l807}
                                             value={a.type}
                                             onchange={(e: Event) => (a.type = (e.target as HTMLSelectElement).value)}
@@ -573,7 +761,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                         </select>
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
                                             aria-label={$L.l045}
                                             onclick={() => draft.attributes.splice(i, 1)}
                                         >
@@ -582,14 +770,15 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                     </div>
                                     {columns && (
                                         <select
-                                            class={`vp:select vp:select-xs vp:w-full ${columnNames.has(a.column) ? "" : "vp:select-warning"}`}
+                                            class={`vp:select vp:w-full vp:select-xs ${columnNames.has(a.column) ? "" : "vp:select-warning"}`}
                                             aria-label={$L.l833}
                                             data-attribute-column
                                             value={columnNames.has(a.column) ? a.column : ""}
                                             onchange={(e: Event) => {
                                                 a.column = (e.target as HTMLSelectElement).value;
                                                 const picked = columns.find((c) => c.name == a.column);
-                                                if (picked && !a.name.trim()) a.name = picked.label || toEntityName(picked.name);
+                                                if (picked && !a.name.trim())
+                                                    a.name = picked.label || toEntityName(picked.name);
                                                 if (picked?.type) a.type = toAttributeType(picked.type);
                                             }}
                                         >
@@ -605,19 +794,23 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                         </select>
                                     )}
                                     <input
-                                        class="vp:input vp:input-xs vp:w-full"
+                                        class="vp:input vp:w-full vp:input-xs"
                                         placeholder={$L.l808}
                                         aria-label={$L.l808}
                                         value={a.description}
-                                        oninput={(e: InputEvent) => (a.description = (e.target as HTMLInputElement).value)}
+                                        oninput={(e: InputEvent) =>
+                                            (a.description = (e.target as HTMLInputElement).value)
+                                        }
                                     />
                                 </li>
                             ))}
                         </ol>
                         <button
                             type="button"
-                            class="vp:btn vp:btn-xs vp:btn-ghost"
-                            onclick={() => draft.attributes.push({ name: "", type: "string", description: "", column: "" })}
+                            class="vp:btn vp:btn-ghost vp:btn-xs"
+                            onclick={() =>
+                                draft.attributes.push({ name: "", type: "string", description: "", column: "" })
+                            }
                         >
                             <i class={$A.icons.ui.plus} />
                             {$L.l809}
@@ -634,30 +827,38 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                     <div class="vp:join vp:w-full">
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
                                             title={l.dir == "out" ? $L.l819 : $L.l820}
                                             aria-label={l.dir == "out" ? $L.l819 : $L.l820}
                                             onclick={() => (l.dir = l.dir == "out" ? "in" : "out")}
                                         >
-                                            <i class={l.dir == "out" ? $A.icons.ui.arrowRight : "vp:i-[hugeicons--arrow-left-02]"} />
+                                            <i
+                                                class={
+                                                    l.dir == "out"
+                                                        ? $A.icons.ui.arrowRight
+                                                        : "vp:i-[hugeicons--arrow-left-02]"
+                                                }
+                                            />
                                         </button>
                                         <input
-                                            class="vp:input vp:input-sm vp:join-item vp:flex-1"
+                                            class="vp:join-item vp:input vp:flex-1 vp:input-sm"
                                             placeholder={$L.l812}
                                             aria-label={$L.l812}
                                             value={l.label}
-                                            oninput={(e: InputEvent) => (l.label = (e.target as HTMLInputElement).value)}
+                                            oninput={(e: InputEvent) =>
+                                                (l.label = (e.target as HTMLInputElement).value)
+                                            }
                                         />
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-sm vp:join-item vp:btn-square"
+                                            class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
                                             onclick={() => draft.links.splice(i, 1)}
                                         >
                                             <i class={$A.icons.ui.delete} />
                                         </button>
                                     </div>
                                     <select
-                                        class="vp:select vp:select-xs vp:w-full"
+                                        class="vp:select vp:w-full vp:select-xs"
                                         aria-label={$L.l813}
                                         value={l.other}
                                         onchange={(e: Event) => (l.other = (e.target as HTMLSelectElement).value)}
@@ -669,14 +870,30 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                             <option value={c.key}>{c.name}</option>
                                         ))}
                                     </select>
+                                    {l.other &&
+                                        joinEditor(
+                                            ctx,
+                                            l,
+                                            columns,
+                                            graph.entities.find((e) => e.key == l.other)?.columns ?? null,
+                                        )}
                                 </li>
                             ))}
                         </ol>
                         <button
                             type="button"
-                            class="vp:btn vp:btn-xs vp:btn-ghost"
+                            class="vp:btn vp:btn-ghost vp:btn-xs"
                             disabled={!candidates.length}
-                            onclick={() => draft.links.push({ id: $U.random.id(), dir: "out", other: "", label: "", description: "" })}
+                            onclick={() =>
+                                draft.links.push({
+                                    id: $U.random.id(),
+                                    dir: "out",
+                                    other: "",
+                                    label: "",
+                                    description: "",
+                                    join: [],
+                                })
+                            }
                         >
                             <i class={$A.icons.ui.plus} />
                             {$L.l811}
@@ -691,12 +908,17 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                         <div data-actions>
                             <button
                                 type="submit"
-                                class="vp:btn vp:btn-sm vp:btn-primary"
+                                class="vp:btn vp:btn-primary vp:btn-sm"
                                 disabled={
                                     !draft.name.trim() ||
-                                    (!!columns && draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column)))
+                                    (!!columns &&
+                                        draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column)))
                                 }
-                                title={columns && draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column)) ? $L.l835 : undefined}
+                                title={
+                                    columns && draft.attributes.some((a) => a.name.trim() && !columnNames.has(a.column))
+                                        ? $L.l835
+                                        : undefined
+                                }
                             >
                                 <i class={saving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
                                 {$L.l814}
@@ -707,7 +929,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                             {!draft.isNew && (
                                 <button
                                     type="button"
-                                    class="vp:btn vp:btn-sm vp:btn-ghost vp:ml-auto vp:text-error"
+                                    class="vp:btn vp:ml-auto vp:btn-ghost vp:text-error vp:btn-sm"
                                     onclick={() => (confirmDelete ? submit(ctx, true) : (confirmDelete = true))}
                                 >
                                     <i class={$A.icons.ui.delete} />

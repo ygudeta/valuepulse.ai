@@ -48,6 +48,11 @@ public sealed class DataAccessController : ControllerBase
         return Ok(new { defaultDays = def, maxDays = max, sensitivity = sens, approver = await _svc.DecidesAnyAsync(User, ct), managesDepartments = DataAccessRequests.CanManageDepartments(User), managesDomains = DataAccessRequests.CanManageDomains(User) });
     }
 
+    /// <summary>Why the caller can't read a product's or table's data, and what they can do (the "access needed" panel).</summary>
+    [HttpGet("state")]
+    public Task<ActionResult> State([FromQuery] long? productId, [FromQuery] string? tableId, CancellationToken ct) =>
+        Run(() => _svc.StateAsync(User, productId, tableId, ct));
+
     // domains (the same records as Company › Domains; "departments" routes kept for older clients)
     [HttpGet("domains")]
     public Task<ActionResult> Domains(CancellationToken ct) => Run(() => _svc.DepartmentsAsync(ct));

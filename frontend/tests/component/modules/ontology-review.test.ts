@@ -115,11 +115,26 @@ describe("Ontology review", () => {
         // both relationships touching the entity are kept, in the right direction
         expect(body.edges).toEqual(
             expect.arrayContaining([
-                { source: "crew", target: "flight", label: "ASSIGNED_TO", description: "" },
-                { source: "flight", target: "airport", label: "DEPARTS_FROM", description: "" },
+                // join columns travel with the relationship (none set here)
+                { source: "crew", target: "flight", label: "ASSIGNED_TO", description: "", join: [] },
+                { source: "flight", target: "airport", label: "DEPARTS_FROM", description: "", join: [] },
             ]),
         );
         expect(ctx.editing).toBeNull();
+    });
+
+    test("a relationship's join columns survive an edit, oriented source → target from either end", async () => {
+        const g = graph();
+        // crew ASSIGNED_TO flight, joined on crew.flight_ref = flight.flight_id; edited from the flight (the target)
+        g.edges = g.edges.map((e: any) =>
+            e.label == "ASSIGNED_TO" ? { ...e, join: [{ source: "flight_ref", target: "flight_id" }] } : e,
+        );
+        const ctx = ctxFor(g, { editing: { key: "flight" } });
+        root = renderComponent(OntologyEntityEditor, { ctx });
+        (root.querySelector("form") as HTMLFormElement).dispatchEvent(new Event("submit"));
+        await flushRedraw();
+        const saved = calls[0].body.edges.find((e: any) => e.label == "ASSIGNED_TO");
+        expect(saved).toMatchObject({ source: "crew", target: "flight", join: [{ source: "flight_ref", target: "flight_id" }] });
     });
 
     test("deleting needs a second click and removes the entity with its relationships", async () => {

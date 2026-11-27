@@ -215,7 +215,7 @@ class Workspace:
         sp = data["spark"]
         try:
             tbl, sql, ms = spark_reader.read(sp["remote"], sp["catalog"], sp["namespace"], sp["table"], sp.get("columns") or [],
-                                             int(sp.get("limit") or 500000))
+                                             int(sp.get("limit") or 500000), sp.get("where"))
         except Exception as e:
             raise DataError(f"{ds.label}: Spark could not read Iceberg table {sp['namespace']}.{sp['table']}: {str(e)[:300]}") from e
         self.reads.append({"dataset": ds.name, "sql": sql, "ms": ms, "rows": tbl.num_rows, "bytes": tbl.nbytes})
@@ -239,7 +239,7 @@ class Workspace:
             self._ice_db = iceberg_reader.connect()
         try:
             tbl, sql, ms = iceberg_reader.read(self._ice_db, ice["catalog"], ice["namespace"], ice["table"],
-                                               ice.get("columns") or [], int(ice.get("limit") or 500000))
+                                               ice.get("columns") or [], int(ice.get("limit") or 500000), ice.get("where"))
         except Exception as e:
             raise DataError(f"{ds.label}: reading Iceberg table {ice['namespace']}.{ice['table']} failed: {str(e)[:300]}") from e
         self.reads.append({"dataset": ds.name, "sql": sql, "ms": ms, "rows": tbl.num_rows, "bytes": tbl.nbytes})

@@ -128,6 +128,20 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         /// 1:1, 1:N, N:M
         /// </summary>
         public string Cardinality { get; set; }
+
+        /// <summary>
+        /// The columns the relationship joins on, when the tables can't say it themselves (no declared keys, as in
+        /// most lakehouse tables, or differently named columns: flight.assigned_tail = aircraft.tail_number).
+        /// Source column belongs to the source entity's table, target column to the target's. Empty = resolve from
+        /// declared keys and saved joins.
+        /// </summary>
+        public List<JoinColumnPair> JoinColumns { get; set; }
+    }
+
+    public class JoinColumnPair
+    {
+        public string SourceColumn { get; set; }
+        public string TargetColumn { get; set; }
     }
 }
 

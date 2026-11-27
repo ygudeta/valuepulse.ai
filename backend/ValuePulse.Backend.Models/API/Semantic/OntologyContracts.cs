@@ -21,6 +21,19 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         [JsonPropertyName("description")]
         public string Description { get; set; }
+
+        /// <summary>Join columns set on the relationship ({source, target} column names); empty = resolved from keys.</summary>
+        [JsonPropertyName("join")]
+        public List<OntologyJoinColumn> Join { get; set; }
+    }
+
+    public class OntologyJoinColumn
+    {
+        [JsonPropertyName("source")]
+        public string Source { get; set; }
+
+        [JsonPropertyName("target")]
+        public string Target { get; set; }
     }
 
     public class OntologyEntityAttribute
@@ -194,6 +207,11 @@ namespace ValuePulse.Backend.Models.API.Semantic
         // Pointer to OntologyEntityNode.key.
         [JsonPropertyName("entity")]
         public string Entity { get; set; }
+
+        /// <summary>The row as the source has it: every column of the table by its physical name (the source of truth;
+        /// `values` only covers the ontology's attributes).</summary>
+        [JsonPropertyName("fields")]
+        public Dictionary<string, object> Fields { get; set; }
     }
 
     /// <summary>Why a Data-tab list is empty or needs care, shown to the user instead of a generic "no data".</summary>
@@ -225,6 +243,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>Entity the user is looking at (a hint for where to start).</summary>
         [JsonPropertyName("entity")]
         public string Entity { get; set; }
+
+        /// <summary>How many top rows the answer graph starts from (the graph's "root nodes" setting; 1-30, default 10).</summary>
+        [JsonPropertyName("rows")]
+        public int? Rows { get; set; }
     }
 
     public class InvestigationResult
@@ -272,6 +294,80 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>Set when no valid path could be built; the summary then explains why.</summary>
         [JsonPropertyName("error")]
         public string Error { get; set; }
+
+        /// <summary>The answer as a graph: the rows the answer is based on, linked by the path's joins.</summary>
+        [JsonPropertyName("graph")]
+        public InvestigationGraph Graph { get; set; }
+
+        /// <summary>Where the queries ran, e.g. "PostgreSQL · retail" (for "Show how").</summary>
+        [JsonPropertyName("source")]
+        public string Source { get; set; }
+    }
+
+    public class InvestigationGraph
+    {
+        [JsonPropertyName("nodes")]
+        public List<InvestigationNode> Nodes { get; set; } = new();
+
+        [JsonPropertyName("edges")]
+        public List<InvestigationEdge> Edges { get; set; } = new();
+    }
+
+    public class InvestigationNode
+    {
+        [JsonPropertyName("key")]
+        public string Key { get; set; }
+
+        [JsonPropertyName("name")]
+        public string Name { get; set; }
+
+        [JsonPropertyName("entity")]
+        public string Entity { get; set; }
+
+        [JsonPropertyName("entityName")]
+        public string EntityName { get; set; }
+
+        /// <summary>The path step this row belongs to.</summary>
+        [JsonPropertyName("step")]
+        public int Step { get; set; }
+
+        /// <summary>Position in the step's ranking (0 = first), when the step is ranked.</summary>
+        [JsonPropertyName("rank")]
+        public int? Rank { get; set; }
+
+        /// <summary>The ranked value (e.g. hourly wage), when the step is ranked by a number.</summary>
+        [JsonPropertyName("measure")]
+        public double? Measure { get; set; }
+
+        [JsonPropertyName("columns")]
+        public List<string> Columns { get; set; } = new();
+
+        [JsonPropertyName("values")]
+        public List<object> Values { get; set; } = new();
+
+        /// <summary>Every column of the source row by its physical name.</summary>
+        [JsonPropertyName("fields")]
+        public Dictionary<string, object> Fields { get; set; }
+
+        /// <summary>"row" (a source row) or "group" (a value the answer breaks the rows down by, e.g. a disruption type).</summary>
+        [JsonPropertyName("kind")]
+        public string Kind { get; set; } = "row";
+
+        /// <summary>For a group: how many of the answer's rows have this value.</summary>
+        [JsonPropertyName("count")]
+        public long? Count { get; set; }
+    }
+
+    public class InvestigationEdge
+    {
+        [JsonPropertyName("source")]
+        public string Source { get; set; }
+
+        [JsonPropertyName("target")]
+        public string Target { get; set; }
+
+        [JsonPropertyName("label")]
+        public string Label { get; set; }
     }
 
     public class InvestigationStep
@@ -325,6 +421,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>Column the examples / list are ordered by, when the plan ranked them.</summary>
         [JsonPropertyName("rankedBy")]
         public string RankedBy { get; set; }
+
+        /// <summary>The SQL that lists this step's rows (read-only, shown under "Show how").</summary>
+        [JsonPropertyName("sql")]
+        public string Sql { get; set; }
     }
 
     public class InvestigationMeasure
@@ -334,6 +434,11 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         [JsonPropertyName("value")]
         public double? Value { get; set; }
+
+        /// <summary>How many of the step's rows have a value for this measure (sum/avg/min/max skip empty rows), so
+        /// "average delay 45" can say it rests on 1 of 4 disruptions.</summary>
+        [JsonPropertyName("recorded")]
+        public long? Recorded { get; set; }
     }
 
     public record ConceptDataResult(List<OntologyItemRow> Rows, long Total, OntologyDataNotice Notice);

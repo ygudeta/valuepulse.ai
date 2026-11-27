@@ -81,6 +81,8 @@ declare global {
             target: string;
             label: string;
             description?: string;
+            /** Join columns set on the relationship: source = a column of the source entity's table */
+            join?: Array<{ source: string; target: string }> | null;
         };
 
         type OntologyEntityNode = {
@@ -121,6 +123,8 @@ declare global {
             key: string;
             name: string;
             values: VPTypeProducts.OntologyItemValues;
+            /** The source row: every column of the table by its physical name (the source of truth) */
+            fields?: Record<string, unknown> | null;
             /**
              * Entity
              * Key of the corresponding entity node
@@ -181,11 +185,13 @@ declare global {
             tableTotal?: number | null;
             /** Data-quality caveat, e.g. ids reused in the source -> upper bound */
             caveat?: string | null;
-            measures: Array<{ label: string; value?: number | null }>;
+            measures: Array<{ label: string; value?: number | null; recorded?: number | null }>;
             breakdowns: Array<{ attribute: string; values: Array<{ value: string; count: number }> }>;
             columns: Array<string>;
             examples: Array<VPTypeProducts.OntologyItemNode>;
             rankedBy?: string | null;
+            /** The SQL behind this step (read-only), shown under "Show how" */
+            sql?: string | null;
         };
 
         type InvestigationResult = {
@@ -205,6 +211,29 @@ declare global {
             notInData: Array<string>;
             warnings: Array<string>;
             error?: string | null;
+            /** The answer as a graph: the rows it is based on, linked by the path's joins */
+            graph?: VPTypeProducts.InvestigationGraph | null;
+            /** Where the queries ran, e.g. "BigQuery · retail" */
+            source?: string | null;
+        };
+
+        type InvestigationGraph = {
+            nodes: Array<{
+                key: string;
+                name: string;
+                entity: string;
+                entityName: string;
+                step: number;
+                rank?: number | null;
+                measure?: number | null;
+                columns: Array<string>;
+                values: Array<unknown>;
+                fields?: Record<string, unknown> | null;
+                /** "group": a value the answer breaks its rows down by (e.g. a disruption type) */
+                kind?: "row" | "group";
+                count?: number | null;
+            }>;
+            edges: Array<{ source: string; target: string; label?: string | null }>;
         };
 
         type OntologyItemsGraph = {

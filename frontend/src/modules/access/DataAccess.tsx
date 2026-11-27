@@ -81,7 +81,7 @@ const policy = async () => (policyCache ??= await api<Policy>("/access/data/poli
 // =============================================================== request form
 
 /** The request form: read-only, a reason, how long. `product` given: asked from that product (PulseIQ, a product page). */
-const RequestForm: m.ClosureComponent<{ product?: Product; done: () => void; close: () => void }> = ({ attrs }) => {
+export const RequestForm: m.ClosureComponent<{ product?: Product; done: () => void; close: () => void }> = ({ attrs }) => {
     const s = {
         product: attrs.product ?? (null as Product | null),
         q: "",

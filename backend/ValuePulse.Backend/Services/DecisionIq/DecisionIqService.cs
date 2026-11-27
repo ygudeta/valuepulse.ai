@@ -857,7 +857,11 @@ public sealed class DecisionIqService
         else if (scenario.Options.Engine != DecisionIqCatalog.DefaultEngine)
             throw new DecisionIqException(400, $"Unknown engine '{scenario.Options.Engine}'.");
         else run.Engine = "Compute pushdown";
-        var solverChoice = (await _solvers.CatalogAsync(ct)).FirstOrDefault(x => x.Id == scenario.Options.Solver);
+        var catalog = await _solvers.CatalogAsync(ct);
+        // "compare" needs two or more solvers; with only one installed the run uses HiGHS instead of failing
+        if (scenario.Options.Solver == "compare" && catalog.FirstOrDefault(x => x.Id == "compare") is { Available: false })
+            scenario.Options.Solver = DecisionIqCatalog.DefaultSolver;
+        var solverChoice = catalog.FirstOrDefault(x => x.Id == scenario.Options.Solver);
         if (solverChoice == null || !solverChoice.Available)
             throw new DecisionIqException(400, $"{solverChoice?.Label ?? $"Solver '{scenario.Options.Solver}'"} can't run: {solverChoice?.Description ?? "unknown solver"} Pick another solver in Engine & solver.");
 
@@ -963,21 +967,23 @@ public sealed class DecisionIqService
                     if (cols.Any(c => string.Equals(c.Name, kv.Value, StringComparison.OrdinalIgnoreCase))) mapping[kv.Key] = kv.Value;
             var physicalCols = mapping.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var mappingJson = new JsonObject(mapping.Select(kv => new KeyValuePair<string, JsonNode?>(kv.Key, kv.Value)));
+            var filters = RowFilters.Validate(b.Filters, cols, ds.Label);
             await Progress($"Reading {ds.Label} from {entity.Name}{(engine == null ? "" : $" with {engine.Name}")}", 2, 4);
             RunStep step;
             if (engine == null)
             {
-                var (arrow, _, readStep) = await ReadAsync(tableId, entity.Name, physicalCols, ds.Label, ct);
+                var (arrow, _, readStep) = await ReadAsync(tableId, entity.Name, physicalCols, ds.Label, ct, filters);
                 step = readStep;
                 datasets[ds.Name] = new JsonObject { ["arrow"] = Convert.ToBase64String(arrow), ["mapping"] = mappingJson };
             }
             else
             {
-                (step, var payload) = await ReadViaEngineAsync(engine, tableId, entity.Name, physicalCols, ds.Label, ct);
+                (step, var payload) = await ReadViaEngineAsync(engine, tableId, entity.Name, physicalCols, ds.Label, ct, filters);
                 payload["mapping"] = mappingJson;
                 datasets[ds.Name] = payload;
             }
             step.Columns = runCols;
+            if (filters.Count > 0) step.Detail += $" Rows where {RowFilters.Describe(filters)}.";
             var raw2 = runCols.Count(c => c.Property == null);
             if (raw2 > 0) step.Detail += $" {raw2} column(s) are not ontology properties.";
             run.Steps.Add(step);
@@ -1120,14 +1126,15 @@ public sealed class DecisionIqService
     }
 
     /// <summary>Reads the bound columns of a table from its source as an Arrow stream (projection pushdown).</summary>
-    private async Task<(byte[] Arrow, long Rows, RunStep Step)> ReadAsync(string tableId, string entityName, List<string> columns, string datasetLabel, CancellationToken ct)
+    private async Task<(byte[] Arrow, long Rows, RunStep Step)> ReadAsync(string tableId, string entityName, List<string> columns, string datasetLabel, CancellationToken ct,
+        List<(RowFilter F, ColumnVertex Col)>? filters = null)
     {
         var connection = await ResolveConnectionAsync(tableId)
                          ?? throw new DecisionIqException(409, $"No connection found for {entityName}'s table.");
         var table = await GetTableAsync(tableId) ?? throw new DecisionIqException(409, $"{entityName}'s table is no longer in the catalog.");
         var tableName = table.FullName ?? table.Name;
         var dialect = Dialect(connection.PlatformName);
-        var sql = OntologyGraphExplorerService.BuildSelect(dialect, tableName, columns, MaxRows);
+        var sql = OntologyGraphExplorerService.BuildSelect(dialect, tableName, columns, MaxRows, 0, filters == null ? null : RowFilters.Where(filters, dialect));
         var ctx = new DefaultHttpContext();
         using var buffer = new MemoryStream();
         ctx.Response.Body = buffer;
@@ -1175,8 +1182,10 @@ public sealed class DecisionIqService
     /// <summary>Reads a bound table through a composable engine: the engine catalog that serves the table's connection
     /// reads the Iceberg table from object storage (Trino here; Spark and DuckDB through the DecisionIQ service).</summary>
     private async Task<(RunStep Step, JsonObject Payload)> ReadViaEngineAsync(ValuePulse.Backend.API.Services.Engines.ComposableEngineDoc engine,
-        string tableId, string entityName, List<string> columns, string datasetLabel, CancellationToken ct)
+        string tableId, string entityName, List<string> columns, string datasetLabel, CancellationToken ct,
+        List<(RowFilter F, ColumnVertex Col)>? filters = null)
     {
+        filters ??= new();
         var connection = await ResolveConnectionAsync(tableId) ?? throw new DecisionIqException(409, $"No connection found for {entityName}'s table.");
         var table = await GetTableAsync(tableId) ?? throw new DecisionIqException(409, $"{entityName}'s table is no longer in the catalog.");
         var fullName = table.FullName ?? table.Name;
@@ -1199,9 +1208,11 @@ public sealed class DecisionIqService
                 Kind = "read", Label = $"{datasetLabel} ← {entityName}",
                 Detail = $"Spark read {{rows}} rows × {columns.Count} columns from {where}.",
                 Platform = "spark", Connection = engine.Name, Table = fullName, Entity = entityName,
-                Sql = $"SELECT {string.Join(", ", columns)} FROM {match.Catalog.Name}.{match.Namespace}.{match.Table}",
+                Sql = $"SELECT {string.Join(", ", columns)} FROM {match.Catalog.Name}.{match.Namespace}.{match.Table}" + (filters.Count > 0 ? $" WHERE {RowFilters.Where(filters, "spark")}" : ""),
             };
-            return (step, new JsonObject { ["spark"] = ValuePulse.Backend.API.Services.Engines.ComposableEngineService.SparkDataset(engine, cat, match.Namespace, match.Table, columns, MaxRows) });
+            var sparkDs = ValuePulse.Backend.API.Services.Engines.ComposableEngineService.SparkDataset(engine, cat, match.Namespace, match.Table, columns, MaxRows);
+            if (filters.Count > 0) sparkDs["where"] = RowFilters.Where(filters, "spark");
+            return (step, new JsonObject { ["spark"] = sparkDs });
         }
         if (engine.Type == "duckdb")
         {
@@ -1210,13 +1221,16 @@ public sealed class DecisionIqService
                 Kind = "read", Label = $"{datasetLabel} ← {entityName}",
                 Detail = $"DuckDB read {{rows}} rows × {columns.Count} columns from {where}.",
                 Platform = "duckdb", Connection = engine.Name, Table = fullName, Entity = entityName,
-                Sql = $"SELECT {string.Join(", ", columns)} FROM {match.Catalog.Name}.{match.Namespace}.{match.Table}",
+                Sql = $"SELECT {string.Join(", ", columns)} FROM {match.Catalog.Name}.{match.Namespace}.{match.Table}" + (filters.Count > 0 ? $" WHERE {RowFilters.Where(filters, "duckdb")}" : ""),
             };
-            return (step, new JsonObject { ["iceberg"] = ValuePulse.Backend.API.Services.Engines.ComposableEngineService.DuckDbDataset(cat, match.Namespace, match.Table, columns, MaxRows) });
+            var duckDs = ValuePulse.Backend.API.Services.Engines.ComposableEngineService.DuckDbDataset(cat, match.Namespace, match.Table, columns, MaxRows);
+            if (filters.Count > 0) duckDs["where"] = RowFilters.Where(filters, "duckdb");
+            return (step, new JsonObject { ["iceberg"] = duckDs });
         }
         try
         {
-            var (arrow, rows, sql, ms) = await _engines.ReadArrowAsync(engine, cat, match.Namespace, match.Table, columns, MaxRows, ct);
+            var (arrow, rows, sql, ms) = await _engines.ReadArrowAsync(engine, cat, match.Namespace, match.Table, columns, MaxRows, ct,
+                filters.Count > 0 ? RowFilters.Where(filters, "trino") : null);
             var step = new RunStep
             {
                 Kind = "read", Label = $"{datasetLabel} ← {entityName}",

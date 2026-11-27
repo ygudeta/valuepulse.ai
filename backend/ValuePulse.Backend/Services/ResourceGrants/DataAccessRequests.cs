@@ -487,6 +487,94 @@ public sealed class DataAccessRequests
         }).ToList();
     }
 
+    // ------------------------------------------------------------------ access state (the "access needed" panel)
+
+    public sealed class AccessStateDto
+    {
+        /// <summary>ok | not-found | technical | confidential | restricted | no-data-role | pending | ended</summary>
+        [JsonPropertyName("state")] public string State { get; set; } = "ok";
+        [JsonPropertyName("canRead")] public bool CanRead { get; set; }
+        [JsonPropertyName("canRequest")] public bool CanRequest { get; set; }
+        [JsonPropertyName("product")] public object? Product { get; set; }
+        [JsonPropertyName("owner")] public object? Owner { get; set; }
+        [JsonPropertyName("maxDays")] public int MaxDays { get; set; }
+        [JsonPropertyName("request")] public object? Request { get; set; }
+        [JsonPropertyName("endedAt")] public DateTime? EndedAt { get; set; }
+    }
+
+    /// <summary>
+    /// Why the caller can't read a data product's (or a table's) data, and what they can do: request it, see their pending
+    /// request, or ask the owner. Hidden products answer "not-found" without details (their existence isn't confirmed).
+    /// </summary>
+    public async Task<AccessStateDto> StateAsync(ClaimsPrincipal user, long? productId, string? tableId, CancellationToken ct)
+    {
+        var co = _current.CompanyId;
+        ProductDB? product = null;
+        if (productId is long pid)
+            product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid && p.CompanyId == co, ct);
+        else if (!string.IsNullOrWhiteSpace(tableId))
+        {
+            var key = tableId!.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? tableId[6..] : tableId;
+            var assets = await _db.Products.AsNoTracking().Where(p => p.CompanyId == co && p.RepositoryId == key).ToListAsync(ct);
+            // the asset the caller can find, preferring one they could request
+            foreach (var a in assets)
+                if (await _access.HasProductPermissionAsync(a.Id, "productDetailsRead", user, ct)) { product = a; break; }
+            if (product == null && assets.Count == 0)
+            {
+                // a table no data product is built on: only technical access applies
+                var tech = await _access.HasRepositoryPermissionAsync(key, "repositoryQuery", user, ct);
+                return new AccessStateDto { State = tech ? "ok" : "technical", CanRead = tech };
+            }
+        }
+        if (product == null || !await _access.HasProductPermissionAsync(product.Id, "productDetailsRead", user, ct))
+            return new AccessStateDto { State = "not-found" };
+
+        var canRead = await _access.HasProductPermissionAsync(product.Id, "productQuery", user, ct);
+        // a table opened in Explorer also needs technical access to tables (data products are the business path)
+        var noTech = !string.IsNullOrWhiteSpace(tableId)
+                     && !await _access.HasRepositoryPermissionAsync(product.RepositoryId ?? "", "repositoryQuery", user, ct);
+        var deps = (await _db.Companies.AsNoTracking().Where(c => c.Id == co).Select(c => c.Departments).FirstOrDefaultAsync(ct)) ?? new();
+        var dep = deps.FirstOrDefault(d => d.Id == product.Department);
+        var sens = product.Sensitivity ?? "internal";
+        var owner = await _db.Users.AsNoTracking().Where(u => u.Id == product.OwnerId).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).FirstOrDefaultAsync(ct);
+        var dto = new AccessStateDto
+        {
+            CanRead = canRead,
+            Product = new
+            {
+                id = product.Id, name = product.Name, kit = product.Kit, sensitivity = sens,
+                domain = dep == null ? null : new { id = dep.Id, name = dep.Name, symbol = dep.Symbol, color = dep.Color },
+            },
+            Owner = owner,
+            MaxDays = MaxDaysFor(product.Sensitivity),
+        };
+        if (noTech) { dto.State = "technical"; dto.CanRead = false; return dto; }
+        if (canRead) return dto;
+
+        var pending = await _db.Workflows.AsNoTracking()
+            .Where(w => w.CompanyId == co && w.Type == "access" && w.OwnerId == _current.UserId && w.ProductId == product.Id && w.Status == "pending")
+            .OrderByDescending(w => w.CreatedDate).FirstOrDefaultAsync(ct);
+        if (pending != null)
+        {
+            dto.State = "pending";
+            dto.Request = new { id = pending.Id, created = DateTime.SpecifyKind(pending.CreatedDate, DateTimeKind.Utc), days = pending.RequestedDays };
+            return dto;
+        }
+        var last = await _db.Workflows.AsNoTracking()
+            .Where(w => w.CompanyId == co && w.Type == "access" && w.OwnerId == _current.UserId && w.ProductId == product.Id && w.Status == "approved")
+            .OrderByDescending(w => w.CreatedDate).FirstOrDefaultAsync(ct);
+        dto.CanRequest = product.OwnerId != _current.UserId;
+        if (last != null)
+        {
+            var grant = last.GrantId is Guid gid ? await _db.ResourceGrants.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gid, ct) : null;
+            dto.State = "ended";
+            dto.EndedAt = grant?.Expiry is DateTime e ? DateTime.SpecifyKind(e, DateTimeKind.Utc) : null;
+            return dto;
+        }
+        dto.State = sens switch { "restricted" => "restricted", "confidential" => "confidential", _ => "no-data-role" };
+        return dto;
+    }
+
     // ------------------------------------------------------------------ domains (the company's list: Company › Domains)
 
     /// <summary>Creating, renaming and deleting domains: the company settings right.</summary>

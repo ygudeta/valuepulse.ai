@@ -126,9 +126,19 @@ describe("Ontology automations panel", () => {
         expect(preview.body.filters).toEqual([{ column: "flight_date", op: "=", values: ["today"] }]);
         expect(root!.querySelector("[data-preview]")?.textContent).toContain("12");
 
+        // pick someone to email by searching, then remove and re-add
+        const search = root!.querySelector("[data-notify-box] input") as HTMLInputElement;
+        search.value = "ann@";
+        search.dispatchEvent(new Event("input"));
+        rerender();
+        (root!.querySelector("[data-notify-results] button") as HTMLButtonElement).click();
+        rerender();
+        expect(root!.querySelector("[data-notify-box] [data-chip]")?.textContent).toContain("Ann");
+        expect(root!.querySelector("[data-notify-results]")).toBeNull();
+
         (root!.querySelector("[data-automation-editor]") as HTMLFormElement).dispatchEvent(new Event("submit"));
         const post = query.mock.calls.map(([o]: any) => o).find((o: any) => o.method == "POST" && o.url.endsWith("/automations"));
-        expect(post.body).toMatchObject({ name: "Late departures today", entityId: "flight", measure: "count", op: ">", everyMinutes: 60 });
+        expect(post.body).toMatchObject({ name: "Late departures today", entityId: "flight", measure: "count", op: ">", everyMinutes: 60, notify: [3] });
     });
 });
 

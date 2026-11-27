@@ -175,7 +175,8 @@ export const OntologyAutomationsPanel: m.ClosureComponent<
         draft: Automation | null = null,
         filterText: Array<string> = [],
         preview: Preview | null = null,
-        people: Array<{ id: number; name: string; email?: string }> = [];
+        people: Array<{ id: number; name: string; email?: string }> = [],
+        peopleSearch = "";
     const store = () => automationsOf(attrs.productId, false);
     automationsOf(attrs.productId, true);
     const actions = () => actionsOf(attrs.productId, false).actions;
@@ -463,26 +464,56 @@ export const OntologyAutomationsPanel: m.ClosureComponent<
                         <option value="always">{$L.l5312}</option>
                     </select>
                 </label>
-                <label>
+                <div data-notify>
                     <span>
                         {$L.l5310} <small>{$L.l5327}</small>
                     </span>
-                    <select
-                        class="vp:select vp:select-sm"
-                        multiple
-                        size={Math.min(4, Math.max(2, people.length))}
-                        onchange={(e: Event) =>
-                            (d.notify = [...(e.target as HTMLSelectElement).selectedOptions].map((o) => Number(o.value)))
-                        }
-                    >
-                        {people.map((p) => (
-                            <option value={String(p.id)} selected={d.notify.includes(p.id)}>
-                                {p.name}
-                                {p.email ? ` · ${p.email}` : ""}
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                    {/* chosen people as chips, then a search box with matches underneath */}
+                    <div data-notify-box>
+                        {d.notify.map((id) => {
+                            const p = people.find((x) => x.id == id);
+                            return (
+                                <span data-chip title={p?.email}>
+                                    {p?.name ?? `#${id}`}
+                                    <button
+                                        type="button"
+                                        aria-label={$L.l045}
+                                        onclick={() => (d.notify = d.notify.filter((x) => x != id))}
+                                    >
+                                        <i class="vp:i-[hugeicons--cancel-01]" />
+                                    </button>
+                                </span>
+                            );
+                        })}
+                        <input
+                            class="vp:input vp:input-sm"
+                            placeholder={$L.l5345}
+                            value={peopleSearch}
+                            oninput={(e: InputEvent) => (peopleSearch = (e.target as HTMLInputElement).value)}
+                        />
+                    </div>
+                    {peopleSearch.trim() && (
+                        <ul data-notify-results>
+                            {people
+                                .filter((p) => !d.notify.includes(p.id))
+                                .filter((p) =>
+                                    `${p.name} ${p.email ?? ""}`.toLowerCase().includes(peopleSearch.trim().toLowerCase()),
+                                )
+                                .slice(0, 6)
+                                .map((p) => (
+                                    <li>
+                                        <button
+                                            type="button"
+                                            onclick={() => ((d.notify = [...d.notify, p.id]), (peopleSearch = ""))}
+                                        >
+                                            <b>{p.name}</b>
+                                            {p.email && <small>{p.email}</small>}
+                                        </button>
+                                    </li>
+                                ))}
+                        </ul>
+                    )}
+                </div>
 
                 <label data-wide>
                     <span>{$L.l5313}</span>

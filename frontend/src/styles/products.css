@@ -3099,3 +3099,64 @@
 [data-binding] [data-row-filter] select:nth-child(2) { flex: 0 0 9rem !important; width: 9rem !important; }
 [data-binding] [data-row-filter] input { flex: 0 1 18rem !important; width: auto !important; min-width: 6rem; }
 [data-binding] [data-add-filter] { align-self: flex-start; }
+
+/* Ontology automations (reuses the .OntologyActions panel frame) */
+.OntologyAutomations {
+    > header [data-icon] {
+        @apply vp:bg-info/12 vp:text-info;
+    }
+    [data-automations] {
+        @apply vp:grid vp:gap-2;
+        > li {
+            @apply vp:grid vp:gap-1 vp:rounded-box vp:border vp:border-base-content/10 vp:p-3 vp:text-sm;
+            &[data-state="firing"] { @apply vp:border-warning/50 vp:bg-warning/5; }
+            &[data-state="error"] { @apply vp:border-error/40 vp:bg-error/5; }
+            &[data-state="paused"] { @apply vp:opacity-60; }
+        }
+        [data-run-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+            span { @apply vp:text-xs vp:text-ash; }
+            em {
+                @apply vp:ml-auto vp:rounded-full vp:px-2 vp:py-0.5 vp:text-xs vp:not-italic vp:bg-base-content/8;
+                &[data-pill="ok"] { @apply vp:bg-success/15 vp:text-success; }
+                &[data-pill="firing"] { @apply vp:bg-warning/20; }
+                &[data-pill="error"] { @apply vp:bg-error/15 vp:text-error; }
+            }
+        }
+        [data-condition] { @apply vp:font-mono vp:text-xs; }
+        [data-meta] { @apply vp:text-xs vp:text-ash; }
+        [data-error] { @apply vp:text-xs vp:text-error; }
+        [data-run-actions] { @apply vp:mt-1 vp:flex vp:flex-wrap vp:gap-1; }
+    }
+    [data-runs] > li {
+        &[data-fired="true"] { @apply vp:border-warning/40 vp:bg-warning/5; }
+        &[data-error="true"] { @apply vp:border-error/40; }
+        [data-run-head] small { @apply vp:text-xs vp:text-ash; }
+    }
+    [data-automation-editor] {
+        @apply vp:grid vp:grid-cols-2 vp:gap-3 vp:rounded-box vp:border vp:border-base-content/10 vp:p-4;
+        > label { @apply vp:grid vp:content-start vp:gap-1 vp:text-xs; > span { @apply vp:font-medium vp:text-ash; small { @apply vp:font-normal vp:opacity-75; } } }
+        [data-wide] { @apply vp:col-span-2; }
+        .vp\:join { @apply vp:w-full; > :last-child { @apply vp:flex-1; } }
+        [data-compare] { @apply vp:w-20 vp:flex-none; }
+        select[multiple] { @apply vp:h-auto vp:py-1; }
+        [data-filters] {
+            @apply vp:grid vp:gap-2 vp:rounded-box vp:bg-base-200/50 vp:p-3;
+            legend { @apply vp:text-xs vp:font-medium vp:text-ash; small { @apply vp:ml-1 vp:font-normal vp:opacity-75; } }
+            [data-filter] {
+                @apply vp:flex vp:items-center vp:gap-2;
+                select:first-child { @apply vp:w-56 vp:flex-none; }
+                select:nth-child(2) { @apply vp:w-24 vp:flex-none; }
+                input { @apply vp:min-w-0 vp:flex-1; }
+            }
+            > button { @apply vp:justify-self-start; }
+        }
+        [data-preview] {
+            @apply vp:rounded-box vp:border vp:border-success/40 vp:bg-success/5 vp:p-3 vp:text-sm;
+            &[data-met="true"] { @apply vp:border-warning/50 vp:bg-warning/8; }
+            details summary { @apply vp:cursor-pointer vp:text-xs vp:text-ash; }
+            pre { @apply vp:mt-1 vp:overflow-auto vp:rounded-md vp:bg-base-200 vp:p-2 vp:text-[0.6875rem] vp:whitespace-pre-wrap; }
+        }
+    }
+}
+[data-automations-button] .vp\:badge { @apply vp:ml-1; }

@@ -18,6 +18,7 @@ import { ProductCounts } from "@modules/products/ProductCounts";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { ProductOptions } from "@modules/products/ProductOptions";
 import { ProductRecords } from "@modules/products/ProductRecords";
+import { ProductOntology } from "@modules/products/ProductOntology";
 import { ProductCondition } from "@modules/products/ProductCondition";
 
 const SkeletonProducts: m.Component<{ repeat?: number }> = {
@@ -45,6 +46,19 @@ const SkeletonProducts: m.Component<{ repeat?: number }> = {
 };
 
 export const ProductsList: m.ClosureComponent = () => {
+    // links in action / automation emails: /products?actions=295, /products?automations=295
+    {
+        const panel = m.route.param("automations") ? "automations" : m.route.param("actions") ? "actions" : null;
+        const id = panel && m.route.param(panel);
+        if (panel && id && /^\d+$/.test(String(id)))
+            $U.http
+                .query<any>({ url: `/products/${id}`, background: true } as any)
+                .then((r: any) => {
+                    const product = r?.data ?? r;
+                    if (product?.id) $U.dialog.open(ProductOntology, { product, openPanel: panel });
+                })
+                .catch(() => undefined);
+    }
     const productsState = $U.http.collection<VPTypeProducts.CompoundLight>({
             path: $V.api.endpoints.products.collection,
             route: $V.routes.list.products,

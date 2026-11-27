@@ -502,6 +502,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
 
 
             builder.Services.AddScoped<SemanticInferenceService>();
@@ -784,6 +785,12 @@ namespace ValuePulse.Backend
                     "dq-report-retention",
                     s => s.ApplyReportRetentionAsync(),
                     Cron.Daily(3));
+
+            // Ontology automations: run the monitors that are due (each as the person who set it up)
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>(
+                    "ontology-automations",
+                    s => s.RunDueAsync(),
+                    "*/5 * * * *");
 
             // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
             RecurringJob.AddOrUpdate<JobStatusSweeperService>(

@@ -33,6 +33,11 @@ namespace ValuePulse.Backend.API.Service
         private const int InvestigationExamples = 5;
         private const int InvestigationBreakdownValues = 8;
         private static readonly TimeSpan InvestigationTtl = TimeSpan.FromHours(2);
+        /// <summary>The same question on the same data within this window is answered from memory.</summary>
+        private static readonly TimeSpan AnswerTtl = TimeSpan.FromMinutes(5);
+        /// <summary>Bumped when an action writes to a product's data, so remembered answers about it are dropped.</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> DataEpoch = new();
+        public static void DataChanged(string productId) => DataEpoch.AddOrUpdate(productId, 1, (_, v) => v + 1);
 
         private static readonly AiModelRequestContext InvestigationLlm = new()
         {
@@ -163,6 +168,15 @@ namespace ValuePulse.Backend.API.Service
             if (connection == null)
                 return Fail(result, "This product has no data connection, so there is nothing to query.");
             var dialect = GetDialect(connection);
+            var total = System.Diagnostics.Stopwatch.StartNew();
+            var answerKey = $"investigation-answer:{productId}:{(_viewerIsOwner ? "o" : "r")}:{EngineKey}:{request.Entity}:{request.Rows}:{ontology.Version}:"
+                            + $"{DataEpoch.GetValueOrDefault(productId)}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}";
+            if (_cache.TryGetValue(answerKey, out InvestigationResult remembered) && remembered != null)
+            {
+                remembered.Cached = true;
+                remembered.Timings = new() { ["total"] = total.ElapsedMilliseconds };
+                return remembered;
+            }
 
             var catalog = await BuildCatalogAsync(ontology.Content);
             if (catalog.Entities.Count == 0)
@@ -180,6 +194,8 @@ namespace ValuePulse.Backend.API.Service
                 compiled = Compile(cachedPlan, catalog, dialect, errors);
                 if (compiled != null) plan = cachedPlan;
             }
+            result.Timings["catalog"] = total.ElapsedMilliseconds;
+            var phase = System.Diagnostics.Stopwatch.StartNew();
             for (var attempt = 0; attempt < MaxPlanAttempts && compiled == null; attempt++)
             {
                 plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct);
@@ -191,6 +207,8 @@ namespace ValuePulse.Backend.API.Service
                 else _cache.Set(planKey, plan, TimeSpan.FromHours(1));
             }
 
+            result.Timings["plan"] = phase.ElapsedMilliseconds;
+            phase.Restart();
             result.Reading = plan?.Reading;
             result.NotInData = plan?.NotInData?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new();
             if (compiled == null)
@@ -214,6 +232,11 @@ namespace ValuePulse.Backend.API.Service
             // Run every step (count + measures, breakdowns, examples), bounded concurrency.
             using var gate = new SemaphoreSlim(6);
             async Task<T> Gate<T>(Func<Task<T>> f) { await gate.WaitAsync(ct); try { return await f(); } finally { gate.Release(); } }
+
+            // the ranking needs only the plan: run it alongside the steps instead of after them
+            var rows = Math.Clamp(request.Rows ?? EvidenceRows, 1, 30);
+            if (compiled.Ranking != null) compiled.Ranking.Top = Math.Max(compiled.Ranking.Top, rows);
+            var rankingTask = compiled.Ranking != null ? Gate(() => RunRankingAsync(connection, dialect, compiled.Ranking)) : null;
 
             var stepTasks = compiled.Steps.Select(async step =>
             {
@@ -245,6 +268,7 @@ namespace ValuePulse.Backend.API.Service
             }).ToList();
 
             result.Steps = (await Task.WhenAll(stepTasks)).OrderBy(s => s.Index).ToList();
+            result.Timings["queries"] = phase.ElapsedMilliseconds;
             // A caveat on one hop makes every later count an upper bound too.
             var firstCaveat = result.Steps.FirstOrDefault(s => s.Caveat != null && s.Caveat.StartsWith("Shared ids"));
             if (firstCaveat != null)
@@ -260,19 +284,22 @@ namespace ValuePulse.Backend.API.Service
             result.Source = string.IsNullOrWhiteSpace(connection.Name) ? system
                 : string.IsNullOrWhiteSpace(system) || connection.Name.StartsWith(system, StringComparison.OrdinalIgnoreCase) ? connection.Name
                 : $"{system} · {connection.Name}";
-            var rows = Math.Clamp(request.Rows ?? EvidenceRows, 1, 30);
-            if (compiled.Ranking != null)
-            {
-                compiled.Ranking.Top = Math.Max(compiled.Ranking.Top, rows);
-                result.Ranking = await RunRankingAsync(connection, dialect, compiled.Ranking);
-            }
+            if (rankingTask != null) result.Ranking = await rankingTask;
+            result.Timings["ranking"] = phase.ElapsedMilliseconds;
+            phase.Restart();
             var graphTask = result.Ranking?.Rows.Count > 0
                 ? BuildRankedGraphAsync(connection, dialect, compiled, result.Ranking, rows)
                 : BuildEvidenceGraphAsync(connection, dialect, compiled, rows);
             result.Summary = await SummarizeInvestigationAsync(result, ct) ?? BuildInvestigationFallback(result);
+            result.Timings["summary"] = phase.ElapsedMilliseconds;
             result.Graph = await graphTask;
+            result.Timings["graph"] = phase.ElapsedMilliseconds;
             if (EngineLabel != null) result.Source = $"{EngineLabel} on the Iceberg tables of {result.Source}";
             result.Headline ??= result.Summary;
+            result.Timings["total"] = total.ElapsedMilliseconds;
+            _logger.LogInformation("Investigation for product {Product} answered in {Total} ms (plan {Plan}, queries {Queries}, summary+graph {Graph})",
+                productId, result.Timings["total"], result.Timings["plan"], result.Timings["queries"], result.Timings["graph"]);
+            if (result.Error == null) _cache.Set(answerKey, result, AnswerTtl);
             return result;
         }
 
@@ -317,6 +344,8 @@ namespace ValuePulse.Backend.API.Service
             public string Pk { get; set; }
             /// <summary>Every value of short-list text columns (impact: Origin, Destination), so filters use real values.</summary>
             public Dictionary<string, List<string>> ValueLists { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>First and last date of each date column, so "September" or "last month" resolve to a year the data has.</summary>
+            public Dictionary<string, string[]> DateRanges { get; } = new(StringComparer.OrdinalIgnoreCase);
             /// <summary>Columns this viewer may not see: not offered to the planner, not usable in filters/measures/rankings.</summary>
             public HashSet<string> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         }
@@ -363,6 +392,39 @@ namespace ValuePulse.Backend.API.Service
                             if (list != null) lock (e.ValueLists) e.ValueLists[c.Name] = list;
                         }
                         catch (Exception ex) { _logger.LogInformation(ex, "Value list for {Column} skipped", c.Name); }
+                        finally { gate.Release(); }
+                    }));
+                }
+            foreach (var ce in catalog.Entities)
+                foreach (var col in ce.Columns.Where(c => TemporalKind(c.DataType) != null && !ce.Hidden.Contains(c.Name)).Take(4))
+                {
+                    var key = $"date-range:{ce.TableId}:{col.Name}";
+                    if (_cache.TryGetValue(key, out string[] range))
+                    {
+                        if (range != null) ce.DateRanges[col.Name] = range;
+                        continue;
+                    }
+                    var (e, c) = (ce, col);
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        await gate.WaitAsync();
+                        try
+                        {
+                            var q = QuoteIdentifier(c.Name, dialect);
+                            var res = await ExecuteRawSqlAsync(connection, $"SELECT MIN({q}) AS lo, MAX({q}) AS hi FROM {QuoteIdentifier(e.TableName, dialect)}", dialect, 1, 0);
+                            var row = res?.Output?.Rows?.Data?.FirstOrDefault();
+                            string Day(object v) => v switch
+                            {
+                                null or DBNull => null,
+                                DateTime d => d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                                DateTimeOffset o => o.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                                _ => v.ToString()?.Length >= 10 ? v.ToString()[..10] : v.ToString(),
+                            };
+                            var r = row?.Count >= 2 && Day(row[0]) is { } lo && Day(row[1]) is { } hi ? new[] { lo, hi } : null;
+                            _cache.Set(key, r, TimeSpan.FromHours(6));
+                            if (r != null) lock (e.DateRanges) e.DateRanges[c.Name] = r;
+                        }
+                        catch (Exception ex) { _logger.LogInformation(ex, "Date range for {Column} skipped", c.Name); }
                         finally { gate.Release(); }
                     }));
                 }
@@ -496,6 +558,8 @@ namespace ValuePulse.Backend.API.Service
                         name = c.Name, type = c.DataType, label = c.SemanticProfile?.DisplayName,
                         // the complete list for short-list columns: filter on these exact values only
                         values = e.ValueLists.TryGetValue(c.Name, out var vl) ? vl : null,
+                        // first and last date in the data
+                        range = e.DateRanges.TryGetValue(c.Name, out var dr) ? dr : null,
                     }),
                 // columns that exist but this person may not see (owners only)
                 restricted = e.Hidden.Count > 0 ? e.Hidden.ToList() : null,
@@ -532,6 +596,9 @@ RULES
   ""ranking"": {{""step"": <1-based step of the items>, ""by"": <later step>, ""agg"": ""count""|""sum""|""avg""|""max"", ""column"": null
   or a numeric column of the ""by"" step for sum/avg/max, ""label"": ""what the number is, e.g. Cancelled flights"", ""top"": 10}}.
   Use rankBy instead when the value is a column of the item itself.
+- Dates: today is {DateTime.UtcNow:yyyy-MM-dd}. Date columns show their ""range"" (first and last date in the data). A month, season or
+  event named without a year (""September"", ""the hurricane"", ""last winter"") means the one inside that range — never a year outside it.
+  ""Today"", ""yesterday"", ""last 7 days"" are relative to today.
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
   appears on flights as departure/arrival), repeat it there as a filter. Shared ids in source data can otherwise

@@ -299,6 +299,14 @@ namespace ValuePulse.Backend.Models.API.Semantic
         [JsonPropertyName("warnings")]
         public List<string> Warnings { get; set; } = new();
 
+        /// <summary>Where the time went (ms): plan, queries, ranking, summary, graph, total.</summary>
+        [JsonPropertyName("timings")]
+        public Dictionary<string, long> Timings { get; set; } = new();
+
+        /// <summary>True when the same question was answered from the same data in the last few minutes.</summary>
+        [JsonPropertyName("cached")]
+        public bool Cached { get; set; }
+
         /// <summary>Set when no valid path could be built; the summary then explains why.</summary>
         [JsonPropertyName("error")]
         public string Error { get; set; }

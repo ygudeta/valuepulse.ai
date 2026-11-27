@@ -9,7 +9,8 @@ import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { OntologyData } from "@modules/products/OntologyData";
 import { OntologyEngineChip, ontologyEngine } from "@modules/products/OntologyEngine";
-import { OntologyActionsButton } from "@modules/products/OntologyActions";
+import { OntologyActionsButton, OntologyActionsPanel } from "@modules/products/OntologyActions";
+import { OntologyAutomationsButton, OntologyAutomationsPanel } from "@modules/products/OntologyAutomations";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
@@ -127,6 +128,8 @@ interface ProductOntology extends VPTypeApp.DialogAttributes {
     focus?: Array<string>;
     /** With focus: entities connected to it (faded, dashed ring); every other entity draws faint */
     context?: Array<string>;
+    /** Open this panel once the ontology has loaded (links in action and automation emails) */
+    openPanel?: "actions" | "automations";
 }
 
 export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) => {
@@ -386,6 +389,24 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
         dialog._screen.className = "ProductOntology";
     }
     getOntology();
+    /** A link from an email (?actions= / ?automations=) opens its panel once, when the ontology is there */
+    let panelOpened = false;
+    const openRequestedPanel = (noOntology: boolean) => {
+        if (panelOpened || !attrs.openPanel || noOntology || !product?.id || !ontologyState.data) return null;
+        panelOpened = true;
+        const entities = (ontologyState.data?.entities ?? []) as any;
+        setTimeout(() =>
+            attrs.openPanel == "automations"
+                ? $U.dialog.open(OntologyAutomationsPanel, {
+                      productId: product.id,
+                      entities,
+                      canEdit: !attrs.readonly && review.canEdit(),
+                  })
+                : $U.dialog.open(OntologyActionsPanel, { productId: product.id, entities }),
+        );
+        return null;
+    };
+
     return {
         oncreate: () => onMount?.(setMode),
         onupdate: () => pendingDraw && tools && drawGraph(),
@@ -448,6 +469,15 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                     productId: product.id,
                                     entities: (ontologyState.data?.entities ?? []) as any,
                                 })}
+                            {/** Monitors on the data: alert people, propose actions */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(OntologyAutomationsButton, {
+                                    productId: product.id,
+                                    entities: (ontologyState.data?.entities ?? []) as any,
+                                    canEdit: !attrs.readonly && review.canEdit(),
+                                })}
+                            {openRequestedPanel(noOntology)}
                             {/** Where the data is read: the source (default) or an engine on its Iceberg tables */}
                             {!noOntology &&
                                 product?.id &&

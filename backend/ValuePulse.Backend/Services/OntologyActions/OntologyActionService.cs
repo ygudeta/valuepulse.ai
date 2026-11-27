@@ -95,7 +95,9 @@ public sealed class OntologyActionService
         return new { version = ontology?.Version ?? 1, actions = ontology?.Content?.Actions ?? new(), runs };
     }
 
-    public async Task<OntologyActionRunDoc> RequestAsync(long productId, string actionId, ActionRunRequest req, CancellationToken ct)
+    /// <param name="automation">Set when an automation proposes the change: it is recorded as the requester (so the person who set
+    /// it up can approve it) and a row with a request already waiting is skipped.</param>
+    public async Task<OntologyActionRunDoc> RequestAsync(long productId, string actionId, ActionRunRequest req, CancellationToken ct, string? automation = null)
     {
         await EnsureAsync();
         var ontology = await _arango.GetOntologyByProductIdAsync(productId.ToString());
@@ -127,7 +129,22 @@ public sealed class OntologyActionService
                 if (k != null) req.Key = req.Row[k].ValueKind == System.Text.Json.JsonValueKind.String ? req.Row[k].GetString() ?? "" : req.Row[k].GetRawText();
             }
             if (string.IsNullOrWhiteSpace(req.Key)) throw new ActionException(400, "Choose the row to change.");
-            row = await _data.ReadActionRowAsync(target, req.Key.Trim(), changes.Keys);
+            if (automation != null)
+            {
+                var waiting = await _arango.QueryAsync<OntologyActionRunDoc>(
+                    "FOR r IN @@c FILTER r.productId == @p AND r.companyId == @co AND r.actionId == @a AND r.keyValue == @k AND r.status == 'pending' LIMIT 1 RETURN r",
+                    new Dictionary<string, object> { { "@c", RunCollection }, { "p", productId.ToString() }, { "co", _user.CompanyId }, { "a", action.Id }, { "k", req.Key.Trim() } });
+                if (waiting.Count > 0) throw new ActionException(409, "A request for this row is already waiting for approval.");
+            }
+            // an automation hands over the row it just read (approval reads it again before writing): no second read
+            row = automation != null && req.Row != null && changes.Keys.All(c => req.Row.Keys.Any(x => string.Equals(x, c, StringComparison.OrdinalIgnoreCase)))
+                ? req.Row.ToDictionary(kv => kv.Key, kv => (object)(kv.Value.ValueKind switch
+                    {
+                        System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined => null,
+                        System.Text.Json.JsonValueKind.String => kv.Value.GetString(),
+                        _ => kv.Value.GetRawText(),
+                    })!, StringComparer.OrdinalIgnoreCase)
+                : await _data.ReadActionRowAsync(target, req.Key.Trim(), changes.Keys);
         }
         catch (InvalidOperationException ex) { throw new ActionException(400, ex.Message); }
         if (row == null) throw new ActionException(404, $"No {entity.Name} has {target.KeyColumn} = {req.Key}.");
@@ -140,7 +157,8 @@ public sealed class OntologyActionService
             Key = Guid.NewGuid().ToString("N")[..16], ProductId = productId.ToString(), CompanyId = _user.CompanyId,
             ActionId = action.Id, ActionName = action.Name, EntityId = entity.Id, EntityName = entity.Name,
             KeyColumn = target.KeyColumn, KeyValue = req.Key.Trim(), Changes = changes, Previous = previous,
-            Reason = string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason.Trim(), RequestedBy = who.Name, RequestedById = who.Id,
+            Reason = string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason.Trim(), RequestedBy = automation == null ? who.Name : $"Automation \"{automation}\" (set up by {who.Name})",
+            RequestedById = automation == null ? who.Id : 0,
         };
         if (!action.RequiresApproval)
         {
@@ -311,7 +329,7 @@ public sealed class OntologyActionService
 
     private async Task MailAsync(long fromId, long toId, string subject, string html, CancellationToken ct)
     {
-        if (fromId == toId) return;
+        if (fromId == toId || toId <= 0 || fromId <= 0) return; // 0 = an automation asked: nobody to email
         try
         {
             async Task<string?> Box(long id)

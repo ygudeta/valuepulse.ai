@@ -92,6 +92,19 @@ const toEntityName = (value: string) =>
         .replace(/\s+/g, " ")
         .replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** Technical load columns that make poor business attributes (kept in sync with OntologyAgent.IsTechnicalColumn). */
+const isTechnicalColumn = (name: string) =>
+    name.startsWith("_") || /ingest|source_file|etl|_load|batch_id|_hash|_rev/i.test(name);
+
+/** Columns of the entity's table not used by any attribute yet, in table order. */
+export const remainingColumns = (
+    columns: Array<{ name: string; type?: string; label?: string | null }> | null,
+    attributes: Array<{ column: string }>,
+) => {
+    const used = new Set(attributes.map((a) => (a.column || "").toLowerCase()));
+    return (columns ?? []).filter((c) => c.name && !used.has(c.name.toLowerCase()) && !isTechnicalColumn(c.name));
+};
+
 /** Loads a repository (table, view, file…) with its column definitions. */
 const loadRepository = (id: string | number) =>
     $U.http
@@ -840,6 +853,37 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                             <i class={$A.icons.ui.plus} />
                             {$L.l809}
                         </button>
+                        {(() => {
+                            const rest = remainingColumns(columns, draft.attributes);
+                            return (
+                                rest.length > 0 && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                        title={$L.l5292}
+                                        data-add-remaining
+                                        onclick={() => {
+                                            const names = new Set(draft.attributes.map((a) => a.name.trim().toLowerCase()));
+                                            for (const c of rest) {
+                                                let name = c.label || toEntityName(c.name);
+                                                if (names.has(name.toLowerCase())) name = `${name} (${c.name})`;
+                                                names.add(name.toLowerCase());
+                                                draft.attributes.push({
+                                                    name,
+                                                    type: toAttributeType(c.type),
+                                                    description: "",
+                                                    column: c.name,
+                                                });
+                                            }
+                                        }}
+                                    >
+                                        <i class="vp:i-[hugeicons--grid-table]" />
+                                        {$L.l5291}
+                                        <small>{rest.length}</small>
+                                    </button>
+                                )
+                            );
+                        })()}
 
                         {/* Who sees the entity's rows */}
                         <label class="vp:flex vp:items-center vp:gap-2 vp:text-xs" data-entity-access>

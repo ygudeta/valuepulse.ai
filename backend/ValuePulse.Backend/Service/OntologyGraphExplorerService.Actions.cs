@@ -15,7 +15,21 @@ namespace ValuePulse.Backend.API.Service
     {
         public sealed record ActionTarget(ConnectionDB Connection, string Dialect, string TableId, string TableName, IReadOnlyList<ColumnVertex> Columns, string KeyColumn);
 
+        // one per request scope: an automation proposing an action on 20 rows resolves the table and key column once
+        private string _actionProductId;
+        private readonly Dictionary<string, ActionTarget> _actionTargets = new(StringComparer.Ordinal);
+
         public async Task<ActionTarget> ActionTargetAsync(string productId, string entityId, string keyColumn)
+        {
+            _actionProductId = productId;
+            var cacheKey = $"{productId}|{entityId}|{keyColumn}|{EngineKey}";
+            if (_actionTargets.TryGetValue(cacheKey, out var cached)) return cached;
+            var t = await ResolveActionTargetAsync(productId, entityId, keyColumn);
+            _actionTargets[cacheKey] = t;
+            return t;
+        }
+
+        private async Task<ActionTarget> ResolveActionTargetAsync(string productId, string entityId, string keyColumn)
         {
             var ontology = await _arango.GetOntologyByProductIdAsync(productId);
             var entity = ontology?.Content?.Entities?.FirstOrDefault(e => e.Id == entityId)
@@ -77,12 +91,20 @@ namespace ValuePulse.Backend.API.Service
                 var set = string.Join(", ", values.Select(kv => $"{Qe(kv.Key)} = {ActionLiteral(t, kv.Key, kv.Value, target)}"));
                 var sql = $"UPDATE {writable.Catalog}.{Qe(writable.Namespace)}.{Qe(parts[3])} SET {set} WHERE {Qe(t.KeyColumn)} = {ActionLiteral(t, t.KeyColumn, keyValue, target)}";
                 await engines.ExecuteStatementsAsync(writable.Key, t.TableId, new[] { sql }, ct);
+                DataChangedForTable(t.TableId);
                 return (sql, $"{writable.Name} on the Iceberg table");
             }
             var src = string.Join(", ", values.Select(kv => $"{QuoteIdentifier(kv.Key, t.Dialect)} = {ActionLiteral(t, kv.Key, kv.Value, t.Dialect)}"));
             var stmt = $"UPDATE {QuoteIdentifier(t.TableName, t.Dialect)} SET {src} WHERE {QuoteIdentifier(t.KeyColumn, t.Dialect)} = {ActionLiteral(t, t.KeyColumn, keyValue, t.Dialect)}";
             await _services.GetRequiredService<ValuePulse.Backend.API.Services.Data.WriteBackService>().ExecuteAsync(t.Connection, stmt, ct);
+            DataChangedForTable(t.TableId);
             return (stmt, t.Connection.Name);
+        }
+
+        /// <summary>Remembered answers about the products reading this table are now stale.</summary>
+        private void DataChangedForTable(string tableId)
+        {
+            if (_actionProductId != null) DataChanged(_actionProductId);
         }
 
         /// <summary>A typed literal for a column's value (null for an empty value).</summary>

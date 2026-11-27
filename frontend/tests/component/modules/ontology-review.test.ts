@@ -7,6 +7,7 @@ import {
     OntologyEntityEditor,
     OntologyReviewBar,
     OntologyReviewChip,
+    remainingColumns,
     type OntologyReviewContext,
 } from "@modules/products/OntologyReview";
 
@@ -258,5 +259,26 @@ describe("Ontology review", () => {
         m.render(root!, m(OntologyEntityEditor, { ctx }));
         expect(root.querySelector("[data-error]")?.textContent).toContain('two entities named "Airport"');
         expect(ctx.editing).toEqual({ key: "flight" });
+    });
+});
+
+describe("remainingColumns", () => {
+    test("returns unused business columns in table order, skipping technical load columns", () => {
+        const cols = [
+            { name: "flight_id" },
+            { name: "origin" },
+            { name: "dep_delay", type: "integer" },
+            { name: "_ingested_at" },
+            { name: "source_file" },
+            { name: "batch_id" },
+            { name: "Dest" },
+        ];
+        expect(remainingColumns(cols, [{ column: "FLIGHT_ID" }, { column: "dest" }]).map((c) => c.name)).toEqual([
+            "origin",
+            "dep_delay",
+        ]);
+    });
+    test("no columns known → nothing to add", () => {
+        expect(remainingColumns(null, [])).toEqual([]);
     });
 });

@@ -255,6 +255,15 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>How many top rows the answer graph starts from (the graph's "root nodes" setting; 1-30, default 10).</summary>
         [JsonPropertyName("rows")]
         public int? Rows { get; set; }
+
+        /// <summary>Chat use: stop right after planning when the path has fewer steps than this and no ranking (the
+        /// chat's SQL answer covers single-table questions), without the summary call.</summary>
+        [JsonPropertyName("minSteps")]
+        public int? MinSteps { get; set; }
+
+        /// <summary>The previous question in the chat, so a follow-up ("now only Delta") keeps its context.</summary>
+        [JsonPropertyName("previous")]
+        public string Previous { get; set; }
     }
 
     public class InvestigationResult

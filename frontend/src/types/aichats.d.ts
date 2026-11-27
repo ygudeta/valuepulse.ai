@@ -364,7 +364,18 @@ declare global {
             | VPTypeAIChats.ChunkQuality
             | VPTypeAIChats.ChunkContext
             | VPTypeAIChats.ChunkEvidence
-            | VPTypeAIChats.ChunkIntroduction;
+            | VPTypeAIChats.ChunkIntroduction
+            | VPTypeAIChats.ChunkInvestigation;
+
+        /** An answer traced through the product's ontology: KPI path, explanation, graph, SQL per step */
+        type ChunkInvestigation = {
+            id: string;
+            type: "investigation";
+            title?: string;
+            productId: string;
+            productName?: string | null;
+            data: VPTypeProducts.InvestigationResult;
+        };
 
         type ResponseAction = (chunkAction: VPTypeAIChats.ChunkAction) => void;
 

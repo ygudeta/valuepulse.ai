@@ -169,7 +169,7 @@ namespace ValuePulse.Backend.API.Service
                 return Fail(result, "This product has no data connection, so there is nothing to query.");
             var dialect = GetDialect(connection);
             var total = System.Diagnostics.Stopwatch.StartNew();
-            var answerKey = $"investigation-answer:{productId}:{(_viewerIsOwner ? "o" : "r")}:{EngineKey}:{request.Entity}:{request.Rows}:{ontology.Version}:"
+            var answerKey = $"investigation-answer:{productId}:{(_viewerIsOwner ? "o" : "r")}:{EngineKey}:{request.Entity}:{request.Rows}:{request.Previous}:{ontology.Version}:"
                             + $"{DataEpoch.GetValueOrDefault(productId)}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}";
             if (_cache.TryGetValue(answerKey, out InvestigationResult remembered) && remembered != null)
             {
@@ -188,7 +188,7 @@ namespace ValuePulse.Backend.API.Service
             InvestigationPlan plan = null;
             var feedback = new List<string>();
             string definitions = null;
-            var planKey = $"investigation-plan:{productId}:{(_viewerIsOwner ? "o" : "r")}:{request.Entity}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
+            var planKey = $"investigation-plan:{productId}:{(_viewerIsOwner ? "o" : "r")}:{request.Entity}:{request.Previous}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
             if (_cache.TryGetValue(planKey, out InvestigationPlan cachedPlan) && cachedPlan != null)
             {
                 var errors = new List<string>();
@@ -199,7 +199,7 @@ namespace ValuePulse.Backend.API.Service
             var phase = System.Diagnostics.Stopwatch.StartNew();
             for (var attempt = 0; attempt < MaxPlanAttempts && compiled == null; attempt++)
             {
-                plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId));
+                plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId), request.Previous);
                 if (plan == null) { feedback = new() { "Your previous answer was not valid JSON in the required shape." }; continue; }
                 if (plan.Steps == null || plan.Steps.Count == 0) break; // the planner says the data can't answer it
                 var errors = new List<string>();
@@ -212,6 +212,13 @@ namespace ValuePulse.Backend.API.Service
             phase.Restart();
             result.Reading = plan?.Reading;
             result.NotInData = plan?.NotInData?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new();
+            // chat: a single-table plan is left to the chat's own SQL answer (no queries, no summary call)
+            var minSteps = request.MinSteps ?? 0;
+            if (minSteps > 0 && (compiled == null || compiled.Steps.Count < minSteps && compiled.Ranking == null))
+            {
+                result.Error = compiled == null ? "no-path" : "single-step";
+                return result;
+            }
             if (compiled == null)
             {
                 var why = plan?.Steps?.Count == 0
@@ -570,7 +577,7 @@ namespace ValuePulse.Backend.API.Service
             }
         }
 
-        private async Task<InvestigationPlan> PlanAsync(string question, string startHint, Catalog catalog, List<string> feedback, CancellationToken ct, string definitions = "")
+        private async Task<InvestigationPlan> PlanAsync(string question, string startHint, Catalog catalog, List<string> feedback, CancellationToken ct, string definitions = "", string previous = null)
         {
             var entities = catalog.Entities.Select(e => new
             {
@@ -607,7 +614,7 @@ previous step through one of the listed relationships (either direction). Step 1
 conditions start (e.g. the disruption at an airport), and the path walks toward what the question asks about
 (e.g. the passengers affected). Rows at each step are only those linked to the previous step's rows.
 
-QUESTION: ""{question}""
+QUESTION: ""{question}""{(string.IsNullOrWhiteSpace(previous) ? "" : $"\n(This is a follow-up in a chat. The previous question was: \"\"{previous}\"\". Carry over its subject, period and filters unless this question replaces them.)")}
 {(hint != null ? $"The user is looking at: {hint.Entity.Name} (id {hint.Entity.ShortId ?? hint.Entity.Id}). Use it only if it fits the question." : "")}
 
 {(string.IsNullOrWhiteSpace(definitions) ? "" : $"BUSINESS DEFINITIONS (certified by the product's owners: when the question uses one of these words, apply exactly this meaning and say so in reading)\n{definitions}\n")}

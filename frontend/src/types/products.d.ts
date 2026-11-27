@@ -234,6 +234,10 @@ declare global {
             graph?: VPTypeProducts.InvestigationGraph | null;
             /** Where the queries ran, e.g. "BigQuery · retail" */
             source?: string | null;
+            /** Where the time went (ms): plan, queries, ranking, summary, graph, total */
+            timings?: Record<string, number> | null;
+            /** Answered from memory (same question, same data, last few minutes) */
+            cached?: boolean;
         };
 
         type InvestigationGraph = {

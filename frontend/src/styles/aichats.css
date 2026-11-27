@@ -1652,3 +1652,39 @@
 .ConversationList [data-next-steps] {
     @apply vp:max-w-4xl;
 }
+
+/* PulseIQ answer traced through the ontology: answer card (KPI path, ranking, SQL) + answer graph */
+[data-chunk-investigation] {
+    @apply vp:grid vp:gap-3 vp:list-none;
+    > [data-traced] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-xs vp:text-ash;
+        i { @apply vp:text-primary; }
+        small { @apply vp:ml-auto vp:opacity-70; }
+    }
+    > [data-answer] {
+        @apply vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4;
+    }
+    [data-answer-graph] {
+        @apply vp:flex vp:h-[26rem] vp:flex-col vp:gap-1 vp:overflow-hidden vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-3;
+        &[data-expanded] { @apply vp:h-[42rem]; }
+        > [data-answer-graph-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-xs;
+            > b { @apply vp:text-[0.6875rem] vp:font-semibold vp:tracking-wide vp:text-primary vp:uppercase; }
+            [data-spacer] { @apply vp:flex-1; }
+            > button {
+                @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-md vp:px-2 vp:py-1 vp:hover:bg-base-content/8;
+            }
+        }
+        [data-answer-graph-path] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1;
+            > i { @apply vp:text-ash; }
+            button {
+                @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-content/15 vp:px-2 vp:py-0.5;
+                &[aria-pressed="true"] { @apply vp:border-primary vp:bg-primary/10; }
+                small { @apply vp:font-semibold; }
+            }
+            [data-dot] { @apply vp:size-2 vp:rounded-full; }
+        }
+        [data-answer-graph-note] { @apply vp:text-[0.6875rem] vp:text-ash; }
+    }
+}

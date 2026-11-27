@@ -49,6 +49,7 @@ public class AgentOrchestrator
     private readonly ChatAnswerContextService _answerContext;
     private readonly ChatResearchService _research;
     private readonly ICurrentUserContext _currentUser;
+    private readonly Microsoft.Extensions.DependencyInjection.IServiceScopeFactory _scopes;
 
     public AgentOrchestrator(
         IHubContext<AgentHub> hubContext,
@@ -68,8 +69,10 @@ public class AgentOrchestrator
         SqlGlotClient sqlGlotClient,
         ICurrentUserContext currentUser,
         ChatAnswerContextService answerContext,
-        ChatResearchService research)
+        ChatResearchService research,
+        Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes)
     {
+        _scopes = scopes;
         _answerContext = answerContext;
         _research = research;
         _hubContext = hubContext;
@@ -269,7 +272,13 @@ public class AgentOrchestrator
                         await context.ReportProgressAsync("Breaking the results down further...", "working", null);
                     // DataAnalysis: "Identifying relevant data..." already reported; SqlAgent continues with generation/execution steps.
 
-                    result = await _sqlAgent.ExecuteAsync(context);
+                    {
+                        // the ontology traces the question first: when it finds rows it is the answer (KPI path, explanation,
+                        // graph for multi-step paths); when it can't plan one, the SQL answer runs as before
+                        var traced = intentResponse.Intent == Intent.DataAnalysis ? TraceAsync(context) : null;
+                        var answer = traced == null ? null : await FinishTraceAsync(traced, context);
+                        result = answer ?? await _sqlAgent.ExecuteAsync(context);
+                    }
                     break;
 
                 // --- EXPLORATION GROUP ---
@@ -334,6 +343,81 @@ public class AgentOrchestrator
     // NOTE: You will also need a small helper class/method to deserialize the SourceRecord 
     // if it doesn't already exist. You can place this inside the Orchestrator or a helper file.
 
+
+    /// <summary>The 360 product this chat is about (null for asset/repository chats).</summary>
+    private static long? ProductOf(OrchestrationContext context)
+    {
+        foreach (var s in context.Sources ?? new())
+            if (string.Equals(s?.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(s.Entity?.ToString(), out var id))
+                return id;
+        var src = (context.Datasets?.FirstOrDefault()?.Source as SourceRecord)?.ToSourceRequest();
+        return string.Equals(src?.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(src?.Entity?.ToString(), out var pid) ? pid : null;
+    }
+
+    private sealed record Trace(long ProductId, Task<ValuePulse.Backend.Models.API.Semantic.InvestigationResult?> Task);
+
+    /// <summary>Starts the ontology investigation of the question (null when the chat isn't about a product with an ontology).</summary>
+    private Trace? TraceAsync(OrchestrationContext context)
+    {
+        var productId = ProductOf(context);
+        if (productId == null || string.IsNullOrWhiteSpace(context.Message)) return null;
+        var question = context.Message;
+        // the previous question asked in this chat (for follow-ups)
+        var previous = context.ConversationHistory?
+            .Where(h => string.Equals(h.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.Equals(h.Content, question, StringComparison.Ordinal))
+            .Select(h => h.Content).LastOrDefault();
+        var task = Task.Run(async () =>
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var data = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
+                return await data.InvestigateAsync(productId.Value.ToString(),
+                    new ValuePulse.Backend.Models.API.Semantic.InvestigationRequest { Question = question, MinSteps = 1, Previous = previous }, default);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Ontology trace skipped for product {Product}", productId);
+                return null;
+            }
+        });
+        return new Trace(productId.Value, task);
+    }
+
+    /// <summary>The traced answer when it found a real path (2+ steps) or a ranking; waits a little past the SQL answer, never long.</summary>
+    private async Task<OrchestrationResult?> FinishTraceAsync(Trace trace, OrchestrationContext context)
+    {
+        if (!trace.Task.IsCompleted)
+        {
+            await context.ReportProgressAsync("Tracing the answer through the ontology...", "working", null);
+            await Task.WhenAny(trace.Task, Task.Delay(TimeSpan.FromSeconds(45)));
+            if (!trace.Task.IsCompleted) { _logger.LogInformation("Ontology trace for product {Product} was too slow; using the SQL answer.", trace.ProductId); return null; }
+        }
+        var r = await trace.Task;
+        // any traced answer that found rows (single-table ones too: the SQL agent is the fallback when it can't plan)
+        var multi = r != null && r.Error == null && r.Steps.Count > 0 && (r.Steps.Any(s => s.Count > 0) || r.Ranking?.Rows?.Count > 0);
+        if (!multi) return null;
+        string? name = null;
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+            name = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(db.Products.Where(p => p.Id == trace.ProductId).Select(p => p.Name));
+        }
+        catch { /* the name is only a label */ }
+        var chunks = new List<FormatCompoundBaseDto>
+        {
+            new FormatInvestigationDto { ProductId = trace.ProductId.ToString(), ProductName = name, Data = r! },
+        };
+        var follow = r!.FollowUps?.Where(f => !string.IsNullOrWhiteSpace(f)).Take(3).ToList() ?? new();
+        if (follow.Count > 0)
+            chunks.Add(new FormatButtonsDto
+            {
+                Justify = "left",
+                Data = follow.Select(q => new FormatButtonsDto.ButtonItem { Html = q, Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q } }).ToList(),
+            });
+        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+    }
 
     /// <summary>What the reader sees when an answer fails: plain words; the technical detail stays in the log.</summary>
     public static string FriendlyFailure(Exception ex)

@@ -5161,6 +5161,12 @@ export const $L = {
     l5343: "Fired",
     l5344: "Not met",
     l5345: "Search people by name or email",
+    l5347: "Traced through the %product% ontology",
+    l5348: "product",
+    l5349: "Answer graph",
+    l5350: "Bigger graph",
+    l5351: "Open in ontology",
+    l5352: "Every node is a row the answer counted; every line is a real link between two of them. Pick a step to light up its rows.",
     l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

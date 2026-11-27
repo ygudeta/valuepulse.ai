@@ -501,6 +501,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
 
 
             builder.Services.AddScoped<SemanticInferenceService>();

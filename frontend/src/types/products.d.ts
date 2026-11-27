@@ -97,7 +97,11 @@ declare global {
                 column?: string | null;
                 /** false: matches no real column (always empty, likely hallucinated); null/undefined: entity has no table to check */
                 grounded?: boolean | null;
+                /** "owners": only the product's owner, custodians and approvers see the values */
+                access?: "owners" | null;
             }>;
+            /** "owners": only the product's owner, custodians and approvers see this entity's rows */
+            access?: "owners" | null;
             /** Columns of the entity's mapped table; absent when the entity isn't mapped to a table */
             columns?: Array<{ name: string; type?: string; label?: string | null }> | null;
             /** Source table the entity reads (catalog full name), when it is mapped. */
@@ -211,6 +215,21 @@ declare global {
             notInData: Array<string>;
             warnings: Array<string>;
             error?: string | null;
+            /** "Which X have the most Y": X ranked by a count or total of their Y */
+            ranking?: {
+                step: number;
+                by: number;
+                entityName: string;
+                label: string;
+                agg: string;
+                rows: Array<{
+                    key: string;
+                    name: string;
+                    value?: number | null;
+                    fields?: Record<string, unknown> | null;
+                }>;
+                sql?: string | null;
+            } | null;
             /** The answer as a graph: the rows it is based on, linked by the path's joins */
             graph?: VPTypeProducts.InvestigationGraph | null;
             /** Where the queries ran, e.g. "BigQuery · retail" */

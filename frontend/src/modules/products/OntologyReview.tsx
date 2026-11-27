@@ -62,12 +62,14 @@ const toPayloadEntity = (e: Entity) => ({
     description: e.description ?? "",
     symbol: e.symbol,
     color: e.color,
-    attributes: (e.attributes ?? []).map(({ name, type, description, column }) => ({
+    attributes: (e.attributes ?? []).map(({ name, type, description, column, access }) => ({
         name,
         type,
         description,
         column,
+        access: access ?? null,
     })),
+    access: e.access ?? null,
 });
 
 /** Maps a repository column type onto one of the ontology attribute types. */
@@ -315,8 +317,10 @@ type Draft = {
     name: string;
     type: string;
     description: string;
-    attributes: Array<{ name: string; type: string; description: string; column: string }>;
+    attributes: Array<{ name: string; type: string; description: string; column: string; access?: "owners" | null }>;
     links: Array<DraftLink>;
+    /** "owners": only the product's owners see this entity's rows */
+    access?: "owners" | null;
 };
 
 const makeDraft = (graph: Graph, key?: string): Draft => {
@@ -342,7 +346,9 @@ const makeDraft = (graph: Graph, key?: string): Draft => {
             type: a.type || "string",
             description: a.description ?? "",
             column: a.column ?? "",
+            access: a.access ?? null,
         })),
+        access: entity.access ?? null,
         links: graph.edges
             .filter((e) => e.source == entity.key || e.target == entity.key)
             .map((e) => ({
@@ -543,6 +549,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                       name: draft.name,
                       type: draft.type,
                       description: draft.description,
+                      access: draft.access ?? null,
                       attributes: draft.attributes
                           .filter((a) => a.name.trim())
                           .map((a) => ({ ...a, column: a.column || undefined })),
@@ -759,6 +766,24 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                                 <option value={t}>{t}</option>
                                             ))}
                                         </select>
+                                        {/* who sees the values: everyone, or the product's owners only */}
+                                        <button
+                                            type="button"
+                                            class={`vp:join-item vp:btn vp:btn-square vp:btn-sm ${a.access == "owners" ? "vp:btn-soft vp:btn-warning" : ""}`}
+                                            title={a.access == "owners" ? $L.l5280 : $L.l5281}
+                                            aria-label={a.access == "owners" ? $L.l5280 : $L.l5281}
+                                            aria-pressed={String(a.access == "owners")}
+                                            data-attribute-access
+                                            onclick={() => (a.access = a.access == "owners" ? null : "owners")}
+                                        >
+                                            <i
+                                                class={
+                                                    a.access == "owners"
+                                                        ? "vp:i-[hugeicons--square-lock-02]"
+                                                        : "vp:i-[hugeicons--square-unlock-02]"
+                                                }
+                                            />
+                                        </button>
                                         <button
                                             type="button"
                                             class="vp:join-item vp:btn vp:btn-square vp:btn-sm"
@@ -815,6 +840,20 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                             <i class={$A.icons.ui.plus} />
                             {$L.l809}
                         </button>
+
+                        {/* Who sees the entity's rows */}
+                        <label class="vp:flex vp:items-center vp:gap-2 vp:text-xs" data-entity-access>
+                            <input
+                                type="checkbox"
+                                class="vp:checkbox vp:checkbox-sm"
+                                checked={draft.access == "owners"}
+                                onchange={(e: Event) =>
+                                    (draft.access = (e.target as HTMLInputElement).checked ? "owners" : null)
+                                }
+                            />
+                            <i class="vp:i-[hugeicons--square-lock-02]" />
+                            {$L.l5279}
+                        </label>
 
                         {/* Relationships */}
                         <strong>

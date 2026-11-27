@@ -735,6 +735,14 @@ namespace ValuePulse.Backend.API.Service
             if (entity == null)
                 return new ConceptDataResult(null, 0, null);
 
+            await UseViewerAsync(productId);
+            if (EntityHidden(entity))
+                return new ConceptDataResult(new List<OntologyItemRow>(), 0, new OntologyDataNotice
+                {
+                    Code = "restricted",
+                    Message = $"Only the product's owners can see {entity.Name} rows.",
+                });
+
             if (entity.MappedTableIds?.Any() != true)
                 return new ConceptDataResult(new List<OntologyItemRow>(), 0, null);
 
@@ -916,15 +924,15 @@ namespace ValuePulse.Backend.API.Service
         }
 
         private static List<OntologyItemRow> ToItemRows(List<ConceptItem> items, string entityKey)
-            => items.Select(i => new OntologyItemRow { Key = i.Key, Name = i.Name, Values = i.Values, Entity = entityKey }).ToList();
+            => items.Select(i => new OntologyItemRow { Key = i.Key, Name = i.Name, Values = i.Values, Entity = entityKey, Fields = SourceFields(i) }).ToList();
 
         // Working item: projected `Values` (for output, aligned to the entity's
         // declared attributes) plus a `Raw` column->value map used only for
         // FK-based edge linking. Raw is never serialized.
         /// <summary>The row's columns as the source names them (our own helper columns left out).</summary>
         private static Dictionary<string, object> SourceFields(ConceptItem item) =>
-            item.Raw?.Where(kv => !string.Equals(kv.Key, "vp_rn", StringComparison.OrdinalIgnoreCase))
-                .ToDictionary(kv => kv.Key, kv => kv.Value is DBNull ? null : kv.Value, StringComparer.OrdinalIgnoreCase);
+            item.Raw?.Where(kv => !string.Equals(kv.Key, "vp_rn", StringComparison.OrdinalIgnoreCase) && !string.Equals(kv.Key, "rank_value", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(kv => kv.Key, kv => item.Hidden?.Contains(kv.Key) == true ? Masked : kv.Value is DBNull ? null : kv.Value, StringComparer.OrdinalIgnoreCase);
 
         private sealed class RelLoad
         {
@@ -944,6 +952,8 @@ namespace ValuePulse.Backend.API.Service
             public string Name { get; set; }
             public List<object> Values { get; set; } = new();
             public Dictionary<string, object> Raw { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Columns this viewer may not see (masked on output; Raw keeps the real values for joins).</summary>
+            public HashSet<string> Hidden { get; set; }
         }
 
         // Retains a loaded branch concept's rows + schema after the root loop so a
@@ -1093,6 +1103,7 @@ namespace ValuePulse.Backend.API.Service
             }
 
             DisambiguateNames(items);
+            MaskItems(items, entity, columnVertices);
             return items;
         }
 
@@ -1312,9 +1323,11 @@ namespace ValuePulse.Backend.API.Service
         {
             // Opening the Graph tab again (or coming back to an entity) shouldn't re-query the warehouse:
             // the explore graph (no question) is kept for a few minutes.
+            await UseViewerAsync(productId);
             if (!string.IsNullOrWhiteSpace(query) || includeScope)
                 return await BuildConceptGraphAsync(productId, key, query, limitRoot, limitBranch, includeScope);
-            var cacheKey = $"concept-graph:{productId}:{key}:{limitRoot}:{limitBranch}:{EngineKey}";
+            // owners and everyone else see different values: never share a cached graph between them
+            var cacheKey = $"concept-graph:{productId}:{key}:{limitRoot}:{limitBranch}:{EngineKey}:{(_viewerIsOwner ? "owner" : "reader")}";
             if (_cache.TryGetValue(cacheKey, out OntologyItemsGraph cached) && cached != null) return cached;
             var built = await BuildConceptGraphAsync(productId, key, query, limitRoot, limitBranch, includeScope);
             if (built != null && built.Nodes?.Count > 0) _cache.Set(cacheKey, built, TimeSpan.FromMinutes(5));
@@ -1331,6 +1344,8 @@ namespace ValuePulse.Backend.API.Service
                 e.ShortId == key || e.Id == key || e.Id == $"products.ontology.data.{key}.json");
             if (entity == null)
                 return null;
+            if (EntityHidden(entity))
+                return new OntologyItemsGraph { Nodes = new List<OntologyItemNode>(), Edges = new List<OntologyEdge>() };
 
             var allEntities = ontology.Content.Entities ?? new List<BusinessEntity>();
             var allRelationships = ontology.Content.Relationships ?? new List<SemanticEdge>();
@@ -1634,7 +1649,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 var otherId = rel.SourceEntityId == rootEntity.Id ? rel.TargetEntityId : rel.SourceEntityId;
                 if (!entityById.TryGetValue(otherId, out var otherEntity)) return null;
-                if (otherEntity.MappedTableIds?.Any() != true) return null;
+                if (otherEntity.MappedTableIds?.Any() != true || EntityHidden(otherEntity)) return null;
                 if (scopedEntityIds != null && !scopedEntityIds.Contains(otherId)) return null;
 
                 var otherTableId = otherEntity.MappedTableIds.First();

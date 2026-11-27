@@ -57,6 +57,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// </summary>
         [JsonPropertyName("grounded")]
         public bool? Grounded { get; set; }
+
+        /// <summary>"owners": only the product's owner, custodians and approvers see the values.</summary>
+        [JsonPropertyName("access")]
+        public string? Access { get; set; }
     }
 
     /// <summary>A physical column an entity's attributes can be mapped to.</summary>
@@ -107,6 +111,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         public string? Table { get; set; }
 
         /// <summary>Review state: "ai" (untouched AI suggestion), "reviewed", or "edited".</summary>
+        /// <summary>"owners": only the product's owner, custodians and approvers see this entity's rows.</summary>
+        [JsonPropertyName("access")]
+        public string? Access { get; set; }
+
         [JsonPropertyName("review")]
         public OntologyEntityReviewDto? Review { get; set; }
     }
@@ -295,13 +303,40 @@ namespace ValuePulse.Backend.Models.API.Semantic
         [JsonPropertyName("error")]
         public string Error { get; set; }
 
-        /// <summary>The answer as a graph: the rows the answer is based on, linked by the path's joins.</summary>
+        /// <summary>"Which X have the most Y": the X rows ranked by a count or total of their linked Y rows.</summary>
+        [JsonPropertyName("ranking")]
+        public InvestigationRanking Ranking { get; set; }
+
+        /// <summary>The answer as a graph: the rows it is based on, linked by the path's joins.</summary>
         [JsonPropertyName("graph")]
         public InvestigationGraph Graph { get; set; }
 
         /// <summary>Where the queries ran, e.g. "PostgreSQL · retail" (for "Show how").</summary>
         [JsonPropertyName("source")]
         public string Source { get; set; }
+    }
+
+    public class InvestigationRanking
+    {
+        /// <summary>The ranked step (its rows are the items) and the step whose rows are counted or totalled.</summary>
+        [JsonPropertyName("step")] public int Step { get; set; }
+        [JsonPropertyName("by")] public int By { get; set; }
+        [JsonPropertyName("entityName")] public string EntityName { get; set; }
+        /// <summary>What the value is, e.g. "Cancelled flights".</summary>
+        [JsonPropertyName("label")] public string Label { get; set; }
+        [JsonPropertyName("agg")] public string Agg { get; set; }
+        [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
+        [JsonPropertyName("rows")] public List<InvestigationRankRow> Rows { get; set; } = new();
+        [JsonPropertyName("sql")] public string Sql { get; set; }
+    }
+
+    public class InvestigationRankRow
+    {
+        [JsonPropertyName("key")] public string Key { get; set; }
+        [JsonPropertyName("name")] public string Name { get; set; }
+        [JsonPropertyName("value")] public double? Value { get; set; }
+        [JsonPropertyName("values")] public List<object> Values { get; set; } = new();
+        [JsonPropertyName("fields")] public Dictionary<string, object> Fields { get; set; }
     }
 
     public class InvestigationGraph
@@ -503,6 +538,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
     // /ontology/data/{key} payload (OntologyItemsData)
     public class OntologyItemRow
     {
+        /// <summary>The source row by column (for actions on this row: the key column's value).</summary>
+        [JsonPropertyName("fields")]
+        public Dictionary<string, object> Fields { get; set; }
+
         [JsonPropertyName("key")]
         public string Key { get; set; }
 

@@ -243,8 +243,9 @@ describe("Ontology review", () => {
         await flushRedraw();
         const flight = calls[0].body.entities.find((e: any) => e.key == "flight");
         expect(flight.attributes).toEqual([
-            { name: "Flight Number", type: "string", description: "", column: "flight_number" },
-            { name: "Delay Reason", type: "string", description: "", column: "delay_reason" },
+            // access: who sees the values (null = everyone who can read the product)
+            { name: "Flight Number", type: "string", description: "", column: "flight_number", access: null },
+            { name: "Delay Reason", type: "string", description: "", column: "delay_reason", access: null },
         ]);
     });
 

@@ -9,6 +9,9 @@ namespace ValuePulse.Backend.API.Service
     {
         /// <summary>Composable engine that reads the data instead of the source (null = compute pushdown on the source). Set per request.</summary>
         string EngineKey { get; set; }
+        Task<OntologyGraphExplorerService.ActionTarget> ActionTargetAsync(string productId, string entityId, string keyColumn);
+        Task<Dictionary<string, object>> ReadActionRowAsync(OntologyGraphExplorerService.ActionTarget t, string keyValue, IEnumerable<string> columns);
+        Task<(string Sql, string Via)> ApplyActionAsync(OntologyGraphExplorerService.ActionTarget t, string keyValue, IReadOnlyDictionary<string, string> values, CancellationToken ct);
         Task<List<OntologyGraphExplorerService.JoinSuggestion>> SuggestJoinsAsync(string productId, string sourceKey, string targetKey, CancellationToken ct = default);
 
         Task<OntologyGraphResponseDto> GetFullGraphAsync(string productId);

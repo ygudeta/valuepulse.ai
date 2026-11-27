@@ -267,8 +267,9 @@ export const buildEvidenceGraph = (
         entities.map(({ key }, i) => [key, graphPalette[i % graphPalette.length]]),
     );
     const nameOf = new Map(entities.map((e) => [e.key, e.name])),
-        rankedBy = result.steps.at(-1)?.rankedBy,
-        last = Math.max(0, ...graph.nodes.map((n) => n.step)),
+        /** a ranking's items are the answer (they may sit early in the path); else the last step's rows */
+        rankedBy = result.ranking?.label ?? result.steps.at(-1)?.rankedBy,
+        last = result.ranking?.rows?.length ? result.ranking.step : Math.max(0, ...graph.nodes.map((n) => n.step)),
         measures = graph.nodes.filter((n) => n.step == last && n.measure != null).map((n) => n.measure as number),
         lo = Math.min(...measures),
         hi = Math.max(...measures),

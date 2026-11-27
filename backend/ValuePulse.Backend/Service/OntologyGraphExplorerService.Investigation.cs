@@ -152,6 +152,7 @@ namespace ValuePulse.Backend.API.Service
         public async Task<InvestigationResult> InvestigateAsync(string productId, InvestigationRequest request, CancellationToken ct = default)
         {
             var result = new InvestigationResult { Question = request?.Question?.Trim() };
+            await UseViewerAsync(productId);
             if (string.IsNullOrWhiteSpace(result.Question))
                 return Fail(result, "Ask a question to investigate.");
 
@@ -172,7 +173,7 @@ namespace ValuePulse.Backend.API.Service
             CompiledInvestigation compiled = null;
             InvestigationPlan plan = null;
             var feedback = new List<string>();
-            var planKey = $"investigation-plan:{productId}:{request.Entity}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
+            var planKey = $"investigation-plan:{productId}:{(_viewerIsOwner ? "o" : "r")}:{request.Entity}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
             if (_cache.TryGetValue(planKey, out InvestigationPlan cachedPlan) && cachedPlan != null)
             {
                 var errors = new List<string>();
@@ -249,7 +250,8 @@ namespace ValuePulse.Backend.API.Service
             if (firstCaveat != null)
                 foreach (var later in result.Steps.Where(s => s.Index > firstCaveat.Index && s.Caveat == null))
                     later.Caveat = $"Upper bound: inherits the shared-id issue from step {firstCaveat.Index + 1}.";
-            foreach (var s in result.Steps.Where(s => s.Count is long c && s.TableTotal is long t && t > 50 && c >= 0.8 * t))
+            foreach (var s in result.Steps.Where(s => s.Count is long c && s.TableTotal is long t && t > 50 && c >= 0.8 * t
+                                                      && compiled.Ranking?.Step.Index != s.Index))
                 result.Warnings.Add($"Step {s.Index + 1} reaches {s.Count:N0} of all {s.TableTotal:N0} {s.EntityName} rows ({100.0 * s.Count / s.TableTotal:F0}%), so the trail is too broad to single anything out.");
             result.Warnings.AddRange(compiled.Warnings);
             foreach (var s in result.Steps)
@@ -258,7 +260,15 @@ namespace ValuePulse.Backend.API.Service
             result.Source = string.IsNullOrWhiteSpace(connection.Name) ? system
                 : string.IsNullOrWhiteSpace(system) || connection.Name.StartsWith(system, StringComparison.OrdinalIgnoreCase) ? connection.Name
                 : $"{system} · {connection.Name}";
-            var graphTask = BuildEvidenceGraphAsync(connection, dialect, compiled, Math.Clamp(request.Rows ?? EvidenceRows, 1, 30));
+            var rows = Math.Clamp(request.Rows ?? EvidenceRows, 1, 30);
+            if (compiled.Ranking != null)
+            {
+                compiled.Ranking.Top = Math.Max(compiled.Ranking.Top, rows);
+                result.Ranking = await RunRankingAsync(connection, dialect, compiled.Ranking);
+            }
+            var graphTask = result.Ranking?.Rows.Count > 0
+                ? BuildRankedGraphAsync(connection, dialect, compiled, result.Ranking, rows)
+                : BuildEvidenceGraphAsync(connection, dialect, compiled, rows);
             result.Summary = await SummarizeInvestigationAsync(result, ct) ?? BuildInvestigationFallback(result);
             result.Graph = await graphTask;
             if (EngineLabel != null) result.Source = $"{EngineLabel} on the Iceberg tables of {result.Source}";
@@ -268,6 +278,7 @@ namespace ValuePulse.Backend.API.Service
 
         public async Task<ConceptDataResult> GetInvestigationStepRowsAsync(string productId, string investigationId, int step, int skip = 0, int limit = 50)
         {
+            await UseViewerAsync(productId);
             if (!_cache.TryGetValue(CacheKey(productId, investigationId), out CompiledInvestigation compiled) || compiled == null)
                 return new ConceptDataResult(null, 0, new OntologyDataNotice
                 {
@@ -306,6 +317,8 @@ namespace ValuePulse.Backend.API.Service
             public string Pk { get; set; }
             /// <summary>Every value of short-list text columns (impact: Origin, Destination), so filters use real values.</summary>
             public Dictionary<string, List<string>> ValueLists { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Columns this viewer may not see: not offered to the planner, not usable in filters/measures/rankings.</summary>
+            public HashSet<string> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         }
 
         private const int MaxValueList = 12;
@@ -320,7 +333,7 @@ namespace ValuePulse.Backend.API.Service
             using var gate = new SemaphoreSlim(6);
             var tasks = new List<Task>();
             foreach (var ce in catalog.Entities)
-                foreach (var col in ce.Columns.Where(c => IsTextType(c.DataType) && !IdentifierLike(c.Name)).Take(15))
+                foreach (var col in ce.Columns.Where(c => IsTextType(c.DataType) && !IdentifierLike(c.Name) && !ce.Hidden.Contains(c.Name)).Take(15))
                 {
                     if (col.Values != null && col.DistinctValues is > 0 and <= MaxValueList && col.Values.Count >= col.DistinctValues)
                     {
@@ -387,10 +400,11 @@ namespace ValuePulse.Backend.API.Service
                 var tableName = await ResolveTableNameAsync(tableId, view);
                 var columns = await SafeGetColumnsForTableAsync(tableId);
                 if (columns == null || columns.Count == 0) continue; // can't validate anything against it
+                if (EntityHidden(e)) continue; // owners only: the planner never sees it
                 catalog.Entities.Add(new CatalogEntity
                 {
                     Entity = e, TableId = tableId, TableName = tableName, View = view, Columns = columns,
-                    Pk = ResolvePkColumnName(columns, view, tableName),
+                    Pk = ResolvePkColumnName(columns, view, tableName), Hidden = HiddenColumns(e, columns),
                 });
             }
             foreach (var r in content.Relationships ?? new())
@@ -418,6 +432,19 @@ namespace ValuePulse.Backend.API.Service
             public string Reading { get; set; }
             public List<string> NotInData { get; set; } = new();
             public List<PlanStep> Steps { get; set; } = new();
+            public PlanRanking Ranking { get; set; }
+        }
+
+        /// <summary>Rank the rows of step `Step` by a count / total over the rows of a later step `By` (1-based).</summary>
+        private sealed class PlanRanking
+        {
+            public int Step { get; set; }
+            public int By { get; set; }
+            public string Agg { get; set; }
+            public string Column { get; set; }
+            public string Label { get; set; }
+            public string Dir { get; set; }
+            public int? Top { get; set; }
         }
 
         private sealed class PlanStep
@@ -461,7 +488,7 @@ namespace ValuePulse.Backend.API.Service
                 name = e.Entity.Name,
                 description = Truncate(e.Entity.Description, 160),
                 columns = e.Columns
-                    .Where(c => !string.IsNullOrEmpty(c.Name))
+                    .Where(c => !string.IsNullOrEmpty(c.Name) && !e.Hidden.Contains(c.Name))
                     .OrderBy(c => c.OrdinalPosition ?? int.MaxValue)
                     .Take(60)
                     .Select(c => new
@@ -470,6 +497,8 @@ namespace ValuePulse.Backend.API.Service
                         // the complete list for short-list columns: filter on these exact values only
                         values = e.ValueLists.TryGetValue(c.Name, out var vl) ? vl : null,
                     }),
+                // columns that exist but this person may not see (owners only)
+                restricted = e.Hidden.Count > 0 ? e.Hidden.ToList() : null,
             });
             var links = catalog.Links.Select(l => new
             {
@@ -497,6 +526,12 @@ RULES
   columns that matter for the question (revenue, delay minutes, cost, quantity, severity score...). Row counts are automatic.
 - breakdown: up to 2 low-cardinality text columns per step worth splitting by (status, type, severity, tier...).
 - rankBy: {{""column"", ""dir"": ""desc""|""asc""}} so examples show the worst/most important first (e.g. severity, delay, revenue).
+- ranking: when the question asks WHICH / WHO / TOP items by a count or total of OTHER items tied to them (e.g. ""which ground
+  stops caused the most cancellations"", ""which customers placed the most orders"", ""top routes by revenue""), put the items to
+  rank in an earlier step, the counted items in a later step (with their filters, e.g. cancelled = 1), and add
+  ""ranking"": {{""step"": <1-based step of the items>, ""by"": <later step>, ""agg"": ""count""|""sum""|""avg""|""max"", ""column"": null
+  or a numeric column of the ""by"" step for sum/avg/max, ""label"": ""what the number is, e.g. Cancelled flights"", ""top"": 10}}.
+  Use rankBy instead when the value is a column of the item itself.
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
   appears on flights as departure/arrival), repeat it there as a filter. Shared ids in source data can otherwise
@@ -504,12 +539,15 @@ RULES
 - If part of the question is NOT recorded in any column (e.g. no column records rebooking), list it in notInData
   and, if a close proxy exists, use it and name it as a proxy in reading. Never pretend a proxy is the real thing.
 - If nothing in the catalog can answer the question, return ""steps"": [] and explain in notInData.
+- ""restricted"" columns exist but this person may not see them: never use them; if the question needs one, say in notInData
+  that it is restricted to the product's owners (not that it isn't recorded).
 
 Return ONLY JSON:
 {{""reading"": ""one plain-English sentence of how you read the question, including any proxy"",
   ""notInData"": [""...""],
   ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
-              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null}}]}}
+              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null}}],
+  ""ranking"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
 
 CATALOG
@@ -552,6 +590,17 @@ CATALOG
             public string Dialect { get; set; }
             public List<CompiledStep> Steps { get; } = new();
             public List<string> Warnings { get; } = new();
+            public CompiledRanking Ranking { get; set; }
+        }
+
+        private sealed class CompiledRanking
+        {
+            public CompiledStep Step { get; set; }
+            public CompiledStep By { get; set; }
+            public string Agg { get; set; }
+            public string Label { get; set; }
+            public string Sql { get; set; }
+            public int Top { get; set; }
         }
 
         private sealed class CompiledStep
@@ -672,6 +721,8 @@ CATALOG
             }
 
             if (compiled.Steps.Count == 0 && errors.Count == 0) errors.Add("The plan has no usable steps.");
+            if (errors.Count == 0 && plan.Ranking != null)
+                compiled.Ranking = CompileRanking(plan.Ranking, compiled, dialect, errors);
             return errors.Count > 0 ? null : compiled;
         }
 
@@ -792,7 +843,7 @@ CATALOG
         }
 
         private static ColumnVertex FindColumn(CatalogEntity ce, string name) =>
-            string.IsNullOrWhiteSpace(name) ? null
+            string.IsNullOrWhiteSpace(name) || ce.Hidden.Contains(name.Trim()) ? null
                 : ce.Columns.FirstOrDefault(c => string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
         private static string Label(ColumnVertex c) =>
@@ -873,6 +924,117 @@ CATALOG
                 _logger.LogWarning(ex, "Investigation breakdown failed. SQL: {Sql}", sql);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// "Which ground stops cancelled the most flights": one grouped query that walks the verified joins from the ranked
+        /// step to the counted step (both already narrowed by the path), groups by the ranked rows' columns and orders
+        /// by the count / total. The LLM only chose the steps and the aggregate; the SQL is built here.
+        /// </summary>
+        private static CompiledRanking CompileRanking(PlanRanking r, CompiledInvestigation c, string dialect, List<string> errors)
+        {
+            var step = c.Steps.FirstOrDefault(s => s.Index == r.Step - 1);
+            var by = c.Steps.FirstOrDefault(s => s.Index == r.By - 1);
+            if (step == null || by == null || by.Index == step.Index)
+            {
+                errors.Add("ranking: \"step\" and \"by\" must be two different steps of the path (1-based step numbers).");
+                return null;
+            }
+            // the items may come before or after the counted rows in the path: join the whole stretch between them
+            var lo = Math.Min(step.Index, by.Index);
+            var hi = Math.Max(step.Index, by.Index);
+            var last = c.Steps.First(s => s.Index == hi);
+            var agg = (r.Agg ?? "count").Trim().ToLowerInvariant();
+            if (agg is not ("count" or "sum" or "avg" or "max")) { errors.Add($"ranking: agg \"{r.Agg}\" isn't allowed."); return null; }
+            string Q(string x) => QuoteIdentifier(x, dialect);
+            string measure;
+            if (agg == "count")
+            {
+                // a key-less link table (flight_event) counts what it points at onward (flight_id), not its links
+                var joinCols = c.Steps.Where(s => s.Index == by.Index || s.Index == by.Index + 1).SelectMany(s => s.Index == by.Index
+                    ? s.Pairs.Select(p => p.LeftCol) : s.Pairs.Select(p => p.RightCol)).ToList();
+                var towardStep = step.Index < by.Index
+                    ? by.Pairs.Select(p => p.LeftCol)
+                    : c.Steps.FirstOrDefault(s => s.Index == by.Index + 1)?.Pairs.Select(p => p.RightCol) ?? Enumerable.Empty<string>();
+                var countCol = by.Source.Pk
+                               ?? by.Source.Columns.Select(x => x.Name).FirstOrDefault(n => IdentifierLike(n) && !towardStep.Contains(n, StringComparer.OrdinalIgnoreCase));
+                measure = countCol != null ? $"COUNT(DISTINCT t{by.Index}.{Q(countCol)})" : "COUNT(*)";
+            }
+            else
+            {
+                var col = FindColumn(by.Source, r.Column);
+                if (col == null || !IsNumericType(col.DataType)) { errors.Add($"ranking: {agg} needs a numeric column of {by.Entity.Name}."); return null; }
+                measure = $"{agg.ToUpperInvariant()}(t{by.Index}.{Q(col.Name)})";
+            }
+            // walk the joins step by step: t{k} joins t{k-1} on the same pairs the path used
+            var from = new StringBuilder($"{c.Steps.First(s => s.Index == lo).Cte} t{lo}");
+            for (var k = lo + 1; k <= hi; k++)
+            {
+                var ks = c.Steps.First(s => s.Index == k);
+                if (ks.Pairs.Count == 0) { errors.Add($"ranking: step {k + 1} has no join to the step before it."); return null; }
+                var on = string.Join(" OR ", ks.Pairs.Select(p => $"t{k}.{Q(p.LeftCol)} = t{k - 1}.{Q(p.RightCol)}"));
+                from.Append($" JOIN {ks.Cte} t{k} ON ({on})");
+            }
+            // group by the ranked rows' own columns (all of them for normal tables, else key + attributes)
+            var cols = step.Source.Columns.Select(x => x.Name).Where(n => !string.IsNullOrEmpty(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (cols.Count > 30)
+                cols = new[] { step.Source.Pk }.Concat(step.Entity.KeyAttributes?.Select(a => a.Column ?? a.Name) ?? Enumerable.Empty<string>())
+                    .Where(n => !string.IsNullOrEmpty(n) && step.Source.Columns.Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var group = string.Join(", ", cols.Select(n => $"t{step.Index}.{Q(n)}"));
+            var top = Math.Clamp(r.Top ?? 10, 1, 50);
+            var dir = string.Equals(r.Dir, "asc", StringComparison.OrdinalIgnoreCase) ? "ASC" : "DESC";
+            var body = $"SELECT {group}, {measure} AS rank_value FROM {from} GROUP BY {group} ORDER BY rank_value {dir}";
+            var sql = dialect == "sqlserver" ? $"{last.With} SELECT TOP {top} * FROM ({body.Replace($" ORDER BY rank_value {dir}", "")}) x ORDER BY rank_value {dir}"
+                : dialect == "oracle" ? $"{last.With} {body} FETCH FIRST {top} ROWS ONLY"
+                : $"{last.With} {body} LIMIT {top}";
+            return new CompiledRanking
+            {
+                Step = step, By = by, Agg = agg, Top = top, Sql = sql,
+                Label = string.IsNullOrWhiteSpace(r.Label) ? (agg == "count" ? by.Entity.Name : $"{agg} of {r.Column}") : r.Label.Trim(),
+            };
+        }
+
+        private async Task<InvestigationRanking> RunRankingAsync(ConnectionDB connection, string dialect, CompiledRanking r)
+        {
+            var dto = new InvestigationRanking
+            {
+                Step = r.Step.Index, By = r.By.Index, EntityName = r.Step.Entity.Name, Label = r.Label, Agg = r.Agg, Sql = r.Sql,
+                Columns = r.Step.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(),
+            };
+            try
+            {
+                var res = await ExecuteRawSqlAsync(connection, r.Sql, dialect, r.Top, 0);
+                foreach (var it in BuildItemRows(res, r.Step.Entity, r.Step.Source.TableName, r.Step.Source.Pk, 0, r.Step.Source.Columns))
+                {
+                    double? v = it.Raw.TryGetValue("rank_value", out var rv) && rv != null &&
+                                double.TryParse(Convert.ToString(rv, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? Math.Round(d, 2) : null;
+                    dto.Rows.Add(new InvestigationRankRow { Key = it.Key, Name = it.Name, Value = v, Values = it.Values, Fields = SourceFields(it) });
+                }
+                // identical names (three Orlando hurricane stops): add the first date/time value so they read apart
+                // the list is titled with the entity already: "MCO · Ground Stop · Hurricane", not "Ground Event MCO · …"
+                foreach (var row in dto.Rows.Where(x => x.Name != null && x.Name.StartsWith(r.Step.Entity.Name + " ", StringComparison.OrdinalIgnoreCase)))
+                    row.Name = row.Name[(r.Step.Entity.Name.Length + 1)..];
+                // the item's own id in front (a tail number, not just "Aircraft WN · Boeing 737")
+                var pk = r.Step.Source.Pk;
+                if (pk != null)
+                    foreach (var row in dto.Rows)
+                        if (row.Fields != null && row.Fields.TryGetValue(pk, out var idv) && idv != null && !row.Name.Contains(idv.ToString() ?? "", StringComparison.OrdinalIgnoreCase))
+                            row.Name = $"{idv} · {row.Name}";
+                var temporal = r.Step.Source.Columns.Where(cv => TemporalKind(cv.DataType) != null).Select(cv => cv.Name).ToList();
+                var dateCol = temporal.FirstOrDefault(n => n.Contains("start", StringComparison.OrdinalIgnoreCase) || n.Contains("date", StringComparison.OrdinalIgnoreCase))
+                              ?? temporal.FirstOrDefault();
+                if (dateCol != null)
+                    foreach (var g in dto.Rows.GroupBy(x => x.Name).Where(g => g.Count() > 1))
+                        foreach (var row in g)
+                            if (row.Fields != null && row.Fields.TryGetValue(dateCol, out var dv) && dv != null)
+                                row.Name = $"{row.Name} · {(dv is DateTime dt ? dt.ToString(dt.TimeOfDay == TimeSpan.Zero ? "MMM d, yyyy" : "MMM d, yyyy HH:mm", CultureInfo.InvariantCulture) : dv)}";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Investigation ranking failed. SQL: {Sql}", r.Sql);
+            }
+            return dto;
         }
 
         /// <summary>The rows of one step (optionally narrowed by <paramref name="where"/>), ordered by its ranking.</summary>
@@ -1001,6 +1163,89 @@ CATALOG
                 string.Equals(Convert.ToString(x, CultureInfo.InvariantCulture), Convert.ToString(y, CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// The answer graph for a ranking: the top-ranked items (sized by their value), then for each later step the rows
+        /// tied to the items on screen (a few per item), joined on the path's verified columns.
+        /// </summary>
+        private async Task<InvestigationGraph> BuildRankedGraphAsync(ConnectionDB connection, string dialect, CompiledInvestigation compiled,
+            InvestigationRanking ranking, int rows)
+        {
+            var graph = new InvestigationGraph();
+            try
+            {
+                var step = compiled.Ranking.Step;
+                var top = ranking.Rows.Take(rows).ToList();
+                var parents = top.Select(r => (Key: $"{step.Index}:{r.Key}", Raw: r.Fields ?? new Dictionary<string, object>())).ToList();
+                for (var i = 0; i < top.Count; i++)
+                    graph.Nodes.Add(new InvestigationNode
+                    {
+                        Key = parents[i].Key, Name = top[i].Name, Entity = step.Entity.Id, EntityName = step.Entity.Name, Step = step.Index,
+                        Rank = i, Measure = top[i].Value, Values = top[i].Values, Fields = top[i].Fields,
+                        Columns = step.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(),
+                    });
+                var forward = compiled.Ranking.By.Index > step.Index;
+                var walk = forward ? compiled.Steps.Where(s => s.Index > step.Index).OrderBy(s => s.Index)
+                                   : compiled.Steps.Where(s => s.Index < step.Index).OrderByDescending(s => s.Index);
+                var prev = step;
+                foreach (var child in walk)
+                {
+                    // the join between `prev` (rows on screen) and `child` lives on the later of the two steps
+                    var later = forward ? child : prev;
+                    if (parents.Count == 0 || later.Pairs.Count == 0) break;
+                    var pairs = later.Pairs.Select(p => forward ? (Child: p.LeftCol, Parent: p.RightCol) : (Child: p.RightCol, Parent: p.LeftCol)).ToList();
+                    var ors = pairs.Select(p =>
+                    {
+                        var numeric = IsNumericType(FindColumn(child.Source, p.Child)?.DataType);
+                        var vals = parents.Select(x => x.Raw.TryGetValue(p.Parent, out var v) ? v : null)
+                            .Where(v => v != null && v is not DBNull && v.ToString() != "")
+                            .Select(v => Convert.ToString(v, CultureInfo.InvariantCulture)).Distinct().Take(200)
+                            .Where(v => !numeric || double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                            .Select(v => numeric ? v : ToSqlLiteral(v)).ToList();
+                        return vals.Count == 0 ? null : $"{QuoteIdentifier(p.Child, dialect)} IN ({string.Join(", ", vals)})";
+                    }).Where(x => x != null).ToList();
+                    if (ors.Count == 0) break;
+                    var items = await RunItemsAsync(connection, dialect, child, Math.Min(400, parents.Count * 12), "(" + string.Join(" OR ", ors) + ")");
+                    var perParent = new Dictionary<string, int>();
+                    var next = new List<(string Key, Dictionary<string, object> Raw)>();
+                    foreach (var it in items)
+                    {
+                        var key = $"{child.Index}:{it.Key}";
+                        if (graph.Nodes.Any(n => n.Key == key)) continue;
+                        var links = parents.Where(par => pairs.Any(p => SameValue(it.Raw, p.Child, par.Raw, p.Parent)))
+                            .Select(par => par.Key).Where(l => !perParent.TryGetValue(l, out var n) || n < 3).ToList();
+                        if (links.Count == 0) continue;
+                        graph.Nodes.Add(new InvestigationNode
+                        {
+                            Key = key, Name = it.Name, Entity = child.Entity.Id, EntityName = child.Entity.Name, Step = child.Index,
+                            Values = it.Values, Fields = SourceFields(it), Columns = child.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(),
+                        });
+                        foreach (var l in links)
+                        {
+                            perParent[l] = perParent.TryGetValue(l, out var n) ? n + 1 : 1;
+                            // the relationship's direction: PreviousIsSource is about the later step's predecessor
+                            var earlierKey = forward ? l : key;
+                            var laterKey = forward ? key : l;
+                            graph.Edges.Add(later.PreviousIsSource
+                                ? new InvestigationEdge { Source = earlierKey, Target = laterKey, Label = later.Verb }
+                                : new InvestigationEdge { Source = laterKey, Target = earlierKey, Label = later.Verb });
+                        }
+                        next.Add((key, it.Raw));
+                    }
+                    parents = next;
+                    prev = child;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Investigation ranked graph failed");
+            }
+            return graph;
+        }
+
+        private static bool SameValue(Dictionary<string, object> a, string ac, Dictionary<string, object> b, string bc) =>
+            a.TryGetValue(ac, out var x) && b.TryGetValue(bc, out var y) && x != null && y != null && x is not DBNull && y is not DBNull &&
+            string.Equals(Convert.ToString(x, CultureInfo.InvariantCulture), Convert.ToString(y, CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+
         private async Task<List<ConceptItem>> RunItemsAsync(ConnectionDB connection, string dialect, CompiledStep step, int limit, string where)
         {
             var sql = RowsSql(dialect, step, limit, 0, where);
@@ -1095,6 +1340,11 @@ CATALOG
                 r.NotInData,
                 Failure = r.Error,
                 DataWarnings = r.Warnings,
+                Ranking = r.Ranking?.Rows.Count > 0 ? new
+                {
+                    Items = r.Ranking.EntityName, Value = r.Ranking.Label,
+                    Top = r.Ranking.Rows.Take(10).Select(x => new { x.Name, x.Value }),
+                } : null,
                 Path = r.Steps.Select(s => new
                 {
                     Step = s.Index + 1,
@@ -1144,6 +1394,9 @@ RULES
 - Plain business words. NEVER use: record(s), instance, node, edge, link(s), linked, entity, entities, concept, graph,
   CTE, SQL, query, JSON, step. Never show internal ids (like FLT-0000004, DIS-00021, PAX-..., BKG-...).
 - If Failure is set: headline explains what is missing; followUps suggest questions the data CAN answer.
+- If Ranking is present it IS the answer: the headline names the top items with their numbers (e.g. ""Orlando's hurricane
+  closure on Sep 25 cancelled 507 flights, then ...""), and a highlight says how far ahead the leader is.
+- Never say the data ""can't rank"" or ""doesn't show"" something that Ranking or the Path shows.
 
 FACTS
 {json}";

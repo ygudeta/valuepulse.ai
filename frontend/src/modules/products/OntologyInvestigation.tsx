@@ -44,8 +44,12 @@ const compact = (n?: number | null) =>
           ? Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n)
           : fmt(n);
 
-const share = (step: Step) =>
-    step.count != null && step.tableTotal ? Math.min(100, Math.round((step.count / step.tableTotal) * 100)) : null;
+/** share of the whole table; hidden when it rounds to 0% (2 of 2.7M flights says nothing) */
+const share = (step: Step) => {
+    if (step.count == null || !step.tableTotal) return null;
+    const pct = Math.min(100, Math.round((step.count / step.tableTotal) * 100));
+    return pct >= 1 ? pct : null;
+};
 
 /** The full list behind one step, paged like the Data tab. */
 const StepList: m.ClosureComponent<{ productId: string | number; investigation: string; step: Step }> = ({ attrs }) => {
@@ -231,6 +235,35 @@ export const InvestigationAnswer: m.ClosureComponent<{
                             </small>
                         )}
                     </section>
+
+                    {/* "Which X have the most Y": the ranked list is the answer */}
+                    {!!result.ranking?.rows?.length && (
+                        <section data-ranking>
+                            <span data-eyebrow>
+                                {$L.l5243
+                                    .replace("%what%", result.ranking.entityName)
+                                    .replace("%by%", result.ranking.label)}
+                            </span>
+                            <ol>
+                                {result.ranking.rows.slice(0, 10).map((row, i, all) => {
+                                    const max = Math.max(...all.map((x) => x.value ?? 0)) || 1;
+                                    return (
+                                        <li
+                                            onmouseenter={() => onHover?.(row.name)}
+                                            onmouseleave={() => onHover?.(null)}
+                                        >
+                                            <b>{i + 1}</b>
+                                            <span title={row.name}>{row.name}</span>
+                                            <span data-track>
+                                                <span style={`width:${((row.value ?? 0) / max) * 100}%`} />
+                                            </span>
+                                            <em>{compact(row.value)}</em>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </section>
+                    )}
 
                     {/* The traced path as cards */}
                     {!!result.steps.length && (

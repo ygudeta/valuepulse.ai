@@ -9,6 +9,7 @@ import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { OntologyData } from "@modules/products/OntologyData";
 import { OntologyEngineChip, ontologyEngine } from "@modules/products/OntologyEngine";
+import { OntologyActionsButton } from "@modules/products/OntologyActions";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
@@ -440,6 +441,13 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                             {!noOntology && !attrs.readonly && m(OntologyReviewBar, { ctx: review })}
                             {/** Decision rules */}
                             {!noOntology && !attrs.readonly && m(OntologyRulesButton, { ctx: review })}
+                            {/** Governed changes to the data: requests to decide on, action types */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(OntologyActionsButton, {
+                                    productId: product.id,
+                                    entities: (ontologyState.data?.entities ?? []) as any,
+                                })}
                             {/** Where the data is read: the source (default) or an engine on its Iceberg tables */}
                             {!noOntology &&
                                 product?.id &&

@@ -236,6 +236,7 @@ namespace ValuePulse.Backend.API.Service
             compiled.Dialect = dialect;
             result.Id = Guid.NewGuid().ToString("N");
             _cache.Set(CacheKey(productId, result.Id), compiled, InvestigationTtl);
+            await SavePlanAsync(productId, result.Id, plan);
 
             // Run every step (count + measures, breakdowns, examples), bounded concurrency.
             using var gate = new SemaphoreSlim(6);
@@ -315,6 +316,8 @@ namespace ValuePulse.Backend.API.Service
         {
             await UseViewerAsync(productId);
             if (!_cache.TryGetValue(CacheKey(productId, investigationId), out CompiledInvestigation compiled) || compiled == null)
+                compiled = await RecompileAsync(productId, investigationId);
+            if (compiled == null)
                 return new ConceptDataResult(null, 0, new OntologyDataNotice
                 {
                     Code = "investigation-expired",
@@ -332,6 +335,64 @@ namespace ValuePulse.Backend.API.Service
         }
 
         private static string CacheKey(string productId, string id) => $"investigation:{productId}:{id}";
+
+        // ------------------------------------------------------------------ saved plans (answers in saved chats keep working)
+
+        private const string PlanCollection = "OntologyInvestigationPlan";
+        private static bool _planCollectionReady;
+
+        private sealed class SavedPlanDoc : ValuePulse.Backend.Models.Graph.Base.ArangoVertex
+        {
+            [System.Text.Json.Serialization.JsonPropertyName("productId")] public string ProductId { get; set; } = "";
+            [System.Text.Json.Serialization.JsonPropertyName("plan")] public string Plan { get; set; } = "";
+            [System.Text.Json.Serialization.JsonPropertyName("at")] public DateTime At { get; set; } = DateTime.UtcNow;
+        }
+
+        /// <summary>Keeps the plan behind an answer (never SQL: it is compiled again, validated, for whoever opens it).</summary>
+        private async Task SavePlanAsync(string productId, string id, InvestigationPlan plan)
+        {
+            try
+            {
+                if (!_planCollectionReady)
+                {
+                    try { await _arango.CreateCollectionAsync(PlanCollection); }
+                    catch (ArangoDBNetStandard.ApiErrorException ex) when (ex.ApiError?.ErrorNum == 1207) { }
+                    _planCollectionReady = true;
+                }
+                await _arango.UpsertVertexAsync(PlanCollection, id, new SavedPlanDoc { Key = id, ProductId = productId, Plan = JsonSerializer.Serialize(plan) });
+            }
+            catch (Exception ex) { _logger.LogInformation(ex, "Investigation plan {Id} not saved", id); }
+        }
+
+        /// <summary>The in-memory copy is gone (restart, 2 h): rebuild it from the saved plan against today's ontology and data.</summary>
+        private async Task<CompiledInvestigation> RecompileAsync(string productId, string id)
+        {
+            try
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[a-f0-9]{32}$")) return null;
+                var doc = await _arango.GetVertexByKeyAsync<SavedPlanDoc>(PlanCollection, id);
+                if (doc == null || doc.ProductId != productId || string.IsNullOrEmpty(doc.Plan)) return null;
+                var plan = JsonSerializer.Deserialize<InvestigationPlan>(doc.Plan);
+                var ontology = await _arango.GetOntologyByProductIdAsync(productId);
+                var connection = await GetProductConnectionAsync(productId);
+                if (plan == null || ontology?.Content?.Entities == null || connection == null) return null;
+                var dialect = GetDialect(connection);
+                var catalog = await BuildCatalogAsync(ontology.Content); // this viewer's catalog: hidden entities stay hidden
+                await AddValueListsAsync(catalog, connection, dialect);
+                var errors = new List<string>();
+                var compiled = Compile(plan, catalog, dialect, errors);
+                if (compiled == null) return null;
+                compiled.ProductId = productId;
+                compiled.Dialect = dialect;
+                _cache.Set(CacheKey(productId, id), compiled, InvestigationTtl);
+                return compiled;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Investigation {Id} could not be rebuilt", id);
+                return null;
+            }
+        }
 
         private static InvestigationResult Fail(InvestigationResult r, string message)
         {

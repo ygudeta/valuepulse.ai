@@ -3175,3 +3175,7 @@
     }
 }
 [data-automations-button] .vp\:badge { @apply vp:ml-1; }
+
+[data-investigation-expired] {
+    @apply vp:rounded-md vp:bg-base-200 vp:px-3 vp:py-2 vp:text-xs vp:text-ash;
+}

@@ -63,12 +63,17 @@ const StepList: m.ClosureComponent<{ productId: string | number; investigation: 
             ...ontologyEngine.params(attrs.productId),
         },
     });
-    state.get({ drop: true, reset: false });
+    // quietly: an answer saved long ago may no longer be rebuildable, which is said inline, not as an error toast
+    state.get({ drop: true, reset: false, background: true } as any).catch(() => undefined);
     return {
         view: ({ attrs: { step } }) => (
             <div data-investigation-list>
                 {!state.touched ? (
                     m(SkeletonTable, { plain: true })
+                ) : (state.error as any)?.code == 410 ? (
+                    <p data-investigation-expired>
+                        {(state.error as any)?.response?.message ?? $L.l5354}
+                    </p>
                 ) : !state.data?.length ? (
                     m(NoData, { state, mini: true })
                 ) : (

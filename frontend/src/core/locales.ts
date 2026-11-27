@@ -5168,6 +5168,7 @@ export const $L = {
     l5351: "Open in ontology",
     l5352: "Every node is a row the answer counted; every line is a real link between two of them. Pick a step to light up its rows.",
     l5353: "This step's tables couldn't be matched to the product's ontology entities.",
+    l5354: "This answer is too old to reopen its rows. Ask the question again to see them.",
     l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

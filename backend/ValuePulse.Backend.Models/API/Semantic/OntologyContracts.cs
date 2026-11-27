@@ -263,7 +263,7 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         /// <summary>The previous question in the chat, so a follow-up ("now only Delta") keeps its context.</summary>
         [JsonPropertyName("previous")]
-        public string Previous { get; set; }
+        public string? Previous { get; set; }
     }
 
     public class InvestigationResult

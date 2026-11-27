@@ -2438,3 +2438,8 @@ fieldset:has(> .ChatInput) {
 .ChatInput[data-droppable="true"]:has(:focus) {
     @apply vp:outline-primary/30;
 }
+
+/* answers scrolled into view stop below the sticky chat bar instead of under it */
+.HomePage [data-chat-board]:has(> [data-thread-bar]) .ConversationList > * {
+    scroll-margin-top: 4.5rem;
+}

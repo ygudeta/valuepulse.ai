@@ -65,3 +65,12 @@ public class AutomationLogicTests
         Assert.Equal(new[] { "Status", "Status (status)" }, concept.Attributes.Select(a => a.Name));
     }
 }
+
+public class ResearchTablesTests
+{
+    [Theory]
+    [InlineData("SELECT * FROM `braided-haiku-462121-i1`.`vp_decisioniq`.`airline_ops`.`flight` f JOIN `p-1`.`c`.`n`.`airport` a ON 1=1", "`braided-haiku-462121-i1`.`vp_decisioniq`.`airline_ops`.`flight`|`p-1`.`c`.`n`.`airport`")]
+    [InlineData("select x from airline.flights join dbo.airports on 1=1", "airline.flights|dbo.airports")]
+    public void Finds_tables(string sql, string expected) =>
+        Assert.Equal(expected.Split('|'), ValuePulse.Backend.API.Hubs.ChatResearchService.TablesIn(sql).ToArray());
+}

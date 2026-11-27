@@ -18,8 +18,34 @@ export const ChunkInvestigation: m.ClosureComponent<{
     const result = attrs.chunk.data;
     // the graph only needs the entities it draws (colours by order); no ontology state is required
     const entity = { _entities: [] } as unknown as VPTypeProducts.OntologyEntityNode;
-    const option = buildEvidenceGraph(result, entity);
+    const base = buildEvidenceGraph(result, entity) as any;
     const colors = ((entity as any)._evidenceColors ?? {}) as Record<string, string>;
+    /** the Graph tab's layout, made to fit a chat card: zoom/pan on, pulled together; looser when maximized */
+    const optionFor = (big: boolean) => {
+        const o = { ...base, series: (base.series ?? []).map((x: any) => ({ ...x })) };
+        const g = o.series[0];
+        if (g) {
+            const n = g.data?.length ?? 0;
+            g.roam = true;
+            g.scaleLimit = { min: 0.3, max: 4 };
+            g.zoom = big ? 1 : n > 30 ? 0.7 : 0.85;
+            g.force = {
+                ...(g.force ?? {}),
+                repulsion: big ? 520 : n > 30 ? 240 : 320,
+                edgeLength: big ? [70, 150] : [40, 100],
+                gravity: big ? 0.12 : 0.3,
+            };
+        }
+        return o;
+    };
+    const option = optionFor(false);
+    const relayout = () =>
+        requestAnimationFrame(() => {
+            if (!chart) return;
+            chart.resize();
+            chart.setOption(optionFor(expanded), { notMerge: true });
+        });
+    const onKey = (e: KeyboardEvent) => e.key == "Escape" && expanded && ((expanded = false), relayout(), m.redraw());
     let chart: any = null,
         focus: number | null = null,
         expanded = false,
@@ -55,6 +81,8 @@ export const ChunkInvestigation: m.ClosureComponent<{
         }
     };
     return {
+        oncreate: () => document.addEventListener("keydown", onKey),
+        onremove: () => document.removeEventListener("keydown", onKey),
         view: ({ attrs: { chunk, action } }) => (
             <li data-chunk-investigation>
                 <header data-traced>
@@ -94,7 +122,7 @@ export const ChunkInvestigation: m.ClosureComponent<{
                                 ])}
                             </span>
                             <span data-spacer />
-                            <button type="button" title={$L.l5350} onclick={() => (expanded = !expanded)}>
+                            <button type="button" title={$L.l5350} onclick={() => ((expanded = !expanded), relayout())}>
                                 <i class={expanded ? "vp:i-[hugeicons--arrow-shrink-02]" : "vp:i-[hugeicons--arrow-expand-02]"} />
                             </button>
                             <button type="button" disabled={opening} onclick={openOntology}>

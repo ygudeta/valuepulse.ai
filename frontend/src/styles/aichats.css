@@ -1667,7 +1667,10 @@
     }
     [data-answer-graph] {
         @apply vp:flex vp:h-[26rem] vp:flex-col vp:gap-1 vp:overflow-hidden vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-3;
-        &[data-expanded] { @apply vp:h-[42rem]; }
+        /* maximized: the graph takes the screen (Esc or the button closes it) */
+        &[data-expanded] {
+            @apply vp:fixed vp:inset-[3vh_3vw] vp:z-50 vp:h-auto vp:shadow-2xl;
+        }
         > [data-answer-graph-head] {
             @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-xs;
             > b { @apply vp:text-[0.6875rem] vp:font-semibold vp:tracking-wide vp:text-primary vp:uppercase; }

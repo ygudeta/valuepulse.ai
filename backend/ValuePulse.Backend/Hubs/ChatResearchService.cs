@@ -848,10 +848,11 @@ Return JSON only:
     };
 
     /// <summary>Table names in a SQL text (FROM / JOIN targets), for the answer context.</summary>
-    private static IEnumerable<string> TablesIn(string? sql) =>
+    // up to 4 parts (BigLake: project.catalog.namespace.table) and hyphens (BigQuery project ids)
+    public static IEnumerable<string> TablesIn(string? sql) =>
         string.IsNullOrWhiteSpace(sql)
             ? Enumerable.Empty<string>()
-            : System.Text.RegularExpressions.Regex.Matches(sql, @"\b(?:FROM|JOIN)\s+((?:[`""\[]?[A-Za-z0-9_]+[`""\]]?\.){0,2}[`""\[]?[A-Za-z0-9_]+[`""\]]?)",
+            : System.Text.RegularExpressions.Regex.Matches(sql, @"\b(?:FROM|JOIN)\s+((?:[`""\[]?[A-Za-z0-9_\-]+[`""\]]?\.){0,3}[`""\[]?[A-Za-z0-9_\-]+[`""\]]?)",
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase)
                 .Select(m => m.Groups[1].Value);
 

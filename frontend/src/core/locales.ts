@@ -5161,5 +5161,6 @@ export const $L = {
     l5343: "Fired",
     l5344: "Not met",
     l5345: "Search people by name or email",
+    l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

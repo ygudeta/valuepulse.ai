@@ -187,6 +187,7 @@ namespace ValuePulse.Backend.API.Service
             CompiledInvestigation compiled = null;
             InvestigationPlan plan = null;
             var feedback = new List<string>();
+            string definitions = null;
             var planKey = $"investigation-plan:{productId}:{(_viewerIsOwner ? "o" : "r")}:{request.Entity}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}:{ontology.Version}";
             if (_cache.TryGetValue(planKey, out InvestigationPlan cachedPlan) && cachedPlan != null)
             {
@@ -198,7 +199,7 @@ namespace ValuePulse.Backend.API.Service
             var phase = System.Diagnostics.Stopwatch.StartNew();
             for (var attempt = 0; attempt < MaxPlanAttempts && compiled == null; attempt++)
             {
-                plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct);
+                plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId));
                 if (plan == null) { feedback = new() { "Your previous answer was not valid JSON in the required shape." }; continue; }
                 if (plan.Steps == null || plan.Steps.Count == 0) break; // the planner says the data can't answer it
                 var errors = new List<string>();
@@ -518,6 +519,8 @@ namespace ValuePulse.Backend.API.Service
             public List<PlanMeasure> Measures { get; set; } = new();
             public List<string> Breakdown { get; set; } = new();
             public PlanRank RankBy { get; set; }
+            /// <summary>The planner deliberately walks through a shared entity (every flight at the airport, not only those affected).</summary>
+            public bool Shared { get; set; }
         }
 
         private sealed class PlanFilter
@@ -542,7 +545,32 @@ namespace ValuePulse.Backend.API.Service
             public string Dir { get; set; }
         }
 
-        private async Task<InvestigationPlan> PlanAsync(string question, string startHint, Catalog catalog, List<string> feedback, CancellationToken ct)
+        /// <summary>
+        /// The product's own business definitions (glossary KPIs and rules), so a word like "delayed" means the same thing
+        /// on every run instead of whatever the planner picks that time.
+        /// </summary>
+        private async Task<string> DefinitionsAsync(string productId)
+        {
+            if (!long.TryParse(productId, out var pid)) return "";
+            try
+            {
+                var glossary = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(_dbContext.Products).Where(p => p.Id == pid).Select(p => p.Glossary));
+                var d = ValuePulse.Backend.API.Hubs.Dashboard.GlossaryParser.Parse(glossary);
+                if (d.IsEmpty) return "";
+                var lines = new List<string>();
+                foreach (var k in d.Kpis.Take(25))
+                    lines.Add($"- {k.Name}: {k.Meaning}{(string.IsNullOrWhiteSpace(k.Formula) ? "" : $" (formula: {k.Formula})")}");
+                foreach (var r in d.Rules.Take(15)) lines.Add($"- Rule: {r}");
+                return string.Join("\n", lines);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogInformation(ex, "Glossary for product {Product} not read", productId);
+                return "";
+            }
+        }
+
+        private async Task<InvestigationPlan> PlanAsync(string question, string startHint, Catalog catalog, List<string> feedback, CancellationToken ct, string definitions = "")
         {
             var entities = catalog.Entities.Select(e => new
             {
@@ -582,6 +610,7 @@ conditions start (e.g. the disruption at an airport), and the path walks toward 
 QUESTION: ""{question}""
 {(hint != null ? $"The user is looking at: {hint.Entity.Name} (id {hint.Entity.ShortId ?? hint.Entity.Id}). Use it only if it fits the question." : "")}
 
+{(string.IsNullOrWhiteSpace(definitions) ? "" : $"BUSINESS DEFINITIONS (certified by the product's owners: when the question uses one of these words, apply exactly this meaning and say so in reading)\n{definitions}\n")}
 RULES
 - Use ONLY entity ids, relationship verbs and column names from the CATALOG, spelled exactly.
 - Filters: {{""column"", ""op"", ""value""}} (or {{""columns"": [...]}} to match ANY of several columns, e.g. origin OR destination) with op one of = != in not_in > >= < <= between contains is_null is_not_null.
@@ -599,6 +628,10 @@ RULES
 - Dates: today is {DateTime.UtcNow:yyyy-MM-dd}. Date columns show their ""range"" (first and last date in the data). A month, season or
   event named without a year (""September"", ""the hurricane"", ""last winter"") means the one inside that range — never a year outside it.
   ""Today"", ""yesterday"", ""last 7 days"" are relative to today.
+- Prefer the path that records the link itself (an event, an assignment, a booking: ""Ground Event CAUSES Flight Event
+  IMPACTED_BY Flight"") over a shared place or date (""Ground Event OCCURS_AT Airport, Flight ... Airport""): going through the
+  shared entity reaches every row there, not the ones affected. If the question really means everything at that place, set
+  ""shared"": true on that step and say so in reading.
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
   appears on flights as departure/arrival), repeat it there as a filter. Shared ids in source data can otherwise
@@ -613,7 +646,7 @@ Return ONLY JSON:
 {{""reading"": ""one plain-English sentence of how you read the question, including any proxy"",
   ""notInData"": [""...""],
   ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
-              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null}}],
+              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false}}],
   ""ranking"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
 
@@ -714,6 +747,47 @@ CATALOG
             public string RankColumn { get; set; }
         }
 
+        /// <summary>
+        /// A path A -> Hub -> B through a shared entity (an airport, a store, a date) reaches every B row at that hub, not the
+        /// ones A actually touched: "flights at the airports that had a ground stop" instead of "flights the ground stop hit".
+        /// When the ontology also links A and B directly or through another entity, that path is the precise one: the plan is
+        /// sent back unless the planner marked the step as deliberately shared (and says so in its reading).
+        /// </summary>
+        private static void CheckSharedHops(List<PlanStep> steps, Catalog catalog, List<string> errors)
+        {
+            var ents = steps.Select(st => catalog.Find(st.Entity)).ToList();
+            CatalogLink Link(CatalogEntity x, CatalogEntity y) => catalog.Links.FirstOrDefault(l => l.From == x && l.To == y || l.From == y && l.To == x);
+            // the columns of `mid` that the link to `other` joins on
+            HashSet<string> MidCols(CatalogEntity mid, CatalogEntity other) =>
+                Link(mid, other) is { } l
+                    ? LinkPairs(mid, other, l.Rel).Select(p => p.LeftCol).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // a shared hub: both neighbours point at the same column(s) of it (its key), so it links everything at that hub
+            bool IsHub(CatalogEntity a, CatalogEntity mid, CatalogEntity b)
+            {
+                var ca = MidCols(mid, a);
+                return ca.Count > 0 && ca.Overlaps(MidCols(mid, b));
+            }
+            for (var i = 1; i + 1 < steps.Count; i++)
+            {
+                var (a, hub, b) = (ents[i - 1], ents[i], ents[i + 1]);
+                if (a == null || hub == null || b == null || a == b || steps[i].Shared) continue;
+                if (Link(a, hub) == null || Link(hub, b) == null || !IsHub(a, hub, b)) continue;
+                string direct = null;
+                if (Link(a, b) != null) direct = $"{a.Entity.Name} -> {b.Entity.Name}";
+                else
+                {
+                    var via = catalog.Links.Where(l => l.From == a || l.To == a).Select(l => l.From == a ? l.To : l.From)
+                        .FirstOrDefault(x => x != hub && x != a && x != b && Link(x, b) != null && !IsHub(a, x, b));
+                    if (via != null) direct = $"{a.Entity.Name} -> {via.Entity.Name} -> {b.Entity.Name}";
+                }
+                if (direct == null) continue;
+                errors.Add($"Steps {i}-{i + 2} go {a.Entity.Name} -> {hub.Entity.Name} -> {b.Entity.Name}, which reaches every {b.Entity.Name} " +
+                           $"at the same {hub.Entity.Name}, not the ones linked to the {a.Entity.Name} rows. Use the direct path {direct}. " +
+                           $"Only if the question really means all {b.Entity.Name} rows at that {hub.Entity.Name}, keep it and set \"shared\": true on step {i + 1} and say so in reading.");
+            }
+        }
+
         private CompiledInvestigation Compile(InvestigationPlan plan, Catalog catalog, string dialect, List<string> errors)
         {
             var steps = plan.Steps.Take(MaxInvestigationSteps).ToList();
@@ -723,6 +797,7 @@ CATALOG
             var compiled = new CompiledInvestigation();
             var ctes = new List<string>();
             CatalogEntity prev = null;
+            CheckSharedHops(steps, catalog, errors);
 
             for (var i = 0; i < steps.Count; i++)
             {

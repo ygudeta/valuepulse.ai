@@ -122,8 +122,8 @@ export const HomePage: m.ClosureComponent = () => {
                         mode: (modeEnums as any)[annex.mode || (annex.source ? "source" : "auto")],
                         source: annex.mode || !annex.source ? null : { from: annex.source?.from, entity: annex.source?.entity.id },
                         parentContextId: null,
-                        // the Deep research switch (product chats only)
-                        research: !annex.mode && annex.source?.from == "product" && !!annex.research,
+                        // the Deep research switch: a product chat, or Auto (used when the answer comes from a data product)
+                        research: !annex.mode && (!annex.source || annex.source.from == "product") && !!annex.research,
                         // continue the chat's saved thread; enterprise and web answers are saved too
                         threadId,
                         keep: true,

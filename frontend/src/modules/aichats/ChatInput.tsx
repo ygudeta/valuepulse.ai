@@ -123,8 +123,9 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                 isAuto = !!annex?.auto && !annex.mode && !annex.source,
                 listening = voice.phase == "listening",
                 isWebsearch = annex?.mode == "websearch",
-                // deep research needs a data product to research
-                canResearch = annex?.source?.from == "product",
+                // deep research researches a data product: the one picked, or (Auto) the one the supervisor routes to
+                isProductChat = annex?.source?.from == "product",
+                canResearch = isProductChat || isAuto,
                 isResearch = canResearch && !!annex?.research;
             return (
                 <fieldset
@@ -645,7 +646,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                             type="button"
                                             data-research-toggle
                                             aria-pressed={isResearch ? "true" : "false"}
-                                            title={$L.l1793}
+                                            title={isAuto ? $L.l5346 : $L.l1793}
                                             onclick={() => (annex.research = !isResearch)}
                                         >
                                             <i class="vp:i-[hugeicons--search-visual]" />
@@ -653,7 +654,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                         </button>
                                     )}
                                     {/** Monitor & Benchmark for the people who manage the data product */}
-                                    {canResearch && $U.auth.can($A.permissions.productUpdate, $A.scopes.products) && (
+                                    {isProductChat && $U.auth.can($A.permissions.productUpdate, $A.scopes.products) && (
                                         <button
                                             type="button"
                                             data-research-toggle

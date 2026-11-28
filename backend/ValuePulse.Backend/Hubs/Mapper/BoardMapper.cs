@@ -24,6 +24,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
             board.Pages = input.Pages;
             board.Palette = string.IsNullOrWhiteSpace(input.Palette) ? null : input.Palette;
             board.Parameters = input.Parameters;
+            board.Calculations = input.Calculations;
             board.DataMode = input.DataMode is "extract" ? "extract" : null;
 
             if (Enum.TryParse<FlagsEntityStatus>(input.Status, true, out var status))

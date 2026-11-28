@@ -3904,3 +3904,87 @@
 .DialogPanel > article.BIBoardDeliveries > [data-delivery-body] {
     @apply vp:overflow-y-auto;
 }
+
+/* ================================================================ Calculated field editor (BICalcEditor) */
+.BICalcEditor {
+    @apply vp:flex vp:min-h-0 vp:flex-col;
+    & > header {
+        @apply vp:flex vp:items-center vp:gap-3 vp:px-6 vp:pt-5 vp:pb-2;
+        & > div {
+            @apply vp:grid vp:min-w-0 vp:flex-1;
+        }
+        h3 {
+            @apply vp:text-lg vp:font-semibold vp:tracking-tight;
+        }
+        small {
+            @apply vp:truncate vp:text-[13px] vp:text-base-content/60;
+        }
+    }
+    [data-calc-body] {
+        @apply vp:grid vp:content-start vp:gap-3 vp:overflow-y-auto vp:px-6 vp:pb-5;
+        label,
+        [data-calc-formula] {
+            @apply vp:grid vp:gap-1;
+            & > span {
+                @apply vp:text-xs vp:font-medium vp:text-base-content/70;
+            }
+        }
+    }
+    [data-calc-main] {
+        @apply vp:grid vp:grid-cols-[1fr_15rem] vp:gap-3;
+        textarea {
+            @apply vp:min-h-36 vp:font-mono vp:text-[13px];
+        }
+    }
+    [data-calc-snippets] {
+        @apply vp:flex vp:flex-wrap vp:gap-1;
+    }
+    [data-calc-help] {
+        @apply vp:text-xs vp:text-base-content/60;
+    }
+    [data-calc-fields] {
+        @apply vp:grid vp:max-h-60 vp:grid-rows-[auto_1fr] vp:gap-1 vp:rounded-box vp:border vp:border-base-content/10 vp:p-2;
+        ul {
+            @apply vp:overflow-y-auto;
+        }
+        button {
+            @apply vp:grid vp:w-full vp:rounded-md vp:px-2 vp:py-1 vp:text-left vp:text-[13px] vp:hover:bg-base-200;
+            small {
+                @apply vp:font-mono vp:text-[11px] vp:text-base-content/55;
+            }
+        }
+    }
+    [data-calc-options] {
+        @apply vp:flex vp:flex-wrap vp:items-end vp:gap-3;
+        [data-spacer] {
+            @apply vp:flex-1;
+        }
+    }
+    [data-calc-result] {
+        @apply vp:grid vp:gap-2 vp:rounded-box vp:bg-error/8 vp:px-4 vp:py-3 vp:text-[13px] vp:text-error;
+        &[data-ok] {
+            @apply vp:bg-success/8 vp:text-base-content;
+        }
+        ul {
+            @apply vp:grid vp:gap-0.5;
+            li {
+                @apply vp:flex vp:justify-between vp:gap-4;
+                small {
+                    @apply vp:text-base-content/55;
+                }
+            }
+        }
+        code {
+            @apply vp:block vp:overflow-x-auto vp:rounded-md vp:bg-base-content/6 vp:px-2 vp:py-1 vp:font-mono vp:text-[12px] vp:whitespace-pre-wrap vp:text-base-content/75;
+        }
+    }
+    footer {
+        @apply vp:flex vp:justify-end vp:gap-2;
+    }
+}
+.DialogPanel > article.BICalcEditor > [data-calc-body] {
+    @apply vp:overflow-y-auto;
+}
+[data-new-calc] button {
+    @apply vp:text-primary;
+}

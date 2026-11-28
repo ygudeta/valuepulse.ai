@@ -1,0 +1,90 @@
+import m from "mithril";
+import { describe, test, expect, afterEach, vi } from "vitest";
+import { cleanupComponent, flushRedraw, renderComponent } from "../../helpers/render";
+import { $U } from "@core/utilities";
+import { BICalcEditor, calcAsField, calcId } from "@modules/bi/BICalcEditor";
+
+const board: any = {
+    id: "b1",
+    calculations: [{ id: "calc:cancellation-rate", name: "Cancellation rate" }],
+    semantics: [
+        {
+            id: "flights",
+            name: "Flight Operations",
+            columns: [],
+            dimensions: [
+                { id: "status", name: "status", label: "Status", flag: "dimension" },
+                { id: "route_code", name: "route_code", label: "Route", flag: "dimension" },
+            ],
+        },
+    ],
+};
+
+describe("calculated field editor", () => {
+    let root: HTMLElement | undefined;
+    afterEach(() => {
+        root && cleanupComponent(root);
+        vi.restoreAllMocks();
+    });
+
+    test("insert a field, check on the data, save as a measure", async () => {
+        const query = vi.spyOn($U.http, "query").mockImplementation(((o: any) =>
+            Promise.resolve({ ok: true, kind: "measure", value: 0.05235, sql: "SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) / COUNT(*)" })) as any);
+        vi.spyOn($U.dialog, "close").mockImplementation((() => undefined) as any);
+        const saved: Array<any> = [];
+        const attrs: any = { _screen: {}, _status: {}, board, semantic: "flights", onSave: (c: any) => saved.push(c) };
+        root = renderComponent(BICalcEditor, attrs);
+        const rerender = () => m.render(root!, m(BICalcEditor, attrs));
+        const name = root.querySelector("[data-calc-name] input") as HTMLInputElement;
+        name.value = "Cancellation rate";
+        name.dispatchEvent(new Event("input"));
+        const area = root.querySelector("textarea") as HTMLTextAreaElement;
+        area.value = "SUM(IIF(";
+        area.dispatchEvent(new Event("input"));
+        area.setSelectionRange(area.value.length, area.value.length);
+        rerender();
+        // fields list: label shown, [name] inserted
+        const status = [...root.querySelectorAll("[data-calc-fields] button")].find((b) => b.textContent?.includes("Status")) as HTMLButtonElement;
+        status.click();
+        rerender();
+        expect((root.querySelector("textarea") as HTMLTextAreaElement).value).toContain("[status]");
+
+        (root.querySelector("[data-calc-check]") as HTMLButtonElement).click();
+        await flushRedraw();
+        rerender();
+        const check = query.mock.calls.map(([o]: any) => o).find((o: any) => o.url == "/bi/b1/calculations/check");
+        expect(check.body).toMatchObject({ semantic: "flights", kind: null });
+        expect(root.querySelector("[data-calc-result][data-ok]")?.textContent).toContain("0.0524");
+
+        (root.querySelector("[data-calc-body]") as HTMLFormElement).dispatchEvent(new Event("submit"));
+        await flushRedraw();
+        expect(saved).toHaveLength(1);
+        // a name already used on the board gets its own id
+        expect(saved[0]).toMatchObject({ id: "calc:cancellation-rate-2", name: "Cancellation rate", kind: "measure", semantic: "flights" });
+        expect(saved[0].sql).toContain("SUM(CASE WHEN");
+    });
+
+    test("a database error is shown and nothing is saved", async () => {
+        vi.spyOn($U.http, "query").mockImplementation((() => Promise.resolve({ ok: false, error: "CAST_INVALID_INPUT" })) as any);
+        const saved: Array<any> = [];
+        const attrs: any = { _screen: {}, _status: {}, board, semantic: "flights", onSave: (c: any) => saved.push(c) };
+        root = renderComponent(BICalcEditor, attrs);
+        const name = root.querySelector("[data-calc-name] input") as HTMLInputElement;
+        name.value = "Bad";
+        name.dispatchEvent(new Event("input"));
+        const area = root.querySelector("textarea") as HTMLTextAreaElement;
+        area.value = "SUM([status])";
+        area.dispatchEvent(new Event("input"));
+        (root.querySelector("[data-calc-body]") as HTMLFormElement).dispatchEvent(new Event("submit"));
+        await flushRedraw();
+        m.render(root!, m(BICalcEditor, attrs));
+        expect(saved).toHaveLength(0);
+        expect(root.querySelector("[data-calc-result]")?.textContent).toContain("CAST_INVALID_INPUT");
+    });
+
+    test("a field travels to the widget with its SQL", () => {
+        const f: any = calcAsField({ id: "calc:x", name: "X", formula: "COUNTD([a])", sql: "COUNT(DISTINCT a)", kind: "measure", semantic: "s" });
+        expect(f).toMatchObject({ id: "calc:x", flag: "measure", expression: "COUNT(DISTINCT a)", type: "numeric" });
+        expect(calcId({ calculations: [] } as any, "Load factor %")).toBe("calc:load-factor");
+    });
+});

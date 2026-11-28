@@ -16,6 +16,7 @@ using ValuePulse.Backend.Models.API.BI;
 using ValuePulse.Backend.Models.API.BI.Input;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Connectors.SqLGlot;
 
 namespace ValuePulse.Backend.Services
 {
@@ -192,6 +193,66 @@ namespace ValuePulse.Backend.Services
                 throw;
             }
         }
+        /// <summary>
+        /// Checks a calculated field on the board's data: translated to SQL for the connection's dialect, run once on the
+        /// dataset's table (a measure: its value over all rows; a dimension: its most common values), so the editor shows a
+        /// real result or the database's own error before the field is used.
+        /// </summary>
+        public async Task<object> CheckCalculationAsync(string boardId, string semantic, string formula, string? kind = null)
+        {
+            var board = await _graphService.GetBoardByIdAsync(boardId.Contains('/') ? boardId : $"Board/{boardId}")
+                        ?? throw new KeyNotFoundException("Dashboard not found.");
+            var context = await RehydrateContextForBoard(board);
+            if (context?.Connection == null) return new { ok = false, error = "The dashboard's data source isn't available." };
+            var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection.PlatformName ?? "databricks") ?? "databricks";
+            var tableId = semantic?.StartsWith(MetricView.Prefix) == true ? semantic[MetricView.Prefix.Length..] : semantic;
+            var table = context.ScopedMetadata?.FirstOrDefault(t => t.TableVertex != null && (t.TableVertex.Id == tableId || t.TableVertex.Key == tableId || "Table/" + t.TableVertex.Key == tableId));
+            if (table?.TableVertex == null) return new { ok = false, error = "Choose the dataset the field is calculated on." };
+            var columns = table.ColumnVertices ?? new();
+            string Norm(string x) => Regex.Replace(x ?? "", "[^a-z0-9]", "", RegexOptions.IgnoreCase).ToLowerInvariant();
+            // a semantic-layer dimension (status_group, age_band…) is its definition, in brackets
+            var views = (context.AllSemanticViews ?? context.SemanticViews ?? new()).Where(v => v.TableId == tableId || v.TableId == table.TableVertex.Id || v.TableId == table.TableVertex.Key).ToList();
+            string? Field(string name) =>
+                columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Name
+                ?? columns.FirstOrDefault(c => Norm(c.Name) == Norm(name))?.Name
+                ?? views.SelectMany(v => v.Dimensions ?? new()).Where(d => !string.IsNullOrWhiteSpace(d.Expression) && (string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase) || Norm(d.Name) == Norm(name)))
+                    .Select(d => d.Expression.Trim() == d.Name ? d.Name : "(" + d.Expression.Trim() + ")").FirstOrDefault();
+            CalcFormula.Result calc;
+            try { calc = CalcFormula.Translate(formula, Field, c => SqlIdentifierHelper.QuoteIdentifier(c, dialect)); }
+            catch (CalcFormula.FormulaException ex) { return new { ok = false, error = ex.Message }; }
+            var asKind = kind is "measure" or "dimension" ? kind : calc.Kind;
+            var from = SqlIdentifierHelper.BuildQuotedFullName(table.TableVertex, dialect);
+            var tsql = dialect.Contains("tsql", StringComparison.OrdinalIgnoreCase);
+            var oracle = dialect.Contains("oracle", StringComparison.OrdinalIgnoreCase);
+            var sql = asKind == "measure"
+                ? $"SELECT {calc.Sql} AS calc_value FROM {from}"
+                : tsql ? $"SELECT TOP 5 {calc.Sql} AS calc_value, COUNT(*) AS calc_rows FROM {from} GROUP BY {calc.Sql} ORDER BY COUNT(*) DESC"
+                : oracle ? $"SELECT {calc.Sql} AS calc_value, COUNT(*) AS calc_rows FROM {from} GROUP BY {calc.Sql} ORDER BY COUNT(*) DESC FETCH FIRST 5 ROWS ONLY"
+                : $"SELECT {calc.Sql} AS calc_value, COUNT(*) AS calc_rows FROM {from} GROUP BY {calc.Sql} ORDER BY COUNT(*) DESC LIMIT 5";
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var results = await _sqlTool.ExecuteAsync(new Dictionary<string, object>
+            {
+                { "queries", new List<SqlGenerationPayload> { new() { SuggestionTitle = "calc-check", Sql = sql, VisualPattern = "Refresh" } } },
+            }, context) as List<ExecutedQueryContext>;
+            var q = results?.FirstOrDefault()?.QueryResult;
+            if (q == null || !q.Success)
+                return new { ok = false, sql = calc.Sql, kind = asKind, error = Plain(q?.ErrorMessage) ?? "The formula didn't run." };
+            var rows = q.Output?.Rows?.Data ?? new List<List<object>>();
+            return new
+            {
+                ok = true,
+                sql = calc.Sql,
+                kind = asKind,
+                detected = calc.Kind,
+                fields = calc.Fields,
+                value = asKind == "measure" ? rows.FirstOrDefault()?.FirstOrDefault() : null,
+                top = asKind == "dimension" ? rows.Select(r => new { value = r.ElementAtOrDefault(0), rows = r.ElementAtOrDefault(1) }).ToList() : null,
+                ms = sw.ElapsedMilliseconds,
+            };
+
+            static string? Plain(string? e) => string.IsNullOrWhiteSpace(e) ? null : e.Length > 400 ? e[..400] : e;
+        }
+
         // ==================================================================================
         // HELPERS (Replicating Logic from DashboardJobService)
         // ==================================================================================

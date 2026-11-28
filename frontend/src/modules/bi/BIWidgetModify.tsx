@@ -1,4 +1,5 @@
 import m from "mithril";
+import { BICalcEditor, calcAsField, type BoardCalculation } from "@modules/bi/BICalcEditor";
 import { MAP_BASEMAPS, MAP_RAMPS, MAP_SHAPES, REGION_LEVELS, mapStyle, shapeSvg } from "@elements/MapBoard";
 import { semanticGroup, semanticOptions } from "@modules/bi/BIBoardPages";
 import { $L } from "@core/locales";
@@ -222,6 +223,23 @@ const MetricsList: m.Component<{
             measures = slot?.accept == "dimension" ? [] : semantic?.measures,
             columns = slot?.accept == "measure" ? [] : semantic?.columns,
             dimensions = slot?.accept == "measure" ? [] : semantic?.dimensions,
+            // calculated fields written on this board for this dataset (a slot that takes only measures gets only measures)
+            calcs = (((board as any).calculations ?? []) as Array<BoardCalculation>)
+                .filter((c) => c.semantic == widget.semantic && (!slot?.accept || slot.accept == c.kind))
+                .map(calcAsField),
+            newCalc = () => {
+                document.body.click();
+                if (!widget.semantic) return;
+                $U.dialog.open(BICalcEditor, {
+                    board,
+                    semantic: widget.semantic,
+                    onSave: (c: BoardCalculation) => {
+                        ((board as any).calculations ??= []).push(c);
+                        if (!slot?.accept || slot.accept == c.kind) metrics?.push(calcAsField(c));
+                        m.redraw();
+                    },
+                });
+            },
             suggested = [
                 ...(dimensions ?? []).filter(fits).map((f) => ({ f, flag: "dimension" as const })),
                 ...(columns ?? []).filter(fits).map((f) => ({ f, flag: "column" as const })),
@@ -265,6 +283,19 @@ const MetricsList: m.Component<{
                                 <>
                                     <li data-menu-title>{$L.l1255}</li>
                                     {suggested.map(({ f, flag }) => m(SemanticItem, { metrics, semantic: f, flag }))}
+                                </>
+                            )}
+                            {/** Calculated fields on this board, and a new one */}
+                            {!!widget.semantic && (
+                                <>
+                                    <li data-menu-title>{$L.l5426}</li>
+                                    {calcs.map((f) => m(SemanticItem, { metrics, semantic: f, flag: f.flag as any }))}
+                                    <li data-new-calc>
+                                        <button type="button" onclick={newCalc}>
+                                            <i class="vp:i-[hugeicons--function]" />
+                                            {$L.l5427}
+                                        </button>
+                                    </li>
                                 </>
                             )}
                             {/** Columns */}

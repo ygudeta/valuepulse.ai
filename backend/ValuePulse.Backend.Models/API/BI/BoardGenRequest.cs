@@ -55,6 +55,10 @@ namespace ValuePulse.Backend.Models.API.BI.Input
         [JsonPropertyName("parameters")]
         public List<System.Text.Json.JsonElement>? Parameters { get; set; }
 
+        /// <summary>Calculated fields written on the board: {id: "calc:…", name, formula, sql, kind (measure|dimension), semantic, format}.</summary>
+        [JsonPropertyName("calculations")]
+        public List<System.Text.Json.JsonElement>? Calculations { get; set; }
+
         [JsonPropertyName("dataMode")]
         public string? DataMode { get; set; }
 

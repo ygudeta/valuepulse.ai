@@ -233,6 +233,16 @@ declare global {
             parameters?: Array<VPTypeBI.BoardParameter>;
             /** Pages (tabs), in order. Empty = one page. A widget without a page is on the first page. */
             pages?: Array<VPTypeBI.BoardPage>;
+            /** Calculated fields written on the board (BICalcEditor) */
+            calculations?: Array<{
+                id: string;
+                name: string;
+                formula: string;
+                sql: string;
+                kind: "measure" | "dimension";
+                semantic: string;
+                format?: "number" | "percent" | "currency";
+            }>;
             /** Chart palette id ("pulse" default, "classic", "colorblind") */
             palette?: string;
         };

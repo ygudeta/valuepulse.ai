@@ -424,6 +424,8 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
                     // everything the client shows must be on the copy: pages (tabs) and the analyst's findings
                     Pages = finalBoard.Pages,
                     Palette = finalBoard.Palette,
+                    Parameters = finalBoard.Parameters,
+                    Calculations = finalBoard.Calculations,
                     Analysis = finalBoard.Analysis
                 };
             }
@@ -943,6 +945,20 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
             foreach (var item in inputs)
             {
                 bool found = false;
+
+                // a calculated field written on the board ("calc:…"): its SQL expression, checked again, on the widget's dataset
+                if (item.Id?.StartsWith(global::Valuepulse.Backend.Agents.Tools.Helpers.CalcFormula.Prefix) == true && !string.IsNullOrWhiteSpace(item.Expression))
+                {
+                    string expr;
+                    try { expr = global::Valuepulse.Backend.Agents.Tools.Helpers.CalcFormula.Recheck(item.Expression); }
+                    catch (global::Valuepulse.Backend.Agents.Tools.Helpers.CalcFormula.FormulaException ex) { throw new HubException($"{item.Name}: {ex.Message}"); }
+                    if (item.Flag == "measure")
+                        selectedMetrics.Add(new MetricInfo { Id = item.Id, Name = item.Name, Expression = expr, SourceTableId = home ?? "", SqlAlias = CreateSlug(item.Name) });
+                    else
+                        selectedDims.Add(new DimensionInfo { Id = item.Id, Name = item.Name, Expression = expr, Type = item.Type, SourceTableId = home ?? "", SqlAlias = CreateSlug(item.Name) });
+                    if (!string.IsNullOrEmpty(home)) IncrementTable(tableCounts, home);
+                    continue;
+                }
 
                 // a field picked from a metric view ("mv:base|alias|field"): resolved with its join
                 if (context != null && global::Valuepulse.Backend.Agents.Tools.Helpers.MetricViews.Resolve(context, item.Id) is { } picked)

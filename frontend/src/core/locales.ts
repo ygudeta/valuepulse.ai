@@ -5260,6 +5260,8 @@ export const $L = {
     l5443: "Writing and checking…",
     l5444: "Write formula",
     l5445: "AI writes the formula from this dataset's fields and values and checks it on the data. Review it below, edit it if you like, then save.",
+    l5446: "Split by (colour)",
+    l5447: "One bar or line per value of this field, in its own colour. Remove it to go back to a single colour.",
     l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

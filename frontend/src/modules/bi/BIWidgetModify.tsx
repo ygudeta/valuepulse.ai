@@ -879,6 +879,23 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                 </div>
                             ),
                         ],
+                        // a chart with a second breakdown: the server draws it as colours (one bar per value) and keeps it here
+                        !(isTable || isPolar || isMap || isSeat || isPoint || isKPI) && !!widget.metrics?.single?.length && (
+                            <div class="FormControl" data-widget-metrics data-split-by>
+                                <span>
+                                    {$L.l5446}
+                                    <b>{widget.metrics.single.length}</b>
+                                </span>
+                                <small data-slot-hint>{$L.l5447}</small>
+                                {m(MetricsList, {
+                                    board,
+                                    widget,
+                                    metrics: widget.metrics.single,
+                                    title: $L.l5446,
+                                    slot: { accept: "dimension" },
+                                })}
+                            </div>
+                        ),
                         (isTable || isPolar || isMap || isSeat || isPoint || isKPI) && (
                             <div class="FormControl" data-widget-metrics>
                                 <span>

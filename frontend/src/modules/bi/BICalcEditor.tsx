@@ -42,8 +42,23 @@ export const calcAsField = (c: BoardCalculation) =>
         type: c.kind == "measure" ? "numeric" : "string",
         expression: c.sql,
         description: c.formula,
-        display: c.format,
+        // the number format travels as "format": "display" is the name the field lists show
+        format: c.format,
     }) as unknown as VPTypeData.SemanticView;
+
+/**
+ * A rebuilt widget comes back with its calculated fields reduced to an id (they aren't in the dataset the editor matches
+ * fields against): put the board's definition back, keeping the column alias the query gave it.
+ */
+export const restoreCalcFields = (board: VPTypeBI.BoardFull, widget: any) => {
+    const calcs = ((board as any).calculations ?? []) as Array<BoardCalculation>;
+    for (const k of ["x", "y", "single"])
+        (widget?.metrics?.[k] ?? []).forEach((f: any, i: number, arr: Array<any>) => {
+            const c = f?.id?.startsWith?.("calc:") && calcs.find((x) => x.id == f.id);
+            if (c) arr[i] = { ...calcAsField(c), ...(f.sqlAlias ? { sqlAlias: f.sqlAlias } : {}) };
+        });
+    return widget;
+};
 
 /** The widgets of the board that use this calculated field (by name). */
 export const calcUsers = (board: VPTypeBI.BoardFull, id: string) =>

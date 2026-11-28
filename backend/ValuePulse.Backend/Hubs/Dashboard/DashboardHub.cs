@@ -1270,9 +1270,18 @@ Return JSON only: {{""name"": ""..."", ""description"": ""...""}}
             }, context) as List<ChartComponent>;
 
             var result = hydratedComponents.FirstOrDefault();
-            if (result == null) throw new InvalidOperationException("Pipeline produced no visualization.");
+            if (result == null)
+            {
+                // say why: the database's own message when the query failed (a field that isn't on the table, a type error)
+                var failed = execResults?.Select(r => r?.QueryResult).FirstOrDefault(q => q != null && !q.Success && !string.IsNullOrWhiteSpace(q.ErrorMessage));
+                if (failed != null)
+                    throw new InvalidOperationException("The widget's query failed: " + (failed.ErrorMessage.Length > 300 ? failed.ErrorMessage[..300] + "…" : failed.ErrorMessage));
+                throw new InvalidOperationException("Pipeline produced no visualization.");
+            }
             // the caption falls back to the suggestion's description, which here is the SQL instruction
             if (sqlBrief != null && (result.Insight == sqlBrief || result.Insight?.StartsWith("Generate a '") == true)) result.Insight = null;
+            // the manual path's internal label is not a finding
+            if (result.Insight == "Manual Query Execution") result.Insight = null;
             if (sqlBrief != null && (result.Description == sqlBrief || result.Description?.StartsWith("Generate a '") == true)) result.Description = null;
 
             var sourceContext = intelligentContexts.FirstOrDefault(c => c.QueryResult.Title == result.Title)

@@ -4000,3 +4000,16 @@
 .BIBoardDeliveries [data-group-hit] b {
     @apply vp:flex vp:items-center vp:gap-1;
 }
+[data-calc-item] > div {
+    @apply vp:flex vp:items-center vp:gap-0.5 vp:p-0;
+    [data-calc-add] {
+        @apply vp:min-w-0 vp:flex-1 vp:text-left;
+    }
+    [data-calc-edit],
+    [data-calc-delete] {
+        @apply vp:grid vp:size-7 vp:shrink-0 vp:place-items-center vp:rounded-md vp:text-base-content/55 vp:hover:bg-base-content/8 vp:hover:text-base-content;
+    }
+    [data-calc-delete]:hover {
+        @apply vp:text-error;
+    }
+}

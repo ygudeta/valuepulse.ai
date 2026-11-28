@@ -224,7 +224,12 @@ namespace ValuePulse.Backend.Services
             var from = SqlIdentifierHelper.BuildQuotedFullName(table.TableVertex, dialect);
             var tsql = dialect.Contains("tsql", StringComparison.OrdinalIgnoreCase);
             var oracle = dialect.Contains("oracle", StringComparison.OrdinalIgnoreCase);
-            var sql = asKind == "measure"
+            var sql = calc.Lod
+                // a level of detail: computed on every row first, then read like the widget would
+                ? (asKind == "measure"
+                    ? CalcFormula.LodQuery(from, new() { new("calc_value", calc.Sql, true, false) }, new(), dialect)
+                    : CalcFormula.LodQuery(from, new() { new("calc_value", calc.Sql, false, false), new("calc_rows", "COUNT(*)", true, false) }, new(), dialect, 5))
+                : asKind == "measure"
                 ? $"SELECT {calc.Sql} AS calc_value FROM {from}"
                 : tsql ? $"SELECT TOP 5 {calc.Sql} AS calc_value, COUNT(*) AS calc_rows FROM {from} GROUP BY {calc.Sql} ORDER BY COUNT(*) DESC"
                 : oracle ? $"SELECT {calc.Sql} AS calc_value, COUNT(*) AS calc_rows FROM {from} GROUP BY {calc.Sql} ORDER BY COUNT(*) DESC FETCH FIRST 5 ROWS ONLY"
@@ -243,6 +248,7 @@ namespace ValuePulse.Backend.Services
                 ok = true,
                 sql = calc.Sql,
                 kind = asKind,
+                lod = calc.Lod,
                 detected = calc.Kind,
                 fields = calc.Fields,
                 value = asKind == "measure" ? rows.FirstOrDefault()?.FirstOrDefault() : null,

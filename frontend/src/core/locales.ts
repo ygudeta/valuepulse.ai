@@ -5226,7 +5226,7 @@ export const $L = {
     l5409: "Name",
     l5410: "e.g. Cancellation rate",
     l5411: "Formula",
-    l5412: "SQL or Tableau style: [Field], SUM, AVG, COUNTD, IF … THEN … ELSE … END, IIF(test, a, b), ZN(x). An aggregate (SUM, COUNT…) makes a measure; otherwise it is a value per row.",
+    l5412: "SQL or Tableau style: [Field], SUM, AVG, COUNTD, IF … THEN … ELSE … END, IIF(test, a, b), ZN(x), and levels of detail {FIXED [Field] : SUM([Value])} (computed over all rows, before board filters). An aggregate (SUM, COUNT…) makes a measure; otherwise it is a value per row.",
     l5413: "Find a field",
     l5414: "Use as",
     l5415: "Automatic",
@@ -5252,6 +5252,9 @@ export const $L = {
     l5435: "PDF (every chart, as in the export)",
     l5436: "PowerPoint (editable charts)",
     l5437: "No attachment",
+    l5438: "Saved. Rebuild the widgets that use it to see the change: %names%",
+    l5439: "Removed %name%",
+    l5440: "%name% is used by %names%: remove it from those widgets first",
     l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

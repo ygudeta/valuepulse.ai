@@ -1,5 +1,5 @@
 import m from "mithril";
-import { BICalcEditor, calcAsField, type BoardCalculation } from "@modules/bi/BICalcEditor";
+import { BICalcEditor, calcAsField, removeCalc, replaceCalc, type BoardCalculation } from "@modules/bi/BICalcEditor";
 import { MAP_BASEMAPS, MAP_RAMPS, MAP_SHAPES, REGION_LEVELS, mapStyle, shapeSvg } from "@elements/MapBoard";
 import { semanticGroup, semanticOptions } from "@modules/bi/BIBoardPages";
 import { $L } from "@core/locales";
@@ -224,9 +224,37 @@ const MetricsList: m.Component<{
             columns = slot?.accept == "measure" ? [] : semantic?.columns,
             dimensions = slot?.accept == "measure" ? [] : semantic?.dimensions,
             // calculated fields written on this board for this dataset (a slot that takes only measures gets only measures)
-            calcs = (((board as any).calculations ?? []) as Array<BoardCalculation>)
-                .filter((c) => c.semantic == widget.semantic && (!slot?.accept || slot.accept == c.kind))
-                .map(calcAsField),
+            calcs = (((board as any).calculations ?? []) as Array<BoardCalculation>).filter(
+                (c) => c.semantic == widget.semantic && (!slot?.accept || slot.accept == c.kind),
+            ),
+            editCalc = (c: BoardCalculation) => {
+                document.body.click();
+                $U.dialog.open(BICalcEditor, {
+                    board,
+                    semantic: c.semantic,
+                    calc: c,
+                    onSave: (next: BoardCalculation) => {
+                        const users = replaceCalc(board, next);
+                        // this widget's own list (it may not be on the board yet)
+                        metrics?.forEach((f, i, arr) => f.id == next.id && (arr[i] = calcAsField(next)));
+                        $U.toast.open({
+                            type: "success",
+                            message: users.length ? $L.l5438.replace("%names%", users.join(", ")) : $L.l5370,
+                        });
+                        m.redraw();
+                    },
+                });
+            },
+            deleteCalc = (c: BoardCalculation) => {
+                document.body.click();
+                const { removed, usedBy } = removeCalc(board, c.id);
+                $U.toast.open(
+                    removed
+                        ? { type: "success", message: $L.l5439.replace("%name%", c.name) }
+                        : { type: "warning", message: $L.l5440.replace("%name%", c.name).replace("%names%", usedBy.join(", ")) },
+                );
+                m.redraw();
+            },
             newCalc = () => {
                 document.body.click();
                 if (!widget.semantic) return;
@@ -289,7 +317,34 @@ const MetricsList: m.Component<{
                             {!!widget.semantic && (
                                 <>
                                     <li data-menu-title>{$L.l5426}</li>
-                                    {calcs.map((f) => m(SemanticItem, { metrics, semantic: f, flag: f.flag as any }))}
+                                    {calcs.map((c) => {
+                                        const f = calcAsField(c),
+                                            added = !!metrics?.find((x) => x.id == c.id);
+                                        return (
+                                            <li data-calc-item class={added ? "vp:menu-disabled" : undefined}>
+                                                <div>
+                                                    <button
+                                                        type="button"
+                                                        data-calc-add
+                                                        title={c.formula}
+                                                        onclick={() => {
+                                                            if (added) return;
+                                                            metrics?.push(f);
+                                                            document.body.click();
+                                                        }}
+                                                    >
+                                                        {m(SemanticProfile, { entity: f, profile: { small: true } })}
+                                                    </button>
+                                                    <button type="button" data-calc-edit title={$L.l044} onclick={(e: Event) => (e.stopPropagation(), editCalc(c))}>
+                                                        <i class="vp:i-[hugeicons--pencil-edit-02]" />
+                                                    </button>
+                                                    <button type="button" data-calc-delete title={$L.l045} onclick={(e: Event) => (e.stopPropagation(), deleteCalc(c))}>
+                                                        <i class="vp:i-[hugeicons--delete-02]" />
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
                                     <li data-new-calc>
                                         <button type="button" onclick={newCalc}>
                                             <i class="vp:i-[hugeicons--function]" />

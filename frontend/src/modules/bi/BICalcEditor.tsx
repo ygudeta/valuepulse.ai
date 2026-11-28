@@ -26,6 +26,7 @@ type Check = {
     sql?: string;
     kind?: "measure" | "dimension";
     value?: unknown;
+    lod?: boolean;
     top?: Array<{ value: unknown; rows: unknown }>;
     error?: string;
     ms?: number;
@@ -44,6 +45,30 @@ export const calcAsField = (c: BoardCalculation) =>
         display: c.format,
     }) as unknown as VPTypeData.SemanticView;
 
+/** The widgets of the board that use this calculated field (by name). */
+export const calcUsers = (board: VPTypeBI.BoardFull, id: string) =>
+    (board.widgets ?? [])
+        .filter((w: any) => ["x", "y", "single"].some((k) => (w.metrics?.[k] ?? []).some((f: any) => f?.id == id)))
+        .map((w: any) => w.name || w.id);
+
+/** Saves an edited field on the board and in every widget field list that holds it (they rebuild with the new SQL). */
+export const replaceCalc = (board: VPTypeBI.BoardFull, calc: BoardCalculation) => {
+    const list = ((board as any).calculations ??= []) as Array<BoardCalculation>;
+    const at = list.findIndex((c) => c.id == calc.id);
+    at >= 0 ? (list[at] = calc) : list.push(calc);
+    for (const w of (board.widgets ?? []) as Array<any>)
+        for (const k of ["x", "y", "single"])
+            (w.metrics?.[k] ?? []).forEach((f: any, i: number, arr: Array<any>) => f?.id == calc.id && (arr[i] = calcAsField(calc)));
+    return calcUsers(board, calc.id);
+};
+
+/** Removes a field nobody uses; one a widget still uses stays, and its users are returned. */
+export const removeCalc = (board: VPTypeBI.BoardFull, id: string) => {
+    const usedBy = calcUsers(board, id);
+    if (!usedBy.length) (board as any).calculations = ((board as any).calculations ?? []).filter((c: BoardCalculation) => c.id != id);
+    return { removed: !usedBy.length, usedBy };
+};
+
 export const SNIPPETS: Array<[string, string]> = [
     ["SUM", "SUM([field])"],
     ["AVG", "AVG([field])"],
@@ -51,6 +76,7 @@ export const SNIPPETS: Array<[string, string]> = [
     ["IF", "IF [field] = 'value' THEN 1 ELSE 0 END"],
     ["IIF", "IIF([field] > 0, 'Yes', 'No')"],
     ["ZN", "ZN([field])"],
+    ["FIXED", "{FIXED [field] : SUM([value])}"],
     ["Ratio", "SUM([a]) / NULLIF(SUM([b]), 0)"],
 ];
 

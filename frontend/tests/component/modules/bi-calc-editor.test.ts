@@ -2,7 +2,7 @@ import m from "mithril";
 import { describe, test, expect, afterEach, vi } from "vitest";
 import { cleanupComponent, flushRedraw, renderComponent } from "../../helpers/render";
 import { $U } from "@core/utilities";
-import { BICalcEditor, calcAsField, calcId } from "@modules/bi/BICalcEditor";
+import { BICalcEditor, calcAsField, calcId, calcUsers, removeCalc, replaceCalc } from "@modules/bi/BICalcEditor";
 
 const board: any = {
     id: "b1",
@@ -86,5 +86,33 @@ describe("calculated field editor", () => {
         const f: any = calcAsField({ id: "calc:x", name: "X", formula: "COUNTD([a])", sql: "COUNT(DISTINCT a)", kind: "measure", semantic: "s" });
         expect(f).toMatchObject({ id: "calc:x", flag: "measure", expression: "COUNT(DISTINCT a)", type: "numeric" });
         expect(calcId({ calculations: [] } as any, "Load factor %")).toBe("calc:load-factor");
+    });
+});
+
+describe("saved calculated fields: edit and delete", () => {
+    const make = (): any => ({
+        calculations: [
+            { id: "calc:band", name: "Route band", formula: "IF …", sql: "CASE WHEN a THEN 1 END", kind: "dimension", semantic: "s" },
+            { id: "calc:unused", name: "Unused", formula: "SUM([a])", sql: "SUM(a)", kind: "measure", semantic: "s" },
+        ],
+        widgets: [
+            { id: "w1", name: "Flights by band", metrics: { x: [{ id: "calc:band", name: "Route band", expression: "old" }], y: [{ id: "n" }] } },
+            { id: "w2", name: "Other", metrics: { y: [{ id: "n" }] } },
+        ],
+    });
+    test("an edit reaches every widget that uses the field", () => {
+        const board = make();
+        const users = replaceCalc(board, { id: "calc:band", name: "Route cancel band", formula: "{FIXED …}", sql: "CASE WHEN lod THEN 1 END", kind: "dimension", semantic: "s" });
+        expect(users).toEqual(["Flights by band"]);
+        expect(board.widgets[0].metrics.x[0]).toMatchObject({ id: "calc:band", name: "Route cancel band", expression: "CASE WHEN lod THEN 1 END" });
+        expect(board.calculations.find((c: any) => c.id == "calc:band").name).toBe("Route cancel band");
+    });
+    test("a field in use isn't deleted; an unused one is", () => {
+        const board = make();
+        expect(removeCalc(board, "calc:band")).toEqual({ removed: false, usedBy: ["Flights by band"] });
+        expect(board.calculations).toHaveLength(2);
+        expect(removeCalc(board, "calc:unused")).toEqual({ removed: true, usedBy: [] });
+        expect(board.calculations.map((c: any) => c.id)).toEqual(["calc:band"]);
+        expect(calcUsers(board, "calc:unused")).toEqual([]);
     });
 });

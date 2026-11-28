@@ -586,8 +586,12 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
                     manualSql = request.Query;
                 }
 
+                // a level-of-detail field ({FIXED …}): the query is built here, not written by the model
+                string? manualTemplate = null;
+                if (manualSql == null && LodWidgetQuery(context, request.Semantic, dims, metrics) is { } lod) (manualSql, manualTemplate) = lod;
+
                 // 4. Execute Pipeline
-                var newComponent = await RunWidgetPipeline(context, input.Name, input.Type, dims, metrics, manualSql, request.Instruction, (input.Display ?? originalWidget.Display)?.Map?.Layer);
+                var newComponent = await RunWidgetPipeline(context, input.Name, input.Type, dims, metrics, manualSql, request.Instruction, (input.Display ?? originalWidget.Display)?.Map?.Layer, manualTemplate);
 
                 // 5. Convert Component to Widget
                 var newWidget = await _orchestrator.CreateWidgetFromComponent(newComponent, context);
@@ -666,7 +670,8 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
                 var (dims, metrics) = ResolveDefinitions(input.Metrics, context.SemanticViews, context, request.Semantic);
 
                 // 5. Execute AI/SQL Pipeline (New widgets always use AI first unless we later add manual create support)
-                var newComponent = await RunWidgetPipeline(context, input.Name, input.Type, dims, metrics, manualSql: null, instruction: request.Instruction, mapLayer: input.Display?.Map?.Layer);
+                var lod = LodWidgetQuery(context, request.Semantic, dims, metrics);
+                var newComponent = await RunWidgetPipeline(context, input.Name, input.Type, dims, metrics, manualSql: lod?.Sql, instruction: request.Instruction, mapLayer: input.Display?.Map?.Layer, manualTemplate: lod?.Template);
 
                 // 6. Convert Pipeline Result to Widget
                 var newWidget = await _orchestrator.CreateWidgetFromComponent(newComponent, context);
@@ -1154,7 +1159,8 @@ Return JSON only: {{""name"": ""..."", ""description"": ""...""}}
              List<MetricInfo> metrics,
              string manualSql = null,
              string instruction = null,
-             string? mapLayer = null)
+             string? mapLayer = null,
+             string? manualTemplate = null)
         {
             bool isMap = string.Equals(chartType, "map", StringComparison.OrdinalIgnoreCase);
             var layer = isMap ? (mapLayer ?? "points").ToLowerInvariant() : null;
@@ -1178,6 +1184,8 @@ Return JSON only: {{""name"": ""..."", ""description"": ""...""}}
                     {
                         SuggestionTitle = title,
                         Sql = manualSql,
+                        // board filter tokens kept for later filtering (a level-of-detail query is written with them)
+                        SqlTemplate = manualTemplate ?? manualSql,
                         Description = "Manual Query Execution",
                         LayoutRole = (chartType == "kpi" || chartType == "gauge") ? "Hero" : "Driver",
                         VisualPattern = visualPattern,
@@ -1282,6 +1290,43 @@ Return JSON only: {{""name"": ""..."", ""description"": ""...""}}
         /// Resolves which board-level global filters apply to this widget by matching
         /// the filter's SemanticTarget.TableName against the widget's source tables.
         /// </summary>
+        /// <summary>
+        /// The widget query when one of its fields holds a level of detail ({FIXED …}): written deterministically
+        /// (CalcFormula.LodQuery) on the widget's table, with the board's filters on that table as tokens. Fields from
+        /// other tables (metric-view joins) can't be combined with a level of detail yet.
+        /// </summary>
+        private (string Sql, string Template)? LodWidgetQuery(OrchestrationContext context, string? semantic, List<DimensionInfo> dims, List<MetricInfo> metrics)
+        {
+            if (!dims.Any(d => CalcFormula.HasLod(d.Expression)) && !metrics.Any(m => CalcFormula.HasLod(m.Expression))) return null;
+            var home = semantic?.StartsWith(MetricView.Prefix) == true ? semantic[MetricView.Prefix.Length..] : semantic;
+            var table = context.ScopedMetadata?.FirstOrDefault(t => t.TableVertex != null && (t.TableVertex.Id == home || t.TableVertex.Key == home || "Table/" + t.TableVertex.Key == home))
+                        ?? throw new HubException("Choose the dataset of the FIXED field for this widget.");
+            bool Same(string? id) => string.IsNullOrEmpty(id) || id == home || id == table.TableVertex.Id || id == table.TableVertex.Key || id == "Table/" + table.TableVertex.Key;
+            if (dims.Any(d => d.Join != null || !Same(d.SourceTableId)) || metrics.Any(m => !Same(m.SourceTableId)))
+                throw new HubException("A FIXED field can be combined only with fields of its own table for now; remove the fields from other tables.");
+            var dialect = global::ValuePulse.Backend.Connectors.SqLGlot.SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection?.PlatformName ?? "databricks") ?? "databricks";
+            var from = SqlIdentifierHelper.BuildQuotedFullName(table.TableVertex, dialect);
+            string Expr(string? expression, string name) => string.IsNullOrWhiteSpace(expression) ? SqlIdentifierHelper.FormatColumnIdentifier(name, dialect) : expression!;
+            var fields = dims.Select(d => new CalcFormula.LodField(d.SqlAlias, Expr(d.Expression, d.Name), false,
+                    System.Text.RegularExpressions.Regex.IsMatch(d.Type ?? "", "date|time", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                .Concat(metrics.Select(m => new CalcFormula.LodField(m.SqlAlias, Expr(m.Expression, m.Name), true, false))).ToList();
+            // the board's filters on this table, as the same tokens the other widgets use
+            var filters = ResolveFiltersForWidget(context, dims, metrics)
+                .Where(f => f.SemanticTarget != null && (Same(f.SemanticTarget.TableId) || string.Equals(f.SemanticTarget.TableName, table.TableVertex.FullName, StringComparison.OrdinalIgnoreCase)))
+                .Where(f => !(f.SemanticTarget.ColumnName ?? "").Contains("OVER", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var clauses = filters.Select(f =>
+            {
+                var col = f.SemanticTarget.ColumnName ?? "";
+                var colRef = col.Contains('(') || col.Contains(' ') ? col : SqlIdentifierHelper.FormatColumnIdentifier(col, dialect);
+                return $"({{{{{f.Id}_ACTIVE}}}} = 0 OR {colRef} IN ({{{{{f.Id}_VALUES}}}}))";
+            }).ToList();
+            var template = CalcFormula.LodQuery(from, fields, clauses, dialect);
+            var sql = TokenReplacementService.HydrateTokens(template, filters, new Dictionary<string, List<string>>());
+            _logger.LogInformation("LOD widget query: {Sql}", sql);
+            return (sql, template);
+        }
+
         private List<GlobalFilterDefinition> ResolveFiltersForWidget(
             OrchestrationContext context,
             List<DimensionInfo> dims,

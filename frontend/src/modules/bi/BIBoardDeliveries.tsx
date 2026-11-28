@@ -24,6 +24,8 @@ export type Subscription = {
     recipients: Array<number>;
     recipientGroups?: Array<string>;
     message?: string | null;
+    /** the dashboard deck attached: pdf (PowerPoint when no PDF renderer) | pptx | none */
+    attach?: "pdf" | "pptx" | "none";
     createdById?: number;
     createdBy?: string;
     nextAt?: string | null;
@@ -62,6 +64,7 @@ type Run = {
     fired: boolean;
     sent: Array<string>;
     skipped: Array<string>;
+    attached?: string | null;
     error?: string | null;
 };
 
@@ -230,7 +233,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 .catch(() => (current = { value: null, loading: false }))
                 .finally(m.redraw);
         },
-        newSub = (): Subscription => ({ enabled: true, frequency: "weekly", hour: 8, weekday: 1, day: 1, recipients: [me], recipientGroups: [], message: "" }),
+        newSub = (): Subscription => ({ enabled: true, frequency: "weekly", hour: 8, weekday: 1, day: 1, recipients: [me], recipientGroups: [], message: "", attach: "pdf" }),
         newAlert = (widgetId?: string): Alert => {
             const w = kpis.find((k) => k.id == widgetId) ?? kpis[0];
             const v = Number(w?.option?.value);
@@ -344,7 +347,10 @@ export const BIBoardDeliveries: m.ClosureComponent<
                             {r.fired ? $L.l5374.replace("%who%", r.sent.join(", ") || "—") : r.met ? $L.l5375 : $L.l5376}
                         </span>
                     ) : (
-                        <span>{$L.l5374.replace("%who%", r.sent.join(", ") || "—")}</span>
+                        <span>
+                            {$L.l5374.replace("%who%", r.sent.join(", ") || "—")}
+                            {r.attached ? ` · 📎 ${r.attached}` : ""}
+                        </span>
                     )}
                     {r.skipped?.length > 0 && <small>{$L.l5377.replace("%who%", r.skipped.join(", "))}</small>}
                 </li>
@@ -410,6 +416,14 @@ export const BIBoardDeliveries: m.ClosureComponent<
                     onChange: (ids, g) => ((s.recipients = ids), (s.recipientGroups = g)),
                 })}
             </div>
+            <label>
+                <span>{$L.l5434}</span>
+                <select class="vp:select vp:select-sm" value={s.attach ?? "pdf"} onchange={(e: Event) => (s.attach = (e.target as HTMLSelectElement).value as any)}>
+                    <option value="pdf">{$L.l5435}</option>
+                    <option value="pptx">{$L.l5436}</option>
+                    <option value="none">{$L.l5437}</option>
+                </select>
+            </label>
             <label data-wide>
                 <span>{$L.l5384}</span>
                 <textarea

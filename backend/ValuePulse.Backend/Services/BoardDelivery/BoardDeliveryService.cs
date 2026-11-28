@@ -79,6 +79,8 @@ public sealed class BoardSubscriptionDoc : ArangoVertex
     /// <summary>Groups to email ("team:&lt;key&gt;" incl. its sub-teams, "role:&lt;id&gt;"), expanded to their members at send time.</summary>
     [JsonPropertyName("recipientGroups")] public List<string> RecipientGroups { get; set; } = new();
     [JsonPropertyName("message")] public string? Message { get; set; }
+    /// <summary>The dashboard deck attached to the email: pdf (needs the renderer; else the .pptx is sent) | pptx | none</summary>
+    [JsonPropertyName("attach")] public string Attach { get; set; } = "pdf";
     [JsonPropertyName("createdById")] public long CreatedById { get; set; }
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -103,6 +105,8 @@ public sealed class BoardDeliveryRunDoc : ArangoVertex
     [JsonPropertyName("sent")] public List<string> Sent { get; set; } = new();
     /// <summary>People skipped because they can't open the dashboard.</summary>
     [JsonPropertyName("skipped")] public List<string> Skipped { get; set; } = new();
+    /// <summary>What was attached: "PDF · 14 slides", "PowerPoint · 14 slides (no PDF renderer)"</summary>
+    [JsonPropertyName("attached")] public string? Attached { get; set; }
     [JsonPropertyName("durationMs")] public long DurationMs { get; set; }
     [JsonPropertyName("error")] public string? Error { get; set; }
 }
@@ -130,6 +134,7 @@ public sealed class BoardSubscriptionInput
     [JsonPropertyName("recipients")] public List<long>? Recipients { get; set; }
     [JsonPropertyName("recipientGroups")] public List<string>? RecipientGroups { get; set; }
     [JsonPropertyName("message")] public string? Message { get; set; }
+    [JsonPropertyName("attach")] public string? Attach { get; set; }
 }
 
 public sealed class DeliveryException(int status, string message) : Exception(message)
@@ -159,12 +164,14 @@ public sealed class BoardDeliveryService
     private readonly ILogger<BoardDeliveryService> _log;
     private readonly AccessTeamService _teams;
     private readonly UserPermissionExtrasService _extras;
+    private readonly DeckRenderer _renderer;
     public const int MaxGroupMembers = 500;
 
     public BoardDeliveryService(ArangoGraphService arango, AppDbContext db, BoardFilteringService boards, ICurrentUserContext user,
         IResourceAccessEvaluator access, CollabMailService mail, IServiceScopeFactory scopes, IHttpContextAccessor http,
-        IConfiguration cfg, ILogger<BoardDeliveryService> log, AccessTeamService teams, UserPermissionExtrasService extras)
+        IConfiguration cfg, ILogger<BoardDeliveryService> log, AccessTeamService teams, UserPermissionExtrasService extras, DeckRenderer renderer)
     {
+        _renderer = renderer;
         _arango = arango; _db = db; _boards = boards; _user = user; _access = access; _mail = mail; _scopes = scopes; _http = http; _cfg = cfg; _log = log;
         _teams = teams; _extras = extras;
     }
@@ -306,6 +313,7 @@ public sealed class BoardDeliveryService
         if (doc.Recipients.Count == 0 && doc.RecipientGroups.Count == 0) doc.Recipients.Add(_user.UserId);
         await CheckPeopleAsync(doc.Recipients, ct);
         doc.Message = string.IsNullOrWhiteSpace(input.Message) ? null : input.Message.Trim()[..Math.Min(input.Message.Trim().Length, 1000)];
+        doc.Attach = input.Attach is "pptx" or "none" ? input.Attach : "pdf";
         doc.UpdatedAt = DateTime.UtcNow;
         doc.NextAt = NextSend(doc, DateTime.UtcNow);
         doc.LastError = null;
@@ -464,7 +472,10 @@ public sealed class BoardDeliveryService
             s.BoardName = board.Name ?? s.BoardName;
             var subject = $"{s.BoardName} · {Cadence(s)}";
             var people = s.Recipients.Concat(await ExpandAsync(s.CompanyId, s.RecipientGroups ?? new())).Distinct().ToList();
-            (run.Sent, run.Skipped) = await MailAsync(s.CompanyId, s.CreatedById, s.BoardId, people, subject, DigestHtml(s, board), ct);
+            // the same deck as the board's PowerPoint / PDF export, built from the numbers just queried
+            var (files, attached) = await AttachmentsAsync(s, board, ct);
+            run.Attached = attached;
+            (run.Sent, run.Skipped) = await MailAsync(s.CompanyId, s.CreatedById, s.BoardId, people, subject, DigestHtml(s, board, attached), ct, files);
             run.Fired = run.Sent.Count > 0;
             s.LastSentAt = now;
             s.LastError = run.Sent.Count == 0 && run.Skipped.Count > 0 ? "Nobody on the list can open the dashboard." : null;
@@ -514,8 +525,30 @@ public sealed class BoardDeliveryService
     /// Emails the people who can open the dashboard (checked as each of them, so a KPI never reaches someone the board
     /// isn't shared with); returns who got it and who was skipped.
     /// </summary>
+    /// <summary>
+    /// The board's deck for the email: a PDF when the renderer is there (Render:GotenbergUrl), else — or when it fails —
+    /// the native PowerPoint, so the charts always arrive.
+    /// </summary>
+    private async Task<(List<CollabAttachmentInput>? Files, string? Note)> AttachmentsAsync(BoardSubscriptionDoc s, BoardVertex board, CancellationToken ct)
+    {
+        if (s.Attach == "none") return (null, null);
+        var deck = BoardDeck.Build(board);
+        var pptx = WorkFiles.Pptx(deck);
+        var name = WorkFiles.FileName(deck, "pptx");
+        var slides = $"{deck.Slides.Count} slides";
+        if (s.Attach != "pptx")
+        {
+            var pdf = await _renderer.PdfAsync(pptx, name, ct);
+            if (pdf != null)
+                return (new() { new CollabAttachmentInput { Name = Path.ChangeExtension(name, ".pdf"), ContentType = "application/pdf", Data = Convert.ToBase64String(pdf) } },
+                    $"PDF · {slides}");
+        }
+        return (new() { new CollabAttachmentInput { Name = name, ContentType = "application/vnd.openxmlformats-officedocument.presentationml.presentation", Data = Convert.ToBase64String(pptx) } },
+            s.Attach == "pptx" ? $"PowerPoint · {slides}" : $"PowerPoint · {slides} (PDF renderer not available)");
+    }
+
     private async Task<(List<string> Sent, List<string> Skipped)> MailAsync(long companyId, long fromId, string boardId, List<long> people,
-        string subject, string html, CancellationToken ct)
+        string subject, string html, CancellationToken ct, List<CollabAttachmentInput>? attachments = null)
     {
         var sent = new List<string>();
         var skipped = new List<string>();
@@ -535,7 +568,7 @@ public sealed class BoardDeliveryService
                 }
                 var addr = await BoxAsync(companyId, id, ct);
                 if (addr == null) { skipped.Add(name); continue; }
-                await _mail.SendAsync(companyId, fromId, new CollabSendInput { To = new() { addr }, Subject = subject, Html = html }, ct);
+                await _mail.SendAsync(companyId, fromId, new CollabSendInput { To = new() { addr }, Subject = subject, Html = html, Attachments = attachments }, ct);
                 sent.Add(name);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not DeliveryException)
@@ -576,7 +609,7 @@ public sealed class BoardDeliveryService
     }
 
     /// <summary>The dashboard as an email: fresh KPI tiles and each page's takeaways and chart findings, then a link.</summary>
-    private string DigestHtml(BoardSubscriptionDoc s, BoardVertex board)
+    private string DigestHtml(BoardSubscriptionDoc s, BoardVertex board, string? attached = null)
     {
         var widgets = board.Widgets ?? new();
         var pages = board.Pages is { Count: > 0 } ? board.Pages.Select(p => (p.Id, p.Name)).ToList() : new() { ((string?)null, (string?)null) };
@@ -616,6 +649,8 @@ public sealed class BoardDeliveryService
                 html.Append("</ul>");
             }
         }
+        if (attached != null)
+            html.Append($"<p style=\"font-size:13px;margin:16px 0 0;padding:10px 14px;background:#eef2ff;border-radius:6px\">📎 The full dashboard deck is attached ({E(attached)}): every chart, with what it shows and what it is based on.</p>");
         html.Append("<div style=\"margin:18px 0 0\">").Append(Button(BoardUrl(s.BoardId), "Open dashboard")).Append("</div>");
         html.Append($"<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">Numbers from the dashboard's saved queries, run when this email was sent. Set up by {E(s.CreatedBy)}; you get it because you, or a team or role you're in, were added to this subscription.</p></div>");
         return html.ToString();

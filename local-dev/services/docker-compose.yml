@@ -26,6 +26,12 @@ services:
     container_name: vp-sqlglot
     restart: unless-stopped
     ports: ["127.0.0.1:8000:8000"]
+  gotenberg:
+    # Server-side rendering for emailed dashboards: the deck's .pptx → PDF (LibreOffice inside). Makes no outside calls.
+    image: gotenberg/gotenberg:8
+    container_name: vp-gotenberg
+    restart: unless-stopped
+    ports: ["127.0.0.1:3010:3000"]
   decisioniq:
     build:
       context: ../../ValuePulse.Backend-master/decisioniq_api

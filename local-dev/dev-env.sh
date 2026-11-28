@@ -8,6 +8,8 @@ if [ -f "$HERE/.env.services" ]; then
   export Qdrant__Host="127.0.0.1" Qdrant__Port="6333" Qdrant__ApiKey="$QDRANT_API_KEY" Qdrant__Https="false"
   export SqlGlot__BaseUrl="http://127.0.0.1:8000"
   export DecisionIq__BaseUrl="http://127.0.0.1:8001"
+  # dashboards emailed as PDF (vp-gotenberg); without it subscriptions attach the PowerPoint deck
+  export Render__GotenbergUrl="http://127.0.0.1:3010"
   export Airflow__BaseUrl="http://127.0.0.1:8080/api/v1" Airflow__Username="airflow" Airflow__Password="$AIRFLOW_ADMIN_PASSWORD"
 fi
 # CollabIQ (local mail, calendar and Jitsi in Docker: local-dev/collab). Passwords from the private collab/.env.

@@ -426,6 +426,7 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
                     Palette = finalBoard.Palette,
                     Parameters = finalBoard.Parameters,
                     Calculations = finalBoard.Calculations,
+                    ValueColors = finalBoard.ValueColors,
                     Analysis = finalBoard.Analysis
                 };
             }

@@ -59,6 +59,10 @@ namespace ValuePulse.Backend.Models.API.BI.Input
         [JsonPropertyName("calculations")]
         public List<System.Text.Json.JsonElement>? Calculations { get; set; }
 
+        /// <summary>Colours set for values (Edit colours): the value as shown -> hex. Every chart of the board follows them.</summary>
+        [JsonPropertyName("valueColors")]
+        public Dictionary<string, string>? ValueColors { get; set; }
+
         [JsonPropertyName("dataMode")]
         public string? DataMode { get; set; }
 

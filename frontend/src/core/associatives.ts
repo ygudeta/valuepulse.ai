@@ -291,9 +291,15 @@ const Associative = {
          * Slots are handed out per entity (an airport keeps its colour on every chart of the board).
          */
         palettes: {
+            /**
+             * Re-tuned 2026-11-28 (dataviz validator, --pairs all): the old set passed on neighbours only, but orange vs
+             * red were ΔE 7.1 apart even for normal vision and violet vs blue 1.5 for protan readers. Now every pair is
+             * >= 15 apart for normal vision in both modes; neighbours >= 12 for colour-blind readers; light all-pairs
+             * colour-blind >= 6.3 (legends and labels carry the rest). Dark: all 8 inside L 0.48-0.67, >= 3:1 on the surface.
+             */
             pulse: {
-                light: ["#4f6bed", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#8b5cf6", "#e34948"],
-                dark: ["#6b84f5", "#d95926", "#199e70", "#c98500", "#d55181", "#169416", "#9b7bf0", "#e66767"],
+                light: ["#334bcc", "#ff6917", "#3ebfc6", "#c9af5a", "#89497c", "#406113", "#7c74d3", "#cf2845"],
+                dark: ["#355edd", "#f25914", "#28a692", "#a0832a", "#c546b0", "#117e06", "#8d8ad4", "#a24f53"],
             },
             classic: {
                 light: ["#3f73b5", "#e07b28", "#13a090", "#d9575b", "#c9a227", "#a86aa3", "#5a9e48"],

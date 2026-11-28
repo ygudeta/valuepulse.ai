@@ -1,5 +1,6 @@
 import m from "mithril";
 import { ColorPicker } from "@elements/ColorPicker";
+import { BIEditColors } from "@modules/bi/BIEditColors";
 import { BICalcEditor, calcAsField, removeCalc, replaceCalc, type BoardCalculation } from "@modules/bi/BICalcEditor";
 import { MAP_BASEMAPS, MAP_RAMPS, MAP_SHAPES, REGION_LEVELS, mapStyle, shapeSvg } from "@elements/MapBoard";
 import { semanticGroup, semanticOptions } from "@modules/bi/BIBoardPages";
@@ -1821,6 +1822,25 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                     m(
                         Section,
                         { title: $L.l1129 },
+                        // Tableau's Edit Colors: every value of the chart at once, kept by the board for all its charts
+                        <button
+                            type="button"
+                            class="vp:btn vp:justify-self-start vp:btn-xs"
+                            data-edit-colors-open
+                            onclick={() =>
+                                $U.dialog.open(BIEditColors, {
+                                    board,
+                                    widget,
+                                    onApply: (touched: Array<any>) => {
+                                        touched.forEach((w) => tryChartUpdate(w));
+                                        m.redraw();
+                                    },
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--colors]" />
+                            {$L.l5459}
+                        </button>,
                         series.some((item) => item?.custom) && (
                             <button
                                 type="button"

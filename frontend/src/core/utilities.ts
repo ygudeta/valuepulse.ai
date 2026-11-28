@@ -506,7 +506,9 @@ export const $U = {
             const list = $U.color.palette(colorStore.palette),
                 k = key === undefined || key === null ? undefined : String(key);
             let hex: string;
-            if (k !== undefined && /^other$/i.test(k))
+            const fixed = k !== undefined ? colorStore.fixed?.[k] ?? colorStore.fixed?.[k.toLowerCase()] : undefined;
+            if (fixed && /^#[0-9a-f]{6}$/i.test(fixed)) hex = fixed;
+            else if (k !== undefined && /^other$/i.test(k))
                 hex = $U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light;
             else if (k !== undefined) {
                 colorStore.keys ??= {};

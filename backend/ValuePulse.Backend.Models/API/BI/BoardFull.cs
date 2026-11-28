@@ -52,6 +52,10 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("calculations")]
         public List<System.Text.Json.JsonElement>? Calculations { get; set; }
 
+        /// <summary>Colours set for values (Edit colours): the value as shown -> hex. Every chart of the board follows them.</summary>
+        [JsonPropertyName("valueColors")]
+        public Dictionary<string, string>? ValueColors { get; set; }
+
         /// <summary>live: widgets query the source when the board opens | extract: the board opens with the data saved at its
         /// last scheduled refresh (Tableau's live connection vs extract).</summary>
         [JsonPropertyName("dataMode")]

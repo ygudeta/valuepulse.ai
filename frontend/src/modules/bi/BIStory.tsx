@@ -1,4 +1,5 @@
 import m from "mithril";
+import { valueColors } from "@modules/bi/BIEditColors";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { ChartBoard } from "@elements/ChartBoard";
@@ -130,7 +131,7 @@ interface BIStory {
 
 export const BIStory: m.ClosureComponent<BIStory> = ({ attrs }) => {
     const slides = slidesOf(attrs.board);
-    const colorStore: VPTypeApp.ColorStore = { stop: 0 };
+    const colorStore: VPTypeApp.ColorStore = { stop: 0, palette: (attrs as any).board?.palette, fixed: valueColors((attrs as any).board) };
     const startName = attrs.board.pages?.find((p) => p.id == attrs.page)?.name;
     let at = Math.max(
         0,

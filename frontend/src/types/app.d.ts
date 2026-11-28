@@ -19,6 +19,8 @@ declare global {
             next?: number;
             /** slots taken by the chart being built */
             used?: Array<number>;
+            /** colours set for values on the board (Edit colours): "Cancelled" -> "#cf2845"; wins over the slots */
+            fixed?: Record<string, string>;
         };
 
         type CommandNode<C = m.ComponentTypes<any>, A = m.Attributes> = {

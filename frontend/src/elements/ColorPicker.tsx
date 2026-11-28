@@ -65,7 +65,7 @@ export const hsvToRgb = (h: number, s: number, v: number) => {
 
 /* ---------------------------------------------------------------- the custom colour panel */
 
-const CustomPanel: m.ClosureComponent<{ value: string; onOk: (hex: string) => void; onCancel: () => void }> = ({ attrs }) => {
+export const CustomPanel: m.ClosureComponent<{ value: string; onOk: (hex: string) => void; onCancel: () => void }> = ({ attrs }) => {
     let [h, s, v] = rgbToHsv(...hexToRgb(attrs.value || "#4a86e8")),
         hexText = normalizeHex(attrs.value) ?? "#4a86e8";
     const hex = () => rgbToHex(...hsvToRgb(h, s, v)),

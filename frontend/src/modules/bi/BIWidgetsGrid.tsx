@@ -3,6 +3,7 @@ import { GridStack } from "gridstack";
 import * as Marked from "marked";
 import DOMPurify from "dompurify";
 import m from "mithril";
+import { valueColors } from "@modules/bi/BIEditColors";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
@@ -406,6 +407,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
         view: ({ attrs: { busy, active, disabled, className = "", empty } }) => {
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
+            colorStore.fixed = valueColors(board);
             return (
                 <fieldset
                     disabled={disabled}

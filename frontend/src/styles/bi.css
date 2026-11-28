@@ -4013,3 +4013,24 @@
         @apply vp:text-error;
     }
 }
+.BICalcEditor [data-calc-ask] {
+    @apply vp:grid vp:gap-1.5 vp:rounded-box vp:border vp:border-primary/20 vp:bg-primary/5 vp:p-3;
+    & > span {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:font-semibold vp:text-primary;
+    }
+    & > div {
+        @apply vp:flex vp:items-start vp:gap-2;
+        textarea {
+            @apply vp:min-h-0 vp:flex-1 vp:bg-base-100;
+        }
+    }
+    small {
+        @apply vp:text-[11px] vp:text-base-content/55;
+    }
+    [data-calc-explain] {
+        @apply vp:text-[13px] vp:text-base-content/80;
+    }
+    [data-calc-warn] {
+        @apply vp:rounded-md vp:bg-warning/12 vp:px-2 vp:py-1 vp:text-[13px];
+    }
+}

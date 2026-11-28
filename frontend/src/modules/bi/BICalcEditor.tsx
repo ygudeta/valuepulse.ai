@@ -136,6 +136,10 @@ export const BICalcEditor: m.ClosureComponent<
     };
     let check: Check | null = null,
         checking = false,
+        /** "Describe it": the request in words, and what the assistant said about its formula */
+        ask = "",
+        asking = false,
+        aiNote: { explanation?: string; warning?: string } | null = null,
         fieldSearch = "",
         area: HTMLTextAreaElement | null = null;
     const insert = (text: string) => {
@@ -169,6 +173,37 @@ export const BICalcEditor: m.ClosureComponent<
             }
             return check;
         },
+        /** The assistant writes the formula from the request; it comes back checked on the data, ready to edit or save. */
+        describe = async () => {
+            if (!ask.trim() || asking) return;
+            asking = true;
+            aiNote = null;
+            m.redraw();
+            try {
+                const r: any = await $U.http.query({
+                    url: `/bi/${board.id}/calculations/suggest`,
+                    method: "POST",
+                    body: { semantic: attrs.semantic, ask: ask.trim() },
+                    background: true,
+                } as any);
+                const d = r?.data ?? r;
+                if (!d?.ok) {
+                    aiNote = { warning: d?.error || $L.l104 };
+                    return;
+                }
+                if (!draft.name.trim() || !attrs.calc) draft.name = d.name ?? draft.name;
+                draft.formula = d.formula ?? draft.formula;
+                draft.kind = d.kind ?? "auto";
+                draft.format = d.format ?? draft.format;
+                check = d.check ?? null;
+                aiNote = { explanation: d.explanation, warning: d.warning };
+            } catch (e: any) {
+                aiNote = { warning: e?.response?.message || $L.l104 };
+            } finally {
+                asking = false;
+                m.redraw();
+            }
+        },
         save = async () => {
             const c = check?.ok && check.sql ? check : await run();
             if (!c?.ok || !c.sql) return;
@@ -201,6 +236,35 @@ export const BICalcEditor: m.ClosureComponent<
                         save();
                     }}
                 >
+                    {/* Describe it: say what the field should calculate, the assistant writes the formula */}
+                    <div data-calc-ask>
+                        <span>
+                            <i class="vp:i-[hugeicons--magic-wand-01]" /> {$L.l5441}
+                        </span>
+                        <div>
+                            <textarea
+                                class="vp:textarea vp:textarea-sm"
+                                rows={2}
+                                maxlength={600}
+                                placeholder={$L.l5442}
+                                value={ask}
+                                oninput={(e: InputEvent) => (ask = (e.target as HTMLTextAreaElement).value)}
+                                onkeydown={(e: KeyboardEvent) => {
+                                    if (e.key == "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        describe();
+                                    }
+                                }}
+                            />
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" data-calc-describe disabled={asking || !ask.trim()} onclick={describe}>
+                                {asking ? <i class="vp:i-[svg-spinners--ring-resize]" /> : <i class="vp:i-[hugeicons--sparkles]" />}
+                                {asking ? $L.l5443 : $L.l5444}
+                            </button>
+                        </div>
+                        {aiNote?.explanation && <p data-calc-explain>{aiNote.explanation}</p>}
+                        {aiNote?.warning && <p data-calc-warn>{aiNote.warning}</p>}
+                        <small>{$L.l5445}</small>
+                    </div>
                     <label data-calc-name>
                         <span>{$L.l5409}</span>
                         <input

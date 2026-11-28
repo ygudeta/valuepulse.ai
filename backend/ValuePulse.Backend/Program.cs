@@ -505,6 +505,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>();
             builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.BoardDelivery.DeckRenderer>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.BiCalculations.CalcAssistant>();
 
 
             builder.Services.AddScoped<SemanticInferenceService>();

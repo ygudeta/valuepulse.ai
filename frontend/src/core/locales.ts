@@ -5255,6 +5255,11 @@ export const $L = {
     l5438: "Saved. Rebuild the widgets that use it to see the change: %names%",
     l5439: "Removed %name%",
     l5440: "%name% is used by %names%: remove it from those widgets first",
+    l5441: "Describe it",
+    l5442: "Say what the field should calculate, e.g. \"share of flights that were cancelled\" or \"label routes with more than 6% cancellations as high-cancel\"",
+    l5443: "Writing and checking…",
+    l5444: "Write formula",
+    l5445: "AI writes the formula from this dataset's fields and values and checks it on the data. Review it below, edit it if you like, then save.",
     l5346: "Plans several queries, cross-checks them and writes a cited report when the question is about a data product. Takes a few minutes.",
     l4491: "Access comes from a folder. Pick a higher role to give more on this file; to lower or remove it, change the folder's sharing.",
 };

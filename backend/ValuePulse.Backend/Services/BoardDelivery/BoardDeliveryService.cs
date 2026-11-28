@@ -637,6 +637,24 @@ public sealed class BoardDeliveryService
         return h.Append("</div></td>").ToString();
     }
 
+    /// <summary>"▲ 5.3% vs previous 30 days" (null when the KPI has no comparison).</summary>
+    public static string? ChangeText(WidgetKpi k)
+    {
+        var c = Change(k);
+        if (c == null) return null;
+        return $"{(c.Value.Change >= 0 ? "▲" : "▼")} {Math.Abs(c.Value.Change * 100).ToString("0.0", CultureInfo.InvariantCulture)}% vs previous {c.Value.Days ?? 30} days";
+    }
+
+    /// <summary>The board as a WorkIQ deck, its queries run now with the filters the reader has on.</summary>
+    public async Task<WorkDoc> DeckAsync(string boardId, Dictionary<string, List<string>>? filters, string? filterNote)
+    {
+        BoardVertex board;
+        try { board = await _boards.ApplyFiltersAndGetBoardAsync(Key(boardId), filters ?? new()); }
+        catch (KeyNotFoundException) { throw new DeliveryException(404, "Dashboard not found."); }
+        if (board.CompanyId != _user.CompanyId) throw new DeliveryException(404, "Dashboard not found.");
+        return BoardDeck.Build(board, string.IsNullOrWhiteSpace(filterNote) ? null : filterNote.Trim());
+    }
+
     private static (double Change, int? Days, string? Better)? Change(WidgetKpi k)
     {
         if (k.Option?.Compare == null) return null;

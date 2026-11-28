@@ -1137,6 +1137,12 @@ fieldset:has(> .ChatInput) {
     [data-chart-slide] {
         flex: 1;
         display: flex;
+        /* explicit: a page-wide [data-side] rule (WorkIQ's side panel, workiq.css) otherwise turns this into a bordered
+           column, the notes fall under the chart and the columns lose their height */
+        flex-direction: row;
+        flex-shrink: 1;
+        border: 0;
+        background: transparent;
         gap: 48px;
         min-height: 0;
         [data-chart-box] {

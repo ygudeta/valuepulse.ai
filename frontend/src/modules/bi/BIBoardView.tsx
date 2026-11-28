@@ -90,7 +90,7 @@ export const BIBoardView: m.ClosureComponent = () => {
             null,
         gridWrapper: HTMLElement,
         /** PDF / PowerPoint export in progress: the page being captured */
-        exporting: { done: number; total: number } | null = null,
+        exporting: "data" | "file" | null = null,
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
         activePage = (m.route.param("page") as string | undefined) || undefined;
     const filterPayload = {} as Record<string, any>,
@@ -122,42 +122,25 @@ export const BIBoardView: m.ClosureComponent = () => {
             } catch {}
         },
         /** Every page in turn on screen, captured once its charts have drawn, then back to the page the reader was on */
+        /** The board as a WorkIQ deck (PowerPoint, PDF or PNG slides), with the filters on screen */
         exportAs = async (kind: ExportKind) => {
             const board = biboardState.data;
             if (!board || exporting) return;
-            const back = activePage,
-                pages = board.pages?.length ? board.pages : [{ id: undefined as string | undefined, name: "" }];
-            exporting = { done: 0, total: pages.length };
+            exporting = "data";
             m.redraw();
             try {
                 const n = await exportBoard({
                     kind,
-                    name: board.name || "Dashboard",
-                    pages,
-                    onProgress: (done, total) => ((exporting = { done, total }), m.redraw()),
-                    show: async (id, index) => {
-                        if (id) showPage(id);
-                        m.redraw.sync();
-                        // charts animate in (ECharts ~1s); maps load their tiles
-                        await $U.wait(1600);
-                        // the board's analysis banner once, on the first page; later pages are their widgets only
-                        return index == 0 ? ((gridWrapper?.parentElement as HTMLElement | null) ?? gridWrapper) : gridWrapper;
-                    },
+                    board,
+                    filters: filterPayload,
+                    onStage: (stage) => ((exporting = stage), m.redraw()),
                 });
                 $U.toast.open({ type: "success", message: $L.l5358.replace("%n%", String(n)) });
-            } catch (e) {
+            } catch (e: any) {
                 console.error(e);
-                $U.toast.open({ type: "error", message: $L.l104 });
+                $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });
             } finally {
                 exporting = null;
-                if (back != activePage) {
-                    activePage = back;
-                    try {
-                        const url = new URL(location.href);
-                        back ? url.searchParams.set("page", back) : url.searchParams.delete("page");
-                        history.replaceState(history.state, "", url);
-                    } catch {}
-                }
                 m.redraw();
             }
         },
@@ -355,9 +338,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                                 {exporting && (
                                     <small data-exporting>
                                         <i class="vp:i-[svg-spinners--ring-resize]" />
-                                        {$L.l5357
-                                            .replace("%n%", String(Math.min(exporting.done + 1, exporting.total)))
-                                            .replace("%total%", String(exporting.total))}
+                                        {exporting == "data" ? $L.l5357 : $L.l5432}
                                     </small>
                                 )}
                                 {/** Refreshed */}

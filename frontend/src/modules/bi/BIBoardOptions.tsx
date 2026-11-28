@@ -27,7 +27,7 @@ export interface BIBoardOptions {
     };
     omit?: Array<"view" | "permissions" | "audit" | "refresh" | "image" | "print">;
     /** Every page as a PDF or PowerPoint (the board view does the capturing, page by page) */
-    onExport?: (kind: "pdf" | "pptx") => void;
+    onExport?: (kind: "pdf" | "pptx" | "png") => void;
     /** Email subscriptions and KPI alerts (the board view opens them with the full board) */
     onDeliveries?: () => void;
 }
@@ -179,8 +179,8 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                         </button>
                     </li>
                 ),
-                /** Image */
-                omit?.includes("image") ? undefined : (
+                /** Image (a screenshot of the grid) where the deck export isn't offered */
+                omit?.includes("image") || onExport ? undefined : (
                     <li>
                         <button
                             onclick={() => {
@@ -211,7 +211,7 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                 /** PDF and PowerPoint: every page of the board */
                 ...(!onExport
                     ? []
-                    : (["pdf", "pptx"] as const).map((kind) => (
+                    : (["pptx", "pdf", "png"] as const).map((kind) => (
                           <li>
                               <button
                                   data-export={kind}
@@ -220,8 +220,16 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                                       onExport(kind);
                                   }}
                               >
-                                  <i class={kind == "pdf" ? "vp:i-[hugeicons--pdf-02]" : "vp:i-[hugeicons--ppt-02]"} />
-                                  {kind == "pdf" ? $L.l5355 : $L.l5356}
+                                  <i
+                                      class={
+                                          kind == "pdf"
+                                              ? "vp:i-[hugeicons--pdf-02]"
+                                              : kind == "pptx"
+                                                ? "vp:i-[hugeicons--ppt-02]"
+                                                : $A.icons.ui.downloadImage
+                                      }
+                                  />
+                                  {kind == "pdf" ? $L.l5355 : kind == "pptx" ? $L.l5356 : $L.l5433}
                               </button>
                           </li>
                       ))),

@@ -28,6 +28,18 @@ public sealed class BoardDeliveryController : ControllerBase
     [HttpGet("/bi/{id}/delivery-groups")]
     public Task<IActionResult> Groups(string id, CancellationToken ct) => Guard(id, async () => Ok(await _delivery.GroupsAsync(ct)));
 
+    public sealed class DeckInput
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("filters")] public Dictionary<string, List<string>>? Filters { get; set; }
+        /// <summary>The filters in words ("Region = West"), shown on the summary slide.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("filterNote")] public string? FilterNote { get; set; }
+    }
+
+    /// <summary>The dashboard as a WorkIQ deck (KPI tiles, native charts, tables) for PowerPoint, PDF and images.</summary>
+    [HttpPost("/bi/{id}/deck")]
+    public Task<IActionResult> Deck(string id, [FromBody] DeckInput? body, CancellationToken ct) =>
+        Guard(id, async () => Ok(await _delivery.DeckAsync(id, body?.Filters, body?.FilterNote)));
+
     [HttpGet("/bi/{id}/widgets/{widgetId}/value")]
     public Task<IActionResult> Value(string id, string widgetId, CancellationToken ct) =>
         Guard(id, async () => Ok(await _delivery.CurrentValueAsync(id, widgetId, ct)));

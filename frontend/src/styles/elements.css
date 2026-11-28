@@ -2849,3 +2849,10 @@
         @apply vp:text-sm vp:text-primary vp:hover:underline;
     }
 }
+
+/* a people picker's results drop below its field: the dialog's "every child scrolls" rule clipped them to the
+   field's 40px row (Share chat showed nothing while the search had found the person), and later sections painted
+   over them */
+.DialogPanel > article > [data-share-invite] {
+    @apply vp:z-3 vp:overflow-visible;
+}

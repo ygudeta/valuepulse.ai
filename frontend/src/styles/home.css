@@ -243,11 +243,12 @@ fieldset:has(> .ChatInput) {
     }
 }
 
-/** The open chat's bar: its name and Share (or who shared it) */
+/** The open chat's Share (or who shared it): a plain row that scrolls away with the chat, not a card pinned over
+ *  the answers. The chat's name stays for screen readers only; the question bubble below is the heading people see. */
 .HomePage [data-thread-bar] {
-    @apply vp:sticky vp:top-0 vp:z-2 vp:-mx-2 vp:-mb-6 vp:flex vp:items-center vp:gap-3 vp:border-b vp:border-base-content/8 vp:bg-base-100 vp:px-3 vp:py-2;
+    @apply vp:-mb-6 vp:flex vp:items-center vp:justify-end vp:gap-3;
     b {
-        @apply vp:min-w-0 vp:flex-1 vp:truncate vp:text-[15px] vp:font-semibold vp:text-base-content/85;
+        @apply vp:sr-only;
     }
     [data-thread-viewonly] {
         @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-full vp:bg-info/10 vp:px-3 vp:py-1 vp:text-xs vp:text-info;
@@ -405,13 +406,6 @@ fieldset:has(> .ChatInput) {
     }
 }
 
-/* an open chat: the board has no top padding, so nothing scrolls into view above the sticky title bar */
-.HomePage [data-chat-board]:has(> [data-thread-bar]) {
-    @apply vp:pt-0;
-}
-.HomePage [data-thread-bar] {
-    @apply vp:mx-0 vp:mb-0 vp:rounded-b-box vp:px-4 vp:py-2.5 vp:shadow-xs;
-}
 [data-pulse-sidebar] [data-thread-menu-list] {
     @apply vp:w-44;
     [data-menu-divider] {
@@ -2449,7 +2443,7 @@ fieldset:has(> .ChatInput) {
     @apply vp:outline-primary/30;
 }
 
-/* answers scrolled into view stop below the sticky chat bar instead of under it */
-.HomePage [data-chat-board]:has(> [data-thread-bar]) .ConversationList > * {
-    scroll-margin-top: 4.5rem;
+/* answers scrolled into view keep a little air above them */
+.HomePage [data-chat-board] .ConversationList > * {
+    scroll-margin-top: 1rem;
 }

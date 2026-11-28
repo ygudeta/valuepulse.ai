@@ -1,4 +1,5 @@
 import m from "mithril";
+import { ColorPicker } from "@elements/ColorPicker";
 import { BICalcEditor, calcAsField, removeCalc, replaceCalc, type BoardCalculation } from "@modules/bi/BICalcEditor";
 import { MAP_BASEMAPS, MAP_RAMPS, MAP_SHAPES, REGION_LEVELS, mapStyle, shapeSvg } from "@elements/MapBoard";
 import { semanticGroup, semanticOptions } from "@modules/bi/BIBoardPages";
@@ -1658,20 +1659,16 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                                       />
                                                   ))
                                                   .concat(
-                                                      <label data-custom title={$L.l1218}>
-                                                          <i class="vp:i-[hugeicons--paint-board]" />
-                                                          <input
-                                                              type="color"
-                                                              value={
-                                                                  style.color.startsWith("#")
-                                                                      ? style.color
-                                                                      : (MAP_RAMPS[style.color] ?? MAP_RAMPS.blue)[3]
-                                                              }
-                                                              oninput={(e: Event) =>
-                                                                  setMap("color", (e.target as HTMLInputElement).value)
-                                                              }
-                                                          />
-                                                      </label>,
+                                                      <span data-custom title={$L.l1218}>
+                                                          {m(ColorPicker, {
+                                                              value: style.color.startsWith("#")
+                                                                  ? style.color
+                                                                  : (MAP_RAMPS[style.color] ?? MAP_RAMPS.blue)[3],
+                                                              palette: [...$U.color.palette(board.palette)],
+                                                              title: $L.l1218,
+                                                              onChange: (hex: string) => (setMap("color", hex), m.redraw()),
+                                                          })}
+                                                      </span>,
                                                   )}
                                     </div>
                                 </div>
@@ -1847,22 +1844,28 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                             )?.map(
                                 (item) =>
                                     item && (
-                                        <label style={`--color:${item.color}`}>
-                                            <input
-                                                type="color"
-                                                value={item.color}
-                                                oninput={(event: Event) => {
-                                                    item.color = (event.target as HTMLInputElement).value;
+                                        m(
+                                            ColorPicker,
+                                            {
+                                                value: String(item.color ?? "#999999"),
+                                                palette: [...$U.color.palette(board.palette)],
+                                                onChange: (hex: string) => {
+                                                    item.color = hex;
                                                     item.rgb = $U.color.hexToRgbRaw(item.color);
                                                     // picked: kept when the board's palette changes, and after reload
                                                     item.custom = true;
                                                     tryChartUpdate(widget);
-                                                }}
-                                            />
-                                            {((widget as any).view?.dataset?.dimensions ?? []).find(
-                                                (d: any) => d?.name == item.name || d?.name == item.id,
-                                            )?.displayName ?? item.name}
-                                        </label>
+                                                    m.redraw();
+                                                },
+                                                label: String(
+                                                    ((widget as any).view?.dataset?.dimensions ?? []).find(
+                                                        (d: any) => d?.name == item.name || d?.name == item.id,
+                                                    )?.displayName ??
+                                                        item.name ??
+                                                        "",
+                                                ),
+                                            },
+                                        )
                                     ),
                             )}
                         </div>,

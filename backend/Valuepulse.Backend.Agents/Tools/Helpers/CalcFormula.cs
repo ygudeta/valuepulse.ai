@@ -237,7 +237,9 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             {
                 sb.Append(" GROUP BY ").Append(string.Join(", ", dims.Select(d => d.expr)));
                 var time = dims.FirstOrDefault(d => d.f.Time);
-                sb.Append(" ORDER BY ").Append(time.f != null ? time.expr : measures.Count > 0 ? $"{measures[0].expr} DESC" : dims[0].expr);
+                // by the output name: re-writing the aggregate breaks on Spark when the alias equals the column
+                // (SUM(delay_minutes) AS delay_minutes … ORDER BY SUM(delay_minutes) → MISSING_ATTRIBUTES)
+                sb.Append(" ORDER BY ").Append(time.f != null ? time.f.Alias : measures.Count > 0 ? $"{measures[0].f.Alias} DESC" : dims[0].f.Alias);
                 if (oracle) sb.Append($" FETCH FIRST {limit} ROWS ONLY");
                 else if (!tsql) sb.Append($" LIMIT {limit}");
             }

@@ -24,6 +24,8 @@ interface OntologyGraph {
                 loading?: boolean;
             }>;
             opened: boolean;
+            /** Draw the newest answer's evidence graph when the tab opens (an answer brought over from PulseIQ) */
+            show?: boolean;
             /** Chat panel grown to most of the graph's height */
             expanded?: boolean;
         };
@@ -444,6 +446,9 @@ export const OntologyGraph: m.ClosureComponent<OntologyGraph> = ({
     /** The answer on the canvas (its evidence graph) and the path step in focus */
     let evidence: VPTypeProducts.InvestigationResult | null = null,
         focusStep: number | null = null;
+    // an answer opened from a PulseIQ chat: the canvas starts on the same graph the chat drew
+    if (summary.show && summary.list[0]?.investigation?.graph?.nodes?.length) evidence = summary.list[0].investigation;
+    summary.show = false;
     const getChartOptions = () => (state.data ? buildGraph({ graph: state.data, entity }) : {}),
         getGraph = () =>
             state.get().then((response) => {

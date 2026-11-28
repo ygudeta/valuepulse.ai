@@ -75,7 +75,7 @@ export const ChunkInvestigation: m.ClosureComponent<{
                 $U.http.query<any>({ url: `/products/${attrs.chunk.productId}`, background: true } as any),
             ]);
             const product = r?.data ?? r;
-            if (product?.id) $U.dialog.open(ProductOntology, { product });
+            if (product?.id) $U.dialog.open(ProductOntology, { product, investigation: result });
         } finally {
             opening = false;
             m.redraw();

@@ -130,6 +130,8 @@ interface ProductOntology extends VPTypeApp.DialogAttributes {
     context?: Array<string>;
     /** Open this panel once the ontology has loaded (links in action and automation emails) */
     openPanel?: "actions" | "automations";
+    /** An answer from a PulseIQ chat ("Open in ontology"): its entity opens on the Graph tab with the same traced graph */
+    investigation?: VPTypeProducts.InvestigationResult;
 }
 
 export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) => {
@@ -305,6 +307,7 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                     },
                 };
             });
+            showInvestigation(ontology.entities);
             const connectedNodes = new Set<string>();
             ontology.edges.forEach((edge) => {
                 const { label, source, target } = edge,
@@ -387,6 +390,28 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
         dialog._screen.max = true;
         dialog._screen.controls = true;
         dialog._screen.className = "ProductOntology";
+    }
+    /** "Open in ontology" from a chat answer: select the entity the answer ends on (the one it counts), open its Graph
+     *  tab and put the answer in that tab's chat, drawn as the same evidence graph. Once: a reload keeps what the user did. */
+    let investigationShown = false;
+    function showInvestigation(entities: Array<VPTypeProducts.OntologyEntityNode>) {
+        const res = attrs.investigation;
+        if (investigationShown || !res || attrs.readonly) return;
+        investigationShown = true;
+        const keys = [...res.steps].reverse().map((s) => s.entity),
+            target = keys.map((k) => entities.find((e) => e.key == k)).find(Boolean);
+        if (!target) return;
+        nodePreview = target;
+        target._view.tab = "graph";
+        const summary = target._view.graph.summary;
+        summary.list.unshift({
+            time: new Date(),
+            query: res.question,
+            result: res.summary || res.headline || "",
+            investigation: res,
+        });
+        summary.opened = true;
+        summary.show = true;
     }
     getOntology();
     /** A link from an email (?actions= / ?automations=) opens its panel once, when the ontology is there */

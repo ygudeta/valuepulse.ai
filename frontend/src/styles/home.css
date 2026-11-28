@@ -47,6 +47,12 @@
     }
 }
 
+/* an open chat starts at the top: centring a column taller than the panel pushed its first part (the question, the
+   headline and the traced ontology card) above the scroll area, out of reach */
+.HomePage [data-chat-board]:not([data-chat-empty]) {
+    justify-content: flex-start;
+}
+
 /** PulseIQ: left menu of chats + the conversation (ChatGPT / Claude layout) */
 .HomePage [data-pulse-layout] {
     @apply vp:flex vp:min-h-0 vp:flex-1;

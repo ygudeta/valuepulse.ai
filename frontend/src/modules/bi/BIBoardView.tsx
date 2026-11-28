@@ -7,6 +7,8 @@ import { NoData } from "@elements/NoData";
 import { PageWrapper } from "@elements/PageWrapper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
+import { exportBoard, type ExportKind } from "@modules/bi/biExport";
+import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { BIFilterBar, applyBoardFilters, filterKind } from "./BIWidgetsFilter";
 import { BIBoardAnalysis } from "./BIBoardAnalysis";
@@ -87,6 +89,8 @@ export const BIBoardView: m.ClosureComponent = () => {
         live: { widgets: number; live: number; ms: number; rows: number; bytes: number; loading: boolean } | null =
             null,
         gridWrapper: HTMLElement,
+        /** PDF / PowerPoint export in progress: the page being captured */
+        exporting: { done: number; total: number } | null = null,
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
         activePage = (m.route.param("page") as string | undefined) || undefined;
     const filterPayload = {} as Record<string, any>,
@@ -116,6 +120,46 @@ export const BIBoardView: m.ClosureComponent = () => {
                 url.searchParams.set("page", id);
                 history.replaceState(history.state, "", url);
             } catch {}
+        },
+        /** Every page in turn on screen, captured once its charts have drawn, then back to the page the reader was on */
+        exportAs = async (kind: ExportKind) => {
+            const board = biboardState.data;
+            if (!board || exporting) return;
+            const back = activePage,
+                pages = board.pages?.length ? board.pages : [{ id: undefined as string | undefined, name: "" }];
+            exporting = { done: 0, total: pages.length };
+            m.redraw();
+            try {
+                const n = await exportBoard({
+                    kind,
+                    name: board.name || "Dashboard",
+                    pages,
+                    onProgress: (done, total) => ((exporting = { done, total }), m.redraw()),
+                    show: async (id, index) => {
+                        if (id) showPage(id);
+                        m.redraw.sync();
+                        // charts animate in (ECharts ~1s); maps load their tiles
+                        await $U.wait(1600);
+                        // the board's analysis banner once, on the first page; later pages are their widgets only
+                        return index == 0 ? ((gridWrapper?.parentElement as HTMLElement | null) ?? gridWrapper) : gridWrapper;
+                    },
+                });
+                $U.toast.open({ type: "success", message: $L.l5358.replace("%n%", String(n)) });
+            } catch (e) {
+                console.error(e);
+                $U.toast.open({ type: "error", message: $L.l104 });
+            } finally {
+                exporting = null;
+                if (back != activePage) {
+                    activePage = back;
+                    try {
+                        const url = new URL(location.href);
+                        back ? url.searchParams.set("page", back) : url.searchParams.delete("page");
+                        history.replaceState(history.state, "", url);
+                    } catch {}
+                }
+                m.redraw();
+            }
         },
         callbacks = {
             update: getFreshView,
@@ -308,6 +352,14 @@ export const BIBoardView: m.ClosureComponent = () => {
                                             : `${$L.l3052} · ${live.live}/${live.widgets} · ${(live.ms / 1000).toFixed(1)}s`}
                                     </small>
                                 )}
+                                {exporting && (
+                                    <small data-exporting>
+                                        <i class="vp:i-[svg-spinners--ring-resize]" />
+                                        {$L.l5357
+                                            .replace("%n%", String(Math.min(exporting.done + 1, exporting.total)))
+                                            .replace("%total%", String(exporting.total))}
+                                    </small>
+                                )}
                                 {/** Refreshed */}
                                 <small>
                                     <i class={$A.icons.ui.clockCircle} />
@@ -320,6 +372,8 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     propagate: false,
                                     callbacks,
                                     wrapper: () => gridWrapper,
+                                    onExport: exportAs,
+                                    onDeliveries: () => $U.dialog.open(BIBoardDeliveries, { board }),
                                     refresh: {
                                         before: () => (busy = true),
                                         after: () => {

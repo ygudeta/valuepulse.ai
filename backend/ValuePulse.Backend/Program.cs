@@ -503,6 +503,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>();
 
 
             builder.Services.AddScoped<SemanticInferenceService>();
@@ -791,6 +792,9 @@ namespace ValuePulse.Backend
                     "ontology-automations",
                     s => s.RunDueAsync(),
                     "*/5 * * * *");
+            // PulseBI: KPI alerts and emailed dashboards that are due, each run as the person who set it up
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>(
+                "board-deliveries", s => s.RunDueAsync(), "*/5 * * * *");
 
             // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
             RecurringJob.AddOrUpdate<JobStatusSweeperService>(

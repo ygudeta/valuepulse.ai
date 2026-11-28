@@ -28,7 +28,7 @@ describe("calculated field editor", () => {
     });
 
     test("insert a field, check on the data, save as a measure", async () => {
-        const query = vi.spyOn($U.http, "query").mockImplementation(((o: any) =>
+        const query = vi.spyOn($U.http, "query").mockImplementation((() =>
             Promise.resolve({ ok: true, kind: "measure", value: 0.05235, sql: "SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) / COUNT(*)" })) as any);
         vi.spyOn($U.dialog, "close").mockImplementation((() => undefined) as any);
         const saved: Array<any> = [];

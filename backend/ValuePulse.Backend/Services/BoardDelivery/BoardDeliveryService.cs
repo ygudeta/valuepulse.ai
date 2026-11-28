@@ -41,6 +41,8 @@ public sealed class BoardAlertDoc : ArangoVertex
     [JsonPropertyName("mode")] public string Mode { get; set; } = "change";
     /// <summary>User ids to email (the creator when empty). Only people who can open the dashboard are emailed.</summary>
     [JsonPropertyName("notify")] public List<long> Notify { get; set; } = new();
+    /// <summary>Groups to email ("team:&lt;key&gt;" incl. its sub-teams, "role:&lt;id&gt;"), expanded to their members at send time.</summary>
+    [JsonPropertyName("notifyGroups")] public List<string> NotifyGroups { get; set; } = new();
     [JsonPropertyName("createdById")] public long CreatedById { get; set; }
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -74,6 +76,8 @@ public sealed class BoardSubscriptionDoc : ArangoVertex
     /// <summary>IANA time zone of the person who set it up (e.g. America/New_York).</summary>
     [JsonPropertyName("timeZone")] public string TimeZone { get; set; } = "UTC";
     [JsonPropertyName("recipients")] public List<long> Recipients { get; set; } = new();
+    /// <summary>Groups to email ("team:&lt;key&gt;" incl. its sub-teams, "role:&lt;id&gt;"), expanded to their members at send time.</summary>
+    [JsonPropertyName("recipientGroups")] public List<string> RecipientGroups { get; set; } = new();
     [JsonPropertyName("message")] public string? Message { get; set; }
     [JsonPropertyName("createdById")] public long CreatedById { get; set; }
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
@@ -112,6 +116,7 @@ public sealed class BoardAlertInput
     [JsonPropertyName("everyMinutes")] public int EveryMinutes { get; set; } = 60;
     [JsonPropertyName("mode")] public string? Mode { get; set; }
     [JsonPropertyName("notify")] public List<long>? Notify { get; set; }
+    [JsonPropertyName("notifyGroups")] public List<string>? NotifyGroups { get; set; }
 }
 
 public sealed class BoardSubscriptionInput
@@ -123,6 +128,7 @@ public sealed class BoardSubscriptionInput
     [JsonPropertyName("day")] public int Day { get; set; } = 1;
     [JsonPropertyName("timeZone")] public string? TimeZone { get; set; }
     [JsonPropertyName("recipients")] public List<long>? Recipients { get; set; }
+    [JsonPropertyName("recipientGroups")] public List<string>? RecipientGroups { get; set; }
     [JsonPropertyName("message")] public string? Message { get; set; }
 }
 
@@ -151,12 +157,82 @@ public sealed class BoardDeliveryService
     private readonly IHttpContextAccessor _http;
     private readonly IConfiguration _cfg;
     private readonly ILogger<BoardDeliveryService> _log;
+    private readonly AccessTeamService _teams;
+    private readonly UserPermissionExtrasService _extras;
+    public const int MaxGroupMembers = 500;
 
     public BoardDeliveryService(ArangoGraphService arango, AppDbContext db, BoardFilteringService boards, ICurrentUserContext user,
         IResourceAccessEvaluator access, CollabMailService mail, IServiceScopeFactory scopes, IHttpContextAccessor http,
-        IConfiguration cfg, ILogger<BoardDeliveryService> log)
+        IConfiguration cfg, ILogger<BoardDeliveryService> log, AccessTeamService teams, UserPermissionExtrasService extras)
     {
         _arango = arango; _db = db; _boards = boards; _user = user; _access = access; _mail = mail; _scopes = scopes; _http = http; _cfg = cfg; _log = log;
+        _teams = teams; _extras = extras;
+    }
+
+    // ---------------------------------------------------------------- groups
+
+    /// <summary>The company's teams and roles a person can pick as recipients, with how many people each reaches now.</summary>
+    public async Task<object> GroupsAsync(CancellationToken ct)
+    {
+        var co = _user.CompanyId;
+        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == co && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync(ct);
+        var teams = await _teams.ListAsync(co);
+        var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == co && r.Status != "inactive").Select(r => new { r.Id, r.Name }).ToListAsync(ct);
+        var teamList = new List<object>();
+        foreach (var t in teams.OrderBy(t => t.Everyone ? 0 : 1).ThenBy(t => t.Name))
+            teamList.Add(new { id = $"team:{t.Key}", name = t.Name, kind = "team", everyone = t.Everyone, members = (await ExpandAsync(co, new() { $"team:{t.Key}" }, teams)).Count });
+        var roleList = new List<object>();
+        foreach (var r in roles.OrderBy(r => r.Name))
+            roleList.Add(new { id = $"role:{r.Id}", name = r.Name, kind = "role", members = (await ExpandAsync(co, new() { $"role:{r.Id}" }, teams)).Count });
+        return new { teams = teamList, roles = roleList, people = active.Count };
+    }
+
+    /// <summary>
+    /// The people in these groups right now (active members of the company): a team with its sub-teams (the Everyone team
+    /// is the whole company), a role as someone's main or additional role.
+    /// </summary>
+    private async Task<List<long>> ExpandAsync(long companyId, List<string> groups, List<AccessTeamDoc>? teams = null)
+    {
+        var ids = new HashSet<long>();
+        if (groups.Count == 0) return new();
+        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync();
+        teams ??= groups.Any(g => g.StartsWith("team:")) ? await _teams.ListAsync(companyId) : new();
+        foreach (var g in groups)
+        {
+            if (g.StartsWith("team:"))
+            {
+                var t = teams.FirstOrDefault(x => x.Key == g[5..]);
+                if (t == null) continue;
+                if (t.Everyone) { foreach (var u in active) ids.Add(u.Id); continue; }
+                foreach (var team in new[] { t }.Concat(AccessTeamService.Descendants(t.Key, teams)))
+                    foreach (var mbr in team.Members) ids.Add(mbr.UserId);
+            }
+            else if (g.StartsWith("role:") && long.TryParse(g[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var roleId))
+            {
+                foreach (var u in active.Where(u => u.RoleId == roleId)) ids.Add(u.Id);
+                foreach (var u in await _extras.HoldersOfRoleAsync(companyId, roleId)) ids.Add(u);
+            }
+        }
+        var live = active.Select(u => u.Id).ToHashSet();
+        return ids.Where(live.Contains).ToList();
+    }
+
+    /// <summary>Chosen groups must be the company's own (and not too large to email).</summary>
+    private async Task<List<string>> CheckGroupsAsync(List<string>? groups)
+    {
+        var list = (groups ?? new()).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).Distinct().Take(20).ToList();
+        if (list.Count == 0) return list;
+        var co = _user.CompanyId;
+        var teams = await _teams.ListAsync(co);
+        foreach (var g in list)
+        {
+            var known = g.StartsWith("team:") ? teams.Any(t => t.Key == g[5..])
+                : g.StartsWith("role:") && long.TryParse(g[5..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var rid) && await _db.Roles.AnyAsync(r => r.Id == rid && r.CompanyId == co);
+            if (!known) throw new DeliveryException(400, "A chosen group isn't in your organization.");
+        }
+        if ((await ExpandAsync(co, list, teams)).Count > MaxGroupMembers)
+            throw new DeliveryException(400, $"The chosen groups reach more than {MaxGroupMembers} people; pick smaller groups.");
+        return list;
     }
 
     // ---------------------------------------------------------------- read / write
@@ -201,6 +277,7 @@ public sealed class BoardDeliveryService
         doc.Mode = input.Mode == "always" ? "always" : "change";
         doc.Notify = (input.Notify ?? new()).Distinct().Take(20).ToList();
         await CheckPeopleAsync(doc.Notify, ct);
+        doc.NotifyGroups = await CheckGroupsAsync(input.NotifyGroups);
         doc.UpdatedAt = DateTime.UtcNow;
         if (key == null || doc.State == "error") doc.State = null;
         await _arango.UpsertVertexAsync(AlertCollection, doc.Key, doc);
@@ -225,7 +302,8 @@ public sealed class BoardDeliveryService
         doc.Day = Math.Clamp(input.Day, 1, 28);
         doc.TimeZone = Zone(input.TimeZone).Id;
         doc.Recipients = (input.Recipients ?? new()).Distinct().Take(50).ToList();
-        if (doc.Recipients.Count == 0) doc.Recipients.Add(_user.UserId);
+        doc.RecipientGroups = await CheckGroupsAsync(input.RecipientGroups);
+        if (doc.Recipients.Count == 0 && doc.RecipientGroups.Count == 0) doc.Recipients.Add(_user.UserId);
         await CheckPeopleAsync(doc.Recipients, ct);
         doc.Message = string.IsNullOrWhiteSpace(input.Message) ? null : input.Message.Trim()[..Math.Min(input.Message.Trim().Length, 1000)];
         doc.UpdatedAt = DateTime.UtcNow;
@@ -340,7 +418,8 @@ public sealed class BoardDeliveryService
             if (run.Fired)
             {
                 a.LastFiredAt = now;
-                var people = a.Notify.Count > 0 ? a.Notify : new List<long> { a.CreatedById };
+                var people = a.Notify.Concat(await ExpandAsync(a.CompanyId, a.NotifyGroups ?? new())).Distinct().ToList();
+                if (people.Count == 0) people.Add(a.CreatedById);
                 var subject = $"Alert: {a.WidgetName} is {Fmt(value, a.Format)} ({a.Op} {Fmt(a.Threshold, a.Format)}) · {a.BoardName}";
                 (run.Sent, run.Skipped) = await MailAsync(a.CompanyId, a.CreatedById, a.BoardId, people, subject, AlertHtml(a, value.Value), ct);
             }
@@ -384,7 +463,8 @@ public sealed class BoardDeliveryService
             catch (KeyNotFoundException) { throw new DeliveryException(404, "The dashboard no longer exists."); }
             s.BoardName = board.Name ?? s.BoardName;
             var subject = $"{s.BoardName} · {Cadence(s)}";
-            (run.Sent, run.Skipped) = await MailAsync(s.CompanyId, s.CreatedById, s.BoardId, s.Recipients, subject, DigestHtml(s, board), ct);
+            var people = s.Recipients.Concat(await ExpandAsync(s.CompanyId, s.RecipientGroups ?? new())).Distinct().ToList();
+            (run.Sent, run.Skipped) = await MailAsync(s.CompanyId, s.CreatedById, s.BoardId, people, subject, DigestHtml(s, board), ct);
             run.Fired = run.Sent.Count > 0;
             s.LastSentAt = now;
             s.LastError = run.Sent.Count == 0 && run.Skipped.Count > 0 ? "Nobody on the list can open the dashboard." : null;
@@ -537,7 +617,7 @@ public sealed class BoardDeliveryService
             }
         }
         html.Append("<div style=\"margin:18px 0 0\">").Append(Button(BoardUrl(s.BoardId), "Open dashboard")).Append("</div>");
-        html.Append($"<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">Numbers from the dashboard's saved queries, run when this email was sent. Set up by {E(s.CreatedBy)}; you get it because you were added to this subscription.</p></div>");
+        html.Append($"<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">Numbers from the dashboard's saved queries, run when this email was sent. Set up by {E(s.CreatedBy)}; you get it because you, or a team or role you're in, were added to this subscription.</p></div>");
         return html.ToString();
     }
 

@@ -10,6 +10,8 @@ import { DialogControls } from "@elements/DialogControls";
  */
 
 type Person = { id: number; name: string; email?: string };
+/** A team (with its sub-teams) or a role, emailed as its members at send time */
+export type Group = { id: string; name: string; kind: "team" | "role"; members: number; everyone?: boolean };
 
 export type Subscription = {
     _key?: string;
@@ -20,6 +22,7 @@ export type Subscription = {
     day: number;
     timeZone?: string;
     recipients: Array<number>;
+    recipientGroups?: Array<string>;
     message?: string | null;
     createdById?: number;
     createdBy?: string;
@@ -39,6 +42,7 @@ export type Alert = {
     everyMinutes: number;
     mode: "change" | "always";
     notify: Array<number>;
+    notifyGroups?: Array<string>;
     createdById?: number;
     createdBy?: string;
     lastRunAt?: string | null;
@@ -96,47 +100,85 @@ export const cadence = (s: Pick<Subscription, "frequency" | "hour" | "weekday" |
 const interval = (min: number) => (min < 60 ? `${min} min` : min < 1440 ? `${min / 60} h` : "1 day");
 const when = (iso?: string | null) => (iso ? $U.date.humanized(iso as any) : "—");
 
-/** Chips for the chosen people, a search box and matches underneath. */
-const People: m.Component<{ ids: Array<number>; people: Array<Person>; search: { text: string }; onChange: (ids: Array<number>) => void }> = {
-    view: ({ attrs: { ids, people, search, onChange } }) => (
-        <div data-notify>
-            <div data-notify-box>
-                {ids.map((id) => {
-                    const p = people.find((x) => x.id == id);
-                    return (
-                        <span data-chip title={p?.email}>
-                            {p?.name ?? `#${id}`}
-                            <button type="button" aria-label={$L.l045} onclick={() => onChange(ids.filter((x) => x != id))}>
-                                <i class="vp:i-[hugeicons--cancel-01]" />
-                            </button>
-                        </span>
-                    );
-                })}
-                <input
-                    class="vp:input vp:input-sm"
-                    placeholder={$L.l5345}
-                    value={search.text}
-                    oninput={(e: InputEvent) => (search.text = (e.target as HTMLInputElement).value)}
-                />
-            </div>
-            {search.text.trim() && (
-                <ul data-notify-results>
-                    {people
-                        .filter((p) => !ids.includes(p.id))
-                        .filter((p) => `${p.name} ${p.email ?? ""}`.toLowerCase().includes(search.text.trim().toLowerCase()))
-                        .slice(0, 6)
-                        .map((p) => (
+/** "Finance analysts · team · 4 people" */
+export const groupLabel = (g: Group) =>
+    `${g.name} · ${g.kind == "team" ? $L.l5428 : $L.l5429} · ${$L.l5430.replace("%n%", String(g.members))}`;
+
+/** Chips for the chosen people and groups, a search box and matches (teams, roles, people) underneath. */
+const People: m.Component<{
+    ids: Array<number>;
+    groupIds: Array<string>;
+    people: Array<Person>;
+    groups: Array<Group>;
+    search: { text: string };
+    onChange: (ids: Array<number>, groupIds: Array<string>) => void;
+}> = {
+    view: ({ attrs: { ids, groupIds, people, groups, search, onChange } }) => {
+        const q = search.text.trim().toLowerCase(),
+            groupHits = groups.filter((g) => !groupIds.includes(g.id) && g.name.toLowerCase().includes(q)).slice(0, 5),
+            peopleHits = people
+                .filter((p) => !ids.includes(p.id))
+                .filter((p) => `${p.name} ${p.email ?? ""}`.toLowerCase().includes(q))
+                .slice(0, 6);
+        return (
+            <div data-notify>
+                <div data-notify-box>
+                    {groupIds.map((id) => {
+                        const g = groups.find((x) => x.id == id);
+                        return (
+                            <span data-chip data-group={g?.kind ?? "team"} title={g ? groupLabel(g) : id}>
+                                <i class={g?.kind == "role" ? "vp:i-[hugeicons--user-shield-01]" : "vp:i-[hugeicons--user-group]"} />
+                                {g?.name ?? id}
+                                {g && <small>{g.members}</small>}
+                                <button type="button" aria-label={$L.l045} onclick={() => onChange(ids, groupIds.filter((x) => x != id))}>
+                                    <i class="vp:i-[hugeicons--cancel-01]" />
+                                </button>
+                            </span>
+                        );
+                    })}
+                    {ids.map((id) => {
+                        const p = people.find((x) => x.id == id);
+                        return (
+                            <span data-chip title={p?.email}>
+                                {p?.name ?? `#${id}`}
+                                <button type="button" aria-label={$L.l045} onclick={() => onChange(ids.filter((x) => x != id), groupIds)}>
+                                    <i class="vp:i-[hugeicons--cancel-01]" />
+                                </button>
+                            </span>
+                        );
+                    })}
+                    <input
+                        class="vp:input vp:input-sm"
+                        placeholder={$L.l5431}
+                        value={search.text}
+                        oninput={(e: InputEvent) => (search.text = (e.target as HTMLInputElement).value)}
+                    />
+                </div>
+                {q && (groupHits.length > 0 || peopleHits.length > 0) && (
+                    <ul data-notify-results>
+                        {groupHits.map((g) => (
+                            <li data-group-hit>
+                                <button type="button" onclick={() => (onChange(ids, [...groupIds, g.id]), (search.text = ""))}>
+                                    <b>
+                                        <i class={g.kind == "role" ? "vp:i-[hugeicons--user-shield-01]" : "vp:i-[hugeicons--user-group]"} /> {g.name}
+                                    </b>
+                                    <small>{groupLabel(g)}</small>
+                                </button>
+                            </li>
+                        ))}
+                        {peopleHits.map((p) => (
                             <li>
-                                <button type="button" onclick={() => (onChange([...ids, p.id]), (search.text = ""))}>
+                                <button type="button" onclick={() => (onChange([...ids, p.id], groupIds), (search.text = ""))}>
                                     <b>{p.name}</b>
                                     {p.email && <small>{p.email}</small>}
                                 </button>
                             </li>
                         ))}
-                </ul>
-            )}
-        </div>
-    ),
+                    </ul>
+                )}
+            </div>
+        );
+    },
 };
 
 export const BIBoardDeliveries: m.ClosureComponent<
@@ -154,6 +196,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
         subs: Array<Subscription> = [],
         runs: Array<Run> = [],
         people: Array<Person> = [],
+        groups: Array<Group> = [],
         loading = true,
         busy = "",
         error = "",
@@ -174,6 +217,10 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 .catch(fail)
                 .finally(() => ((loading = false), m.redraw())),
         nameOf = (id: number) => people.find((p) => p.id == id)?.name ?? (id == me ? ($V.user.me as any)?.name : `#${id}`),
+        groupOf = (id: string) => groups.find((g) => g.id == id)?.name ?? id,
+        /** "Finance analysts (team), Ana, Tom" */
+        audience = (ids: Array<number>, groupIds?: Array<string>) =>
+            [...(groupIds ?? []).map(groupOf), ...ids.map(nameOf)].join(", "),
         valueOf = (widgetId: string) => {
             current = { value: null, loading: true };
             m.redraw();
@@ -183,7 +230,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 .catch(() => (current = { value: null, loading: false }))
                 .finally(m.redraw);
         },
-        newSub = (): Subscription => ({ enabled: true, frequency: "weekly", hour: 8, weekday: 1, day: 1, recipients: [me], message: "" }),
+        newSub = (): Subscription => ({ enabled: true, frequency: "weekly", hour: 8, weekday: 1, day: 1, recipients: [me], recipientGroups: [], message: "" }),
         newAlert = (widgetId?: string): Alert => {
             const w = kpis.find((k) => k.id == widgetId) ?? kpis[0];
             const v = Number(w?.option?.value);
@@ -197,6 +244,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 everyMinutes: 60,
                 mode: "change",
                 notify: [],
+                notifyGroups: [],
             };
         },
         act = async (label: string, run: () => Promise<unknown>) => {
@@ -264,6 +312,14 @@ export const BIBoardDeliveries: m.ClosureComponent<
             people = ((u?.data ?? u ?? []) as Array<any>)
                 .filter((x) => x.status != "inactive")
                 .map((x) => ({ id: Number(x.id), name: x.name, email: x.email }));
+        })
+        .catch(() => undefined)
+        .finally(m.redraw);
+    $U.http
+        .query<any>({ url: `${base}/delivery-groups`, background: true } as any)
+        .then((r: any) => {
+            const d = r?.data ?? r;
+            groups = [...(d?.teams ?? []), ...(d?.roles ?? [])];
         })
         .catch(() => undefined)
         .finally(m.redraw);
@@ -345,7 +401,14 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 <span>
                     {$L.l5382} <small>{$L.l5383}</small>
                 </span>
-                {m(People, { ids: s.recipients, people, search, onChange: (ids) => (s.recipients = ids) })}
+                {m(People, {
+                    ids: s.recipients,
+                    groupIds: s.recipientGroups ?? [],
+                    people,
+                    groups,
+                    search,
+                    onChange: (ids, g) => ((s.recipients = ids), (s.recipientGroups = g)),
+                })}
             </div>
             <label data-wide>
                 <span>{$L.l5384}</span>
@@ -361,7 +424,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (sub = null)}>
                     {$L.l080}
                 </button>
-                <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!!busy || !s.recipients.length}>
+                <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!!busy || !(s.recipients.length || s.recipientGroups?.length)}>
                     {$L.l5385}
                 </button>
             </footer>
@@ -447,7 +510,14 @@ export const BIBoardDeliveries: m.ClosureComponent<
                     <span>
                         {$L.l5382} <small>{$L.l5395}</small>
                     </span>
-                    {m(People, { ids: a.notify, people, search, onChange: (ids) => (a.notify = ids) })}
+                    {m(People, {
+                        ids: a.notify,
+                        groupIds: a.notifyGroups ?? [],
+                        people,
+                        groups,
+                        search,
+                        onChange: (ids, g) => ((a.notify = ids), (a.notifyGroups = g)),
+                    })}
                 </div>
                 <p data-wide data-summary>
                     {$L.l5396
@@ -514,7 +584,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                                     {busy == `send:${s._key}` ? <i class="vp:i-[svg-spinners--ring-resize]" /> : <i class="vp:i-[hugeicons--mail-send-01]" />}
                                                     {$L.l5398}
                                                 </button>,
-                                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => ((sub = { ...s, recipients: [...s.recipients] }), (error = ""))}>
+                                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => ((sub = { ...s, recipients: [...s.recipients], recipientGroups: [...(s.recipientGroups ?? [])] }), (error = ""))}>
                                                     {$L.l044}
                                                 </button>,
                                                 <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost vp:text-error" disabled={!!busy} onclick={() => remove("subscriptions", s._key!)}>
@@ -523,7 +593,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                             ]}
                                         </div>
                                         <small>
-                                            {$L.l5399.replace("%who%", s.recipients.map(nameOf).join(", "))}
+                                            {$L.l5399.replace("%who%", audience(s.recipients, s.recipientGroups))}
                                             {s.nextAt && s.enabled && ` · ${$L.l5400.replace("%when%", new Date(s.nextAt).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}`}
                                             {` · ${$L.l5401.replace("%who%", s.createdBy ?? "")}`}
                                         </small>
@@ -579,7 +649,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                                     type="button"
                                                     class="vp:btn vp:btn-xs vp:btn-ghost"
                                                     onclick={() => {
-                                                        alert = { ...a, notify: [...a.notify] };
+                                                        alert = { ...a, notify: [...a.notify], notifyGroups: [...(a.notifyGroups ?? [])] };
                                                         error = "";
                                                         valueOf(a.widgetId);
                                                     }}
@@ -593,7 +663,11 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                         </div>
                                         <small>
                                             {$L.l5406.replace("%every%", interval(a.everyMinutes)).replace("%when%", when(a.lastRunAt))} ·{" "}
-                                            {$L.l5399.replace("%who%", (a.notify.length ? a.notify : [a.createdById!]).map(nameOf).join(", "))} ·{" "}
+                                            {$L.l5399.replace(
+                                                "%who%",
+                                                a.notify.length || a.notifyGroups?.length ? audience(a.notify, a.notifyGroups) : nameOf(a.createdById!),
+                                            )}{" "}
+                                            ·{" "}
                                             {$L.l5401.replace("%who%", a.createdBy ?? "")}
                                         </small>
                                         {a.lastError && <p data-delivery-error>{a.lastError}</p>}

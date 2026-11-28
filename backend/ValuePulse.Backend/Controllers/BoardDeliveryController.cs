@@ -24,6 +24,10 @@ public sealed class BoardDeliveryController : ControllerBase
     [HttpGet("/bi/{id}/deliveries")]
     public Task<IActionResult> List(string id, CancellationToken ct) => Guard(id, async () => Ok(await _delivery.ListAsync(id, ct)));
 
+    /// <summary>Teams and roles that can be chosen as recipients, with how many people each reaches.</summary>
+    [HttpGet("/bi/{id}/delivery-groups")]
+    public Task<IActionResult> Groups(string id, CancellationToken ct) => Guard(id, async () => Ok(await _delivery.GroupsAsync(ct)));
+
     [HttpGet("/bi/{id}/widgets/{widgetId}/value")]
     public Task<IActionResult> Value(string id, string widgetId, CancellationToken ct) =>
         Guard(id, async () => Ok(await _delivery.CurrentValueAsync(id, widgetId, ct)));

@@ -3988,3 +3988,15 @@
 [data-new-calc] button {
     @apply vp:text-primary;
 }
+.BIBoardDeliveries [data-notify-box] [data-chip][data-group] {
+    @apply vp:bg-secondary/12;
+    i:first-child {
+        @apply vp:size-3.5;
+    }
+    small {
+        @apply vp:rounded-full vp:bg-base-content/10 vp:px-1.5 vp:text-[10px];
+    }
+}
+.BIBoardDeliveries [data-group-hit] b {
+    @apply vp:flex vp:items-center vp:gap-1;
+}

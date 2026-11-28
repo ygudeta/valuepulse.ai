@@ -212,8 +212,15 @@ export const HomePage: m.ClosureComponent = () => {
                 workPanel.close();
                 delete annex.source;
                 delete annex.mode;
-                // the newest answer in view
-                requestAnimationFrame(() => wrapper?.scrollTo({ top: wrapper.scrollHeight }));
+                // the newest answer in view from its start (question, headline, traced card and graph), not its
+                // last line: a long research report would otherwise open with its top scrolled under the title bar.
+                // Charts above settle their height a moment later, so place it again once they have.
+                const toNewest = () => {
+                    const last = [...(wrapper?.querySelectorAll(".ConversationList > li[data-prompt]") ?? [])].at(-1);
+                    last ? last.scrollIntoView({ block: "start" }) : wrapper?.scrollTo({ top: wrapper.scrollHeight });
+                };
+                requestAnimationFrame(toNewest);
+                setTimeout(toNewest, 400);
             } finally {
                 opening = false;
                 m.redraw();

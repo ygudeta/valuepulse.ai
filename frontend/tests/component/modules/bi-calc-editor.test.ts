@@ -38,7 +38,7 @@ describe("calculated field editor", () => {
         const name = root.querySelector("[data-calc-name] input") as HTMLInputElement;
         name.value = "Cancellation rate";
         name.dispatchEvent(new Event("input"));
-        const area = root.querySelector("textarea") as HTMLTextAreaElement;
+        const area = root.querySelector("[data-calc-main] textarea") as HTMLTextAreaElement;
         area.value = "SUM(IIF(";
         area.dispatchEvent(new Event("input"));
         area.setSelectionRange(area.value.length, area.value.length);
@@ -47,7 +47,7 @@ describe("calculated field editor", () => {
         const status = [...root.querySelectorAll("[data-calc-fields] button")].find((b) => b.textContent?.includes("Status")) as HTMLButtonElement;
         status.click();
         rerender();
-        expect((root.querySelector("textarea") as HTMLTextAreaElement).value).toContain("[status]");
+        expect((root.querySelector("[data-calc-main] textarea") as HTMLTextAreaElement).value).toContain("[status]");
 
         (root.querySelector("[data-calc-check]") as HTMLButtonElement).click();
         await flushRedraw();
@@ -72,7 +72,7 @@ describe("calculated field editor", () => {
         const name = root.querySelector("[data-calc-name] input") as HTMLInputElement;
         name.value = "Bad";
         name.dispatchEvent(new Event("input"));
-        const area = root.querySelector("textarea") as HTMLTextAreaElement;
+        const area = root.querySelector("[data-calc-main] textarea") as HTMLTextAreaElement;
         area.value = "SUM([status])";
         area.dispatchEvent(new Event("input"));
         (root.querySelector("[data-calc-body]") as HTMLFormElement).dispatchEvent(new Event("submit"));
@@ -80,6 +80,34 @@ describe("calculated field editor", () => {
         m.render(root!, m(BICalcEditor, attrs));
         expect(saved).toHaveLength(0);
         expect(root.querySelector("[data-calc-result]")?.textContent).toContain("CAST_INVALID_INPUT");
+    });
+
+    test("Describe it fills the formula, its kind and the check from the assistant", async () => {
+        const query = vi.spyOn($U.http, "query").mockImplementation((() =>
+            Promise.resolve({
+                ok: true,
+                name: "Cancellation rate",
+                formula: "SUM(IIF([status] = 'Cancelled', 1, 0)) / COUNT(*)",
+                kind: "measure",
+                format: "percent",
+                explanation: "Share of flights whose status is Cancelled.",
+                check: { ok: true, kind: "measure", value: 0.05235, sql: "SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) / COUNT(*)" },
+            })) as any);
+        const attrs: any = { _screen: {}, _status: {}, board, semantic: "flights", onSave: () => undefined };
+        root = renderComponent(BICalcEditor, attrs);
+        const ask = root.querySelector("[data-calc-ask] textarea") as HTMLTextAreaElement;
+        ask.value = "share of flights that were cancelled";
+        ask.dispatchEvent(new Event("input"));
+        m.render(root!, m(BICalcEditor, attrs));
+        (root.querySelector("[data-calc-describe]") as HTMLButtonElement).click();
+        await flushRedraw();
+        m.render(root!, m(BICalcEditor, attrs));
+        const call = query.mock.calls.map(([o]: any) => o).find((o: any) => o.url == "/bi/b1/calculations/suggest");
+        expect(call.body).toEqual({ semantic: "flights", ask: "share of flights that were cancelled" });
+        expect((root.querySelector("[data-calc-name] input") as HTMLInputElement).value).toBe("Cancellation rate");
+        expect((root.querySelector("[data-calc-main] textarea") as HTMLTextAreaElement).value).toContain("[status] = 'Cancelled'");
+        expect(root.querySelector("[data-calc-explain]")?.textContent).toContain("Share of flights");
+        expect(root.querySelector("[data-calc-result][data-ok]")?.textContent).toContain("5.24%");
     });
 
     test("a field travels to the widget with its SQL", () => {

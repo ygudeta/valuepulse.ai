@@ -1,4 +1,4 @@
-﻿using Microsoft.WindowsAzure.Storage;
+using Microsoft.WindowsAzure.Storage;
 using Microsoft.WindowsAzure.Storage.Blob;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
@@ -13,6 +13,17 @@ namespace ValuePulse.Backend.Shared
 
     public class AzureBlobStorage
     {
+        /// <summary>
+        /// The storage account connection string, set once at startup from <c>Storage:Azure:ConnectionString</c>
+        /// (env <c>Storage__Azure__ConnectionString</c>, user-secrets or a vault). Never put the key in code.
+        /// </summary>
+        public static string? ConnectionString { get; set; }
+
+        private static string RequireConnectionString() =>
+            string.IsNullOrWhiteSpace(ConnectionString) || ConnectionString.StartsWith("__")
+                ? throw new InvalidOperationException("Azure Blob storage is not configured: set Storage:Azure:ConnectionString.")
+                : ConnectionString;
+
         public CloudStorageAccount storageAccount;
         public CloudBlobContainer cloudBlobContainer;
         public CloudBlobClient cloudBlobClient;
@@ -22,8 +33,7 @@ namespace ValuePulse.Backend.Shared
         {
             storageAccount = null;
             cloudBlobContainer = null;
-
-            string storageConnectionString = "DefaultEndpointsProtocol=https;AccountName=valuepulse;AccountKey=***REMOVED***;EndpointSuffix=core.windows.net";
+            string storageConnectionString = ConnectionString ?? "";
 
             CloudStorageAccount.TryParse(storageConnectionString, out storageAccount);
             FileStream = new MemoryStream();
@@ -34,10 +44,10 @@ namespace ValuePulse.Backend.Shared
         {
             storageAccount = null;
             cloudBlobContainer = null;
-
-            string storageConnectionString = "DefaultEndpointsProtocol=https;AccountName=valuepulse;AccountKey=***REMOVED***;EndpointSuffix=core.windows.net";
-
-
+            FileStream = new MemoryStream();
+            // not configured: the controllers using this still work; only image upload/read fails (with a clear message)
+            if (string.IsNullOrWhiteSpace(ConnectionString) || ConnectionString.StartsWith("__")) return;
+            string storageConnectionString = RequireConnectionString();
             CloudStorageAccount.TryParse(storageConnectionString, out storageAccount);
 
             cloudBlobClient = storageAccount.CreateCloudBlobClient();

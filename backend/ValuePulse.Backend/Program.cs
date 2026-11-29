@@ -125,6 +125,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
             // second factor at sign-in, and the Data Protection key ring in Postgres (shared by instances, kept across restarts)
+            // legacy blob storage (avatars, board images): connection string from configuration, never from code
+            ValuePulse.Backend.Shared.AzureBlobStorage.ConnectionString = builder.Configuration["Storage:Azure:ConnectionString"];
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
             builder.Services.AddDataProtection();

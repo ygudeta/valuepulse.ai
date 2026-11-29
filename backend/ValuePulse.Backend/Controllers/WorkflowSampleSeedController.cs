@@ -104,21 +104,25 @@ public class WorkflowSampleSeedController : ControllerBase
         return Ok(new { updated = updatedIds.Count, skipped = connections.Count - updatedIds.Count, ids = updatedIds });
     }
 
-    /// <summary>One-off: set companyId = 6 on all Arango Board documents missing it.</summary>
-    [AllowAnonymous]
+    /// <summary>One-off (Development): set the caller's companyId on Arango Board documents missing it.</summary>
     [HttpPost("seed-boards-company-id")]
-    public async Task<IActionResult> PostSeedBoardsCompanyId([FromQuery] long companyId = 6)
+    public async Task<IActionResult> PostSeedBoardsCompanyId()
     {
         if (!IsSeedAllowed())
             return NotFound();
+        if (!long.TryParse(User.FindFirst("company_id")?.Value, out var companyId))
+            return Forbid();
 
         var updated = await _graphService.SeedBoardCompanyIdAsync(companyId);
         return Ok(new { updated, companyId });
     }
 
-    // TODO(one-off): Remove AzureBypass from IsSeedAllowed + delete WorkflowSampleSeed from appsettings.json after KPI seed run.
+    /// <summary>
+    /// Seeds and one-off migrations run only on a Development machine and only for someone who administers roles.
+    /// Everywhere else these endpoints don't exist (404); there is no configuration switch to turn them on.
+    /// </summary>
     private bool IsSeedAllowed() =>
         _env.IsDevelopment()
-        || _config.GetValue("WorkflowSampleSeed:Enabled", false)
-        || _config.GetValue("WorkflowSampleSeed:AzureBypass", false);
+        && User.Identity?.IsAuthenticated == true
+        && ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "roles", "roleUpdate");
 }

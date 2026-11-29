@@ -31,6 +31,7 @@ import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
+import { MfaPage } from "@modules/auth/MfaPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -48,6 +49,7 @@ const routes = $V.routes.list,
 m.route(document.body, routes.home, {
     /** Public Facing */
     [routes.auth]: resolve(AuthPage, $L.l685),
+    [routes.mfa]: resolve(MfaPage, $L.l5461),
     [routes.workiqpublic]: resolve(WorkIqPublic, $L.l1947),
     /** Back Office (Management) */
     [routes.boCompanies]: resolve(CompaniesList, $L.l742),

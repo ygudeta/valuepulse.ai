@@ -1,0 +1,159 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+
+/** Access management → Sign-in security: who must use two-step verification, the grace period, and everyone's status. */
+
+type Row = { id: string; name: string; email: string; status: string; mfa: "on" | "pending" | "off"; confirmedAt?: string; lastUsedAt?: string; recoveryLeft: number };
+type Overview = { policy: "off" | "admins" | "everyone"; graceDays: number; since?: string; updatedBy?: string; canEdit: boolean; canReset: boolean; users: Array<Row> };
+
+const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
+    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
+const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—");
+
+export const MfaSection: m.ClosureComponent = () => {
+    let data: Overview | null = null,
+        policy: Overview["policy"] = "everyone",
+        grace = 7,
+        busy = false,
+        error = "",
+        filter = "";
+    const load = () =>
+        api<Overview>("/access/mfa")
+            .then((r) => ((data = r), (policy = r.policy), (grace = r.graceDays)))
+            .catch((e) => (error = e?.response?.message || $L.l104))
+            .finally(m.redraw);
+    load();
+    const save = async () => {
+        busy = true;
+        error = "";
+        try {
+            await api("/access/mfa/policy", "PUT", { policy, graceDays: grace });
+            $U.toast.open({ type: "success", message: $L.l5504 });
+            await load();
+        } catch (e: any) {
+            error = e?.response?.message || $L.l104;
+        } finally {
+            busy = false;
+            m.redraw();
+        }
+    };
+    const reset = async (u: Row) => {
+        if (!confirm($L.l5502.replace("%s", u.name))) return;
+        try {
+            await api(`/access/users/${u.id}/mfa`, "DELETE");
+            await load();
+        } catch (e: any) {
+            $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });
+        }
+    };
+    const options: Array<[Overview["policy"], string, string]> = [
+        ["everyone", $L.l5489, $L.l5490],
+        ["admins", $L.l5491, $L.l5492],
+        ["off", $L.l5493, $L.l5494],
+    ];
+    const chip = (s: Row["mfa"]) => (
+        <span data-mfa-chip={s}>
+            <i class={s == "on" ? "vp:i-[hugeicons--security-lock]" : "vp:i-[hugeicons--shield-01]"} />
+            {s == "on" ? $L.l5497 : s == "pending" ? $L.l5498 : $L.l5499}
+        </span>
+    );
+    return {
+        view: () => {
+            const dirty = !!data && (policy != data.policy || grace != data.graceDays),
+                rows = (data?.users ?? []).filter((u) => !filter || `${u.name} ${u.email}`.toLowerCase().includes(filter.toLowerCase())),
+                on = (data?.users ?? []).filter((u) => u.mfa == "on").length;
+            return (
+                <div data-section data-mfa-section>
+                    <header data-section-head>
+                        <h2>{$L.l5460}</h2>
+                    </header>
+                    <p data-explain>{$L.l5505}</p>
+                    {error && <p data-error>{error}</p>}
+                    <fieldset data-mfa-policy disabled={!data?.canEdit || busy}>
+                        <legend>{$L.l5488}</legend>
+                        {options.map(([k, label, text]) => (
+                            <label data-mfa-option aria-checked={policy == k ? "true" : "false"}>
+                                <input type="radio" name="mfa-policy" checked={policy == k} onchange={() => (policy = k)} />
+                                <span>
+                                    <b>{label}</b>
+                                    <small>{text}</small>
+                                </span>
+                            </label>
+                        ))}
+                        <label data-mfa-grace>
+                            <span>
+                                <b>{$L.l5495}</b>
+                                <small>{$L.l5496}</small>
+                            </span>
+                            <input
+                                type="number"
+                                class="vp:input vp:input-sm"
+                                min="0"
+                                max="90"
+                                value={grace}
+                                disabled={policy == "off"}
+                                oninput={(e: Event) => (grace = Math.max(0, Math.min(90, Number((e.target as HTMLInputElement).value) || 0)))}
+                            />
+                        </label>
+                        {data?.canEdit && (
+                            <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" disabled={!dirty || busy} onclick={save}>
+                                {$L.l047}
+                            </button>
+                        )}
+                    </fieldset>
+                    <div data-mfa-people-head>
+                        <h3>
+                            {$L.l037} · {on}/{data?.users.length ?? 0} {$L.l5497.toLowerCase()}
+                        </h3>
+                        <input
+                            class="vp:input vp:input-sm"
+                            placeholder={$L.l064}
+                            value={filter}
+                            oninput={(e: Event) => (filter = (e.target as HTMLInputElement).value)}
+                        />
+                    </div>
+                    <table data-am-table>
+                        <thead>
+                            <tr>
+                                <th>{$L.l064}</th>
+                                <th>{$L.l5503}</th>
+                                <th>{$L.l5500}</th>
+                                <th>{$L.l5467}</th>
+                                <th />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {!data
+                                ? [1, 2, 3].map(() => (
+                                      <tr>
+                                          <td colspan="5">
+                                              <p class="vp:h-6 vp:skeleton" />
+                                          </td>
+                                      </tr>
+                                  ))
+                                : rows.map((u) => (
+                                      <tr>
+                                          <td>
+                                              <b>{u.name}</b>
+                                              <small>{u.email}</small>
+                                          </td>
+                                          <td>{chip(u.mfa)}</td>
+                                          <td>{fmt(u.lastUsedAt)}</td>
+                                          <td>{u.mfa == "on" ? u.recoveryLeft : "—"}</td>
+                                          <td>
+                                              {data!.canReset && u.mfa != "off" && (
+                                                  <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" data-mfa-reset onclick={() => reset(u)}>
+                                                      {$L.l5501}
+                                                  </button>
+                                              )}
+                                          </td>
+                                      </tr>
+                                  ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+        },
+    };
+};

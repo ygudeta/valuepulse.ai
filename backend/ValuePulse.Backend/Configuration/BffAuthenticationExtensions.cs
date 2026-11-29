@@ -89,7 +89,12 @@ namespace ValuePulse.Backend.API.Configuration;
                 }
                 var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
                 var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(context.HttpContext.RequestServices, user.Id);
-                context.ReplacePrincipal(ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras));
+                var rebuilt = ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras);
+                // keep the second-factor mark (the MFA gate checks it is still current)
+                var mfaMark = context.Principal?.FindFirst(ValuePulse.Backend.API.Services.Auth.Mfa.MfaService.Claim)?.Value;
+                if (!string.IsNullOrEmpty(mfaMark) && rebuilt.Identity is System.Security.Claims.ClaimsIdentity rid)
+                    rid.AddClaim(new System.Security.Claims.Claim(ValuePulse.Backend.API.Services.Auth.Mfa.MfaService.Claim, mfaMark));
+                context.ReplacePrincipal(rebuilt);
                 context.Properties.Items[Key] = now.ToString("O");
                 context.ShouldRenew = true;
             };

@@ -145,6 +145,7 @@ export const $V = {
             threads: "/threads",
             aimodels: "/aimodels",
             auth: "/auth",
+            mfa: "/mfa",
             bi: "/bi",
             biboard: "/bi/:id",
             company: "/company",

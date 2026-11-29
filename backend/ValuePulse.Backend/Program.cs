@@ -124,6 +124,12 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
+            // second factor at sign-in, and the Data Protection key ring in Postgres (shared by instances, kept across restarts)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
+            builder.Services.AddDataProtection();
+            builder.Services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
+                .Configure<IServiceProvider>((o, sp) => o.XmlRepository = sp.GetRequiredService<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>());
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AuditService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantEmbedService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantEmbedService>();
@@ -769,6 +775,7 @@ namespace ValuePulse.Backend
 
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();
 
             app.UseHangfireDashboard("/hangfire", new DashboardOptions
             {

@@ -2005,6 +2005,17 @@ export const $U = {
                 .request(options)
                 .then((response) => Promise.resolve(response))
                 .catch((e) => {
+                    // the session still needs its second sign-in step: go to the code screen, no error toast
+                    if (e?.code == 403 && e?.response?.code == "mfa_required") {
+                        statuses.forEach((status) => (status.error = undefined));
+                        if (!m.route.get()?.startsWith("/mfa")) {
+                            try {
+                                sessionStorage.setItem("vp_mfa_return", m.route.get() || "/");
+                            } catch {}
+                            m.route.set("/mfa");
+                        }
+                        return Promise.reject(e);
+                    }
                     // a request the server refused for a reason the person can act on: say that reason, not "something went wrong"
                     const reason = [400, 403, 409, 422].includes(e?.code)
                             ? (e?.response?.message ?? e?.response?.error)

@@ -26,3 +26,127 @@
         @apply vp:grid vp:text-center vp:text-xs;
     }
 }
+
+/** Two-step verification: sign-in code screen, setup, recovery codes */
+.AuthPage[data-mfa-page] {
+    @apply vp:gap-10;
+}
+[data-mfa-card] {
+    @apply vp:flex vp:w-full vp:max-w-sm vp:flex-col vp:items-stretch vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-6 vp:shadow-sm;
+    > div {
+        @apply vp:flex vp:flex-col vp:gap-3;
+    }
+    h4 {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-lg vp:font-semibold;
+    }
+    p {
+        @apply vp:text-sm vp:opacity-80;
+    }
+    [data-error] {
+        @apply vp:text-error vp:opacity-100;
+    }
+    [data-mfa-signout] {
+        @apply vp:mx-auto vp:mt-2;
+    }
+}
+[data-mfa-code] {
+    @apply vp:w-full vp:text-center vp:font-mono vp:text-2xl vp:tracking-[0.4em];
+}
+[data-mfa-qr] {
+    @apply vp:mx-auto vp:size-50 vp:rounded-lg vp:bg-white vp:p-2;
+}
+[data-mfa-key] {
+    @apply vp:text-sm;
+    summary {
+        @apply vp:cursor-pointer vp:opacity-80;
+    }
+    code {
+        @apply vp:my-2 vp:block vp:rounded vp:bg-base-200 vp:p-2 vp:text-center vp:font-mono vp:text-sm vp:break-all;
+    }
+}
+[data-mfa-recovery] {
+    @apply vp:flex vp:flex-col vp:gap-3;
+    [data-codes] {
+        @apply vp:grid vp:grid-cols-2 vp:gap-x-4 vp:gap-y-1 vp:rounded vp:bg-base-200 vp:p-3 vp:font-mono vp:text-sm;
+        list-style: none;
+    }
+}
+[data-mfa-row] {
+    @apply vp:flex vp:flex-wrap vp:gap-2;
+}
+
+/** Profile → Sign-in security */
+[data-mfa-settings] {
+    [data-mfa-state],
+    [data-mfa-recovery] {
+        @apply vp:flex vp:flex-col vp:items-start vp:gap-3 vp:px-5 vp:pt-3 vp:pb-5 vp:text-sm;
+    }
+    [data-mfa-badge] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-base;
+        &[data-on="true"] i {
+            @apply vp:text-success;
+        }
+        &[data-on="false"] i {
+            @apply vp:text-warning;
+        }
+    }
+    [data-mfa-move] {
+        @apply vp:flex vp:w-full vp:flex-col vp:gap-2;
+    }
+}
+
+/** Access management → Sign-in security */
+[data-mfa-section] {
+    [data-mfa-policy] {
+        @apply vp:flex vp:max-w-2xl vp:flex-col vp:gap-2 vp:pb-6;
+        legend {
+            @apply vp:pb-2 vp:font-semibold;
+        }
+        button {
+            @apply vp:self-start;
+        }
+    }
+    [data-mfa-option] {
+        @apply vp:flex vp:cursor-pointer vp:items-start vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:p-3;
+        &[aria-checked="true"] {
+            @apply vp:border-primary vp:bg-primary/5;
+        }
+        input {
+            @apply vp:mt-1;
+        }
+    }
+    [data-mfa-option] span,
+    [data-mfa-grace] span {
+        @apply vp:flex vp:flex-col;
+        small {
+            @apply vp:opacity-70;
+        }
+    }
+    [data-mfa-grace] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-4 vp:py-2;
+        input {
+            @apply vp:w-24;
+        }
+    }
+    [data-mfa-people-head] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-4 vp:pb-2;
+        input {
+            @apply vp:w-56;
+        }
+    }
+    td small {
+        @apply vp:block vp:opacity-70;
+    }
+    [data-mfa-chip] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:px-2 vp:py-0.5 vp:text-xs vp:font-medium;
+        &[data-mfa-chip="on"] {
+            @apply vp:bg-success/15 vp:text-success;
+        }
+        &[data-mfa-chip="pending"] {
+            @apply vp:bg-warning/15 vp:text-warning;
+        }
+        &[data-mfa-chip="off"] {
+            @apply vp:bg-base-200 vp:opacity-80;
+        }
+    }
+}

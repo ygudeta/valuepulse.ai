@@ -10,6 +10,8 @@ import { PageCommons } from "@elements/PageCommons";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { SystemInfo } from "@modules/system/SystemInfo";
 import { UserAccount } from "@modules/users/UserAccount";
+import { MfaSettings } from "@modules/users/MfaSettings";
+import { mfaReminder } from "@modules/auth/MfaPage";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
 
@@ -23,6 +25,8 @@ const isLinkActive = (routes: Array<keyof typeof $V.routes.list> = []) =>
 
 export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
     $V.user.logged || $U.auth.login();
+    // grace-period reminder to set up two-step verification (once per browser session)
+    mfaReminder();
     return {
         view: ({ attrs: { className = "", scroll = true }, children }) => {
             const me = $V.user.me;
@@ -440,6 +444,13 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                 <button onclick={() => $U.dialog.open(UserAccount)}>
                                                     <i class={$A.icons.ui.userCircle} />
                                                     {$L.l025}
+                                                </button>
+                                            </li>
+                                            {/** Sign-in security (two-step verification) */}
+                                            <li>
+                                                <button data-mfa-menu onclick={() => $U.dialog.open(MfaSettings)}>
+                                                    <i class="vp:i-[hugeicons--shield-key]" />
+                                                    {$L.l5460}
                                                 </button>
                                             </li>
                                             {/** Logout */}

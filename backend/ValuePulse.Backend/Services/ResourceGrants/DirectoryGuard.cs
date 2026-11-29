@@ -18,6 +18,12 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("companyId")] public long CompanyId { get; set; }
     /// <summary>open | closed</summary>
     [JsonPropertyName("accessDefault")] public string AccessDefault { get; set; } = "open";
+    /// <summary>Who must use a second factor at sign-in: off | admins | everyone (the default).</summary>
+    [JsonPropertyName("mfaPolicy")] public string MfaPolicy { get; set; } = "everyone";
+    /// <summary>Days people who haven't set up an authenticator may keep working (with a reminder) once it is required.</summary>
+    [JsonPropertyName("mfaGraceDays")] public int MfaGraceDays { get; set; } = 7;
+    /// <summary>When the current policy started (the grace period counts from here, or from when the person joined).</summary>
+    [JsonPropertyName("mfaSince")] public DateTime? MfaSince { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -65,7 +71,30 @@ public sealed class GovernanceSettingsService
     public async Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by)
     {
         await EnsureAsync();
-        var doc = new GovernanceSettingsDoc { Key = $"c{companyId}", CompanyId = companyId, AccessDefault = accessDefault == "closed" ? "closed" : "open", UpdatedBy = by, UpdatedAt = DateTime.UtcNow };
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        doc.Key = $"c{companyId}";
+        doc.AccessDefault = accessDefault == "closed" ? "closed" : "open";
+        doc.UpdatedBy = by;
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>Saves the sign-in second-factor policy; a stricter policy (or a first save) restarts the grace period.</summary>
+    public async Task<GovernanceSettingsDoc> SaveMfaAsync(long companyId, string policy, int graceDays, string? by)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        static int Rank(string p) => p switch { "everyone" => 2, "admins" => 1, _ => 0 };
+        if (doc.MfaSince == null || Rank(policy) > Rank(doc.MfaPolicy)) doc.MfaSince = DateTime.UtcNow;
+        doc.Key = $"c{companyId}";
+        doc.MfaPolicy = policy;
+        doc.MfaGraceDays = Math.Clamp(graceDays, 0, 90);
+        doc.UpdatedBy = by;
+        doc.UpdatedAt = DateTime.UtcNow;
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
         Cache[companyId] = (doc, DateTime.UtcNow);
         return doc;

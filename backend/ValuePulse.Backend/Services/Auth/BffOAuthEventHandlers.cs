@@ -224,9 +224,14 @@ internal static class BffOAuthEventHandlers
     {
         try
         {
+            // Microsoft reports how the person signed in (amr); "mfa" means it already asked for a second factor
+            var idpMfa = context.Principal?.Claims.Any(c =>
+                (c.Type == "amr" || c.Type == "http://schemas.microsoft.com/claims/authnmethodsreferences") && c.Value == "mfa") == true;
             var linker = context.HttpContext.RequestServices.GetRequiredService<IExternalAccountLinker>();
             var linked = await linker.LinkOrGetUserAsync(provider, providerKey, email, name, picture, context.HttpContext.RequestAborted);
             context.Principal = ApplicationSessionPrincipalFactory.Create(linked.User, linked.Role);
+            if (idpMfa && context.Principal.Identity is ClaimsIdentity mid)
+                mid.AddClaim(new Claim(Mfa.MfaService.Claim, "idp:microsoft"));
         }
         catch (UnauthorizedAccessException ex)
         {

@@ -42,6 +42,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<ResourceGrantPrincipalDb> ResourceGrantPrincipals { get; set; }
         public DbSet<AccessLevelDb> AccessLevels { get; set; }
         public DbSet<AccessEventDb> AccessEvents { get; set; }
+        public DbSet<UserMfaDB> UserMfa { get; set; }
+        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -397,6 +399,19 @@ namespace ValuePulse.Backend.Repository
                 entity.HasMany(e => e.Permissions).WithOne(p => p.Grant!).HasForeignKey(p => p.GrantId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasMany(e => e.Principals).WithOne(p => p.Grant!).HasForeignKey(p => p.GrantId).OnDelete(DeleteBehavior.Cascade);
             });
+
+            modelBuilder.Entity<UserMfaDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.CompanyId);
+                entity.Property(e => e.RecoveryHashes)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<string>>(v, jsonOptions) ?? new List<string>())
+                    .HasColumnType("jsonb");
+            });
+
+            modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
 
             modelBuilder.Entity<AccessEventDb>(entity =>
             {

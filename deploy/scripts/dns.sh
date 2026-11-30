@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# dns.sh set <name> <ip>   → A records <name>.valuepulse.ai and *.<name>.valuepulse.ai, then wait until they resolve
-# dns.sh delete <name>     → remove both
+# dns.sh set <name> <ip>   → A records <name>.valuepulse.ai and meet./mail./trino./spark./airflow.<name> (GoDaddy has no
+#                             wildcards below the top level), MX collabiq.<name> → mail.<name>; then wait until they resolve
+# dns.sh delete <name>     → remove them
 # GoDaddy API key in local-dev/secrets/godaddy.env (GODADDY_KEY=…, GODADDY_SECRET=…). Without it, or when GoDaddy
 # refuses API access (accounts under 10 domains), the records to add by hand are printed and the script waits.
 . "$(dirname "$0")/common.sh"
 ACTION="$1"; NAME="$2"; IP="${3:-}"
 API="https://api.godaddy.com/v1/domains/$ROOT_DOMAIN/records"
+SUBS="meet mail trino spark airflow"   # the services Caddy serves on <sub>.<name>.valuepulse.ai
 auth=""
 if [ -f "$LD/secrets/godaddy.env" ]; then set -a; . "$LD/secrets/godaddy.env"; set +a; auth="sso-key $GODADDY_KEY:$GODADDY_SECRET"; fi
 godaddy() { # method, record name, [body] → HTTP status
@@ -18,19 +20,20 @@ case "$ACTION" in
   set)
     manual=1
     if [ -n "$auth" ]; then
-      a="$(godaddy PUT "$NAME" "[{\"data\":\"$IP\",\"ttl\":600}]")"; b="$(godaddy PUT "*.$NAME" "[{\"data\":\"$IP\",\"ttl\":600}]")"
-      c="$(curl -sS -o /tmp/vp-dns.$$ -w '%{http_code}' -X PUT -H "Authorization: $auth" -H 'Content-Type: application/json' "$API/MX/collabiq.$NAME" -d "[{\"data\":\"mail.$NAME.$ROOT_DOMAIN\",\"priority\":10,\"ttl\":600}]")"
-      if [ "$a" = 200 ] && [ "$b" = 200 ] && [ "$c" = 200 ]; then manual=0; say "GoDaddy: $NAME.$ROOT_DOMAIN, *.$NAME.$ROOT_DOMAIN → $IP; MX collabiq.$NAME → mail.$NAME.$ROOT_DOMAIN"
+      a="$(godaddy PUT "$NAME" "[{\"data\":\"$IP\",\"ttl\":1800}]")"; b=200
+      for sub in $SUBS; do r="$(godaddy PUT "$sub.$NAME" "[{\"data\":\"$IP\",\"ttl\":1800}]")"; [ "$r" = 200 ] || b="$r"; done
+      c="$(curl -sS -o /tmp/vp-dns.$$ -w '%{http_code}' -X PUT -H "Authorization: $auth" -H 'Content-Type: application/json' "$API/MX/collabiq.$NAME" -d "[{\"data\":\"mail.$NAME.$ROOT_DOMAIN\",\"priority\":10,\"ttl\":1800}]")"
+      if [ "$a" = 200 ] && [ "$b" = 200 ] && [ "$c" = 200 ]; then manual=0; say "GoDaddy: $NAME and $(echo $SUBS | sed "s/ /, /g").$NAME → $IP; MX collabiq.$NAME → mail.$NAME.$ROOT_DOMAIN"
       else warn "GoDaddy API refused ($a/$b): $(head -c 200 /tmp/vp-dns.$$)"; fi
     fi
     if [ $manual = 1 ]; then
       cat <<MSG
 
-  Add these two records in GoDaddy → My Products → valuepulse.ai → DNS → Add New Record:
-     Type A   Name $NAME      Value $IP   TTL 600 seconds
-     Type A   Name *.$NAME    Value $IP   TTL 600 seconds
-     Type MX  Name collabiq.$NAME   Value mail.$NAME.$ROOT_DOMAIN   Priority 10   TTL 600 seconds
-  Waiting until they resolve (checks every 20 s; Ctrl-C to stop — re-run the same command later).
+  Add these records in GoDaddy → My Products → valuepulse.ai → DNS → Add New Record (TTL 1/2 hour):
+     Type A   Name $NAME   Value $IP
+$(for sub in $SUBS; do printf '     Type A   Name %s   Value %s\n' "$sub.$NAME" "$IP"; done)
+     Type MX  Name collabiq.$NAME   Value mail.$NAME.$ROOT_DOMAIN   Priority 10
+  (GoDaddy doesn't accept a wildcard such as *.$NAME.) Waiting until they resolve (checks every 20 s).
 
 MSG
     fi
@@ -42,10 +45,10 @@ MSG
     ;;
   delete)
     if [ -n "$auth" ]; then
-      for n in "$NAME" "*.$NAME"; do s="$(godaddy DELETE "$n")"; [ "$s" = 204 ] && say "GoDaddy: removed $n" || warn "GoDaddy: $n not removed ($s)"; done
+      for n in "$NAME" $(for sub in $SUBS; do echo "$sub.$NAME"; done); do s="$(godaddy DELETE "$n")"; [ "$s" = 204 ] && say "GoDaddy: removed $n" || warn "GoDaddy: $n not removed ($s)"; done
       s="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: $auth" "$API/MX/collabiq.$NAME")"; [ "$s" = 204 ] && say "GoDaddy: removed MX collabiq.$NAME" || warn "GoDaddy: MX collabiq.$NAME not removed ($s)"
     else
-      say "Remove the A records '$NAME' and '*.$NAME' and the MX record 'collabiq.$NAME' in GoDaddy → valuepulse.ai → DNS"
+      say "Remove in GoDaddy → valuepulse.ai → DNS: A records $NAME, $(for sub in $SUBS; do printf '%s ' "$sub.$NAME"; done)and MX collabiq.$NAME"
     fi
     ;;
   *) die "usage: dns.sh set <name> <ip> | delete <name>";;

@@ -53,6 +53,11 @@ if [ -d "$WS/local-dev/promotion" ]; then
   mkdir -p "$REPO/local-dev/promotion"
   rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.js' --include '*.json' --include '*.md' --include '*.yml' --exclude '*' "$WS/local-dev/promotion/" "$REPO/local-dev/promotion/"
 fi
+# enterprise search regression (seed documents and test)
+if [ -d "$WS/local-dev/search" ]; then
+  mkdir -p "$REPO/local-dev/search"
+  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

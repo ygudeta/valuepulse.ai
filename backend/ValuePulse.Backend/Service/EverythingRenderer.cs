@@ -11,7 +11,7 @@ namespace ValuePulse.Backend.API.Service
 
         public static string Render(EverythingResults r)
         {
-            var terms = string.Join(" ", r.Terms);
+            var terms = string.IsNullOrWhiteSpace(r.Display) ? string.Join(" ", r.Terms) : r.Display;
             var sb = new StringBuilder("<div data-search-results>");
             sb.Append($"<div data-search-overview><span>{r.Total} results for <b>{E(terms)}</b></span>");
             foreach (var g in r.Groups)

@@ -31,6 +31,10 @@ namespace ValuePulse.Backend.API.Service
     public sealed class EverythingResults
     {
         public List<string> Terms { get; set; } = new();
+        /// <summary>document-type words of the question ("note", "deck"): they steer which files rank first, without being required</summary>
+        public List<string> Hints { get; set; } = new();
+        /// <summary>what the person asked for, as shown ("revenue note")</summary>
+        public string Display { get; set; } = "";
         /// <summary>group key → hits, in display order</summary>
         public List<(string Key, string Title, List<EverythingHit> Hits)> Groups { get; set; } = new();
         public int Total => Groups.Sum(g => g.Hits.Count);
@@ -49,15 +53,35 @@ namespace ValuePulse.Backend.API.Service
             "look", "looking", "regarding", "around", "kind", "type", "types", "please", "know", "tell",
         };
 
-        /// <summary>The words to match: no stop words or asset-type words, simple plural → singular, at most six.</summary>
-        public static List<string> SearchTerms(string? text)
+        /// <summary>Words that say what kind of file is wanted, and the kinds they mean.</summary>
+        private static readonly Dictionary<string, string[]> TypeWords = new(StringComparer.OrdinalIgnoreCase)
         {
-            var words = Regex.Matches((text ?? "").ToLowerInvariant(), @"[a-z0-9][a-z0-9_\-]*").Select(m => m.Value)
-                .Where(w => w.Length >= 3 && !StopWords.Contains(w))
-                .Select(w => w.Length > 4 && w.EndsWith("ies") ? w[..^3] + "y" : w.Length > 4 && w.EndsWith("s") && !w.EndsWith("ss") ? w[..^1] : w)
-                .Distinct().Take(6).ToList();
-            return words;
-        }
+            ["note"] = new[] { "document", "wiki" }, ["notes"] = new[] { "document", "wiki" }, ["memo"] = new[] { "document" }, ["memos"] = new[] { "document" },
+            ["deck"] = new[] { "presentation" }, ["decks"] = new[] { "presentation" }, ["slides"] = new[] { "presentation" }, ["slide"] = new[] { "presentation" },
+            ["presentation"] = new[] { "presentation" }, ["presentations"] = new[] { "presentation" },
+            ["spreadsheet"] = new[] { "spreadsheet" }, ["spreadsheets"] = new[] { "spreadsheet" }, ["sheet"] = new[] { "spreadsheet" },
+            ["sheets"] = new[] { "spreadsheet" }, ["workbook"] = new[] { "spreadsheet" }, ["workbooks"] = new[] { "spreadsheet" },
+            ["pdf"] = new[] { "pdf" }, ["pdfs"] = new[] { "pdf" },
+        };
+
+        private static IEnumerable<string> Words(string? text) =>
+            Regex.Matches((text ?? "").ToLowerInvariant(), @"[a-z0-9][a-z0-9_\-]*").Select(m => m.Value);
+
+        /// <summary>
+        /// Simple plural → singular: "revenues" → "revenue", "categories" → "category". Words ending in -is, -us, -ss or -os
+        /// are left as they are (thrombosis, analysis, status, class, cosmos).
+        /// </summary>
+        public static string Singular(string w) =>
+            w.Length > 4 && w.EndsWith("ies") ? w[..^3] + "y"
+            : w.Length > 4 && w.EndsWith("s") && !w.EndsWith("ss") && !w.EndsWith("is") && !w.EndsWith("us") && !w.EndsWith("os") ? w[..^1]
+            : w;
+
+        /// <summary>The words to match: no stop words, no asset-type or file-type words, simple plural → singular, at most six.</summary>
+        public static List<string> SearchTerms(string? text) =>
+            Words(text).Where(w => w.Length >= 3 && !StopWords.Contains(w) && !TypeWords.ContainsKey(w)).Select(Singular).Distinct().Take(6).ToList();
+
+        /// <summary>The file-type words of the question (note, deck, spreadsheet…).</summary>
+        public static List<string> TypeHints(string? text) => Words(text).Where(TypeWords.ContainsKey).Distinct().ToList();
 
         /// <summary>
         /// Enterprise search across everything a person can open: data products (360s first), dashboards and their widgets,
@@ -68,7 +92,10 @@ namespace ValuePulse.Backend.API.Service
         public async Task<EverythingResults> SearchEverythingAsync(string query, IReadOnlyCollection<string>? focus, long companyId, long? userId, CancellationToken ct = default)
         {
             var terms = SearchTerms(query);
-            var result = new EverythingResults { Terms = terms };
+            var hints = TypeHints(query);
+            // a question that is only a file type ("notes", "decks"): look for those words
+            if (terms.Count == 0 && hints.Count > 0) { terms = hints.Select(Singular).Distinct().ToList(); hints = new(); }
+            var result = new EverythingResults { Terms = terms, Hints = hints, Display = string.Join(" ", terms.Concat(hints)) };
             if (terms.Count == 0) return result;
 
             var tasks = new[]
@@ -79,7 +106,7 @@ namespace ValuePulse.Backend.API.Service
                 Safe("tables", () => TableHitsAsync(terms)),
                 Safe("concepts", () => ConceptHitsAsync(terms)),
                 Safe("queries", () => QueryHitsAsync(terms, companyId, ct)),
-                Safe("files", () => FileHitsAsync(query, terms, companyId, userId)),
+                Safe("files", () => FileHitsAsync(query, terms, hints, companyId, userId)),
             };
             var all = (await Task.WhenAll(tasks)).SelectMany(x => x).ToList();
 
@@ -410,35 +437,64 @@ namespace ValuePulse.Backend.API.Service
             return hits;
         }
 
-        private async Task<List<EverythingHit>> FileHitsAsync(string query, List<string> terms, long companyId, long? userId)
+        /// <summary>
+        /// Documents, spreadsheets, presentations, PDFs and wiki pages. Candidates come from two retrievals — meaning
+        /// (dense vectors) and keywords (sparse vectors, fused by rank) — so a passage that uses the exact words is found
+        /// even when another file is closer in meaning. Each passage is scored on its full text and the file name; a file
+        /// that contains every word ranks above one that has only some; type words of the question ("note", "deck") lift
+        /// files of that kind or with that word in the name.
+        /// </summary>
+        private async Task<List<EverythingHit>> FileHitsAsync(string query, List<string> terms, List<string> hints, long companyId, long? userId)
         {
-            var decision = new RouterDecision
+            var types = new[] { "Document", "Spreadsheet", "Presentation", "PDF", "Wiki" };
+            var decision = new RouterDecision { Intent = SearchIntent.DirectSearch, SearchQuery = string.Join(' ', terms.Concat(hints)), FocusEntities = types.ToList() };
+            var dense = await ExecuteInternalSearchAsync(decision, companyId, userId, passagesPerFile: 3);
+            var keyword = new List<UniversalSearchDocument>();
+            try
             {
-                Intent = SearchIntent.DirectSearch,
-                SearchQuery = string.Join(' ', terms),
-                FocusEntities = new List<string> { "Document", "Spreadsheet", "Presentation", "PDF", "Wiki" },
-            };
-            var docs = await ExecuteInternalSearchAsync(decision, companyId, userId);
-            var hits = new List<EverythingHit>();
-            foreach (var d in docs)
+                var text = string.Join(' ', terms.Concat(hints));
+                var points = await _hybridService.ExecuteHybridSearchAsync((await _embeddingService.GetEmbeddingAsync(text)).ToArray(),
+                    _qdrantService.GenerateSparseVector(text), companyId, limit: 50, types: types);
+                keyword = await OnlyOpenableWorkIqFilesAsync(points.Select(MapPointToDocument).ToList(), companyId, userId, 3);
+                keyword = await OnlyPermittedAssetsAsync(keyword);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Enterprise search: keyword retrieval for files failed"); }
+
+            // the question's words in their order ("revenue note"): a passage with the exact phrase is what was asked for
+            var phrase = string.Join(' ', Words(query).Where(w => w.Length >= 3 && !StopWords.Contains(w)));
+            if (phrase.Split(' ').Length < 2) phrase = "";
+            var kinds = new HashSet<string>(hints.SelectMany(h => TypeWords.TryGetValue(h, out var k) ? k : Array.Empty<string>()), StringComparer.OrdinalIgnoreCase);
+            var best = new Dictionary<string, EverythingHit>(StringComparer.Ordinal);
+            foreach (var d in dense.Concat(keyword))
             {
-                var (score, matched) = Score(terms, (d.Name, 7), (d.Description, 2));
+                var fullText = d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("text", out var tx) ? tx?.ToString() : null;
+                var body = string.IsNullOrWhiteSpace(fullText) ? d.Description : fullText;
+                var (score, matched) = Score(terms, (d.Name, 7), (body, 2));
                 var rel = d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("relevance_score", out var r) && double.TryParse(r?.ToString(), out var v) ? v : 0;
-                // a file that doesn't contain the words at all is kept only when the meaning is very close
+                // a passage without any of the words is kept only when the meaning is very close
                 if (matched == 0 && rel < 0.55) continue;
-                hits.Add(new EverythingHit
+                // some of the words, not all: below every file that has them all
+                if (terms.Count > 1 && matched < terms.Count) score *= 0.5;
+                var kind = (d.Type ?? "document").ToLowerInvariant();
+                if (kinds.Contains(kind)) score *= 1.3;
+                if (hints.Any(h => (d.Name ?? "").Contains(Singular(h), StringComparison.OrdinalIgnoreCase))) score += 2;
+                if (phrase.Length > 0 && ((d.Name ?? "").Contains(phrase, StringComparison.OrdinalIgnoreCase) || (body ?? "").Contains(phrase, StringComparison.OrdinalIgnoreCase))) score += 8; // worth more than one word in the name
+                var total = score + rel * 3;
+                var fileKey = d.Route ?? d.Id;
+                if (best.TryGetValue(fileKey, out var have) && have.Score >= total) continue;
+                best[fileKey] = new EverythingHit
                 {
-                    Kind = (d.Type ?? "document").ToLowerInvariant(),
+                    Kind = kind,
                     Id = d.Id,
                     Name = d.Name ?? "File",
                     Subtitle = $"{d.Type} · {d.Owner}",
-                    Snippet = d.Description,
+                    Snippet = Passage(body, terms, 220) ?? d.Description,
                     Route = d.Route,
-                    Score = score + rel * 3,
+                    Score = total,
                     Doc = d,
-                });
+                };
             }
-            return hits;
+            return best.Values.ToList();
         }
     }
 

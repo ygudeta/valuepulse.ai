@@ -199,14 +199,17 @@ namespace ValuePulse.Backend.API.Hubs
         private static async Task<SearchBranch> EnterpriseAsync(AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId, CancellationToken ct)
         {
             var decision = await router.RouteQueryAsync(query);
-            var topic = InternalSearchService.SearchTerms(decision.SearchQuery).Count > 0 ? decision.SearchQuery : query;
+            // the question's own words are always searched (the router may move one of them into a context field);
+            // the router's rewrite only when the question has no searchable words
+            var own = $"{query} {decision.ContextEntityName}".Trim();
+            var topic = InternalSearchService.SearchTerms(own).Count + InternalSearchService.TypeHints(own).Count > 0 ? own : decision.SearchQuery ?? query;
             var everything = await search.SearchEverythingAsync(topic, decision.FocusEntities, companyId, userId, ct);
             // the router's words found nothing: try the question's own words
             if (everything.Total == 0 && !string.Equals(topic, query, StringComparison.OrdinalIgnoreCase))
                 everything = await search.SearchEverythingAsync(query, decision.FocusEntities, companyId, userId, ct);
             if (everything.Total == 0)
             {
-                var words = string.Join(" ", InternalSearchService.SearchTerms(topic));
+                var words = string.Join(" ", InternalSearchService.SearchTerms(topic).Concat(InternalSearchService.TypeHints(topic)));
                 return new SearchBranch
                 {
                     Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = $"<p data-search-empty>Nothing in the data products, dashboards, KPIs, tables or documents matches <b>{System.Net.WebUtility.HtmlEncode(words)}</b>. Try other words, or ask with Auto so a data product can answer from the data.</p>" } },

@@ -247,6 +247,35 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IEfficiencyCheckLogic, EfficiencyCheckLogic>();
 
             builder.Services.AddOpenApi();
+
+            // Rate limits (per minute, configurable under RateLimits): the token endpoint per client IP; signed-in callers per
+            // person or integration; anonymous calls per IP. Over the limit: 429 with Retry-After.
+            builder.Services.AddRateLimiter(o =>
+            {
+                o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                o.OnRejected = async (ctx, ct) =>
+                {
+                    if (ctx.Lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var retry))
+                        ctx.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retry.TotalSeconds)).ToString();
+                    await ctx.HttpContext.Response.WriteAsJsonAsync(new { code = "rate_limited", message = "Too many requests. Retry after the number of seconds in Retry-After." }, ct);
+                };
+                var cfg = builder.Configuration.GetSection("RateLimits");
+                int Limit(string key, int fallback) => Math.Max(1, cfg.GetValue(key, fallback));
+                static System.Threading.RateLimiting.RateLimitPartition<string> Window(string key, int permits) =>
+                    System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(key, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+                    });
+                o.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+                {
+                    var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                    if (ctx.Request.Path.StartsWithSegments("/oauth/token")) return Window("token:" + ip, Limit("TokenPerMinute", 30));
+                    var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    if (uid == null) return Window("anon:" + ip, Limit("AnonymousPerMinute", 300));
+                    var service = ctx.User.FindFirst("principal_type")?.Value == "service";
+                    return service ? Window("sp:" + uid, Limit("IntegrationPerMinute", 600)) : Window("user:" + uid, Limit("PersonPerMinute", 3000));
+                });
+            });
             // development: a hub call that fails says why (in the browser and the log), not just "an error on the server"
             builder.Services.AddSignalR(o => o.EnableDetailedErrors = builder.Environment.IsDevelopment());
             //builder.Services.AddSignalR()
@@ -812,8 +841,21 @@ namespace ValuePulse.Backend
             // cross-site request forgery defence: cookie-session requests that change something must come from our own origins
             app.UseMiddleware<OriginGateMiddleware>();
 
+            // MCP clients learn where to authenticate from the 401 (RFC 9728)
+            app.Use(async (ctx, next) =>
+            {
+                if (ctx.Request.Path.StartsWithSegments("/mcp"))
+                    ctx.Response.OnStarting(() =>
+                    {
+                        if (ctx.Response.StatusCode == StatusCodes.Status401Unauthorized)
+                            ctx.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{ctx.Request.Scheme}://{ctx.Request.Host}/.well-known/oauth-protected-resource/mcp\"";
+                        return Task.CompletedTask;
+                    });
+                await next();
+            });
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();
 
             app.UseHangfireDashboard("/hangfire", new DashboardOptions
@@ -850,10 +892,9 @@ namespace ValuePulse.Backend
                     s => s.ReconcileStaleJobsAsync(),
                     Cron.MinuteInterval(10));
 
-            if (app.Environment.IsDevelopment())
-            {
-                app.MapOpenApi();
-            }
+            // the API description: open in Development, for signed-in callers (people and integrations) elsewhere
+            if (app.Environment.IsDevelopment()) app.MapOpenApi();
+            else app.MapOpenApi().RequireAuthorization();
 
             app.MapHub<AgentHub>("/hub/AgentHub");
             app.MapHub<DashboardHub>("/hub/DashboardHub");

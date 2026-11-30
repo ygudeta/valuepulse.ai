@@ -10,7 +10,7 @@ namespace ValuePulse.Backend.API.Service
     /// <summary>One result of the enterprise search, in any kind of source.</summary>
     public sealed class EverythingHit
     {
-        /// <summary>product | dashboard | kpi | table | concept | query | document | spreadsheet | presentation | pdf | wiki</summary>
+        /// <summary>product | dashboard | kpi | table | concept | query | document | spreadsheet | presentation | pdf | wiki | connection | person | scenario | meeting | recording | channel</summary>
         public string Kind { get; set; } = "";
         public string Id { get; set; } = "";
         public string Name { get; set; } = "";
@@ -157,6 +157,10 @@ namespace ValuePulse.Backend.API.Service
                 Safe("concepts", () => ConceptHitsAsync(terms)),
                 Safe("queries", () => QueryHitsAsync(terms, companyId, ct)),
                 Safe("files", () => FileHitsAsync(query, terms, hints, companyId, userId)),
+                Safe("connections", () => ConnectionHitsAsync(terms, companyId, ct)),
+                Safe("people", () => PeopleHitsAsync(terms, companyId, ct)),
+                Safe("scenarios", () => ScenarioHitsAsync(terms, companyId, ct)),
+                Safe("collab", () => CollabHitsAsync(terms, companyId, userId, ct)),
             };
             var all = (await Task.WhenAll(tasks)).SelectMany(x => x).ToList();
 
@@ -191,6 +195,10 @@ namespace ValuePulse.Backend.API.Service
                 ("concepts", "Business concepts", new[] { "concept" }, 6),
                 ("queries", "Saved queries", new[] { "query" }, 6),
                 ("files", "Documents & files", new[] { "document", "spreadsheet", "presentation", "pdf", "wiki" }, 8),
+                ("scenarios", "DecisionIQ scenarios", new[] { "scenario" }, 5),
+                ("connections", "Connections", new[] { "connection" }, 5),
+                ("collab", "Meetings, recordings & channels", new[] { "meeting", "recording", "channel" }, 6),
+                ("people", "People", new[] { "person" }, 5),
             };
             // a question about one kind ("which dashboards ...") shows that kind first, but never hides the rest
             var focused = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

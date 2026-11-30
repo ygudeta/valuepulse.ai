@@ -33,9 +33,20 @@ const GROUPS: Array<[string, string, string]> = [
     ["concepts", "Concepts", "vp:i-[hugeicons--hierarchy-square-01]"],
     ["queries", $L.l149, "vp:i-[hugeicons--code-square]"],
     ["files", "Documents", "vp:i-[hugeicons--file-01]"],
+    ["scenarios", "DecisionIQ scenarios", "vp:i-[hugeicons--chart-relationship]"],
+    ["connections", "Connections", "vp:i-[hugeicons--database-01]"],
+    ["collab", "Meetings & channels", "vp:i-[hugeicons--calendar-03]"],
+    ["people", "People", "vp:i-[hugeicons--user]"],
     ["chats", $L.l5574, "vp:i-[hugeicons--bubble-chat]"],
     ["workflows", $L.l5575, "vp:i-[hugeicons--workflow-square-01]"],
 ];
+const KIND_ICON: Record<string, string> = {
+    recording: "vp:i-[hugeicons--video-01]",
+    channel: "vp:i-[hugeicons--message-multiple-01]",
+    spreadsheet: "vp:i-[hugeicons--xls-01]",
+    presentation: "vp:i-[hugeicons--ppt-01]",
+    pdf: "vp:i-[hugeicons--pdf-01]",
+};
 const iconOf = (group: string) => GROUPS.find((g) => g[0] == group)?.[2] ?? "vp:i-[hugeicons--search-01]";
 
 const RECENT_KEY = "vp_palette_recent";
@@ -69,6 +80,10 @@ const openItem = async (it: Item) => {
         const { ProductRecords } = await import("@modules/products/ProductRecords");
         return $U.dialog.open(ProductRecords as any, { entity, tab: (it.tab as any) || "details" } as any);
     }
+    if (it.open == "connection") {
+        const { ConnectionRecords } = await import("@modules/connections/ConnectionRecords");
+        return $U.dialog.open(ConnectionRecords as any, { entity, tab: "details" } as any);
+    }
     if (it.open == "repository") {
         const { RepositoryRecords } = await import("@modules/repositories/RepositoryRecords");
         return $U.dialog.open(RepositoryRecords as any, { entity, tab: (it.tab as any) || "details" } as any);
@@ -96,6 +111,29 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
         timer: any;
 
     const listOf = (r: any) => (Array.isArray(r) ? r : (r?.data ?? []));
+    // before anything is typed: what's there to open (360 products first, dashboards most viewed first)
+    let browse: Array<Group> = [];
+    (async () => {
+        const get = (url: string) => $U.http.query<any>({ url, background: true } as any).catch(() => null);
+        const [products, boards] = await Promise.all([
+            $U.auth.can($A.permissions.productsList, $A.scopes.products) ? get(`${$V.api.endpoints.products.collection}?limit=60`) : null,
+            $U.auth.can($A.permissions.biBoardsList, $A.scopes.bi) ? get(`${$V.api.endpoints.bi.collection}?limit=40`) : null,
+        ]);
+        const p = listOf(products)
+            .filter((x: any) => x.status != "deleted")
+            .sort((a: any, b: any) => (b.kit == "360" ? 1 : 0) - (a.kit == "360" ? 1 : 0))
+            .slice(0, 5)
+            .map((x: any) => ({ kind: "product", id: String(x.id), name: x.name, subtitle: x.kit == "360" ? "Data product · 360" : "Data product", open: "product", group: "products" }));
+        const b = listOf(boards)
+            .sort((x: any, y: any) => (y.viewed ?? 0) - (x.viewed ?? 0))
+            .slice(0, 5)
+            .map((x: any) => ({ kind: "dashboard", id: String(x.id), name: x.name, subtitle: "Dashboard", route: `/bi/${x.id}`, group: "dashboards" }));
+        browse = [
+            ...(p.length ? [{ key: "products", title: $L.l006, items: p }] : []),
+            ...(b.length ? [{ key: "dashboards", title: "Dashboards", items: b }] : []),
+        ];
+        m.redraw();
+    })();
     const run = async () => {
         const q = query.trim(),
             mine = ++seq;
@@ -134,9 +172,7 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
     };
     const visible = (): Array<Group> =>
         !query.trim()
-            ? recents().length
-                ? [{ key: "recent", title: $L.l5581, items: recents() }]
-                : []
+            ? [...(recents().length ? [{ key: "recent", title: $L.l5581, items: recents().slice(0, 5) }] : []), ...browse]
             : filter == "all"
               ? groups.map((g) => ({ ...g, items: g.items.slice(0, 4) }))
               : groups.filter((g) => g.key == filter);
@@ -217,7 +253,7 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
                                                     onmousemove={() => i != active && (active = i)}
                                                     onclick={() => openItem(it)}
                                                 >
-                                                    <i class={iconOf(it.group)} />
+                                                    <i class={KIND_ICON[it.kind] ?? iconOf(it.group)} />
                                                     <span>
                                                         <b>{it.name}</b>
                                                         {it.subtitle && <small>{it.subtitle}</small>}

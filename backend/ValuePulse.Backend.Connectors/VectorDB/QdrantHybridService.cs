@@ -109,12 +109,14 @@ namespace ValuePulse.Backend.Connectors.VectorDB
             }
 
             // 4. Parse (Use Public DTOs)
-            var resultWrapper = await response.Content.ReadFromJsonAsync<QueryResponse>(_jsonOptions);
+            // the Query API answers {"result": {"points": [...]}}; older search endpoints {"result": [...]}
+            using var json = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            if (!json.RootElement.TryGetProperty("result", out var result)) return new List<ScoredPoint>();
+            var points = result.ValueKind == System.Text.Json.JsonValueKind.Object && result.TryGetProperty("points", out var p) ? p : result;
+            if (points.ValueKind != System.Text.Json.JsonValueKind.Array) return new List<ScoredPoint>();
+            var list = points.Deserialize<List<QueryPoint>>(_jsonOptions) ?? new List<QueryPoint>();
 
-            if (resultWrapper?.Result == null)
-                return new List<ScoredPoint>();
-
-            return resultWrapper.Result.Select(r => new ScoredPoint
+            return list.Select(r => new ScoredPoint
             {
                 Id = r.Id?.ToString(),
                 Score = r.Score,

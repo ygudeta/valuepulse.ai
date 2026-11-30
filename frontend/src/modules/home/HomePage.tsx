@@ -326,6 +326,13 @@ export const HomePage: m.ClosureComponent = () => {
             // a shared link: /?thread=<id>
             const linked = new URLSearchParams(location.search).get("thread");
             linked && openThread({ id: linked } as VPTypeAIChats.ThreadLight);
+            // from the ⌘K palette: /?ask=<question> asks PulseIQ right away
+            const asked = new URLSearchParams(location.search).get("ask");
+            if (asked && !linked) {
+                history.replaceState(history.state, "", "/");
+                transient.html = asked;
+                ask();
+            }
         },
         onremove: () => {
             document.removeEventListener("keydown", keys);

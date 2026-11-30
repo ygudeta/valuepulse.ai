@@ -46,7 +46,12 @@ public sealed class EnterpriseSearchController : ControllerBase
             correctedFrom = r.CorrectedFrom,
             options,
             total = r.Total,
-            groups = r.Groups.Select(g => new { key = g.Key, title = g.Title, hits = g.Hits.Select(h => new { h.Kind, h.Name, h.Id, h.Route, h.Snippet, score = Math.Round(h.Score, 3) }) }),
+            groups = r.Groups.Select(g => new
+            {
+                key = g.Key,
+                title = g.Title,
+                hits = g.Hits.Select(h => new { h.Kind, h.Name, h.Id, h.Route, h.Open, h.Tab, h.Subtitle, h.Snippet, h.Badge, h.Matches, score = Math.Round(h.Score, 3) }),
+            }),
             ranked,
         });
     }

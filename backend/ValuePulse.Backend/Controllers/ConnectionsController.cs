@@ -471,7 +471,14 @@ namespace ValuePulse.Backend.API.Controllers
                 Name = db.Name,
                 Status = db.Status,
                 Note = db.Note,
-                Platform = GetPlatformProfile(db.PlatformName)
+                Platform = GetPlatformProfile(db.PlatformName),
+                Scope = (db.PlatformName ?? "").ToLowerInvariant() switch
+                {
+                    "databricks" => db.Resource?.Catalog,
+                    "snowflake" => db.Resource?.Database,
+                    "bigquery" => db.Resource?.Project,
+                    _ => null,
+                },
             };
         }
 

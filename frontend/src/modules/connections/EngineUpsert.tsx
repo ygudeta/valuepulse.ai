@@ -13,7 +13,7 @@ interface EngineUpsert extends VPTypeApp.DialogAttributes {
     callback?: (saved: Engine) => void;
 }
 
-type ConnectionLight = { id: string; name: string; platform?: { key?: string; label?: string; image?: string } };
+type ConnectionLight = { id: string; name: string; platform?: { key?: string; label?: string; image?: string }; scope?: string };
 
 /** Add or edit a composable engine: pick the engine, where it runs, and the Iceberg REST catalogs it reads. */
 export const EngineUpsert: m.ClosureComponent<EngineUpsert> = ({ attrs }) => {
@@ -46,12 +46,24 @@ export const EngineUpsert: m.ClosureComponent<EngineUpsert> = ({ attrs }) => {
                 .replace(/^_+|_+$/g, "")
                 .replace(/^([0-9])/, "c_$1")
                 .slice(0, 40),
+        /** What picking a connection fills in: the warehouse is the connection's own scope (Databricks catalog,
+         * Snowflake database; BigLake needs its catalog, so only the project part), the engine name follows it. */
+        defaultsFor = (conn?: ConnectionLight) => {
+            const p = conn?.platform?.key ?? "",
+                scope = conn?.scope ?? "",
+                warehouse = p == "bigquery" ? (scope ? `bl://projects/${scope}/catalogs/` : "") : scope,
+                name = slug(`${p == "databricks" ? "dbx" : p == "snowflake" ? "sf" : "bq"}_${(p != "bigquery" && scope) || (conn?.name.split("·").pop() ?? "")}`);
+            return { warehouse, name };
+        },
         pickConnection = (c: EngineCatalog, id: number) => {
-            const conn = connections?.find((x) => +x.id == id),
-                p = conn?.platform?.key ?? "";
+            const before = defaultsFor(connections?.find((x) => +x.id == +c.connectionId)),
+                conn = connections?.find((x) => +x.id == id),
+                next = defaultsFor(conn);
             c.connectionId = id;
-            c.platform = p;
-            if (!c.name) c.name = slug(`${p == "databricks" ? "dbx" : p == "snowflake" ? "sf" : "bq"}_${conn?.name.split("·").pop() ?? ""}`);
+            c.platform = conn?.platform?.key ?? "";
+            // fill what's empty or still the previous connection's default; keep what was typed
+            if (!c.name || c.name == before.name) c.name = next.name;
+            if (!c.warehouse || c.warehouse == before.warehouse) c.warehouse = next.warehouse;
         },
         save = () => {
             error = "";

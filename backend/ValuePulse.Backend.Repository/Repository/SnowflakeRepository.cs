@@ -123,6 +123,10 @@ namespace ValuePulse.Backend.Repository.Repository
                 string dbId = await _graphService.UpsertVertexAsync("Database", dbKey, databaseVertex);
 
                 var schemas = await metadataExtractor.GetSchemasAsync(dbName);
+                // a connection scoped to schemas (Schema: "ACME_SALES" or "SILVER, GOLD") reads only those; empty = all
+                var wanted = (authConnection.Resource.Schema ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (wanted.Length > 0)
+                    schemas = schemas.Where(sc => wanted.Any(w => string.Equals(w, sc, StringComparison.OrdinalIgnoreCase))).ToList();
 
                 foreach (var schemaName in schemas)
                 {

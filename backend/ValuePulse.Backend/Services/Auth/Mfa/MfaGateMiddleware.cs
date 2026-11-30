@@ -23,6 +23,8 @@ public sealed class MfaGateMiddleware
         var path = context.Request.Path.Value ?? "";
         if (user.Identity?.IsAuthenticated != true
             || HttpMethods.IsOptions(context.Request.Method)
+            // a provider support visit: the provider passed their own second factor before entering
+            || ValuePulse.Backend.API.Services.Auth.SupportAccessService.IsVisit(user)
             || context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             || Open.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase))
             || !long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)

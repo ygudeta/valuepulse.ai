@@ -1766,6 +1766,41 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("ServicePrincipalSecrets");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.SupportAccessGrantDb", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("GrantedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("GrantedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long?>("RevokedByUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ExpiresAt");
+
+                    b.ToTable("SupportAccessGrants");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.TenantBillingDb", b =>
                 {
                     b.Property<long>("CompanyId")

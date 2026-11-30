@@ -18,7 +18,8 @@ public static class ApplicationSessionPrincipalFactory
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Name, user.Name),
             // people vs integrations: audit records it, and screens can tell them apart
-            new("principal_type", string.Equals(user.Kind, "service", StringComparison.OrdinalIgnoreCase) ? "service" : "user"),
+            new("principal_type", string.Equals(user.Kind, "service", StringComparison.OrdinalIgnoreCase) ? "service"
+                : string.Equals(user.Kind, "support", StringComparison.OrdinalIgnoreCase) ? "support" : "user"),
         };
 
         if (role != null)

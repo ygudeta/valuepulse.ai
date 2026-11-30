@@ -180,6 +180,7 @@ namespace ValuePulse.Backend.API.Controllers.Backoffice
                 Status = company.Status,
                 Created = company.CreatedDate,
                 Note = company.Note,
+                CompanyId = company.RealCompanyId,
                 Custodian = company.Custodian != null ? new BOCustodian
                 {
                     Name = company.Custodian.Name,

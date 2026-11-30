@@ -320,3 +320,110 @@
         @apply vp:flex vp:items-center vp:justify-between vp:pt-3;
     }
 }
+
+/** Access management → Support access */
+[data-support-access] {
+    @apply vp:flex vp:max-w-3xl vp:flex-col vp:gap-4;
+    > header h2 {
+        @apply vp:text-xl vp:font-semibold;
+    }
+    > header p {
+        @apply vp:mt-1 vp:text-sm vp:text-base-content/70;
+    }
+    [data-support-state] {
+        @apply vp:flex vp:items-center vp:gap-3 vp:rounded-xl vp:border vp:border-base-content/10 vp:p-4;
+        > i {
+            @apply vp:size-6 vp:shrink-0 vp:text-base-content/50;
+        }
+        > div {
+            @apply vp:flex vp:grow vp:flex-col;
+            small {
+                @apply vp:text-xs vp:text-base-content/60;
+            }
+        }
+        &[data-on="true"] {
+            @apply vp:border-warning/50 vp:bg-warning/8;
+            > i {
+                @apply vp:text-warning;
+            }
+        }
+    }
+    [data-support-grant] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+        input {
+            @apply vp:input vp:input-sm vp:min-w-60 vp:grow;
+        }
+    }
+    [data-durations] {
+        @apply vp:flex vp:gap-1;
+        button {
+            @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/12 vp:px-3 vp:py-1 vp:text-sm;
+            &[data-active] {
+                @apply vp:border-primary vp:bg-primary/8 vp:text-primary;
+            }
+        }
+    }
+    [data-support-note] {
+        @apply vp:text-sm vp:text-base-content/60;
+    }
+    [data-support-error] {
+        @apply vp:text-sm vp:text-error;
+    }
+    [data-support-lists] {
+        @apply vp:grid vp:gap-6 vp:md:grid-cols-2;
+        h3 {
+            @apply vp:mb-2 vp:text-sm vp:font-semibold;
+        }
+        ul {
+            @apply vp:flex vp:flex-col vp:gap-2 vp:text-sm;
+        }
+        li small {
+            @apply vp:block vp:text-xs vp:text-base-content/60;
+        }
+        span {
+            @apply vp:text-base-content/70;
+        }
+        [data-state="active"] {
+            @apply vp:text-warning;
+        }
+    }
+}
+
+/** The banner during a provider support visit */
+[data-support-banner] {
+    @apply vp:sticky vp:top-0 vp:z-50 vp:flex vp:items-center vp:gap-3 vp:bg-warning vp:px-4 vp:py-2 vp:text-sm vp:text-warning-content;
+    > i {
+        @apply vp:size-5 vp:shrink-0;
+    }
+    > span {
+        @apply vp:grow;
+        small {
+            @apply vp:opacity-80;
+        }
+    }
+    button {
+        @apply vp:cursor-pointer vp:rounded-lg vp:border vp:border-warning-content/40 vp:px-3 vp:py-1 vp:font-semibold vp:hover:bg-warning-content/10;
+    }
+}
+
+[data-actor="support"] {
+    @apply vp:ml-1 vp:rounded vp:bg-warning/15 vp:px-1.5 vp:text-[10px] vp:text-warning;
+}
+
+[data-open-org] {
+    label {
+        @apply vp:flex vp:flex-col vp:gap-1.5 vp:text-sm vp:text-base-content/70;
+        textarea {
+            @apply vp:textarea vp:w-full vp:text-base-content;
+        }
+    }
+    [data-error] {
+        @apply vp:mt-2 vp:text-sm vp:text-error;
+    }
+}
+[data-support-cell] {
+    @apply vp:whitespace-nowrap;
+    small {
+        @apply vp:mr-2 vp:text-xs;
+    }
+}

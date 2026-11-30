@@ -9,7 +9,7 @@ type AuditEvent = {
     id: number;
     at: string;
     user?: { id: string; name: string; email: string };
-    actorType: "user" | "service" | "system";
+    actorType: "user" | "service" | "system" | "support";
     channel?: string;
     action: string;
     kind: string;
@@ -153,6 +153,7 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                     <td>
                                         {e.user?.name ?? (e.actorType == "system" ? $L.l5568 : "—")}
                                         {e.actorType == "service" && <span data-actor="service">{$L.l5567}</span>}
+                                        {e.actorType == "support" && <span data-actor="support">{$L.l5691}</span>}
                                     </td>
                                     <td>{e.channel && <span data-channel={e.channel}>{e.channel}</span>}</td>
                                     <td>

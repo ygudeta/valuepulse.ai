@@ -9,6 +9,7 @@ import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@m
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
+import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -2011,6 +2012,7 @@ export const AccessManagementPage: m.Component = {
             ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
             ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
             ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
+            ["support", $L.l5664, "vp:i-[hugeicons--customer-support]"],
             ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]"],
         ];
         return m(
@@ -2042,6 +2044,8 @@ export const AccessManagementPage: m.Component = {
                 <main>
                     {section == "audit"
                         ? m(AuditLogSection, { key: "audit" })
+                        : section == "support"
+                        ? m(SupportAccessSection, { key: "support" })
                         : section == "integrations"
                         ? m(IntegrationsSection, { key: "integrations" })
                         : section == "security"

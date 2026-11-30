@@ -65,7 +65,7 @@ public sealed class AccessEventLog
     }
 
     public static string ActorOf(HttpContext? ctx, long? userId) =>
-        userId == null ? "system" : ctx?.User.FindFirst("principal_type")?.Value == "service" ? "service" : "user";
+        userId == null ? "system" : ctx?.User.FindFirst("principal_type")?.Value switch { "service" => "service", "support" => "support", _ => "user" };
 
     public async Task WriteAsync(long companyId, string kind, string resourceId, long? userId, string action, bool allowed,
         string? via, Guid? grantId = null, string? detail = null, bool collapse = true, CancellationToken ct = default, long? rows = null)

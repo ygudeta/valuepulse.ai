@@ -28,5 +28,9 @@ namespace ValuePulse.Backend.Models.API.Backoffice
 
         [JsonPropertyName("custodian")]
         public BOCustodian Custodian { get; set; } = new();
+
+        /// <summary>the tenant (company) this back-office record is for</summary>
+        [JsonPropertyName("companyId")]
+        public long? CompanyId { get; set; }
     }
 }

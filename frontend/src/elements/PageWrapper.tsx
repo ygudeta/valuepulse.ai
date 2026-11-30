@@ -14,6 +14,7 @@ import { MfaSettings } from "@modules/users/MfaSettings";
 import { mfaReminder } from "@modules/auth/MfaPage";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
+import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
 
 interface PageWrapper {
     scroll?: boolean;
@@ -203,6 +204,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
             /** "Wrapper after auth" */
             return (
                 <div class={`PageWrapper ${className}`.trim()}>
+                    {/** Provider support visit: where you are and the way back */}
+                    {m(SupportVisitBanner)}
                     {/** Main Wrapper*/}
                     <main>
                         <header>

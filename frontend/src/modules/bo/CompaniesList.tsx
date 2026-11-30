@@ -17,6 +17,62 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { CompanyUpsert } from "@modules/bo/CompanyUpsert";
 import { CompanyProfile } from "@modules/bo/CompanyProfile";
 import { CreatedProfile } from "./CreatedProfile";
+import { DialogControls } from "@elements/DialogControls";
+
+/** The API sends UTC times without a zone (timestamp columns); read them as UTC. */
+const utc = (s: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z");
+
+/** Provider support: open an organisation that has granted access, with a reason (shown in its audit log). */
+interface OpenOrganisation extends VPTypeApp.DialogAttributes {
+    companyId: number;
+    name: string;
+    until: string;
+}
+const OpenOrganisation: m.ClosureComponent<OpenOrganisation> = ({ attrs }) => {
+    (attrs as Required<VPTypeApp.DialogAttributes>)._screen.size = "small";
+    let reason = "",
+        busy = false,
+        error = "";
+    const open = async () => {
+        busy = true;
+        error = "";
+        const r = await fetch(`${$V.api.endpoints.root}/bo/support/${attrs.companyId}/enter`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ reason }),
+        }).catch(() => null);
+        if (r?.ok) return window.location.assign("/");
+        error = (await r?.json().catch(() => null))?.message || $L.l5690;
+        busy = false;
+        m.redraw();
+    };
+    return {
+        view: () => (
+            <article data-open-org>
+                <header>
+                    <div>
+                        <h3 class="vp:sh-text-gradient-linear vp:text-xl">{$L.l5686}</h3>
+                        <p class="vp:text-xs vp:opacity-80">
+                            {attrs.name} · {$L.l5689.replace("%s", utc(attrs.until).toLocaleString())}
+                        </p>
+                    </div>
+                    {m(DialogControls, { dialog: attrs })}
+                </header>
+                <label>
+                    {$L.l5687}
+                    <textarea rows={3} value={reason} oninput={(e: Event) => (reason = (e.target as HTMLTextAreaElement).value)} />
+                </label>
+                {error && <p data-error>{error}</p>}
+                <footer>
+                    <button class="vp:btn vp:ml-auto vp:btn-primary" disabled={busy || reason.trim().length < 5} onclick={open}>
+                        {$L.l5688}
+                    </button>
+                </footer>
+            </article>
+        ),
+    };
+};
 
 export const CompaniesList: m.ClosureComponent = () => {
     // only once the profile has loaded: on a direct link it arrives after this runs (the server checks access anyway)
@@ -26,7 +82,13 @@ export const CompaniesList: m.ClosureComponent = () => {
             route: $V.routes.list.boCompanies,
             params: $V.routes.resolved.args,
         }),
-        getFreshList = () => companiesState.get({ drop: true }),
+        getFreshList = () => (companiesState.get({ drop: true }), loadGrants()),
+        grants = {} as Record<string, { expiresAt: string; note?: string }>,
+        loadGrants = () =>
+            fetch(`${$V.api.endpoints.root}/bo/support`, { credentials: "include" })
+                .then((r) => (r.ok ? r.json() : {}))
+                .then((g) => { for (const k of Object.keys(grants)) delete grants[k]; Object.assign(grants, g || {}); m.redraw(); })
+                .catch(() => {}),
         callbacks = {
             update: getFreshList,
             delete: getFreshList,
@@ -109,6 +171,7 @@ export const CompaniesList: m.ClosureComponent = () => {
                                         <td>{$L.l035}</td>
                                         <td>{$L.l203}</td>
                                         <td>{$L.l089}</td>
+                                        <td>{$L.l5664}</td>
                                         <td>{$L.l061}</td>
                                     </tr>
                                 </thead>
@@ -162,6 +225,40 @@ export const CompaniesList: m.ClosureComponent = () => {
                                                 </td>
                                                 {/** Created (Owner / Date) */}
                                                 <td>{m(CreatedProfile, { owner, created })}</td>
+                                                {/** Provider support access */}
+                                                <td data-support-cell>
+                                                    {company.companyId && grants[String(company.companyId)] ? (
+                                                        <>
+                                                            <small>
+                                                                {$L.l5689.replace(
+                                                                    "%s",
+                                                                    utc(grants[String(company.companyId)].expiresAt).toLocaleString(undefined, {
+                                                                        month: "short",
+                                                                        day: "numeric",
+                                                                        hour: "2-digit",
+                                                                        minute: "2-digit",
+                                                                    }),
+                                                                )}
+                                                            </small>
+                                                            <button
+                                                                type="button"
+                                                                class="vp:btn vp:btn-xs vp:btn-primary"
+                                                                data-open-org-button
+                                                                onclick={() =>
+                                                                    $U.dialog.open(OpenOrganisation as any, {
+                                                                        companyId: company.companyId,
+                                                                        name,
+                                                                        until: grants[String(company.companyId)].expiresAt,
+                                                                    } as any)
+                                                                }
+                                                            >
+                                                                {$L.l5688}
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <small class="vp:opacity-60">{$L.l5690}</small>
+                                                    )}
+                                                </td>
                                                 {/** Options */}
                                                 <td>
                                                     {m(FloatingPopper, {

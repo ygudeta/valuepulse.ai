@@ -24,6 +24,8 @@ declare global {
             email: string;
             phone: string;
             note?: string;
+            /** the tenant (company) id */
+            companyId?: number;
             owner?: VPTypeBO.Admin;
             custodian: {
                 name: string;

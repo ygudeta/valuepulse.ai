@@ -36,6 +36,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<BillingPlanDb> BillingPlans { get; set; }
         public DbSet<TenantBillingDb> TenantBilling { get; set; }
         public DbSet<UsageStatementDb> UsageStatements { get; set; }
+        public DbSet<SupportAccessGrantDb> SupportAccessGrants { get; set; }
         public DbSet<BOAdmin> BOAdmins { get; set; }
         public DbSet<WorkflowDB> Workflows { get; set; }
         public DbSet<JobExecution> JobExecutions { get; set; }
@@ -442,6 +443,7 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => new { e.CompanyId, e.PeriodStart }).IsUnique(); // one statement per organisation and month
             });
+            modelBuilder.Entity<SupportAccessGrantDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.ExpiresAt }));
 
             modelBuilder.Entity<AccessLevelDb>(entity =>
             {

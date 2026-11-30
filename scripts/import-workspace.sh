@@ -58,6 +58,11 @@ if [ -d "$WS/local-dev/search" ]; then
   mkdir -p "$REPO/local-dev/search"
   rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
 fi
+# provider support access test
+if [ -d "$WS/local-dev/support" ]; then
+  mkdir -p "$REPO/local-dev/support"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/support/" "$REPO/local-dev/support/"
+fi
 # chargeback test
 if [ -d "$WS/local-dev/billing" ]; then
   mkdir -p "$REPO/local-dev/billing"

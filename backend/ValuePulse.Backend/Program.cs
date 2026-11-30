@@ -113,6 +113,7 @@ namespace ValuePulse.Backend
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.IBackofficeCompanyProvisioningService, ValuePulse.Backend.API.Services.Backoffice.BackofficeCompanyProvisioningService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.TenantUsageService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.SupportAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.BillingService>();
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantDtoMapper>();
@@ -880,6 +881,7 @@ namespace ValuePulse.Backend
             app.UseAuthentication();
             app.UseAuthorization();
             app.UseRateLimiter();
+            app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.SupportSessionGuard>(); // ends provider support visits on time or revoke
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();
 
             app.UseHangfireDashboard("/hangfire", new DashboardOptions

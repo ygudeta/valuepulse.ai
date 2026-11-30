@@ -502,7 +502,7 @@ export const BillingPage: m.ClosureComponent = () => {
                                                     <b>{s.name}</b>
                                                     <small>
                                                         {$L.l5649
-                                                            .replace("%s", new Date(s.closedAt).toLocaleDateString())
+                                                            .replace("%s", new Date(/[zZ]$/.test(s.closedAt) ? s.closedAt : s.closedAt + "Z").toLocaleDateString())
                                                             .replace("%s", s.closedBy ?? "")}
                                                     </small>
                                                 </td>

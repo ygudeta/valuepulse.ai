@@ -1,0 +1,471 @@
+{
+ "collections": [
+  {
+   "name": "APPLIES_TO",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Anomaly",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "BASED_ON",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Board",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "BusinessTerm",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "CAPTURED",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Column",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "ColumnLineage",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "ColumnProfileSnapshot",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "DESCRIBED_BY",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "DESCRIBES",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "DOMAIN_OF",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "DQExecution",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "DQRule",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "DQViolation",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Dashboard",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Database",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "EXECUTION_OF",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Glossary",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "HAS_PROFILE_RUN",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasColumn",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasKpi",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasLineage",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasSchema",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasStats",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "HasTable",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "INVERSE_OF",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "IngestionRun",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Job",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "MAPS_TO",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Notebook",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "OBJECT_PROPERTY",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Ontology",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "OntologyConcept",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "OntologyConstraint",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "OntologyProperty",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "PART_OF_PROFILE",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "PIIType",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "PROFILE_OF",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Pipeline",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "ProfilingTask",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "PulseIqBenchmark",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "PulseIqFeedback",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "QualityProfileRun",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "QualityReport",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "QueryLog",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "RANGE_OF",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "RESULT_OF",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "SUB_CLASS_OF",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Schema",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "SemanticView",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "TRIGGERED_BY",
+   "type": 3,
+   "indexes": []
+  },
+  {
+   "name": "Table",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "TableKpi",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "TableLineage",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "TableStats",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "Threads",
+   "type": 2,
+   "indexes": []
+  },
+  {
+   "name": "VALIDATES",
+   "type": 2,
+   "indexes": []
+  }
+ ],
+ "graphs": [
+  {
+   "_id": "_graphs/MetadataGraph",
+   "_key": "MetadataGraph",
+   "_rev": "_lP5vZ7a--_",
+   "edgeDefinitions": [
+    {
+     "collection": "APPLIES_TO",
+     "from": [
+      "DQRule"
+     ],
+     "to": [
+      "Column",
+      "Table"
+     ]
+    },
+    {
+     "collection": "BASED_ON",
+     "from": [
+      "DQExecution"
+     ],
+     "to": [
+      "ColumnProfileSnapshot"
+     ]
+    },
+    {
+     "collection": "CAPTURED",
+     "from": [
+      "IngestionRun"
+     ],
+     "to": [
+      "ColumnProfileSnapshot"
+     ]
+    },
+    {
+     "collection": "DESCRIBED_BY",
+     "from": [
+      "Table"
+     ],
+     "to": [
+      "Glossary"
+     ]
+    },
+    {
+     "collection": "DESCRIBES",
+     "from": [
+      "SemanticView"
+     ],
+     "to": [
+      "Table"
+     ]
+    },
+    {
+     "collection": "EXECUTION_OF",
+     "from": [
+      "DQExecution"
+     ],
+     "to": [
+      "DQRule"
+     ]
+    },
+    {
+     "collection": "HAS_PROFILE_RUN",
+     "from": [
+      "Table"
+     ],
+     "to": [
+      "QualityProfileRun"
+     ]
+    },
+    {
+     "collection": "HasColumn",
+     "from": [
+      "Table"
+     ],
+     "to": [
+      "Column"
+     ]
+    },
+    {
+     "collection": "HasKpi",
+     "from": [
+      "Table"
+     ],
+     "to": [
+      "TableKpi"
+     ]
+    },
+    {
+     "collection": "HasLineage",
+     "from": [
+      "Column",
+      "Table"
+     ],
+     "to": [
+      "ColumnLineage",
+      "TableLineage"
+     ]
+    },
+    {
+     "collection": "HasSchema",
+     "from": [
+      "Database"
+     ],
+     "to": [
+      "Schema"
+     ]
+    },
+    {
+     "collection": "HasStats",
+     "from": [
+      "Table"
+     ],
+     "to": [
+      "TableStats"
+     ]
+    },
+    {
+     "collection": "HasTable",
+     "from": [
+      "Schema"
+     ],
+     "to": [
+      "Table"
+     ]
+    },
+    {
+     "collection": "PART_OF_PROFILE",
+     "from": [
+      "QualityProfileRun"
+     ],
+     "to": [
+      "DQRule"
+     ]
+    },
+    {
+     "collection": "PROFILE_OF",
+     "from": [
+      "ColumnProfileSnapshot"
+     ],
+     "to": [
+      "Column"
+     ]
+    },
+    {
+     "collection": "RESULT_OF",
+     "from": [
+      "QualityProfileRun"
+     ],
+     "to": [
+      "QualityProfileRun"
+     ]
+    },
+    {
+     "collection": "TRIGGERED_BY",
+     "from": [
+      "Anomaly",
+      "DQViolation"
+     ],
+     "to": [
+      "DQExecution"
+     ]
+    }
+   ],
+   "orphanCollections": [
+    "BusinessTerm",
+    "Dashboard",
+    "Job",
+    "Notebook",
+    "Ontology",
+    "PIIType",
+    "Pipeline",
+    "ProfilingTask"
+   ],
+   "name": "MetadataGraph"
+  }
+ ]
+}

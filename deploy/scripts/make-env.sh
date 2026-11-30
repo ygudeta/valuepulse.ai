@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# make-env.sh <cloud> <public-ip>: the settings for one cloud in deploy/.out/<cloud>/ (mode 600, reused on redeploy):
+#   .env                              service passwords (generated once), domain, AI key, CollabIQ passwords
+#   secrets/appsettings.Production.json  the local application settings (AI, OAuth, storage, signing keys)
+. "$(dirname "$0")/common.sh"
+CLOUD="$1"; IP="$2"; DIR="$OUT/$CLOUD"; mkdir -p "$DIR/secrets"; chmod 700 "$OUT" "$DIR" "$DIR/secrets"
+DOMAIN="$CLOUD.$ROOT_DOMAIN"
+rand() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
+keep() { [ -f "$DIR/.env" ] && grep -E "^$1=" "$DIR/.env" | head -1 | cut -d= -f2- || true; }
+val() { local v; v="$(keep "$1")"; [ -n "$v" ] && echo "$v" || echo "$2"; }
+anthropic="$(sed -nE 's/^(export )?ANTHROPIC_API_KEY=//p' "$LD/.env.anthropic" | head -1 | tr -d "\"'" || true)"
+[ -n "$anthropic" ] || warn "no ANTHROPIC_API_KEY in local-dev/.env.anthropic: AI features will fail"
+superadmin="$(sed -n 's/.*BootstrapSuperadminEmails__0=\"\{0,1\}\([^\" ]*\).*/\1/p' "$LD/run-backend.sh" | head -1)"
+# CollabIQ passwords must match the mail and calendar accounts copied from local development
+set -a; . "$LD/collab/.env"; set +a
+umask 077
+cat > "$DIR/.env" <<ENV
+DOMAIN=$DOMAIN
+# CollabIQ addresses: firstname.lastname@collabiq.<cloud>.valuepulse.ai — one mail domain per environment, so mail
+# from outside reaches the inbox of the environment it was sent to (MX collabiq.<cloud> → mail.<cloud>)
+MAIL_DOMAIN=collabiq.$DOMAIN
+PUBLIC_IP=$IP
+BOOTSTRAP_SUPERADMIN_EMAIL=$superadmin
+POSTGRES_PASSWORD=$(val POSTGRES_PASSWORD "$(rand)")
+ARANGO_ROOT_PASSWORD=$(val ARANGO_ROOT_PASSWORD "$(rand)")
+QDRANT_API_KEY=$(val QDRANT_API_KEY "$(rand)")
+AIRFLOW_ADMIN_PASSWORD=$(val AIRFLOW_ADMIN_PASSWORD "$(rand)")
+TOOLS_USER=valuepulse
+TOOLS_PASSWORD=$(val TOOLS_PASSWORD "$(rand)")
+ANTHROPIC_API_KEY=$anthropic
+MAIL_PASSWORD_SYSTEM=$MAIL_PASSWORD_SYSTEM
+MAIL_MASTER_PASSWORD=$MAIL_MASTER_PASSWORD
+CALDAV_PASSWORD=$CALDAV_PASSWORD
+JICOFO_AUTH_PASSWORD=$(val JICOFO_AUTH_PASSWORD "$(rand)")
+JVB_AUTH_PASSWORD=$(val JVB_AUTH_PASSWORD "$(rand)")
+JIGASI_XMPP_PASSWORD=$(val JIGASI_XMPP_PASSWORD "$(rand)")
+JIBRI_RECORDER_PASSWORD=$(val JIBRI_RECORDER_PASSWORD "$(rand)")
+JIBRI_XMPP_PASSWORD=$(val JIBRI_XMPP_PASSWORD "$(rand)")
+ENV
+cp "$WS/ValuePulse.Backend-master/ValuePulse.Backend/appsettings.json" "$DIR/secrets/appsettings.Production.json"
+chmod 600 "$DIR/.env" "$DIR/secrets/appsettings.Production.json"
+say "Settings for $DOMAIN in deploy/.out/$CLOUD (passwords not shown)"

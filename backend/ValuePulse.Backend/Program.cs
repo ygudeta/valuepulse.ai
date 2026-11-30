@@ -926,6 +926,8 @@ namespace ValuePulse.Backend
             if (app.Environment.IsDevelopment()) app.MapOpenApi();
             else app.MapOpenApi().RequireAuthorization();
 
+            // liveness for load balancers and the deploy scripts (no data, no auth)
+            app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
             app.MapHub<AgentHub>("/hub/AgentHub");
             app.MapHub<DashboardHub>("/hub/DashboardHub");
             app.MapHub<SearchHub>("/hubs/search");

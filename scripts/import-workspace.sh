@@ -58,6 +58,11 @@ if [ -d "$WS/local-dev/search" ]; then
   mkdir -p "$REPO/local-dev/search"
   rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
 fi
+# cloud deployment kit (generated settings, data snapshots and bundles in deploy/.out never leave the workspace)
+if [ -d "$WS/deploy" ]; then
+  mkdir -p "$REPO/deploy"
+  rsync -a --delete "${COMMON[@]}" --exclude '.out' --exclude '.out/**' "$WS/deploy/" "$REPO/deploy/"
+fi
 # provider support access test
 if [ -d "$WS/local-dev/support" ]; then
   mkdir -p "$REPO/local-dev/support"

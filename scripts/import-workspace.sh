@@ -56,7 +56,7 @@ fi
 # enterprise search regression (seed documents and test)
 if [ -d "$WS/local-dev/search" ]; then
   mkdir -p "$REPO/local-dev/search"
-  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
+  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
 fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"

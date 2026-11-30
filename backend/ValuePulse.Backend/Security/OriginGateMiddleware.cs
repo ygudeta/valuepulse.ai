@@ -1,129 +1,101 @@
 using System.Collections.Frozen;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 using ValuePulse.Backend.API.Configuration;
 
 namespace ValuePulse.Backend.API.Security;
 
+/// <summary>
+/// Cross-site request forgery defence by Origin checking (OWASP "verifying origin with standard headers").
+/// A browser attaches the sign-in cookie to requests a foreign page triggers; this refuses those that could change
+/// something: POST/PUT/PATCH/DELETE and hub (WebSocket) connections that carry the session cookie must come from an
+/// allowed origin (Cors:PlatformOrigins, this API's own origin, Cors:EmailOrigins for /api/Email, and localhost in
+/// Development). Requests with a bearer token or without the session cookie can't ride on someone's session and pass.
+/// </summary>
 public sealed class OriginGateMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly OriginGateOptions _gate;
     private readonly FrozenSet<string> _platformOrigins;
     private readonly FrozenSet<string> _emailOrigins;
+    private readonly bool _allowLoopback;
+    private readonly string _cookieName;
+    private readonly ILogger<OriginGateMiddleware> _log;
 
     public OriginGateMiddleware(
         RequestDelegate next,
         IOptions<OriginGateOptions> gateOptions,
-        IOptions<AppCorsOptions> corsOptions)
+        IOptions<AppCorsOptions> corsOptions,
+        IOptionsMonitor<CookieAuthenticationOptions> cookieOptions,
+        IHostEnvironment env,
+        ILogger<OriginGateMiddleware> log)
     {
         _next = next;
         _gate = gateOptions.Value;
         var cors = corsOptions.Value;
-        var platform = cors.PlatformOrigins is { Length: > 0 }
-            ? cors.PlatformOrigins
-            : cors.AllowedOrigins ?? [];
+        var platform = cors.PlatformOrigins is { Length: > 0 } ? cors.PlatformOrigins : cors.AllowedOrigins ?? [];
         _platformOrigins = ToOriginSet(platform);
         _emailOrigins = ToOriginSet(cors.EmailOrigins ?? []);
+        _allowLoopback = env.IsDevelopment();
+        _cookieName = cookieOptions.Get(CookieAuthenticationDefaults.AuthenticationScheme).Cookie.Name ?? ".AspNetCore.Cookies";
+        _log = log;
     }
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!_gate.Enabled)
+        if (!_gate.Enabled || !NeedsCheck(context))
         {
             await _next(context);
             return;
         }
 
-        if (HttpMethods.IsOptions(context.Request.Method))
+        var origin = RequestOrigin(context);
+        if (Allowed(context, origin))
         {
             await _next(context);
             return;
         }
 
-        var path = context.Request.Path;
-        var pathStr = path.Value ?? string.Empty;
-        if (IsExempt(pathStr))
-        {
-            await _next(context);
-            return;
-        }
-
-        var originRaw = context.Request.Headers.Origin.ToString();
-        var origin = NormalizeOrigin(originRaw);
-        if (string.IsNullOrEmpty(origin))
-        {
-            await DenyAsync(context);
-            return;
-        }
-
-        if (CorsLoopback.IsLoopbackHttpOrigin(origin))
-        {
-            await _next(context);
-            return;
-        }
-
-        if (IsEmailSubmissionPath(path))
-        {
-            if (_platformOrigins.Contains(origin) || _emailOrigins.Contains(origin))
-            {
-                await _next(context);
-                return;
-            }
-
-            await DenyAsync(context);
-            return;
-        }
-
-        if (_platformOrigins.Contains(origin))
-        {
-            await _next(context);
-            return;
-        }
-
-        await DenyAsync(context);
-    }
-
-    private bool IsExempt(string path)
-    {
-        foreach (var prefix in _gate.ExemptPathPrefixes)
-        {
-            if (prefix.Length == 0)
-                continue;
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
-    }
-
-    private static bool IsEmailSubmissionPath(PathString path) =>
-        path.StartsWithSegments("/api/Email", StringComparison.OrdinalIgnoreCase);
-
-    private static Task DenyAsync(HttpContext context)
-    {
+        _log.LogWarning("Origin gate refused {Method} {Path} from origin {Origin}", context.Request.Method, context.Request.Path, origin ?? "(none)");
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        context.Response.ContentType = "text/plain";
-        return context.Response.WriteAsync("Forbidden: origin not allowed.");
+        await context.Response.WriteAsJsonAsync(new { code = "origin_not_allowed", message = "This request came from a site that isn't allowed to act on your ValuePulse session." });
     }
 
-    private static FrozenSet<string> ToOriginSet(IEnumerable<string> origins)
+    private bool NeedsCheck(HttpContext context)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var o in origins)
-        {
-            var n = NormalizeOrigin(o);
-            if (n.Length > 0)
-                set.Add(n);
-        }
-
-        return set.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        var req = context.Request;
+        var method = req.Method;
+        var changes = !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method));
+        var socket = context.WebSockets.IsWebSocketRequest;
+        if (!changes && !socket) return false;
+        if (req.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!req.Cookies.Keys.Any(k => k.StartsWith(_cookieName, StringComparison.Ordinal))) return false; // chunked cookies: name, nameC1…
+        var path = req.Path.Value ?? "";
+        return !_gate.ExemptPathPrefixes.Any(p => p.Length > 0 && path.StartsWith(p, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Trim and strip trailing slashes; aligned with default CORS policy allowlist normalization.</summary>
-    private static string NormalizeOrigin(string? origin)
+    /// <summary>The Origin header, or the origin of the Referer when a browser left Origin out.</summary>
+    private static string? RequestOrigin(HttpContext context)
     {
-        if (string.IsNullOrWhiteSpace(origin))
-            return string.Empty;
-        return origin.Trim().TrimEnd('/');
+        var origin = NormalizeOrigin(context.Request.Headers.Origin.ToString());
+        if (origin.Length > 0 && origin != "null") return origin;
+        var referer = context.Request.Headers.Referer.ToString();
+        return Uri.TryCreate(referer, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.Authority}".ToLowerInvariant() : null;
     }
+
+    private bool Allowed(HttpContext context, string? origin)
+    {
+        if (string.IsNullOrEmpty(origin)) return false;
+        if (_platformOrigins.Contains(origin)) return true;
+        if (_allowLoopback && CorsLoopback.IsLoopbackHttpOrigin(origin)) return true;
+        var self = $"{context.Request.Scheme}://{context.Request.Host}".ToLowerInvariant();
+        if (string.Equals(origin, self, StringComparison.OrdinalIgnoreCase)) return true;
+        return context.Request.Path.StartsWithSegments("/api/Email", StringComparison.OrdinalIgnoreCase) && _emailOrigins.Contains(origin);
+    }
+
+    private static FrozenSet<string> ToOriginSet(IEnumerable<string> origins) =>
+        origins.Select(NormalizeOrigin).Where(o => o.Length > 0).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static string NormalizeOrigin(string? origin) =>
+        string.IsNullOrWhiteSpace(origin) ? string.Empty : origin.Trim().TrimEnd('/').ToLowerInvariant();
 }

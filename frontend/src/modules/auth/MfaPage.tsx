@@ -189,7 +189,11 @@ export const MfaPage: m.ClosureComponent = () => {
         }
     };
 
-    const signOut = () => (window.location.href = $V.api.endpoints.root + $V.api.auth.logout);
+    const signOut = () =>
+        $U.http
+            .query({ url: $V.api.auth.logout, method: "POST", background: true } as any)
+            .catch(() => undefined)
+            .then(() => window.location.assign($V.routes.list.auth));
 
     return {
         view: () => (

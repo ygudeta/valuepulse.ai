@@ -75,21 +75,14 @@ public sealed class BffAuthController : ControllerBase
         return Challenge(new AuthenticationProperties { RedirectUri = safe }, scheme);
     }
 
+    /// <summary>Signs out of the browser session. Cross-site calls are refused by the Origin gate.</summary>
     [HttpPost("logout")]
-    [ValidateAntiForgeryToken]
+    [AllowAnonymous]
+    [IgnoreAntiforgeryToken]
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return Ok(new { message = "Signed out." });
-    }
-
-    /// <summary>Development/testing logout without antiforgery validation. Not for production use.</summary>
-    [HttpPost("logout-unsafe")]
-    [IgnoreAntiforgeryToken]
-    public async Task<IActionResult> LogoutUnsafe()
-    {
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        return Ok(new { message = "Signed out (development mode)." });
     }
 
     /// <summary>Probe cookie session (for SPA / demo after redirect from IdP).</summary>
@@ -104,28 +97,6 @@ public sealed class BffAuthController : ControllerBase
             name = User.FindFirstValue(ClaimTypes.Name),
             companyId = User.FindFirstValue("company_id"),
             roleId = User.FindFirstValue("role_id"),
-        });
-    }
-
-    /// <summary>Development diagnostic: dumps all claims including scope claims.</summary>
-    [HttpGet("debug/claims")]
-    [Authorize]
-    [IgnoreAntiforgeryToken]
-    public IActionResult DebugClaims()
-    {
-        return Ok(new
-        {
-            isAuthenticated = User.Identity?.IsAuthenticated ?? false,
-            authType = User.Identity?.AuthenticationType,
-            userId = User.FindFirstValue(ClaimTypes.NameIdentifier),
-            companyId = User.FindFirstValue("company_id"),
-            roleId = User.FindFirstValue("role_id"),
-            roleName = User.FindFirstValue("role_name"),
-            scopes = User.Claims
-                .Where(c => c.Type == "scope")
-                .Select(c => c.Value)
-                .ToList(),
-            allClaims = User.Claims.Select(c => new { c.Type, c.Value }).ToList(),
         });
     }
 }

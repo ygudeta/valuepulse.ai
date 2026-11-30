@@ -354,7 +354,7 @@ export const $V = {
             google: "/bff/login/google",
             microsoft: "/bff/login/microsoft",
             apple: "/bff/login/apple",
-            logout: "/bff/logout-unsafe",
+            logout: "/bff/logout",
         },
         prototype: {
             root: "",

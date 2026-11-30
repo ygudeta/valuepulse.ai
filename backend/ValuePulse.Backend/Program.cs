@@ -161,22 +161,50 @@ namespace ValuePulse.Backend
             });
             builder.Services.Configure<OriginGateOptions>(builder.Configuration.GetSection(OriginGateOptions.SectionName));
 
-            // TEMPORARY: permissive CORS — any Origin is reflected with AllowCredentials (cannot combine AllowAnyOrigin + credentials).
-            // Restore explicit Cors:PlatformOrigins / Cors:EmailOrigins in appsettings before production hardening.
+            // CORS: only our own sites (Cors:PlatformOrigins) may call the API with the sign-in cookie; /api/Email also
+            // accepts Cors:EmailOrigins (marketing site). Localhost is allowed in Development only.
+            var corsConfig = builder.Configuration.GetSection(AppCorsOptions.SectionName).Get<AppCorsOptions>() ?? new AppCorsOptions();
+            var platformOrigins = new HashSet<string>(NormalizeCorsOrigins(corsConfig.PlatformOrigins is { Length: > 0 } ? corsConfig.PlatformOrigins : corsConfig.AllowedOrigins ?? []), StringComparer.OrdinalIgnoreCase);
+            var emailOrigins = new HashSet<string>(NormalizeCorsOrigins(corsConfig.EmailOrigins ?? []), StringComparer.OrdinalIgnoreCase);
+            var corsLoopback = builder.Environment.IsDevelopment();
+            bool PlatformAllowed(string origin) =>
+                platformOrigins.Contains(origin.TrimEnd('/')) || (corsLoopback && CorsLoopback.IsLoopbackHttpOrigin(origin));
             builder.Services.AddCors(options =>
             {
                 options.AddDefaultPolicy(policy =>
-                    policy.SetIsOriginAllowed(_ => true)
+                    policy.SetIsOriginAllowed(PlatformAllowed)
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials());
 
                 options.AddPolicy("Email", policy =>
-                    policy.SetIsOriginAllowed(_ => true)
+                    policy.SetIsOriginAllowed(o => PlatformAllowed(o) || emailOrigins.Contains(o.TrimEnd('/')))
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials());
             });
+
+            // Behind a load balancer / App Service / Cloud Run: take the client IP and https scheme from X-Forwarded-*,
+            // so OAuth redirect URIs are https and cookies are marked Secure.
+            builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost;
+                o.ForwardLimit = 1;
+                o.KnownNetworks.Clear(); // the platform's proxy addresses vary; it is the only thing that can reach the app
+                o.KnownProxies.Clear();
+                var hosts = builder.Configuration.GetSection("ForwardedHeaders:AllowedHosts").Get<string[]>();
+                if (hosts is { Length: > 0 }) o.AllowedHosts = hosts;
+            });
+            if (!builder.Environment.IsDevelopment())
+            {
+                builder.Services.PostConfigure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
+                    Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme,
+                    o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                builder.Services.PostConfigure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
+                if (platformOrigins.Count == 0)
+                    Console.WriteLine("WARNING: Cors:PlatformOrigins is empty — only same-origin browser calls will work.");
+            }
 
             // Load the PostgreSQL connection string from configuration
             var hangFireConnectionString = builder.Configuration.GetConnectionString("HangFireConnection");
@@ -682,6 +710,14 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            if (!app.Environment.IsDevelopment() || app.Configuration.GetValue("ForwardedHeaders:Enabled", false))
+                app.UseForwardedHeaders();
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseHsts();
+                app.UseHttpsRedirection();
+            }
+
             // Governance: CollabIQ became its own permission area. Roles that had it through WorkIQ Access keep it
             // (added once per role: a role that already has a "collabiq" entry, even empty, is left as the admin set it).
             try
@@ -771,9 +807,8 @@ namespace ValuePulse.Backend
             app.UseResponseCompression();
             app.UseRouting();
             app.UseCors();
-            // Origin gate temporarily disabled — cross-origin allowlist is enforced by CORS alone.
-            // Auth (JWT / cookie / [Authorize]) is unchanged. Re-enable only if you want defense-in-depth Origin checks again.
-            // app.UseMiddleware<OriginGateMiddleware>();
+            // cross-site request forgery defence: cookie-session requests that change something must come from our own origins
+            app.UseMiddleware<OriginGateMiddleware>();
 
             app.UseAuthentication();
             app.UseAuthorization();
@@ -823,7 +858,6 @@ namespace ValuePulse.Backend
             app.MapHub<SearchHub>("/hubs/search");
             app.MapHub<ValuePulse.Backend.API.Services.Collab.CollabHub>("/hubs/collab");
 
-            //app.UseHttpsRedirection();
 
             app.MapControllers();
 

@@ -90,7 +90,10 @@ const CodeInput: m.Component<{ value: string; onInput: (v: string) => void; onDo
                 attrs.onInput(v);
                 if (!attrs.recovery && v.length == 6) attrs.onDone();
             }}
-            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && attrs.onDone()}
+            onkeydown={(e: KeyboardEvent) => {
+                // no return value: Mithril cancels the key when a handler returns false
+                if (e.key == "Enter") attrs.onDone();
+            }}
         />
     ),
 };

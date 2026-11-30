@@ -677,6 +677,9 @@ namespace ValuePulse.Backend.API.Service
         }
 
         /// <summary>Rebuilds OntologyConcept/OntologyProperty records from the document, keeping synonyms and keywords.</summary>
+        /// <summary>Rebuilds a product's concept graph from its ontology content (used when an ontology is promoted in).</summary>
+        public Task RebuildGraphAsync(long productId, OntologyVertex ontology, CancellationToken ct) => RebuildGraphNodesAsync(productId.ToString(), ontology, ct);
+
         private async Task RebuildGraphNodesAsync(string productId, OntologyVertex ontology, CancellationToken ct)
         {
             var existing = await _arango.GetOntologyConceptsByProductIdAsync(productId);

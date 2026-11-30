@@ -8,6 +8,7 @@ using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Models.API.Settings;
 using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 
@@ -37,8 +38,8 @@ public sealed class PromotionService
     };
     public static readonly string[] NotIncluded =
     {
-        "ontologies, semantic views and KPIs (generated in the target from its catalog)",
-        "sharing and grants, alerts and subscriptions (people and groups differ per environment)",
+        "sharing and grants, alerts, subscriptions and ontology automations (people and groups differ per environment)",
+        "KPI test results (KPIs are re-validated against the target's data)",
         "certifications (re-certify in the target: a promoted change to a certified dashboard marks it stale)",
     };
 
@@ -50,10 +51,15 @@ public sealed class PromotionService
     private readonly IDashboardJobScheduler _schedules;
     private readonly IProductJobScheduler _productJobs;
     private readonly AccessEventLog _audit;
+    private readonly ISemanticViewRepository _views;
+    private readonly OntologyEditService _ontologies;
 
     public PromotionService(AppDbContext db, ArangoGraphService arango, ICurrentUserContext me, IResourceAccessEvaluator access,
-        TenantScope tenant, IDashboardJobScheduler schedules, IProductJobScheduler productJobs, AccessEventLog audit)
+        TenantScope tenant, IDashboardJobScheduler schedules, IProductJobScheduler productJobs, AccessEventLog audit,
+        ISemanticViewRepository views, OntologyEditService ontologies)
     {
+        _views = views;
+        _ontologies = ontologies;
         _db = db;
         _arango = arango;
         _me = me;
@@ -118,6 +124,25 @@ public sealed class PromotionService
             products[id] = p;
             if (!string.IsNullOrEmpty(p.RepositoryId)) tableSet.Add(p.RepositoryId);
             foreach (var a in p.Assets ?? new()) pending.Enqueue(a);
+        }
+
+        // the products' models: ontologies, and the semantic views and KPIs of their tables (and any table these mention)
+        var ontologies = new Dictionary<long, JsonObject>();
+        foreach (var p in products.Values)
+        {
+            var o = await RawAsync($"Ontology/ontology_{p.Id}");
+            if (o == null) continue;
+            CollectTableFields(o, tableSet);
+            ontologies[p.Id] = o;
+        }
+        var semanticViews = new Dictionary<string, JsonObject>();
+        var kpis = new Dictionary<string, List<JsonObject>>();
+        foreach (var key in tableSet.ToList())
+        {
+            if (await RawAsync($"SemanticView/{key}") is { } view) { CollectTableFields(view, tableSet, skipSnapshots: true); semanticViews[key] = view; }
+            var list = (await _arango.QueryAsync<JsonElement>("FOR k IN 1..1 OUTBOUND CONCAT('Table/', @t) HasKpi RETURN k",
+                new Dictionary<string, object> { { "t", key } })).Select(e => JsonNode.Parse(e.GetRawText())!.AsObject()).ToList();
+            if (list.Count > 0) kpis[key] = list;
         }
 
         // tables: connection, database, schema and name (all of them in this company)
@@ -195,6 +220,23 @@ public sealed class PromotionService
                 ["custodians"] = new JsonArray((p.Custodians ?? new()).Select(c => (JsonNode?)JsonValue.Create(c.Email ?? Email(long.TryParse(c.Id, out var u) ? u : null))).Where(x => x != null).ToArray()),
                 ["table"] = p.RepositoryId != null && tRef.TryGetValue(p.RepositoryId, out var tr) ? tr : null,
                 ["assets"] = new JsonArray((p.Assets ?? new()).Where(pRef.ContainsKey).Select(a => (JsonNode?)JsonValue.Create(pRef[a])).ToArray()),
+                ["ontology"] = ontologies.TryGetValue(p.Id, out var ont) ? new JsonObject
+                {
+                    ["domain"] = GetCI(ont, "domain")?.DeepClone(),
+                    ["status"] = GetCI(ont, "status")?.DeepClone(),
+                    ["typeColors"] = GetCI(ont, "typeColors")?.DeepClone(),
+                    ["content"] = JsonNode.Parse(Tokenize(GetCI(ont, "content")?.ToJsonString() ?? "{}")),
+                } : null,
+            }).ToArray()),
+            ["semanticViews"] = new JsonArray(semanticViews.Where(kv => tRef.ContainsKey(kv.Key)).Select(kv => (JsonNode)new JsonObject
+            {
+                ["table"] = tRef[kv.Key],
+                ["view"] = JsonNode.Parse(Tokenize(StripCI(kv.Value, ViewVolatile).ToJsonString())),
+            }).ToArray()),
+            ["kpis"] = new JsonArray(kpis.Where(kv => tRef.ContainsKey(kv.Key)).Select(kv => (JsonNode)new JsonObject
+            {
+                ["table"] = tRef[kv.Key],
+                ["items"] = new JsonArray(kv.Value.Select(k => JsonNode.Parse(Tokenize(StripCI(k, KpiVolatile).ToJsonString()))).ToArray()),
             }).ToArray()),
             ["queries"] = new JsonArray(queries.Select(q =>
             {
@@ -224,8 +266,69 @@ public sealed class PromotionService
             ["notIncluded"] = new JsonArray(NotIncluded.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
         };
         await _audit.WriteAsync(company, "Promotion", "export", _me.UserId, "promotion.export", true, "promotion",
-            detail: $"{boards.Count} dashboards, {products.Count} products, {queries.Count} saved queries", collapse: false);
+            detail: $"{boards.Count} dashboards, {products.Count} products ({ontologies.Count} ontologies), {queries.Count} saved queries, {semanticViews.Count} semantic views", collapse: false);
         return bundle;
+    }
+
+    private static readonly JsonSerializerOptions CaseInsensitive = new() { PropertyNameCaseInsensitive = true };
+    /// <summary>Semantic view fields that belong to the environment (the table and column snapshots are rebuilt from the target catalog).</summary>
+    private static readonly string[] ViewVolatile = { "_key", "_id", "_rev", "version", "table", "columns" };
+    /// <summary>KPI fields that belong to the environment: test results and certification are redone in the target.</summary>
+    private static readonly string[] KpiVolatile =
+    {
+        "_key", "_id", "_rev", "isTested", "queryTested", "lastTestedAt", "isValid", "certified", "certifiedBy", "certifiedAt",
+        "validationErrors", "score", "scoreReasons", "createdAt",
+    };
+    private static readonly HashSet<string> TableFields = new(StringComparer.OrdinalIgnoreCase)
+        { "mappedTableIds", "tableId", "targetTableId", "sourceTableId", "tableKey", "tableIds" };
+
+    private async Task<JsonObject?> RawAsync(string id)
+    {
+        try
+        {
+            var el = (await _arango.QueryAsync<JsonElement>("RETURN DOCUMENT(@id)", new Dictionary<string, object> { { "id", id } })).FirstOrDefault();
+            return el.ValueKind == JsonValueKind.Object ? JsonNode.Parse(el.GetRawText())!.AsObject() : null;
+        }
+        catch (ArangoDBNetStandard.ApiErrorException) { return null; } // a collection that doesn't exist yet
+    }
+
+    private static JsonNode? GetCI(JsonObject o, string name) => o.FirstOrDefault(kv => string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
+    private static void SetCI(JsonObject o, string name, JsonNode? value)
+    {
+        var existing = o.FirstOrDefault(kv => string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)).Key;
+        o[existing ?? name] = value;
+    }
+
+    private static JsonObject StripCI(JsonObject o, IEnumerable<string> names)
+    {
+        var copy = JsonNode.Parse(o.ToJsonString())!.AsObject();
+        foreach (var n in names)
+            foreach (var k in copy.Select(kv => kv.Key).Where(k => string.Equals(k, n, StringComparison.OrdinalIgnoreCase)).ToList()) copy.Remove(k);
+        return copy;
+    }
+
+    /// <summary>Table keys held in table-ish fields (mappedTableIds, tableId, targetTableId…), with or without "Table/".</summary>
+    private static void CollectTableFields(JsonNode? n, HashSet<string> tables, bool skipSnapshots = false)
+    {
+        switch (n)
+        {
+            case JsonObject o:
+                foreach (var (k, v) in o)
+                {
+                    if (skipSnapshots && (string.Equals(k, "table", StringComparison.OrdinalIgnoreCase) || string.Equals(k, "columns", StringComparison.OrdinalIgnoreCase))) continue;
+                    if (TableFields.Contains(k))
+                    {
+                        var values = v is JsonArray a ? a.Select(x => x?.ToString()) : new[] { v?.ToString() };
+                        foreach (var t in values.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Replace("Table/", "")).Where(x => x.Length >= 20)) tables.Add(t);
+                    }
+                    else CollectTableFields(v, tables, skipSnapshots);
+                }
+                break;
+            case JsonArray arr:
+                foreach (var x in arr) CollectTableFields(x, tables, skipSnapshots);
+                break;
+        }
     }
 
     /// <summary>The board owner's user id (stored as owner.Id; older documents may use owner.id).</summary>
@@ -437,7 +540,8 @@ public sealed class PromotionService
                     await _db.SaveChangesAsync(ct);
                     productId[item.Ref] = created.Id;
                     item.TargetId = created.Id.ToString();
-                    if (kit == "360") _productJobs.EnqueueProduct360Discovery(created.Id);
+                    // discovery builds an ontology: not when the bundle brings the curated one
+                    if (kit == "360" && p["ontology"] is not JsonObject) _productJobs.EnqueueProduct360Discovery(created.Id);
                 }
                 else productId[item.Ref] = plannedId--;
             }
@@ -473,6 +577,115 @@ public sealed class PromotionService
                 if (v == null) { unresolved.Add($"{kind} {r}"); return m.Value; }
                 return v;
             });
+        }
+
+        var now = DateTime.UtcNow;
+
+        // semantic views of the tables (keyed by the target's table key; table/column snapshots from the target catalog)
+        foreach (var sv in (bundle["semanticViews"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var tref = sv["table"]!.GetValue<string>();
+            var item = new Item { Kind = "semantic view", Ref = tref, Name = GetCI(sv["view"]!.AsObject(), "label")?.ToString() ?? tref };
+            result.Items.Add(item);
+            if (!tableKey.TryGetValue(tref, out var key)) { item.Action = "error"; item.Notes.Add("Its table isn't available here."); continue; }
+            item.TargetId = key;
+            var unresolved = new List<string>();
+            var desired = JsonNode.Parse(Resolve(sv["view"]!.ToJsonString(), unresolved))!.AsObject();
+            if (unresolved.Count > 0) { item.Action = "error"; item.Notes.Add($"Can't resolve {string.Join(", ", unresolved.Distinct())} here (a related table isn't promoted or synced)."); continue; }
+            var existing = await RawAsync($"SemanticView/{key}");
+            if (existing != null && JsonNode.DeepEquals(StripCI(existing, ViewVolatile), StripCI(desired, ViewVolatile))) { item.Action = "unchanged"; continue; }
+            item.Action = existing == null ? "create" : "update";
+            if (!apply) continue;
+            var view = desired.Deserialize<SemanticViewVertex>(CaseInsensitive)!;
+            view.TableId = key;
+            var catalog = await _arango.GetTableWithColumnsByIdAsync($"Table/{key}");
+            view.Table = catalog?.Table!;
+            view.Columns = catalog?.Columns ?? new();
+            await _views.SaveViewAsync(view);
+        }
+
+        // KPIs of the tables (matched by title; tested and certified again in the target)
+        foreach (var group in (bundle["kpis"] as JsonArray ?? new()).OfType<JsonObject>())
+        {
+            var tref = group["table"]!.GetValue<string>();
+            tableKey.TryGetValue(tref, out var key);
+            var current = key == null ? new List<JsonObject>() : (await _arango.QueryAsync<JsonElement>("FOR k IN 1..1 OUTBOUND CONCAT('Table/', @t) HasKpi RETURN k",
+                new Dictionary<string, object> { { "t", key } })).Select(e => JsonNode.Parse(e.GetRawText())!.AsObject()).ToList();
+            // one target KPI per source KPI: same title and SQL first, then same title; never the same one twice
+            var used = new HashSet<string>();
+            JsonObject? Match(string title, string? sql)
+            {
+                var m = current.FirstOrDefault(c => !used.Contains(c["_key"]!.ToString()) && string.Equals(GetCI(c, "title")?.ToString(), title, StringComparison.OrdinalIgnoreCase)
+                                                    && string.Equals(GetCI(c, "sql")?.ToString(), sql, StringComparison.Ordinal))
+                        ?? current.FirstOrDefault(c => !used.Contains(c["_key"]!.ToString()) && string.Equals(GetCI(c, "title")?.ToString(), title, StringComparison.OrdinalIgnoreCase));
+                if (m != null) used.Add(m["_key"]!.ToString());
+                return m;
+            }
+            foreach (var k in (group["items"] as JsonArray ?? new()).OfType<JsonObject>())
+            {
+                var title = GetCI(k, "title")?.ToString() ?? "KPI";
+                var item = new Item { Kind = "KPI", Ref = tref, Name = title };
+                result.Items.Add(item);
+                if (key == null) { item.Action = "error"; item.Notes.Add("Its table isn't available here."); continue; }
+                var unresolved = new List<string>();
+                var desired = JsonNode.Parse(Resolve(k.ToJsonString(), unresolved))!.AsObject();
+                if (unresolved.Count > 0) { item.Action = "error"; item.Notes.Add($"Can't resolve {string.Join(", ", unresolved.Distinct())} here."); continue; }
+                var existing = Match(title, GetCI(desired, "sql")?.ToString());
+                if (existing != null && JsonNode.DeepEquals(StripCI(existing, KpiVolatile), StripCI(desired, KpiVolatile))) { item.Action = "unchanged"; item.TargetId = existing["_key"]?.ToString(); continue; }
+                item.Action = existing == null ? "create" : "update";
+                if (!apply) continue;
+                foreach (var f in new[] { "isTested", "queryTested", "isValid", "certified" }) SetCI(desired, f, false);
+                SetCI(desired, "validationErrors", new JsonArray());
+                if (existing == null)
+                {
+                    SetCI(desired, "createdAt", now.ToString("O"));
+                    var newKey = (await _arango.QueryAsync<string>("INSERT @doc INTO TableKpi RETURN NEW._key", new Dictionary<string, object> { { "doc", desired } })).First();
+                    await _arango.QueryAsync<string>("INSERT { _from: CONCAT('Table/', @t), _to: CONCAT('TableKpi/', @k) } INTO HasKpi RETURN NEW._key",
+                        new Dictionary<string, object> { { "t", key }, { "k", newKey } });
+                    item.TargetId = newKey;
+                }
+                else
+                {
+                    item.TargetId = existing["_key"]!.ToString();
+                    await _arango.QueryAsync<string>("UPDATE @k WITH @doc IN TableKpi RETURN NEW._key", new Dictionary<string, object> { { "k", item.TargetId }, { "doc", desired } });
+                }
+            }
+        }
+
+        // ontologies of the products (content as curated; the concept graph is rebuilt here; certification goes stale)
+        foreach (var p in (bundle["products"] as JsonArray ?? new()).OfType<JsonObject>().Where(x => x["ontology"] is JsonObject))
+        {
+            var o = p["ontology"]!.AsObject();
+            var item = new Item { Kind = "ontology", Ref = p["ref"]!.GetValue<string>(), Name = p["name"]!.GetValue<string>() };
+            result.Items.Add(item);
+            if (!productId.TryGetValue(item.Ref, out var pid)) { item.Action = "error"; item.Notes.Add("Its data product couldn't be promoted."); continue; }
+            var unresolved = new List<string>();
+            var content = JsonNode.Parse(Resolve(o["content"]!.ToJsonString(), unresolved))!.AsObject();
+            if (unresolved.Count > 0) { item.Action = "error"; item.Notes.Add($"Can't resolve {string.Join(", ", unresolved.Distinct())} here (a mapped table isn't promoted or synced)."); continue; }
+            BusinessOntology typed;
+            try { typed = content.Deserialize<BusinessOntology>(CaseInsensitive) ?? throw new JsonException("empty"); }
+            catch (Exception e) when (e is JsonException or NotSupportedException) { item.Action = "error"; item.Notes.Add($"The ontology content isn't valid: {e.Message.Split(". ")[0]}."); continue; }
+            var existingRaw = pid > 0 ? await RawAsync($"Ontology/ontology_{pid}") : null;
+            item.TargetId = pid > 0 ? $"ontology_{pid}" : null;
+            // compared through the model, so defaults the app fills in (empty rules/actions lists…) don't count as changes
+            if (existingRaw != null && GetCI(existingRaw, "content") is JsonNode had &&
+                JsonNode.DeepEquals(JsonSerializer.SerializeToNode(had.Deserialize<BusinessOntology>(CaseInsensitive)), JsonSerializer.SerializeToNode(typed)))
+            { item.Action = "unchanged"; continue; }
+            item.Action = existingRaw == null ? "create" : "update";
+            var existing = pid > 0 ? await _arango.GetOntologyByProductIdAsync(pid.ToString()) : null;
+            if (existing?.Certification?.Status == "certified")
+                item.Notes.Add("It was certified here: the promoted version needs certifying again.");
+            if (!apply) continue;
+            var v = existing ?? new OntologyVertex { Key = $"ontology_{pid}", ProductId = pid.ToString(), CreatedAt = now, History = new() };
+            v.Content = typed;
+            v.Domain = o["domain"]?.ToString() ?? v.Domain ?? typed.Domain;
+            v.Status = o["status"]?.ToString() ?? v.Status ?? "Active";
+            v.TypeColors = o["typeColors"]?.Deserialize<Dictionary<string, string>>() ?? v.TypeColors ?? new();
+            v.Version = existing == null ? 1 : existing.Version + 1;
+            v.History ??= new();
+            v.History.Insert(0, new OntologyChange { At = now, ById = _me.UserId, By = byEmail.Values.FirstOrDefault(x => x.Id == _me.UserId)?.Name, Action = "promoted", Summary = $"Promoted from company {bundle["source"]?["company"]} ({bundle["exportedAt"]})" });
+            await _arango.UpsertVertexAsync("Ontology", v.Key, v);
+            await _ontologies.RebuildGraphAsync(pid, v, ct);
         }
 
         // saved queries
@@ -554,7 +767,7 @@ public sealed class PromotionService
             item.TargetId = key;
             if (existing != null && JsonNode.DeepEquals(Strip(existing), Strip(desired))) { item.Action = "unchanged"; continue; }
             item.Action = existing == null ? "create" : "update";
-            var now = DateTime.UtcNow.ToString("O");
+            var nowText = now.ToString("O");
             // what belongs to this environment stays: owner, favourites, views, certification (made stale by the change)
             if (existing != null)
                 foreach (var k in new[] { "owner", "favoritedBy", "viewedBy", "certified", "certRequest", "certHistory", "created", "thread", "images" })
@@ -562,20 +775,20 @@ public sealed class PromotionService
             if (existing == null)
             {
                 desired["owner"] = new JsonObject { ["Id"] = PersonOr(b["owner"]?.GetValue<string>(), item.Notes, "Owner").ToString() };
-                desired["created"] = now;
+                desired["created"] = nowText;
             }
             if (desired["certified"] is JsonObject cert)
             {
                 cert["stale"] = true;
-                cert["editedAt"] = now;
+                cert["editedAt"] = nowText;
                 item.Notes.Add("It was certified here: the promoted change marks the certification stale until it is re-certified.");
                 var history = desired["certHistory"] as JsonArray ?? new JsonArray();
-                history.Insert(0, new JsonObject { ["action"] = "promoted", ["byId"] = _me.UserId, ["at"] = now });
+                history.Insert(0, new JsonObject { ["action"] = "promoted", ["byId"] = _me.UserId, ["at"] = nowText });
                 desired["certHistory"] = history;
             }
             desired["_key"] = key;
             desired["companyId"] = company;
-            desired["updated"] = now;
+            desired["updated"] = nowText;
             // a bundle is an editable file: refuse a dashboard the app couldn't read (it would break the dashboards list)
             try { _ = desired.Deserialize<ValuePulse.Backend.Models.Graph.BoardVertex>() ?? throw new JsonException("empty"); }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException)

@@ -1,7 +1,7 @@
 # Promoting dashboards and data products between environments
 
-`vpctl` moves **dashboards (PulseBI boards), data products (asset and 360) and the saved queries they use** from one
-environment to another — dev → test → prod — or between two companies on one server.
+`vpctl` moves **dashboards (PulseBI boards), data products (asset and 360) with their models — ontology, semantic
+views and KPIs — and the saved queries they use** from one environment to another — dev → test → prod — or between two companies on one server.
 
 ## Why ids can't just be copied
 Every id is environment-specific: table keys are a hash that includes the connection id, products and saved queries
@@ -19,12 +19,19 @@ saved-query CTEs (`cte_source_33`). An **export** therefore writes a bundle of *
 
 `plan` resolves everything in the target and shows what would be created, updated or is missing — and changes
 nothing. `apply` re-runs the plan and **refuses if it has any error**, so nothing is promoted half-way; then writes in
-dependency order (asset products → 360 products → saved queries → dashboards). Running it again changes nothing
+dependency order (asset products → 360 products → semantic views and KPIs → ontologies → saved queries → dashboards).
+
+**Models.** A product's **ontology** travels as curated (entities, relationships, actions, rules); its table mappings
+are remapped and the concept graph is rebuilt in the target, the version goes up, the history records "promoted",
+and a certified ontology must be certified again. **Semantic views** are keyed by the target's table, with the
+table/column snapshot taken from the target catalog. **KPIs** are matched by title and SQL (one to one — tables often
+have several KPIs with the same title) and re-validated against the target's data. When the bundle carries a 360
+product's ontology, the target doesn't run AI discovery for it. Running it again changes nothing
 (`unchanged`). **Rollback** = apply the previous bundle from git.
 
-Not promoted (by design): ontologies, semantic views and KPIs (generated in the target from its catalog); sharing,
-grants, alerts and subscriptions (people and groups differ); certifications (a promoted change to a certified dashboard
-marks it **stale** until it is re-certified in the target).
+Not promoted (by design): sharing, grants, alerts, subscriptions and ontology automations (people and groups differ);
+KPI test results (re-validated in the target); certifications (a promoted change to a certified dashboard or ontology
+needs certifying again in the target).
 
 ## Setup (once per environment)
 1. Create the target connections and **sync their catalogs** (the tables must exist there).

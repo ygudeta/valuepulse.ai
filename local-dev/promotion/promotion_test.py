@@ -32,6 +32,17 @@ st, prod = call(26, "GET", f"/products/{pid}"); prod = prod.get("data", prod)
 conns = {(a.get("connection") or {}).get("id") for a in prod.get("assets", [])} or {(prod.get("connection") or {}).get("id")}
 st2, c40 = call(26, "GET", "/connections?limit=50"); mine = {c["id"] for c in (c40.get("data", c40) if isinstance(c40, dict) else c40)}
 ok(all(str(c) in {str(x) for x in mine} for c in conns), "prod dashboard → prod product → prod connection")
+# models: ontology, semantic views, KPIs travel with the products and work on the target's tables
+has_ont = [p for p in b["products"] if p.get("ontology")]
+ok(has_ont and b.get("semanticViews") and b.get("kpis"), "bundle carries ontology, semantic views and KPIs")
+target_pid = [i for i in out.splitlines() if "ontology" in i and "→" in i]
+code, again = vp("plan", "--env", "prod", bundle, "--map", MAP)
+ok(code == 0 and "[update]" not in again and "[create]" not in again, "models are idempotent too (ontology, views, KPIs)")
+oid = next(l for l in again.splitlines() if "ontology" in l).split("ontology_")[1].split()[0]
+st, ont = call(26, "GET", f"/products/{oid}/ontology"); ont = ont.get("data", ont)
+ent = (ont.get("entities") or ont.get("nodes"))[0]
+st, rows = call(26, "GET", f"/products/{oid}/ontology/data/{ent.get('key') or ent.get('id')}?limit=2")
+ok(st == 200 and rows, "promoted ontology reads rows through the target's connection")
 v2 = json.loads(json.dumps(b)); w = v2["boards"][0]["document"]["widgets"][0]; w["name"] = (w.get("name") or "W") + " (v2)"
 b2 = os.path.join(d, "b2.json"); json.dump(v2, open(b2, "w"))
 code, out = vp("apply", "--env", "prod", b2, "--map", MAP); ok(code == 0 and "1 update" in out, "a dev change applies as an update")

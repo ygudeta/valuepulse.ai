@@ -237,6 +237,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteMySqlQueryAsync(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken = default)
         {
+            QueryAudit.Bind(request, authConnection);
             var connectionParameters = new MySqlConnectionParameters
             {
                 Host = authConnection.Resource.Host,
@@ -415,6 +416,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var parameters = new MySqlConnectionParameters
             {
                 Host = authConnection.Resource.Host,
@@ -453,6 +455,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
+            QueryAudit.Record(request, rowCount, success, normalizedSql);
             try
             {
                 var dialect = request.Dialect ?? "mysql";

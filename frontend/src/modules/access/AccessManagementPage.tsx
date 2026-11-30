@@ -8,6 +8,7 @@ import type { PermissionArea } from "@modules/access/AddPermissions";
 import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
+import { AuditLogSection } from "@modules/access/AuditLogSection";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -2010,6 +2011,7 @@ export const AccessManagementPage: m.Component = {
             ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
             ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
             ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
+            ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]"],
         ];
         return m(
             PageWrapper,
@@ -2030,7 +2032,7 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                     <h6>{$L.l4396}</h6>
                     <ul data-soon>
-                        {[$L.l4399, $L.l4400].map((l) => (
+                        {[$L.l4399].map((l) => (
                             <li>
                                 <span>{l}</span>
                             </li>
@@ -2038,7 +2040,9 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                 </aside>
                 <main>
-                    {section == "integrations"
+                    {section == "audit"
+                        ? m(AuditLogSection, { key: "audit" })
+                        : section == "integrations"
                         ? m(IntegrationsSection, { key: "integrations" })
                         : section == "security"
                         ? m(MfaSection, { key: "security" })

@@ -281,11 +281,13 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecutePostgresQueryAsync(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             return await ExecuteInternal(authConnection, request, true, cancellationToken);
         }
 
         public async Task<QueryModel> ExecuteQueryWithoutPaging(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             return await ExecuteInternal(authConnection, request, false, cancellationToken);
         }
 
@@ -419,6 +421,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var builder = new NpgsqlConnectionStringBuilder
             {
                 Host = authConnection.Resource.Host,
@@ -457,6 +460,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
+            QueryAudit.Record(request, rowCount, success, normalizedSql);
             try
             {
                 var dialect = request.Dialect ?? "postgres";

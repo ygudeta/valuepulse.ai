@@ -36,11 +36,19 @@ namespace ValuePulse.Backend.API.Migrations
                         .HasMaxLength(96)
                         .HasColumnType("character varying(96)");
 
+                    b.Property<string>("ActorType")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<bool>("Allowed")
                         .HasColumnType("boolean");
 
                     b.Property<DateTime>("AtUtc")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Channel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<long>("CompanyId")
                         .HasColumnType("bigint");
@@ -56,6 +64,10 @@ namespace ValuePulse.Backend.API.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("ResourceId")
                         .IsRequired()
                         .HasMaxLength(512)
@@ -65,6 +77,9 @@ namespace ValuePulse.Backend.API.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("Rows")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("UserAgent")
                         .HasMaxLength(256)
@@ -78,6 +93,8 @@ namespace ValuePulse.Backend.API.Migrations
                         .HasColumnType("character varying(32)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "AtUtc");
 
                     b.HasIndex("CompanyId", "ResourceKind", "ResourceId", "AtUtc");
 

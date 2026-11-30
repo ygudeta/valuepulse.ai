@@ -33,4 +33,12 @@ public class AccessEventDb
     [MaxLength(256)] public string? UserAgent { get; set; }
 
     public DateTime AtUtc { get; set; } = DateTime.UtcNow;
+    /// <summary>user | service (an integration) | system (a scheduled job)</summary>
+    [MaxLength(16)] public string? ActorType { get; set; }
+    /// <summary>ui | api | chat | mcp | job | promotion — where the action came from</summary>
+    [MaxLength(16)] public string? Channel { get; set; }
+    /// <summary>ties the events of one request together</summary>
+    [MaxLength(64)] public string? RequestId { get; set; }
+    /// <summary>rows returned, for queries</summary>
+    public long? Rows { get; set; }
 }

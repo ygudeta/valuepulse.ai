@@ -742,6 +742,23 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
+            ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;
+            ValuePulse.Backend.Repository.QueryAudit.Sink = async (request, rows, ok, sql) =>
+            {
+                using var scope = app.Services.CreateScope();
+                var log = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
+                var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext;
+                long? userId = long.TryParse(request.UserId, out var u) ? u
+                    : long.TryParse(http?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var hu) ? hu : null;
+                var text = (sql ?? request.Input ?? "").Trim();
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
+                var what = string.Join(" · ", new[] { request.TableName != null ? $"table {request.TableName}" : null, request.ProductId != null ? $"product {request.ProductId}" : null }.Where(x => x != null));
+                var detail = $"sql#{hash}{(what.Length > 0 ? " · " + what : "")} · {(text.Length > 300 ? text[..300] + "…" : text)}";
+                await log.WriteAsync(request.AuditCompanyId!.Value, "Connection", request.AuditConnectionId?.ToString() ?? "-", userId, "query.run", ok, ok ? "ok" : "failed",
+                    detail: detail, collapse: false, rows: rows);
+            };
+
             // the catalog's keyword index (ArangoSearch) for enterprise search; built in the background, scans are used until it is ready
             _ = Task.Run(() => app.Services.GetRequiredService<ArangoGraphService>().EnsureCatalogSearchAsync());
 
@@ -868,6 +885,8 @@ namespace ValuePulse.Backend
             });
 
             // WorkIQ: local drive copied to the cloud connection (each company at its own interval)
+            // the audit log is kept Audit:RetentionDays (default 365 days)
+            RecurringJob.AddOrUpdate("audit-retention", () => ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.PurgeAsync(), Cron.Daily(3));
             RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>(
                 "workiq-cloud-sync", s => s.SyncAllAsync(), "*/5 * * * *");
             RecurringJob.AddOrUpdate<QualityJobService>(

@@ -137,6 +137,11 @@ public sealed class OntologyMcpController : ControllerBase
     {
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
+        // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
+        var argsText = args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+            .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
+                detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
         string S(string k) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(k, out var v) ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()) : null;
         long Pid() => long.TryParse(S("product_id"), out var x) ? x : throw new McpError(-32602, "product_id is required.");
         async Task Need(long pid, string perm)
@@ -153,6 +158,7 @@ public sealed class OntologyMcpController : ControllerBase
                     var products = await _db.Products.AsNoTracking().Where(x => x.CompanyId == _user.CompanyId && x.Kit == "360" && x.Status != "deleted")
                         .Select(x => new { x.Id, x.Name }).ToListAsync(ct);
                     var list = new List<object>();
+                    using var quiet = ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog.Quiet(); // listing isn't reading each product
                     foreach (var x in products)
                         if (await _access.HasProductPermissionAsync(x.Id, "productOntologyRead", User, ct))
                         {

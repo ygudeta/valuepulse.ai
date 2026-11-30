@@ -16,6 +16,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// out of administration.
 /// </summary>
 [ApiController]
+[ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Access")]
 [Route("access")]
 public sealed partial class AccessManagementController : ControllerBase
 {

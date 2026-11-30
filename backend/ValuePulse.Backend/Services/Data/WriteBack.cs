@@ -77,8 +77,10 @@ public sealed class WriteBackService
 
     public WriteBackService(AppDbContext db, ArangoGraphService arango, SqlGlotClient glot, PostgresRepository pg, MySQLRepository mysql,
         SQLServerRepository mssql, OracleRepository oracle, DatabricksRepository databricks, BigQueryRepository bigquery, SnowflakeRepository snowflake, ILogger<WriteBackService> log,
-        PublishedLineageService lineage)
-    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; _lineage = lineage; }
+        PublishedLineageService lineage, ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog? audit = null)
+    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; _lineage = lineage; _audit = audit; }
+
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog? _audit;
 
     private static string? DialectOf(string? platform) => platform?.ToLowerInvariant() switch
     {
@@ -312,6 +314,13 @@ public sealed class WriteBackService
         await _db.SaveChangesAsync(ct);
         await RecordLineageAsync(repositoryId, connection, target, req.Kind.ToLowerInvariant(), statement, row.Id, companyId, userId, ct, req);
         _log.LogInformation("Write-back: user {User} created {Kind} {Target} on connection {Connection}", userId, row.Kind, target, connection.Id);
+        try
+        {
+            if (_audit != null)
+                await _audit.WriteAsync(companyId, "Connection", connection.Id.ToString(), userId, "writeback." + row.Kind, true, "writeback",
+                    detail: $"{target}: {(statement.Length > 380 ? statement[..380] + "…" : statement)}", collapse: false, ct: ct);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Write-back audit event failed"); }
         return new WriteBackResult(row.Id, row.Kind, target, statement);
     }
 }

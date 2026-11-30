@@ -23,6 +23,7 @@ public sealed class DataAccessExpiryPayload { public DateTime Until { get; set; 
 /// (Access › Data access). See <see cref="DataAccessRequests"/>.
 /// </summary>
 [ApiController]
+[ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("DataAccess")]
 [Route("access/data")]
 public sealed class DataAccessController : ControllerBase
 {

@@ -88,6 +88,15 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 return CreateErrorResponse("Please enter a valid search query.");
             }
+            // the question is in the audit log (first 200 characters), with the mode and the source it was asked on
+            try
+            {
+                var q = request.Query.Length > 200 ? request.Query[..200] + "…" : request.Query;
+                await Context.GetHttpContext()!.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+                    .WriteAsync(_currentUser.CompanyId, "Chat", request.ThreadId ?? request.SessionId ?? "-", _currentUser.UserId, "chat.ask", true, request.Mode.ToString().ToLowerInvariant(),
+                        detail: request.Source != null ? $"[{request.Source.From} {request.Source.Entity}] {q}" : q, collapse: false);
+            }
+            catch { /* auditing never blocks a question */ }
             // PulseIQ itself; web search and personal apps each have their own permission; product data stays per product
             if (!Can("pulseiqAccess"))
                 return CreateErrorResponse("You don't have access to PulseIQ yet. Ask an admin to add it to your role or team.");

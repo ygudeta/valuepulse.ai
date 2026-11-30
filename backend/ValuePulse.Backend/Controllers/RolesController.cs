@@ -22,6 +22,7 @@ namespace ValuePulse.Backend.API.Controllers
     /// Roles: anyone signed in can read their company's roles (share dialogs pick them); every change needs the matching
     /// roles: permission and goes through <see cref="DirectoryGuard"/> (no escalation, no lock-out).
     /// </summary>
+    [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Role")]
     [Route("roles")]
     [ApiController]
     public class RolesController : ControllerBase

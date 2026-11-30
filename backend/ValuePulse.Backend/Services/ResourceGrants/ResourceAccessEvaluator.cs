@@ -206,7 +206,9 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     && JwtScopeClaims.HasScope(user, sk, pk));
 
     /// <summary>Kinds whose single-resource accesses are recorded for the Audit tab.</summary>
-    private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection;
+    /// <summary>Kinds whose single-resource checks are recorded (collapsed for 5 minutes per person and action); list views aren't.</summary>
+    private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection
+        or ResourceGrantKinds.Repository or ResourceGrantKinds.BiBoard or ResourceGrantKinds.Explorer;
 
     public Task<bool> HasProductPermissionAsync(long productId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
         EvaluateOneAsync(ResourceGrantKinds.Product, productId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);

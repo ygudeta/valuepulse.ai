@@ -29,6 +29,7 @@ using ValuePulse.Backend.API.Services.Auth;
 namespace ValuePulse.Backend.API.Controllers
 {
     [ApiController]
+    [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Job")]
     [Route("jobs")] // Standardized route
     public class JobsController : ControllerBase
     {

@@ -58,6 +58,11 @@ if [ -d "$WS/local-dev/search" ]; then
   mkdir -p "$REPO/local-dev/search"
   rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
 fi
+# audit trail test
+if [ -d "$WS/local-dev/audit" ]; then
+  mkdir -p "$REPO/local-dev/audit"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/audit/" "$REPO/local-dev/audit/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

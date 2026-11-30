@@ -23,6 +23,7 @@ namespace ValuePulse.Backend.API.Controllers
     /// People: anyone signed in can read their company's directory (share dialogs pick people); changes need the matching
     /// users: permission and go through <see cref="DirectoryGuard"/>. Everyone may edit their own name and picture.
     /// </summary>
+    [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("User")]
     [Route("users")]
     [ApiController]
     public class UsersController : ControllerBase

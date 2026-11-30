@@ -208,6 +208,7 @@ namespace ValuePulse.Backend.API.Service
         /// </summary>
         private async Task<List<UniversalSearchDocument>> OnlyPermittedAssetsAsync(List<UniversalSearchDocument> docs)
         {
+            using var quiet = ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog.Quiet(); // filtering results isn't an access
             static string? Part(string? id, string prefix) =>
                 id != null && id.StartsWith(prefix, StringComparison.Ordinal) ? id[prefix.Length..].Split('/')[0] : null;
             static (string Kind, string Id, string Key)? Governed(UniversalSearchDocument d)

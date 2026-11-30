@@ -433,6 +433,7 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.ResourceId, e.AtUtc });
+                entity.HasIndex(e => new { e.CompanyId, e.AtUtc }); // the company-wide audit log
             });
 
             modelBuilder.Entity<AccessLevelDb>(entity =>

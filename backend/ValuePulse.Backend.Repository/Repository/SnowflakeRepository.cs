@@ -456,6 +456,7 @@ namespace ValuePulse.Backend.Repository.Repository
         /// <summary>A query whose rows are read as they arrive (large results, Arrow streaming), with the regular normalisation, safety check and a higher row cap.</summary>
         public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.Snowflake);
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
             var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
@@ -486,6 +487,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var snowflakeParameters = new SnowflakeConnectionParameters
             {
                 Account = authConnection.Resource.Account,
@@ -609,6 +611,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, string normalizedSql)
         {
+            QueryAudit.Record(request, rowCount, success, normalizedSql);
             try
             {
                 var dialect = request.Dialect ?? "snowflake";

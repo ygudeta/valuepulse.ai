@@ -35,6 +35,10 @@ namespace ValuePulse.Backend.API.Service
         public List<string> Hints { get; set; } = new();
         /// <summary>what the person asked for, as shown ("revenue note")</summary>
         public string Display { get; set; } = "";
+        /// <summary>the words as typed, when a mistyped word was corrected ("formla" → "formula")</summary>
+        public string? CorrectedFrom { get; set; }
+        /// <summary>terms found in at least one result</summary>
+        public HashSet<string> Matched { get; set; } = new();
         /// <summary>group key → hits, in display order</summary>
         public List<(string Key, string Title, List<EverythingHit> Hits)> Groups { get; set; } = new();
         public int Total => Groups.Sum(g => g.Hits.Count);
@@ -78,7 +82,8 @@ namespace ValuePulse.Backend.API.Service
 
         /// <summary>The words to match: no stop words, no asset-type or file-type words, simple plural → singular, at most six.</summary>
         public static List<string> SearchTerms(string? text) =>
-            Words(text).Where(w => w.Length >= 3 && !StopWords.Contains(w) && !TypeWords.ContainsKey(w)).Select(Singular).Distinct().Take(6).ToList();
+            Words(text).Where(w => (w.Length >= 3 || (w.Length == 2 && w.Any(char.IsDigit))) && !StopWords.Contains(w) && !TypeWords.ContainsKey(w))
+                .Select(Singular).Distinct().Take(6).ToList();
 
         /// <summary>The file-type words of the question (note, deck, spreadsheet…).</summary>
         public static List<string> TypeHints(string? text) => Words(text).Where(TypeWords.ContainsKey).Distinct().ToList();
@@ -97,6 +102,25 @@ namespace ValuePulse.Backend.API.Service
             if (terms.Count == 0 && hints.Count > 0) { terms = hints.Select(Singular).Distinct().ToList(); hints = new(); }
             var result = new EverythingResults { Terms = terms, Hints = hints, Display = string.Join(" ", terms.Concat(hints)) };
             if (terms.Count == 0) return result;
+            result = await SearchTermsAsync(result, query, focus, companyId, userId, ct);
+            if (result.Total > 0 && terms.All(t => result.Matched.Contains(t))) return result;
+
+            // a word found nowhere is probably mistyped: try the nearest word of the catalog's names (shown only when the
+            // corrected search finds something this person can see, so a correction never reveals a hidden item)
+            var vocabulary = await VocabularyAsync(companyId, ct);
+            var corrected = terms.Select(t => result.Matched.Contains(t) || vocabulary.Contains(t) ? t : Nearest(t, vocabulary) ?? t).ToList();
+            if (corrected.SequenceEqual(terms)) return result;
+            var retry = new EverythingResults { Terms = corrected, Hints = hints, Display = string.Join(" ", corrected.Concat(hints)) };
+            retry = await SearchTermsAsync(retry, query, focus, companyId, userId, ct);
+            if (retry.Total == 0) return result;
+            retry.CorrectedFrom = string.Join(" ", Words(query).Where(w => !StopWords.Contains(w)));
+            return retry;
+        }
+
+        private async Task<EverythingResults> SearchTermsAsync(EverythingResults result, string query, IReadOnlyCollection<string>? focus, long companyId, long? userId, CancellationToken ct)
+        {
+            var terms = result.Terms;
+            var hints = result.Hints;
 
             var tasks = new[]
             {
@@ -138,10 +162,68 @@ namespace ValuePulse.Backend.API.Service
                 }
             foreach (var g in groups.OrderBy(g => focused.Contains(g.Key) ? 0 : 1))
             {
-                var hits = all.Where(h => g.Kinds.Contains(h.Kind)).OrderByDescending(h => h.Score).ThenBy(h => h.Name).Take(g.Max).ToList();
+                var hits = all.Where(h => g.Kinds.Contains(h.Kind)).OrderByDescending(h => h.Score).ThenBy(h => h.Name).ToList();
+                // weak matches don't pad a group: under a third of its best hit is noise ("performance" alone for "constructor performance")
+                if (hits.Count > 0) hits = hits.Where(h => h.Score >= hits[0].Score * 0.35).Take(g.Max).ToList();
+                // three or more words: a hit with only one of them is about something else ("results" for "laboratory test results")
+                if (terms.Count >= 3)
+                    hits = hits.Where(h => Score(terms, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1), (string.Join(" ", h.Matches), 1)).Matched >= 2).ToList();
                 if (hits.Count > 0) result.Groups.Add((g.Key, g.Title, hits));
             }
+            // which words were found at all (in a name or text of any kept hit)
+            foreach (var t in terms)
+                if (result.Groups.SelectMany(x => x.Hits).Any(h => Score(new List<string> { t }, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1)).Matched > 0 || h.Matches.Any(m => m.Contains(t, StringComparison.OrdinalIgnoreCase))))
+                    result.Matched.Add(t);
             return result;
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (HashSet<string> Words, DateTime At)> Vocabularies = new();
+
+        /// <summary>Words of the company's product, dashboard, concept, saved-query and file names (cached 5 minutes).</summary>
+        private async Task<HashSet<string>> VocabularyAsync(long companyId, CancellationToken ct)
+        {
+            if (Vocabularies.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(5)) return hit.Words;
+            var names = new List<string?>();
+            using (var scope = _scopes.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                names.AddRange(await db.Products.AsNoTracking().Where(p => p.CompanyId == companyId).Select(p => p.Name).ToListAsync(ct));
+                names.AddRange(await db.Explorers.AsNoTracking().Where(q => q.CompanyId == companyId).Select(q => q.Name).ToListAsync(ct));
+                names.AddRange(await db.WorkIqFiles.AsNoTracking().Where(f => f.CompanyId == companyId).Select(f => f.Name).ToListAsync(ct));
+            }
+            try
+            {
+                names.AddRange(await _graph.QueryAsync<string?>("FOR b IN Board FILTER b.companyId == @co RETURN b.name", new Dictionary<string, object> { ["co"] = companyId }));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "vocabulary: boards"); }
+            var words = names.SelectMany(n => Words(n)).Where(w => w.Length >= 3).Select(Singular).ToHashSet();
+            Vocabularies[companyId] = (words, DateTime.UtcNow);
+            return words;
+        }
+
+        /// <summary>The closest vocabulary word: one edit for short words, two for longer ones; same first letter.</summary>
+        private static string? Nearest(string word, HashSet<string> vocabulary)
+        {
+            if (word.Length < 4 || word.Any(char.IsDigit)) return null;
+            var max = word.Length <= 5 ? 1 : 2;
+            return vocabulary.Where(v => v[0] == word[0] && Math.Abs(v.Length - word.Length) <= max)
+                .Select(v => (v, d: Distance(word, v))).Where(x => x.d <= max).OrderBy(x => x.d).ThenBy(x => x.v.Length).Select(x => x.v).FirstOrDefault();
+        }
+
+        /// <summary>Edit distance with transpositions (optimal string alignment).</summary>
+        private static int Distance(string a, string b)
+        {
+            var d = new int[a.Length + 1, b.Length + 1];
+            for (var i = 0; i <= a.Length; i++) d[i, 0] = i;
+            for (var j = 0; j <= b.Length; j++) d[0, j] = j;
+            for (var i = 1; i <= a.Length; i++)
+                for (var j = 1; j <= b.Length; j++)
+                {
+                    var cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                    d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
+                    if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1);
+                }
+            return d[a.Length, b.Length];
         }
 
         private async Task<List<EverythingHit>> Safe(string what, Func<Task<List<EverythingHit>>> run)
@@ -163,12 +245,10 @@ namespace ValuePulse.Backend.API.Service
             {
                 var best = 0.0;
                 foreach (var (text, weight) in fields)
-                    if (!string.IsNullOrEmpty(text) && text.Contains(t, StringComparison.OrdinalIgnoreCase))
-                    {
-                        // a whole word counts more than part of a longer one
-                        var whole = Regex.IsMatch(text, $@"(?<![a-z0-9]){Regex.Escape(t)}", RegexOptions.IgnoreCase);
-                        best = Math.Max(best, whole ? weight : weight * 0.6);
-                    }
+                    // a word counts where a word starts ("event" in "events", not "action" in "transaction")
+                    if (!string.IsNullOrEmpty(text) && text.Contains(t, StringComparison.OrdinalIgnoreCase)
+                        && Regex.IsMatch(text, $@"(?<![a-z0-9]){Regex.Escape(t)}", RegexOptions.IgnoreCase))
+                        best = Math.Max(best, weight);
                 if (best > 0) { matched++; score += best; }
             }
             // every term matched beats a partial match
@@ -465,13 +545,17 @@ namespace ValuePulse.Backend.API.Service
             if (phrase.Split(' ').Length < 2) phrase = "";
             var kinds = new HashSet<string>(hints.SelectMany(h => TypeWords.TryGetValue(h, out var k) ? k : Array.Empty<string>()), StringComparer.OrdinalIgnoreCase);
             var best = new Dictionary<string, EverythingHit>(StringComparer.Ordinal);
+            var fromKeyword = new HashSet<UniversalSearchDocument>(keyword);
             foreach (var d in dense.Concat(keyword))
             {
                 var fullText = d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("text", out var tx) ? tx?.ToString() : null;
                 var body = string.IsNullOrWhiteSpace(fullText) ? d.Description : fullText;
                 var (score, matched) = Score(terms, (d.Name, 7), (body, 2));
-                var rel = d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("relevance_score", out var r) && double.TryParse(r?.ToString(), out var v) ? v : 0;
-                // a passage without any of the words is kept only when the meaning is very close
+                // meaning: the raw vector similarity of the dense retrieval (the reranked relevance_score has boosts added;
+                // keyword retrieval's fused rank isn't a similarity at all)
+                var rel = !fromKeyword.Contains(d) && d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("similarity", out var r) && double.TryParse(r?.ToString(), out var v) ? v : 0;
+                // a passage without any of the words is kept only when the meaning is very close — measured by vector
+                // similarity; keyword retrieval's fused rank scores aren't similarities, so those need a word
                 if (matched == 0 && rel < 0.55) continue;
                 // some of the words, not all: below every file that has them all
                 if (terms.Count > 1 && matched < terms.Count) score *= 0.5;

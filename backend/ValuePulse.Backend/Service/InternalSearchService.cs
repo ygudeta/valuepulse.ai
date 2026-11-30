@@ -467,6 +467,7 @@ namespace ValuePulse.Backend.API.Service
             };
 
             doc.AdditionalPayload["relevance_score"] = point.Score;
+            doc.AdditionalPayload["similarity"] = point.Score; // the raw score, never boosted by reranking
             return doc;
         }
     }

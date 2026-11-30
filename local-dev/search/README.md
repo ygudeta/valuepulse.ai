@@ -26,3 +26,17 @@ of the best are dropped; with three or more words, a hit needs at least two; mea
 vector similarity (the reranker's boosted score let every file through); a word found nowhere is corrected to the nearest
 word of the company's product, dashboard, query and file names — kept only when the corrected search finds something
 the person can see.
+
+## Relevance evaluation
+`eval_set.json` holds 58 judged questions (business user and admin): topics, dashboards, paraphrases and synonyms,
+documents, typos, nonsense (must find nothing) and permission cases (`forbid` must never appear). `eval.py` runs them
+through `GET /search/everything` for ranking variants and reports nDCG@10 (graded), group MRR (rank of the best answer
+inside its own group, as people see it), Recall@10, empty-query accuracy, permission leaks (must be 0) and median time.
+```
+ISO_TOKENS=<tokens> python3 eval.py scan arangosearch+auth arangosearch+auth+autorerank arangosearch+auth+rerank
+```
+Variants: `scan` (substring scan) or `arangosearch` (indexed BM25 with English stemming, view `vp_catalog_search`
+over tables, columns, KPIs and concepts); `+auth` authority prior (dashboards on a product, 360s including it, saved
+queries, views, favourites, certification — at most ×1.3); `+rerank` the AI model reorders the top 15 per group
+(component "Search Reranker", 8 s limit, falls back to the usual ranking); `+autorerank` only when no result has every
+word of the question. Settings: `Search:Engine`, `Search:Authority`, `Search:Rerank` (off | auto | always).

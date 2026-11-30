@@ -742,6 +742,9 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // the catalog's keyword index (ArangoSearch) for enterprise search; built in the background, scans are used until it is ready
+            _ = Task.Run(() => app.Services.GetRequiredService<ArangoGraphService>().EnsureCatalogSearchAsync());
+
             if (!app.Environment.IsDevelopment() || app.Configuration.GetValue("ForwardedHeaders:Enabled", false))
                 app.UseForwardedHeaders();
             if (!app.Environment.IsDevelopment())

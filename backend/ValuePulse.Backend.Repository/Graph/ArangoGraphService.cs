@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -61,14 +62,78 @@ namespace ValuePulse.Backend.Repository.Graph
 
 
 
+        private readonly (string Url, string Db, string User, string Password) _conn;
+
         public ArangoGraphService(string serverUrl, string dbName, string username, string password, ILogger<ArangoGraphService> logger)
         {
+            _conn = (serverUrl.TrimEnd('/'), dbName, username, password);
             var transport = ArangoTransport.Create(serverUrl, dbName, username, password);
             _client = new ArangoDBClient(transport, new SystemTextJsonSerializer());
             //_client = new ArangoDBClient(transport);
             _cursorApi = _client.Cursor;
 
             _logger = logger;
+        }
+
+        public const string CatalogSearchView = "vp_catalog_search";
+        public const string TextAnalyzer = "vp_text_en";
+        private static volatile bool _catalogSearchReady;
+
+        /// <summary>
+        /// The catalog's keyword index (ArangoSearch): an English text analyzer (lower case, no accents, stemming) and one
+        /// view over tables, columns, KPIs and ontology concepts, ranked with BM25. Idempotent; safe to call on every start.
+        /// </summary>
+        public async Task<bool> EnsureCatalogSearchAsync()
+        {
+            if (_catalogSearchReady) return true;
+            using var http = new HttpClient { BaseAddress = new Uri($"{_conn.Url}/_db/{_conn.Db}/"), Timeout = TimeSpan.FromSeconds(60) };
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{_conn.User}:{_conn.Password}")));
+            async Task<bool> Ok(HttpResponseMessage r, string what)
+            {
+                if (r.IsSuccessStatusCode || (int)r.StatusCode == 409) return true; // 409: already there
+                _logger.LogWarning("Catalog search: {What} failed: {Status} {Body}", what, (int)r.StatusCode, await r.Content.ReadAsStringAsync());
+                return false;
+            }
+            try
+            {
+                if ((await http.GetAsync($"_api/analyzer/{TextAnalyzer}")).StatusCode == System.Net.HttpStatusCode.NotFound
+                    && !await Ok(await http.PostAsync("_api/analyzer", Json(new
+                    {
+                        name = TextAnalyzer,
+                        type = "text",
+                        properties = new { locale = "en", @case = "lower", accent = false, stemming = true, stopwords = Array.Empty<string>() },
+                        features = new[] { "frequency", "norm", "position" },
+                    })), "analyzer")) return false;
+                var fields = new Dictionary<string, object>
+                {
+                    ["Table"] = Link("name", "friendlyName", "summary", "fullName"),
+                    ["Column"] = Link("name", "businessMeaning"),
+                    ["TableKpi"] = Link("title", "description"),
+                    ["OntologyConcept"] = Link("label", "description", "keywords", "synonyms"),
+                };
+                var exists = (await http.GetAsync($"_api/view/{CatalogSearchView}")).IsSuccessStatusCode;
+                var ok = exists
+                    ? await Ok(await http.PatchAsync($"_api/view/{CatalogSearchView}/properties", Json(new { links = fields })), "view links")
+                    : await Ok(await http.PostAsync("_api/view", Json(new { name = CatalogSearchView, type = "arangosearch", links = fields })), "view");
+                _catalogSearchReady = ok;
+                if (ok) _logger.LogInformation("Catalog search index ready ({View})", CatalogSearchView);
+                return ok;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogWarning(ex, "Catalog search index unavailable");
+                return false;
+            }
+
+            // Arango doesn't accept chunked request bodies: send buffered JSON with a length
+            static StringContent Json(object body) => new(System.Text.Json.JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
+
+            static object Link(params string[] names) => new
+            {
+                includeAllFields = false,
+                fields = names.ToDictionary(n => n, _ => (object)new { analyzers = new[] { TextAnalyzer, "identity" } }),
+            };
         }
 
         // ====================================================================

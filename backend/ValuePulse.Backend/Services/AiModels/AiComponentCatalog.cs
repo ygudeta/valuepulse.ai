@@ -216,6 +216,11 @@ public static class AiComponentCatalog
             new("ai-orchestrator-summarization", "AI Orchestrator Summarization", "Service", "search", "Search", "tier2", "Summarizes search results into an at-a-glance section."),
             new("external-search-synthesizer", "External Search Synthesizer", "Service", "search", "Search", "tier2", "Turns external search results into documents the search page can show."),
             new("web-search", "Web Search", "Service", "search", "Search", "tier2", "Searches the web with Claude's web search tool (Claude models only)."),
+            new("search-reranker", "Search Reranker", "Service", "search", "Search", "tier2", "Reorders enterprise search results by how well they answer the question, and drops unrelated ones (Search:Rerank)."),
+            new("bi-calc-assistant", "PulseBI Formula Assistant", "Agent", "dashboard-builder", "Dashboard Builder", "tier2", "Writes a calculated field's formula from a plain-language description."),
+            new("pulseiq-decisioniq", "PulseIQ · DecisionIQ", "Agent", "search", "Search", "tier2", "Answers what-if and optimisation questions with DecisionIQ scenarios."),
+            new("workiq-title", "WorkIQ File Title", "Service", "workiq", "WorkIQ", "tier3", "Names new WorkIQ files from their content."),
+            new("sql-result-insight", "SQL Result Insight", "Agent", "explorer", "Explorer", "tier1", "Explains what a query's results show."),
         };
 
     private sealed record ComponentDefinition(

@@ -28,6 +28,18 @@ namespace ValuePulse.Backend.API.Service
         internal UniversalSearchDocument Doc { get; set; } = new();
     }
 
+    /// <summary>How enterprise search ranks (defaults from configuration Search:*; the evaluation compares variants).</summary>
+    public sealed class SearchOptions
+    {
+        /// <summary>"arangosearch" (indexed BM25 with stemming) or "scan" (substring scan, the original)</summary>
+        public string Engine { get; set; } = "arangosearch";
+        /// <summary>lift items many things depend on (dashboards on a product, KPIs on a table, views, certification)</summary>
+        public bool Authority { get; set; } = true;
+        /// <summary>let the AI model reorder the top candidates: "off", "always", or "auto" — only when no result contains every
+        /// word of the question (paraphrases, synonyms), where word matching is weakest</summary>
+        public string Rerank { get; set; } = "auto";
+    }
+
     public sealed class EverythingResults
     {
         public List<string> Terms { get; set; } = new();
@@ -46,6 +58,19 @@ namespace ValuePulse.Backend.API.Service
 
     public partial class InternalSearchService
     {
+        private SearchOptions _options = new();
+
+        private SearchOptions DefaultSearchOptions()
+        {
+            var cfg = _http.HttpContext?.RequestServices.GetService<IConfiguration>();
+            return new SearchOptions
+            {
+                Engine = cfg?["Search:Engine"] ?? "arangosearch",
+                Authority = cfg?.GetValue("Search:Authority", true) ?? true,
+                Rerank = cfg?["Search:Rerank"] ?? "auto",
+            };
+        }
+
         private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
         {
             "the", "and", "for", "are", "any", "all", "our", "with", "about", "related", "relating", "information", "info",
@@ -94,8 +119,9 @@ namespace ValuePulse.Backend.API.Service
         /// matching in every source (names weigh most), vectors for file passages; each source gets its own quota so one
         /// kind can't crowd out the others, then the usual governance filter.
         /// </summary>
-        public async Task<EverythingResults> SearchEverythingAsync(string query, IReadOnlyCollection<string>? focus, long companyId, long? userId, CancellationToken ct = default)
+        public async Task<EverythingResults> SearchEverythingAsync(string query, IReadOnlyCollection<string>? focus, long companyId, long? userId, CancellationToken ct = default, SearchOptions? options = null)
         {
+            _options = options ?? DefaultSearchOptions();
             var terms = SearchTerms(query);
             var hints = TypeHints(query);
             // a question that is only a file type ("notes", "decks"): look for those words
@@ -138,6 +164,24 @@ namespace ValuePulse.Backend.API.Service
             var kept = new HashSet<UniversalSearchDocument>(await OnlyPermittedAssetsAsync(all.Select(h => h.Doc).ToList()));
             all = all.Where(h => kept.Contains(h.Doc)).ToList();
 
+            // name coverage: the more of a name the question covers, the closer it is to what was asked for
+            // ("retail workforce" → "Retail Workforce 360" before "Retail Workforce · BigQuery Iceberg 360")
+            foreach (var h in all)
+            {
+                var nameWords = Words(h.Name).Where(w => w.Length >= 3 && !StopWords.Contains(w) && !w.All(char.IsDigit)).Select(Singular).Distinct().ToList();
+                if (nameWords.Count == 0) continue;
+                var covered = nameWords.Count(w => terms.Any(t => w.StartsWith(t, StringComparison.OrdinalIgnoreCase)));
+                h.Score *= 1 + 0.25 * covered / nameWords.Count;
+            }
+
+            // authority: among matches, what more things depend on comes first (at most ×1.3; it never decides relevance)
+            if (_options.Authority)
+            {
+                var authority = await AuthorityAsync(companyId, ct);
+                foreach (var h in all)
+                    if (authority.TryGetValue((h.Kind, h.Id ?? ""), out var boost)) h.Score *= boost;
+            }
+
             var groups = new List<(string Key, string Title, string[] Kinds, int Max)>
             {
                 ("products", "Data products", new[] { "product" }, 8),
@@ -160,8 +204,21 @@ namespace ValuePulse.Backend.API.Service
                     case "query": focused.Add("queries"); break;
                     default: focused.Add("files"); break;
                 }
+            var doRerank = _options.Rerank switch
+            {
+                "always" or "true" => true,
+                "auto" => terms.Count > 1 && !all.Any(h => Score(terms, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1), (string.Join(" ", h.Matches), 1)).Matched == terms.Count),
+                _ => false,
+            };
+            var reranked = doRerank ? await RerankAsync(query, groups.Select(g => (g.Key, all.Where(h => g.Kinds.Contains(h.Kind)).OrderByDescending(h => h.Score).Take(15).ToList())).ToList(), companyId, userId, ct) : null;
             foreach (var g in groups.OrderBy(g => focused.Contains(g.Key) ? 0 : 1))
             {
+                // the model's choice and order replace the score cut-offs; a group it left out keeps the usual cut-offs
+                if (reranked != null && reranked.TryGetValue(g.Key, out var chosen))
+                {
+                    if (chosen.Count > 0) result.Groups.Add((g.Key, g.Title, chosen.Take(g.Max).ToList()));
+                    continue;
+                }
                 var hits = all.Where(h => g.Kinds.Contains(h.Kind)).OrderByDescending(h => h.Score).ThenBy(h => h.Name).ToList();
                 // weak matches don't pad a group: under a third of its best hit is noise ("performance" alone for "constructor performance")
                 if (hits.Count > 0) hits = hits.Where(h => h.Score >= hits[0].Score * 0.35).Take(g.Max).ToList();
@@ -175,6 +232,138 @@ namespace ValuePulse.Backend.API.Service
                 if (result.Groups.SelectMany(x => x.Hits).Any(h => Score(new List<string> { t }, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1)).Matched > 0 || h.Matches.Any(m => m.Contains(t, StringComparison.OrdinalIgnoreCase))))
                     result.Matched.Add(t);
             return result;
+        }
+
+        /// <summary>
+        /// Reranking: the AI model reads the question with the top candidates of every group (name, kind, a short passage)
+        /// and returns, per group, the ones that answer or clearly relate to it, best first — paraphrases and synonyms
+        /// ("late flights" ↔ on-time performance) that word matching can't judge. Null when it fails: then the usual
+        /// score cut-offs apply, so search never depends on it.
+        /// </summary>
+        private async Task<Dictionary<string, List<EverythingHit>>?> RerankAsync(string question, List<(string Key, List<EverythingHit> Hits)> groups, long companyId, long? userId, CancellationToken ct)
+        {
+            var ids = new Dictionary<string, (string Group, EverythingHit Hit)>();
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("You rank enterprise search results. Question: \"" + question.Replace("\"", "'") + "\"");
+            sb.AppendLine("For each group, return the ids of results that answer or clearly relate to the question, most useful first.");
+            sb.AppendLine("Leave out results that only share a word but are about something else. Think of synonyms and everyday wording.");
+            sb.AppendLine("Include every group key below, with [] when none of its results relate.");
+            sb.AppendLine("Answer only JSON: {\"groups\": {\"<group>\": [\"<id>\", ...]}}");
+            var n = 0;
+            foreach (var (key, hits) in groups.Where(g => g.Hits.Count > 0))
+            {
+                sb.AppendLine($"\n[{key}]");
+                foreach (var h in hits)
+                {
+                    var id = $"r{++n}";
+                    ids[id] = (key, h);
+                    var text = Regex.Replace(h.Snippet ?? "", @"<[^>]+>|\s+", " ").Trim();
+                    sb.AppendLine($"{id}: {h.Name} — {h.Subtitle}{(text.Length > 0 ? " — " + (text.Length > 160 ? text[..160] : text) : "")}");
+                }
+            }
+            if (n == 0) return new();
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var ai = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Connectors.AI.OpenAIService>();
+                // search never waits on the model: past the limit the usual ranking is used
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(TimeSpan.FromSeconds(8));
+                var call = ai.GetChatCompletionAsync(sb.ToString(), new ValuePulse.Backend.Connectors.AI.AiModelRequestContext
+                {
+                    CompanyId = companyId, UserId = userId, SessionId = "rerank-" + Guid.NewGuid().ToString("N")[..10],
+                    ComponentId = "search-reranker", ComponentName = "Search Reranker", TierKey = "tier2",
+                }, limit.Token);
+                if (await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(8), ct)) != call)
+                {
+                    limit.Cancel();
+                    _logger.LogInformation("Search reranking took over 8 s; using the usual ranking");
+                    return null;
+                }
+                var raw = await call;
+                var json = Regex.Match(raw ?? "", @"\{[\s\S]*\}").Value;
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                var result = new Dictionary<string, List<EverythingHit>>();
+                foreach (var g in doc.RootElement.GetProperty("groups").EnumerateObject())
+                {
+                    var list = new List<EverythingHit>();
+                    foreach (var idEl in g.Value.EnumerateArray())
+                        if (idEl.GetString() is { } id && ids.TryGetValue(id, out var x) && x.Group == g.Name && !list.Contains(x.Hit)) list.Add(x.Hit);
+                    // keep the model's order visible in the scores (the JSON API sorts by score)
+                    for (var i = 0; i < list.Count; i++) list[i].Score = 100 - i + list[i].Score / 1000;
+                    result[g.Name] = list;
+                }
+                return result;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Search reranking failed; using score cut-offs");
+                return null;
+            }
+        }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (Dictionary<(string, string), double> Boost, DateTime At)> Authorities = new();
+
+        /// <summary>
+        /// How much depends on each product, dashboard and table — a PageRank-like prior from the catalog graph:
+        /// products: dashboards built on them, 360s that include them, saved queries, certification, being a 360;
+        /// dashboards: views, favourites, certification; tables: products and saved queries on them.
+        /// Boost = 1 + 0.3 × log(1 + dependants) / log(1 + most dependants of that kind). Cached 10 minutes.
+        /// </summary>
+        private async Task<Dictionary<(string, string), double>> AuthorityAsync(long companyId, CancellationToken ct)
+        {
+            if (Authorities.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(10)) return hit.Boost;
+            var raw = new Dictionary<(string, string), double>();
+            void Add(string kind, string? id, double v) { if (!string.IsNullOrEmpty(id) && v > 0) raw[(kind, id)] = raw.GetValueOrDefault((kind, id)) + v; }
+            try
+            {
+                var boards = await _graph.QueryAsync<BoardAuthority>(@"
+                    FOR b IN Board FILTER b.companyId == @co
+                        RETURN { Key: b._key, Views: LENGTH(ATTRIBUTES(b.viewedBy || {})), Favs: LENGTH(b.favoritedBy || []),
+                                 Certified: b.certified != null AND b.certified.stale != true,
+                                 Products: (FOR s IN (b.sources || []) FILTER s.from == 'product' RETURN TO_STRING(s.entity)) }",
+                    new Dictionary<string, object> { ["co"] = companyId });
+                foreach (var b in boards)
+                {
+                    Add("dashboard", b.Key, b.Views + 2 * b.Favs + (b.Certified ? 5 : 0));
+                    foreach (var p in b.Products ?? new()) Add("product", p, 3);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "authority: boards"); }
+            using (var scope = _scopes.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var products = await db.Products.AsNoTracking().Where(p => p.CompanyId == companyId)
+                    .Select(p => new { p.Id, p.Kit, p.Assets, p.RepositoryId, p.CertificationJson }).ToListAsync(ct);
+                foreach (var p in products)
+                {
+                    if (p.Kit == "360") Add("product", p.Id.ToString(), 3);
+                    if (p.CertificationJson != null && p.CertificationJson.Contains("certified", StringComparison.OrdinalIgnoreCase)
+                        && !p.CertificationJson.Contains("uncertified", StringComparison.OrdinalIgnoreCase)) Add("product", p.Id.ToString(), 5);
+                    foreach (var a in p.Assets ?? new()) Add("product", a.ToString(), 2);
+                    Add("table", p.RepositoryId, 3);
+                }
+                foreach (var q in await db.Explorers.AsNoTracking().Where(q => q.CompanyId == companyId).Select(q => new { q.SourceFrom, q.SourceEntity }).ToListAsync(ct))
+                    Add(q.SourceFrom == "product" ? "product" : "table", q.SourceEntity?.Replace("Table/", ""), 1);
+            }
+            var boost = new Dictionary<(string, string), double>();
+            foreach (var kind in raw.Keys.Select(k => k.Item1).Distinct())
+            {
+                var max = Math.Log(1 + raw.Where(kv => kv.Key.Item1 == kind).Max(kv => kv.Value));
+                foreach (var kv in raw.Where(kv => kv.Key.Item1 == kind))
+                    boost[kv.Key] = 1 + 0.3 * (max > 0 ? Math.Log(1 + kv.Value) / max : 0);
+            }
+            Authorities[companyId] = (boost, DateTime.UtcNow);
+            return boost;
+        }
+
+        private sealed class BoardAuthority
+        {
+            public string Key { get; set; } = "";
+            public int Views { get; set; }
+            public int Favs { get; set; }
+            public bool Certified { get; set; }
+            public List<string>? Products { get; set; }
         }
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (HashSet<string> Words, DateTime At)> Vocabularies = new();
@@ -355,7 +544,17 @@ namespace ValuePulse.Backend.API.Service
 
         private async Task<List<EverythingHit>> KpiHitsAsync(List<string> terms)
         {
-            var rows = await _graph.QueryAsync<KpiRow>(@"
+            var indexed = await IndexedAsync();
+            var rows = await _graph.QueryAsync<KpiRow>(indexed ? @"
+                LET q = TOKENS(@text, 'vp_text_en')
+                FOR k IN vp_catalog_search SEARCH ANALYZER(k.title IN q OR k.description IN q, 'vp_text_en')
+                    OPTIONS { collections: ['TableKpi'] }
+                    SORT BM25(k) DESC
+                    LET t = DOCUMENT(CONCAT('Table/', k.tableId))
+                    FILTER t != null
+                    LIMIT 400
+                    RETURN { Key: k._key, Title: k.title, Description: k.description, Expression: k.expression,
+                             TableKey: k.tableId, Table: t.friendlyName || t.name, Tested: TO_STRING(k.isTested) }" : @"
                 FOR k IN TableKpi
                     LET txt = LOWER(CONCAT_SEPARATOR(' ', k.title, k.description))
                     FILTER LENGTH(FOR x IN @terms FILTER CONTAINS(txt, x) RETURN 1) > 0
@@ -364,7 +563,7 @@ namespace ValuePulse.Backend.API.Service
                     LIMIT 400
                     RETURN { Key: k._key, Title: k.title, Description: k.description, Expression: k.expression,
                              TableKey: k.tableId, Table: t.friendlyName || t.name, Tested: TO_STRING(k.isTested) }",
-                new Dictionary<string, object> { ["terms"] = terms });
+                indexed ? new Dictionary<string, object> { ["text"] = string.Join(' ', terms) } : new Dictionary<string, object> { ["terms"] = terms });
             var hits = new List<EverythingHit>();
             // one card per KPI name (the same KPI on bronze / silver / gold copies), tested ones first
             foreach (var group in rows.GroupBy(r => (r.Title ?? "").Trim().ToLowerInvariant()))
@@ -402,15 +601,34 @@ namespace ValuePulse.Backend.API.Service
             public string? Column { get; set; }
         }
 
+        /// <summary>Whether to use the catalog's keyword index (ArangoSearch, BM25 + stemming) instead of scanning every document.</summary>
+        private async Task<bool> IndexedAsync() =>
+            string.Equals(_options.Engine, "arangosearch", StringComparison.OrdinalIgnoreCase) && await _graph.EnsureCatalogSearchAsync();
+
         private async Task<List<EverythingHit>> TableHitsAsync(List<string> terms)
         {
             var bind = new Dictionary<string, object> { ["terms"] = terms };
-            var direct = await _graph.QueryAsync<TableRow>(@"
+            var indexed = await IndexedAsync();
+            if (indexed) bind = new Dictionary<string, object> { ["text"] = string.Join(' ', terms) };
+            var direct = await _graph.QueryAsync<TableRow>(indexed
+                ? @"LET q = TOKENS(@text, 'vp_text_en')
+                    FOR t IN vp_catalog_search SEARCH ANALYZER(t.name IN q OR t.friendlyName IN q OR t.summary IN q OR t.fullName IN q, 'vp_text_en')
+                        OPTIONS { collections: ['Table'] }
+                        SORT BM25(t) DESC LIMIT 300
+                        RETURN { Key: t._key, Name: t.name, Friendly: t.friendlyName, Summary: t.summary, Full: t.fullName, Seen: TO_STRING(t.lastSeenAt) }"
+                : @"
                 FOR t IN Table
                     LET txt = LOWER(CONCAT_SEPARATOR(' ', t.name, t.friendlyName, t.summary))
                     FILTER LENGTH(FOR x IN @terms FILTER CONTAINS(txt, x) RETURN 1) > 0
                     RETURN { Key: t._key, Name: t.name, Friendly: t.friendlyName, Summary: t.summary, Full: t.fullName, Seen: TO_STRING(t.lastSeenAt) }", bind);
-            var viaColumns = await _graph.QueryAsync<TableRow>(@"
+            var viaColumns = await _graph.QueryAsync<TableRow>(indexed
+                ? @"LET q = TOKENS(@text, 'vp_text_en')
+                    FOR c IN vp_catalog_search SEARCH ANALYZER(c.name IN q OR c.businessMeaning IN q, 'vp_text_en')
+                        OPTIONS { collections: ['Column'] }
+                        SORT BM25(c) DESC LIMIT 600
+                        FOR t IN 1..1 INBOUND c HasColumn
+                        RETURN { Key: t._key, Name: t.name, Friendly: t.friendlyName, Summary: t.summary, Full: t.fullName, Seen: TO_STRING(t.lastSeenAt), Column: c.name }"
+                : @"
                 FOR c IN Column
                     LET txt = LOWER(CONCAT_SEPARATOR(' ', c.name, c.businessMeaning))
                     FILTER LENGTH(FOR x IN @terms FILTER CONTAINS(txt, x) RETURN 1) > 0
@@ -456,14 +674,22 @@ namespace ValuePulse.Backend.API.Service
 
         private async Task<List<EverythingHit>> ConceptHitsAsync(List<string> terms)
         {
-            var rows = await _graph.QueryAsync<ConceptRow>(@"
+            var indexed = await IndexedAsync();
+            var rows = await _graph.QueryAsync<ConceptRow>(indexed
+                ? @"LET q = TOKENS(@text, 'vp_text_en')
+                    FOR o IN vp_catalog_search SEARCH ANALYZER(o.label IN q OR o.description IN q OR o.keywords IN q OR o.synonyms IN q, 'vp_text_en')
+                        OPTIONS { collections: ['OntologyConcept'] }
+                        SORT BM25(o) DESC LIMIT 200
+                        LET words = CONCAT_SEPARATOR(' ', o.keywords, o.synonyms)
+                        RETURN { Key: o._key, Label: o.label, Description: o.description, Words: TO_STRING(words), ProductId: TO_STRING(o.productId) }"
+                : @"
                 FOR o IN OntologyConcept
                     LET words = CONCAT_SEPARATOR(' ', o.keywords, o.synonyms)
                     LET txt = LOWER(CONCAT_SEPARATOR(' ', o.label, o.description, words))
                     FILTER LENGTH(FOR x IN @terms FILTER CONTAINS(txt, x) RETURN 1) > 0
                     LIMIT 200
                     RETURN { Key: o._key, Label: o.label, Description: o.description, Words: TO_STRING(words), ProductId: TO_STRING(o.productId) }",
-                new Dictionary<string, object> { ["terms"] = terms });
+                indexed ? new Dictionary<string, object> { ["text"] = string.Join(' ', terms) } : new Dictionary<string, object> { ["terms"] = terms });
             if (rows.Count == 0) return new();
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

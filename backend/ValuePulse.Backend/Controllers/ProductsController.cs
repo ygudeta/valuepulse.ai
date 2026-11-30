@@ -705,7 +705,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// <summary>The glossary with its versions, certification, any held-back AI suggestion, and who can review it.</summary>
         private async Task<Glossary> GlossaryResponse(ProductDB product)
         {
-            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service" && u.Id != _currentUser.UserId)
                 .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
             return new Glossary { Id = product.Id.ToString(), Content = product.Glossary ?? "", Governance = product.GlossaryGovernance, Reviewers = reviewers, Me = _currentUser.UserId };
         }

@@ -23,6 +23,8 @@ namespace ValuePulse.Backend.Models.DB
         public string? DepartmentId { get; set; }
         public long? OwnerId { get; set; }
         public long RoleId { get; set; }
+        /// <summary>"person" (signs in) or "service" (an integration: signs in only with client credentials, at /oauth/token).</summary>
+        public string Kind { get; set; } = "person";
 
         [ForeignKey("CompanyId")]
         public CompanyDB? Company { get; set; }

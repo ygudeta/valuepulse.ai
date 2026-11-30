@@ -30,7 +30,7 @@ public static class WorkIqMentionScan
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var svc = scope.ServiceProvider.GetRequiredService<WorkIqService>();
                 var notify = scope.ServiceProvider.GetRequiredService<WorkIqNotify>();
-                var people = await db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Status == "active")
+                var people = await db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Status == "active")
                     .Select(u => new { u.Id, u.Name, u.Email }).ToListAsync();
                 foreach (var text in added)
                 {

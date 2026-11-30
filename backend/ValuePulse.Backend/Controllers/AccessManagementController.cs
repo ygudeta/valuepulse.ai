@@ -117,7 +117,7 @@ public sealed partial class AccessManagementController : ControllerBase
     public async Task<IActionResult> Users([FromQuery] string? q)
     {
         if (!CanView) return Deny("You don't have access to Access Management.");
-        var users = await _db.Users.AsNoTracking().Include(u => u.Role).Where(u => u.CompanyId == _me.CompanyId).OrderBy(u => u.Name).ToListAsync();
+        var users = await _db.Users.AsNoTracking().Include(u => u.Role).Where(u => u.CompanyId == _me.CompanyId && u.Kind != "service").OrderBy(u => u.Name).ToListAsync();
         if (!string.IsNullOrWhiteSpace(q))
             users = users.Where(u => (u.Name ?? "").Contains(q, StringComparison.OrdinalIgnoreCase) || (u.Email ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         var all = await _access.ForCompanyAsync(_me.CompanyId, users.Select(u => u.Id));
@@ -430,7 +430,7 @@ public sealed partial class AccessManagementController : ControllerBase
         if (!CanView && !maintainer && !team.Members.Any(m => m.UserId == _me.UserId) && !team.Everyone) return Deny("You don't have access to this team.");
         var ids = team.Members.Select(m => m.UserId).ToList();
         var users = team.Everyone
-            ? await _db.Users.AsNoTracking().Where(u => u.CompanyId == _me.CompanyId && u.Status == "active").OrderBy(u => u.Name).ToListAsync()
+            ? await _db.Users.AsNoTracking().Where(u => u.CompanyId == _me.CompanyId && u.Kind != "service" && u.Status == "active").OrderBy(u => u.Name).ToListAsync()
             : await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync();
         var lineage = AccessTeamService.Lineage(team, byKey);
         var inherited = lineage.Skip(1).SelectMany(t => t.Permissions.SelectMany(kv => kv.Value.Select(p => new { key = $"{kv.Key}:{p}", from = t.Name, fromKey = t.Key })))

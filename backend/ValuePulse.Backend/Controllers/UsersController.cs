@@ -64,7 +64,7 @@ namespace ValuePulse.Backend.API.Controllers
             IQueryable<UserDB> dbQuery = _context.Users
                 .Include(u => u.Role)
                 .Include(u => u.Company)
-                .Where(u => u.CompanyId == _currentUser.CompanyId);
+                .Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service"); // integrations are listed under Access management → Integrations
 
             // 1. PRIORITY: If Specific IDs are requested, ignore all other filters
             if (filter?.Ids?.Any() == true)
@@ -393,6 +393,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var userDb = await _context.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _currentUser.CompanyId);
             if (userDb == null) return NotFound();
+            if (userDb.Kind == "service") return Deny("Change integrations under Access management → Integrations.");
 
             // your own name and picture are yours; everything else (email, status, role, department) is an admin change
             var adminFields = new[] { "email", "status", "role", "department" }.Where(f => payload.TryGetProperty(f, out _)).ToList();

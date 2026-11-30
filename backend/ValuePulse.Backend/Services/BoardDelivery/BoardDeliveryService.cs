@@ -182,7 +182,7 @@ public sealed class BoardDeliveryService
     public async Task<object> GroupsAsync(CancellationToken ct)
     {
         var co = _user.CompanyId;
-        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == co && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync(ct);
+        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == co && u.Kind != "service" && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync(ct);
         var teams = await _teams.ListAsync(co);
         var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == co && r.Status != "inactive").Select(r => new { r.Id, r.Name }).ToListAsync(ct);
         var teamList = new List<object>();
@@ -202,7 +202,7 @@ public sealed class BoardDeliveryService
     {
         var ids = new HashSet<long>();
         if (groups.Count == 0) return new();
-        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync();
+        var active = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Status != "inactive").Select(u => new { u.Id, u.RoleId }).ToListAsync();
         teams ??= groups.Any(g => g.StartsWith("team:")) ? await _teams.ListAsync(companyId) : new();
         foreach (var g in groups)
         {

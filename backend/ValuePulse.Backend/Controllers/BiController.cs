@@ -542,7 +542,7 @@ namespace ValuePulse.Backend.API.Controllers
             var canEdit = perms.TryGetValue(key, out var mine) && mine.Any(p => p.Key == "biBoardUpdate");
             var checks = await TrustChecksAsync(board);
             // who can be asked to certify: everyone in the company but the person asking
-            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service" && u.Id != _currentUser.UserId)
                 .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
             var productIds = (board.Sources ?? new()).Select(SourceProductId).Where(i => i > 0).Distinct().ToList();
             var sources = await _context.Products.Where(p => productIds.Contains(p.Id)).Select(p => p.Name).ToListAsync();

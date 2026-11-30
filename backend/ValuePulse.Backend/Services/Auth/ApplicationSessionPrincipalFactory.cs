@@ -17,6 +17,8 @@ public static class ApplicationSessionPrincipalFactory
             new("role_id", user.RoleId.ToString(CultureInfo.InvariantCulture)),
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Name, user.Name),
+            // people vs integrations: audit records it, and screens can tell them apart
+            new("principal_type", string.Equals(user.Kind, "service", StringComparison.OrdinalIgnoreCase) ? "service" : "user"),
         };
 
         if (role != null)

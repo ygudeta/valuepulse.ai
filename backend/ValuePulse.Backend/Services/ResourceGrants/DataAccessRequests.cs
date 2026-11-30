@@ -472,7 +472,7 @@ public sealed class DataAccessRequests
         var tags = await _db.DepartmentGroups.AsNoTracking().Where(d => d.CompanyId == _current.CompanyId).ToListAsync(ct);
         var prods = await _db.Products.AsNoTracking().Where(p => p.CompanyId == _current.CompanyId && p.Department != null)
             .Select(p => new { p.Department, p.Sensitivity }).ToListAsync(ct);
-        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == _current.CompanyId && u.DepartmentId != null)
+        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == _current.CompanyId && u.Kind != "service" && u.DepartmentId != null)
             .GroupBy(u => u.DepartmentId!).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
         var names = await GroupNamesAsync(ct);
         return deps.Select(d => new DepartmentDto

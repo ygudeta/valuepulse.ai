@@ -45,7 +45,7 @@ public class CollabHub : Hub
     private async Task PresenceAsync(bool online)
     {
         var company = CompanyId;
-        var everyone = await _db.Users.Where(u => u.CompanyId == company).Select(u => u.Id.ToString()).ToListAsync();
+        var everyone = await _db.Users.Where(u => u.CompanyId == company && u.Kind != "service").Select(u => u.Id.ToString()).ToListAsync();
         await Clients.Users(everyone).SendAsync("collabPresence", new { userId = UserId, online });
     }
 
@@ -98,7 +98,7 @@ public sealed class CollabChatService
 
     public async Task<List<object>> PeopleAsync(long companyId, CancellationToken ct)
     {
-        var users = await _db.Users.Where(u => u.CompanyId == companyId).OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
+        var users = await _db.Users.Where(u => u.CompanyId == companyId && u.Kind != "service").OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
         var boxes = await _db.CollabMailboxes.Where(b => b.CompanyId == companyId).ToDictionaryAsync(b => b.UserId, b => b.Address, ct);
         return users.Select(u => (object)new { id = u.Id, name = u.Name ?? u.Email, email = u.Email, mailbox = boxes.GetValueOrDefault(u.Id), online = CollabHub.IsOnline(u.Id) }).ToList();
     }

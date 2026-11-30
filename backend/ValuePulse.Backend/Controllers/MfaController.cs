@@ -131,7 +131,7 @@ public sealed class MfaController : ControllerBase
         var s = await _settings.GetAsync(Company);
         var rows = await _db.UserMfa.AsNoTracking().Where(r => r.CompanyId == Company).ToListAsync();
         var byUser = rows.ToDictionary(r => r.UserId);
-        var users = await _db.Users.AsNoTracking().Where(u => u.CompanyId == Company)
+        var users = await _db.Users.AsNoTracking().Where(u => u.CompanyId == Company && u.Kind != "service")
             .Select(u => new { u.Id, u.Name, u.Email, u.Status, u.CreatedDate }).ToListAsync();
         return Ok(new
         {

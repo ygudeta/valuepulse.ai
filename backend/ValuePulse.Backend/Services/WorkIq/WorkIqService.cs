@@ -1181,7 +1181,7 @@ public sealed partial class WorkIqService
     /// <summary>People in the company to share with (active users, excluding the caller).</summary>
     public async Task<List<PersonDto>> PeopleAsync(long companyId, long userId, string? q, CancellationToken ct)
     {
-        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Id != userId && u.Status == "active");
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Id != userId && u.Status == "active");
         if (!string.IsNullOrWhiteSpace(q))
             users = users.Where(u => EF.Functions.ILike(u.Name, "%" + q.Trim() + "%") || EF.Functions.ILike(u.Email, "%" + q.Trim() + "%"));
         return await users.OrderBy(u => u.Name).Take(20).Select(u => new PersonDto { Id = u.Id, Name = u.Name, Email = u.Email, Image = u.Image }).ToListAsync(ct);
@@ -1234,7 +1234,7 @@ public sealed partial class WorkIqService
         var svc = _services?.GetService<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
         if (svc == null) return new List<TeamDto>();
         var teams = await svc.ListAsync(companyId);
-        var people = await _db.Users.AsNoTracking().CountAsync(u => u.CompanyId == companyId, ct);
+        var people = await _db.Users.AsNoTracking().CountAsync(u => u.CompanyId == companyId && u.Kind != "service", ct);
         return teams.Select(t => new TeamDto
         {
             Key = t.Key, Name = t.Name, Everyone = t.Everyone,

@@ -128,6 +128,7 @@ namespace ValuePulse.Backend
             // legacy blob storage (avatars, board images): connection string from configuration, never from code
             ValuePulse.Backend.Shared.AzureBlobStorage.ConnectionString = builder.Configuration["Storage:Azure:ConnectionString"];
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
             builder.Services.AddDataProtection();
             builder.Services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()

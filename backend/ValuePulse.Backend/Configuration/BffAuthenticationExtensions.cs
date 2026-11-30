@@ -219,8 +219,22 @@ namespace ValuePulse.Backend.API.Configuration;
                         var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                                      ?? context.Principal?.FindFirst("sub")?.Value;
                         if (!long.TryParse(idText, out var userId)) return;
+                        // an integration's token lives only as long as the secret it was issued with (revoking it ends the token)
+                        var secretId = context.Principal?.FindFirst(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim)?.Value;
+                        if (secretId != null)
+                        {
+                            var sp = context.HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
+                            if (!await sp.SecretStillValidAsync(secretId, userId)) { context.Fail("This integration's secret was revoked or expired."); return; }
+                        }
                         var principal = await CurrentPrincipalCache.GetAsync(userId, context.HttpContext.RequestServices);
                         if (principal == null) { context.Fail("This account is no longer active."); return; }
+                        if (secretId != null && principal.Identity is System.Security.Claims.ClaimsIdentity pid && pid.FindFirst(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim) == null)
+                        {
+                            // the cached principal is shared across requests: give this request its own copy with the secret id
+                            var copy = principal.Clone();
+                            ((System.Security.Claims.ClaimsIdentity)copy.Identity!).AddClaim(new System.Security.Claims.Claim(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim, secretId));
+                            principal = copy;
+                        }
                         context.Principal = principal;
                     },
                 };

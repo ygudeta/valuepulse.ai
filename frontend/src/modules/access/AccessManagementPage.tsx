@@ -7,6 +7,7 @@ import { AddPermissions, permKey, scopesToKeys, keysToScopes } from "@modules/ac
 import type { PermissionArea } from "@modules/access/AddPermissions";
 import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
 import { MfaSection } from "@modules/access/MfaSection";
+import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -2008,6 +2009,7 @@ export const AccessManagementPage: m.Component = {
             ["requests", $L.l4398, "vp:i-[hugeicons--key-01]"],
             ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
             ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
+            ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
         ];
         return m(
             PageWrapper,
@@ -2036,7 +2038,9 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                 </aside>
                 <main>
-                    {section == "security"
+                    {section == "integrations"
+                        ? m(IntegrationsSection, { key: "integrations" })
+                        : section == "security"
                         ? m(MfaSection, { key: "security" })
                         : section == "domains" || section == "departments"
                         ? m(DepartmentsSection, { key: "domains" })

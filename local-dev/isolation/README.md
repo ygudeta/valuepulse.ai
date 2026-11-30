@@ -18,3 +18,10 @@ PostgreSQL server and reports only the password length), jobs/Airflow, platform 
 re-index, dashboards, enterprise search and product chat over the search hub (`iso_hub.mjs`, run from
 `web-spa-client-prod` so `@microsoft/signalr` resolves). Uses local data: product 214 (Thrombosis), its
 `laboratory` table on connection 20, explorer 27.
+
+## Integrations (service principals)
+
+`integrations_test.py` (same `ISO_TOKENS`): creates an integration with the Business user role, gets tokens at
+`/oauth/token` (form and HTTP Basic), checks what it may and may not do (including MCP), that it isn't listed as a
+person and doesn't inherit the Everyone team, rotation, immediate revocation, disable/enable, the 10-failure throttle
+and deletion. It removes what it creates.

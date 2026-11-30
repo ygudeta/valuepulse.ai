@@ -43,6 +43,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessLevelDb> AccessLevels { get; set; }
         public DbSet<AccessEventDb> AccessEvents { get; set; }
         public DbSet<UserMfaDB> UserMfa { get; set; }
+        public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
+        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
@@ -412,6 +414,20 @@ namespace ValuePulse.Backend.Repository
             });
 
             modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
+
+            modelBuilder.Entity<ServicePrincipalDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.ClientId).IsUnique();
+                entity.HasIndex(e => e.CompanyId);
+            });
+            modelBuilder.Entity<ServicePrincipalSecretDB>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.Hash).IsUnique();
+                entity.HasIndex(e => e.UserId);
+            });
+            modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
 
             modelBuilder.Entity<AccessEventDb>(entity =>
             {

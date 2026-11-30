@@ -252,7 +252,7 @@ export const EngineUpsert: m.ClosureComponent<EngineUpsert> = ({ attrs }) => {
                                                         <small>{$L.l3915}</small>
                                                     </label>
                                                     <label>
-                                                        <span>{$L.l3865}</span>
+                                                        <span>{p?.field ?? $L.l5698}</span>
                                                         <input
                                                             class="vp:input vp:w-full"
                                                             required

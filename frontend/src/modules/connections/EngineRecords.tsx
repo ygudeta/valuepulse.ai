@@ -79,7 +79,7 @@ export const EngineRecords: m.ClosureComponent<EngineRecords> = ({ attrs }) => {
                         <tbody>
                             {row($L.l3864, c.connection)}
                             {row($L.l3935, p?.label ?? c.platform)}
-                            {row($L.l3865, <code>{c.warehouse}</code>)}
+                            {row(p?.field ?? $L.l5698, <code>{c.warehouse}</code>)}
                             {row($L.l3854, <code data-break>{c.uri}</code>)}
                             {row(
                                 $L.l3922,

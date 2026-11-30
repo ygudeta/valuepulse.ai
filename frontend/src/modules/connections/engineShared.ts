@@ -37,11 +37,11 @@ export const ENGINE_TYPES: Array<{ id: EngineType; label: string; endpoint: stri
 ];
 export const engineType = (t?: string) => ENGINE_TYPES.find((x) => x.id == t);
 
-/** Catalog platforms: logo, catalog product name and what "warehouse" means there. */
-export const CATALOG_PLATFORMS: Record<string, { label: string; kind: string; image: string; warehouse: string; placeholder: string }> = {
-    databricks: { label: "Databricks", kind: "Unity Catalog", image: "/images/platforms/databricks.png", warehouse: $L.l3890, placeholder: "decisioniq" },
-    snowflake: { label: "Snowflake", kind: "Snowflake Horizon", image: "/images/platforms/snowflake.png", warehouse: $L.l3891, placeholder: "VALUEPULSE_DEV" },
-    bigquery: { label: "BigQuery", kind: "BigLake metastore", image: "/images/platforms/google_bigquery.png", warehouse: $L.l3892, placeholder: "bl://projects/<project>/catalogs/<catalog>" },
+/** Catalog platforms: logo, catalog product name, and what the Iceberg REST "warehouse" parameter is there (field label + hint). */
+export const CATALOG_PLATFORMS: Record<string, { label: string; kind: string; image: string; field: string; warehouse: string; placeholder: string }> = {
+    databricks: { label: "Databricks", kind: "Unity Catalog", image: "/images/platforms/databricks.png", field: $L.l5695, warehouse: $L.l3890, placeholder: "decisioniq" },
+    snowflake: { label: "Snowflake", kind: "Snowflake Horizon", image: "/images/platforms/snowflake.png", field: $L.l5696, warehouse: $L.l3891, placeholder: "VALUEPULSE_DEV" },
+    bigquery: { label: "BigQuery", kind: "BigLake metastore", image: "/images/platforms/google_bigquery.png", field: $L.l5697, warehouse: $L.l3892, placeholder: "bl://projects/<project>/catalogs/<catalog>" },
 };
 export const KIND_PLATFORM: Record<string, string> = { unity: "databricks", "snowflake-horizon": "snowflake", biglake: "bigquery" };
 

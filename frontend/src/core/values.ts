@@ -142,6 +142,7 @@ export const $V = {
         list: {
             boCompanies: "/bo/companies", //Companies (Back Office)
             boAdmins: "/bo/admins", //Admins (Back Office)
+            boUsage: "/bo/usage", //Usage per organisation (Back Office)
             threads: "/threads",
             aimodels: "/aimodels",
             auth: "/auth",

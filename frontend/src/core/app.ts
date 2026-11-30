@@ -8,6 +8,7 @@ import { JobsList } from "@modules/jobs/JobsList";
 import { HomePage } from "@modules/home/HomePage";
 import { AuthPage } from "@modules/auth/AuthPage";
 import { AdminsList } from "@modules/bo/AdminsList";
+import { TenantUsage } from "@modules/bo/TenantUsage";
 import { RolesList } from "@modules/roles/RolesList";
 import { UsersList } from "@modules/users/UsersList";
 import { BIBoardView } from "@modules/bi/BIBoardView";
@@ -54,6 +55,7 @@ m.route(document.body, routes.home, {
     /** Back Office (Management) */
     [routes.boCompanies]: resolve(CompaniesList, $L.l742),
     [routes.boAdmins]: resolve(AdminsList, $L.l743),
+    [routes.boUsage]: resolve(TenantUsage, $L.l5586),
     /** Client Facing */
     [routes.home]: resolve(HomePage, $L.l467),
     [routes.jobs]: resolve(JobsList, $L.l016),

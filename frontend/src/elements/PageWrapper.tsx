@@ -180,7 +180,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     m.route.Link,
                                     {
                                         href: $V.routes.list.boCompanies,
-                                        "data-menu-active": isLinkActive(["boCompanies", "boAdmins"]),
+                                        "data-menu-active": isLinkActive(["boCompanies", "boAdmins", "boUsage"]),
                                     },
                                     <i class={$A.icons.ui.computerSettings} />,
                                     $L.l741,
@@ -402,6 +402,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "jobs",
                                                     "boCompanies",
                                                     "boAdmins",
+                                                    "boUsage",
                                                     "connections",
                                                     "company",
                                                     "aimodels",

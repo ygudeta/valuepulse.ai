@@ -36,6 +36,7 @@ namespace ValuePulse.Backend.API.Controllers.Backoffice
         [HttpGet]
         public async Task<ActionResult<CollectionApiResponse<BOCompanyLight>>> List([FromQuery] Query? query, [FromQuery] Filter? filter)
         {
+            await ValuePulse.Backend.API.Controllers.Backoffice.BackofficeLink.EnsureAsync(_context, HttpContext.RequestAborted); // tenants made outside the back office
             IQueryable<DbCompany> dbQuery = _context.BOCompanies.AsNoTracking();
 
             if (!string.IsNullOrEmpty(query?.Search))

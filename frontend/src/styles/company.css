@@ -31,3 +31,93 @@
 .CompanyUpdate [data-new-domain] {
     @apply vp:rounded-field vp:ring-2 vp:ring-success/40;
 }
+
+/** Back office → Usage (per organisation) */
+[data-tenant-usage] {
+    [data-usage-head] {
+        @apply vp:mt-2 vp:mb-4 vp:flex vp:flex-wrap vp:items-end vp:justify-between vp:gap-4;
+        h2 {
+            @apply vp:text-xl vp:font-semibold;
+        }
+        p {
+            @apply vp:text-sm vp:text-base-content/65;
+        }
+    }
+    [data-usage-period] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+        button {
+            @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/12 vp:px-3 vp:py-1 vp:hover:border-primary/50;
+            &[data-active] {
+                @apply vp:border-primary vp:bg-primary/8 vp:text-primary;
+            }
+        }
+        label {
+            @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:text-base-content/65;
+        }
+        input {
+            @apply vp:input vp:input-sm vp:w-36;
+        }
+    }
+    [data-usage-tiles] {
+        @apply vp:mb-4 vp:grid vp:grid-cols-2 vp:gap-3 vp:md:grid-cols-3 vp:xl:grid-cols-6;
+    }
+    [data-usage-tile] {
+        @apply vp:flex vp:flex-col vp:gap-0.5 vp:rounded-xl vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-3;
+        small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+        b {
+            @apply vp:text-2xl vp:font-semibold vp:tabular-nums;
+        }
+        span {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+    }
+    [data-loading] {
+        @apply vp:opacity-60 vp:transition-opacity;
+    }
+    [data-usage-table] {
+        th {
+            @apply vp:cursor-pointer vp:whitespace-nowrap vp:select-none;
+            &[data-sorted] {
+                @apply vp:text-primary;
+            }
+        }
+        [data-num] {
+            @apply vp:text-right vp:tabular-nums;
+        }
+        td small {
+            @apply vp:block vp:text-xs vp:text-base-content/55;
+        }
+        [data-usage-row] {
+            @apply vp:cursor-pointer vp:hover:bg-base-200/60;
+            &[data-open] {
+                @apply vp:bg-base-200/60;
+            }
+        }
+        [data-usage-detail] td {
+            @apply vp:bg-base-200/30 vp:px-5 vp:py-3 vp:text-left;
+        }
+        dl {
+            @apply vp:grid vp:grid-cols-2 vp:gap-x-6 vp:gap-y-1 vp:text-sm vp:sm:grid-cols-4 vp:lg:grid-cols-6;
+            dt {
+                @apply vp:text-xs vp:text-base-content/55;
+            }
+            dd {
+                @apply vp:font-medium vp:tabular-nums;
+            }
+        }
+    }
+    [data-usage-platforms] {
+        @apply vp:mt-3 vp:flex vp:flex-wrap vp:items-center vp:gap-1.5 vp:text-xs;
+        small {
+            @apply vp:mr-1 vp:text-base-content/55;
+        }
+        span {
+            @apply vp:rounded-full vp:border vp:border-base-content/12 vp:px-2 vp:py-0.5;
+        }
+    }
+    [data-usage-note] {
+        @apply vp:mt-3 vp:text-xs vp:text-base-content/55;
+    }
+}

@@ -19,7 +19,8 @@ import { AdminProfile } from "@modules/bo/AdminProfile";
 import { CreatedProfile } from "./CreatedProfile";
 
 export const AdminsList: m.ClosureComponent = () => {
-    $V.user.me.isBO || m.route.set($V.routes.list.home);
+    // only once the profile has loaded: on a direct link it arrives after this runs (the server checks access anyway)
+    $V.user.me.id && !$V.user.me.isBO && m.route.set($V.routes.list.home);
     const adminsState = $U.http.collection<VPTypeBO.Admin>({
             path: $V.api.endpoints.bo.admins.collection,
             route: $V.routes.list.boAdmins,

@@ -160,7 +160,10 @@ internal static class BffOAuthEventHandlers
             ?? remote.FindFirstValue("image")
             ?? remote.FindFirstValue("avatar_url");
 
-        await FinishWithLinkerAsync(context, providerKey, email, name, picture, provider);
+        var hd = remote.FindFirstValue("hd");
+        var verifiedText = remote.FindFirstValue("email_verified") ?? remote.FindFirstValue("verified_email");
+        bool? verified = bool.TryParse(verifiedText, out var v) ? v : null;
+        await FinishWithLinkerAsync(context, providerKey, email, name, picture, provider, new IdpFacts(GoogleDomain: hd, EmailVerified: verified));
     }
 
     private static async Task FinishOpenIdTicketAsync(TokenValidatedContext context, ClaimsPrincipal remote, string provider)
@@ -186,8 +189,9 @@ internal static class BffOAuthEventHandlers
             ?? remote.FindFirstValue(ClaimTypes.Name)
             ?? remote.FindFirstValue("name");
         var picture = remote.FindFirstValue("picture");
+        var tid = remote.FindFirstValue("http://schemas.microsoft.com/identity/claims/tenantid") ?? remote.FindFirstValue("tid");
 
-        await FinishWithLinkerAsync(context, providerKey, email, name, picture, provider);
+        await FinishWithLinkerAsync(context, providerKey, email, name, picture, provider, new IdpFacts(TenantId: tid));
     }
 
     private static async Task FinishWithLinkerAsync(
@@ -196,13 +200,15 @@ internal static class BffOAuthEventHandlers
         string email,
         string? name,
         string? picture,
-        string provider)
+        string provider,
+        IdpFacts? facts = null)
     {
         try
         {
             var linker = context.HttpContext.RequestServices.GetRequiredService<IExternalAccountLinker>();
-            var linked = await linker.LinkOrGetUserAsync(provider, providerKey, email, name, picture, context.HttpContext.RequestAborted);
+            var linked = await linker.LinkOrGetUserAsync(provider, providerKey, email, name, picture, context.HttpContext.RequestAborted, facts);
             context.Principal = ApplicationSessionPrincipalFactory.Create(linked.User, linked.Role);
+            AddIdpClaims(context.Principal, provider, facts);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -220,7 +226,8 @@ internal static class BffOAuthEventHandlers
         string email,
         string? name,
         string? picture,
-        string provider)
+        string provider,
+        IdpFacts? facts = null)
     {
         try
         {
@@ -228,8 +235,9 @@ internal static class BffOAuthEventHandlers
             var idpMfa = context.Principal?.Claims.Any(c =>
                 (c.Type == "amr" || c.Type == "http://schemas.microsoft.com/claims/authnmethodsreferences") && c.Value == "mfa") == true;
             var linker = context.HttpContext.RequestServices.GetRequiredService<IExternalAccountLinker>();
-            var linked = await linker.LinkOrGetUserAsync(provider, providerKey, email, name, picture, context.HttpContext.RequestAborted);
+            var linked = await linker.LinkOrGetUserAsync(provider, providerKey, email, name, picture, context.HttpContext.RequestAborted, facts);
             context.Principal = ApplicationSessionPrincipalFactory.Create(linked.User, linked.Role);
+            AddIdpClaims(context.Principal, provider, facts);
             if (idpMfa && context.Principal.Identity is ClaimsIdentity mid)
                 mid.AddClaim(new Claim(Mfa.MfaService.Claim, "idp:microsoft"));
         }
@@ -241,6 +249,15 @@ internal static class BffOAuthEventHandlers
         {
             context.Fail(ex);
         }
+    }
+
+    /// <summary>How the session signed in (provider, Entra tenant, Google domain): lets an admin register "the tenant I'm signed in with".</summary>
+    private static void AddIdpClaims(ClaimsPrincipal principal, string provider, IdpFacts? facts)
+    {
+        if (principal.Identity is not ClaimsIdentity id) return;
+        id.AddClaim(new Claim("vp_idp", provider));
+        if (!string.IsNullOrWhiteSpace(facts?.TenantId)) id.AddClaim(new Claim("vp_idp_tid", facts!.TenantId!.Trim().ToLowerInvariant()));
+        if (!string.IsNullOrWhiteSpace(facts?.GoogleDomain) && facts!.EmailVerified == true) id.AddClaim(new Claim("vp_idp_hd", facts.GoogleDomain!.Trim().ToLowerInvariant()));
     }
 
     private static string? TryGetProviderKey(ClaimsPrincipal remote, string provider)

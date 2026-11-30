@@ -150,3 +150,50 @@
         }
     }
 }
+
+/** Access management → Sign-in security → Organization sign-in */
+[data-org-signin] {
+    @apply vp:flex vp:max-w-3xl vp:flex-col vp:gap-3 vp:pb-8;
+    h3 {
+        @apply vp:font-semibold;
+    }
+    [data-org-grid] {
+        @apply vp:grid vp:gap-4 vp:md:grid-cols-2;
+        > div {
+            @apply vp:flex vp:flex-col vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-3;
+        }
+        h4 {
+            @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:font-semibold;
+        }
+    }
+    [data-org-list] {
+        @apply vp:flex vp:w-full vp:flex-col vp:gap-1;
+        li {
+            @apply vp:flex vp:items-center vp:justify-between vp:gap-2 vp:text-sm;
+        }
+        code {
+            @apply vp:break-all vp:font-mono vp:text-xs;
+        }
+        [data-empty] {
+            @apply vp:opacity-60;
+        }
+    }
+    [data-hint] {
+        @apply vp:text-xs vp:opacity-70;
+    }
+    [data-org-manual] {
+        @apply vp:flex vp:gap-2;
+        input {
+            @apply vp:w-80;
+        }
+    }
+    [data-org-autojoin] {
+        @apply vp:flex vp:cursor-pointer vp:items-start vp:gap-3;
+        span {
+            @apply vp:flex vp:flex-col;
+        }
+        small {
+            @apply vp:opacity-70;
+        }
+    }
+}

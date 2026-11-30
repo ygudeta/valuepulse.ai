@@ -90,10 +90,11 @@ namespace ValuePulse.Backend.API.Configuration;
                 var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
                 var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(context.HttpContext.RequestServices, user.Id);
                 var rebuilt = ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras);
-                // keep the second-factor mark (the MFA gate checks it is still current)
-                var mfaMark = context.Principal?.FindFirst(ValuePulse.Backend.API.Services.Auth.Mfa.MfaService.Claim)?.Value;
-                if (!string.IsNullOrEmpty(mfaMark) && rebuilt.Identity is System.Security.Claims.ClaimsIdentity rid)
-                    rid.AddClaim(new System.Security.Claims.Claim(ValuePulse.Backend.API.Services.Auth.Mfa.MfaService.Claim, mfaMark));
+                // keep what the sign-in established: the second-factor mark (the MFA gate checks it is still current) and
+                // how the person signed in (vp_idp*)
+                if (rebuilt.Identity is System.Security.Claims.ClaimsIdentity rid && context.Principal != null)
+                    foreach (var c in context.Principal.Claims.Where(c => c.Type.StartsWith("vp_", StringComparison.Ordinal)).ToList())
+                        rid.AddClaim(new System.Security.Claims.Claim(c.Type, c.Value));
                 context.ReplacePrincipal(rebuilt);
                 context.Properties.Items[Key] = now.ToString("O");
                 context.ShouldRenew = true;
@@ -109,6 +110,10 @@ namespace ValuePulse.Backend.API.Configuration;
                 google.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 google.CallbackPath = "/signin-google";
                 google.SaveTokens = false;
+                // Workspace domain and email verification decide whether a sign-in may join or claim an account
+                google.ClaimActions.MapJsonKey("hd", "hd");
+                google.ClaimActions.MapJsonKey("email_verified", "email_verified");
+                google.ClaimActions.MapJsonKey("verified_email", "verified_email");
                 google.Events.OnCreatingTicket = BffOAuthEventHandlers.OnGoogleCreatingTicket;
             });
         }

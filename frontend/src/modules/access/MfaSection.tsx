@@ -11,6 +11,144 @@ const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
 const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—");
 
+
+type OrgSignIn = {
+    tenants: Array<string>;
+    domains: Array<string>;
+    autoJoin: boolean;
+    canEdit: boolean;
+    operatorMode: boolean;
+    current: { provider?: string; tenant?: string; domain?: string };
+};
+
+/** Trusted Microsoft tenants and Google Workspace domains, and auto-join (as New member). */
+const OrgSignInCard: m.ClosureComponent = () => {
+    let data: OrgSignIn | null = null,
+        busy = false,
+        error = "",
+        manual = "";
+    const run = async (fn: () => Promise<OrgSignIn>) => {
+        busy = true;
+        error = "";
+        try {
+            data = await fn();
+        } catch (e: any) {
+            error = e?.response?.message || $L.l104;
+        } finally {
+            busy = false;
+            m.redraw();
+        }
+    };
+    run(() => api<OrgSignIn>("/access/signin"));
+    const list = (kind: "tenants" | "domains", items: Array<string>) => (
+        <ul data-org-list>
+            {items.length ? (
+                items.map((v) => (
+                    <li>
+                        <code>{v}</code>
+                        {data?.canEdit && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-xs vp:btn-ghost"
+                                title={$L.l5519}
+                                disabled={busy}
+                                onclick={() => run(() => api<OrgSignIn>(`/access/signin/${kind}/${encodeURIComponent(v)}`, "DELETE"))}
+                            >
+                                <i class="vp:i-[hugeicons--cancel-01]" />
+                            </button>
+                        )}
+                    </li>
+                ))
+            ) : (
+                <li data-empty>{$L.l5520}</li>
+            )}
+        </ul>
+    );
+    return {
+        view: () =>
+            !data ? (
+                <p class="vp:h-24 vp:skeleton" />
+            ) : (
+                <section data-org-signin>
+                    <h3>{$L.l5507}</h3>
+                    <p data-explain>{$L.l5508}</p>
+                    {error && <p data-error>{error}</p>}
+                    <div data-org-grid>
+                        <div>
+                            <h4>
+                                <i class="vp:i-[logos--microsoft-icon]" /> {$L.l5509}
+                            </h4>
+                            {list("tenants", data.tenants)}
+                            {data.canEdit &&
+                                (data.current.tenant ? (
+                                    !data.tenants.includes(data.current.tenant) && (
+                                        <button type="button" class="vp:btn vp:btn-sm" disabled={busy} onclick={() => run(() => api<OrgSignIn>("/access/signin/tenants", "POST", {}))}>
+                                            {$L.l5511} <small>({data.current.tenant.slice(0, 8)}…)</small>
+                                        </button>
+                                    )
+                                ) : (
+                                    <small data-hint>{$L.l5513}</small>
+                                ))}
+                        </div>
+                        <div>
+                            <h4>
+                                <i class="vp:i-[logos--google-icon]" /> {$L.l5510}
+                            </h4>
+                            {list("domains", data.domains)}
+                            {data.canEdit &&
+                                (data.current.domain ? (
+                                    !data.domains.includes(data.current.domain) && (
+                                        <button type="button" class="vp:btn vp:btn-sm" disabled={busy} onclick={() => run(() => api<OrgSignIn>("/access/signin/domains", "POST", {}))}>
+                                            {$L.l5512} <small>({data.current.domain})</small>
+                                        </button>
+                                    )
+                                ) : (
+                                    <small data-hint>{$L.l5514}</small>
+                                ))}
+                        </div>
+                    </div>
+                    {data.operatorMode && data.canEdit && (
+                        <div data-org-manual>
+                            <input
+                                class="vp:input vp:input-sm"
+                                placeholder={$L.l5517}
+                                value={manual}
+                                oninput={(e: Event) => (manual = (e.target as HTMLInputElement).value.trim())}
+                            />
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-sm"
+                                disabled={busy || !manual}
+                                onclick={() =>
+                                    run(() =>
+                                        api<OrgSignIn>(/^[0-9a-f-]{36}$/i.test(manual) ? "/access/signin/tenants" : "/access/signin/domains", "POST", { value: manual }),
+                                    ).then(() => (error ? undefined : (manual = "")))
+                                }
+                            >
+                                {$L.l5518}
+                            </button>
+                        </div>
+                    )}
+                    <label data-org-autojoin>
+                        <input
+                            type="checkbox"
+                            class="vp:toggle vp:toggle-sm"
+                            checked={data.autoJoin}
+                            disabled={!data.canEdit || busy}
+                            onchange={(e: Event) =>
+                                run(() => api<OrgSignIn>("/access/signin/autojoin", "PUT", { autoJoin: (e.target as HTMLInputElement).checked }))
+                            }
+                        />
+                        <span>
+                            <b>{$L.l5515}</b>
+                            <small>{$L.l5516}</small>
+                        </span>
+                    </label>
+                </section>
+            ),
+    };
+};
+
 export const MfaSection: m.ClosureComponent = () => {
     let data: Overview | null = null,
         policy: Overview["policy"] = "everyone",
@@ -102,6 +240,7 @@ export const MfaSection: m.ClosureComponent = () => {
                             </button>
                         )}
                     </fieldset>
+                    {m(OrgSignInCard)}
                     <div data-mfa-people-head>
                         <h3>
                             {$L.l037} · {on}/{data?.users.length ?? 0} {$L.l5497.toLowerCase()}

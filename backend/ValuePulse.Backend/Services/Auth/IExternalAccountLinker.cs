@@ -11,8 +11,15 @@ public interface IExternalAccountLinker
         string email,
         string? name,
         string? picture,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IdpFacts? facts = null);
 }
+
+/// <summary>
+/// What the identity provider says about the sign-in, used to decide whether an email may claim an account:
+/// the Microsoft Entra tenant (tid), the Google Workspace domain (hd), and whether the provider verified the email.
+/// </summary>
+public sealed record IdpFacts(string? TenantId = null, string? GoogleDomain = null, bool? EmailVerified = null);
 
 public sealed class LinkedUserResult
 {

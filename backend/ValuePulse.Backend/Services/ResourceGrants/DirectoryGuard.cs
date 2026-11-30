@@ -24,6 +24,12 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("mfaGraceDays")] public int MfaGraceDays { get; set; } = 7;
     /// <summary>When the current policy started (the grace period counts from here, or from when the person joined).</summary>
     [JsonPropertyName("mfaSince")] public DateTime? MfaSince { get; set; }
+    /// <summary>Microsoft Entra tenants (tid) whose people may claim this company's accounts by email, and join it.</summary>
+    [JsonPropertyName("entraTenantIds")] public List<string> EntraTenantIds { get; set; } = new();
+    /// <summary>Google Workspace domains (the hd claim) whose people may join this company.</summary>
+    [JsonPropertyName("googleDomains")] public List<string> GoogleDomains { get; set; } = new();
+    /// <summary>People from those tenants/domains who have no account yet join automatically, as New member.</summary>
+    [JsonPropertyName("autoJoin")] public bool AutoJoin { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -80,6 +86,35 @@ public sealed class GovernanceSettingsService
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
         Cache[companyId] = (doc, DateTime.UtcNow);
         return doc;
+    }
+
+    /// <summary>Saves the organization sign-in settings (trusted Entra tenants, Google Workspace domains, auto-join).</summary>
+    public async Task<GovernanceSettingsDoc> SaveSignInAsync(long companyId, List<string> tenants, List<string> domains, bool autoJoin, string? by)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        doc.Key = $"c{companyId}";
+        doc.EntraTenantIds = tenants.Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length > 0).Distinct().ToList();
+        doc.GoogleDomains = domains.Select(d => d.Trim().ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();
+        doc.AutoJoin = autoJoin;
+        doc.UpdatedBy = by;
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>The company that registered this Entra tenant or Google domain (each belongs to one company), or null.</summary>
+    public async Task<GovernanceSettingsDoc?> OwnerOfAsync(string? tenantId, string? googleDomain)
+    {
+        if (string.IsNullOrWhiteSpace(tenantId) && string.IsNullOrWhiteSpace(googleDomain)) return null;
+        await EnsureAsync();
+        var aql = string.IsNullOrWhiteSpace(tenantId)
+            ? "FOR d IN @@c FILTER @v IN (d.googleDomains || []) LIMIT 1 RETURN d"
+            : "FOR d IN @@c FILTER @v IN (d.entraTenantIds || []) LIMIT 1 RETURN d";
+        var v = (string.IsNullOrWhiteSpace(tenantId) ? googleDomain! : tenantId!).Trim().ToLowerInvariant();
+        return (await _arango.QueryAsync<GovernanceSettingsDoc>(aql, new Dictionary<string, object> { { "@c", Collection }, { "v", v } })).FirstOrDefault();
     }
 
     /// <summary>Saves the sign-in second-factor policy; a stricter policy (or a first save) restarts the grace period.</summary>

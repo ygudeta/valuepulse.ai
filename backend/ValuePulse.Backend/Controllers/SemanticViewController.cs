@@ -20,6 +20,7 @@ namespace ValuePulse.Backend.API.Controllers
 {
     [ApiController]
     [Route("/semantic-views")]
+    [TypeFilter(typeof(ValuePulse.Backend.API.Services.ResourceGrants.SemanticAccessFilter))]
     public class SemanticViewController : ControllerBase
     {
         private static readonly ConcurrentDictionary<string, (string Status, string ResultId)> _jobStatuses = new();

@@ -43,6 +43,11 @@ if [ -d "$WS/local-dev/patches" ]; then
   mkdir -p "$REPO/local-dev/patches"
   rsync -a --delete "${COMMON[@]}" --include '*.patch' --include '*.md' --exclude '*' "$WS/local-dev/patches/" "$REPO/local-dev/patches/"
 fi
+# two-company isolation suite (no tokens: they stay in ISO_TOKENS outside the repo)
+if [ -d "$WS/local-dev/isolation" ]; then
+  mkdir -p "$REPO/local-dev/isolation"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.mjs' --include '*.js' --include '*.json' --include '*.md' --exclude '*' "$WS/local-dev/isolation/" "$REPO/local-dev/isolation/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

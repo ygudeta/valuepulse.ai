@@ -166,6 +166,19 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         catch { return new HashSet<string>(); }
     }
 
+    private async Task<bool> BoardInTenantAsync(string boardKey)
+    {
+        if (string.IsNullOrWhiteSpace(boardKey) || _services == null) return false;
+        try
+        {
+            var arango = _services.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+            var rows = await arango.QueryAsync<string>("FOR b IN Board FILTER b._key == @k AND b.companyId == @co LIMIT 1 RETURN b._key",
+                new Dictionary<string, object> { { "k", boardKey }, { "co", _current.CompanyId } }).ConfigureAwait(false);
+            return rows.Count > 0;
+        }
+        catch { return false; }
+    }
+
     public ResourceAccessEvaluator(AppDbContext db, ICurrentUserContext current, AccessEventLog? events = null, GovernanceSettingsService? settings = null, IServiceProvider? services = null)
     {
         _services = services;
@@ -479,10 +492,19 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     return r == null ? (false, false) : (true, r.OwnerId == _current.UserId);
                 }
             case ResourceGrantKinds.Repository:
-                return (!string.IsNullOrWhiteSpace(resourceId), false);
+                {
+                    // catalog vertices belong to a company through their database's connection
+                    var tenant = _services?.GetService<TenantScope>();
+                    var inTenant = tenant != null && await tenant.CatalogBelongsAsync(_current.CompanyId, resourceId, ct).ConfigureAwait(false);
+                    return (inTenant, false);
+                }
             case ResourceGrantKinds.BiBoard:
-                // the dashboard's owner always keeps it, also after sharing it with named people
-                return (!string.IsNullOrWhiteSpace(resourceId), (await OwnedBoardsAsync(new[] { resourceId }).ConfigureAwait(false)).Contains(resourceId));
+                {
+                    // a dashboard of another company (or with no company) doesn't exist for this caller;
+                    // the dashboard's owner always keeps it, also after sharing it with named people
+                    if (!await BoardInTenantAsync(resourceId).ConfigureAwait(false)) return (false, false);
+                    return (true, (await OwnedBoardsAsync(new[] { resourceId }).ConfigureAwait(false)).Contains(resourceId));
+                }
             default:
                 return (false, false);
         }

@@ -800,12 +800,17 @@ FOR db IN Database
         /// </summary>
         public async Task<long> CountTableVerticesForCatalogAsync(
             IReadOnlyList<string>? repoKeys,
-            string? search)
+            string? search,
+            IReadOnlyCollection<string> connectionIds)
         {
             var bindVars = BuildTableCatalogBindVars(repoKeys, search);
+            bindVars["conns"] = connectionIds.ToList();
             const string query = @"
+                LET allowed = (FOR d IN Database FILTER TO_STRING(d.connectionId) IN @conns
+                                 FOR sc IN 1..1 OUTBOUND d HasSchema FOR tb IN 1..1 OUTBOUND sc HasTable RETURN tb._key)
                 RETURN LENGTH(
                     FOR t IN Table
+                        FILTER t._key IN allowed
                         FILTER (@hasKeys == false OR t._key IN @keys)
                         FILTER (@hasSearch == false OR (
                             (t.Name != null AND CONTAINS(LOWER(t.Name), @searchLower)) OR
@@ -831,9 +836,11 @@ FOR db IN Database
             IReadOnlyList<string>? repoKeys,
             string? search,
             string sortField,
-            bool descending)
+            bool descending,
+            IReadOnlyCollection<string> connectionIds)
         {
             var bindVars = BuildTableCatalogBindVars(repoKeys, search);
+            bindVars["conns"] = connectionIds.ToList();
             bindVars["skip"] = skip;
             bindVars["limit"] = limit;
 
@@ -843,7 +850,10 @@ FOR db IN Database
             var dir = descending ? "DESC" : "ASC";
 
             var query = $@"
+                LET allowed = (FOR d IN Database FILTER TO_STRING(d.connectionId) IN @conns
+                                 FOR sc IN 1..1 OUTBOUND d HasSchema FOR tb IN 1..1 OUTBOUND sc HasTable RETURN tb._key)
                 FOR t IN Table
+                    FILTER t._key IN allowed
                     FILTER (@hasKeys == false OR t._key IN @keys)
                     FILTER (@hasSearch == false OR (
                         (t.Name != null AND CONTAINS(LOWER(t.Name), @searchLower)) OR

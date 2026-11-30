@@ -34,7 +34,8 @@ namespace ValuePulse.Backend.API.Service
         public async Task EnqueueProduct360Discovery(long productId)
         {
             var product = await _context.Products.FindAsync(productId);
-            var companyId = product?.CompanyId ?? 6;
+            if (product == null) return; // a removed product: nothing to run, and no company to charge it to
+            var companyId = product.CompanyId;
             // 1. Create Job Records
             // Parent Job container
             var parentJob = CreateJobRecord(null, productId, JobType.ProductDiscovery, "Product 360 discovery for " + product?.Name, companyId);
@@ -69,7 +70,8 @@ namespace ValuePulse.Backend.API.Service
         public async Task EnqueueGlossaryGeneration(long productId)
         {
             var product = await _context.Products.FindAsync(productId);
-            var companyId = product?.CompanyId ?? 6;
+            if (product == null) return;
+            var companyId = product.CompanyId;
 
             var job = CreateJobRecord(null, productId, JobType.GlossaryGeneration, "Glossary Generation for product " + product?.Name, companyId);
             _context.JobExecutions.Add(job);

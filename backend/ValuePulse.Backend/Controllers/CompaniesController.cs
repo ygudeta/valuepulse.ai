@@ -234,6 +234,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// </summary>
         /// <param name="companyPost">The CompanyPost object containing the new company data.</param>
         /// <returns>An ApiResponse containing the created CompanyDB object with its generated ID.</returns>
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // creating/removing a tenant is the operator's job (back office)
         [HttpPost]
         public async Task<ActionResult<ApiResponse<CompanyDB>>> Create([FromBody] CompanyPost companyPost)
         {
@@ -353,6 +354,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// </summary>
         /// <param name="id">The ID of the company to delete.</param>
         /// <returns>NoContent if successful, NotFound if the company is not found.</returns>
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // creating/removing a tenant is the operator's job (back office)
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(long id)
         {

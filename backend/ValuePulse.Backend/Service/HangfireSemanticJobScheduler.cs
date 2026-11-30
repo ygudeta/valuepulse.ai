@@ -27,7 +27,8 @@ namespace ValuePulse.Backend.API.Service
         public void EnqueueSemanticViewBuild(string tableId, long connectionId)
         {
             var connection = _context.Connections.AsNoTracking().FirstOrDefault(c => c.Id == connectionId);
-            var companyId = connection?.CompanyId ?? 6;
+            if (connection == null) return; // a removed connection: nothing to build, and no company to charge it to
+            var companyId = connection.CompanyId;
 
             // Step 1: Create the tracking record for the semantic job.
             var jobExecution = new JobExecution

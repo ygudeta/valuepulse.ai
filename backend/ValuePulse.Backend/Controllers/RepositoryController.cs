@@ -75,7 +75,9 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(entity))
                 {
-                    var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep);
+                    var companyConnections = await HttpContext.RequestServices.GetRequiredService<TenantScope>()
+                        .ConnectionIdsAsync(HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, ct);
+                    var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep, companyConnections);
                     var catalogIds = new List<string>();
                     foreach (var row in catalog.Data)
                         CollectRepositoryGrantIds(row, catalogIds);
@@ -98,6 +100,17 @@ namespace ValuePulse.Backend.API.Controllers
                 {
                     return BadRequest("Provide both 'from' and 'entity' for context listing, or omit both for catalog listing.");
                 }
+
+                // the listed connection / product / catalog item must belong to the caller's company
+                var tenantScope = HttpContext.RequestServices.GetRequiredService<TenantScope>();
+                var me = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId;
+                var inTenant = from.ToLowerInvariant() switch
+                {
+                    "connection" => await tenantScope.ConnectionBelongsAsync(me, entity, ct),
+                    "product" => long.TryParse(entity, out var pid) && await _context.Products.AnyAsync(p => p.Id == pid && p.CompanyId == me, ct),
+                    _ => await tenantScope.CatalogBelongsAsync(me, entity, ct),
+                };
+                if (!inTenant) return NotFound();
 
                 var result = await _repositoryService.GetRepositoryListAsync(from, entity, null, false, false);
                 var platform = new PlatformProfile();

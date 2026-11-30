@@ -161,6 +161,10 @@ namespace ValuePulse.Backend.API.Service
                 Safe("people", () => PeopleHitsAsync(terms, companyId, ct)),
                 Safe("scenarios", () => ScenarioHitsAsync(terms, companyId, ct)),
                 Safe("collab", () => CollabHitsAsync(terms, companyId, userId, ct)),
+                Safe("wiki spaces", () => WikiSpaceHitsAsync(terms, companyId, userId, ct)),
+                Safe("folders", () => FolderHitsAsync(terms, companyId, userId, ct)),
+                Safe("chat messages", () => ChatMessageHitsAsync(terms, companyId, userId, ct)),
+                Safe("mail", () => MailHitsAsync(terms, companyId, userId, ct)),
             };
             var all = (await Task.WhenAll(tasks)).SelectMany(x => x).ToList();
 
@@ -195,9 +199,12 @@ namespace ValuePulse.Backend.API.Service
                 ("concepts", "Business concepts", new[] { "concept" }, 6),
                 ("queries", "Saved queries", new[] { "query" }, 6),
                 ("files", "Documents & files", new[] { "document", "spreadsheet", "presentation", "pdf", "wiki" }, 8),
+                ("places", "Folders & wiki spaces", new[] { "folder", "wikispace" }, 5),
                 ("scenarios", "DecisionIQ scenarios", new[] { "scenario" }, 5),
                 ("connections", "Connections", new[] { "connection" }, 5),
                 ("collab", "Meetings, recordings & channels", new[] { "meeting", "recording", "channel" }, 6),
+                ("messages", "Chat messages", new[] { "message" }, 5),
+                ("mail", "Email", new[] { "email" }, 5),
                 ("people", "People", new[] { "person" }, 5),
             };
             // a question about one kind ("which dashboards ...") shows that kind first, but never hides the rest

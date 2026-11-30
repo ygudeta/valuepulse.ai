@@ -33,9 +33,12 @@ const GROUPS: Array<[string, string, string]> = [
     ["concepts", "Concepts", "vp:i-[hugeicons--hierarchy-square-01]"],
     ["queries", $L.l149, "vp:i-[hugeicons--code-square]"],
     ["files", "Documents", "vp:i-[hugeicons--file-01]"],
+    ["places", "Folders & wiki spaces", "vp:i-[hugeicons--folder-01]"],
     ["scenarios", "DecisionIQ scenarios", "vp:i-[hugeicons--chart-relationship]"],
     ["connections", "Connections", "vp:i-[hugeicons--database-01]"],
     ["collab", "Meetings & channels", "vp:i-[hugeicons--calendar-03]"],
+    ["messages", "Chat messages", "vp:i-[hugeicons--message-01]"],
+    ["mail", "Email", "vp:i-[hugeicons--mail-01]"],
     ["people", "People", "vp:i-[hugeicons--user]"],
     ["chats", $L.l5574, "vp:i-[hugeicons--bubble-chat]"],
     ["workflows", $L.l5575, "vp:i-[hugeicons--workflow-square-01]"],
@@ -46,6 +49,10 @@ const KIND_ICON: Record<string, string> = {
     spreadsheet: "vp:i-[hugeicons--xls-01]",
     presentation: "vp:i-[hugeicons--ppt-01]",
     pdf: "vp:i-[hugeicons--pdf-01]",
+    folder: "vp:i-[hugeicons--folder-01]",
+    wikispace: "vp:i-[hugeicons--book-open-01]",
+    wiki: "vp:i-[hugeicons--note-01]",
+    meeting: "vp:i-[hugeicons--calendar-03]",
 };
 const iconOf = (group: string) => GROUPS.find((g) => g[0] == group)?.[2] ?? "vp:i-[hugeicons--search-01]";
 
@@ -161,7 +168,7 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
             });
         const chatItems = listOf(chats).slice(0, 5).map((t: any) => ({ kind: "chat", id: String(t.id), name: t.name || t.title || t.query || "Chat", subtitle: $L.l5574, group: "chats" }));
         if (chatItems.length) next.push({ key: "chats", title: $L.l5574, items: chatItems });
-        const flowItems = listOf(flows).slice(0, 5).map((w: any) => ({ kind: "workflow", id: String(w.id), name: w.name || "Workflow", subtitle: w.note, group: "workflows" }));
+        const flowItems = listOf(flows).slice(0, 5).map((w: any) => ({ kind: "workflow", id: String(w.id), name: w.initiative || w.name || "Workflow", subtitle: ["Workflow", w.type == "access" ? "access request" : w.type, w.status, w.product?.name].filter(Boolean).join(" · "), group: "workflows" }));
         if (flowItems.length) next.push({ key: "workflows", title: $L.l5575, items: flowItems });
         groups = next;
         corrected = everything?.correctedFrom ? { shown: everything.display, typed: everything.correctedFrom } : null;

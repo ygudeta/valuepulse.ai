@@ -22,6 +22,8 @@ MAIL_DOMAIN=collabiq.$DOMAIN
 PUBLIC_IP=$IP
 BOOTSTRAP_SUPERADMIN_EMAIL=$superadmin
 POSTGRES_PASSWORD=$(val POSTGRES_PASSWORD "$(rand)")
+# signs access tokens; per environment (production refuses development keys)
+JWT_SIGNING_KEY=$(val JWT_SIGNING_KEY "$(python3 -c 'import secrets,base64; print(base64.b64encode(secrets.token_bytes(48)).decode())')")
 ARANGO_ROOT_PASSWORD=$(val ARANGO_ROOT_PASSWORD "$(rand)")
 QDRANT_API_KEY=$(val QDRANT_API_KEY "$(rand)")
 AIRFLOW_ADMIN_PASSWORD=$(val AIRFLOW_ADMIN_PASSWORD "$(rand)")

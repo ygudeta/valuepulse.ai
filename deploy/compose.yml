@@ -36,6 +36,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ForwardedHeaders__Enabled: "true"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY}
       ConnectionStrings__DefaultConnection: Host=vp-postgres;Port=5432;Database=valuepulse;Username=valuepulse;Password=${POSTGRES_PASSWORD}
       ConnectionStrings__HangFireConnection: Host=vp-postgres;Port=5432;Database=valuepulse_jobs;Username=valuepulse;Password=${POSTGRES_PASSWORD}
       Arango__serverUrl: http://vp-arangodb:8529/

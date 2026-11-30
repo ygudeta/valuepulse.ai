@@ -33,6 +33,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<DepartmentDB> Departments { get; set; }
         public DbSet<DepartmentGroupDb> DepartmentGroups { get; set; }
         public DbSet<BOCompany> BOCompanies { get; set; }
+        public DbSet<BillingPlanDb> BillingPlans { get; set; }
+        public DbSet<TenantBillingDb> TenantBilling { get; set; }
+        public DbSet<UsageStatementDb> UsageStatements { get; set; }
         public DbSet<BOAdmin> BOAdmins { get; set; }
         public DbSet<WorkflowDB> Workflows { get; set; }
         public DbSet<JobExecution> JobExecutions { get; set; }
@@ -434,6 +437,10 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.ResourceId, e.AtUtc });
                 entity.HasIndex(e => new { e.CompanyId, e.AtUtc }); // the company-wide audit log
+            });
+            modelBuilder.Entity<UsageStatementDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.PeriodStart }).IsUnique(); // one statement per organisation and month
             });
 
             modelBuilder.Entity<AccessLevelDb>(entity =>

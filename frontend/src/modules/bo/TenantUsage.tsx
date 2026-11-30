@@ -66,7 +66,7 @@ export const TenantUsage: m.ClosureComponent = () => {
     $V.user.me.id && !$V.user.me.isBO && m.route.set($V.routes.list.home);
     let preset = "month",
         [from, to] = presets()[0][2].split("|"),
-        data: { tenants: Array<Usage>; total: Usage } | null = null,
+        data: { tenants: Array<Usage>; total: Usage; charges?: Record<string, { plan?: string; currency: string; total?: number }> } | null = null,
         loading = false,
         failed = false,
         open = new Set<number>(),
@@ -204,6 +204,7 @@ export const TenantUsage: m.ClosureComponent = () => {
                                         {head("queryRuns", $L.l5599)}
                                         {head("aiTokens", $L.l5600)}
                                         {head("aiCost", $L.l5596)}
+                                        <th data-num>{$L.l5656}</th>
                                         {head("lastActive", $L.l5601)}
                                     </tr>
                                 </thead>
@@ -237,11 +238,21 @@ export const TenantUsage: m.ClosureComponent = () => {
                                             <td data-num>
                                                 <b>{money(u.aiCost)}</b>
                                             </td>
+                                            <td data-num>
+                                                {data!.charges?.[String(u.companyId)]?.plan ? (
+                                                    <>
+                                                        {money(data!.charges![String(u.companyId)].total ?? 0)}
+                                                        <small>{data!.charges![String(u.companyId)].plan}</small>
+                                                    </>
+                                                ) : (
+                                                    "–"
+                                                )}
+                                            </td>
                                             <td data-num>{when(u.lastActive)}</td>
                                         </tr>,
                                         open.has(u.companyId) && (
                                             <tr data-usage-detail>
-                                                <td colspan={9}>
+                                                <td colspan={10}>
                                                     <dl>
                                                         {detail($L.l5616, num(u.integrations))}
                                                         {detail($L.l5605, num(u.connectedApps))}

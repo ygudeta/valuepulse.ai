@@ -112,6 +112,8 @@ namespace ValuePulse.Backend
             });
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.IBackofficeCompanyProvisioningService, ValuePulse.Backend.API.Services.Backoffice.BackofficeCompanyProvisioningService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.TenantUsageService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.BillingService>();
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantDtoMapper>();
 
@@ -744,6 +746,7 @@ namespace ValuePulse.Backend
 
             // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
             ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;
+            ValuePulse.Backend.API.Services.Backoffice.BillingJobs.Services = app.Services;
             ValuePulse.Backend.Repository.QueryAudit.Sink = async (request, rows, ok, sql) =>
             {
                 using var scope = app.Services.CreateScope();
@@ -887,6 +890,8 @@ namespace ValuePulse.Backend
             // WorkIQ: local drive copied to the cloud connection (each company at its own interval)
             // the audit log is kept Audit:RetentionDays (default 365 days)
             RecurringJob.AddOrUpdate("audit-retention", () => ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.PurgeAsync(), Cron.Daily(3));
+            // chargeback: freeze last month's usage and charges for every organisation on the 1st
+            RecurringJob.AddOrUpdate("billing-month-close", () => ValuePulse.Backend.API.Services.Backoffice.BillingJobs.CloseLastMonthAsync(), "0 2 1 * *");
             RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>(
                 "workiq-cloud-sync", s => s.SyncAllAsync(), "*/5 * * * *");
             RecurringJob.AddOrUpdate<QualityJobService>(

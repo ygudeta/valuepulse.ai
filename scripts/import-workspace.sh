@@ -48,6 +48,11 @@ if [ -d "$WS/local-dev/isolation" ]; then
   mkdir -p "$REPO/local-dev/isolation"
   rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.mjs' --include '*.js' --include '*.json' --include '*.md' --exclude '*' "$WS/local-dev/isolation/" "$REPO/local-dev/isolation/"
 fi
+# promotion tool (vpctl), its docs, CI example and local test (no credentials: they come from the environment)
+if [ -d "$WS/local-dev/promotion" ]; then
+  mkdir -p "$REPO/local-dev/promotion"
+  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.js' --include '*.json' --include '*.md' --include '*.yml' --exclude '*' "$WS/local-dev/promotion/" "$REPO/local-dev/promotion/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

@@ -19,5 +19,5 @@ warn() { printf '\033[1;33m! %s\033[0m\n' "$*" >&2; }
 die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 ensure_ssh_key() { [ -f "$SSH_KEY" ] || { say "Creating SSH key $SSH_KEY"; ssh-keygen -t ed25519 -N "" -C valuepulse-deploy -f "$SSH_KEY" >/dev/null; }; }
 ssh_vm() { ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$VM_USER@$1" "${@:2}"; }
-scp_vm() { scp -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "${@:2}" "$VM_USER@$1:"; }
+scp_vm() { scp -C -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "${@:2}" "$VM_USER@$1:"; }
 my_ip() { curl -fsS https://api.ipify.org; }

@@ -110,12 +110,14 @@ services:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
     volumes: ["qdrant-data:/qdrant/storage", "qdrant-snapshots:/qdrant/snapshots"]
 
-  # ---- sample source databases (copies of the laptop's ~/local-databases: BIRD + DecisionIQ samples) ----
-  # The copied connections point at these names (setup.sh rewrites 127.0.0.1:<port> on restore); internal only.
+  # ---- sample source databases, like the laptop's ~/local-databases (BIRD dev set + DecisionIQ samples) ----
+  # Same container names and ports as on the laptop (bound to the VM's 127.0.0.1 only), so the laptop's loaders run
+  # unchanged here (remote/load-sample-dbs.sh); the copied connections are pointed at the container names.
   db-postgres:
     <<: *restart
+    ports: ["127.0.0.1:5434:5432"]
     image: postgres:16-alpine
-    container_name: db-postgres
+    container_name: local-postgres
     environment:
       POSTGRES_USER: ${SRC_PG_USER}
       POSTGRES_PASSWORD: ${SRC_PG_PASSWORD}
@@ -123,8 +125,9 @@ services:
     volumes: ["src-pg-data:/var/lib/postgresql/data"]
   db-mysql:
     <<: *restart
+    ports: ["127.0.0.1:3307:3306"]
     image: mysql:8.4
-    container_name: db-mysql
+    container_name: local-mysql
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
       MYSQL_ROOT_PASSWORD: ${SRC_MYSQL_ROOT_PASSWORD}
@@ -134,8 +137,9 @@ services:
     volumes: ["src-mysql-data:/var/lib/mysql"]
   db-sqlserver:
     <<: *restart
+    ports: ["127.0.0.1:1433:1433"]
     image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: db-sqlserver
+    container_name: local-sqlserver
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
@@ -144,8 +148,9 @@ services:
     volumes: ["src-mssql-data:/var/opt/mssql"]
   db-oracle:
     <<: *restart
+    ports: ["127.0.0.1:1521:1521"]
     image: gvenzl/oracle-free:slim
-    container_name: db-oracle
+    container_name: local-oracle
     shm_size: 1g
     environment:
       ORACLE_PASSWORD: ${SRC_ORACLE_PASSWORD}

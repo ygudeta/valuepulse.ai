@@ -16,7 +16,7 @@ Each costs about **$0.25–0.30/hour** while it exists. Remove it when done: `sc
 scripts/<cloud>.sh up          # create the VM (or reuse it), DNS, copy code + data, build, start (~30 min first time)
 scripts/<cloud>.sh redeploy    # new code only, data kept
 scripts/<cloud>.sh fresh-data  # replace the VM's data with a new snapshot of local development
-scripts/<cloud>.sh databases   # (re)load the sample source databases (BIRD, DecisionIQ samples) on a running VM
+scripts/<cloud>.sh databases   # (re)build the sample source databases (BIRD dev set, DecisionIQ samples) on a running VM
 scripts/<cloud>.sh status | ssh | logs [service]
 scripts/<cloud>.sh down        # delete the VM, disk, IP, firewall and DNS records
 ```
@@ -49,11 +49,13 @@ resolve. GoDaddy doesn't accept wildcards such as `*.azure`.
 ## Sample source databases
 
 The laptop's connections to `~/local-databases` (PostgreSQL, MySQL, SQL Server, Oracle on 127.0.0.1) work in the cloud
-too: each VM runs `db-postgres`, `db-mysql`, `db-sqlserver` and `db-oracle` (internal only) with the same users and
-passwords, `scripts/snapshot-dbs.sh` copies just the databases those connections use (≈410 MB compressed, into
-`.out/dbs/`), and the restore points the copied connections at the containers (`remote/connections-to-vm.sql`).
-Change the lists at the top of `snapshot-dbs.sh` to copy more. The SQL Server backups use `tools/sqlrun` (no sqlcmd in
-the local image).
+too. Each VM runs `local-postgres`, `local-mysql`, `local-sqlserver` and `local-oracle` (the laptop's names and ports,
+bound to the VM's 127.0.0.1 only, with the same users and passwords) and builds them from the source, like the laptop:
+`remote/load-sample-dbs.sh` downloads the BIRD dev set (https://bird-bench.github.io/, `dev.zip`, checksum-checked) and
+runs `samples/load_bird.py` (11 databases into all four engines) and `samples/seed_decisioniq.py` (DecisionIQ samples,
+fixed seed). Nothing large is uploaded from the laptop. The copied connections are pointed at the containers
+(`remote/connections-to-vm.sql`). First install loads them automatically (~30–45 min, mostly Oracle);
+`scripts/<cloud>.sh databases` rebuilds them.
 
 ## CollabIQ mail
 

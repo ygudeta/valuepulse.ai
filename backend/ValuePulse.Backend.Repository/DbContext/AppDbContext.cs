@@ -138,10 +138,11 @@ namespace ValuePulse.Backend.Repository
                     v => JsonSerializer.Deserialize<ResourceDetailPost>(v, jsonOptions))
                 .HasColumnType("jsonb");
 
+            // credentials are stored with their secrets encrypted (ConnectionSecretCipher); code sees plain values
             modelBuilder.Entity<ConnectionDB>().Property(e => e.Auth)
                 .HasConversion(
-                    v => JsonSerializer.Serialize(v, jsonOptions),
-                    v => JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions))
+                    v => JsonSerializer.Serialize(ConnectionSecretCipher.Seal(v), jsonOptions),
+                    v => ConnectionSecretCipher.Open(JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions)))
                 .HasColumnType("jsonb");
 
             modelBuilder.Entity<WorkIqStorageSettingsDb>(entity =>

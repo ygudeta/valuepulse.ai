@@ -767,6 +767,32 @@ namespace ValuePulse.Backend
                     detail: detail, collapse: false, rows: rows);
             };
 
+            // connection credentials: secrets encrypted at rest with the Data Protection key ring (sealed in the EF
+            // conversion); rows saved before this are sealed once here
+            {
+                var secretProtector = app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>()
+                    .CreateProtector("ValuePulse.ConnectionSecrets.v1");
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Protect = s => Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(secretProtector, s);
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Unprotect = s => Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(secretProtector, s);
+                var cipherLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ConnectionSecrets");
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Warn = m => cipherLog.LogWarning("{Message}", m);
+                try
+                {
+                    using var sealScope = app.Services.CreateScope();
+                    var sealDb = sealScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                    var sealedCount = 0;
+                    foreach (var c in sealDb.Connections.ToList())
+                    {
+                        if (!ValuePulse.Backend.Repository.ConnectionSecretCipher.HasPlainSecrets(c.Auth)) continue;
+                        sealDb.Entry(c).Property(x => x.Auth).IsModified = true;
+                        sealedCount++;
+                    }
+                    if (sealedCount > 0) sealDb.SaveChanges();
+                    if (sealedCount > 0) cipherLog.LogInformation("Encrypted the stored secrets of {Count} connection(s)", sealedCount);
+                }
+                catch (Exception ex) { cipherLog.LogError(ex, "Encrypting stored connection secrets failed"); }
+            }
+
             // the catalog's keyword index (ArangoSearch) for enterprise search; built in the background, scans are used until it is ready
             _ = Task.Run(() => app.Services.GetRequiredService<ArangoGraphService>().EnsureCatalogSearchAsync());
 

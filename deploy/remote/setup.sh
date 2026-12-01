@@ -2,7 +2,7 @@
 # Runs ON the VM (as root): installs Docker, unpacks the bundle into /opt/valuepulse, builds the images, restores the
 # local-development data on first install, applies database migrations, starts everything.
 #   sudo bash setup.sh [--fresh-data] [--databases]
-#   --fresh-data replaces the data with the snapshot again; --databases (re)loads the sample source databases from ~/dbs
+#   --fresh-data replaces the data with the snapshot again; --databases (re)builds the sample source databases
 set -euo pipefail
 APP=/opt/valuepulse; HOME_DIR="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 log() { printf '\n\033[1;34m▸ %s\033[0m\n' "$*"; }
@@ -86,8 +86,8 @@ log "Start everything"
 docker compose up -d
 for i in $(seq 1 90); do docker exec vp-api curl -fsS http://localhost:8080/health >/dev/null 2>&1 && break; sleep 5; done
 docker exec vp-api curl -fsS http://localhost:8080/health >/dev/null && echo "API healthy" || { echo "API not healthy yet; last log lines:"; docker logs --tail 30 vp-api; }
-if [ -d "$HOME_DIR/dbs" ] && { [ ! -f $APP/.dbs-restored ] || [ $FRESH = 1 ] || [ $DBS = 1 ]; }; then
-  bash remote/restore-dbs.sh "$HOME_DIR/dbs"
+if [ ! -f $APP/.dbs-restored ] || [ $DBS = 1 ]; then
+  bash remote/load-sample-dbs.sh || echo "Sample databases didn't finish loading; retry: <cloud>.sh databases"
   docker restart vp-api >/dev/null
 fi
 docker compose ps --format 'table {{.Name}}\t{{.Status}}'

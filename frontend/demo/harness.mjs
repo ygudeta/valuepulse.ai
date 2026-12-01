@@ -5,7 +5,7 @@ import fs from "fs";
 
 export async function open({ base, tokenFile, video, width = 1440, height = 900, headless = true, theme = "dark" }) {
     const token = fs.readFileSync(tokenFile, "utf8").trim();
-    const browser = await chromium.launch({ channel: "chrome", headless });
+    const browser = await chromium.launch({ headless });  // Playwright's Chromium: installed Chrome's new headless crops its screen capture
     const ctx = await browser.newContext({
         viewport: { width, height },
         deviceScaleFactor: 1,
@@ -30,17 +30,27 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
         window.WebSocket.prototype = WS.prototype;
         Object.assign(window.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
         // visible cursor and caption bar for the recording
-        addEventListener("DOMContentLoaded", () => {
+        // on <html>, not <body>: the app mounts over the whole body and would remove them
+        const overlay = () => {
+            if (document.getElementById("demo-cursor")) return;
             const c = document.createElement("div");
             c.id = "demo-cursor";
             c.style.cssText = "position:fixed;z-index:2147483647;width:22px;height:22px;border-radius:50%;background:rgba(167,139,250,.35);border:2px solid #c4b5fd;pointer-events:none;transform:translate(-50%,-50%);transition:left .35s ease,top .35s ease;left:-50px;top:-50px";
-            document.body.appendChild(c);
+            document.documentElement.appendChild(c);
             addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true);
             const cap = document.createElement("div");
             cap.id = "demo-caption";
             cap.style.cssText = "position:fixed;z-index:2147483646;left:50%;bottom:28px;transform:translateX(-50%);max-width:70%;padding:10px 18px;border-radius:12px;background:rgba(17,17,27,.86);color:#fff;font:600 18px/1.35 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25);opacity:0;transition:opacity .4s";
-            document.body.appendChild(cap);
-        });
+            document.documentElement.appendChild(cap);
+            // the app's own styles must not reach the overlay
+            const st = document.createElement("style");
+            st.textContent = `#demo-caption{all:initial;position:fixed!important;z-index:2147483646!important;left:50%!important;bottom:28px!important;transform:translateX(-50%)!important;max-width:72%!important;padding:12px 22px!important;border-radius:14px!important;background:rgba(12,12,20,.92)!important;border:1px solid rgba(167,139,250,.45)!important;color:#fff!important;font:600 19px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif!important;box-shadow:0 10px 34px rgba(0,0,0,.45)!important;transition:opacity .35s!important;text-align:center!important;display:block!important}
+#demo-cursor{all:initial;position:fixed!important;z-index:2147483647!important;width:22px!important;height:22px!important;border-radius:50%!important;background:rgba(167,139,250,.35)!important;border:2px solid #c4b5fd!important;pointer-events:none!important;transform:translate(-50%,-50%)!important;transition:left .35s ease,top .35s ease!important;display:block!important}`;
+            document.documentElement.appendChild(st);
+        };
+        addEventListener("DOMContentLoaded", overlay);
+        // re-add if anything removes them
+        setInterval(overlay, 1000);
     }, { token, theme });
     const page = await ctx.newPage();
     const started = Date.now();
@@ -55,13 +65,20 @@ export async function caption(page, text, ms = 0) {
     if (ms) await page.waitForTimeout(ms);
 }
 
-/** move the visible cursor to an element, then click it */
+/** move the visible cursor to an element (from below, so it never sweeps the top menu and opens its tooltips), then click it */
 export async function click(page, locator, pause = 400) {
     const el = typeof locator === "string" ? page.locator(locator).first() : locator;
+    await el.scrollIntoViewIfNeeded().catch(() => {});
     const box = await el.boundingBox();
-    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 18 });
+    if (box) {
+        const x = box.x + box.width / 2, y = box.y + box.height / 2;
+        await page.mouse.move(x, Math.min(y + 140, (page.viewportSize()?.height ?? 800) - 20), { steps: 12 });
+        await page.keyboard.press("Escape").catch(() => {});
+        await page.mouse.move(x, y, { steps: 10 });
+    }
     await page.waitForTimeout(pause);
-    await el.click();
+    // a floating tooltip can still cover the target: then click it directly
+    try { await el.click({ timeout: 4000 }); } catch { await el.click({ force: true }); }
 }
 
 /** type like a person */

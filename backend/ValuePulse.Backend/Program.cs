@@ -285,7 +285,12 @@ namespace ValuePulse.Backend
                 });
             });
             // development: a hub call that fails says why (in the browser and the log), not just "an error on the server"
-            builder.Services.AddSignalR(o => o.EnableDetailedErrors = builder.Environment.IsDevelopment());
+            builder.Services.AddSignalR(o =>
+            {
+                o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+                // hub work keeps knowing who asked even when the transport isn't a WebSocket
+                Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
+            });
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {

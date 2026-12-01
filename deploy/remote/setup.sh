@@ -73,6 +73,10 @@ SQL
     log "Restore ArangoDB (local snapshot)"
     docker cp "$HOME_DIR/data/arango.tar.gz" vp-arangodb:/tmp/arango.tar.gz
     docker exec vp-arangodb sh -c 'cd /tmp && tar -xzf arango.tar.gz && arangorestore --server.endpoint tcp://127.0.0.1:8529 --server.username root --server.password "$ARANGO_ROOT_PASSWORD" --server.database ValuePulse --create-database true --input-directory /tmp/vp-dump --overwrite true >/dev/null && rm -rf /tmp/vp-dump /tmp/arango.tar.gz'
+    if [ -f "$HOME_DIR/data/arango-graphs.json" ]; then
+      docker cp "$HOME_DIR/data/arango-graphs.json" vp-arangodb:/tmp/arango-graphs.json; docker cp remote/arango-graphs.js vp-arangodb:/tmp/arango-graphs.js
+      docker exec vp-arangodb sh -c 'arangosh --server.endpoint tcp://127.0.0.1:8529 --server.password "$ARANGO_ROOT_PASSWORD" --server.database ValuePulse --quiet --javascript.execute /tmp/arango-graphs.js -- /tmp/arango-graphs.json'
+    fi
     # engines registered on a laptop point at localhost; on the VM they are containers
     docker exec vp-arangodb arangosh --server.endpoint tcp://127.0.0.1:8529 --server.password "$ARANGO_ROOT_PASSWORD" --server.database ValuePulse --quiet --javascript.execute-string '
       db._query(`FOR e IN ComposableEngine

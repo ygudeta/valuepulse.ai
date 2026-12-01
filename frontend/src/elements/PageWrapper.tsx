@@ -80,20 +80,6 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                 settingsOptions = $U.menuOptions([
                     /** Administration: access & audit, background runs (moved from Operations) */
                     [
-                        /** Governance */
-                        !$U.auth.can($A.permissions.governancePage, $A.scopes.governance) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.governance,
-                                        "data-menu-active": isLinkActive(["governance"]),
-                                    },
-                                    <i class={$A.icons.ui.shieldDT} />,
-                                    $L.l020,
-                                )}
-                            </li>
-                        ),
                         /** Jobs */
                         !$U.auth.can($A.permissions.jobsList, $A.scopes.jobs) ? undefined : (
                             <li>

@@ -11,6 +11,8 @@ import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 import { UserUpsert } from "@modules/users/UserUpsert";
+import { AccessRisk } from "@modules/governance/AccessRisk";
+import { PagePlaceholder } from "@elements/PagePlaceholder";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -2024,6 +2026,10 @@ export const AccessManagementPage: m.Component = {
             ["domains", $L.l5125, "vp:i-[hugeicons--building-03]"],
             ["requests", $L.l4398, "vp:i-[hugeicons--key-01]"],
             ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
+            // who holds access to products and connections, for how long, and whether they use it (was Settings → Governance)
+            ...($U.auth.can($A.permissions.governancePage, $A.scopes.governance)
+                ? [["risk", $L.l854, "vp:i-[hugeicons--security-lock]"] as [string, string, string]]
+                : []),
             ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
             ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
             ["support", $L.l5664, "vp:i-[hugeicons--customer-support]"],
@@ -2056,7 +2062,11 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                 </aside>
                 <main>
-                    {section == "audit"
+                    {section == "risk"
+                        ? $U.auth.can($A.permissions.productPermissionsList, $A.scopes.products)
+                            ? m(AccessRisk, { key: "risk" })
+                            : m(PagePlaceholder, { theme: "info", icon: $A.icons.ui.shieldDT, title: $L.l854, description: $L.l021 })
+                        : section == "audit"
                         ? m(AuditLogSection, { key: "audit" })
                         : section == "support"
                         ? m(SupportAccessSection, { key: "support" })

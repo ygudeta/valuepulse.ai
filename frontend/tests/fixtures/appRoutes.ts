@@ -68,10 +68,10 @@ export const APP_ROUTES: AppRouteDef[] = [
         className: "EfficiencyPage",
     },
     {
-        name: "Governance",
+        name: "Governance (redirects to Access management → Access risk)",
         route: $V.routes.list.governance,
         component: GovernancePage,
-        className: "GovernancePage",
+        className: "GovernanceRedirect",
     },
     {
         name: "Connections",

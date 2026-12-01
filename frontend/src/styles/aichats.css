@@ -1692,3 +1692,70 @@
         [data-answer-graph-note] { @apply vp:text-[0.6875rem] vp:text-ash; }
     }
 }
+
+/* ---------------------------------------------------------------- ontology path in the thinking panel */
+[data-onto-path] {
+    margin: 6px 0 4px;
+    padding: 8px 10px 4px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in oklab, var(--color-primary) 22%, transparent);
+    background: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
+    overflow-x: auto;
+    width: fit-content;
+    max-width: 100%;
+    svg {
+        display: block;
+        max-width: none;
+        font: 600 12px/1 system-ui, sans-serif;
+    }
+    figcaption {
+        font-size: 11px;
+        padding: 2px 2px 4px;
+        color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+    }
+    [data-onto-node="path"] rect {
+        fill: color-mix(in oklab, var(--color-primary) 26%, var(--color-base-100));
+        stroke: var(--color-primary);
+        stroke-width: 1.5;
+    }
+    [data-onto-node="path"] text {
+        fill: var(--color-base-content);
+    }
+    [data-onto-node="context"] rect {
+        fill: var(--color-base-100);
+        stroke: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+        stroke-dasharray: 3 3;
+    }
+    [data-onto-node="context"] text {
+        fill: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+        font-weight: 500;
+        font-size: 11px;
+    }
+    [data-onto-table] {
+        fill: color-mix(in oklab, var(--color-base-content) 50%, transparent) !important;
+        font: 500 10px/1 ui-monospace, monospace;
+    }
+    [data-onto-edge="path"] {
+        stroke: var(--color-primary);
+        stroke-width: 2;
+    }
+    [data-onto-edge="context"] {
+        stroke: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+        stroke-width: 1;
+    }
+    [data-onto-arrow] {
+        fill: var(--color-primary);
+    }
+    [data-onto-label] {
+        fill: color-mix(in oklab, var(--color-primary) 70%, var(--color-base-content));
+        font-weight: 600;
+        font-size: 11px;
+    }
+}
+[data-onto-path] {
+    animation: onto-in 0.35s ease;
+}
+@keyframes onto-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}

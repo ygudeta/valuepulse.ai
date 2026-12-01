@@ -1,0 +1,10 @@
+import { open } from "./harness.mjs";
+const [tokFile, out] = process.argv.slice(2);
+const { browser, page } = await open({ base: "https://azure.valuepulse.ai", tokenFile: tokFile });
+page.on("console", (m) => { if (m.type() === "error") console.log("console:", m.text().slice(0, 140)); });
+await page.goto("https://azure.valuepulse.ai/", { waitUntil: "load" });
+await page.waitForTimeout(6000);
+await page.screenshot({ path: `${out}/home.png` });
+console.log("inputs", JSON.stringify(await page.$$eval("textarea, [contenteditable=true]", (es) => es.map((e) => `${e.tagName} ${e.getAttribute("placeholder") || e.getAttribute("aria-label") || e.dataset ? Object.keys(e.dataset).join(",") : ""}`))));
+console.log("buttons", JSON.stringify(await page.$$eval("button", (bs) => bs.map((x) => (x.innerText || x.getAttribute("aria-label") || x.title || "").trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 50))));
+await browser.close();

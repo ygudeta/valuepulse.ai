@@ -5,6 +5,7 @@ declare global {
         type StepFlag =
             /** Query Assistant Related */
             | "analyzing_sql_structure_and_schema"
+            | "ontology"
             /** Product & Repository Related */
             | "determining_user_intent"
             | "intent_data_analysis"
@@ -414,6 +415,15 @@ declare global {
             style?: "disc" | "decimal";
             items?: Array<VPTypeAIChats.Step>;
             created?: VPTypeApp.DateTime;
+            /** the ontology path planned for the answer (entities, relationships, neighbours for context) */
+            graph?: VPTypeAIChats.OntologyPath;
+        };
+
+        type OntologyPath = {
+            reading?: string;
+            ranking?: string;
+            nodes: Array<{ id: string; name: string; table?: string; step?: number | null; filters?: Array<string> }>;
+            edges: Array<{ from: string; to: string; label?: string; keys?: string; onPath?: boolean }>;
         };
 
         type Thought = {

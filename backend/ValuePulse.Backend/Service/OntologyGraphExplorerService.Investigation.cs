@@ -173,6 +173,11 @@ namespace ValuePulse.Backend.API.Service
                             + $"{DataEpoch.GetValueOrDefault(productId)}:{Regex.Replace(result.Question.ToLowerInvariant(), @"\s+", " ").Trim()}";
             if (_cache.TryGetValue(answerKey, out InvestigationResult remembered) && remembered != null)
             {
+                if (request.OnPlanned != null && remembered.Steps.Count > 0)
+                {
+                    try { await request.OnPlanned(TracePreview(remembered)); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "Ontology trace preview skipped"); }
+                }
                 remembered.Cached = true;
                 remembered.Timings = new() { ["total"] = total.ElapsedMilliseconds };
                 return remembered;
@@ -210,6 +215,11 @@ namespace ValuePulse.Backend.API.Service
 
             result.Timings["plan"] = phase.ElapsedMilliseconds;
             phase.Restart();
+            if (compiled != null && request.OnPlanned != null)
+            {
+                try { await request.OnPlanned(TracePreview(catalog, compiled, plan?.Reading)); }
+                catch (Exception ex) { _logger.LogDebug(ex, "Ontology trace preview skipped"); }
+            }
             result.Reading = plan?.Reading;
             result.NotInData = plan?.NotInData?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new();
             // chat: a single-table plan is left to the chat's own SQL answer (no queries, no summary call)
@@ -1077,6 +1087,75 @@ CATALOG
 
         private static string Label(ColumnVertex c) =>
             !string.IsNullOrWhiteSpace(c.SemanticProfile?.DisplayName) ? c.SemanticProfile.DisplayName : c.Name;
+
+        /// <summary>The planned path for the thinking panel: path entities in order, the joins between them, and up to six
+        /// neighbouring entities (with their relationships) so the path is seen inside the wider ontology.</summary>
+        private static OntologyTracePreview TracePreview(Catalog catalog, CompiledInvestigation compiled, string reading)
+        {
+            var preview = new OntologyTracePreview { Reading = reading, Ranking = compiled.Ranking?.Label };
+            var onPath = new Dictionary<CatalogEntity, int>();
+            foreach (var step in compiled.Steps.OrderBy(x => x.Index))
+            {
+                if (!onPath.ContainsKey(step.Source))
+                {
+                    onPath[step.Source] = step.Index;
+                    preview.Nodes.Add(new OntologyTraceNode
+                    {
+                        Id = step.Entity.Id, Name = step.Entity.Name, Table = step.Source.TableName, Step = step.Index,
+                        Filters = step.FilterTexts.Take(3).ToList(),
+                    });
+                }
+                if (step.Previous == null) continue;
+                var prev = step.Previous.Source;
+                var keys = string.Join(", ", step.Pairs.Select(p => $"{step.Source.TableName}.{p.LeftCol} = {prev.TableName}.{p.RightCol}"));
+                preview.Edges.Add(new OntologyTraceEdge
+                {
+                    From = (step.PreviousIsSource ? prev : step.Source).Entity.Id,
+                    To = (step.PreviousIsSource ? step.Source : prev).Entity.Id,
+                    Label = !string.IsNullOrWhiteSpace(step.Verb) ? Humanize(step.Verb) : VerbOf(step.Via, prev.Entity.Name, step.Entity.Name),
+                    Keys = keys, OnPath = true,
+                });
+            }
+            var neighbours = new HashSet<CatalogEntity>();
+            foreach (var link in catalog.Links)
+            {
+                var inFrom = onPath.ContainsKey(link.From); var inTo = onPath.ContainsKey(link.To);
+                if (inFrom == inTo) continue;
+                var other = inFrom ? link.To : link.From;
+                if (!neighbours.Contains(other) && neighbours.Count >= 6) continue;
+                if (neighbours.Add(other))
+                    preview.Nodes.Add(new OntologyTraceNode { Id = other.Entity.Id, Name = other.Entity.Name, Table = other.TableName });
+                preview.Edges.Add(new OntologyTraceEdge { From = link.From.Entity.Id, To = link.To.Entity.Id, Label = Humanize(link.Verb) });
+            }
+            return preview;
+        }
+
+        /// <summary>The same picture from a remembered answer (no catalog at hand): its steps in order.</summary>
+        private static OntologyTracePreview TracePreview(InvestigationResult r)
+        {
+            var preview = new OntologyTracePreview { Reading = r.Reading, Ranking = r.Ranking?.Label };
+            string prevId = null;
+            foreach (var st in r.Steps.OrderBy(x => x.Index))
+            {
+                if (preview.Nodes.All(n => n.Id != st.Entity))
+                    preview.Nodes.Add(new OntologyTraceNode { Id = st.Entity, Name = st.EntityName, Step = st.Index, Filters = st.Filters?.Take(3).ToList() ?? new() });
+                if (prevId != null && prevId != st.Entity)
+                    preview.Edges.Add(new OntologyTraceEdge { From = prevId, To = st.Entity, Label = VerbOf(st.Via, preview.Nodes.First(n => n.Id == prevId).Name, st.EntityName), OnPath = true });
+                prevId = st.Entity;
+            }
+            return preview;
+        }
+
+        /// <summary>"Aircraft operates Flight" → "operates" (the relationship without the entity names).</summary>
+        private static string VerbOf(string via, string a, string b)
+        {
+            if (string.IsNullOrWhiteSpace(via)) return null;
+            var v = via;
+            foreach (var name in new[] { a, b }.Where(n => !string.IsNullOrWhiteSpace(n)).OrderByDescending(n => n.Length))
+                v = Regex.Replace(v, $@"(^|\s){Regex.Escape(name)}(\s|$)", " ", RegexOptions.IgnoreCase);
+            v = v.Trim();
+            return v.Length == 0 ? null : v;
+        }
 
         private static string Humanize(string verb) => (verb ?? "").Replace('_', ' ').ToLowerInvariant();
 

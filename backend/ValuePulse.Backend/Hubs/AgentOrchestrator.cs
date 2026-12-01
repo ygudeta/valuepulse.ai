@@ -373,7 +373,12 @@ public class AgentOrchestrator
                 using var scope = _scopes.CreateScope();
                 var data = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
                 return await data.InvestigateAsync(productId.Value.ToString(),
-                    new ValuePulse.Backend.Models.API.Semantic.InvestigationRequest { Question = question, MinSteps = 1, Previous = previous }, default);
+                    new ValuePulse.Backend.Models.API.Semantic.InvestigationRequest
+                    {
+                        Question = question, MinSteps = 1, Previous = previous,
+                        // the planned path, drawn in the thinking panel while the queries run
+                        OnPlanned = preview => ReportOntologyPathAsync(context, preview),
+                    }, default);
             }
             catch (Exception ex)
             {
@@ -382,6 +387,29 @@ public class AgentOrchestrator
             }
         });
         return new Trace(productId.Value, task);
+    }
+
+    /// <summary>Thinking panel: the entities and relationships of the planned ontology path, as a small graph.</summary>
+    private static async Task ReportOntologyPathAsync(OrchestrationContext context, ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview preview)
+    {
+        if (preview?.Nodes == null || preview.Nodes.Count == 0 || context.ReportProgressAsync == null) return;
+        var path = preview.Nodes.Where(n => n.Step != null).OrderBy(n => n.Step).Select(n => n.Name).ToList();
+        var thought = new ValuePulse.Backend.API.Hubs.Model.ReasoningEvent
+        {
+            Steps = new()
+            {
+                new ValuePulse.Backend.API.Hubs.Model.ReasoningStep
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Title = path.Count > 1 ? $"Ontology path: {string.Join(" → ", path)}" : $"Ontology: {path.FirstOrDefault() ?? preview.Nodes[0].Name}",
+                    Flag = "ontology",
+                    Status = "success",
+                    Created = DateTime.UtcNow,
+                    Graph = preview,
+                },
+            },
+        };
+        await context.ReportProgressAsync(thought.Steps[0].Title, "success", thought);
     }
 
     /// <summary>The traced answer when it found a real path (2+ steps) or a ranking; waits a little past the SQL answer, never long.</summary>

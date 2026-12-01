@@ -1,3 +1,5 @@
+using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
@@ -264,6 +266,50 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>The previous question in the chat, so a follow-up ("now only Delta") keeps its context.</summary>
         [JsonPropertyName("previous")]
         public string? Previous { get; set; }
+
+        /// <summary>Chat: called once the path through the ontology is planned, before any query runs, so the
+        /// thinking panel can draw the entities and relationships the answer will use.</summary>
+        [JsonIgnore]
+        public Func<OntologyTracePreview, Task>? OnPlanned { get; set; }
+    }
+
+    /// <summary>The planned path through the ontology (entities on the path, the relationships joining them, and the
+    /// entities next to it for context), small enough to draw while PulseIQ is still thinking.</summary>
+    public class OntologyTracePreview
+    {
+        [JsonPropertyName("reading")]
+        public string? Reading { get; set; }
+
+        [JsonPropertyName("ranking")]
+        public string? Ranking { get; set; }
+
+        [JsonPropertyName("nodes")]
+        public List<OntologyTraceNode> Nodes { get; set; } = new();
+
+        [JsonPropertyName("edges")]
+        public List<OntologyTraceEdge> Edges { get; set; } = new();
+    }
+
+    public class OntologyTraceNode
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        /// <summary>The table the entity is mapped to.</summary>
+        [JsonPropertyName("table")] public string? Table { get; set; }
+        /// <summary>Position on the path (0 = start); null for an entity shown only as context.</summary>
+        [JsonPropertyName("step")] public int? Step { get; set; }
+        [JsonPropertyName("filters")] public List<string> Filters { get; set; } = new();
+    }
+
+    public class OntologyTraceEdge
+    {
+        [JsonPropertyName("from")] public string From { get; set; } = "";
+        [JsonPropertyName("to")] public string To { get; set; } = "";
+        /// <summary>The relationship, e.g. "operates".</summary>
+        [JsonPropertyName("label")] public string? Label { get; set; }
+        /// <summary>The join, e.g. "flight.aircraft_id = aircraft.aircraft_id".</summary>
+        [JsonPropertyName("keys")] public string? Keys { get; set; }
+        [JsonPropertyName("onPath")] public bool OnPath { get; set; }
     }
 
     public class InvestigationResult

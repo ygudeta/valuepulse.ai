@@ -54,6 +54,11 @@ if [ ! -x $APP/samples-venv/bin/pip ]; then
   $APP/samples-venv/bin/pip install -q psycopg2-binary pymysql python-tds oracledb
 fi
 
+dir="$(printf "set heading off feedback off pages 0\nselect directory_path from dba_directories where directory_name = 'DATA_PUMP_DIR';\n" | docker exec -i local-oracle sh -c 'sqlplus -s system/"$ORACLE_PASSWORD"@//localhost/FREEPDB1' | tr -d '[:space:]')"
+docker exec -u 0 local-oracle sh -c "mkdir -p $dir && chown oracle:oinstall $dir" 2>/dev/null || true
+
+[ -f $APP/.dbs-restored ] && [ ! -f $APP/.bird-loaded ] && touch $APP/.bird-loaded
+
 log "BIRD dev set"
 if [ ! -d "$LDB/bird/dev/dev_databases/dev_databases" ]; then
   curl -fsSL -o /tmp/bird-dev.zip "$BIRD_URL"
@@ -64,12 +69,69 @@ if [ ! -d "$LDB/bird/dev/dev_databases/dev_databases" ]; then
 fi
 echo "  $(ls "$LDB/bird/dev/dev_databases/dev_databases" | grep -vc '^\.' ) databases"
 
-log "Load BIRD into the four engines (load_bird.py, ~20–40 min)"
-rm -f "$LDB/bird/load_state.json"
-HOME="$HOME_DIR" BIRD_SPLIT=dev $APP/samples-venv/bin/python -u "$LDB/schemas/load_bird.py" 2>&1 | grep -vE "^    (pg|my|ms|ora) " || { echo "load_bird.py failed"; exit 1; }
+if [ -f $APP/.bird-loaded ] && [ "${BIRD_RELOAD:-0}" != 1 ]; then
+  log "BIRD already loaded (BIRD_RELOAD=1 reloads it)"
+else
+  log "Load BIRD into the four engines (load_bird.py, ~20–40 min)"
+  rm -f "$LDB/bird/load_state.json"
+  HOME="$HOME_DIR" BIRD_SPLIT=dev $APP/samples-venv/bin/python -u "$LDB/schemas/load_bird.py" 2>&1 | grep -vE "^    (pg|my|ms|ora) " || { echo "load_bird.py failed"; exit 1; }
+  touch $APP/.bird-loaded
+fi
 
-log "DecisionIQ samples (seed_decisioniq.py)"
-HOME="$HOME_DIR" $APP/samples-venv/bin/python -u "$LDB/schemas/decisioniq/seed_decisioniq.py" 2>&1 | tail -5
+log "DecisionIQ samples (seed_decisioniq.py: airline, crew, supply, retail)"
+HOME="$HOME_DIR" $APP/samples-venv/bin/python -u "$LDB/schemas/decisioniq/seed_decisioniq.py" airline crew supply retail 2>&1 | tail -5
+
+# On the laptop the Oracle schemas the connections use were later switched to unquoted (UPPERCASE) table and column
+# names; load_bird.py creates quoted mixed-case ones. Do the same here.
+ORACLE_UPPER_SCHEMAS="${ORACLE_UPPER_SCHEMAS:-EUROPEAN_FOOTBALL_2 TOXICOLOGY}"
+log "Oracle: UPPERCASE names in $ORACLE_UPPER_SCHEMAS (as on the laptop)"
+in_list="$(for x in $ORACLE_UPPER_SCHEMAS; do printf "'%s'," "$x"; done | sed 's/,$//')"
+docker exec -i local-oracle sh -c 'sqlplus -s system/"$ORACLE_PASSWORD"@//localhost/FREEPDB1' <<SQL
+whenever sqlerror exit failure
+set feedback off
+begin
+  for t in (select owner, table_name from dba_tables where owner in ($in_list) and table_name <> upper(table_name)) loop
+    execute immediate 'alter table "' || t.owner || '"."' || t.table_name || '" rename to "' || upper(t.table_name) || '"';
+  end loop;
+  for c in (select c.owner, c.table_name, c.column_name from dba_tab_columns c join dba_tables t on t.owner = c.owner and t.table_name = c.table_name
+            where c.owner in ($in_list) and c.column_name <> upper(c.column_name)) loop
+    execute immediate 'alter table "' || c.owner || '"."' || c.table_name || '" rename column "' || c.column_name || '" to "' || upper(c.column_name) || '"';
+  end loop;
+end;
+/
+SQL
+
+# objects the laptop gained by using the app (scripts/snapshot-extras.sh), applied on top
+X="$HOME_DIR/sample-extras"
+if [ -d "$X" ]; then
+  log "Objects added on the laptop (WorkIQ sheets, DecisionIQ write-backs, views)"
+  for f in "$X"/pg-*.dump; do [ -f "$f" ] || continue; db="$(basename "$f" .dump)"; db="${db#pg-}"
+    docker cp "$f" local-postgres:/tmp/x.dump
+    docker exec local-postgres pg_restore -U "$SRC_PG_USER" -d "$db" --clean --if-exists --no-owner --no-acl /tmp/x.dump || true
+    docker exec local-postgres rm -f /tmp/x.dump; echo "  postgres $db"; done
+  for f in "$X"/mysql-*.sql.gz; do [ -f "$f" ] || continue; db="$(basename "$f" .sql.gz)"; db="${db#mysql-}"
+    gunzip -c "$f" | docker exec -i -e MYSQL_PWD="$SRC_MYSQL_ROOT_PASSWORD" local-mysql mysql -uroot "$db"; echo "  mysql $db"; done
+  if [ -f "$X/mssql-vp_extras.bak.gz" ]; then
+    MS() { docker exec -i -e SQLCMDPASSWORD="$SRC_MSSQL_SA_PASSWORD" local-sqlserver $SQLCMD "$@"; }
+    gunzip -c "$X/mssql-vp_extras.bak.gz" > /tmp/vp_extras.bak; docker exec local-sqlserver mkdir -p /var/opt/mssql/backup
+    docker cp /tmp/vp_extras.bak local-sqlserver:/var/opt/mssql/backup/vp_extras.bak; rm -f /tmp/vp_extras.bak
+    MS -Q "IF DB_ID('vp_extras') IS NOT NULL DROP DATABASE vp_extras; RESTORE DATABASE vp_extras FROM DISK = N'/var/opt/mssql/backup/vp_extras.bak' WITH MOVE N'vp_extras' TO N'/var/opt/mssql/data/vp_extras.mdf', MOVE N'vp_extras_log' TO N'/var/opt/mssql/data/vp_extras_log.ldf'" >/dev/null
+    for t in $(MS -h -1 -W -Q "SET NOCOUNT ON; select name from vp_extras.sys.tables"); do
+      db="${t%%__*}"; name="${t#*__}"
+      MS -Q "IF OBJECT_ID(N'[$db].dbo.[$name]') IS NOT NULL DROP TABLE [$db].dbo.[$name]; SELECT * INTO [$db].dbo.[$name] FROM vp_extras.dbo.[$t]" >/dev/null
+      echo "  sqlserver $db.$name"
+    done
+    [ -s "$X/mssql-views.sql" ] && MS -i /dev/stdin < "$X/mssql-views.sql" >/dev/null
+    MS -Q "DROP DATABASE vp_extras" >/dev/null; docker exec local-sqlserver rm -f /var/opt/mssql/backup/vp_extras.bak
+  fi
+  if [ -f "$X/oracle-extras.dmp.gz" ]; then
+    gunzip -c "$X/oracle-extras.dmp.gz" > /tmp/vp-extras.dmp; docker cp /tmp/vp-extras.dmp "local-oracle:$dir/vp-extras.dmp"; rm -f /tmp/vp-extras.dmp
+    docker exec -u 0 local-oracle chown oracle:oinstall "$dir/vp-extras.dmp" 2>/dev/null || docker exec -u 0 local-oracle chmod 644 "$dir/vp-extras.dmp"
+    docker exec local-oracle sh -c 'impdp system/"$ORACLE_PASSWORD"@//localhost/FREEPDB1 directory=DATA_PUMP_DIR dumpfile=vp-extras.dmp logfile=vp-extras-imp.log table_exists_action=replace exclude=USER' >/dev/null 2>&1 || true
+    docker exec local-oracle tail -1 "$dir/vp-extras-imp.log"
+    docker exec -u 0 local-oracle rm -f "$dir/vp-extras.dmp"
+  fi
+fi
 
 log "Connections → these databases"
 docker exec -i vp-postgres psql -U valuepulse -d valuepulse -q -v ON_ERROR_STOP=1 -f - < remote/connections-to-vm.sql

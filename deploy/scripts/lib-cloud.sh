@@ -13,6 +13,10 @@ ship() { # ip, with-data(0/1), setup args
   git -C "$REPO" show "$sha:deploy/remote/setup.sh" > "$OUT/setup.sh"
   scp_vm "$ip" "$OUT/extras.tar.gz" "$OUT/$CLOUD/.env" "$OUT/$CLOUD/secrets/appsettings.Production.json" "$OUT/setup.sh"
   ssh_vm "$ip" "test -f .ssh/repo_ro" || { scp_vm "$ip" "$REPO_KEY"; ssh_vm "$ip" "mv -f $(basename "$REPO_KEY") .ssh/repo_ro && chmod 600 .ssh/repo_ro"; }
+  if [ "$2" = 1 ] || [[ "${3:-}" == *--databases* ]]; then
+    "$DEPLOY/scripts/snapshot-extras.sh"
+    ssh_vm "$ip" "rm -rf sample-extras; mkdir -p sample-extras && chmod 700 sample-extras"; scp_vm "$ip" "$OUT/sample-extras/"*; ssh_vm "$ip" "mv -f pg-*.dump mysql-*.sql.gz mssql-* oracle-extras.dmp.gz sample-extras/ 2>/dev/null; true"
+  fi
   if [ "$2" = 1 ]; then ssh_vm "$ip" "mkdir -p data && chmod 700 data"; scp -C -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -i "$SSH_KEY" "$OUT/data/"* "$VM_USER@$ip:data/"; fi
   say "Build and start on the VM (first time ~15–25 min)"
   ssh_vm "$ip" "sudo bash setup.sh --commit $sha ${3:-}"

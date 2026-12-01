@@ -22,7 +22,9 @@ scripts/<cloud>.sh down        # delete the VM, disk, IP, firewall and DNS recor
 ```
 
 Sign in to the cloud CLI first (`az login`, `aws login`, `gcloud auth login`). Images are built **from the git
-repository's last commit** (commit before deploying).
+repository's last commit**, which must be pushed: the VM fetches it from GitHub itself with a read-only deploy key
+(`~/.ssh/valuepulse_repo_ro`, registered on the repository as "ValuePulse cloud test VMs (read-only)"), so only
+settings and a ~60 KB extras file are uploaded from this computer.
 
 ## What runs
 
@@ -76,7 +78,7 @@ Google and Microsoft only return to registered addresses. Per environment add:
 - `scripts/make-env.sh` — per-cloud settings in `.out/<cloud>/` (generated passwords, kept across redeploys; the local
   application settings as `appsettings.Production.json`; a per-environment token signing key)
 - `scripts/snapshot.sh` — local Postgres, ArangoDB and Qdrant data in `.out/data/`
-- `scripts/bundle.sh` — repository HEAD + idempotent migrations SQL + CollabIQ configuration
+- `scripts/bundle.sh` — the commit to deploy + `extras.tar.gz` (idempotent migrations SQL, CollabIQ configuration)
 - `remote/setup.sh` — runs on the VM: Docker, swap, build, restore data (first install), migrations, start
 
 `.out/` holds secrets and data and is never committed.

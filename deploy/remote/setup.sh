@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Runs ON the VM (as root): installs Docker, unpacks the bundle into /opt/valuepulse, builds the images, restores the
 # local-development data on first install, applies database migrations, starts everything.
-#   sudo bash setup.sh [--fresh-data] [--databases]
+#   sudo bash setup.sh --commit <sha> [--fresh-data] [--databases]
 #   --fresh-data replaces the data with the snapshot again; --databases (re)builds the sample source databases
 set -euo pipefail
 APP=/opt/valuepulse; HOME_DIR="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 log() { printf '\n\033[1;34m▸ %s\033[0m\n' "$*"; }
 FRESH=0; DBS=0
-for a in "$@"; do case "$a" in --fresh-data) FRESH=1;; --databases) DBS=1;; esac; done
+COMMIT=""; REPO_URL="${REPO_URL:-git@github.com:ygudeta/valuepulse.ai.git}"
+while [ $# -gt 0 ]; do case "$1" in --fresh-data) FRESH=1;; --databases) DBS=1;; --commit) COMMIT="$2"; shift;; esac; shift; done
 
 log "Packages (Docker, swap)"
 if ! command -v docker >/dev/null; then
@@ -17,8 +18,19 @@ fi
 if ! swapon --show | grep -q swapfile; then fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 sysctl -qw vm.max_map_count=262144 && echo 'vm.max_map_count=262144' > /etc/sysctl.d/90-valuepulse.conf
 
-log "Unpack"
-mkdir -p $APP && tar -xzf "$HOME_DIR/bundle.tar.gz" -C $APP
+log "Code: GitHub ${COMMIT:0:7}, plus migrations and CollabIQ configuration"
+command -v git >/dev/null || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git >/dev/null; }
+mkdir -p $APP
+export GIT_SSH_COMMAND="ssh -i $HOME_DIR/.ssh/repo_ro -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+if [ -n "$COMMIT" ]; then
+  [ -d $APP/src/.git ] || git clone -q --no-checkout --filter=blob:none "$REPO_URL" $APP/src
+  git -C $APP/src fetch -q origin "$COMMIT"
+  rm -rf $APP/backend $APP/frontend $APP/deploy
+  git -C $APP/src archive --format=tar "$COMMIT" backend frontend deploy | tar -x -C $APP
+  tar -xzf "$HOME_DIR/extras.tar.gz" -C $APP
+else
+  tar -xzf "$HOME_DIR/bundle.tar.gz" -C $APP     # older kits: everything uploaded
+fi
 install -m 600 "$HOME_DIR/.env" $APP/deploy/.env
 mkdir -p $APP/deploy/secrets && install -m 600 "$HOME_DIR/appsettings.Production.json" $APP/deploy/secrets/appsettings.Production.json
 cd $APP/deploy

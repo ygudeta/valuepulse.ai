@@ -8,12 +8,14 @@ ship() { # ip, with-data(0/1), setup args
   "$DEPLOY/scripts/make-env.sh" "$CLOUD" "$ip"
   if [ "$2" = 1 ]; then { [ -f "$OUT/data/postgres.dump" ] && [ "${REFRESH_DATA:-0}" = 0 ]; } || "$DEPLOY/scripts/snapshot.sh"; fi
   "$DEPLOY/scripts/bundle.sh"
-  say "Copy to the VM"
-  scp_vm "$ip" "$OUT/bundle.tar.gz" "$OUT/$CLOUD/.env" "$OUT/$CLOUD/secrets/appsettings.Production.json"
-  tar -xzOf "$OUT/bundle.tar.gz" ./deploy/remote/setup.sh > "$OUT/setup.sh"; scp_vm "$ip" "$OUT/setup.sh"
+  say "Copy to the VM (settings + extras; the VM fetches the code from GitHub)"
+  local sha; sha="$(cat "$OUT/commit")"
+  git -C "$REPO" show "$sha:deploy/remote/setup.sh" > "$OUT/setup.sh"
+  scp_vm "$ip" "$OUT/extras.tar.gz" "$OUT/$CLOUD/.env" "$OUT/$CLOUD/secrets/appsettings.Production.json" "$OUT/setup.sh"
+  ssh_vm "$ip" "test -f .ssh/repo_ro" || { scp_vm "$ip" "$REPO_KEY"; ssh_vm "$ip" "mv -f $(basename "$REPO_KEY") .ssh/repo_ro && chmod 600 .ssh/repo_ro"; }
   if [ "$2" = 1 ]; then ssh_vm "$ip" "mkdir -p data && chmod 700 data"; scp -C -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -i "$SSH_KEY" "$OUT/data/"* "$VM_USER@$ip:data/"; fi
   say "Build and start on the VM (first time ~15–25 min)"
-  ssh_vm "$ip" "sudo bash setup.sh ${3:-}"
+  ssh_vm "$ip" "sudo bash setup.sh --commit $sha ${3:-}"
 }
 
 summary() {

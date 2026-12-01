@@ -8,6 +8,8 @@ import { NoData } from "@elements/NoData";
 import { ListPaginate } from "@elements/ListPaginate";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { MapBoard } from "@elements/MapBoard";
+import { ExpanderPanel } from "@elements/ExpanderPanel";
 
 /**
  * Investigations: a question answered as a path through the ontology
@@ -200,6 +202,48 @@ const StepDetail: m.ClosureComponent<{ productId: string | number; result: Resul
 };
 
 /** The whole answer card. `onAsk` re-asks with a follow-up question. */
+
+/** A column name that holds a latitude / longitude ("latitude", "lat", "airport_lat", "lng", "longitude"…). */
+const isLat = (k: string) => k.toLowerCase().split(/[^a-z]+/).some((t) => t == "lat" || t == "latitude");
+const isLon = (k: string) => k.toLowerCase().split(/[^a-z]+/).some((t) => ["lon", "lng", "long", "longitude"].includes(t));
+
+/**
+ * The ranked items as map points when their rows carry coordinates (airports, stores, plants…): sized and coloured by
+ * the ranking's measure, like a chat answer's map. Null when fewer than two items can be placed.
+ */
+/** A ranking of places opens on the map when the question asked for one ("on a map", "where are…"). */
+export const rankViewFor = (question?: string | null): "list" | "map" =>
+    /\b(map|maps|mapped|where)\b/i.test(question ?? "") ? "map" : "list";
+
+export const rankingMap = (ranking: Result["ranking"]): VPTypeData.MapView | null => {
+    const rows = ranking?.rows ?? [];
+    const keys = Object.keys(rows.find((r) => r.fields)?.fields ?? {});
+    const lat = keys.find(isLat),
+        lon = keys.find((k) => isLon(k) && k != lat);
+    if (!lat || !lon) return null;
+    const num = (v: unknown) => (v == null || v === "" ? NaN : Number(v));
+    const placed = rows
+        .map((r) => ({ r, la: num(r.fields?.[lat]), lo: num(r.fields?.[lon]) }))
+        .filter((x) => isFinite(x.la) && isFinite(x.lo) && Math.abs(x.la) <= 90 && Math.abs(x.lo) <= 180);
+    if (placed.length < 2) return null;
+    const values = placed.map((x) => x.r.value ?? 0),
+        min = Math.min(...values),
+        max = Math.max(...values),
+        norm = (v: number) => (max > min ? (v - min) / (max - min) : 1);
+    return {
+        layer: "points",
+        static: placed.map(({ r, la, lo }) => ({
+            id: r.key,
+            name: r.name,
+            latlon: [String(la), String(lo)] as [string, string],
+            scale: 0.35 + 0.65 * norm(r.value ?? 0),
+            m: [norm(r.value ?? 0)],
+            extra: [`${ranking!.label}: ${compact(r.value)}`] as any,
+        })),
+        measures: [{ name: ranking!.label, min, max, minLabel: compact(min), maxLabel: compact(max) }],
+    };
+};
+
 export const InvestigationAnswer: m.ClosureComponent<{
     productId: string | number;
     result: Result;
@@ -211,6 +255,8 @@ export const InvestigationAnswer: m.ClosureComponent<{
 }> = ({ attrs }) => {
     // Open on the last step: that's what the question is about.
     let selected = Math.max(0, attrs.result.steps.length - 1);
+    // a ranking of places opens on the map when the question asked for one ("on a map", "where are…")
+    let rankView = rankViewFor(attrs.result.question);
     return {
         view: ({ attrs: { productId, result, onAsk, onStep, onHover } }) => {
             const step = result.steps.find((s) => s.index == selected) ?? result.steps.at(-1),
@@ -242,13 +288,36 @@ export const InvestigationAnswer: m.ClosureComponent<{
                     </section>
 
                     {/* "Which X have the most Y": the ranked list is the answer */}
-                    {!!result.ranking?.rows?.length && (
-                        <section data-ranking>
-                            <span data-eyebrow>
-                                {$L.l5243
-                                    .replace("%what%", result.ranking.entityName)
-                                    .replace("%by%", result.ranking.label)}
-                            </span>
+                    {!!result.ranking?.rows?.length && (() => {
+                        const map = rankingMap(result.ranking),
+                            view = map ? rankView : "list";
+                        return (
+                        <section data-ranking data-ranking-view={view}>
+                            <div data-ranking-head>
+                                <span data-eyebrow>
+                                    {$L.l5243
+                                        .replace("%what%", result.ranking.entityName)
+                                        .replace("%by%", result.ranking.label)}
+                                </span>
+                                {/* places with coordinates: the same ranking as a list or on a map */}
+                                {map && (
+                                    <nav data-ranking-toggle>
+                                        {(["list", "map"] as const).map((v) => (
+                                            <button
+                                                type="button"
+                                                aria-pressed={String(view == v)}
+                                                onclick={() => (rankView = v)}
+                                            >
+                                                <i class={v == "map" ? "vp:i-[hugeicons--maps-location-01]" : "vp:i-[hugeicons--left-to-right-list-number]"} />
+                                                {v == "map" ? $L.l292 : $L.l312}
+                                            </button>
+                                        ))}
+                                    </nav>
+                                )}
+                            </div>
+                            {view == "map" && map ? (
+                                <div data-ranking-map>{m(ExpanderPanel, m(MapBoard, { option: map }))}</div>
+                            ) : (
                             <ol>
                                 {result.ranking.rows.slice(0, 10).map((row, i, all) => {
                                     const max = Math.max(...all.map((x) => x.value ?? 0)) || 1;
@@ -267,8 +336,10 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                     );
                                 })}
                             </ol>
+                            )}
                         </section>
-                    )}
+                        );
+                    })()}
 
                     {/* The traced path as cards */}
                     {!!result.steps.length && (

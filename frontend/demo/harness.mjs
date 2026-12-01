@@ -14,6 +14,8 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
     });
     await ctx.route(`${base}/api/**`, (r) => r.continue({ headers: { ...r.request().headers(), authorization: `Bearer ${token}` } }));
     await ctx.addInitScript(({ token, theme }) => {
+        // no two-step-verification reminder toast in recordings (shown once per browser session)
+        try { sessionStorage.setItem("vp_mfa_reminded", "1"); } catch {}
         // the app keeps its theme in localStorage "vp" (theme_dark / theme_system): set it before the app starts
         try {
             const st = JSON.parse(localStorage.getItem("vp") || "{}");
@@ -41,7 +43,11 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
         });
     }, { token, theme });
     const page = await ctx.newPage();
-    return { browser, ctx, page };
+    const started = Date.now();
+    // timeline of the recording: sections to speed up in the edit ({ from, to, speed } in seconds)
+    const segments = [];
+    const fast = async (speed, fn) => { const from = (Date.now() - started) / 1000; try { return await fn(); } finally { segments.push({ from, to: (Date.now() - started) / 1000, speed }); } };
+    return { browser, ctx, page, started, segments, fast };
 }
 
 export async function caption(page, text, ms = 0) {

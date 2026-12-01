@@ -1272,6 +1272,11 @@ CATALOG
         /// step to the counted step (both already narrowed by the path), groups by the ranked rows' columns and orders
         /// by the count / total. The LLM only chose the steps and the aggregate; the SQL is built here.
         /// </summary>
+        /// <summary>A latitude / longitude column ("latitude", "lat", "airport_lng", "longitude"…).</summary>
+        private static bool IsCoordinateColumn(string name) =>
+            !string.IsNullOrEmpty(name) && name.ToLowerInvariant().Split(new[] { '_', ' ', '.', '-' }, StringSplitOptions.RemoveEmptyEntries)
+                .Any(t => t is "lat" or "latitude" or "lon" or "lng" or "long" or "longitude");
+
         private static CompiledRanking CompileRanking(PlanRanking r, CompiledInvestigation c, string dialect, List<string> errors)
         {
             var step = c.Steps.FirstOrDefault(s => s.Index == r.Step - 1);
@@ -1320,6 +1325,8 @@ CATALOG
             var cols = step.Source.Columns.Select(x => x.Name).Where(n => !string.IsNullOrEmpty(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (cols.Count > 30)
                 cols = new[] { step.Source.Pk }.Concat(step.Entity.KeyAttributes?.Select(a => a.Column ?? a.Name) ?? Enumerable.Empty<string>())
+                    // coordinates too, so ranked places can be shown on a map
+                    .Concat(cols.Where(IsCoordinateColumn))
                     .Where(n => !string.IsNullOrEmpty(n) && step.Source.Columns.Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var group = string.Join(", ", cols.Select(n => $"t{step.Index}.{Q(n)}"));

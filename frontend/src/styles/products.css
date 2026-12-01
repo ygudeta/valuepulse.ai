@@ -472,6 +472,25 @@
 [data-answer] {
     [data-ranking] {
         @apply vp:grid vp:gap-2;
+        /* the eyebrow and, for places with coordinates, the List / Map toggle */
+        [data-ranking-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-2;
+        }
+        [data-ranking-toggle] {
+            @apply vp:inline-flex vp:gap-0.5 vp:rounded-lg vp:border vp:border-base-content/10 vp:p-0.5;
+            button {
+                @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-md vp:px-2.5 vp:py-1 vp:text-xs vp:font-medium vp:text-base-content/70 vp:transition-colors;
+                &:hover {
+                    @apply vp:bg-base-content/5 vp:text-base-content;
+                }
+                &[aria-pressed="true"] {
+                    @apply vp:bg-primary/15 vp:text-primary;
+                }
+            }
+        }
+        [data-ranking-map] > .ExpanderPanel > .MapBoard {
+            @apply vp:min-h-[26rem] vp:rounded-xl vp:border vp:border-base-content/7;
+        }
         ol {
             @apply vp:m-0 vp:grid vp:gap-1 vp:border-0 vp:p-0;
             li {

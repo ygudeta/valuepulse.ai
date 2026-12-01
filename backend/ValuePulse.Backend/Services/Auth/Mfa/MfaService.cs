@@ -29,9 +29,11 @@ public sealed class MfaService
     private readonly IMemoryCache _cache;
     private readonly AccessEventLog _audit;
     private readonly IConfiguration _cfg;
+    private readonly ILogger<MfaService> _log;
 
-    public MfaService(AppDbContext db, GovernanceSettingsService settings, IDataProtectionProvider protection, IMemoryCache cache, AccessEventLog audit, IConfiguration cfg)
+    public MfaService(AppDbContext db, GovernanceSettingsService settings, IDataProtectionProvider protection, IMemoryCache cache, AccessEventLog audit, IConfiguration cfg, ILogger<MfaService> log)
     {
+        _log = log;
         _db = db;
         _settings = settings;
         _protector = protection.CreateProtector("ValuePulse.Mfa.v1");
@@ -126,7 +128,11 @@ public sealed class MfaService
         if (row.LockedUntil > DateTime.UtcNow) return (CodeResult.Locked, row);
         string secret;
         try { secret = _protector.Unprotect(row.Secret); }
-        catch (CryptographicException) { return (CodeResult.NotSetUp, row); }
+        catch (CryptographicException)
+        {
+            _log.LogWarning("MFA: the authenticator secret of user {UserId} can't be decrypted (different Data Protection keys or DataProtection:ApplicationName than where it was set up)", userId);
+            return (CodeResult.NotSetUp, row);
+        }
         var step = Totp.Match(secret, code, DateTimeOffset.UtcNow, row.LastStep);
         if (step == null)
         {

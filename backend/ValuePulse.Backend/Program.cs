@@ -134,7 +134,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Promotion.PromotionService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
-            builder.Services.AddDataProtection();
+            // The application name scopes everything Data Protection encrypts (authenticator secrets, connector tokens,
+            // cookies). Unset, it is the content root folder, which differs between a laptop and a container; copies of
+            // the same database must share it (DataProtection:ApplicationName), or nothing encrypted elsewhere is readable.
+            var dataProtection = builder.Services.AddDataProtection();
+            if (builder.Configuration["DataProtection:ApplicationName"] is { Length: > 0 } dpName) Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.SetApplicationName(dataProtection, dpName);
             builder.Services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
                 .Configure<IServiceProvider>((o, sp) => o.XmlRepository = sp.GetRequiredService<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>());
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AuditService>();

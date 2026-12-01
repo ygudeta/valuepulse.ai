@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ValuePulse test environment on AWS: https://aws.valuepulse.ai (one Ubuntu 24.04 EC2 instance, everything in Docker).
 #   aws.sh up | redeploy | fresh-data | status | ssh | logs [service] | down
-# Cost while it exists: r6i.xlarge (4 vCPU, 32 GB) ≈ $0.25/h + 128 GB gp3 + Elastic IP. Sign in first: aws login
+# Cost while it exists: r6i.xlarge (4 vCPU, 32 GB) ≈ $0.25/h (≈ $185/month if left on) + 128 GB gp3 + Elastic IP. Sign in first: aws login
 . "$(dirname "$0")/lib-cloud.sh"
 CLOUD=aws
 export AWS_REGION="${AWS_REGION:-us-east-1}"; TYPE="${AWS_TYPE:-r6i.xlarge}"; NAME="vp-aws-test"; TAG="Key=app,Value=valuepulse"
@@ -34,7 +34,11 @@ create() {
     --user-data "#cloud-config
 system_info:
   default_user:
-    name: $VM_USER" \
+    name: $VM_USER
+    groups: [adm, sudo]
+    sudo: [\"ALL=(ALL) NOPASSWD:ALL\"]
+    shell: /bin/bash
+    lock_passwd: true" \
     --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$NAME},{$TAG}]" "ResourceType=volume,Tags=[{$TAG}]" \
     --query 'Instances[0].InstanceId' --output text)"
   aws ec2 wait instance-running --instance-ids "$id"

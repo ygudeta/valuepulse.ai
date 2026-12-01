@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ValuePulse test environment on Google Cloud: https://gcp.valuepulse.ai (one Ubuntu 24.04 VM, everything in Docker).
-#   gcp.sh up | redeploy | fresh-data | status | ssh | logs [service] | down
+#   gcp.sh up | redeploy | fresh-data | databases | status | ssh | logs [service] | down
 # Cost while it exists: n2-highmem-4 (4 vCPU, 32 GB) ≈ $0.26/h + 128 GB balanced disk + static IP.
 # Sign in first: gcloud auth login. Project: GCP_PROJECT (default braided-haiku-462121-i1, which has billing).
 . "$(dirname "$0")/lib-cloud.sh"

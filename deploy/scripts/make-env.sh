@@ -5,6 +5,8 @@
 . "$(dirname "$0")/common.sh"
 CLOUD="$1"; IP="$2"; DIR="$OUT/$CLOUD"; mkdir -p "$DIR/secrets"; chmod 700 "$OUT" "$DIR" "$DIR/secrets"
 DOMAIN="$CLOUD.$ROOT_DOMAIN"
+LDB_ENV="${LOCAL_DATABASES:-$HOME/local-databases}/.env"
+ldb() { [ -f "$LDB_ENV" ] && grep -m1 "^$1=" "$LDB_ENV" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 rand() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
 # values already generated for this environment (read before writing: the databases keep their first passwords)
 OLD="$(cat "$DIR/.env" 2>/dev/null || true)"
@@ -42,6 +44,18 @@ JVB_AUTH_PASSWORD=$(val JVB_AUTH_PASSWORD "$(rand)")
 JIGASI_XMPP_PASSWORD=$(val JIGASI_XMPP_PASSWORD "$(rand)")
 JIBRI_RECORDER_PASSWORD=$(val JIBRI_RECORDER_PASSWORD "$(rand)")
 JIBRI_XMPP_PASSWORD=$(val JIBRI_XMPP_PASSWORD "$(rand)")
+# sample source databases (copies of ~/local-databases): same users and passwords, so the copied connections sign in
+SRC_PG_USER='$(ldb POSTGRES_USER)'
+SRC_PG_PASSWORD='$(ldb POSTGRES_PASSWORD)'
+SRC_MYSQL_ROOT_PASSWORD='$(ldb MYSQL_ROOT_PASSWORD)'
+SRC_MYSQL_USER='$(ldb MYSQL_USER)'
+SRC_MYSQL_PASSWORD='$(ldb MYSQL_PASSWORD)'
+SRC_MSSQL_SA_PASSWORD='$(ldb MSSQL_SA_PASSWORD)'
+SRC_MSSQL_APP_USER='$(ldb MSSQL_APP_USER)'
+SRC_MSSQL_APP_PASSWORD='$(ldb MSSQL_APP_PASSWORD)'
+SRC_ORACLE_PASSWORD='$(ldb ORACLE_PASSWORD)'
+SRC_ORACLE_APP_USER='$(ldb APP_USER)'
+SRC_ORACLE_APP_PASSWORD='$(ldb APP_USER_PASSWORD)'
 ENV
 mv "$DIR/.env.new" "$DIR/.env"
 cp "$WS/ValuePulse.Backend-master/ValuePulse.Backend/appsettings.json" "$DIR/secrets/appsettings.Production.json"

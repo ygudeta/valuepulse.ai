@@ -12,6 +12,10 @@ ship() { # ip, with-data(0/1), setup args
   scp_vm "$ip" "$OUT/bundle.tar.gz" "$OUT/$CLOUD/.env" "$OUT/$CLOUD/secrets/appsettings.Production.json"
   tar -xzOf "$OUT/bundle.tar.gz" ./deploy/remote/setup.sh > "$OUT/setup.sh"; scp_vm "$ip" "$OUT/setup.sh"
   if [ "$2" = 1 ]; then ssh_vm "$ip" "mkdir -p data && chmod 700 data"; scp -C -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -i "$SSH_KEY" "$OUT/data/"* "$VM_USER@$ip:data/"; fi
+  if [ "$2" = 1 ] || [[ "${3:-}" == *--databases* ]]; then
+    [ -n "$(ls "$OUT/dbs/" 2>/dev/null)" ] && [ "${REFRESH_DATA:-0}" = 0 ] || "$DEPLOY/scripts/snapshot-dbs.sh"
+    ssh_vm "$ip" "mkdir -p dbs && chmod 700 dbs"; scp -C -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -i "$SSH_KEY" "$OUT/dbs/"* "$VM_USER@$ip:dbs/"
+  fi
   say "Build and start on the VM (first time ~15–25 min)"
   ssh_vm "$ip" "sudo bash setup.sh ${3:-}"
 }
@@ -43,6 +47,7 @@ main() {
       wait "$dnspid" || warn "DNS isn't resolving yet; HTTPS starts working once it does"
       summary "$ip";;
     redeploy) ip="$(vm_ip)"; [ -n "$ip" ] || die "no VM: run up"; ship "$ip" 0; summary "$ip";;
+    databases) ip="$(vm_ip)"; [ -n "$ip" ] || die "no VM: run up"; ship "$ip" 0 --databases; summary "$ip";;
     fresh-data) ip="$(vm_ip)"; [ -n "$ip" ] || die "no VM: run up"; REFRESH_DATA=1 ship "$ip" 1 --fresh-data; summary "$ip";;
     status) ip="$(vm_ip)"; [ -n "$ip" ] || { say "No VM"; exit 0; }; describe
             ssh_vm "$ip" "cd /opt/valuepulse/deploy && sudo docker compose ps --format 'table {{.Name}}\t{{.Status}}'";;

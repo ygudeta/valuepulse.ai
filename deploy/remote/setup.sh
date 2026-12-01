@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Runs ON the VM (as root): installs Docker, unpacks the bundle into /opt/valuepulse, builds the images, restores the
 # local-development data on first install, applies database migrations, starts everything.
-#   sudo bash setup.sh [--fresh-data]      (--fresh-data replaces the data with the snapshot again)
+#   sudo bash setup.sh [--fresh-data] [--databases]
+#   --fresh-data replaces the data with the snapshot again; --databases (re)loads the sample source databases from ~/dbs
 set -euo pipefail
 APP=/opt/valuepulse; HOME_DIR="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 log() { printf '\n\033[1;34m▸ %s\033[0m\n' "$*"; }
-FRESH=0; [ "${1:-}" = "--fresh-data" ] && FRESH=1
+FRESH=0; DBS=0
+for a in "$@"; do case "$a" in --fresh-data) FRESH=1;; --databases) DBS=1;; esac; done
 
 log "Packages (Docker, swap)"
 if ! command -v docker >/dev/null; then
@@ -54,6 +56,8 @@ UPDATE "CollabMeetings" SET "Attendees" = replace("Attendees"::text, '@collab.lo
                             "NotesTo" = replace("NotesTo", '@collab.local', :'d');
 UPDATE "CollabRecordings" SET "NotesTo" = replace("NotesTo", '@collab.local', :'d');
 SQL
+    # connections to the laptop's sample databases → the db-* containers here
+    docker exec -i vp-postgres psql -U valuepulse -d valuepulse -q -v ON_ERROR_STOP=1 -f - < remote/connections-to-vm.sql
     log "Restore ArangoDB (local snapshot)"
     docker cp "$HOME_DIR/data/arango.tar.gz" vp-arangodb:/tmp/arango.tar.gz
     docker exec vp-arangodb sh -c 'cd /tmp && tar -xzf arango.tar.gz && arangorestore --server.endpoint tcp://127.0.0.1:8529 --server.username root --server.password "$ARANGO_ROOT_PASSWORD" --server.database ValuePulse --create-database true --input-directory /tmp/vp-dump --overwrite true >/dev/null && rm -rf /tmp/vp-dump /tmp/arango.tar.gz'
@@ -82,4 +86,8 @@ log "Start everything"
 docker compose up -d
 for i in $(seq 1 90); do docker exec vp-api curl -fsS http://localhost:8080/health >/dev/null 2>&1 && break; sleep 5; done
 docker exec vp-api curl -fsS http://localhost:8080/health >/dev/null && echo "API healthy" || { echo "API not healthy yet; last log lines:"; docker logs --tail 30 vp-api; }
+if [ -d "$HOME_DIR/dbs" ] && { [ ! -f $APP/.dbs-restored ] || [ $FRESH = 1 ] || [ $DBS = 1 ]; }; then
+  bash remote/restore-dbs.sh "$HOME_DIR/dbs"
+  docker restart vp-api >/dev/null
+fi
 docker compose ps --format 'table {{.Name}}\t{{.Status}}'

@@ -110,6 +110,49 @@ services:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY}
     volumes: ["qdrant-data:/qdrant/storage", "qdrant-snapshots:/qdrant/snapshots"]
 
+  # ---- sample source databases (copies of the laptop's ~/local-databases: BIRD + DecisionIQ samples) ----
+  # The copied connections point at these names (setup.sh rewrites 127.0.0.1:<port> on restore); internal only.
+  db-postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    container_name: db-postgres
+    environment:
+      POSTGRES_USER: ${SRC_PG_USER}
+      POSTGRES_PASSWORD: ${SRC_PG_PASSWORD}
+      POSTGRES_DB: appdb
+    volumes: ["src-pg-data:/var/lib/postgresql/data"]
+  db-mysql:
+    <<: *restart
+    image: mysql:8.4
+    container_name: db-mysql
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SRC_MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${SRC_MYSQL_USER}
+      MYSQL_PASSWORD: ${SRC_MYSQL_PASSWORD}
+      MYSQL_DATABASE: appdb
+    volumes: ["src-mysql-data:/var/lib/mysql"]
+  db-sqlserver:
+    <<: *restart
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: db-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SRC_MSSQL_SA_PASSWORD}
+      MSSQL_MEMORY_LIMIT_MB: "3072"
+    volumes: ["src-mssql-data:/var/opt/mssql"]
+  db-oracle:
+    <<: *restart
+    image: gvenzl/oracle-free:slim
+    container_name: db-oracle
+    shm_size: 1g
+    environment:
+      ORACLE_PASSWORD: ${SRC_ORACLE_PASSWORD}
+      APP_USER: ${SRC_ORACLE_APP_USER}
+      APP_USER_PASSWORD: ${SRC_ORACLE_APP_PASSWORD}
+    volumes: ["src-oracle-data:/opt/oracle/oradata"]
+
   # ---- services the API calls ----
   sqlglot:
     <<: *restart
@@ -284,3 +327,7 @@ volumes:
   jitsi-prosody:
   jitsi-jicofo:
   jitsi-jvb:
+  src-pg-data:
+  src-mysql-data:
+  src-mssql-data:
+  src-oracle-data:

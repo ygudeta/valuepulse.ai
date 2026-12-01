@@ -16,6 +16,7 @@ Each costs about **$0.25–0.30/hour** while it exists. Remove it when done: `sc
 scripts/<cloud>.sh up          # create the VM (or reuse it), DNS, copy code + data, build, start (~30 min first time)
 scripts/<cloud>.sh redeploy    # new code only, data kept
 scripts/<cloud>.sh fresh-data  # replace the VM's data with a new snapshot of local development
+scripts/<cloud>.sh databases   # (re)load the sample source databases (BIRD, DecisionIQ samples) on a running VM
 scripts/<cloud>.sh status | ssh | logs [service]
 scripts/<cloud>.sh down        # delete the VM, disk, IP, firewall and DNS records
 ```
@@ -45,6 +46,15 @@ https://developer.godaddy.com/keys, Production) it does this itself; otherwise (
 which it does for accounts with fewer than 10 domains) it prints the records to add by hand and waits until they
 resolve. GoDaddy doesn't accept wildcards such as `*.azure`.
 
+## Sample source databases
+
+The laptop's connections to `~/local-databases` (PostgreSQL, MySQL, SQL Server, Oracle on 127.0.0.1) work in the cloud
+too: each VM runs `db-postgres`, `db-mysql`, `db-sqlserver` and `db-oracle` (internal only) with the same users and
+passwords, `scripts/snapshot-dbs.sh` copies just the databases those connections use (≈410 MB compressed, into
+`.out/dbs/`), and the restore points the copied connections at the containers (`remote/connections-to-vm.sql`).
+Change the lists at the top of `snapshot-dbs.sh` to copy more. The SQL Server backups use `tools/sqlrun` (no sqlcmd in
+the local image).
+
 ## CollabIQ mail
 
 Addresses are `firstname.lastname@collabiq.<cloud>.valuepulse.ai` — one mail domain per environment, with its own MX
@@ -72,4 +82,4 @@ Google and Microsoft only return to registered addresses. Per environment add:
 ## Not for production as is
 
 One VM, no high availability, data on the VM disk, test passwords in a file. Data from local development (including
-connection credentials) is copied to the VM. Connections to databases on the developer's laptop don't work in the cloud.
+connection credentials) is copied to the VM. Connections to databases on the developer's laptop work only for the sample databases copied above.

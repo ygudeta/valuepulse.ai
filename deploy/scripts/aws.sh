@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ValuePulse test environment on AWS: https://aws.valuepulse.ai (one Ubuntu 24.04 EC2 instance, everything in Docker).
-#   aws.sh up | redeploy | fresh-data | status | ssh | logs [service] | down
+#   aws.sh up | redeploy | fresh-data | databases | status | ssh | logs [service] | down
 # Cost while it exists: r6i.xlarge (4 vCPU, 32 GB) ≈ $0.25/h (≈ $185/month if left on) + 128 GB gp3 + Elastic IP. Sign in first: aws login
 . "$(dirname "$0")/lib-cloud.sh"
 CLOUD=aws

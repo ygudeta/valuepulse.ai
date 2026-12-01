@@ -10,6 +10,7 @@ import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
+import { UserUpsert } from "@modules/users/UserUpsert";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -606,10 +607,12 @@ const UsersSection: m.ClosureComponent = () => {
     let rows: Array<UserRow> | null = null,
         q = "",
         error = "";
-    api<Array<UserRow>>("/access/users")
-        .then((r) => (rows = r))
-        .catch((e) => (error = errorOf(e)))
-        .finally(m.redraw);
+    const load = () =>
+        api<Array<UserRow>>("/access/users")
+            .then((r) => (rows = r))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    load();
     return {
         view: () => {
             const list = (rows ?? []).filter(
@@ -632,6 +635,17 @@ const UsersSection: m.ClosureComponent = () => {
                                 oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)}
                             />
                         </label>
+                        {/** Add a person by hand: they sign in later with Google or Microsoft using this email */}
+                        {$U.auth.can($A.permissions.userCreate, $A.scopes.users) && (
+                            <button
+                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                data-add-user
+                                onclick={() => $U.dialog.open(UserUpsert, { callback: load })}
+                            >
+                                <i class={$A.icons.ui.plus} />
+                                {$L.l046}
+                            </button>
+                        )}
                     </header>
                     {error && <p data-error>{error}</p>}
                     <table data-am-table>

@@ -149,7 +149,13 @@ export const OntologyPathGraph: m.Component<{ graph: Path }> = {
                                 />
                                 {n.symbol && (
                                     <foreignObject x={p.x + 11} y={p.y + (NODE_H - ICON) / 2} width={ICON} height={ICON}>
-                                        <i class={`${n.symbol} vp:block vp:size-4`} data-onto-icon style={n.color ? `color:${n.color}` : undefined} />
+                                        {/* HTML inside SVG: Mithril keeps the SVG namespace unless told, and an SVG <i> shows no icon */}
+                                        <i
+                                            xmlns="http://www.w3.org/1999/xhtml"
+                                            class={`${n.symbol} vp:block vp:size-4`}
+                                            data-onto-icon
+                                            style={n.color ? { color: n.color } : undefined}
+                                        />
                                     </foreignObject>
                                 )}
                                 <text x={p.x + p.w / 2 + (n.symbol ? (ICON + 6) / 2 : 0)} y={p.y + NODE_H / 2 + 4.5} text-anchor="middle">

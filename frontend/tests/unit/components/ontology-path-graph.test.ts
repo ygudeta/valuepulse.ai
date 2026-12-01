@@ -56,4 +56,20 @@ describe("OntologyPathGraph", () => {
         root = renderComponent(OntologyPathGraph, { graph: { nodes: [], edges: [] } });
         expect(root.querySelector("[data-onto-path]")).toBeNull();
     });
+
+    test("path entities carry their ontology icon and colour", () => {
+        const g: VPTypeAIChats.OntologyPath = {
+            nodes: [
+                { id: "a", name: "Aircraft", step: 0, symbol: "vp:i-[mdi--airplane]", color: "#3B82F6" },
+                { id: "m", name: "Maintenance Event", step: 1, symbol: "vp:i-[mdi--wrench]", color: "#10B981" },
+            ],
+            edges: [{ from: "a", to: "m", label: "undergoes", onPath: true }],
+        };
+        root = renderComponent(OntologyPathGraph, { graph: g });
+        const icons = root.querySelectorAll("[data-onto-icon]");
+        expect(icons.length).toBe(2);
+        // an HTML element (an SVG <i> would show no icon)
+        expect(icons[0].namespaceURI).toBe("http://www.w3.org/1999/xhtml");
+        expect(root.querySelector('[data-onto-node="path"]')?.hasAttribute("data-colored")).toBe(true);
+    });
 });

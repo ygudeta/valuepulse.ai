@@ -299,6 +299,9 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>Position on the path (0 = start); null for an entity shown only as context.</summary>
         [JsonPropertyName("step")] public int? Step { get; set; }
         [JsonPropertyName("filters")] public List<string> Filters { get; set; } = new();
+        /// <summary>The entity's icon and colour in the ontology, so the live path looks like the Reasoning graph.</summary>
+        [JsonPropertyName("symbol")] public string? Symbol { get; set; }
+        [JsonPropertyName("color")] public string? Color { get; set; }
     }
 
     public class OntologyTraceEdge

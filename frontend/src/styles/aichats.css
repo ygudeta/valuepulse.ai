@@ -1713,7 +1713,7 @@
         padding: 2px 2px 4px;
         color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
     }
-    [data-onto-node="path"] rect {
+    [data-onto-node="path"]:not([data-colored]) rect {
         fill: color-mix(in oklab, var(--color-primary) 26%, var(--color-base-100));
         stroke: var(--color-primary);
         stroke-width: 1.5;
@@ -1721,7 +1721,7 @@
     [data-onto-node="path"] text {
         fill: var(--color-base-content);
     }
-    [data-onto-node="context"] rect {
+    [data-onto-node="context"]:not([data-colored]) rect {
         fill: var(--color-base-100);
         stroke: color-mix(in oklab, var(--color-base-content) 22%, transparent);
         stroke-dasharray: 3 3;
@@ -1730,6 +1730,12 @@
         fill: color-mix(in oklab, var(--color-base-content) 55%, transparent);
         font-weight: 500;
         font-size: 11px;
+    }
+    [data-onto-node="context"][data-colored] rect {
+        stroke-dasharray: 3 3;
+    }
+    [data-onto-node="context"] [data-onto-icon] {
+        opacity: 0.6;
     }
     [data-onto-table] {
         fill: color-mix(in oklab, var(--color-base-content) 50%, transparent) !important;

@@ -1102,7 +1102,7 @@ CATALOG
                     preview.Nodes.Add(new OntologyTraceNode
                     {
                         Id = step.Entity.Id, Name = step.Entity.Name, Table = step.Source.TableName, Step = step.Index,
-                        Filters = step.FilterTexts.Take(3).ToList(),
+                        Filters = step.FilterTexts.Take(3).ToList(), Symbol = step.Entity.Symbol, Color = step.Entity.Color,
                     });
                 }
                 if (step.Previous == null) continue;
@@ -1124,7 +1124,7 @@ CATALOG
                 var other = inFrom ? link.To : link.From;
                 if (!neighbours.Contains(other) && neighbours.Count >= 6) continue;
                 if (neighbours.Add(other))
-                    preview.Nodes.Add(new OntologyTraceNode { Id = other.Entity.Id, Name = other.Entity.Name, Table = other.TableName });
+                    preview.Nodes.Add(new OntologyTraceNode { Id = other.Entity.Id, Name = other.Entity.Name, Table = other.TableName, Symbol = other.Entity.Symbol, Color = other.Entity.Color });
                 preview.Edges.Add(new OntologyTraceEdge { From = link.From.Entity.Id, To = link.To.Entity.Id, Label = Humanize(link.Verb) });
             }
             return preview;

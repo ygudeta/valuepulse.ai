@@ -14,7 +14,10 @@ const NODE_H = 30,
     PAD = 14,
     CHAR_W = 7.2;
 
-const width = (name: string, onPath: boolean) => Math.max(onPath ? 96 : 74, Math.round(name.length * (onPath ? CHAR_W : 6.4)) + 28);
+const ICON = 16;
+// the entity's icon (from the ontology) sits left of the name, so a node with one is wider
+const width = (name: string, onPath: boolean, icon = false) =>
+    Math.max(onPath ? 96 : 74, Math.round(name.length * (onPath ? CHAR_W : 6.4)) + 28 + (icon ? ICON + 6 : 0));
 
 export const OntologyPathGraph: m.Component<{ graph: Path }> = {
     view: ({ attrs: { graph } }) => {
@@ -27,7 +30,7 @@ export const OntologyPathGraph: m.Component<{ graph: Path }> = {
         const pos = new Map<string, { x: number; y: number; w: number }>();
         let x = PAD;
         path.forEach((n) => {
-            const w = width(n.name, true);
+            const w = width(n.name, true, !!n.symbol);
             pos.set(n.id, { x, y: ROW_Y, w });
             x += w + GAP_X;
         });
@@ -38,7 +41,7 @@ export const OntologyPathGraph: m.Component<{ graph: Path }> = {
         context.forEach((n, i) => {
             const link = edges.find((e) => (e.from == n.id && pos.has(e.to)) || (e.to == n.id && pos.has(e.from)));
             const anchor = link ? pos.get(link.from == n.id ? link.to : link.from)! : pos.get(path[0]?.id) ?? { x: PAD, y: ROW_Y, w: 100 };
-            rows[i % 2].push({ id: n.id, want: anchor.x + anchor.w / 2, w: width(n.name, false) });
+            rows[i % 2].push({ id: n.id, want: anchor.x + anchor.w / 2, w: width(n.name, false, !!n.symbol) });
         });
         let maxX = rowRight;
         rows.forEach((row, r) => {
@@ -130,11 +133,26 @@ export const OntologyPathGraph: m.Component<{ graph: Path }> = {
                         if (!p) return null;
                         const onPath = n.step != null;
                         return (
-                            <g data-onto-node={onPath ? "path" : "context"} opacity="0">
+                            <g data-onto-node={onPath ? "path" : "context"} data-colored={n.color ? "" : undefined} opacity="0">
                                 {fadeIn(onPath ? (n.step ?? 0) * 220 : 500 + i * 60)}
                                 <title>{[n.name, n.table && `table ${n.table}`, ...(n.filters ?? [])].filter(Boolean).join("\n")}</title>
-                                <rect x={p.x} y={p.y} width={p.w} height={NODE_H} rx={NODE_H / 2} />
-                                <text x={p.x + p.w / 2} y={p.y + NODE_H / 2 + 4.5} text-anchor="middle">
+                                {/* the entity's own colour and icon, as in the Reasoning graph and the product's Ontology tab */}
+                                <rect
+                                    x={p.x}
+                                    y={p.y}
+                                    width={p.w}
+                                    height={NODE_H}
+                                    rx={NODE_H / 2}
+                                    {...(n.color
+                                        ? { stroke: n.color, fill: n.color, "fill-opacity": onPath ? "0.24" : "0.08", "stroke-opacity": onPath ? "1" : "0.55" }
+                                        : {})}
+                                />
+                                {n.symbol && (
+                                    <foreignObject x={p.x + 11} y={p.y + (NODE_H - ICON) / 2} width={ICON} height={ICON}>
+                                        <i class={`${n.symbol} vp:block vp:size-4`} data-onto-icon style={n.color ? `color:${n.color}` : undefined} />
+                                    </foreignObject>
+                                )}
+                                <text x={p.x + p.w / 2 + (n.symbol ? (ICON + 6) / 2 : 0)} y={p.y + NODE_H / 2 + 4.5} text-anchor="middle">
                                     {n.name}
                                 </text>
                                 {onPath && n.table && (

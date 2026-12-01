@@ -422,7 +422,7 @@ declare global {
         type OntologyPath = {
             reading?: string;
             ranking?: string;
-            nodes: Array<{ id: string; name: string; table?: string; step?: number | null; filters?: Array<string> }>;
+            nodes: Array<{ id: string; name: string; table?: string; step?: number | null; filters?: Array<string>; symbol?: string; color?: string }>;
             edges: Array<{ from: string; to: string; label?: string; keys?: string; onPath?: boolean }>;
         };
 

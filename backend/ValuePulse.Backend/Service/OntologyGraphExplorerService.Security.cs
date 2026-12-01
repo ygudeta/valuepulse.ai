@@ -27,8 +27,9 @@ namespace ValuePulse.Backend.API.Service
             if (p == null) return false;
             var me = user.UserId.ToString();
             _viewerIsOwner = p.OwnerId == user.UserId
-                             || p.Custodians.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal))
-                             || p.Approvals.Any(a => string.Equals(a.Signatory, me, StringComparison.Ordinal));
+                             // products without custodians or approvals store null: a non-owner must not fail here
+                             || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal)) ?? false)
+                             || (p.Approvals?.Any(a => string.Equals(a.Signatory, me, StringComparison.Ordinal)) ?? false);
             return _viewerIsOwner;
         }
 

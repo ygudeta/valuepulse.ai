@@ -286,8 +286,8 @@ public sealed class OntologyActionService
                 ?? throw new ActionException(404, "Product not found.");
         var me = _user.UserId.ToString();
         var ok = p.OwnerId == _user.UserId
-                 || p.Custodians.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal))
-                 || p.Approvals.Any(x => string.Equals(x.Signatory, me, StringComparison.Ordinal));
+                 || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal)) ?? false)
+                 || (p.Approvals?.Any(x => string.Equals(x.Signatory, me, StringComparison.Ordinal)) ?? false);
         if (!ok) throw new ActionException(403, "Only the product's owner, custodians or approvers can decide on changes to its data.");
     }
 

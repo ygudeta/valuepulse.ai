@@ -488,8 +488,8 @@ public sealed class OntologyAutomationService
         if (p == null) return false;
         var me = _user.UserId.ToString(CultureInfo.InvariantCulture);
         return p.OwnerId == _user.UserId
-               || p.Custodians.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal))
-               || p.Approvals.Any(x => string.Equals(x.Signatory, me, StringComparison.Ordinal));
+               || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal)) ?? false)
+               || (p.Approvals?.Any(x => string.Equals(x.Signatory, me, StringComparison.Ordinal)) ?? false);
     }
 
     private async Task RequireOwnerAsync(long productId, CancellationToken ct)

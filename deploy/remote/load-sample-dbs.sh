@@ -47,10 +47,10 @@ umask 022
 cp samples/load_bird.py "$LDB/schemas/"; cp samples/seed_decisioniq.py "$LDB/schemas/decisioniq/"
 # the scripts set DOCKER_HOST to the laptop's Colima socket: the same path here leads to this Docker
 mkdir -p "$HOME_DIR/.colima/default" && ln -sf /var/run/docker.sock "$HOME_DIR/.colima/default/docker.sock"
-if [ ! -x $APP/samples-venv/bin/python ]; then
-  command -v python3 >/dev/null && python3 -m venv --help >/dev/null 2>&1 || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv unzip >/dev/null; }
-  command -v unzip >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unzip >/dev/null
-  python3 -m venv $APP/samples-venv
+if [ ! -x $APP/samples-venv/bin/pip ]; then
+  # Ubuntu's python3 can't create environments without python3-venv (ensurepip)
+  dpkg -s python3-venv unzip >/dev/null 2>&1 || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv unzip >/dev/null; }
+  rm -rf $APP/samples-venv && python3 -m venv $APP/samples-venv
   $APP/samples-venv/bin/pip install -q psycopg2-binary pymysql python-tds oracledb
 fi
 

@@ -75,7 +75,11 @@ namespace ValuePulse.Backend.API.Hubs
             var deck = plan.Kind == "deck";
 
             var targets = route.Targets.ToHashSet();
-            if (plan.NeedsWeb) targets.Add(PulseSupervisor.Web);
+            // @product: the document is about that product's data; the web joins only when the question asks for it
+            var pinned = request.Source?.From == "product" && route.ProductId != null;
+            var asksWeb = Regex.IsMatch(request.Query ?? "", @"\b(web|internet|online|news|industry|benchmarks?|competitors?|market|public sources?)\b", RegexOptions.IgnoreCase);
+            if (pinned && !asksWeb) targets.Remove(PulseSupervisor.Web);
+            else if (plan.NeedsWeb) targets.Add(PulseSupervisor.Web);
             var researched = targets.Select(t => t == PulseSupervisor.Web ? "the web" : PulseSupervisor.Label(t, route.ProductName)).ToList();
             await SendReasoningStep($"Researching {string.Join(", ", researched)} for {(deck ? "a deck" : plan.Kind == "workbook" ? "an Excel workbook" : plan.Format == "pdf" ? "a PDF report" : "a report")}: {plan.Title}");
             await Progress(p =>

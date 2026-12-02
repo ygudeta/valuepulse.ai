@@ -1,26 +1,36 @@
 // PulseIQ pilot: chat answer with the live ontology path and a map, then Work mode (brief + deck), then WorkIQ on your storage.
 //   node demo/record-pulseiq.mjs <maya token file> <out dir>
 import fs from "fs";
-import { open, click, type, glide } from "./harness.mjs";
+import { open, click, type, glide, zoom } from "./harness.mjs";
 const [tokFile, out] = process.argv.slice(2);
 const BASE = "https://azure.valuepulse.ai";
-const { browser, ctx, page, segments, fast, captions, say } = await open({ base: BASE, tokenFile: tokFile, video: out, width: 1440, height: 810 });
+const { browser, ctx, page, segments, fast, captions, say, finish } = await open({ base: BASE, tokenFile: tokFile, video: out, width: 1440, height: 810 });
 const pause = (ms) => page.waitForTimeout(ms);
 const idle = async (timeout = 400000) => {
     // the composer stops saying "Working…" when an answer or a file is done
     await page.waitForFunction(() => !/Working|Writing|Researching/i.test(document.querySelector("textarea")?.placeholder || ""), null, { timeout });
 };
 
+/** "@Airline 360 …": type @ and part of the name, pick the product from the suggestions, then the question */
+const askAbout = async (product, rest, delay = 38) => {
+    await type(page, "textarea", "@" + product.split(" ")[0], 70);
+    await page.waitForSelector("[data-chat-mentions] button", { timeout: 15000 });
+    await pause(900);
+    const hit = page.locator("[data-chat-mentions] button").filter({ hasText: product }).first();
+    await (await hit.count() ? hit : page.locator("[data-chat-mentions] button").first()).dispatchEvent("mousedown");
+    await pause(700);
+    await page.locator("textarea").first().pressSequentially(rest, { delay });
+};
 const step = (name) => console.log(new Date().toISOString().slice(11, 19), "▸", name);
 try {
 await page.goto(BASE + "/", { waitUntil: "load" });
 await pause(3500);
 await pause(1500);
-await say("Ask a question in plain English", 2500);
+await say("Name a data product with @ and ask in plain English", 1500);
 
 step("chat");
 // 1. Chat: airports on a map, with the ontology path shown while it thinks
-await type(page, "textarea", process.env.Q1 || "In Airline 360, where are the 10 airports with the most delayed departures? Put them on a map using their latitude and longitude");
+await askAbout("Airline 360", process.env.Q1 || "show me delayed departures by airport on a map");
 await pause(600);
 await page.keyboard.press("Enter");
 await say("⏩ Routing to the Airline 360 data product (sped up)");
@@ -49,7 +59,8 @@ await pause(1000);
 // the traced answer already shows the map large; the map's canvas sits over its expand button, so no expand
 const mapArea = page.locator("[data-ranking-map], [data-chunk-tabs] [data-tab-active]").first();
 if (await mapArea.count()) { await mapArea.scrollIntoViewIfNeeded(); await page.mouse.move(1415, 300, { steps: 24 }); }
-await say("Airports plotted on a map from their latitude and longitude", 6000);
+await say("Airports plotted on a map from their latitude and longitude", 1200);
+if (await mapArea.count()) { await zoom(page, mapArea, 1.35); await pause(4200); await zoom(page, null); }
 if (first != "graph") {
     const head = page.locator("button", { hasText: /Ontology path|Reasoning|thought process/i }).first();
     if (await head.count()) {
@@ -83,7 +94,7 @@ const waitCard = async (n) => {
     try { await more(); } catch { console.log("no live card: reloading the chat"); await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForTimeout(4000); await more(); }
 };
 const before = await cards();
-await type(page, "textarea", process.env.Q2 || "Write a one-page executive brief from the Airline 360 data only, no web research: delayed departures by airport, the worst airports, and the operational takeaways.", 22);
+await askAbout("Airline 360", process.env.Q2 || "write an executive brief on delayed departures by airport", 30);
 await page.keyboard.press("Enter");
 await say("⏩ Writing the brief from Airline 360 data (sped up)");
 await fast(16, () => waitCard(before));
@@ -95,7 +106,7 @@ await pause(1000);
 const slides = page.locator("button").filter({ hasText: /^\s*Slides\s*$/ }).first();
 if (await slides.count()) await click(page, slides);
 const before2 = await cards();
-await type(page, "textarea", "Turn this brief into a 5-slide deck for the operations leadership team.", 24);
+await type(page, "textarea", process.env.Q3 || "Make this a 5-slide deck for the ops leadership team", 30);
 await page.keyboard.press("Enter");
 await say("⏩ Building the PowerPoint deck (sped up)");
 await fast(16, () => waitCard(before2));
@@ -131,17 +142,24 @@ await pause(800);
 const det = page.locator('button[title="Details"]').first();
 if (await det.count() && !(await det.evaluate((x) => x.className.includes("btn-active")))) await click(page, det);
 await pause(2500);
-const built = page.locator("[data-workiq-details] h4").filter({ hasText: /Built from/ }).first();
-if (await built.count()) {
-    await built.scrollIntoViewIfNeeded();
-    const bb = await built.boundingBox(); if (bb) await page.mouse.move(bb.x - 46, bb.y + 60, { steps: 22 }); // beside the list, not on it
-    await say("Built from: the Airline 360 data product and the tables its figures came from", 5500);
-}
 const store = page.locator("[data-workiq-details] code").first();
 if (await store.count()) {
     await store.scrollIntoViewIfNeeded();
-    const sb = await store.boundingBox(); if (sb) await page.mouse.move(sb.x - 46, sb.y + sb.height / 2, { steps: 22 }); // beside the path, not on it
-    await say("Stored in Azure Data Lake Storage: the file's path in your storage account", 6000);
+    await pause(600);
+    await say("Stored in your own Azure Data Lake Storage: the file's path in your storage account", 800);
+    await zoom(page, store, 2.1);
+    await pause(5200);
+    await zoom(page, null);
+}
+const built = page.locator("[data-workiq-details] h4").filter({ hasText: /Built from/ }).first();
+if (await built.count()) {
+    await built.scrollIntoViewIfNeeded();
+    await pause(600);
+    await say("Built from: the Airline 360 data product and the Databricks tables behind its figures", 800);
+    // the heading and the list under it
+    const list = page.locator("[data-workiq-details] [data-built-from]").first();
+    await zoom(page, (await list.count()) ? list : built, 1.9);
+    await pause(6000);
 }
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);
@@ -150,8 +168,7 @@ if (await store.count()) {
 await say("");
 fs.writeFileSync(`${out}/segments.json`, JSON.stringify(segments, null, 1));
 fs.writeFileSync(`${out}/captions.json`, JSON.stringify(captions, null, 1));
-const video = page.video();
+console.log("video", await finish(process.env.FFMPEG));
 await ctx.close();
-console.log("video", await video.path());
 await browser.close();
 process.exit(0);

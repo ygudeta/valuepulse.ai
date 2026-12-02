@@ -3,14 +3,15 @@
 import { chromium } from "playwright";
 import fs from "fs";
 
-export async function open({ base, tokenFile, video, width = 1440, height = 900, headless = true, theme = "dark" }) {
+export async function open({ base, tokenFile, video, width = 1440, height = 900, headless = true, theme = "dark", scale = 2 }) {
     const token = fs.readFileSync(tokenFile, "utf8").trim();
     const browser = await chromium.launch({ headless });  // Playwright's Chromium: installed Chrome's new headless crops its screen capture
+    // no recordVideo: its real-time 1 Mbit VP8 makes text shimmer. Chrome's own frames are captured instead (screencast),
+    // at twice the pixel density, and encoded at a steady frame rate afterwards (finish()).
     const ctx = await browser.newContext({
         viewport: { width, height },
-        deviceScaleFactor: 1,
+        deviceScaleFactor: scale,
         colorScheme: theme,
-        ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}),
     });
     await ctx.route(`${base}/api/**`, (r) => r.continue({ headers: { ...r.request().headers(), authorization: `Bearer ${token}` } }));
     await ctx.addInitScript(({ token, theme }) => {
@@ -55,6 +56,40 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
     }, { token, theme });
     const page = await ctx.newPage();
     const started = Date.now();
+    // the screencast: every repaint arrives as a JPEG with its time; nothing arrives while the page is still
+    const frames = [];
+    let cdp = null;
+    if (video) {
+        fs.mkdirSync(`${video}/frames`, { recursive: true });
+        cdp = await ctx.newCDPSession(page);
+        cdp.on("Page.screencastFrame", async ({ data, metadata, sessionId }) => {
+            const file = `${video}/frames/${String(frames.length).padStart(6, "0")}.jpg`;
+            frames.push({ file, t: metadata.timestamp ? metadata.timestamp - started / 1000 : (Date.now() - started) / 1000 });
+            fs.writeFile(file, Buffer.from(data, "base64"), () => {});
+            cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+        });
+        await cdp.send("Page.startScreencast", { format: "jpeg", quality: 94, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
+    }
+    /** stop capturing and write <video>/raw.mp4: each frame held until the next one, 30 fps, sharp 1920-wide */
+    const finish = async (ffmpeg) => {
+        if (!cdp) return null;
+        await cdp.send("Page.stopScreencast").catch(() => {});
+        await new Promise((r) => setTimeout(r, 1500));
+        const end = (Date.now() - started) / 1000;
+        const list = frames.filter((f) => fs.existsSync(f.file)).sort((a, b) => a.t - b.t);
+        let txt = "";
+        list.forEach((f, i) => {
+            const from = i == 0 ? 0 : f.t;
+            const to = i + 1 < list.length ? list[i + 1].t : end;
+            txt += `file '${f.file}'\nduration ${Math.max(0.001, to - from).toFixed(4)}\n`;
+        });
+        txt += `file '${list[list.length - 1].file}'\n`;
+        fs.writeFileSync(`${video}/frames.txt`, txt);
+        const { execFileSync } = await import("child_process");
+        execFileSync(ffmpeg, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", `${video}/frames.txt`,
+            "-vf", "scale=1920:-2:flags=lanczos,fps=30", "-c:v", "libx264", "-preset", "medium", "-crf", "14", "-pix_fmt", "yuv420p", `${video}/raw.mp4`]);
+        return `${video}/raw.mp4`;
+    };
     // timeline of the recording: sections to speed up in the edit ({ from, to, speed } in seconds)
     const segments = [];
     const fast = async (speed, fn) => { const from = (Date.now() - started) / 1000; try { return await fn(); } finally { segments.push({ from, to: (Date.now() - started) / 1000, speed }); } };
@@ -65,7 +100,7 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
         if (text) captions.push({ from: t, to: null, text });
         if (ms) await page.waitForTimeout(ms);
     };
-    return { browser, ctx, page, started, segments, fast, captions, say };
+    return { browser, ctx, page, started, segments, fast, captions, say, finish };
 }
 
 export async function caption(page, text, ms = 0) {
@@ -101,4 +136,28 @@ export async function type(page, locator, text, delay = 38) {
 export async function glide(page, x, y, total, step = 36, delay = 28) {
     await page.mouse.move(x, y, { steps: 20 });
     for (let d = 0; d < Math.abs(total); d += step) { await page.mouse.wheel(0, Math.sign(total) * step); await page.waitForTimeout(delay); }
+}
+
+/** zoom the page smoothly onto an element (crisp: the page is rendered at 2x); zoom(page, null) zooms back out */
+export async function zoom(page, locator, factor = 1.7, ms = 900) {
+    if (!locator) {
+        await page.evaluate((ms) => { const h = document.documentElement; h.style.transition = `transform ${ms}ms cubic-bezier(.4,0,.2,1)`; h.style.transform = ""; }, ms);
+        return page.waitForTimeout(ms + 100);
+    }
+    const el = typeof locator === "string" ? page.locator(locator).first() : locator;
+    const b = await el.boundingBox();
+    if (!b) return;
+    const vw = page.viewportSize().width, vh = page.viewportSize().height;
+    // keep the zoomed area inside the window: aim at the element's centre, clamped so no empty edge shows
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    const tx = Math.min(0, Math.max(vw - vw * factor, vw / 2 - cx * factor));
+    const ty = Math.min(0, Math.max(vh - vh * factor, vh / 2 - cy * factor));
+    await page.evaluate(({ tx, ty, factor, ms }) => {
+        const h = document.documentElement;
+        h.style.transformOrigin = "0 0";
+        h.style.transition = `transform ${ms}ms cubic-bezier(.4,0,.2,1)`;
+        h.style.transform = `translate(${tx}px, ${ty}px) scale(${factor})`;
+        const c = document.getElementById("demo-cursor"); if (c) c.style.opacity = "0";
+    }, { tx, ty, factor, ms });
+    await page.waitForTimeout(ms + 100);
 }

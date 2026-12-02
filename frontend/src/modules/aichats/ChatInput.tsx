@@ -65,7 +65,44 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
     attrs: { action, onMount, onAnnex, onTalk, transient: attrsTransient },
 }) => {
     let textarea: HTMLInputElement,
-        maxHeight = 0;
+        maxHeight = 0,
+        /** "@" typed: the data products whose name matches what follows it */
+        mention = null as null | { at: number; q: string; hits: Array<{ id: string; name: string; subtitle?: string }>; index: number; loading: boolean },
+        mentionTimer: number | undefined;
+    /** the text up to the caret ends with "@name…": look the name up among data products */
+    const findMention = () => {
+        const before = textarea.value.slice(0, textarea.selectionStart ?? textarea.value.length);
+        const mt = before.match(/(^|\s)@([^@\n]{0,40})$/);
+        if (!mt) return void (mention = null);
+        const q = mt[2];
+        mention = { at: before.length - q.length - 1, q, hits: mention?.hits ?? [], index: 0, loading: true };
+        clearTimeout(mentionTimer);
+        mentionTimer = window.setTimeout(async () => {
+            const hits: any = await $U.http
+                .query({ method: "GET", url: "/workiq/mentions", params: { q: q.trim() || "360" }, background: true } as any)
+                .catch(() => []);
+            if (mention?.q != q) return;
+            mention.hits = (Array.isArray(hits) ? hits : (hits?.data ?? [])).filter((h: any) => h?.kind == "product" && h?.id && h?.name).slice(0, 8);
+            mention.loading = false;
+            m.redraw();
+        }, 160);
+    };
+    /** a product picked after "@": its name goes in the question and the chat is pinned to it */
+    const pickMention = (annex: VPTypeAIChats.ChatAnnex | undefined, hit: { id: string; name: string }) => {
+        const mn = mention;
+        if (!mn) return;
+        const after = textarea.value.slice(mn.at + 1 + mn.q.length).replace(/^\s+/, "");
+        textarea.value = `${textarea.value.slice(0, mn.at)}@${hit.name} ${after}`;
+        transient.html = textarea.value.trim();
+        if (annex) {
+            annex.source = { from: "product", entity: { id: Number(hit.id) || hit.id, name: hit.name } as any };
+            annex.mode == "enterprise" && delete annex.mode;
+            onAnnex?.();
+        }
+        mention = null;
+        const caret = mn.at + hit.name.length + 2;
+        requestAnimationFrame(() => (textarea.focus(), textarea.setSelectionRange(caret, caret)));
+    };
     const stores = { products: {}, connections: {}, biboards: {} },
         ask = () => {
             action?.();
@@ -155,14 +192,53 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                         oninput={() => {
                             transient.html = textarea.value.trim();
                             setHeight();
+                            findMention();
                         }}
+                        onblur={() => setTimeout(() => ((mention = null), m.redraw()), 150)}
                         onkeydown={(event: KeyboardEvent) => {
+                            // "@" suggestions: arrows move, Enter or Tab picks, Escape closes
+                            const mn = mention;
+                            if (mn?.hits.length && (event.key == "ArrowDown" || event.key == "ArrowUp")) {
+                                event.preventDefault();
+                                mn.index = (mn.index + (event.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
+                                return;
+                            }
+                            if (mn?.hits.length && (event.key == "Enter" || event.key == "Tab")) {
+                                event.preventDefault();
+                                return pickMention(annex, mn.hits[mn.index]);
+                            }
+                            if (mn && event.key == "Escape") return void (mention = null);
                             // Enter sends, Shift+Enter adds a line (as in ChatGPT and Claude)
                             if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
                             event.preventDefault();
                             !isAsking && transient.html && ask();
                         }}
                     ></textarea>
+                    {mention && (
+                        <div data-mention-list data-chat-mentions>
+                            {mention.loading && !mention.hits.length ? (
+                                <small>{$L.l3018}</small>
+                            ) : !mention.hits.length ? (
+                                <small>
+                                    {$L.l3020} “{mention.q}”
+                                </small>
+                            ) : (
+                                mention.hits.map((h, i) => (
+                                    <button
+                                        type="button"
+                                        data-active={i == mention!.index}
+                                        onmousedown={(e: Event) => (e.preventDefault(), pickMention(annex, h))}
+                                    >
+                                        <i class="vp:i-[solar--widget-6-bold-duotone] vp:text-primary" />
+                                        <span>
+                                            <b>{h.name}</b>
+                                            <small>{h.subtitle && h.subtitle != h.name ? h.subtitle : "Data product"}</small>
+                                        </span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    )}
                     {/** listening: the level meter and the words heard so far */}
                     {withVoice && voice.phase != "idle" && (
                         <div data-voice-bar data-phase={voice.phase}>

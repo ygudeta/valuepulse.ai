@@ -8,10 +8,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 const [src, segFile, capFile, dst, ffmpeg, ffprobe, music] = process.argv.slice(2);
-const FPS = 25, BAND = 92, FONT = "/System/Library/Fonts/SFNS.ttf";
+const FONT = "/System/Library/Fonts/SFNS.ttf";
 const probe = (args) => execFileSync(ffprobe, ["-v", "error", ...args]).toString().trim();
 const duration = parseFloat(probe(["-show_entries", "format=duration", "-of", "csv=p=0", src]));
 const [W, H] = probe(["-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", src]).split(",").map(Number);
+// the recording's own frame rate (no repeated or dropped frames); the caption band and text scale with the height
+const [fn, fd] = probe(["-select_streams", "v", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", src]).split("/").map(Number);
+const FPS = Math.round(fn / (fd || 1)) || 25, BAND = Math.round(H * 0.114), FONT_SIZE = Math.round(H * 0.032);
 
 // the whole timeline as consecutive pieces [from, to, speed]
 const fast = JSON.parse(fs.readFileSync(segFile, "utf8")).sort((a, b) => a.from - b.from);
@@ -53,7 +56,7 @@ let filter = `${chain};${parts.map((_, i) => `[v${i}]`).join("")}concat=n=${part
     + `[cut]pad=${W}:${H + BAND}:0:0:color=0x0b0b12,drawbox=x=0:y=${H}:w=${W}:h=2:color=0x7c3aed@0.55:t=fill`;
 for (const c of caps) {
     const fade = `if(lt(t,${(c.a + 0.3).toFixed(2)}),(t-${c.a.toFixed(2)})/0.3,if(gt(t,${(c.b - 0.3).toFixed(2)}),(${c.b.toFixed(2)}-t)/0.3,1))`;
-    filter += `,drawtext=fontfile='${FONT}':textfile='${c.file}':fontsize=26:fontcolor=${c.fast ? "0xc4b5fd" : "white"}`
+    filter += `,drawtext=fontfile='${FONT}':textfile='${c.file}':fontsize=${FONT_SIZE}:fontcolor=${c.fast ? "0xc4b5fd" : "white"}`
         + `:x=(w-text_w)/2:y=${H}+(${BAND}-(ascent-descent))/2:enable='between(t,${c.a.toFixed(2)},${c.b.toFixed(2)})':alpha='${fade}'`;
 }
 filter += ",format=yuv420p[out]";

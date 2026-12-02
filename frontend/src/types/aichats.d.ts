@@ -53,6 +53,8 @@ declare global {
             shadow?: VPTypeApp.HTMLMarkup;
             hidden?: boolean;
             error?: Error | null;
+            /** the connection dropped mid-answer: waiting for the answer the server saves to the chat */
+            recovering?: boolean;
         };
 
         type ChunkAction = {

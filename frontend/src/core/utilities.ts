@@ -2407,6 +2407,7 @@ export const $U = {
             method = $V.api.hub.methods.chat,
             retryDelay = $V.sizes.chat.retry,
             onResponse,
+            onLost,
         }: {
             hub: VPTypeApp.HubInstance;
             transient: VPTypeAIChats.Transient;
@@ -2419,6 +2420,8 @@ export const $U = {
             retryDelay?: number;
             /** called with the answer once it is in the conversation (e.g. Explorer runs PulseIQ's query) */
             onResponse?: (response: any) => void;
+            /** the connection dropped before the answer arrived (the server keeps working and saves it): recover it */
+            onLost?: (question: string, askedAt: number) => void;
         }) => {
             if (hub.closed) return (transient.error = new Error("connection"));
             if (!hub.connected || transient.asking) {
@@ -2437,6 +2440,7 @@ export const $U = {
                             session,
                             retryDelay: delay * 2,
                             onResponse,
+                            onLost,
                         }),
                     delay,
                 );
@@ -2468,6 +2472,7 @@ export const $U = {
             }
             if (payload || message) {
                 transient.asking = true;
+                const askedAt = Date.now();
                 // steps of this question go to this chat (not whichever chat registered the listener last)
                 hub.connection && $U.socket.bindSteps({ connection: hub.connection, conversations, wrapper });
                 scroll();
@@ -2504,6 +2509,9 @@ export const $U = {
                     })
                     .catch((error) => {
                         console.log("invoke_error", error);
+                        // a dropped connection (network blip, reconnect) cancels the call but not the work on the
+                        // server, which saves the answer to the chat: let the page wait for it instead of failing
+                        if (onLost && message) return onLost(message, askedAt);
                         transient.error = error;
                     })
                     .finally(() => {

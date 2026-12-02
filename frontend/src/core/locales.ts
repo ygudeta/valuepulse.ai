@@ -5508,6 +5508,7 @@ export const $L = {
     l5721: "Not run:",
     l5722: "Compare all",
     l5723: "kept",
+    l5724: "The connection dropped while the answer was being made. It is still being made: it will open here when it is ready.",
     l5633: "Edit plan",
     l5634: "Delete",
     l5635: "Plan name",

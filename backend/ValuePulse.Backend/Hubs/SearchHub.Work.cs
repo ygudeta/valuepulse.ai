@@ -183,7 +183,12 @@ namespace ValuePulse.Backend.API.Hubs
             try { company = await companyTask; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: company sources failed: " + ex.Message); }
             string? productText = null, enterpriseText = null;
             ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer? appsAnswer = null;
-            try { productText = await product; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: product research failed: " + ex.Message); }
+            try { productText = await product; }
+            catch (Exception ex) when (ex is not OperationCanceledException && AgentOrchestrator.ProviderUnavailable(ex))
+            {
+                return await KeepAsync(request, CreateErrorResponse(AgentOrchestrator.FriendlyFailure(ex)), "work");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: product research failed: " + ex.Message); }
             try { enterpriseText = await enterprise; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: enterprise search failed: " + ex.Message); }
             try { appsAnswer = await fromApps; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: apps failed: " + ex.Message); }
 

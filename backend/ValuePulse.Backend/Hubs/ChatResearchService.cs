@@ -470,7 +470,7 @@ Return JSON only:
                 if (context.SqlState != null) context.SqlState.LastExecutedSql = run.Sql;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!AgentOrchestrator.ProviderUnavailable(ex))
         {
             _logger.LogInformation(ex, "Research step {Number} failed.", number);
             run.Error = ex.Message;

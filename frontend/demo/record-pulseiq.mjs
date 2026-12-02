@@ -15,30 +15,30 @@ const step = (name) => console.log(new Date().toISOString().slice(11, 19), "▸"
 try {
 await page.goto(BASE + "/", { waitUntil: "load" });
 await pause(3500);
-await say("ValuePulse · the open-source context engine for enterprise data", 3500);
-await say("PulseIQ · ask in plain English, across governed data products", 2500);
+await pause(1500);
+await say("Ask a question in plain English", 2500);
 
 step("chat");
 // 1. Chat: airports on a map, with the ontology path shown while it thinks
 await type(page, "textarea", process.env.Q1 || "In Airline 360, where are the 10 airports with the most delayed departures? Put them on a map using their latitude and longitude");
 await pause(600);
 await page.keyboard.press("Enter");
-await say("⏩ Routing the question to the Airline 360 data product (sped up)");
+await say("⏩ Routing to the Airline 360 data product (sped up)");
 // the ontology path shows while it thinks; a quick (or cached) answer can arrive first
 const first = await fast(6, () => Promise.race([
     page.waitForSelector("[data-onto-node]", { timeout: 300000 }).then(() => "graph"),
     page.waitForSelector("[data-ranking], [data-chunk-tabs]", { timeout: 300000 }).then(() => "answer"),
 ]));
 if (first == "graph") {
-    await say("Under the hood: the question is traced through the Airline 360 ontology");
+    await say("Live: the question traced through the Airline 360 ontology");
     await pause(5000);
-    await say("⏩ Planning the query and counting on Databricks (sped up)");
+    await say("⏩ Querying Databricks (sped up)");
     await fast(8, async () => { await page.waitForSelector("[data-ranking], [data-chunk-tabs]", { timeout: 300000 }); await idle(); });
 } else {
     await idle();
 }
 await pause(800);
-await say("Traced through the Airline 360 ontology: the answer, ranked, with what it is based on", 4500);
+await say("The answer, with key figures and the data it is based on", 4500);
 // the traced answer opens on the map when the question asks for one; the classic answer has a Map tab
 const rankMap = page.locator("[data-ranking-map]").first();
 if (!(await rankMap.count())) {
@@ -49,7 +49,7 @@ await pause(1000);
 // the traced answer already shows the map large; the map's canvas sits over its expand button, so no expand
 const mapArea = page.locator("[data-ranking-map], [data-chunk-tabs] [data-tab-active]").first();
 if (await mapArea.count()) { await mapArea.scrollIntoViewIfNeeded(); await page.mouse.move(1415, 300, { steps: 24 }); }
-await say("Latitude and longitude from the airport table, plotted on a map", 6000);
+await say("Airports plotted on a map from their latitude and longitude", 6000);
 if (first != "graph") {
     const head = page.locator("button", { hasText: /Ontology path|Reasoning|thought process/i }).first();
     if (await head.count()) {
@@ -58,7 +58,7 @@ if (first != "graph") {
         await pause(1200);
         if (await page.locator("[data-onto-node]").count()) {
             await page.locator("[data-onto-node]").first().scrollIntoViewIfNeeded();
-            await say("Under the hood: the question was traced through the Airline 360 ontology", 5500);
+            await say("The question was traced through the Airline 360 ontology", 5500);
         }
     }
 }
@@ -67,12 +67,11 @@ const traced = page.getByText("How we traced it", { exact: false }).first();
 if (await traced.count()) {
     await traced.scrollIntoViewIfNeeded();
     await page.mouse.move(700, 450, { steps: 12 });
-    await say("How it was traced: 45 airports → delayed flights, joined through the ontology", 5000);
 }
 
 step("work");
 // 2. Work mode (a new chat in Work mode): the same data becomes a Word brief, then a deck
-await say("Work mode · turn data into documents your team can use", 2500);
+await say("Work mode: create documents from the data", 2500);
 await click(page, page.locator("a, button").filter({ hasText: /^\s*New chat/ }).first());
 await pause(1500);
 await click(page, page.locator("button").filter({ hasText: /^\s*Work\s*$/ }).first(), 400, { escape: true });
@@ -81,10 +80,10 @@ const cards = () => page.locator("button", { hasText: "Save to WorkIQ" }).count(
 const before = await cards();
 await type(page, "textarea", process.env.Q2 || "Write a one-page executive brief from the Airline 360 data only, no web research: delayed departures by airport, the worst airports, and the operational takeaways.", 22);
 await page.keyboard.press("Enter");
-await say("⏩ Querying Airline 360 and writing the brief (sped up)");
+await say("⏩ Writing the brief from Airline 360 data (sped up)");
 await fast(16, () => page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((x) => /Save to WorkIQ/.test(x.textContent || "")).length > n, before, { timeout: 600000, polling: 2000 }));
 await pause(1500);
-await say("A Word document with KPI tiles, charts and sources, built from real query results", 5000);
+await say("Word brief with KPI tiles, charts and sources", 5000);
 await glide(page, 1130, 470, 1300);
 await pause(1000);
 
@@ -96,7 +95,7 @@ await page.keyboard.press("Enter");
 await say("⏩ Building the PowerPoint deck (sped up)");
 await fast(16, () => page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((x) => /Save to WorkIQ/.test(x.textContent || "")).length > n, before2, { timeout: 600000, polling: 2000 }));
 await pause(1500);
-await say("…and a native PowerPoint deck with editable charts", 5000);
+await say("PowerPoint deck with editable charts", 5000);
 await glide(page, 1130, 470, 900);
 
 step("save");

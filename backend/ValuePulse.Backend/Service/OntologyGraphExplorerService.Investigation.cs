@@ -597,10 +597,42 @@ namespace ValuePulse.Backend.API.Service
             public string Purpose { get; set; }
             public List<PlanFilter> Filters { get; set; } = new();
             public List<PlanMeasure> Measures { get; set; } = new();
+            /// <summary>Columns to group by. The planner sometimes writes {"column": …} objects instead of names: both are read.</summary>
+            [System.Text.Json.Serialization.JsonConverter(typeof(LooseColumnListConverter))]
             public List<string> Breakdown { get; set; } = new();
             public PlanRank RankBy { get; set; }
             /// <summary>The planner deliberately walks through a shared entity (every flight at the airport, not only those affected).</summary>
             public bool Shared { get; set; }
+        }
+
+        /// <summary>A list of column names written as strings, or as objects naming the column ({"column": "x"}, {"name": "x"}).</summary>
+        private sealed class LooseColumnListConverter : System.Text.Json.Serialization.JsonConverter<List<string>>
+        {
+            public override List<string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            {
+                var list = new List<string>();
+                using var doc = JsonDocument.ParseValue(ref reader);
+                var root = doc.RootElement;
+                IEnumerable<JsonElement> items = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray() : new[] { root };
+                foreach (var e in items)
+                {
+                    string? name = e.ValueKind switch
+                    {
+                        JsonValueKind.String => e.GetString(),
+                        JsonValueKind.Object => new[] { "column", "name", "col", "field", "Column", "Name" }
+                            .Select(k => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null)
+                            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))
+                            ?? e.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String).Select(p => p.Value.GetString()).FirstOrDefault(),
+                        JsonValueKind.Number => e.GetRawText(),
+                        _ => null,
+                    };
+                    if (!string.IsNullOrWhiteSpace(name)) list.Add(name!);
+                }
+                return list;
+            }
+
+            public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) =>
+                JsonSerializer.Serialize(writer, value, options);
         }
 
         private sealed class PlanFilter

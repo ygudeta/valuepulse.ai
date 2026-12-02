@@ -447,6 +447,18 @@ public class AgentOrchestrator
         return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
     }
 
+    /// <summary>The AI provider refuses for a reason that won't change during this request (no credit, bad key): stop
+    /// instead of trying the remaining steps, so the person hears it in seconds rather than after minutes.</summary>
+    public static bool ProviderUnavailable(Exception ex)
+    {
+        var m = ex.ToString();
+        return m.Contains("credit balance", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("insufficient_quota", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("authentication_error", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("Incorrect API key", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>What the reader sees when an answer fails: plain words; the technical detail stays in the log.</summary>
     public static string FriendlyFailure(Exception ex)
     {

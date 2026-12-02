@@ -75,7 +75,7 @@ step("work");
 await say("Work mode · turn data into documents your team can use", 2500);
 await click(page, page.locator("a, button").filter({ hasText: /^\s*New chat/ }).first());
 await pause(1500);
-await click(page, page.locator("button").filter({ hasText: /^\s*Work\s*$/ }).first());
+await click(page, page.locator("button").filter({ hasText: /^\s*Work\s*$/ }).first(), 400, { escape: true });
 await pause(1000);
 const cards = () => page.locator("button", { hasText: "Save to WorkIQ" }).count();
 const before = await cards();
@@ -109,18 +109,36 @@ for (let i = 0; i < Math.min(2, await saveButtons.count()); i++) {
     if (await confirm.count()) { await click(page, confirm); await pause(1500); }
 }
 await say("Saved to WorkIQ", 2000);
+// the saved brief in WorkIQ: what it was built from (lineage) and where the file lives (the ADLS path)
 await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" });
 await pause(3000);
-const mine = page.locator("a, button, li").filter({ hasText: /^\s*My files\s*$/ }).first();
-if (await mine.count()) { await click(page, mine); await pause(2500); }
-await say("WorkIQ · documents, sheets and decks, next to the data they came from", 5000);
-await page.goto(BASE + "/connections", { waitUntil: "domcontentloaded" });
-await pause(3000);
-const store = page.locator("[data-workiq-storage]").first();
-if (await store.count()) { await store.scrollIntoViewIfNeeded(); const bb = await store.boundingBox(); if (bb) await page.mouse.move(bb.x + 160, bb.y + 20, { steps: 14 }); }
-await say("Stored in your own Azure storage account (ADLS) — not in a vendor's cloud", 5500);
-await say("ValuePulse · open source", 3000);
-
+await click(page, page.locator("a, button, li").filter({ hasText: /^\s*My files\s*$/ }).first());
+await pause(1800);
+await page.locator("tr [data-workiq-name]").filter({ hasText: /^\s*PulseIQ\s*$/ }).first().dblclick();
+await pause(1500);
+await page.locator("tr [data-workiq-name]").filter({ hasText: /^\s*Documents\s*$/ }).first().dblclick();
+await pause(1800);
+await say("The brief in WorkIQ · My files › PulseIQ › Documents", 2500);
+// newest first, then select it (a click on its row; Escape would clear the selection)
+const sort = page.locator("button").filter({ hasText: /^\s*Modified/ }).first();
+const brief = page.locator("tbody tr").filter({ hasText: /\.docx/ }).first();
+await click(page, brief.locator("td").nth(3));
+await pause(800);
+const det = page.locator('button[title="Details"]').first();
+if (await det.count() && !(await det.evaluate((x) => x.className.includes("btn-active")))) await click(page, det);
+await pause(2500);
+const built = page.locator("[data-workiq-details] h4").filter({ hasText: /Built from/ }).first();
+if (await built.count()) {
+    await built.scrollIntoViewIfNeeded();
+    const bb = await built.boundingBox(); if (bb) await page.mouse.move(bb.x + 120, bb.y + 40, { steps: 22 });
+    await say("Built from: the Airline 360 data product and the tables its figures came from", 5500);
+}
+const store = page.locator("[data-workiq-details] code").first();
+if (await store.count()) {
+    await store.scrollIntoViewIfNeeded();
+    const sb = await store.boundingBox(); if (sb) await page.mouse.move(sb.x + 140, sb.y + sb.height / 2, { steps: 22 });
+    await say("Stored in Azure Data Lake Storage: the file's path in your storage account", 6000);
+}
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);
     await page.screenshot({ path: `${out}/failed.png` }).catch(() => {});

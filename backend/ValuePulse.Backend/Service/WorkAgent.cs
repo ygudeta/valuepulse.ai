@@ -31,6 +31,9 @@ public sealed class WorkDoc
     public List<WorkGridSheet>? Grid { get; set; }
     /// <summary>where the research came from ("the web", "Financial 360", "Gmail" …)</summary>
     public List<string> Researched { get; set; } = new();
+    /// <summary>what the figures came from: the data product and the catalog tables its queries ran on. Saving the file to
+    /// WorkIQ records them as its sources (the file's "Built from"; the product's and tables' "Built on this").</summary>
+    public List<WorkLineage> Lineage { get; set; } = new();
     public double Seconds { get; set; }
 }
 
@@ -166,6 +169,8 @@ public sealed class WorkGridSheet
 }
 public sealed class WorkGridChart { public int Col { get; set; } public int Row { get; set; } public int Cols { get; set; } public int Rows { get; set; } public WorkChart Chart { get; set; } = new(); }
 
+/// <summary>a source of a document's data: kind "product" (id = product id) or "table" (id = catalog table id)</summary>
+public sealed class WorkLineage { public string Kind { get; set; } = ""; public string Id { get; set; } = ""; public string? Name { get; set; } }
 public sealed class WorkSource { public int N { get; set; } public string Title { get; set; } = ""; public string? Url { get; set; } public string? Site { get; set; } }
 
 /// <summary>what the panel beside the chat shows while a deck, report or workbook is being made</summary>

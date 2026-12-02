@@ -74,14 +74,15 @@ export async function caption(page, text, ms = 0) {
 }
 
 /** move the visible cursor to an element (from below, so it never sweeps the top menu and opens its tooltips), then click it */
-export async function click(page, locator, pause = 400) {
+export async function click(page, locator, pause = 400, { escape = false } = {}) {
     const el = typeof locator === "string" ? page.locator(locator).first() : locator;
     await el.scrollIntoViewIfNeeded().catch(() => {});
     const box = await el.boundingBox();
     if (box) {
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
         await page.mouse.move(x, Math.min(y + 140, (page.viewportSize()?.height ?? 800) - 20), { steps: 24 });
-        await page.keyboard.press("Escape").catch(() => {});
+        // Escape closes a stray tooltip, but it also clears selections (WorkIQ): only when asked
+        if (escape) await page.keyboard.press("Escape").catch(() => {});
         await page.mouse.move(x, y, { steps: 22 });
     }
     await page.waitForTimeout(pause);

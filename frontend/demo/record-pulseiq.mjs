@@ -77,11 +77,16 @@ await pause(1500);
 await click(page, page.locator("button").filter({ hasText: /^\s*Work\s*$/ }).first(), 400, { escape: true });
 await pause(1000);
 const cards = () => page.locator("button", { hasText: "Save to WorkIQ" }).count();
+// a finished document shows its card; if the live connection blinked, the document is still saved in the chat: reload
+const waitCard = async (n) => {
+    const more = () => page.waitForFunction((k) => [...document.querySelectorAll("button")].filter((x) => /Save to WorkIQ/.test(x.textContent || "")).length > k, n, { timeout: 480000, polling: 2000 });
+    try { await more(); } catch { console.log("no live card: reloading the chat"); await page.reload({ waitUntil: "domcontentloaded" }); await page.waitForTimeout(4000); await more(); }
+};
 const before = await cards();
 await type(page, "textarea", process.env.Q2 || "Write a one-page executive brief from the Airline 360 data only, no web research: delayed departures by airport, the worst airports, and the operational takeaways.", 22);
 await page.keyboard.press("Enter");
 await say("⏩ Writing the brief from Airline 360 data (sped up)");
-await fast(16, () => page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((x) => /Save to WorkIQ/.test(x.textContent || "")).length > n, before, { timeout: 600000, polling: 2000 }));
+await fast(16, () => waitCard(before));
 await pause(1500);
 await say("Word brief with KPI tiles, charts and sources", 5000);
 await glide(page, 1130, 470, 1300);
@@ -93,7 +98,7 @@ const before2 = await cards();
 await type(page, "textarea", "Turn this brief into a 5-slide deck for the operations leadership team.", 24);
 await page.keyboard.press("Enter");
 await say("⏩ Building the PowerPoint deck (sped up)");
-await fast(16, () => page.waitForFunction((n) => [...document.querySelectorAll("button")].filter((x) => /Save to WorkIQ/.test(x.textContent || "")).length > n, before2, { timeout: 600000, polling: 2000 }));
+await fast(16, () => waitCard(before2));
 await pause(1500);
 await say("PowerPoint deck with editable charts", 5000);
 await glide(page, 1130, 470, 900);

@@ -20,7 +20,10 @@ namespace ValuePulse.Backend.API.Hubs
         /// </summary>
         private async Task<Conversation> ExecuteWorkAsync(HubSearchRequest request)
         {
-            var ct = Context.ConnectionAborted;
+            // not the connection's token: a network blip (SignalR reconnects with a new connection) used to cancel a
+            // minutes-long document silently. The work finishes and is kept in the thread; it has its own deadline.
+            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+            var ct = deadline.Token;
             var started = DateTime.UtcNow;
             var session = PulseSupervisor.SessionFor(request.SessionId);
             if (!string.IsNullOrEmpty(request.ThreadId) && session.ThreadId == null) session.ThreadId = request.ThreadId;

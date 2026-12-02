@@ -45,6 +45,12 @@ namespace ValuePulse.Backend.API.Configuration;
                 if (!string.IsNullOrEmpty(auth) &&
                     auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                     return JwtBearerDefaults.AuthenticationScheme;
+                // browsers can't put headers on a WebSocket: token clients send ?access_token= to the hubs, which the
+                // JwtBearer handler reads (OnMessageReceived); without this they fell to cookies and got 401
+                var path = context.Request.Path;
+                if (!string.IsNullOrEmpty(context.Request.Query["access_token"]) &&
+                    (path.StartsWithSegments("/hub") || path.StartsWithSegments("/hubs")))
+                    return JwtBearerDefaults.AuthenticationScheme;
                 return CookieAuthenticationDefaults.AuthenticationScheme;
             };
         })

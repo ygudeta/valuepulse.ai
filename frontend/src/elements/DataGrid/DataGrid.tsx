@@ -3155,6 +3155,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <canvas />
                         <div
                             data-grid-scroll
+                            // the canvas draws the headers: their layout (row-number gutter, then each column's name and
+                            // width) for automation and assistive tools that need a column's position
+                            data-grid-cols={JSON.stringify([numWidth(), visibleCols().map((c) => [c.name, widthOf(c)])])}
                             tabindex={0}
                             onkeydown={onKey}
                             onmousedown={(ev: MouseEvent) => {

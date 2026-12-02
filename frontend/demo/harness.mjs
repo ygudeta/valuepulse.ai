@@ -235,3 +235,23 @@ export async function zoom(page, locator, factor = 1.7, ms = 900) {
     zoomAt.set(page, to);
     await page.waitForTimeout(100);
 }
+
+/** open a canvas grid column's menu: its header's right end (the grid publishes its column layout in data-grid-cols) */
+export async function colMenu(page, name) {
+    const at = await page.evaluate((name) => {
+        const el = [...document.querySelectorAll("[data-grid-scroll]")].find((e) => e.getBoundingClientRect().height > 0);
+        if (!el) return null;
+        const [nw, cols] = JSON.parse(el.getAttribute("data-grid-cols") || "[0,[]]");
+        const r = el.getBoundingClientRect();
+        let x = r.left + nw - el.scrollLeft;
+        for (const [n, w] of cols) {
+            if (n == name) return { x: x + w - 11, y: r.top + 14 };
+            x += w;
+        }
+        return null;
+    }, name);
+    if (!at) throw new Error(`no grid column ${name}`);
+    await moveTo(page, at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.up();
+}

@@ -5506,6 +5506,8 @@ export const $L = {
     l5719: "Pick 2 to 4 runs to compare",
     l5720: "Cancel",
     l5721: "Not run:",
+    l5722: "Compare all",
+    l5723: "kept",
     l5633: "Edit plan",
     l5634: "Delete",
     l5635: "Plan name",

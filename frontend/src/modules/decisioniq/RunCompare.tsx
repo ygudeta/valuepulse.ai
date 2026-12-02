@@ -101,9 +101,10 @@ export const RunCompare: m.ClosureComponent<{ refs: Array<RunRef>; onBack: () =>
             ready.forEach((r) => (r.result?.params ?? []).forEach((p) => !paramNames.includes(p.name) && paramNames.push(p.name)));
             const paramOf = (r: Run, name: string) => r.result?.params?.find((p) => p.name == name);
             const differing = paramNames.filter((n) => ready.some((r) => !same(paramOf(r, n)?.value, paramOf(ready[0], n)?.value)));
+            // the solver setting (Compare all solvers, or one solver), not which of equally good plans was kept
             const setup: Array<[string, (r: Run) => string]> = [
                 [$L.l5703, (r) => r.engine ?? "–"],
-                [$L.l5704, solverOf],
+                [$L.l5704, (r) => (r.solver == "compare" ? $L.l5722 : solverOf(r))],
             ];
             const setupDiff = setup.filter(([, f]) => ready.some((r) => f(r) != f(ready[0])));
 
@@ -136,13 +137,13 @@ export const RunCompare: m.ClosureComponent<{ refs: Array<RunRef>; onBack: () =>
                                     </header>
                                     <strong>{value(o?.optimized, "number", o?.unit)}</strong>
                                     {pct !== null && Math.abs(pct) >= 0.05 && (
-                                        <em data-good={(o!.sense ?? "min") == "max" ? pct > 0 : pct < 0}>
+                                        <em data-good={String((o!.sense ?? "min") == "max" ? pct > 0 : pct < 0)}>
                                             {pct < 0 ? "▼" : "▲"} {Math.abs(pct).toFixed(1)}% {$L.l5707}
                                         </em>
                                     )}
                                     <dl>
                                         <dt>{$L.l5704}</dt>
-                                        <dd>{solverOf(r)}</dd>
+                                        <dd>{r.solver == "compare" ? `${$L.l5722} · ${$L.l5723} ${solverOf(r)}` : solverOf(r)}</dd>
                                         <dt>{$L.l5703}</dt>
                                         <dd>{r.engine ?? "–"}</dd>
                                         <dt>{$L.l5708}</dt>
@@ -244,7 +245,7 @@ export const RunCompare: m.ClosureComponent<{ refs: Array<RunRef>; onBack: () =>
                                     <div role="row">
                                         <span>{paramOf(ready.find((r) => paramOf(r, n))!, n)?.label ?? n}</span>
                                         {ready.map((r) => (
-                                            <span data-changed={!same(paramOf(r, n)?.value, paramOf(ready[0], n)?.value)}>
+                                            <span data-changed={String(!same(paramOf(r, n)?.value, paramOf(ready[0], n)?.value))}>
                                                 <b>{paramValue(paramOf(r, n))}</b>
                                             </span>
                                         ))}

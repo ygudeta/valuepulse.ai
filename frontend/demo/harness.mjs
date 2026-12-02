@@ -95,11 +95,17 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
                 try {
                     for (let i = 1; i <= n; i++) {
                         await fn(i / n);
-                        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-                        const { data } = await cdp.send("Page.captureScreenshot", {
-                            format: "jpeg", quality: 94, captureBeyondViewport: false,
-                            clip: { x: 0, y: 0, width, height, scale: 1 },  // the same size as the live frames (viewport size, rendered at 2x)
-                        });
+                        await Promise.race([page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))), new Promise((r) => setTimeout(r, 1000))]);
+                        // a screenshot that never returns must not hang the take: skip that frame after 5 s
+                        const shot = await Promise.race([
+                            cdp.send("Page.captureScreenshot", {
+                                format: "jpeg", quality: 94, captureBeyondViewport: false,
+                                clip: { x: 0, y: 0, width, height, scale: 1 },  // the same size as the live frames (viewport size, rendered at 2x)
+                            }),
+                            new Promise((r) => setTimeout(() => r(null), 5000)),
+                        ]);
+                        if (!shot) continue;
+                        const { data } = shot;
                         const file = `${video}/frames/${String(frames.length).padStart(6, "0")}.jpg`;
                         fs.writeFileSync(file, Buffer.from(data, "base64"));
                         frames.push({ file, t: t0 + i / 30 });

@@ -68,8 +68,16 @@ filter += ",format=yuv420p[out]";
 const cutLen = parts.reduce((n, [a, b, sp]) => n + (b - a) / sp, 0);
 const inputs = ["-i", src], maps = ["-map", "[out]"];
 if (music) {
-    inputs.push("-i", music);
-    filter += `;[1:a]atrim=0:${cutLen.toFixed(2)},asetpts=PTS-STARTPTS,volume=0.55,afade=t=in:st=0:d=2.5,afade=t=out:st=${(cutLen - 4).toFixed(2)}:d=4[aud]`;
+    // the music runs end to end: a video longer than the piece plays it again, crossfaded (5 s) into itself
+    const musicLen = parseFloat(probe(["-show_entries", "format=duration", "-of", "csv=p=0", music]));
+    const copies = Math.max(1, Math.ceil((cutLen + 5) / Math.max(1, musicLen - 5)));
+    for (let i = 0; i < copies; i++) inputs.push("-i", music);
+    let chainA = "[1:a]";
+    for (let i = 1; i < copies; i++) {
+        filter += `;${chainA}[${i + 1}:a]acrossfade=d=5:c1=tri:c2=tri[m${i}]`;
+        chainA = `[m${i}]`;
+    }
+    filter += `;${chainA}atrim=0:${cutLen.toFixed(2)},asetpts=PTS-STARTPTS,volume=0.55,afade=t=in:st=0:d=2.5,afade=t=out:st=${(cutLen - 4).toFixed(2)}:d=4[aud]`;
     maps.push("-map", "[aud]", "-c:a", "aac", "-b:a", "160k");
 }
 execFileSync(ffmpeg, ["-y", "-v", "error", ...inputs, "-filter_complex", filter, ...maps, "-r", String(FPS),

@@ -217,27 +217,42 @@ try {
     }
     await shot("lineage");
 
-    // ---------------------------------------------------------------- 6. ask it, with Deep research
+    // ---------------------------------------------------------------- 6. ask the product itself (its own chat), with Deep research
     step("ask");
-    await go("/");
-    await click(page, button("Deep research"));
+    await go("/products");
+    const q2 = page.locator("main input[type=search], main input[placeholder*=Search]").first();
+    await click(page, q2);
+    await q2.fill("Readiness"); // fill, then let the list settle (typing re-renders the cards under the cursor)
+    await pause(3500);
+    await say("Ask the product itself: its menu → PulseIQ", 400);
+    const cardBox = await page.locator("main").getByText(NAME, { exact: true }).first().evaluateHandle((e) => { let x = e; while (x && !x.querySelector("i[class*='tabler--dots']")) x = x.parentElement; return x; });
+    const cardDots = await cardBox.asElement().$("button:has(i[class*='tabler--dots'])");
+    const db = await cardDots.boundingBox();
+    // the card's menu opens on hover (a click after hovering closes it again)
+    if (db) await moveTo(page, db.x + db.width / 2, db.y + db.height / 2);
+    await pause(1500);
+    if ((await page.getByText("PulseIQ", { exact: true }).count()) < 2) { await cardDots.click(); await pause(1500); }
+    // the menu's items are added last to the page: its PulseIQ is the last one (the top navigation's comes first)
+    await click(page, page.getByText("PulseIQ", { exact: true }).last());
+    // the product's chat opens as a drawer titled PulseIQ with the product pinned
+    await page.getByText("Product:", { exact: false }).last().waitFor({ state: "visible", timeout: 15000 });
+    await pause(4000);
+    await say("Its own chat: suggestions come from the product's certified KPIs", 3500);
+    await click(page, page.getByRole("button", { name: "Deep research" }).last());
     await pause(600);
-    await type(page, "textarea", "@Fleet", 70);
-    await page.waitForSelector("[data-chat-mentions] button", { timeout: 15000 });
-    await pause(900);
-    const m360 = page.locator("[data-chat-mentions] button").filter({ hasText: NAME }).first();
-    await (await m360.count() ? m360 : page.locator("[data-chat-mentions] button").first()).dispatchEvent("mousedown");
-    await pause(600);
-    await page.locator("textarea").first().pressSequentially("which aircraft had the most maintenance events, and is the crew assigned to them still available?", { delay: 30 });
-    await say("Ask the new product, with Deep research", 300);
+    await type(page, page.locator("textarea").last(), "Which aircraft had the most maintenance events, and is the crew assigned to them still available?", 30);
     await page.keyboard.press("Enter");
     await say("⏩ Deep research: planning, querying the certified ontology, cross-checking (sped up)");
-    // done when the research report is on the page (live, or recovered from the saved chat if the connection dropped)
-    await fast(16, () => page.waitForFunction(() => /research steps/i.test(document.querySelector(".ConversationList")?.textContent || "") && !/Working|Writing|Researching/i.test(document.querySelector("textarea")?.placeholder || ""), null, { timeout: 1200000, polling: 2000 }));
+    // done when the research report is in the drawer (live, or recovered from the saved chat if the connection dropped)
+    await fast(16, () => page.waitForFunction(() => {
+        const ta = [...document.querySelectorAll("textarea")].at(-1);
+        return /research steps/i.test(document.body.textContent || "") && !/Working|Writing|Researching/i.test(ta?.placeholder || "");
+    }, null, { timeout: 1200000, polling: 2000 }));
     await pause(1500);
-    await say("A cited answer from the product built minutes ago", 5000);
-    await glide(page, 900, 450, 700);
-    await pause(3000);
+    await say("A cited answer from the product built minutes ago, traced through its certified ontology", 4500);
+    for (let i = 0; i < 6; i++) { await glide(page, 1100, 450, 520); await pause(2300); }
+    await say("With the figures, charts and the evidence behind them", 3000);
+    for (let i = 0; i < 3; i++) { await glide(page, 1100, 450, 520); await pause(2000); }
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);
     await shot("failed");

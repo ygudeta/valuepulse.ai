@@ -95,7 +95,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
         textarea.value = `${textarea.value.slice(0, mn.at)}@${hit.name} ${after}`;
         transient.html = textarea.value.trim();
         if (annex) {
-            annex.source = { from: "product", entity: { id: Number(hit.id) || hit.id, name: hit.name } as any };
+            annex.source = { from: "product", entity: { id: String(hit.id), name: hit.name } as any };
             // no onAnnex: the + menu's product introduction would keep the composer busy mid-question
             annex.mode == "enterprise" && delete annex.mode;
         }

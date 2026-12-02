@@ -129,13 +129,13 @@ await pause(2500);
 const built = page.locator("[data-workiq-details] h4").filter({ hasText: /Built from/ }).first();
 if (await built.count()) {
     await built.scrollIntoViewIfNeeded();
-    const bb = await built.boundingBox(); if (bb) await page.mouse.move(bb.x + 120, bb.y + 40, { steps: 22 });
+    const bb = await built.boundingBox(); if (bb) await page.mouse.move(bb.x - 46, bb.y + 60, { steps: 22 }); // beside the list, not on it
     await say("Built from: the Airline 360 data product and the tables its figures came from", 5500);
 }
 const store = page.locator("[data-workiq-details] code").first();
 if (await store.count()) {
     await store.scrollIntoViewIfNeeded();
-    const sb = await store.boundingBox(); if (sb) await page.mouse.move(sb.x + 140, sb.y + sb.height / 2, { steps: 22 });
+    const sb = await store.boundingBox(); if (sb) await page.mouse.move(sb.x - 46, sb.y + sb.height / 2, { steps: 22 }); // beside the path, not on it
     await say("Stored in Azure Data Lake Storage: the file's path in your storage account", 6000);
 }
 } catch (e) {

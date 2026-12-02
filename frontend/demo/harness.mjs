@@ -255,3 +255,14 @@ export async function colMenu(page, name) {
     await page.mouse.down();
     await page.mouse.up();
 }
+
+/** scroll the visible grid sideways by dx px, eased, one step per video frame */
+export async function hglide(page, dx, ms = 1600) {
+    const start = await page.evaluate(() => {
+        const el = [...document.querySelectorAll("[data-grid-scroll]")].find((e) => e.getBoundingClientRect().height > 0);
+        el?.setAttribute("data-demo-hscroll", "");
+        return el ? el.scrollLeft : 0;
+    });
+    await animate(page, ms, (k) => page.evaluate((left) => { const el = document.querySelector("[data-demo-hscroll]"); if (el) el.scrollLeft = left; }, start + dx * ease(k)));
+    await page.waitForTimeout(150);
+}

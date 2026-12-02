@@ -193,6 +193,8 @@ const isText = (t: string) => /VARCHAR|TEXT|STRING|CHAR/i.test(t);
 const sqlStr = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const AVERAGED = /(rate|ratio|pct|percent|share|avg|average|mean|score|margin_pct)/i;
+/** identifiers (ORDER_ID, customerKey…): numbers, but summing them means nothing */
+const IDENTIFIER = { test: (n: string) => /(^|[_\s])(id|key)$/i.test(n) || /[a-z](Id|Key)$/.test(n) };
 const AGG_LABEL: Record<Agg, string> = {
     sum: $L.l2653,
     avg: $L.l2654,
@@ -452,7 +454,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const aggOf = (col: string): Agg => state.group.aggs[col] ?? (AVERAGED.test(col) ? "avg" : "sum");
     /** measures of a grouped view: the visible numeric columns that aren't groups */
     const measures = () =>
-        detailCols().filter((c) => isNum(c.type) && !grouped().includes(c.name) && !state.hidden.has(c.name));
+        detailCols().filter(
+            (c) =>
+                isNum(c.type) &&
+                !grouped().includes(c.name) &&
+                !state.hidden.has(c.name) &&
+                (!IDENTIFIER.test(c.name) || state.group.aggs[c.name] !== undefined),
+        );
     /** what the grid shows: detail columns, or groups + rolled-up measures + row count */
     const viewCols = (): Array<{ name: string; type: string }> => {
         const g = grouped();

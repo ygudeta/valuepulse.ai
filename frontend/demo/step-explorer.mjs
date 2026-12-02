@@ -1,6 +1,6 @@
 // Explorer chapter, step by step with screenshots (no video): new query on the Acme Snowflake Iceberg connection,
 // ORDERS, engine → DuckDB, run.
-import { open, click, colMenu } from "./harness.mjs";
+import { open, click, colMenu, hglide } from "./harness.mjs";
 const [tok, out, upto = "run"] = process.argv.slice(2);
 const BASE = "https://azure.valuepulse.ai";
 const { browser, page } = await open({ base: BASE, tokenFile: tok, width: 1440, height: 810 });
@@ -81,4 +81,18 @@ console.log("formula:", formula);
 await click(page, page.getByRole("button", { name: "Add column" }).first());
 await page.waitForTimeout(3000);
 await shot("12-column-added");
+await hglide(page, 900);
+await page.waitForTimeout(800);
+await shot("13-scrolled");
+// Group: by SEGMENT, then CHANNEL
+await click(page, page.locator("button[title='Group']:visible").first());
+await page.waitForTimeout(1500);
+await shot("14-group");
+const sels = page.locator("select:visible");
+console.log("selects:", await sels.count(), await sels.first().evaluate((e) => [...e.options].map((o) => o.textContent).join(",")).catch(() => "?"));
+await sels.nth(0).selectOption({ label: "SEGMENT" }).catch((e) => console.log("sel0", String(e).slice(0, 80)));
+await page.waitForTimeout(1500);
+await page.locator("select:visible").nth(1).selectOption({ label: "CHANNEL" }).catch((e) => console.log("sel1", String(e).slice(0, 80)));
+await page.waitForTimeout(2500);
+await shot("15-grouped");
 await browser.close(); process.exit(0);

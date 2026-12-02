@@ -1211,7 +1211,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
-            const all = [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)];
+            const all = [...baseCols().map((c) => c.name), ...state.computed.map((c) => c.name)];
             const f = parseFormula(`${name || `Column ${state.computed.length + 1}`} = ${text}`, all, name, editing);
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
@@ -1261,7 +1261,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const at = index ?? state.computed.length;
             const f = parseFormula(
                 `${name || "X"} = ${text}`,
-                [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)],
+                [...baseCols().map((c) => c.name), ...state.computed.map((c) => c.name)],
                 name,
                 editing,
             );

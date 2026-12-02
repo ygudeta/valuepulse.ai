@@ -347,7 +347,6 @@ export const DecisionIqPage: m.ClosureComponent = () => {
     const runsView = () => {
         if (ui.compare.length >= 2)
             return m(RunCompare, {
-                key: ui.compare.map((r) => r.key).join(","),
                 refs: ui.compare,
                 onBack: () => setCompare([]),
                 onOpen: (r) => m.route.set(runHref(r.productId, r.scenarioKey, r.key)),

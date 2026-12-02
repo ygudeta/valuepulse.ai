@@ -50,7 +50,8 @@ const caps = (fs.existsSync(capFile) ? JSON.parse(fs.readFileSync(capFile, "utf8
     .filter((c) => c.b - c.a > 0.3);
 
 const chain = parts
-    .map(([a, b, sp], i) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},setpts=(PTS-STARTPTS)/${sp},fps=${FPS}[v${i}]`)
+    // sped-up parts blend the frames they skip (motion blur): picking every Nth frame strobes spinners and shimmer
+    .map(([a, b, sp], i) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},${sp >= 3 ? `tmix=frames=${Math.min(Math.round(sp), 16)},` : ""}setpts=(PTS-STARTPTS)/${sp},fps=${FPS}[v${i}]`)
     .join(";");
 let filter = `${chain};${parts.map((_, i) => `[v${i}]`).join("")}concat=n=${parts.length}:v=1:a=0[cut];`
     + `[cut]pad=${W}:${H + BAND}:0:0:color=0x0b0b12,drawbox=x=0:y=${H}:w=${W}:h=2:color=0x7c3aed@0.55:t=fill`;

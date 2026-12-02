@@ -737,6 +737,10 @@ RULES
   ""ranking"": {{""step"": <1-based step of the items>, ""by"": <later step>, ""agg"": ""count""|""sum""|""avg""|""max"", ""column"": null
   or a numeric column of the ""by"" step for sum/avg/max, ""label"": ""what the number is, e.g. Cancelled flights"", ""top"": 10}}.
   Use rankBy instead when the value is a column of the item itself.
+  ""X by Y"" where Y is an entity (""delayed departures by airport"", ""orders by customer"", ""revenue by route"") is a ranking too:
+  Y's step ranked by the count or total of X (the steps as above), not a breakdown of Y by one of its columns.
+- map: when the question asks for a map (""on a map"", ""map them"", ""where are"") rank the places (the entity with latitude /
+  longitude columns) with ""ranking"" — only ranked places are drawn on the map.
 - Dates: today is {DateTime.UtcNow:yyyy-MM-dd}. Date columns show their ""range"" (first and last date in the data). A month, season or
   event named without a year (""September"", ""the hurricane"", ""last winter"") means the one inside that range — never a year outside it.
   ""Today"", ""yesterday"", ""last 7 days"" are relative to today.

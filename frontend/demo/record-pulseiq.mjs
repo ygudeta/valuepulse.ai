@@ -1,7 +1,7 @@
 // PulseIQ pilot: chat answer with the live ontology path and a map, then Work mode (brief + deck), then WorkIQ on your storage.
 //   node demo/record-pulseiq.mjs <maya token file> <out dir>
 import fs from "fs";
-import { open, click, type, glide, zoom } from "./harness.mjs";
+import { open, click, type, glide, zoom, moveTo } from "./harness.mjs";
 const [tokFile, out] = process.argv.slice(2);
 const BASE = "https://azure.valuepulse.ai";
 const { browser, ctx, page, segments, fast, captions, say, finish } = await open({ base: BASE, tokenFile: tokFile, video: out, width: 1440, height: 810 });
@@ -43,7 +43,8 @@ if (first == "graph") {
     await say("Live: the question traced through the Airline 360 ontology");
     await pause(5000);
     await say("⏩ Querying Databricks (sped up)");
-    await fast(8, async () => { await page.waitForSelector("[data-ranking], [data-chunk-tabs]", { timeout: 300000 }); await idle(); });
+    // done when the input is free again (whatever shape the answer takes)
+    await fast(8, () => idle(420000));
 } else {
     await idle();
 }
@@ -58,7 +59,7 @@ if (!(await rankMap.count())) {
 await pause(1000);
 // the traced answer already shows the map large; the map's canvas sits over its expand button, so no expand
 const mapArea = page.locator("[data-ranking-map], [data-chunk-tabs] [data-tab-active]").first();
-if (await mapArea.count()) { await mapArea.scrollIntoViewIfNeeded(); await page.mouse.move(1415, 300, { steps: 24 }); }
+if (await mapArea.count()) { await mapArea.scrollIntoViewIfNeeded(); await moveTo(page, 1415, 300); }
 await say("Airports plotted on a map from their latitude and longitude", 1200);
 if (await mapArea.count()) { await zoom(page, mapArea, 1.35); await pause(4200); await zoom(page, null); }
 if (first != "graph") {
@@ -77,7 +78,7 @@ if (first != "graph") {
 const traced = page.getByText("How we traced it", { exact: false }).first();
 if (await traced.count()) {
     await traced.scrollIntoViewIfNeeded();
-    await page.mouse.move(700, 450, { steps: 12 });
+    await moveTo(page, 700, 450);
 }
 
 step("work");

@@ -145,7 +145,7 @@ if (await det.count() && !(await det.evaluate((x) => x.className.includes("btn-a
 await pause(2500);
 const store = page.locator("[data-workiq-details] code").first();
 if (await store.count()) {
-    await store.scrollIntoViewIfNeeded();
+    await store.evaluate((e) => e.scrollIntoView({ block: "center" }));
     await pause(600);
     await say("Stored in your own Azure Data Lake Storage: the file's path in your storage account", 800);
     await zoom(page, store, 2.1);
@@ -154,12 +154,12 @@ if (await store.count()) {
 }
 const built = page.locator("[data-workiq-details] h4").filter({ hasText: /Built from/ }).first();
 if (await built.count()) {
-    await built.scrollIntoViewIfNeeded();
+    await page.locator("[data-workiq-details] [data-built-from]").first().evaluate((e) => e.scrollIntoView({ block: "center" }));
     await pause(600);
     await say("Built from: the Airline 360 data product and the Databricks tables behind its figures", 800);
     // the heading and the list under it
     const list = page.locator("[data-workiq-details] [data-built-from]").first();
-    await zoom(page, (await list.count()) ? list : built, 1.9);
+    await zoom(page, (await list.count()) ? list : built, 1.7);
     await pause(6000);
 }
 } catch (e) {

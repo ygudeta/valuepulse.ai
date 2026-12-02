@@ -232,7 +232,8 @@ try {
     await say("Ask the new product, with Deep research", 300);
     await page.keyboard.press("Enter");
     await say("⏩ Deep research: planning, querying the certified ontology, cross-checking (sped up)");
-    await fast(16, () => page.waitForFunction(() => !/Working|Writing|Researching/i.test(document.querySelector("textarea")?.placeholder || ""), null, { timeout: 900000, polling: 2000 }));
+    // done when the research report is on the page (live, or recovered from the saved chat if the connection dropped)
+    await fast(16, () => page.waitForFunction(() => /research steps/i.test(document.querySelector(".ConversationList")?.textContent || "") && !/Working|Writing|Researching/i.test(document.querySelector("textarea")?.placeholder || ""), null, { timeout: 1200000, polling: 2000 }));
     await pause(1500);
     await say("A cited answer from the product built minutes ago", 5000);
     await glide(page, 900, 450, 700);

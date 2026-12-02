@@ -2511,7 +2511,8 @@ export const $U = {
                         console.log("invoke_error", error);
                         // a dropped connection (network blip, reconnect) cancels the call but not the work on the
                         // server, which saves the answer to the chat: let the page wait for it instead of failing
-                        if (onLost && message) return onLost(message, askedAt);
+                        if (message)
+                            return (onLost ?? ((q: string, t: number) => $U.socket.recover({ question: q, askedAt: t, transient, conversations, wrapper })))(message, askedAt);
                         transient.error = error;
                     })
                     .finally(() => {
@@ -2519,6 +2520,55 @@ export const $U = {
                         m.redraw();
                     });
             }
+        },
+        /**
+         * The connection dropped while an answer was being made: the server finishes and saves it to the person's
+         * chat. Look for it among their newest chats (the one whose last question is this one, with an answer after
+         * it) and put the answer into this conversation; give up after about 20 minutes.
+         */
+        recover: ({
+            question,
+            askedAt,
+            transient,
+            conversations,
+            wrapper,
+        }: {
+            question: string;
+            askedAt: number;
+            transient: VPTypeAIChats.Transient;
+            conversations: VPTypeAIChats.Conversations;
+            wrapper?: Element | null;
+        }) => {
+            const plain = (h: any) => String(h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const q = plain(question);
+            transient.recovering = true;
+            $U.toast.open({ type: "warning", message: $L.l5724 });
+            let tries = 0;
+            const look = async () => {
+                if (!transient.recovering) return;
+                tries++;
+                try {
+                    const list: any = await $U.http.query({ url: $V.api.endpoints.threads.collection, params: { limit: 5 }, background: true } as any);
+                    for (const t of ((list?.data ?? list ?? []) as Array<any>).filter((t) => !t.updatedAt || new Date(t.updatedAt).getTime() >= askedAt - 60000)) {
+                        const res: any = await $U.http.query({ url: $V.api.endpoints.threads.document.replace(":id", String(t.id)), background: true } as any);
+                        const conv: Array<any> = (res?.data ?? res)?.conversations ?? [];
+                        const i = conv.map((c) => c?.type).lastIndexOf("prompt");
+                        const answer = i >= 0 && plain(conv[i]?.html) == q ? conv.slice(i + 1).filter((c) => c?.type && c.type != "prompt" && c.type != "thought") : [];
+                        if (!answer.length) continue;
+                        transient.recovering = false;
+                        conversations.push(...answer);
+                        m.redraw();
+                        await $U.dom.nextFrame();
+                        wrapper?.querySelector(".ConversationList > [data-last]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        return;
+                    }
+                } catch {
+                    /* keep looking */
+                }
+                if (tries < 120) setTimeout(look, 10000);
+                else ((transient.recovering = false), (transient.error = new Error("connection")), m.redraw());
+            };
+            setTimeout(look, 5000);
         },
         /**
          * Routes the hub's reasoning steps into one conversation list. Several chats can share a hub connection

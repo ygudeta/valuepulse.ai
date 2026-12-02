@@ -26,11 +26,14 @@ for (const s of fast) {
     t = Math.min(s.to, duration);
 }
 if (t < duration - 0.05) pieces.push([t, duration, 1]);
-const parts = pieces.filter(([a, b]) => b - a > 0.05);
+// speed 0 marks a section cut out entirely (e.g. a list that shows real people's names)
+const cuts = pieces.filter(([a, b, sp]) => sp === 0 && b - a > 0.05);
+const parts = pieces.filter(([a, b, sp]) => b - a > 0.05 && sp !== 0);
 // raw time → time in the cut
 const mapTime = (x) => {
     let out = 0;
-    for (const [a, b, sp] of parts) {
+    for (const [a, b, sp] of pieces.filter(([a, b]) => b - a > 0.05)) {
+        if (sp === 0) continue;
         if (x >= b) { out += (b - a) / sp; continue; }
         if (x > a) out += (x - a) / sp;
         break;

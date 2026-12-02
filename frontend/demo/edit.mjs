@@ -1,11 +1,20 @@
 // Turns a raw recording into the demo cut: the logged waiting sections (segments.json) play faster, the rest at
-// normal speed; H.264 MP4 for GitHub.   node demo/edit.mjs <video.webm> <segments.json> <out.mp4> <ffmpeg> <ffprobe>
+// normal speed, at the recording's own 25 fps (no repeated frames); captions (captions.json) are drawn in a band under
+// the app so they never cover the UI. H.264 MP4 for GitHub.
+//   node demo/edit.mjs <video.webm> <segments.json> <captions.json> <out.mp4> <ffmpeg> <ffprobe> [music file]
+// Music: only recordings you may use (e.g. public domain / CC0); it fades in and out under the whole cut.
 import { execFileSync } from "child_process";
 import fs from "fs";
-const [src, segFile, dst, ffmpeg, ffprobe] = process.argv.slice(2);
-const duration = parseFloat(execFileSync(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src]).toString());
+import os from "os";
+import path from "path";
+const [src, segFile, capFile, dst, ffmpeg, ffprobe, music] = process.argv.slice(2);
+const FPS = 25, BAND = 92, FONT = "/System/Library/Fonts/SFNS.ttf";
+const probe = (args) => execFileSync(ffprobe, ["-v", "error", ...args]).toString().trim();
+const duration = parseFloat(probe(["-show_entries", "format=duration", "-of", "csv=p=0", src]));
+const [W, H] = probe(["-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", src]).split(",").map(Number);
+
+// the whole timeline as consecutive pieces [from, to, speed]
 const fast = JSON.parse(fs.readFileSync(segFile, "utf8")).sort((a, b) => a.from - b.from);
-// the whole timeline as consecutive pieces: [from, to, speed]
 const pieces = [];
 let t = 0;
 for (const s of fast) {
@@ -15,9 +24,48 @@ for (const s of fast) {
 }
 if (t < duration - 0.05) pieces.push([t, duration, 1]);
 const parts = pieces.filter(([a, b]) => b - a > 0.05);
-const filter = parts
-    .map(([a, b, sp], i) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},setpts=(PTS-STARTPTS)/${sp}[v${i}]`)
-    .join(";") + ";" + parts.map((_, i) => `[v${i}]`).join("") + `concat=n=${parts.length}:v=1:a=0,fps=30,format=yuv420p[out]`;
-execFileSync(ffmpeg, ["-y", "-v", "error", "-i", src, "-filter_complex", filter, "-map", "[out]", "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-movflags", "+faststart", dst], { stdio: "inherit" });
-const outDur = parseFloat(execFileSync(ffprobe, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", dst]).toString());
-console.log(`raw ${duration.toFixed(0)} s → cut ${outDur.toFixed(0)} s (${parts.length} pieces)`);
+// raw time → time in the cut
+const mapTime = (x) => {
+    let out = 0;
+    for (const [a, b, sp] of parts) {
+        if (x >= b) { out += (b - a) / sp; continue; }
+        if (x > a) out += (x - a) / sp;
+        break;
+    }
+    return out;
+};
+
+// captions: text files (no escaping trouble), drawn centred in the band, fading in and out
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vp-cap-"));
+const caps = (fs.existsSync(capFile) ? JSON.parse(fs.readFileSync(capFile, "utf8")) : [])
+    .filter((c) => c.text && c.to != null)
+    .map((c, i) => {
+        const file = path.join(tmp, `c${i}.txt`);
+        fs.writeFileSync(file, c.text.replace(/⏩\s*/g, "").trim());
+        return { a: mapTime(c.from), b: mapTime(c.to), file, fast: /⏩/.test(c.text) };
+    })
+    .filter((c) => c.b - c.a > 0.3);
+
+const chain = parts
+    .map(([a, b, sp], i) => `[0:v]trim=start=${a.toFixed(3)}:end=${b.toFixed(3)},setpts=(PTS-STARTPTS)/${sp},fps=${FPS}[v${i}]`)
+    .join(";");
+let filter = `${chain};${parts.map((_, i) => `[v${i}]`).join("")}concat=n=${parts.length}:v=1:a=0[cut];`
+    + `[cut]pad=${W}:${H + BAND}:0:0:color=0x0b0b12,drawbox=x=0:y=${H}:w=${W}:h=2:color=0x7c3aed@0.55:t=fill`;
+for (const c of caps) {
+    const fade = `if(lt(t,${(c.a + 0.3).toFixed(2)}),(t-${c.a.toFixed(2)})/0.3,if(gt(t,${(c.b - 0.3).toFixed(2)}),(${c.b.toFixed(2)}-t)/0.3,1))`;
+    filter += `,drawtext=fontfile='${FONT}':textfile='${c.file}':fontsize=26:fontcolor=${c.fast ? "0xc4b5fd" : "white"}`
+        + `:x=(w-text_w)/2:y=${H}+(${BAND}-(ascent-descent))/2:enable='between(t,${c.a.toFixed(2)},${c.b.toFixed(2)})':alpha='${fade}'`;
+}
+filter += ",format=yuv420p[out]";
+// the cut's length decides the music fade-out
+const cutLen = parts.reduce((n, [a, b, sp]) => n + (b - a) / sp, 0);
+const inputs = ["-i", src], maps = ["-map", "[out]"];
+if (music) {
+    inputs.push("-i", music);
+    filter += `;[1:a]atrim=0:${cutLen.toFixed(2)},asetpts=PTS-STARTPTS,volume=0.55,afade=t=in:st=0:d=2.5,afade=t=out:st=${(cutLen - 4).toFixed(2)}:d=4[aud]`;
+    maps.push("-map", "[aud]", "-c:a", "aac", "-b:a", "160k");
+}
+execFileSync(ffmpeg, ["-y", "-v", "error", ...inputs, "-filter_complex", filter, ...maps, "-r", String(FPS),
+    "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", "-shortest", dst], { stdio: "inherit" });
+const outDur = parseFloat(probe(["-show_entries", "format=duration", "-of", "csv=p=0", dst]));
+console.log(`raw ${duration.toFixed(0)} s → cut ${outDur.toFixed(0)} s at ${FPS} fps, ${caps.length} captions, ${W}x${H + BAND}`);

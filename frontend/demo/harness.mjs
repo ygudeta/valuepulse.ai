@@ -35,17 +35,18 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
             if (document.getElementById("demo-cursor")) return;
             const c = document.createElement("div");
             c.id = "demo-cursor";
-            c.style.cssText = "position:fixed;z-index:2147483647;width:22px;height:22px;border-radius:50%;background:rgba(167,139,250,.35);border:2px solid #c4b5fd;pointer-events:none;transform:translate(-50%,-50%);transition:left .35s ease,top .35s ease;left:-50px;top:-50px";
+            c.style.cssText = "position:fixed;z-index:2147483647;width:22px;height:22px;border-radius:50%;background:rgba(167,139,250,.35);border:2px solid #c4b5fd;pointer-events:none;transform:translate(-50%,-50%);left:-50px;top:-50px";
             document.documentElement.appendChild(c);
-            addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; }, true);
+            addEventListener("mousemove", (e) => { c.style.left = e.clientX + "px"; c.style.top = e.clientY + "px"; c.style.opacity = "1"; }, true);
+            addEventListener("keydown", () => { c.style.opacity = "0"; }, true);
             const cap = document.createElement("div");
             cap.id = "demo-caption";
             cap.style.cssText = "position:fixed;z-index:2147483646;left:50%;bottom:28px;transform:translateX(-50%);max-width:70%;padding:10px 18px;border-radius:12px;background:rgba(17,17,27,.86);color:#fff;font:600 18px/1.35 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25);opacity:0;transition:opacity .4s";
             document.documentElement.appendChild(cap);
             // the app's own styles must not reach the overlay
             const st = document.createElement("style");
-            st.textContent = `#demo-caption{all:initial;position:fixed!important;z-index:2147483646!important;left:50%!important;bottom:28px!important;transform:translateX(-50%)!important;max-width:72%!important;padding:12px 22px!important;border-radius:14px!important;background:rgba(12,12,20,.92)!important;border:1px solid rgba(167,139,250,.45)!important;color:#fff!important;font:600 19px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif!important;box-shadow:0 10px 34px rgba(0,0,0,.45)!important;transition:opacity .35s!important;text-align:center!important;display:block!important}
-#demo-cursor{all:initial;position:fixed!important;z-index:2147483647!important;width:22px!important;height:22px!important;border-radius:50%!important;background:rgba(167,139,250,.35)!important;border:2px solid #c4b5fd!important;pointer-events:none!important;transform:translate(-50%,-50%)!important;transition:left .35s ease,top .35s ease!important;display:block!important}`;
+            st.textContent = `#demo-caption{display:none!important;all:initial;position:fixed!important;z-index:2147483646!important;left:50%!important;bottom:28px!important;transform:translateX(-50%)!important;max-width:72%!important;padding:12px 22px!important;border-radius:14px!important;background:rgba(12,12,20,.92)!important;border:1px solid rgba(167,139,250,.45)!important;color:#fff!important;font:600 19px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif!important;box-shadow:0 10px 34px rgba(0,0,0,.45)!important;transition:opacity .35s!important;text-align:center!important}
+#demo-cursor{all:initial;position:fixed!important;z-index:2147483647!important;width:22px!important;height:22px!important;border-radius:50%!important;background:rgba(167,139,250,.35)!important;border:2px solid #c4b5fd!important;pointer-events:none!important;transform:translate(-50%,-50%)!important;display:block!important}`;
             document.documentElement.appendChild(st);
         };
         addEventListener("DOMContentLoaded", overlay);
@@ -57,7 +58,14 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
     // timeline of the recording: sections to speed up in the edit ({ from, to, speed } in seconds)
     const segments = [];
     const fast = async (speed, fn) => { const from = (Date.now() - started) / 1000; try { return await fn(); } finally { segments.push({ from, to: (Date.now() - started) / 1000, speed }); } };
-    return { browser, ctx, page, started, segments, fast };
+    const captions = [];
+    const say = async (text, ms = 0) => {
+        const t = (Date.now() - started) / 1000;
+        if (captions.length && captions[captions.length - 1].to == null) captions[captions.length - 1].to = t;
+        if (text) captions.push({ from: t, to: null, text });
+        if (ms) await page.waitForTimeout(ms);
+    };
+    return { browser, ctx, page, started, segments, fast, captions, say };
 }
 
 export async function caption(page, text, ms = 0) {
@@ -72,9 +80,9 @@ export async function click(page, locator, pause = 400) {
     const box = await el.boundingBox();
     if (box) {
         const x = box.x + box.width / 2, y = box.y + box.height / 2;
-        await page.mouse.move(x, Math.min(y + 140, (page.viewportSize()?.height ?? 800) - 20), { steps: 12 });
+        await page.mouse.move(x, Math.min(y + 140, (page.viewportSize()?.height ?? 800) - 20), { steps: 24 });
         await page.keyboard.press("Escape").catch(() => {});
-        await page.mouse.move(x, y, { steps: 10 });
+        await page.mouse.move(x, y, { steps: 22 });
     }
     await page.waitForTimeout(pause);
     // a floating tooltip can still cover the target: then click it directly
@@ -86,4 +94,10 @@ export async function type(page, locator, text, delay = 38) {
     const el = typeof locator === "string" ? page.locator(locator).first() : locator;
     await click(page, el, 250);
     await el.pressSequentially(text, { delay });
+}
+
+/** scroll the element under (x, y) smoothly: many small wheel steps */
+export async function glide(page, x, y, total, step = 36, delay = 28) {
+    await page.mouse.move(x, y, { steps: 20 });
+    for (let d = 0; d < Math.abs(total); d += step) { await page.mouse.wheel(0, Math.sign(total) * step); await page.waitForTimeout(delay); }
 }

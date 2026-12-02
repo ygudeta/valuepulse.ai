@@ -1919,7 +1919,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
 
     /** Every solver's result on the same model (Compare all solvers): the kept plan first, then the rest. */
     const comparison = (r: Run) => {
-        const rows = (r.result?.stats?.comparison ?? []) as Array<{
+        let rows = (r.result?.stats?.comparison ?? []) as Array<{
             solver: string;
             solverId: string;
             version?: string;
@@ -1932,6 +1932,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             url?: string;
             wall?: number;
         }>;
+        if (!rows.length) return null;
+        // solvers that weren't set up (or are left out of Compare all, like a billed GPU job) are named once below the
+        // table instead of filling it with empty rows
+        const skipped = rows.filter((x) => x.status == "Not available" || (x.objective == null && /cuopt/i.test(x.solverId ?? "")));
+        rows = rows.filter((x) => !skipped.includes(x));
         if (!rows.length) return null;
         const unit = r.result?.objective?.unit,
             ran = rows.filter((x) => x.objective !== null && x.objective !== undefined),
@@ -2025,6 +2030,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </tbody>
                 </table>
                 <p data-compare-note>{$L.l4233}</p>
+                {skipped.length > 0 && (
+                    <p data-compare-note title={skipped.map((x) => `${x.solver}: ${x.note ?? x.status}`).join("\n")}>
+                        {$L.l5721} {skipped.map((x) => x.solver).join(", ")}
+                    </p>
+                )}
             </section>
         );
     };

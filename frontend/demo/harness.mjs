@@ -147,7 +147,35 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
     };
     // timeline of the recording: sections to speed up in the edit ({ from, to, speed } in seconds)
     const segments = [];
-    const fast = async (speed, fn) => { const from = clock(); try { return await fn(); } finally { segments.push({ from, to: clock(), speed }); } };
+    // a long, heavily sped-up wait (an AI build): the live screencast of a page that repaints all the time (skeleton
+    // shimmer) starved it and its live connection dropped. Stop it and take a still every 0.7 s instead: at x10+ that is
+    // still 15+ frames a second of video.
+    const sparse = async (fn) => {
+        if (!cdp) return fn();
+        await cdp.send("Page.stopScreencast").catch(() => {});
+        let busy = false, stop = false;
+        const grab = async () => {
+            if (busy || stop) return;
+            busy = true;
+            try {
+                const shot = await Promise.race([
+                    cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 90, captureBeyondViewport: false, clip: { x: 0, y: 0, width, height, scale: 1 } }),
+                    new Promise((r) => setTimeout(() => r(null), 5000)),
+                ]);
+                if (shot && !stop) {
+                    const file = `${video}/frames/${String(frames.length).padStart(6, "0")}.jpg`;
+                    frames.push({ file, t: clock() });
+                    fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
+                }
+            } finally { busy = false; }
+        };
+        const timer = setInterval(grab, 700);
+        try { return await fn(); } finally {
+            stop = true; clearInterval(timer);
+            await cdp.send("Page.startScreencast", { format: "jpeg", quality: 94, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 }).catch(() => {});
+        }
+    };
+    const fast = async (speed, fn) => { const from = clock(); try { return await (speed >= 10 ? sparse(fn) : fn()); } finally { segments.push({ from, to: clock(), speed }); } };
     const captions = [];
     const say = async (text, ms = 0) => {
         const t = clock();

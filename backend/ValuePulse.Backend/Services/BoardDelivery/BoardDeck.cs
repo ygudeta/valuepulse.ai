@@ -125,7 +125,7 @@ public static class BoardDeck
     private static WorkSlide? ChartSlide(WidgetChart w, string? kicker, string period, string source)
     {
         var view = Element(w.View);
-        if (view is not { ValueKind: JsonValueKind.Object } || !view.Value.TryGetProperty("dataset", out var ds)) return null;
+        if (view is not { ValueKind: JsonValueKind.Object } || !view.Value.TryGetProperty("dataset", out var ds) || ds.ValueKind != JsonValueKind.Object) return null;
         var dims = ds.TryGetProperty("dimensions", out var d) && d.ValueKind == JsonValueKind.Array ? d.EnumerateArray().ToList() : new();
         var rows = ds.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.Array ? s.EnumerateArray().Select(r => r.ValueKind == JsonValueKind.Array ? r.EnumerateArray().ToList() : new()).ToList() : new();
         if (dims.Count < 2 || rows.Count < 2) return null;

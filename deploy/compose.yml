@@ -56,6 +56,7 @@ services:
       Airflow__Username: airflow
       Airflow__Password: ${AIRFLOW_ADMIN_PASSWORD}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
       Authentication__Bff__DefaultReturnUrl: https://${DOMAIN}/
       Authentication__Bff__AllowedReturnUrlHosts__0: ${DOMAIN}
       Authentication__Provisioning__BootstrapSuperadminEmails__0: ${BOOTSTRAP_SUPERADMIN_EMAIL}

@@ -13,6 +13,8 @@ OLD="$(cat "$DIR/.env" 2>/dev/null || true)"
 keep() { printf '%s\n' "$OLD" | grep -E "^$1=" | head -1 | cut -d= -f2- || true; }
 val() { local v; v="$(keep "$1")"; [ -n "$v" ] && echo "$v" || echo "$2"; }
 anthropic="$(sed -nE 's/^(export )?ANTHROPIC_API_KEY=//p' "$LD/.env.anthropic" | head -1 | tr -d "\"'" || true)"
+openai="$(sed -nE 's/^(export )?OPENAI_API_KEY=//p' "$LD/.env.openai" | head -1 | tr -d "\"'" || true)"
+[ -n "$openai" ] || warn "no OPENAI_API_KEY in local-dev/.env.openai: transcripts and dictation will fail"
 [ -n "$anthropic" ] || warn "no ANTHROPIC_API_KEY in local-dev/.env.anthropic: AI features will fail"
 superadmin="$(sed -n 's/.*BootstrapSuperadminEmails__0=\"\{0,1\}\([^\" ]*\).*/\1/p' "$LD/run-backend.sh" | head -1)"
 # CollabIQ passwords must match the mail and calendar accounts copied from local development
@@ -36,6 +38,7 @@ AIRFLOW_ADMIN_PASSWORD=$(val AIRFLOW_ADMIN_PASSWORD "$(rand)")
 TOOLS_USER=valuepulse
 TOOLS_PASSWORD=$(val TOOLS_PASSWORD "$(rand)")
 ANTHROPIC_API_KEY=$anthropic
+OPENAI_API_KEY=$openai
 MAIL_PASSWORD_SYSTEM=$MAIL_PASSWORD_SYSTEM
 MAIL_MASTER_PASSWORD=$MAIL_MASTER_PASSWORD
 CALDAV_PASSWORD=$CALDAV_PASSWORD

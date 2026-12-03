@@ -34,7 +34,8 @@ for (let i = 0; i < 24; i++) {
   if (i > 0 && busy === false) break;
 }
 await shot("2-refined");
-await page.evaluate(() => { const t = [...document.querySelectorAll("*")].find((e) => e.children.length < 3 && /Route Network Map|Busiest Routes Map|Route Map/i.test(e.textContent || "") && e.getBoundingClientRect().height < 60); t?.scrollIntoView({ block: "start" }); });
+await page.evaluate(() => { const t = [...document.querySelectorAll("*")].filter((e) => e.children.length < 3 && /Route Network Map|Busiest Routes|Route Map|Delay Map|Routes:/i.test(e.textContent || "") && e.getBoundingClientRect().height < 60 && e.getBoundingClientRect().top > 120).pop(); t?.scrollIntoView({ block: "start" }); });
 await page.waitForTimeout(4000);
 await shot("3-route");
+await page.mouse.wheel(0, 500); await page.waitForTimeout(3000); await shot("4-route-below");
 await browser.close(); process.exit(0);

@@ -145,6 +145,26 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             if (layer == "flows")
             {
                 var ends = s.Dimensions.Where(d => d != null && !IsCoord(d)).Take(2).ToList();
+                // a planner that grouped by one "route" field (origin || '-' || dest) has no ends to place: use the base
+                // table's origin and destination lookups that reach a table with coordinates
+                string End(DimensionInfo d) => (d.Expression ?? d.Id ?? "").Split('.').Last().Trim('`', '"', ' ');
+                if (!(ends.Count == 2 && OriginCol.IsMatch(End(ends[0])) && DestCol.IsMatch(End(ends[1]))) && context.MetricViews != null)
+                {
+                    var tableIds = s.Metrics.Select(m => m?.SourceTableId).Concat(ends.Select(d => d.SourceTableId)).Where(t => t != null).ToList();
+                    foreach (var mv in context.MetricViews.Where(v => tableIds.Contains(v.BaseTableId) || tableIds.Contains(v.Id)))
+                    {
+                        DimensionInfo? Pick(Regex r, string name)
+                        {
+                            foreach (var j in mv.Joins.Where(j => r.IsMatch(j.BaseColumn ?? "")))
+                            {
+                                var d = new DimensionInfo { Id = j.BaseColumn, Name = name, SqlAlias = name.ToLowerInvariant(), Expression = j.BaseColumn, Type = "string", SourceTableId = mv.BaseTableId };
+                                if (MetricViews.MapCoordinates(context, d, null) != null) return d;
+                            }
+                            return null;
+                        }
+                        if (Pick(OriginCol, "Origin") is { } from && Pick(DestCol, "Destination") is { } to) { ends = new() { from, to }; break; }
+                    }
+                }
                 var dims = new List<DimensionInfo>(ends);
                 for (int e = 0; e < ends.Count; e++)
                 {

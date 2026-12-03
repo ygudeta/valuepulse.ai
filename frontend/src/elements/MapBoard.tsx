@@ -332,11 +332,12 @@ const arc = (a: [number, number], b: [number, number], bend = 0.2): Array<[numbe
 };
 
 /** The resolved style for a map, with defaults. */
-export const mapStyle = (display: VPTypeBI.MapDisplay | undefined, measures: number) => ({
+export const mapStyle = (display: VPTypeBI.MapDisplay | undefined, measures: number, layer?: string) => ({
     shape: display?.shape ?? "circle",
     size: display?.size ?? 1,
     sizeBy: Math.min(display?.sizeBy ?? 0, measures - 1),
-    colorBy: Math.min(display?.colorBy ?? 0, measures - 1),
+    // a path map with two measures: width follows the first (volume), colour the second (e.g. delay)
+    colorBy: Math.min(display?.colorBy ?? (layer == "flows" && measures > 1 ? 1 : 0), measures - 1),
     color: display?.color ?? "blue",
     opacity: display?.opacity ?? 0.78,
     labels: !!display?.labels,
@@ -346,7 +347,7 @@ export const mapStyle = (display: VPTypeBI.MapDisplay | undefined, measures: num
     placeNames: display?.placeNames !== false,
     regionLevel: display?.regionLevel ?? "auto",
     /** path map: the N biggest routes (0 = all) */
-    top: display?.top ?? 30,
+    top: display?.top ?? 50,
 });
 
 export const MapBoard: m.ClosureComponent<MapBoard> = () => {
@@ -442,7 +443,7 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
         draw = (option: VPTypeData.MapView | undefined, display: VPTypeBI.MapDisplay | undefined) => {
             const dark = !!$V.storage.theme_dark,
                 count = Math.max(1, option?.measures?.length ?? 1),
-                style = mapStyle(display, count),
+                style = mapStyle(display, count, option?.layer),
                 key = JSON.stringify([
                     style,
                     display?.layer,
@@ -845,7 +846,7 @@ export const MapBoard: m.ClosureComponent<MapBoard> = () => {
             pickFn = onPick;
             option && ((option as any).backgroundColor = "transparent");
             const count = Math.max(1, option?.measures?.length ?? 1),
-                style = mapStyle(display, count),
+                style = mapStyle(display, count, option?.layer),
                 dark = !!$V.storage.theme_dark,
                 colorMeasure = style.colorBy >= 0 ? option?.measures?.[style.colorBy] : undefined,
                 sizeMeasure = style.sizeBy >= 0 ? option?.measures?.[style.sizeBy] : undefined,

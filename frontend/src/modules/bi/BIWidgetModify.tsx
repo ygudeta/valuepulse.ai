@@ -1559,7 +1559,7 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                     (() => {
                         const measures = (option as VPTypeData.MapView)?.measures ?? [],
                             mapDisplay = (display.map ??= {}),
-                            style = mapStyle(mapDisplay, Math.max(1, measures.length)),
+                            style = mapStyle(mapDisplay, Math.max(1, measures.length), (option as VPTypeData.MapView)?.layer),
                             setMap = <K extends keyof VPTypeBI.MapDisplay>(key: K, value: VPTypeBI.MapDisplay[K]) => {
                                 mapDisplay[key] = value;
                                 m.redraw();

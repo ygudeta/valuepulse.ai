@@ -44,7 +44,8 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
     public static class MetricViews
     {
         private static readonly Regex JoinRx = new(
-            @"JOIN\s+(?<target>[\w`.]+)\s+ON\s+(?<lt>[\w`]+(?:\.[\w`]+)*)\.(?<lc>[\w`]+)\s*=\s*(?<rt>[\w`]+(?:\.[\w`]+)*)\.(?<rc>[\w`]+)",
+            // table parts may hold hyphens (BigQuery project ids such as my-project-123)
+            @"JOIN\s+(?<target>[\w`.-]+)\s+ON\s+(?<lt>[\w`-]+(?:\.[\w`-]+)*)\.(?<lc>[\w`]+)\s*=\s*(?<rt>[\w`-]+(?:\.[\w`-]+)*)\.(?<rc>[\w`]+)",
             RegexOptions.IgnoreCase);
 
         /// <summary>Lookup fields that carry no business meaning (load metadata, surrogate ids).</summary>

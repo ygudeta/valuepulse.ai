@@ -53,6 +53,10 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
         private static string Clean(string s) => s.Replace("`", "");
 
+        /// <summary>How a column of the base table is qualified in a join: a BigQuery path with a hyphenated project or four
+        /// parts (project.catalog.namespace.table) can't qualify a column, so the table's own name does (its implicit alias).</summary>
+        internal static string Ref(string table) => table.Contains('-') || table.Count(c => c == '.') >= 3 ? table.Split('.').Last() : table;
+
         /// <summary>(target table, base table, base column, target column) of "LEFT JOIN t ON a.x = t.y", from the base's side.</summary>
         public static (string target, string baseTable, string baseCol, string targetCol)? Parse(string? join)
         {
@@ -81,7 +85,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             {
                 Id = $"{alias}_lookup", Name = name, SqlAlias = alias, Expression = $"{alias}.v", Type = "string",
                 SourceTableId = baseTableId, JoinBase = baseTable,
-                Join = $"LEFT JOIN ({sub}) AS {alias} ON {baseTable}.{baseCol} = {alias}.k",
+                Join = $"LEFT JOIN ({sub}) AS {alias} ON {Ref(baseTable)}.{baseCol} = {alias}.k",
             };
             // one hop: the base table looks the field's table up directly
             foreach (var r1 in baseV.Relationships ?? new())
@@ -133,7 +137,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                         TargetColumn = targetCol,
                     };
                     join.Role = char.ToUpperInvariant(join.Role[0]) + join.Role[1..];
-                    join.Sql = $"LEFT JOIN {target} AS {join.Alias} ON {baseTable}.{baseCol} = {join.Alias}.{targetCol}";
+                    join.Sql = $"LEFT JOIN {target} AS {join.Alias} ON {Ref(baseTable)}.{baseCol} = {join.Alias}.{targetCol}";
                     var targetView = byId[rel.TargetTableId];
                     join.Dimensions = (targetView.Dimensions ?? new())
                         .Where(d => d?.Name != null && IsColumn(d) && !Technical.IsMatch(d.Name)
@@ -221,7 +225,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             {
                 Role = j.Role, Alias = j.Alias, TargetTableId = j.TargetTableId, TargetTable = j.TargetTable,
                 BaseColumn = j.BaseColumn, TargetColumn = j.TargetColumn, Dimensions = j.Dimensions,
-                Sql = $"LEFT JOIN (SELECT {j.TargetColumn}{(cols.Length > 0 ? ", " + cols : "")} FROM {j.TargetTable} GROUP BY {j.TargetColumn}) AS {j.Alias} ON {p.Value.baseTable}.{j.BaseColumn} = {j.Alias}.{j.TargetColumn}",
+                Sql = $"LEFT JOIN (SELECT {j.TargetColumn}{(cols.Length > 0 ? ", " + cols : "")} FROM {j.TargetTable} GROUP BY {j.TargetColumn}) AS {j.Alias} ON {Ref(p.Value.baseTable)}.{j.BaseColumn} = {j.Alias}.{j.TargetColumn}",
             };
         }
 
@@ -241,7 +245,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 BaseColumn = first.BaseColumn,
                 TargetColumn = first.TargetColumn,
                 Dimensions = dims,
-                Sql = $"LEFT JOIN (SELECT m.{first.TargetColumn} AS {first.TargetColumn}, {cols} FROM {first.TargetTable} m JOIN {next.TargetTable} e ON m.{next.BaseColumn} = e.{next.TargetColumn} GROUP BY m.{first.TargetColumn}) AS {alias} ON {baseTable}.{first.BaseColumn} = {alias}.{first.TargetColumn}",
+                Sql = $"LEFT JOIN (SELECT m.{first.TargetColumn} AS {first.TargetColumn}, {cols} FROM {first.TargetTable} m JOIN {next.TargetTable} e ON m.{next.BaseColumn} = e.{next.TargetColumn} GROUP BY m.{first.TargetColumn}) AS {alias} ON {Ref(baseTable)}.{first.BaseColumn} = {alias}.{first.TargetColumn}",
             };
         }
 
@@ -359,7 +363,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             // the location itself (one point per looked-up row): the base column the lookup joins on
             if (addKey) list.Add(new DimensionInfo
             {
-                Id = join.BaseColumn, Name = join.Role, SqlAlias = Slug(join.Role), Expression = $"{mv.BaseTable}.{join.BaseColumn}",
+                Id = join.BaseColumn, Name = join.Role, SqlAlias = Slug(join.Role), Expression = $"{Ref(mv.BaseTable)}.{join.BaseColumn}",
                 Type = "string", SourceTableId = mv.BaseTableId, Join = join.Sql, JoinBase = mv.BaseTable,
             });
             list.Add(Field(lat, "Latitude", "latitude", "geo"));

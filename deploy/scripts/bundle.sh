@@ -19,6 +19,14 @@ say "CollabIQ configuration"
 set -a; . "$LD/collab/.env"; set +a
 mkdir -p "$B/deploy/collab"
 for x in certs jitsi mail-config radicale-config radicale-data webmail-ssl.php; do cp -R "$COLLAB_DATA/$x" "$B/deploy/collab/"; done
+# WorkIQ editors (Word/Grid/Deck/PDF craft): built bundles stay out of git; ship them so the web image serves them
+if [ -d "$WS/web-spa-client-prod/public/workiq" ]; then
+  say "WorkIQ editors → frontend/public/workiq ($(du -sh "$WS/web-spa-client-prod/public/workiq" | cut -f1))"
+  mkdir -p "$B/frontend/public"
+  cp -R "$WS/web-spa-client-prod/public/workiq" "$B/frontend/public/"
+else
+  warn "no WorkIQ editor bundles in web-spa-client-prod/public/workiq: documents, sheets and decks won't open"
+fi
 tar -C "$B" -czf "$OUT/extras.tar.gz" .
 rm -rf "$B"; chmod 600 "$OUT/extras.tar.gz"
 say "Extras: $(du -h "$OUT/extras.tar.gz" | cut -f1) (code: GitHub ${sha:0:7})"

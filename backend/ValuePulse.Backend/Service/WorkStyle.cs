@@ -41,6 +41,17 @@ Report rules:
 - Use "we" for the organization's view and state recommendations directly. Keep facts, interpretation, recommendations and uncertainty distinct; say plainly what the evidence cannot show, once, where it matters.
 """;
 
+    /// <summary>Wiki pages: how-to and reference writing that a team keeps and co-edits (PulseIQ is a co-author).</summary>
+    public const string Wiki = """
+Wiki rules (a page a team keeps up to date together):
+- Lead with one or two sentences that say what the page is for and who it helps. No preamble, no "In this page".
+- Short sections under <h2>/<h3> headings that name the subject ("How the turn buffer works", "Who to ask"); a reader scans the headings to find their answer.
+- Steps a reader follows are a numbered list (<ol>), one action per step starting with a verb. Facts a reader compares are a bulleted list (<ul>) or a small table. Lists are always real <ul>/<ol> elements, never lines starting with "-" or "*".
+- Name the owner, the data product or system, and the definition used when the page states a number ("on-time = arrived within 15 minutes, US Airline Operations 360").
+- Write for people who join later: define terms once, avoid "as discussed", and date anything that changes ("as of December 2026").
+- When continuing or improving the page, keep its existing headings and voice; add or change only what was asked.
+""";
+
     /// <summary>
     /// With a data product: the document analyses its data. The same playbook as the "data-rich-work" skill
     /// (.claude/skills/data-rich-work/SKILL.md): keep the two in step.

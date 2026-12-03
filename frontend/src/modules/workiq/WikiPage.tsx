@@ -5,6 +5,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
 import { EditorText } from "@elements/EditorText";
+import { marked } from "marked";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
@@ -162,7 +163,7 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space",
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai",
         versions: [] as Array<{
             version: number;
             title: string;
@@ -178,6 +179,8 @@ export const WikiPage: m.ClosureComponent = () => {
         spaceDraft: { name: "", description: "", color: "#5B8DEF", visibility: "company" },
         pulse: "",
         pulsing: false,
+        /** what PulseIQ wrote on this page in this session (newest first) */
+        aiLog: [] as Array<{ ask: string; done: boolean }>,
         /** Link data: catalog hits (data products / assets / tables) to link from the page — its lineage */
         dataHits: [] as Array<{ type: string; name: string; route: string; description?: string }>,
         key: "",
@@ -334,18 +337,46 @@ export const WikiPage: m.ClosureComponent = () => {
         id ? await openSpace(id) : m.route.set("/workiq/wiki", { space: s.id });
         m.redraw();
     };
-    const askPulse = async () => {
-        if (!state.pulse.trim() || !state.page) return;
+    /** PulseIQ's reply as page HTML: replies that slipped into markdown ("- item", "## Heading") become real lists and headings */
+    const toWikiHtml = (reply: string) => {
+        const t = (reply ?? "").trim().replace(/^```(?:html|markdown|md)?\s*|```$/g, "");
+        const looksMarkdown = !/<(p|h[1-6]|ul|ol|li|table|div)\b/i.test(t) || /^\s*(?:[-*]\s|#{1,3}\s|\d+\.\s)/m.test(t.replace(/<[^>]+>/g, ""));
+        return dashLists(looksMarkdown ? (marked.parse(t.replace(/<\/?p>/gi, "\n")) as string) : t);
+    };
+    /** runs of <p>- item</p> (pasted markdown) shown as a real bulleted list */
+    const dashLists = (html: string) =>
+        html.replace(/(?:<p>\s*[-•*]\s+[\s\S]*?<\/p>\s*){2,}/g, (run) =>
+            "<ul>" + [...run.matchAll(/<p>\s*[-•*]\s+([\s\S]*?)<\/p>/g)].map((x) => `<li>${x[1]}</li>`).join("") + "</ul>");
+    /** PulseIQ as a co-author: writes at the cursor (or replaces the selected text), in the wiki's style */
+    const askPulse = async (ask?: string) => {
+        const prompt = (ask ?? state.pulse).trim();
+        if (!prompt || !state.page) return;
+        if (!state.editing) {
+            startEdit();
+            for (let i = 0; i < 40 && !editor; i++) await new Promise((r) => setTimeout(r, 100));
+        }
+        const ed = editor;
+        if (!ed) return;
+        const { from, to } = ed.state.selection;
+        const selection = from < to ? ed.state.doc.textBetween(from, to, "\n") : "";
         state.pulsing = true;
+        state.aiLog.unshift({ ask: prompt, done: false });
+        m.redraw();
         try {
             const r = await q<{ html: string }>(
                 "POST",
                 "/wiki/pages/:id/assist",
                 { id: state.page.id },
-                { prompt: state.pulse, html: editor?.getHTML() },
+                {
+                    prompt: selection
+                        ? `${prompt}\n\nThe reply replaces this selected text, so give only its new version:\n"""${selection}"""`
+                        : prompt,
+                    html: ed.getHTML(),
+                },
             );
-            editor?.chain().focus("end").insertContent(r.html).run();
-            state.pulse = "";
+            ed.chain().focus().insertContent(toWikiHtml(r.html)).run();
+            state.aiLog[0]!.done = true;
+            if (!ask) state.pulse = "";
         } finally {
             state.pulsing = false;
             m.redraw();
@@ -445,7 +476,7 @@ export const WikiPage: m.ClosureComponent = () => {
     };
     const withAnchors = (html: string) => {
         let i = 0;
-        return html.replace(/<(h2|h3)([^>]*)>/gi, (_, t, a) => `<${t}${a} id="wiki-h-${i++}">`);
+        return dashLists(html).replace(/<(h2|h3)([^>]*)>/gi, (_, t, a) => `<${t}${a} id="wiki-h-${i++}">`);
     };
     const card = (t: TreeItem, label?: string) => (
         <a data-page-card onclick={() => go(t.id)}>
@@ -458,6 +489,72 @@ export const WikiPage: m.ClosureComponent = () => {
     );
 
     const sidePanel = () => {
+        if (state.panel == "ai") {
+            const title = state.page?.title ?? "this page";
+            const starts: Array<[string, string, string]> = [
+                ["solar--document-add-linear", "Draft this page", `Draft the page "${title}" for the team: purpose, the main sections with headings, steps as a numbered list, and who owns it. Use the data products and definitions the page links to.`],
+                ["solar--pen-linear", "Continue writing", "Continue the page from my cursor: the next section it needs, in the same voice."],
+                ["solar--magic-stick-3-linear", "Improve the selection", "Rewrite the selected text so it is clearer and shorter, keeping its meaning and structure."],
+                ["solar--checklist-minimalistic-linear", "Turn into steps", "Turn the selected text into a numbered list of steps, one action per step."],
+                ["solar--notes-linear", "Summarize at the top", "Write a two-sentence summary of this page: what it is for and who it helps."],
+                ["solar--list-check-linear", "Suggest an outline", "Suggest the headings this page should have, as a short outline with one line under each."],
+            ];
+            return (
+                <aside data-wiki-panel data-wiki-ai>
+                    <header>
+                        <b>
+                            <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> PulseIQ · co-author
+                        </b>
+                        <button type="button" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    <p data-muted class="vp:text-sm">
+                        Writes where your cursor is, or rewrites the text you select. You review every change before saving.
+                    </p>
+                    <div data-template-list>
+                        {starts.map(([icon, label, ask]) => (
+                            <button type="button" disabled={state.pulsing} onclick={() => askPulse(ask)}>
+                                <i class={`vp:i-[${icon}]`} />
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    <textarea
+                        class="vp:textarea vp:textarea-sm vp:w-full vp:mt-3"
+                        rows={3}
+                        placeholder={$L.l2283}
+                        value={state.pulse}
+                        oninput={(e: Event) => (state.pulse = (e.target as HTMLTextAreaElement).value)}
+                        onkeydown={(e: KeyboardEvent) => {
+                            if (e.key == "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                askPulse();
+                            }
+                        }}
+                    />
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-primary vp:rounded-full vp:btn-sm vp:mt-2"
+                        disabled={state.pulsing || !state.pulse.trim()}
+                        onclick={() => askPulse()}
+                    >
+                        <i class={state.pulsing ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[octicon--sparkle-fill-24]"} />
+                        {$L.l2335}
+                    </button>
+                    {state.aiLog.length > 0 && (
+                        <ol data-wiki-ai-log class="vp:mt-3 vp:text-sm">
+                            {state.aiLog.slice(0, 6).map((x) => (
+                                <li>
+                                    <i class={x.done ? "vp:i-[solar--check-circle-linear] vp:text-success" : "vp:i-[svg-spinners--ring-resize]"} />{" "}
+                                    {x.ask.length > 70 ? x.ask.slice(0, 70) + "…" : x.ask}
+                                </li>
+                            ))}
+                        </ol>
+                    )}
+                </aside>
+            );
+        }
         if (state.panel == "templates")
             return (
                 <aside data-wiki-panel>
@@ -882,7 +979,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                 type="button"
                                 class="vp:btn vp:rounded-full vp:btn-sm"
                                 disabled={state.pulsing || !state.pulse.trim()}
-                                onclick={askPulse}
+                                onclick={() => askPulse()}
                             >
                                 <i
                                     class={
@@ -1157,6 +1254,19 @@ export const WikiPage: m.ClosureComponent = () => {
                     <div data-wiki-main>
                         {state.page && (
                             <div data-wiki-actions>
+                                {canEdit() && WorkIq.can("workiqAIAssist") && (
+                                    <button
+                                        type="button"
+                                        data-ask-pulseiq
+                                        class="vp:btn vp:rounded-full vp:btn-sm"
+                                        onclick={() => {
+                                            state.panel = state.panel == "ai" ? "" : "ai";
+                                            if (state.panel == "ai" && !state.editing) startEdit();
+                                        }}
+                                    >
+                                        <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> {$L.l2283}
+                                    </button>
+                                )}
                                 {!state.editing && canEdit() && (
                                     <button
                                         type="button"

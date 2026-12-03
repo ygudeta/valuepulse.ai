@@ -320,7 +320,11 @@ public sealed class WikiService
     public static string Clean(string? html) => Sanitizer.Sanitize(html ?? "");
     public static string TextOf(string html) =>
         System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
-            System.Text.RegularExpressions.Regex.Replace(html ?? "", @"<(br|/p|/h\d|/li|/tr)[^>]*>", "\n"), "<[^>]+>", " "))
+            System.Text.RegularExpressions.Regex.Replace(
+                // keep the page's structure visible to the assistant: list items and headings stay recognisable
+                System.Text.RegularExpressions.Regex.Replace(
+                    System.Text.RegularExpressions.Regex.Replace(html ?? "", @"<li[^>]*>", "\n- "), @"<h([23])[^>]*>", m => "\n" + new string('#', m.Groups[1].Value[0] - '0') + " "),
+                @"<(br|/p|/h\d|/li|/tr)[^>]*>", "\n"), "<[^>]+>", " "))
             .Replace("\r", "").Trim();
 
     public async Task<WikiPageDto> CreatePageAsync(long companyId, long userId, bool admin, long spaceId, long? parentId, string title, string? type, string? html, CancellationToken ct)

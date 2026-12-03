@@ -232,7 +232,9 @@ Request: {{q}}
         sb.AppendLine("<thead>/<tbody>/<tr>/<th>/<td>, <strong>, <em>. No <html>, <body>, <style>, scripts, images, markdown or code fences.");
         sb.AppendLine("Keep it concise and well structured. When the person asks to edit or rewrite, change only what they asked for and keep the file's own voice.");
         sb.AppendLine(ValuePulse.Backend.API.Service.WorkStyle.Writing);
-        sb.AppendLine(kind == "presentation" ? ValuePulse.Backend.API.Service.WorkStyle.Deck : ValuePulse.Backend.API.Service.WorkStyle.Document);
+        sb.AppendLine(kind == "presentation" ? ValuePulse.Backend.API.Service.WorkStyle.Deck
+            : kind == "wiki page" ? ValuePulse.Backend.API.Service.WorkStyle.Wiki
+            : ValuePulse.Backend.API.Service.WorkStyle.Document);
         if (mode == "replace")
         {
             sb.AppendLine("The reply REPLACES the selected text in the document: give only the new version of that text, with the same");

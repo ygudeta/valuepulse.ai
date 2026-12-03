@@ -30,6 +30,23 @@ namespace ValuePulse.Backend.Models.DB
         public string? ChatContext { get; set; }
 
         public long OwnerId { get; set; }
+
+        /// <summary>
+        /// Who can find the product and read its documentation: null or "organization" = everyone in the company (its
+        /// data still needs a data role, a grant or an approved request); "restricted" = only its owner, access managers
+        /// and the people, roles and departments it's shared with (a grant).
+        /// </summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(16)]
+        public string? Audience { get; set; }
+
+        /// <summary>
+        /// How sensitive its data is, which sets the access defaults: null/"internal" (today's behaviour; groups tagged to
+        /// its department with "read" get its data), "confidential" (docs for everyone, data only by grant or request,
+        /// at most 30 days), "restricted" (only its department's groups and those it's shared with find it; data by
+        /// request, at most 14 days).
+        /// </summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(16)]
+        public string? Sensitivity { get; set; }
         public UserDB Owner { get; set; }
         public string? Department { get; set; }
 

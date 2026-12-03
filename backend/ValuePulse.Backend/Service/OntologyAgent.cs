@@ -316,8 +316,73 @@ namespace ValuePulse.Backend.API.Service
                         concept.Name, grounded.Count, tableId);
                 }
                 concept.Attributes = grounded;
+                var before = grounded.Count;
+                CompleteAttributes(concept, columns);
+                if (concept.Attributes.Count > before)
+                    _logger.LogInformation("Ontology grounding: added {Added} more columns of {Table} to {Concept} ({Total} attributes).",
+                        concept.Attributes.Count - before, tableId, concept.Name, concept.Attributes.Count);
             }
             _logger.LogInformation("Ontology grounding for Product {ProductId}: {Kept} attributes kept, {Dropped} dropped.", productId, kept, dropped);
+        }
+
+        /// <summary>
+        /// The LLM is asked for the key attributes only, so entities came out thin (3-5 of 20+ columns) and
+        /// questions about the remaining columns hit "Not in the data". After grounding, add every remaining
+        /// business column of the concept's table from its real metadata (name, type, description, role),
+        /// keeping the LLM's curated attributes first. Technical load columns are left out.
+        /// </summary>
+        public const int MaxAttributesPerConcept = 60;
+
+        public static void CompleteAttributes(DiscoveredConcept concept, IReadOnlyList<ValuePulse.Backend.Models.Graph.ColumnVertex> columns)
+        {
+            concept.Attributes ??= new();
+            var used = new HashSet<string>(concept.Attributes.Where(a => a.Column != null).Select(a => a.Column), StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(concept.Attributes.Where(a => a.Name != null).Select(a => a.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var c in columns.Where(c => !string.IsNullOrEmpty(c.Name))
+                                     .OrderByDescending(c => c.IsPrimaryKey)
+                                     .ThenBy(c => c.OrdinalPosition ?? int.MaxValue))
+            {
+                if (concept.Attributes.Count >= MaxAttributesPerConcept) break;
+                if (used.Contains(c.Name) || IsTechnicalColumn(c.Name)) continue;
+                var name = !string.IsNullOrWhiteSpace(c.SemanticProfile?.DisplayName) ? c.SemanticProfile.DisplayName : Humanize(c.Name);
+                if (!names.Add(name))
+                {
+                    name = $"{name} ({c.Name})";
+                    names.Add(name);
+                }
+                var type = NormalizeColumnType(c.DataType);
+                concept.Attributes.Add(new DiscoveredAttribute
+                {
+                    Name = name,
+                    DataType = type,
+                    Description = c.SemanticProfile?.Description ?? c.BusinessMeaning ?? c.Description ?? c.Comment,
+                    Role = InferRole(c.Name, type, c.IsPrimaryKey || c.IsForeignKey, c.BusinessRole),
+                    Column = c.Name,
+                });
+                used.Add(c.Name);
+            }
+        }
+
+        public static bool IsTechnicalColumn(string name) =>
+            TechnicalColumnHints.Any(h => name.Contains(h, StringComparison.OrdinalIgnoreCase)) || name.StartsWith("_");
+
+        public static string InferRole(string column, string type, bool isKey, string? businessRole)
+        {
+            var br = (businessRole ?? "").ToLowerInvariant();
+            if (br is "measure" or "dimension" or "identifier" or "temporal") return br;
+            var n = column.ToLowerInvariant();
+            if (isKey || n == "id" || n.EndsWith("_id") || n.EndsWith("_key") || n.EndsWith("_uuid") || n.EndsWith("_number") && type == "string") return "identifier";
+            if (type is "date" or "datetime" || n.EndsWith("_at") || n.EndsWith("_date") || n.EndsWith("_time") || n.EndsWith("_ts")) return "temporal";
+            if (type is "decimal" || type == "integer" && !n.StartsWith("is_") && !n.StartsWith("has_") && !n.EndsWith("_flag") && !n.EndsWith("_year") && n != "year" && !n.EndsWith("_rank") && !n.EndsWith("_seq")) return "measure";
+            return "dimension";
+        }
+
+        public static string Humanize(string column)
+        {
+            var parts = System.Text.RegularExpressions.Regex.Replace(column, "([a-z0-9])([A-Z])", "$1 $2")
+                .Split(new[] { '_', ' ', '-', '.' }, StringSplitOptions.RemoveEmptyEntries);
+            return string.Join(" ", parts.Select(p => p.Length <= 3 && p.ToUpperInvariant() == p && p.Any(char.IsLetter) ? p
+                : char.ToUpperInvariant(p[0]) + p.Substring(1).ToLowerInvariant()));
         }
 
         private static readonly string[] TechnicalColumnHints = { "ingest", "source_file", "etl", "_load", "batch_id", "_hash", "_rev" };
@@ -337,7 +402,7 @@ namespace ValuePulse.Backend.API.Service
                 })
                 .ToList();
 
-        internal static string NormalizeColumnType(string t)
+        public static string NormalizeColumnType(string t)
         {
             t = (t ?? "").Trim();
             // Snowflake stores the column type as JSON: {"type":"FIXED","precision":10,"scale":0,...}
@@ -589,7 +654,7 @@ Start your response with '{{' and end with '}}'.
 
 ### INSTRUCTIONS:
 
-For each concept, provide 3-5 key business attributes:
+For each concept, provide its business attributes: every business-meaningful column of its table (typically 8-25; include ALL measures, dates, statuses/categories and keys; skip only technical load columns such as ingest timestamps, hashes, batch ids):
 - **Column**: REQUIRED. The exact physical column name, copied character-for-character from the SOURCE SCHEMA
   Attributes of a table in that concept's SourceTableIds. Every attribute must be backed by exactly one existing column.
   Do NOT invent, rename, combine or derive columns (e.g. no ""Delay Category"" when only ""delay_reason"" exists —

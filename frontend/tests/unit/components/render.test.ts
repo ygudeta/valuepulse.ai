@@ -1,4 +1,5 @@
-import { describe, test, expect, afterEach, beforeEach } from "vitest";
+import { describe, test, expect, afterEach, beforeEach, vi } from "vitest";
+import m from "mithril";
 import { $V } from "@core/values";
 import { cleanupComponent, renderComponent } from "../../helpers/render";
 import { PagePlaceholder } from "@elements/PagePlaceholder";
@@ -6,7 +7,7 @@ import { AppLogo } from "@elements/AppLogo";
 import { NoData } from "@elements/NoData";
 import { AuthPage } from "@modules/auth/AuthPage";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
-import { GovernancePage } from "@modules/governance/GovernancePage";
+import { AccessManagementPage } from "@modules/access/AccessManagementPage";
 
 describe("Element rendering", () => {
     let root: HTMLElement;
@@ -71,11 +72,13 @@ describe("Module page rendering", () => {
         expect(root.querySelector(".PagePlaceholder")).toBeTruthy();
     });
 
-    test("GovernancePage renders placeholder shell without permission", () => {
+    test("Access management → Access risk renders placeholder without permission", () => {
         // prototype mode grants every permission; outside it, a user with no role sees the placeholder
         $V.api.current = "staging";
-        root = renderComponent(GovernancePage);
-        expect(root.querySelector(".PageWrapper.GovernancePage")).toBeTruthy();
+        const param = vi.spyOn(m.route, "param").mockImplementation(((k?: string) => (k == "section" ? "risk" : undefined)) as any);
+        root = renderComponent(AccessManagementPage);
+        expect(root.querySelector(".PageWrapper.AccessManagementPage")).toBeTruthy();
         expect(root.querySelector(".PagePlaceholder")).toBeTruthy();
+        param.mockRestore();
     });
 });

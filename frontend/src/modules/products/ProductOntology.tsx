@@ -8,6 +8,9 @@ import { GraphOptions } from "@elements/GraphOptions";
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { OntologyData } from "@modules/products/OntologyData";
+import { OntologyEngineChip, ontologyEngine } from "@modules/products/OntologyEngine";
+import { OntologyActionsButton, OntologyActionsPanel } from "@modules/products/OntologyActions";
+import { OntologyAutomationsButton, OntologyAutomationsPanel } from "@modules/products/OntologyAutomations";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
@@ -51,7 +54,8 @@ const ruleEdges = (ontology: VPTypeProducts.OntologyEntitiesGraph): Array<VPType
     for (const r of ontology.rules ?? []) {
         const from = (r.params as any)?.limitFrom?.entity as string | undefined;
         if (!r.enabled || !from || from == r.appliesTo) continue;
-        if (!ontology.entities.some((e) => e.key == from) || !ontology.entities.some((e) => e.key == r.appliesTo)) continue;
+        if (!ontology.entities.some((e) => e.key == from) || !ontology.entities.some((e) => e.key == r.appliesTo))
+            continue;
         const k = `${from}|${r.appliesTo}`;
         const x = byPair.get(k) ?? { source: from, target: r.appliesTo, names: [] };
         x.names.push(r.name);
@@ -124,9 +128,36 @@ interface ProductOntology extends VPTypeApp.DialogAttributes {
     focus?: Array<string>;
     /** With focus: entities connected to it (faded, dashed ring); every other entity draws faint */
     context?: Array<string>;
+    /** Open this panel once the ontology has loaded (links in action and automation emails) */
+    openPanel?: "actions" | "automations";
+    /** An answer from a PulseIQ chat ("Open in ontology"): its entity opens on the Graph tab with the same traced graph */
+    investigation?: VPTypeProducts.InvestigationResult;
 }
 
 export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) => {
+    /** The Graph tab's data, read by the engine chosen in the header (the source by default) */
+    const graphState = (node: VPTypeProducts.OntologyEntityNode) =>
+        $U.http.document<VPTypeProducts.OntologyItemsGraph>({
+            path: $V.api.endpoints.products.ontologyGraph,
+            params: {
+                id: product.id,
+                key: node.key,
+                limitroot: $V.sizes.graph.limits.root,
+                limitbranch: $V.sizes.graph.limits.branch,
+                // Answers come only from questions (investigations); the graph itself
+                // never writes an unrequested summary into the chat.
+                summary: "none",
+                ...ontologyEngine.params(product.id),
+            },
+        });
+    /** Another engine picked: every entity's Data and Graph tabs read again through it */
+    const engineChanged = () => {
+        (ontologyState.data?.entities ?? []).forEach((node: any) => {
+            if (!node._view) return;
+            node._view.data = { trail: [{ entity: node }], states: new Map() };
+            node._view.graph.state = graphState(node);
+        });
+    };
     let tools: GraphTools,
         mode = "simple" as TypeMode,
         product = attrs.product,
@@ -272,21 +303,11 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                     graph: {
                         entity: node,
                         summary: { list: [], opened: false }, //list=[{time, query, result}]
-                        state: $U.http.document<VPTypeProducts.OntologyItemsGraph>({
-                            path: $V.api.endpoints.products.ontologyGraph,
-                            params: {
-                                id: product.id,
-                                key: node.key,
-                                limitroot: $V.sizes.graph.limits.root,
-                                limitbranch: $V.sizes.graph.limits.branch,
-                                // Answers come only from questions (investigations); the graph itself
-                                // never writes an unrequested summary into the chat.
-                                summary: "none",
-                            },
-                        }),
+                        state: graphState(node),
                     },
                 };
             });
+            showInvestigation(ontology.entities);
             const connectedNodes = new Set<string>();
             ontology.edges.forEach((edge) => {
                 const { label, source, target } = edge,
@@ -355,7 +376,9 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
         toggleMode = () => setMode(mode == "details" ? "simple" : "details"),
         drawGraph = () => {
             pendingDraw = false;
-            nodesList.length ? Promise.resolve(tools.draw()).then(() => void (attrs.readonly && tools.fit())) : tools.reset();
+            nodesList.length
+                ? Promise.resolve(tools.draw()).then(() => void (attrs.readonly && tools.fit()))
+                : tools.reset();
         },
         setPreviewTab = (tab: TypePreviewTab) => ({
             "data-tab-active": nodePreview?._view.tab == tab,
@@ -368,7 +391,47 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
         dialog._screen.controls = true;
         dialog._screen.className = "ProductOntology";
     }
+    /** "Open in ontology" from a chat answer: select the entity the answer ends on (the one it counts), open its Graph
+     *  tab and put the answer in that tab's chat, drawn as the same evidence graph. Once: a reload keeps what the user did. */
+    let investigationShown = false;
+    function showInvestigation(entities: Array<VPTypeProducts.OntologyEntityNode>) {
+        const res = attrs.investigation;
+        if (investigationShown || !res || attrs.readonly) return;
+        investigationShown = true;
+        const keys = [...res.steps].reverse().map((s) => s.entity),
+            target = keys.map((k) => entities.find((e) => e.key == k)).find(Boolean);
+        if (!target) return;
+        nodePreview = target;
+        target._view.tab = "graph";
+        const summary = target._view.graph.summary;
+        summary.list.unshift({
+            time: new Date(),
+            query: res.question,
+            result: res.summary || res.headline || "",
+            investigation: res,
+        });
+        summary.opened = true;
+        summary.show = true;
+    }
     getOntology();
+    /** A link from an email (?actions= / ?automations=) opens its panel once, when the ontology is there */
+    let panelOpened = false;
+    const openRequestedPanel = (noOntology: boolean) => {
+        if (panelOpened || !attrs.openPanel || noOntology || !product?.id || !ontologyState.data) return null;
+        panelOpened = true;
+        const entities = (ontologyState.data?.entities ?? []) as any;
+        setTimeout(() =>
+            attrs.openPanel == "automations"
+                ? $U.dialog.open(OntologyAutomationsPanel, {
+                      productId: product.id,
+                      entities,
+                      canEdit: !attrs.readonly && review.canEdit(),
+                  })
+                : $U.dialog.open(OntologyActionsPanel, { productId: product.id, entities }),
+        );
+        return null;
+    };
+
     return {
         oncreate: () => onMount?.(setMode),
         onupdate: () => pendingDraw && tools && drawGraph(),
@@ -394,7 +457,8 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                     {/** Small preview (product details): the ontology's actions, without the full header */}
                     {mini && !attrs.readonly && (
                         <div data-mini-tools>
-                            {review.canEdit() && m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
+                            {review.canEdit() &&
+                                m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
                             {!noOntology && m(OntologyExportButton, { ctx: review, productName: product?.name })}
                             {!noOntology && m(OntologyRulesButton, { ctx: review })}
                         </div>
@@ -423,8 +487,30 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                             {!noOntology && !attrs.readonly && m(OntologyReviewBar, { ctx: review })}
                             {/** Decision rules */}
                             {!noOntology && !attrs.readonly && m(OntologyRulesButton, { ctx: review })}
+                            {/** Governed changes to the data: requests to decide on, action types */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(OntologyActionsButton, {
+                                    productId: product.id,
+                                    entities: (ontologyState.data?.entities ?? []) as any,
+                                })}
+                            {/** Monitors on the data: alert people, propose actions */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(OntologyAutomationsButton, {
+                                    productId: product.id,
+                                    entities: (ontologyState.data?.entities ?? []) as any,
+                                    canEdit: !attrs.readonly && review.canEdit(),
+                                })}
+                            {openRequestedPanel(noOntology)}
+                            {/** Where the data is read: the source (default) or an engine on its Iceberg tables */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(OntologyEngineChip, { productId: product.id, onChange: engineChanged })}
                             {/** Import (build from a file) & Export */}
-                            {!attrs.readonly && review.canEdit() && m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
+                            {!attrs.readonly &&
+                                review.canEdit() &&
+                                m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
                             {!noOntology && m(OntologyExportButton, { ctx: review, productName: product?.name })}
                             {/** View Mode, Filter & Choose Product */}
                             <fieldset disabled={noOntology} class="vp:join">
@@ -715,20 +801,40 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                                                     })}
                                                             </b>
                                                             {attribute.column && (
-                                                                <code title={nodePreview?.table ? `${nodePreview.table}.${attribute.column}` : undefined}>
-                                                                    {nodePreview?.table ? `${nodePreview.table.split(".").pop()}.${attribute.column}` : attribute.column}
+                                                                <code
+                                                                    title={
+                                                                        nodePreview?.table
+                                                                            ? `${nodePreview.table}.${attribute.column}`
+                                                                            : undefined
+                                                                    }
+                                                                >
+                                                                    {nodePreview?.table
+                                                                        ? `${nodePreview.table.split(".").pop()}.${attribute.column}`
+                                                                        : attribute.column}
                                                                 </code>
                                                             )}
                                                             <small>{attribute.description}</small>
                                                         </div>
                                                         {!attrs.readonly &&
                                                             review.canEdit() &&
-                                                            ["number", "integer", "decimal", "float", "double"].includes((attribute.type ?? "").toLowerCase()) &&
+                                                            [
+                                                                "number",
+                                                                "integer",
+                                                                "decimal",
+                                                                "float",
+                                                                "double",
+                                                            ].includes((attribute.type ?? "").toLowerCase()) &&
                                                             !/(^|[\s_])id$/i.test(attribute.name) &&
-                                                            !/penalty|cost|price|wage|fee|amount|rate per/i.test(attribute.name) &&
+                                                            !/penalty|cost|price|wage|fee|amount|rate per/i.test(
+                                                                attribute.name,
+                                                            ) &&
                                                             // a limit: a policy-type entity's value, or a name that reads as one (min/max/limit/cap)
-                                                            (/polic|rule|setting|guideline|limit/i.test(nodePreview?.name ?? "") ||
-                                                                /\b(min|max|minimum|maximum|limit|cap)\b/i.test(attribute.name)) && (
+                                                            (/polic|rule|setting|guideline|limit/i.test(
+                                                                nodePreview?.name ?? "",
+                                                            ) ||
+                                                                /\b(min|max|minimum|maximum|limit|cap)\b/i.test(
+                                                                    attribute.name,
+                                                                )) && (
                                                                 <button
                                                                     type="button"
                                                                     class="vp:btn vp:btn-ghost vp:btn-xs"
@@ -737,7 +843,10 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                                                     onclick={() =>
                                                                         $U.dialog.open(OntologyRules, {
                                                                             ctx: review,
-                                                                            seed: { entity: nodePreview!.key, attribute: attribute.name },
+                                                                            seed: {
+                                                                                entity: nodePreview!.key,
+                                                                                attribute: attribute.name,
+                                                                            },
                                                                         })
                                                                     }
                                                                 >
@@ -771,9 +880,20 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                     </div>
                                 )}
                                 {/* Entity Data */}
-                                {nodePreviewTab == "data" && m(OntologyData, { product, data: nodePreview._view.data })}
+                                {nodePreviewTab == "data" && [
+                                    m(OntologyData, {
+                                        key: `${nodePreview.key}:${ontologyEngine.get(product.id)}`,
+                                        product,
+                                        data: nodePreview._view.data,
+                                    }),
+                                ]}
                                 {/* Entity Graph */}
-                                {nodePreviewTab == "graph" && m(OntologyGraph, { graph: nodePreview._view.graph })}
+                                {nodePreviewTab == "graph" && [
+                                    m(OntologyGraph, {
+                                        key: `${nodePreview.key}:${ontologyEngine.get(product.id)}`,
+                                        graph: nodePreview._view.graph,
+                                    }),
+                                ]}
                             </div>
                         ) : (
                             <div class="vp:hidden" key="empty"></div>

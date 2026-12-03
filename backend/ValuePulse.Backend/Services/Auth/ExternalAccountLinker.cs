@@ -12,11 +12,14 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
 {
     private readonly AppDbContext _db;
     private readonly AuthProvisioningOptions _provisioning;
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? _settings;
 
-    public ExternalAccountLinker(AppDbContext db, IOptions<AuthProvisioningOptions> provisioning)
+    public ExternalAccountLinker(AppDbContext db, IOptions<AuthProvisioningOptions> provisioning,
+        ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? settings = null)
     {
         _db = db;
         _provisioning = provisioning.Value;
+        _settings = settings;
     }
 
     public async Task<LinkedUserResult> LinkOrGetUserAsync(
@@ -25,8 +28,10 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
         string email,
         string? name,
         string? picture,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IdpFacts? facts = null)
     {
+        facts ??= new IdpFacts();
         if (string.IsNullOrWhiteSpace(provider))
             throw new ArgumentException("Provider is required.", nameof(provider));
         if (string.IsNullOrWhiteSpace(providerKey))
@@ -36,12 +41,26 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
 
         var emailNormalized = email.Trim().ToLowerInvariant();
 
+        var isMicrosoft = string.Equals(provider, AuthProviders.Microsoft, StringComparison.OrdinalIgnoreCase);
+        var tenant = facts.TenantId?.Trim().ToLowerInvariant();
+        // An Entra object id is unique only within its tenant: Microsoft accounts are keyed by tenant + object id.
+        var key = isMicrosoft && !string.IsNullOrEmpty(tenant) && !providerKey.Contains(':') ? $"{tenant}:{providerKey}" : providerKey;
+
         var existingLink = await _db.UserExternalLogins
             .Include(x => x.User!)
             .ThenInclude(u => u.Role)
-            .FirstOrDefaultAsync(
-                x => x.Provider == provider && x.ProviderKey == providerKey,
-                cancellationToken);
+            .FirstOrDefaultAsync(x => x.Provider == provider && x.ProviderKey == key, cancellationToken);
+        if (existingLink == null && key != providerKey)
+        {
+            // a link made before keys carried the tenant: object ids are random GUIDs, so this is the same person; upgrade it
+            existingLink = await _db.UserExternalLogins.Include(x => x.User!).ThenInclude(u => u.Role)
+                .FirstOrDefaultAsync(x => x.Provider == provider && x.ProviderKey == providerKey, cancellationToken);
+            if (existingLink != null)
+            {
+                existingLink.ProviderKey = key;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+        }
 
         UserDB user;
 
@@ -55,10 +74,21 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
                 .Include(u => u.Role)
                 .FirstOrDefaultAsync(u => u.Email.ToLower() == emailNormalized, cancellationToken);
 
-            if (user is null && IsBootstrapSuperadmin(provider, emailNormalized))
+            // Claiming an existing account by email: the provider must vouch for that email for this company.
+            // Microsoft's email/UPN is set by whoever runs the tenant, so only a tenant the account's company registered counts.
+            if (user != null && !await MayClaimByEmailAsync(user, provider, tenant, facts))
+                throw new UnauthorizedAccessException(isMicrosoft
+                    ? "This Microsoft organization isn't connected to your ValuePulse company. Ask your administrator to add it under Access Management → Sign-in security, or sign in the way you did before."
+                    : "This sign-in can't be matched to your ValuePulse account. Sign in the way you did before, or ask your administrator.");
+
+            if (user is null && IsBootstrapSuperadmin(provider, emailNormalized) && facts.EmailVerified != false)
                 user = await BootstrapSuperadminAsync(email, name, picture, cancellationToken);
 
-            if (user is null && _provisioning.AutoProvisionUsers)
+            // joining a company that registered this tenant / Workspace domain and allows people to join on their own
+            if (user is null)
+                user = await AutoJoinAsync(provider, tenant, facts, email, name, picture, cancellationToken);
+
+            if (user is null && _provisioning.AutoProvisionUsers && !isMicrosoft && facts.EmailVerified != false)
             {
                 if (_provisioning.DefaultCompanyId is null)
                     throw new InvalidOperationException(
@@ -69,24 +99,7 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
                     throw new InvalidOperationException(
                         $"Authentication:Provisioning:DefaultCompanyId {companyId} does not exist in the database.");
 
-                var roleId = await ResolveProvisionRoleIdAsync(companyId, cancellationToken);
-
-                var displayName = string.IsNullOrWhiteSpace(name)
-                    ? email.Split('@')[0]
-                    : name!;
-                user = new UserDB
-                {
-                    CompanyId = companyId,
-                    Name = displayName,
-                    Email = email,
-                    Image = picture,
-                    Status = "active",
-                    RoleId = roleId,
-                    CreatedDate = DateTime.UtcNow,
-                };
-                _db.Users.Add(user);
-                await _db.SaveChangesAsync(cancellationToken);
-                await _db.Entry(user).Reference(u => u.Role).LoadAsync(cancellationToken);
+                user = await CreateUserAsync(companyId, await ResolveProvisionRoleIdAsync(companyId, cancellationToken), email, name, picture, cancellationToken);
             }
 
             if (user is null)
@@ -97,7 +110,7 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
             {
                 UserId = user.Id,
                 Provider = provider,
-                ProviderKey = providerKey,
+                ProviderKey = key,
                 CreatedDate = DateTime.UtcNow,
             });
             await _db.SaveChangesAsync(cancellationToken);
@@ -116,18 +129,65 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
         return new LinkedUserResult { User = user, Role = role };
     }
 
+
+    /// <summary>Whether this sign-in may claim <paramref name="user"/>'s account by email.</summary>
+    private async Task<bool> MayClaimByEmailAsync(UserDB user, string provider, string? tenant, IdpFacts facts)
+    {
+        if (string.Equals(provider, AuthProviders.Microsoft, StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrEmpty(tenant) || _settings == null) return false;
+            var s = await _settings.GetAsync(user.CompanyId);
+            return s.EntraTenantIds.Contains(tenant);
+        }
+        // Google and GitHub verify the email themselves; refuse only when they say it isn't verified
+        return facts.EmailVerified != false;
+    }
+
+    private async Task<UserDB?> AutoJoinAsync(string provider, string? tenant, IdpFacts facts, string email, string? name, string? picture, CancellationToken ct)
+    {
+        if (_settings == null) return null;
+        ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsDoc? owner = null;
+        if (string.Equals(provider, AuthProviders.Microsoft, StringComparison.OrdinalIgnoreCase))
+            owner = await _settings.OwnerOfAsync(tenant, null);
+        else if (string.Equals(provider, AuthProviders.Google, StringComparison.OrdinalIgnoreCase)
+                 && facts.EmailVerified == true && !string.IsNullOrWhiteSpace(facts.GoogleDomain)
+                 && email.EndsWith("@" + facts.GoogleDomain, StringComparison.OrdinalIgnoreCase))
+            owner = await _settings.OwnerOfAsync(null, facts.GoogleDomain);
+        if (owner is not { AutoJoin: true } || owner.CompanyId <= 0) return null;
+        return await CreateUserAsync(owner.CompanyId, await ResolveProvisionRoleIdAsync(owner.CompanyId, ct, forceNewMember: true), email, name, picture, ct);
+    }
+
+    private async Task<UserDB> CreateUserAsync(long companyId, long roleId, string email, string? name, string? picture, CancellationToken ct)
+    {
+        var user = new UserDB
+        {
+            CompanyId = companyId,
+            Name = string.IsNullOrWhiteSpace(name) ? email.Split('@')[0] : name!,
+            Email = email,
+            Image = picture,
+            Status = "active",
+            RoleId = roleId,
+            CreatedDate = DateTime.UtcNow,
+        };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(ct);
+        await _db.Entry(user).Reference(u => u.Role).LoadAsync(ct);
+        return user;
+    }
+
     /// <summary>
     /// Uses configured <see cref="AuthProvisioningOptions.DefaultRoleId"/> when it exists in <c>Roles</c>;
     /// otherwise resolves by <see cref="AuthProvisioningOptions.DefaultProvisionRoleName"/> (default Admin) within the company, then globally.
     /// </summary>
-    private async Task<long> ResolveProvisionRoleIdAsync(long companyId, CancellationToken cancellationToken)
+    private async Task<long> ResolveProvisionRoleIdAsync(long companyId, CancellationToken cancellationToken, bool forceNewMember = false)
     {
         var configured = _provisioning.DefaultRoleId;
-        if (configured is long cfg && cfg > 0 && await _db.Roles.AsNoTracking().AnyAsync(r => r.Id == cfg, cancellationToken))
+        // a configured role id only counts in its own company (it used to accept any company's role)
+        if (!forceNewMember && configured is long cfg && cfg > 0 && await _db.Roles.AsNoTracking().AnyAsync(r => r.Id == cfg && r.CompanyId == companyId, cancellationToken))
             return cfg;
 
         // an explicitly configured role name, in this company only
-        if (!string.IsNullOrWhiteSpace(_provisioning.DefaultProvisionRoleName))
+        if (!forceNewMember && !string.IsNullOrWhiteSpace(_provisioning.DefaultProvisionRoleName))
         {
             var wanted = _provisioning.DefaultProvisionRoleName.Trim().ToLowerInvariant();
             var named = await _db.Roles.AsNoTracking()

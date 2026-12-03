@@ -378,6 +378,7 @@ namespace ValuePulse.Backend.Repository.Repository
         /// <summary>Large results as an Arrow IPC stream (Storage Read API), after the same quoting, safety check and row cap as a query.</summary>
         public async Task<long> StreamArrowAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, System.IO.Stream output, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.BigQuery);
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
             var transpiled = (await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect })).TranspiledSql;
@@ -401,6 +402,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string projectId = authConnection.Resource.Project;
             string serviceAccountJson = BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource);
 
@@ -481,6 +483,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteQueryWithoutPaging(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string projectId = authConnection.Resource.Project;
             string serviceAccountJson = BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource);
 
@@ -549,6 +552,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteProfilingQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string projectId = authConnection.Resource.Project;
             string serviceAccountJson = BuildServiceAccountJson(authConnection.Auth.Credentials, authConnection.Resource);
 
@@ -681,6 +685,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, List<List<object>> rows, List<ColumnInfo> columns, string normalizedSql)
         {
+            QueryAudit.Record(request, rowCount, success, normalizedSql);
             try
             {
                 var queryLog = new QueryLogDocument

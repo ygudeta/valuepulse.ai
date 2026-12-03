@@ -77,8 +77,10 @@ public sealed class WriteBackService
 
     public WriteBackService(AppDbContext db, ArangoGraphService arango, SqlGlotClient glot, PostgresRepository pg, MySQLRepository mysql,
         SQLServerRepository mssql, OracleRepository oracle, DatabricksRepository databricks, BigQueryRepository bigquery, SnowflakeRepository snowflake, ILogger<WriteBackService> log,
-        PublishedLineageService lineage)
-    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; _lineage = lineage; }
+        PublishedLineageService lineage, ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog? audit = null)
+    { _db = db; _arango = arango; _glot = glot; _pg = pg; _mysql = mysql; _mssql = mssql; _oracle = oracle; _databricks = databricks; _bigquery = bigquery; _snowflake = snowflake; _log = log; _lineage = lineage; _audit = audit; }
+
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog? _audit;
 
     private static string? DialectOf(string? platform) => platform?.ToLowerInvariant() switch
     {
@@ -140,9 +142,10 @@ public sealed class WriteBackService
         string body;
         try { body = (await _glot.TranspileAsync(new TranspileRequest { Sql = transform, SourceDialect = "duckdb", TargetDialect = dialect }, ct)).TranspiledSql; }
         catch (Exception ex) { throw new InvalidOperationException("The grid steps could not be translated to " + connection.PlatformName + ": " + ex.Message); }
-        // Oracle stores unquoted names in capitals: the grid's quoted lowercase names ("player_api_id") would miss the
-        // query's columns (PLAYER_API_ID), so simple lowercase names go unquoted; names that need quotes keep them
-        if (dialect == "oracle")
+        // Oracle and Snowflake store unquoted names in capitals: the grid's quoted lowercase names ("player_api_id",
+        // "orders") would miss the query's columns (PLAYER_API_ID, ORDERS), so simple lowercase names go unquoted;
+        // names that need quotes keep them
+        if (dialect is "oracle" or "snowflake")
             body = Regex.Replace(body, "\"([a-z][a-z0-9_$#]{0,127})\"", m => OracleReserved.Contains(m.Groups[1].Value) ? m.Value : m.Groups[1].Value);
         // SQL Server can't nest a WITH query in a derived table: its WITH steps go first and its final SELECT becomes the
         // __vp_source__ step (CTE bodies sit in parentheses, so the first SELECT outside them is the final one)
@@ -158,9 +161,11 @@ public sealed class WriteBackService
         else
         {
             // a derived table needs an alias in MySQL and SQL Server (Oracle takes one without AS); one the steps already
-            // give it (FROM __vp_source__ t) is kept
+            // give it (FROM __vp_source__ t, or quoted as Snowflake writes it: "__vp_source__" AS "s") is kept
             var alias = dialect == "oracle" ? " vp_source" : " AS vp_source";
-            const string next = @"(?!\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|HAVING|WINDOW|QUALIFY|OFFSET|FETCH|EXCEPT|INTERSECT|MINUS|PIVOT|UNPIVOT|SAMPLE|TABLESAMPLE)\b)[A-Za-z_])";
+            const string next = @"(?!\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|HAVING|WINDOW|QUALIFY|OFFSET|FETCH|EXCEPT|INTERSECT|MINUS|PIVOT|UNPIVOT|SAMPLE|TABLESAMPLE)\b)[A-Za-z_""`\[])";
+            // the placeholder as the dialect wrote it ("__vp_source__" in Snowflake) → bare, so its alias is seen
+            body = Regex.Replace(body, $@"[`""\[]{Placeholder}[`""\]]", Placeholder);
             body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?{next}", "(\n" + source + "\n)" + alias, RegexOptions.IgnoreCase);
             body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
         }
@@ -312,6 +317,13 @@ public sealed class WriteBackService
         await _db.SaveChangesAsync(ct);
         await RecordLineageAsync(repositoryId, connection, target, req.Kind.ToLowerInvariant(), statement, row.Id, companyId, userId, ct, req);
         _log.LogInformation("Write-back: user {User} created {Kind} {Target} on connection {Connection}", userId, row.Kind, target, connection.Id);
+        try
+        {
+            if (_audit != null)
+                await _audit.WriteAsync(companyId, "Connection", connection.Id.ToString(), userId, "writeback." + row.Kind, true, "writeback",
+                    detail: $"{target}: {(statement.Length > 380 ? statement[..380] + "…" : statement)}", collapse: false, ct: ct);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Write-back audit event failed"); }
         return new WriteBackResult(row.Id, row.Kind, target, statement);
     }
 }

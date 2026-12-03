@@ -33,6 +33,7 @@ When a request touches a company data product, the deck, report, workbook or PDF
 | Filling from data, Word rendering | `Service/WorkFiles.Visuals.cs` |
 | Shared chart XML (Word + PowerPoint) | `Service/WorkFiles.cs` → `ChartXml(c, dataId, size)` |
 | Preview / PDF | `web-spa-client-prod/src/modules/home/WorkPreview.tsx` → `visualHtml`, styles in `styles/home.css` (`[data-doc-visual]`) |
+| PulseBI board → deck (PPTX / PDF / PNG) | `Services/BoardDelivery/BoardDeck.cs` (`POST /bi/{id}/deck`, deterministic from the widgets' query results), `modules/bi/biExport.ts` + `WorkPreview.deckImages / deckPdf / deckFile` |
 
 ## Checklist when changing this
 
@@ -49,3 +50,5 @@ When a request touches a company data product, the deck, report, workbook or PDF
 - Workbook key figures name raw columns (`total_revenue`) while sheets show prettified ones ("Total revenue"); exact matching dropped every figure, so the Summary had no formulas. Matching is now loose (case and separators ignored), and a dropped figure is logged as `Work workbook: key figure …`.
 - Dropped charts are logged as `Work visuals: chart … names table …` or `… asks T2 for x=… y=[…]`, so a missing chart shows its cause in `backend.log`.
 - Equal-width table columns wrapped labels a syllable per line; columns are now sized by content.
+- `workiq.css` has a page-wide `[data-side]` rule (WorkIQ's side panel). A chart slide with notes carries `data-side`, so once WorkIQ's styles were loaded the slide became a bordered column: notes under the chart, column bars with no height. `[data-chart-slide]` now sets `flex-direction: row`, no border and no background itself.
+- A 24-point line labelled every point and every month, so labels ran together: values only up to 12 points, and every k-th category label on longer series.

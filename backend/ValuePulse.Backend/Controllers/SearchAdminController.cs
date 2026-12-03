@@ -6,6 +6,7 @@ namespace ValuePulse.Backend.API.Controllers
 {
     [ApiController]
     [Route("api/admin/search")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // re-indexes every company's search data
     public class SearchAdminController : ControllerBase
     {
         private readonly IBackgroundTaskQueue _queue;
@@ -31,7 +32,6 @@ namespace ValuePulse.Backend.API.Controllers
                 await indexer.IndexProductsAsync();
                 //await indexer.IndexExplorerQueriesAsync();
                 //await indexer.IndexBiAssetsAsync();
-                //await indexer.IndexSemanticMetricsAsync();
             });
 
             return Accepted(new { message = "Full re-indexing job queued." });

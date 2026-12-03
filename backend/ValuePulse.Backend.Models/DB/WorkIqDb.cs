@@ -63,6 +63,13 @@ public class WorkIqFileDb
     /// <summary>viewer | commenter | editor</summary>
     [MaxLength(16)] public string? PublicRole { get; set; }
     public DateTime? PublicSince { get; set; }
+
+    /// <summary>Docs-style document tabs: a tab after the first is its own file whose parent (and <see cref="TabOfId"/>) is
+    /// the document; it shares the document's access, is never listed on its own and goes with it to the trash.</summary>
+    public Guid? TabOfId { get; set; }
+    public int TabOrder { get; set; }
+    /// <summary>The tab's name (on the document itself: its first tab's name; null = "Tab 1").</summary>
+    [MaxLength(80)] public string? TabName { get; set; }
 }
 
 /// <summary>A file or folder shared with one person, or with a team (Access Management) when <see cref="TeamKey"/> is set

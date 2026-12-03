@@ -1881,3 +1881,388 @@
         @apply vp:text-5xl vp:opacity-40;
     }
 }
+[data-cm-infile] {
+    @apply vp:shrink-0 vp:rounded-full vp:bg-base-content/8 vp:px-2 vp:py-0.5 vp:text-[10px] vp:font-medium vp:text-base-content/60;
+}
+
+/** WorkIQ's editing surface: command box, tool rail, selection toolbar, one tabbed side column */
+[data-workiq-editor] > header[data-docs-header]:has([data-cmdbox]) {
+    @apply vp:py-2.5;
+    & [data-doc-titles] {
+        @apply vp:max-w-[34%] vp:grow-0;
+    }
+}
+[data-cmdbox] {
+    @apply vp:relative vp:mx-auto vp:w-full vp:max-w-[30rem] vp:grow;
+    & > label {
+        @apply vp:flex vp:h-10 vp:items-center vp:gap-2.5 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-200/60 vp:px-3.5 vp:transition-colors;
+        &:focus-within {
+            @apply vp:border-primary/50 vp:bg-base-100 vp:ring-3 vp:ring-primary/12;
+        }
+        & > i {
+            @apply vp:shrink-0 vp:text-lg vp:text-[#6d4bff];
+        }
+        & input {
+            @apply vp:min-w-0 vp:grow vp:border-0 vp:bg-transparent vp:text-sm vp:outline-none;
+        }
+    }
+    & kbd {
+        @apply vp:rounded-md vp:border vp:border-base-300 vp:bg-base-100 vp:px-1.5 vp:py-0.5 vp:text-[11px] vp:text-base-content/60;
+    }
+    & ul {
+        @apply vp:absolute vp:top-full vp:right-0 vp:left-0 vp:z-40 vp:mt-1.5 vp:grid vp:overflow-hidden vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-1.5 vp:shadow-xl;
+    }
+    & li {
+        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:rounded-lg vp:px-3 vp:py-2 vp:text-sm;
+        & > i {
+            @apply vp:shrink-0 vp:text-lg vp:text-base-content/60;
+        }
+        & small {
+            @apply vp:text-xs vp:text-base-content/55;
+        }
+        &[aria-selected="true"] {
+            @apply vp:bg-primary/10;
+        }
+        &[data-ai] > i {
+            @apply vp:text-[#6d4bff];
+        }
+    }
+}
+[data-rail] {
+    @apply vp:flex vp:w-16 vp:shrink-0 vp:flex-col vp:items-center vp:gap-1.5 vp:border-r vp:border-base-300 vp:bg-base-100 vp:py-3;
+    & hr {
+        @apply vp:my-1.5 vp:w-7 vp:border-base-300;
+    }
+    & button {
+        @apply vp:grid vp:size-11 vp:place-items-center vp:rounded-xl vp:text-base-content/75 vp:transition-colors vp:hover:bg-base-200;
+        & i {
+            @apply vp:text-xl;
+        }
+        & span {
+            @apply vp:text-lg vp:font-bold;
+        }
+        &[data-data] {
+            @apply vp:bg-[#6d4bff]/10 vp:text-[#6d4bff] vp:hover:bg-[#6d4bff]/18;
+        }
+        &[data-active] {
+            @apply vp:bg-primary/12 vp:text-primary;
+        }
+    }
+}
+[data-rail-menu] {
+    @apply vp:absolute vp:top-0 vp:left-[3.4rem] vp:z-40 vp:grid vp:w-56 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-1.5 vp:shadow-xl;
+    & li[data-title] {
+        @apply vp:px-3 vp:py-1.5 vp:text-[11px] vp:font-semibold vp:tracking-wide vp:text-base-content/50 vp:uppercase;
+    }
+    & button {
+        @apply vp:flex vp:w-full vp:size-auto vp:items-center vp:justify-between vp:rounded-lg vp:px-3 vp:py-2 vp:text-left vp:text-sm;
+        & small {
+            @apply vp:text-xs vp:text-base-content/45;
+        }
+    }
+}
+[data-workiq-editor] [data-frame-wrap] {
+    @apply vp:relative;
+}
+[data-selbar] {
+    @apply vp:absolute vp:z-30 vp:flex vp:items-center vp:gap-0.5 vp:rounded-xl vp:bg-[#151826] vp:p-1.5 vp:text-white vp:shadow-[0_8px_24px_rgba(20,24,40,0.28)];
+    & button {
+        @apply vp:flex vp:h-8 vp:min-w-8 vp:items-center vp:justify-center vp:gap-1.5 vp:rounded-lg vp:px-2 vp:text-[13px] vp:transition-colors vp:hover:bg-white/12;
+        & i {
+            @apply vp:text-base;
+        }
+        &[aria-pressed="true"] {
+            @apply vp:bg-white/20;
+        }
+        &[data-ai] {
+            @apply vp:bg-[#6d4bff] vp:px-2.5 vp:font-semibold vp:hover:bg-[#7d5fff];
+        }
+    }
+    & [data-sep] {
+        @apply vp:mx-1 vp:h-5 vp:w-px vp:bg-white/20;
+    }
+}
+[data-side] {
+    @apply vp:flex vp:min-h-0 vp:shrink-0 vp:flex-col vp:border-l vp:border-base-300 vp:bg-base-100;
+    & > aside {
+        @apply vp:min-h-0 vp:grow vp:border-l-0;
+    }
+}
+[data-side-tabs] {
+    @apply vp:flex vp:gap-1 vp:border-b vp:border-base-300 vp:px-3 vp:pt-2;
+    & button {
+        @apply vp:-mb-px vp:flex vp:items-center vp:gap-1.5 vp:border-b-2 vp:border-transparent vp:px-3 vp:py-2 vp:text-sm vp:text-base-content/60 vp:hover:text-base-content;
+        &[aria-selected="true"] {
+            @apply vp:border-primary vp:font-semibold vp:text-primary;
+            &[data-ai] {
+                @apply vp:border-[#6d4bff] vp:text-[#6d4bff];
+            }
+        }
+        & small {
+            @apply vp:rounded-full vp:bg-primary/12 vp:px-1.5 vp:text-[10px];
+        }
+    }
+}
+[data-workiq-editor] > header[data-docs-header]:has([data-cmdbox]) [data-save-state] {
+    @apply vp:whitespace-nowrap;
+}
+[data-workiq-editor] > header[data-docs-header]:has([data-cmdbox]) {
+    & [data-access-chip] {
+        @apply vp:whitespace-nowrap;
+    }
+    & [data-doc-title] > small {
+        @apply vp:hidden;
+    }
+}
+/* inside the tabbed side column the tab names the panel: its own icon and title go */
+[data-side] > aside > header > i:first-child,
+[data-side] > aside > header > b:first-of-type {
+    @apply vp:hidden;
+}
+[data-side] > aside > header {
+    @apply vp:py-2;
+}
+[data-side]:has(> [data-side-tabs][hidden]) > aside > header > i:first-child,
+[data-side]:has(> [data-side-tabs][hidden]) > aside > header > b:first-of-type {
+    @apply vp:inline-block;
+}
+/** spreadsheets: the selection bar sits at the bottom of the sheet, with the selection's address and totals */
+[data-selbar][data-dock] {
+    @apply vp:bottom-14 vp:left-1/2 vp:-translate-x-1/2;
+}
+[data-selbar] [data-summary] {
+    @apply vp:px-2.5 vp:font-mono vp:text-xs vp:whitespace-nowrap vp:text-white/80;
+    & + * {
+        @apply vp:border-l vp:border-white/15 vp:pl-2;
+    }
+}
+
+/** Google-style toolbar under the menus */
+[data-doc-toolbar] {
+    @apply vp:relative vp:z-30 vp:mx-3 vp:mb-1.5 vp:flex vp:h-10 vp:shrink-0 vp:items-center vp:gap-0.5 vp:overflow-visible vp:rounded-full vp:bg-[#edf2fa] vp:px-2 vp:text-[13px] vp:text-[#444746];
+    [data-theme="dark"] & {
+        @apply vp:bg-base-200 vp:text-base-content;
+    }
+    & > button,
+    & > div > button,
+    & [data-tb-size] > button {
+        @apply vp:flex vp:h-7 vp:min-w-7 vp:shrink-0 vp:items-center vp:justify-center vp:gap-1 vp:rounded-md vp:px-1.5 vp:hover:bg-black/6;
+        & i {
+            @apply vp:text-[18px];
+        }
+        &[aria-pressed="true"] {
+            @apply vp:bg-[#d3e3fd] vp:text-[#0b57d0];
+        }
+        &:disabled {
+            @apply vp:opacity-40;
+        }
+    }
+    & [data-tb-sep] {
+        @apply vp:mx-1 vp:h-5 vp:w-px vp:shrink-0 vp:bg-[#c7c7c7];
+    }
+    & [data-tb-select] {
+        @apply vp:justify-between vp:px-2 vp:text-left;
+    }
+    & [data-tb-size] {
+        @apply vp:flex vp:shrink-0 vp:items-center vp:gap-0.5;
+        & input {
+            @apply vp:h-6 vp:w-9 vp:rounded vp:border vp:border-[#747775] vp:bg-transparent vp:text-center vp:text-[13px];
+        }
+        & i {
+            @apply vp:text-base;
+        }
+    }
+    & [data-tb-color] {
+        @apply vp:flex-col vp:gap-0;
+        & > span {
+            @apply vp:-mt-0.5 vp:h-[3px] vp:w-4 vp:rounded-sm;
+        }
+    }
+    & [data-cmdbox] {
+        @apply vp:mx-0 vp:mr-1 vp:w-44 vp:max-w-44 vp:shrink-0 vp:grow-0;
+        & > label {
+            @apply vp:h-7 vp:rounded-full vp:border-0 vp:bg-white/70 vp:px-2.5;
+            & > i {
+                @apply vp:text-sm;
+            }
+            & input {
+                @apply vp:text-[13px];
+            }
+        }
+        & kbd {
+            @apply vp:hidden;
+        }
+        & ul {
+            @apply vp:w-96;
+        }
+    }
+}
+[data-tb-pop] {
+    @apply vp:absolute vp:top-full vp:left-0 vp:z-50 vp:mt-1 vp:grid vp:max-h-96 vp:min-w-44 vp:overflow-auto vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:py-1.5 vp:text-sm vp:shadow-xl;
+    & li > button {
+        @apply vp:flex vp:w-full vp:items-center vp:gap-2.5 vp:px-4 vp:py-1.5 vp:text-left vp:hover:bg-base-200;
+    }
+    & li[aria-selected="true"] > button {
+        @apply vp:bg-[#d3e3fd]/60;
+    }
+}
+[data-tb-palette] {
+    @apply vp:w-64 vp:gap-2 vp:p-2.5;
+    & > button[data-none] {
+        @apply vp:rounded-md vp:px-2 vp:py-1 vp:text-left vp:text-sm vp:hover:bg-base-200;
+    }
+    & > div {
+        @apply vp:grid vp:grid-cols-10 vp:gap-1;
+        & button {
+            @apply vp:size-5 vp:rounded-full vp:border vp:border-black/10 vp:hover:scale-110;
+        }
+    }
+}
+[data-doc-toolbar] [data-tb-mode] {
+    @apply vp:ml-auto vp:flex vp:shrink-0 vp:items-center vp:gap-1.5 vp:rounded-full vp:px-3 vp:py-1 vp:text-[13px] vp:font-medium vp:text-[#444746];
+}
+[data-tb-more] {
+    @apply vp:right-0 vp:left-auto vp:flex vp:max-w-[32rem] vp:flex-wrap vp:items-center vp:gap-0.5 vp:overflow-visible vp:rounded-xl vp:p-2 vp:text-[13px];
+    & > button,
+    & > div > button,
+    & [data-tb-size] > button {
+        @apply vp:flex vp:h-7 vp:min-w-7 vp:items-center vp:justify-center vp:gap-1 vp:rounded-md vp:px-1.5 vp:hover:bg-black/6;
+        & i {
+            @apply vp:text-[18px];
+        }
+    }
+    & [data-tb-sep] {
+        @apply vp:mx-1 vp:h-5 vp:w-px vp:bg-[#c7c7c7];
+    }
+    & [data-tb-size] {
+        @apply vp:flex vp:items-center vp:gap-0.5;
+        & input {
+            @apply vp:h-6 vp:w-9 vp:rounded vp:border vp:border-[#747775] vp:text-center;
+        }
+    }
+    & [data-tb-color] {
+        @apply vp:flex-col vp:gap-0;
+        & > span {
+            @apply vp:-mt-0.5 vp:h-[3px] vp:w-4 vp:rounded-sm;
+        }
+    }
+}
+[data-doc-toolbar] [data-tb-mode-wrap] [data-tb-mode] {
+    @apply vp:cursor-pointer vp:rounded-full vp:hover:bg-black/6;
+}
+[data-tb-modes] {
+    @apply vp:right-0 vp:left-auto vp:w-64;
+    & small {
+        @apply vp:text-xs vp:text-base-content/55;
+    }
+}
+[data-pick-dialog] {
+    @apply vp:grid vp:gap-3 vp:p-4;
+    & header b {
+        @apply vp:text-lg;
+    }
+    & ul {
+        @apply vp:grid vp:max-h-80 vp:gap-0.5 vp:overflow-auto;
+    }
+    & li {
+        @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:rounded-lg vp:px-3 vp:py-2 vp:text-sm vp:hover:bg-base-200;
+        &[aria-selected="true"] {
+            @apply vp:bg-primary/10;
+        }
+        & > i {
+            @apply vp:text-lg;
+        }
+        & small {
+            @apply vp:text-xs vp:text-base-content/55;
+        }
+        &[data-empty] {
+            @apply vp:cursor-default vp:text-base-content/55;
+        }
+    }
+}
+/* Docs: "Document tabs" panel on the left, as in Google Docs */
+[data-doc-tabs] {
+    @apply vp:flex vp:w-64 vp:shrink-0 vp:flex-col vp:gap-1 vp:overflow-y-auto vp:bg-base-200/40 vp:px-3 vp:py-3;
+    & > header button {
+        @apply vp:grid vp:size-9 vp:place-items-center vp:rounded-full vp:bg-base-100 vp:text-lg vp:shadow-sm vp:hover:bg-base-300/60;
+    }
+    & [data-tabs-title] {
+        @apply vp:mt-3 vp:flex vp:items-center vp:justify-between vp:px-2 vp:text-sm;
+        & button {
+            @apply vp:grid vp:size-8 vp:place-items-center vp:rounded-full vp:text-lg vp:hover:bg-base-300/60;
+        }
+    }
+    & > ul {
+        @apply vp:mt-1 vp:grid vp:gap-1;
+    }
+    & [data-tab-row] {
+        @apply vp:flex vp:items-center vp:rounded-full vp:pr-1 vp:hover:bg-base-300/50;
+    }
+    & [data-tab][aria-current="true"] > [data-tab-row] {
+        @apply vp:bg-primary/15 vp:text-primary;
+    }
+    & [data-tab-name] {
+        @apply vp:flex vp:min-w-0 vp:grow vp:items-center vp:gap-2 vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:font-medium;
+    }
+    & [data-tab-more] {
+        @apply vp:grid vp:size-7 vp:place-items-center vp:rounded-full vp:opacity-0 vp:hover:bg-base-300;
+    }
+    & [data-tab-row]:hover [data-tab-more],
+    & [data-tab][aria-current="true"] [data-tab-more] {
+        @apply vp:opacity-100;
+    }
+    & [data-tab-menu] {
+        @apply vp:absolute vp:top-8 vp:right-0 vp:z-30;
+    }
+    & [data-tab-headings] {
+        @apply vp:my-1 vp:ml-5 vp:grid vp:border-l vp:border-base-300;
+        & button {
+            @apply vp:block vp:w-full vp:truncate vp:rounded-r-md vp:py-1.5 vp:pr-2 vp:pl-4 vp:text-left vp:text-sm vp:text-base-content/75 vp:hover:bg-base-300/50;
+            &[aria-current="true"] {
+                @apply vp:font-medium vp:text-primary;
+            }
+        }
+        & li[data-level="2"] button {
+            @apply vp:pl-7;
+        }
+        & li[data-level="3"] button {
+            @apply vp:pl-10 vp:text-xs;
+        }
+    }
+    & [data-tabs-hint] {
+        @apply vp:px-2 vp:text-xs vp:text-base-content/55;
+    }
+}
+[data-workiq-editor] [data-editor-body] > [data-tabs-open] {
+    @apply vp:absolute vp:top-3 vp:left-3 vp:z-10 vp:grid vp:size-9 vp:place-items-center vp:rounded-full vp:bg-base-100 vp:text-lg vp:shadow vp:hover:bg-base-200;
+}
+[data-workiq-editor] [data-editor-body] {
+    @apply vp:relative;
+}
+/* side panels never get wider than their column: long quotes and headings end in "…" */
+[data-side] {
+    @apply vp:overflow-x-hidden;
+}
+[data-workiq-comments] > *,
+[data-cm-list],
+[data-cm-thread],
+[data-cm-composer] {
+    @apply vp:min-w-0;
+}
+[data-cm-anchor] {
+    @apply vp:min-w-0 vp:overflow-hidden;
+    & > span {
+        @apply vp:min-w-0;
+    }
+}
+[data-doc-tabs] {
+    @apply vp:overflow-x-hidden;
+    & ul,
+    & ol {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    & li,
+    & [data-tab-row] {
+        @apply vp:min-w-0;
+    }
+}

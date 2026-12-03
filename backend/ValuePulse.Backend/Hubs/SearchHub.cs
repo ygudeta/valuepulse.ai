@@ -88,6 +88,15 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 return CreateErrorResponse("Please enter a valid search query.");
             }
+            // the question is in the audit log (first 200 characters), with the mode and the source it was asked on
+            try
+            {
+                var q = request.Query.Length > 200 ? request.Query[..200] + "…" : request.Query;
+                await Context.GetHttpContext()!.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+                    .WriteAsync(_currentUser.CompanyId, "Chat", request.ThreadId ?? request.SessionId ?? "-", _currentUser.UserId, "chat.ask", true, request.Mode.ToString().ToLowerInvariant(),
+                        detail: request.Source != null ? $"[{request.Source.From} {request.Source.Entity}] {q}" : q, collapse: false);
+            }
+            catch { /* auditing never blocks a question */ }
             // PulseIQ itself; web search and personal apps each have their own permission; product data stays per product
             if (!Can("pulseiqAccess"))
                 return CreateErrorResponse("You don't have access to PulseIQ yet. Ask an admin to add it to your role or team.");
@@ -199,14 +208,17 @@ namespace ValuePulse.Backend.API.Hubs
         private static async Task<SearchBranch> EnterpriseAsync(AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId, CancellationToken ct)
         {
             var decision = await router.RouteQueryAsync(query);
-            var topic = InternalSearchService.SearchTerms(decision.SearchQuery).Count > 0 ? decision.SearchQuery : query;
+            // the question's own words are always searched (the router may move one of them into a context field);
+            // the router's rewrite only when the question has no searchable words
+            var own = $"{query} {decision.ContextEntityName}".Trim();
+            var topic = InternalSearchService.SearchTerms(own).Count + InternalSearchService.TypeHints(own).Count > 0 ? own : decision.SearchQuery ?? query;
             var everything = await search.SearchEverythingAsync(topic, decision.FocusEntities, companyId, userId, ct);
             // the router's words found nothing: try the question's own words
             if (everything.Total == 0 && !string.Equals(topic, query, StringComparison.OrdinalIgnoreCase))
                 everything = await search.SearchEverythingAsync(query, decision.FocusEntities, companyId, userId, ct);
             if (everything.Total == 0)
             {
-                var words = string.Join(" ", InternalSearchService.SearchTerms(topic));
+                var words = string.Join(" ", InternalSearchService.SearchTerms(topic).Concat(InternalSearchService.TypeHints(topic)));
                 return new SearchBranch
                 {
                     Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = $"<p data-search-empty>Nothing in the data products, dashboards, KPIs, tables or documents matches <b>{System.Net.WebUtility.HtmlEncode(words)}</b>. Try other words, or ask with Auto so a data product can answer from the data.</p>" } },
@@ -496,7 +508,7 @@ namespace ValuePulse.Backend.API.Hubs
                 var html = string.Join("", locked.Select(p =>
                     $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You can see {System.Net.WebUtility.HtmlEncode(p.Name)}, but not its data yet</b>"
                     + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
-                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/products/{p.Id}\">Request access</a></div>"));
+                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={p.Id}\">Request access</a></div>"));
                 answer.Chunks.Insert(Math.Min(1, answer.Chunks.Count), new FormatHtmlDto { Data = html });
             }
 

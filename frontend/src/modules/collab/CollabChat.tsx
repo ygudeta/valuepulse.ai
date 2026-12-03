@@ -1942,6 +1942,13 @@ export const CollabChat: m.ClosureComponent = () => {
         oninit: async () => {
             loadChannels();
             if (s.panel != "chat") openPanel(s.panel);
+            // from search: /collab/chat?with=<user id> opens (or starts) the direct message with that person
+            const withId = Number(m.route.param("with") || 0);
+            if (withId)
+                collabApi
+                    .direct([withId])
+                    .then(async (dm) => (await loadChannels(), open(dm.id)))
+                    .catch(() => {});
             s.people = await collabApi.people().catch(() => []);
             tick = window.setInterval(() => s.typing.size && m.redraw(), 2000);
             m.redraw();

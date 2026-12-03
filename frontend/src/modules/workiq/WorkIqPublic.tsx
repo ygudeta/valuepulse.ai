@@ -53,7 +53,12 @@ export const WorkIqPublic: m.ClosureComponent = () => {
                             title={f.name}
                             src={WorkIq.editorSrc(app)}
                             allow="fullscreen; clipboard-read; clipboard-write"
-                            onload={(e: Event) => !canSave && WorkIq.guardViewOnly(e.target as HTMLIFrameElement, () => $U.toast.open({ type: "warning", message: $L.l4465 }))}
+                            onload={(e: Event) =>
+                                !canSave &&
+                                WorkIq.guardViewOnly(e.target as HTMLIFrameElement, () =>
+                                    $U.toast.open({ type: "warning", message: $L.l4465 }),
+                                )
+                            }
                             oncreate={({ dom }) => {
                                 link = WorkIq.connect({
                                     frame: dom as HTMLIFrameElement,

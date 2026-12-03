@@ -234,6 +234,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// </summary>
         /// <param name="companyPost">The CompanyPost object containing the new company data.</param>
         /// <returns>An ApiResponse containing the created CompanyDB object with its generated ID.</returns>
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // creating/removing a tenant is the operator's job (back office)
         [HttpPost]
         public async Task<ActionResult<ApiResponse<CompanyDB>>> Create([FromBody] CompanyPost companyPost)
         {
@@ -296,6 +297,9 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 return NotFound();
             }
+            // company settings are for those who manage them (this endpoint only checked the company before)
+            if (!ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "company", "companyUpdate"))
+                return StatusCode(403, new { message = "You can't change company settings." });
 
             foreach (var dept in companyPost.Departments)
             {
@@ -313,7 +317,12 @@ namespace ValuePulse.Backend.API.Controllers
             companyDb.Industry = companyPost.Industry;
             if (companyPost.Payment != null)
                 companyDb.Payment = companyPost.Payment;
-            companyDb.Departments = companyPost.Departments;
+            // domains are managed in Access › Domains (rename, delete only when unused); saving the company only adds new ones
+            // (the industry picker's suggestions), so it never drops or renames a domain someone else changed
+            var kept = companyDb.Departments?.ToList() ?? new();
+            foreach (var dept in companyPost.Departments ?? new())
+                if (!kept.Any(k => k.Id == dept.Id) && !string.IsNullOrWhiteSpace(dept.Name)) kept.Add(dept);
+            companyDb.Departments = kept;
 
 
             _context.Entry(companyDb).State = EntityState.Modified;
@@ -345,6 +354,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// </summary>
         /// <param name="id">The ID of the company to delete.</param>
         /// <returns>NoContent if successful, NotFound if the company is not found.</returns>
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // creating/removing a tenant is the operator's job (back office)
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(long id)
         {

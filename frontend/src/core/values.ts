@@ -142,9 +142,12 @@ export const $V = {
         list: {
             boCompanies: "/bo/companies", //Companies (Back Office)
             boAdmins: "/bo/admins", //Admins (Back Office)
+            boUsage: "/bo/usage", //Usage per organisation (Back Office)
+            boBilling: "/bo/billing", //Plans, assignments, statements (Back Office)
             threads: "/threads",
             aimodels: "/aimodels",
             auth: "/auth",
+            mfa: "/mfa",
             bi: "/bi",
             biboard: "/bi/:id",
             company: "/company",
@@ -353,7 +356,7 @@ export const $V = {
             google: "/bff/login/google",
             microsoft: "/bff/login/microsoft",
             apple: "/bff/login/apple",
-            logout: "/bff/logout-unsafe",
+            logout: "/bff/logout",
         },
         prototype: {
             root: "",

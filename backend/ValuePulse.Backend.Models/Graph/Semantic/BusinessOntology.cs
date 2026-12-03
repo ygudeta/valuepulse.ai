@@ -18,6 +18,9 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         public List<SemanticEdge> Relationships { get; set; } = new();
         /// <summary>Operating rules decisions must respect (crew duty limits, driver hours, labor rules); certified with the ontology.</summary>
         public List<DecisionRule> Rules { get; set; } = new();
+
+        /// <summary>What people may change on the data from the ontology (ground an aircraft, close a store...), with approval.</summary>
+        public List<OntologyAction> Actions { get; set; } = new();
     }
 
     /// <summary>
@@ -25,6 +28,35 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
     /// (qualification, max_duty_span, min_rest_before_duty, max_work_rolling, ...); `Params` holds its limit, window and
     /// lookup table. Rules often come from a rule pack (FAA Part 117, FMCSA Hours of Service) and cite their source.
     /// </summary>
+    /// <summary>
+    /// An action type: a governed change to one row of an entity's table (set the listed columns). Runs are requested,
+    /// approved by the product's owners/custodians (unless approval is off), applied to the source and can be undone.
+    /// </summary>
+    public class OntologyAction
+    {
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        /// <summary>Entity id whose rows the action changes.</summary>
+        public string EntityId { get; set; } = "";
+        /// <summary>Column that identifies the row (default: the table's key).</summary>
+        public string? KeyColumn { get; set; }
+        public List<OntologyActionField> Fields { get; set; } = new();
+        public bool RequiresApproval { get; set; } = true;
+        public bool Enabled { get; set; } = true;
+        public string? UpdatedBy { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    public class OntologyActionField
+    {
+        public string Column { get; set; } = "";
+        public string? Label { get; set; }
+        /// <summary>Allowed values (a pick list); empty = any value of the column's type.</summary>
+        public List<string>? Allowed { get; set; }
+        public bool Required { get; set; } = true;
+    }
+
     public class DecisionRule
     {
         public string Id { get; set; } = "";
@@ -72,6 +104,10 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
 
         public List<EntityAttribute> KeyAttributes { get; set; } = new();
 
+        /// <summary>Who sees this entity's rows: null/"everyone" (anyone who can read the product's data) or "owners"
+        /// (the product's owner, custodians and approvers).</summary>
+        public string? Access { get; set; }
+
         /// <summary>Human review state of this AI-generated entity (null = never reviewed, still as the AI suggested it).</summary>
         public EntityReview? Review { get; set; }
     }
@@ -98,6 +134,9 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         public string Description { get; set; }
         /// <summary>Physical column of the entity's mapped table this attribute reads (e.g. "case_id"). Null for unmapped entities.</summary>
         public string Column { get; set; }
+
+        /// <summary>Who sees this attribute's values: null/"everyone" or "owners" (others get it masked).</summary>
+        public string? Access { get; set; }
     }
 
     /// <summary>
@@ -128,6 +167,20 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         /// 1:1, 1:N, N:M
         /// </summary>
         public string Cardinality { get; set; }
+
+        /// <summary>
+        /// The columns the relationship joins on, when the tables can't say it themselves (no declared keys, as in
+        /// most lakehouse tables, or differently named columns: flight.assigned_tail = aircraft.tail_number).
+        /// Source column belongs to the source entity's table, target column to the target's. Empty = resolve from
+        /// declared keys and saved joins.
+        /// </summary>
+        public List<JoinColumnPair> JoinColumns { get; set; }
+    }
+
+    public class JoinColumnPair
+    {
+        public string SourceColumn { get; set; }
+        public string TargetColumn { get; set; }
     }
 }
 

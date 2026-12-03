@@ -20,7 +20,10 @@ namespace ValuePulse.Backend.API.Hubs
         /// </summary>
         private async Task<Conversation> ExecuteWorkAsync(HubSearchRequest request)
         {
-            var ct = Context.ConnectionAborted;
+            // not the connection's token: a network blip (SignalR reconnects with a new connection) used to cancel a
+            // minutes-long document silently. The work finishes and is kept in the thread; it has its own deadline.
+            using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(20));
+            var ct = deadline.Token;
             var started = DateTime.UtcNow;
             var session = PulseSupervisor.SessionFor(request.SessionId);
             if (!string.IsNullOrEmpty(request.ThreadId) && session.ThreadId == null) session.ThreadId = request.ThreadId;
@@ -72,7 +75,11 @@ namespace ValuePulse.Backend.API.Hubs
             var deck = plan.Kind == "deck";
 
             var targets = route.Targets.ToHashSet();
-            if (plan.NeedsWeb) targets.Add(PulseSupervisor.Web);
+            // @product: the document is about that product's data; the web joins only when the question asks for it
+            var pinned = request.Source?.From == "product" && route.ProductId != null;
+            var asksWeb = Regex.IsMatch(request.Query ?? "", @"\b(web|internet|online|news|industry|benchmarks?|competitors?|market|public sources?)\b", RegexOptions.IgnoreCase);
+            if (pinned && !asksWeb) targets.Remove(PulseSupervisor.Web);
+            else if (plan.NeedsWeb) targets.Add(PulseSupervisor.Web);
             var researched = targets.Select(t => t == PulseSupervisor.Web ? "the web" : PulseSupervisor.Label(t, route.ProductName)).ToList();
             await SendReasoningStep($"Researching {string.Join(", ", researched)} for {(deck ? "a deck" : plan.Kind == "workbook" ? "an Excel workbook" : plan.Format == "pdf" ? "a PDF report" : "a report")}: {plan.Title}");
             await Progress(p =>
@@ -140,6 +147,7 @@ namespace ValuePulse.Backend.API.Hubs
                 : new();
             // the data product's analysis: its text for the writer, its query results as tables (a workbook's data tabs)
             var productTables = new List<WorkDataTable>();
+            var lineage = new List<WorkLineage>();
             var productPlan = route;
             Task<string?> product = Task.Run(async () =>
                 {
@@ -154,6 +162,11 @@ namespace ValuePulse.Backend.API.Hubs
                     }
                     var c = await ExecuteSourceAgent(ProductRequest(new HubSearchRequest { SessionId = request.SessionId, Query = request.Query, Research = true }, productPlan, null), persist: false);
                     productTables.AddRange(TablesOf(c?.Chunks));
+                    lock (lineage)
+                    {
+                        if (productPlan.ProductId is long ppid) lineage.Add(new WorkLineage { Kind = "product", Id = ppid.ToString(), Name = productPlan.ProductName });
+                        lineage.AddRange(LineageOf(c?.Chunks));
+                    }
                     await Progress(p =>
                     {
                         var item = p.Questions.FirstOrDefault(x => x.Data);
@@ -177,7 +190,12 @@ namespace ValuePulse.Backend.API.Hubs
             try { company = await companyTask; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: company sources failed: " + ex.Message); }
             string? productText = null, enterpriseText = null;
             ValuePulse.Backend.API.Services.Connectors.ConnectorAnswer? appsAnswer = null;
-            try { productText = await product; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: product research failed: " + ex.Message); }
+            try { productText = await product; }
+            catch (Exception ex) when (ex is not OperationCanceledException && AgentOrchestrator.ProviderUnavailable(ex))
+            {
+                return await KeepAsync(request, CreateErrorResponse(AgentOrchestrator.FriendlyFailure(ex)), "work");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: product research failed: " + ex.Message); }
             try { enterpriseText = await enterprise; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: enterprise search failed: " + ex.Message); }
             try { appsAnswer = await fromApps; } catch (Exception ex) when (ex is not OperationCanceledException) { Console.Error.WriteLine("Work: apps failed: " + ex.Message); }
 
@@ -276,6 +294,7 @@ namespace ValuePulse.Backend.API.Hubs
             }
             if (doc == null) return await KeepAsync(request, CreateErrorResponse("I researched this but couldn't write the document. Try again in a moment."), "work");
             doc.Researched = researched;
+            lock (lineage) doc.Lineage = lineage.GroupBy(x => (x.Kind, x.Id)).Select(g => g.First()).ToList();
             await Progress(p =>
             {
                 p.Phase = "build"; p.Title = doc.Title;
@@ -315,6 +334,37 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         /// <summary>the query results inside an answer (tables, also those inside tabs), each once</summary>
+        /// <summary>The catalog tables the answer's queries ran on (its lineage chunks carry the table's catalog entry).</summary>
+        private static List<WorkLineage> LineageOf(IEnumerable<FormatCompoundBaseDto>? chunks)
+        {
+            var list = new List<WorkLineage>();
+            void Walk(IEnumerable<FormatCompoundBaseDto>? cs)
+            {
+                foreach (var c in cs ?? Enumerable.Empty<FormatCompoundBaseDto>())
+                {
+                    switch (c)
+                    {
+                        case FormatLineageDto l when l.Data != null:
+                            try
+                            {
+                                var e = JsonSerializer.SerializeToElement(l.Data);
+                                string? S(string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                                var id = S("id") ?? S("Id");
+                                if (!string.IsNullOrWhiteSpace(id))
+                                    list.Add(new WorkLineage { Kind = "table", Id = id!, Name = S("name") ?? S("Name") ?? S("path") });
+                            }
+                            catch { /* a lineage we can't read is left out */ }
+                            Walk(l.Chunks);
+                            break;
+                        case FormatTabsDto t: Walk(t.Data); break;
+                        case FormatTableDto tb: Walk(tb.Chunks); break;
+                    }
+                }
+            }
+            Walk(chunks);
+            return list;
+        }
+
         private static List<WorkDataTable> TablesOf(IEnumerable<FormatCompoundBaseDto>? chunks)
         {
             var list = new List<WorkDataTable>();

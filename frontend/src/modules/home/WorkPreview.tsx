@@ -195,7 +195,10 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
             min = Math.min(0, ...values),
             span = max - min || 1,
             n = c.categories.length,
-            label = c.series.length == 1 || n <= 5;
+            // a value on every point only while they fit (a 24-month line reads from its shape, not 24 numbers)
+            label = (c.series.length == 1 && n <= 12) || n <= 5,
+            // long series show every k-th category so the labels don't run into each other
+            every = n > 12 ? Math.ceil(n / 12) : 1;
         const legend = c.series.length > 1 && (
             <div data-chart-legend>
                 {c.series.map((s, k) => (
@@ -257,8 +260,8 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
                         })}
                     </svg>
                     <div data-line-cats>
-                        {c.categories.map((cat) => (
-                            <span>{cat}</span>
+                        {c.categories.map((cat, i) => (
+                            <span>{i % every == 0 || i == n - 1 ? cat : ""}</span>
                         ))}
                     </div>
                 </div>
@@ -1083,6 +1086,47 @@ const pdfOf = async (panel: HTMLElement, d: WorkDoc) => {
     }
     return deck ? pdfOfJpegs(pages) : pdfOfJpegs(pages, 612, 792);
 };
+
+/**
+ * A deck's slides as pictures, drawn by the same slide view as the preview, off screen. Used by the board exports
+ * (PulseBI → PDF / PNG) so every format looks like the WorkIQ deck.
+ */
+export const deckImages = async (d: WorkDoc, type: "jpeg" | "png" = "jpeg", ratio = 2) => {
+    const host = document.createElement("div");
+    host.setAttribute("data-pdf-slides", "");
+    host.setAttribute("aria-hidden", "true");
+    document.body.appendChild(host);
+    const urls: Array<string> = [];
+    try {
+        m.render(host, d.slides.map((s, i) => m(SlideView, { slide: s, doc: d, n: i + 1 })));
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 250)));
+        for (const node of Array.from(host.querySelectorAll<HTMLElement>("[data-work-slide]"))) {
+            const options = {
+                quality: 0.92,
+                pixelRatio: ratio,
+                width: W,
+                height: H,
+                backgroundColor: background(node),
+                style: { transform: "none", margin: "0" },
+                skipFonts: true,
+            };
+            urls.push(type == "png" ? await htmlToImage.toPng(node, options) : await htmlToImage.toJpeg(node, options));
+        }
+    } finally {
+        m.render(host, null);
+        host.remove();
+    }
+    return { urls, width: W * ratio, height: H * ratio };
+};
+
+/** The deck as a PDF (each slide one 16:9 page), from {@link deckImages}. */
+export const deckPdf = async (d: WorkDoc) => {
+    const { urls, width, height } = await deckImages(d, "jpeg");
+    return pdfOfJpegs(urls.map((u) => ({ jpeg: bytesOf(u), width, height })));
+};
+
+/** The deck as a native file from the server (.pptx with editable charts). */
+export const deckFile = (d: WorkDoc, f: "pptx" | "docx" = "pptx") => nativeOfServer(d, f);
 
 const nativeOfServer = async (d: WorkDoc, f: Format) => {
     const res = await fetch($V.api.endpoints.root + "/pulseiq/work/file", {

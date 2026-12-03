@@ -331,7 +331,7 @@ namespace ValuePulse.Backend.API.Controllers
             var key = id.Contains('/') ? id.Split('/')[1] : id;
             var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
             if (board == null) return NotFound();
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
             board.FavoritedBy ??= new List<long>();
             var on = !board.FavoritedBy.Remove(_currentUser.UserId);
             if (on) board.FavoritedBy.Add(_currentUser.UserId);
@@ -537,12 +537,12 @@ namespace ValuePulse.Backend.API.Controllers
             var key = id.Contains('/') ? id.Split('/')[1] : id;
             var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
             if (board == null) return NotFound();
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
             var perms = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, new List<string> { key }, User);
             var canEdit = perms.TryGetValue(key, out var mine) && mine.Any(p => p.Key == "biBoardUpdate");
             var checks = await TrustChecksAsync(board);
             // who can be asked to certify: everyone in the company but the person asking
-            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service" && u.Id != _currentUser.UserId)
                 .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
             var productIds = (board.Sources ?? new()).Select(SourceProductId).Where(i => i > 0).Distinct().ToList();
             var sources = await _context.Products.Where(p => productIds.Contains(p.Id)).Select(p => p.Name).ToListAsync();
@@ -581,7 +581,7 @@ namespace ValuePulse.Backend.API.Controllers
             var key = id.Contains('/') ? id.Split('/')[1] : id;
             var board = await _graphService.GetBoardByIdAsync($"Board/{key}");
             if (board == null) return NotFound();
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
             var perms = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, new List<string> { key }, User);
             var canEdit = perms.TryGetValue(key, out var mine) && mine.Any(p => p.Key == "biBoardUpdate");
             // a request names its reviewer: only they certify or reject it; withdrawing a certification stays with editors
@@ -768,7 +768,7 @@ namespace ValuePulse.Backend.API.Controllers
             var prepared = await _boardFilteringService.PrepareWidgetQueryAsync(id, widgetId, body?.Filters);
             if (prepared == null) { Response.StatusCode = 404; return; }
             var (board, sql, connection) = prepared.Value;
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) { Response.StatusCode = 403; return; }
+            if (board.CompanyId != _currentUser.CompanyId) { Response.StatusCode = 403; return; }
             if (connection == null || string.IsNullOrWhiteSpace(sql)) { Response.StatusCode = 204; return; }
             try
             {
@@ -793,7 +793,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User)) return StatusCode(403, new { message = "You can't open this dashboard." });
             var board = await _boardFilteringService.ApplyFiltersAndGetBoardAsync(id, body?.Filters ?? new(), widgetId);
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
             var widget = board.Widgets?.FirstOrDefault(w => w.Id == widgetId);
             return widget == null ? NotFound() : Ok(new { data = widget });
         }
@@ -808,7 +808,7 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 // 1. Apply Filters, Update Widgets, and Refresh Semantics (Logic in Service)
                 var board = await _boardFilteringService.ApplyFiltersAndGetBoardAsync(id, activeFilters);
-                if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId)
+                if (board.CompanyId != _currentUser.CompanyId)
                     return Forbid();
 
                 // 2. Normalize ID
@@ -910,7 +910,7 @@ namespace ValuePulse.Backend.API.Controllers
                 var key = input.BoardId!.Contains('/') ? input.BoardId.Split('/')[1] : input.BoardId;
                 var existing = await _graphService.GetBoardByIdAsync($"Board/{key}");
                 if (existing == null) return NotFound("Dashboard not found.");
-                if (existing.CompanyId.HasValue && existing.CompanyId.Value != _currentUser.CompanyId) return Forbid();
+                if (existing.CompanyId != _currentUser.CompanyId) return Forbid();
                 board = existing;
                 board.Widgets ??= new List<WidgetCommon>();
                 board.Sources ??= new List<SourceRecord>();
@@ -1074,7 +1074,7 @@ namespace ValuePulse.Backend.API.Controllers
                 if (existingBoard != null)
                 {
                     // UPDATE PATH
-                    if (existingBoard.CompanyId.HasValue && existingBoard.CompanyId.Value != _currentUser.CompanyId)
+                    if (existingBoard.CompanyId != _currentUser.CompanyId)
                         return Forbid();
 
                     _logger.LogInformation("Board {BoardId} found. Performing Update.", dbKey);
@@ -1214,7 +1214,7 @@ namespace ValuePulse.Backend.API.Controllers
                         notFound.Add(key);
                         continue;
                     }
-                    if (boardToDelete.CompanyId.HasValue && boardToDelete.CompanyId.Value != _currentUser.CompanyId)
+                    if (boardToDelete.CompanyId != _currentUser.CompanyId)
                     {
                         notFound.Add(key);
                         continue;
@@ -1252,7 +1252,7 @@ namespace ValuePulse.Backend.API.Controllers
 
             var board = await _graphService.GetBoardByIdAsync(dbId);
             if (board == null) return NotFound($"Board with ID {id} not found.");
-            if (board.CompanyId.HasValue && board.CompanyId.Value != _currentUser.CompanyId)
+            if (board.CompanyId != _currentUser.CompanyId)
                 return Forbid();
             if (!await _resourceAccess.HasBiBoardPermissionAsync(board.Key ?? id, "biBoardDetailsRead", User))
                 return Forbid();
@@ -1317,7 +1317,7 @@ namespace ValuePulse.Backend.API.Controllers
 
             var boardCheck = await _graphService.GetBoardByIdAsync($"Board/{boardKey}");
             if (boardCheck == null) return NotFound();
-            if (boardCheck.CompanyId.HasValue && boardCheck.CompanyId.Value != _currentUser.CompanyId)
+            if (boardCheck.CompanyId != _currentUser.CompanyId)
                 return Forbid();
 
             try

@@ -54,6 +54,10 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         private static string QuoteBigQuery(string raw)
         {
             var cleaned = raw.Trim('`');
+            // BigLake Iceberg names have four parts (project.catalog.namespace.table): one pair of backticks around all
+            // four makes BigQuery read "project.catalog" as the project id, so quote each part on its own
+            var parts = cleaned.Split('.');
+            if (parts.Length >= 4) return string.Join(".", parts.Select(p => $"`{p.Trim('`')}`"));
             return $"`{cleaned}`";
         }
 

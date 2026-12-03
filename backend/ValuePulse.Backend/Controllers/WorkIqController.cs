@@ -594,6 +594,88 @@ public class WorkIqController : ControllerBase
     public Task<ActionResult> ResolveComment(Guid id, Guid cid, [FromBody] WorkIqResolve p, [FromServices] WorkIqComments comments, CancellationToken ct) =>
         Run(async () => { await comments.ResolveAsync(_user.CompanyId, _user.UserId, id, cid, p.Resolved, ct); return new { ok = true }; });
 
+    public sealed class WorkIqEmailPayload { public string? Subject { get; set; } public string Message { get; set; } = ""; }
+    public sealed class WorkIqMentionPayload { public long UserId { get; set; } public string? Text { get; set; } }
+    public sealed class WorkIqTabPayload { public string? Name { get; set; } public int? Move { get; set; } }
+public sealed class WorkIqVersionNote { public string? Note { get; set; } }
+
+    /// <summary>File › Email collaborators: a message to everyone who can open the file (anyone who can open it may send).</summary>
+    [HttpPost("files/{id:guid}/email")]
+    public Task<ActionResult> EmailCollaborators(Guid id, [FromBody] WorkIqEmailPayload p, CancellationToken ct) => Run(async () =>
+    {
+        var message = (p.Message ?? "").Trim();
+        if (message.Length == 0) throw new WorkIqException(400, "Write a message first.");
+        if (message.Length > 5000) message = message[..5000];
+        var access = await _svc.AccessListAsync(_user.CompanyId, _user.UserId, id, ct);
+        var people = access.Where(e => e.TeamKey == null).Select(e => e.UserId).ToList();
+        var f = await _svc.GetAsync(_user.CompanyId, _user.UserId, id, ct);
+        var subject = string.IsNullOrWhiteSpace(p.Subject) ? f.Name : p.Subject!.Trim();
+        var sent = await HttpContext.RequestServices.GetRequiredService<WorkIqNotify>().CollaboratorsAsync(_user.CompanyId, _user.UserId, id, people, subject, message, ct);
+        return new { sent };
+    });
+
+    /// <summary>A person @mentioned in the file (smart chip): they get an email; someone who can't open the file is reported
+    /// so the writer can share it.</summary>
+    [HttpPost("files/{id:guid}/mention")]
+    public Task<ActionResult> Mention(Guid id, [FromBody] WorkIqMentionPayload p, CancellationToken ct) => Run(async () =>
+    {
+        await _svc.RequireAsync(_user.CompanyId, _user.UserId, id, WorkIqService.Editor, ct);
+        var canOpen = true;
+        try { await _svc.RequireAsync(_user.CompanyId, p.UserId, id, WorkIqService.Viewer, ct); }
+        catch (WorkIqException) { canOpen = false; }
+        if (canOpen)
+            await HttpContext.RequestServices.GetRequiredService<WorkIqNotify>().CommentAsync(_user.CompanyId, _user.UserId, p.UserId, id, Guid.Empty, "mentioned", null, null,
+                string.IsNullOrWhiteSpace(p.Text) ? "mentioned you in this file." : p.Text!, ct);
+        return new { emailed = canOpen, noAccess = !canOpen };
+    });
+
+    /// <summary>File › Version history › Name current version (editors).</summary>
+    // ---------------------------------------------------------------- document tabs
+    [HttpGet("files/{id:guid}/tabs")]
+    public Task<ActionResult> Tabs(Guid id, CancellationToken ct) => Run(() => _svc.TabsAsync(_user.CompanyId, _user.UserId, id, ct));
+
+    [HttpPost("files/{id:guid}/tabs")]
+    public Task<ActionResult> AddTab(Guid id, [FromBody] WorkIqTabPayload p, CancellationToken ct) =>
+        Run(() => _svc.AddTabAsync(_user.CompanyId, _user.UserId, id, p.Name, ct));
+
+    [HttpPatch("files/{id:guid}/tabs/{tabId:guid}")]
+    public Task<ActionResult> UpdateTab(Guid id, Guid tabId, [FromBody] WorkIqTabPayload p, CancellationToken ct) =>
+        Run(async () =>
+        {
+            if (p.Name != null) await _svc.RenameTabAsync(_user.CompanyId, _user.UserId, id, tabId, p.Name, ct);
+            if (p.Move is int by && by != 0) await _svc.MoveTabAsync(_user.CompanyId, _user.UserId, id, tabId, by, ct);
+            return await _svc.TabsAsync(_user.CompanyId, _user.UserId, id, ct);
+        });
+
+    [HttpDelete("files/{id:guid}/tabs/{tabId:guid}")]
+    public Task<ActionResult> DeleteTab(Guid id, Guid tabId, CancellationToken ct) =>
+        Run(async () => { await _svc.DeleteTabAsync(_user.CompanyId, _user.UserId, id, tabId, ct); return new { deleted = true }; });
+
+    /// <summary>The whole document as one Word file: every tab, each from a new page.</summary>
+    [HttpGet("files/{id:guid}/combined")]
+    public async Task<ActionResult> Combined(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var (bytes, name) = await _svc.CombinedAsync(_user.CompanyId, _user.UserId, id, ct);
+            Response.Headers.CacheControl = "no-store";
+            return File(bytes, WorkIqService.ContentTypeOf(name), name);
+        }
+        catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+    }
+
+    [HttpPatch("files/{id:guid}/versions/{version:int}")]
+    public Task<ActionResult> NameVersion(Guid id, int version, [FromBody] WorkIqVersionNote p, CancellationToken ct) => Run(async () =>
+    {
+        await _svc.RequireAsync(_user.CompanyId, _user.UserId, id, WorkIqService.Editor, ct);
+        var db = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+        var v = await db.WorkIqFileVersions.FirstOrDefaultAsync(x => x.FileId == id && x.Version == version, ct) ?? throw new WorkIqException(404, "That version doesn't exist.");
+        var note = (p.Note ?? "").Trim();
+        v.Note = note.Length == 0 ? null : note.Length > 64 ? note[..64] : note;
+        await db.SaveChangesAsync(ct);
+        return new { version, note = v.Note };
+    });
+
     /// <summary>Teams to share with (Access Management), with head counts.</summary>
     [HttpGet("teams")]
     public Task<ActionResult> Teams(CancellationToken ct) => Run(() => _svc.TeamsAsync(_user.CompanyId, ct));

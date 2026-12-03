@@ -506,7 +506,9 @@ export const $U = {
             const list = $U.color.palette(colorStore.palette),
                 k = key === undefined || key === null ? undefined : String(key);
             let hex: string;
-            if (k !== undefined && /^other$/i.test(k))
+            const fixed = k !== undefined ? colorStore.fixed?.[k] ?? colorStore.fixed?.[k.toLowerCase()] : undefined;
+            if (fixed && /^#[0-9a-f]{6}$/i.test(fixed)) hex = fixed;
+            else if (k !== undefined && /^other$/i.test(k))
                 hex = $U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light;
             else if (k !== undefined) {
                 colorStore.keys ??= {};
@@ -2003,6 +2005,17 @@ export const $U = {
                 .request(options)
                 .then((response) => Promise.resolve(response))
                 .catch((e) => {
+                    // the session still needs its second sign-in step: go to the code screen, no error toast
+                    if (e?.code == 403 && e?.response?.code == "mfa_required") {
+                        statuses.forEach((status) => (status.error = undefined));
+                        if (!m.route.get()?.startsWith("/mfa")) {
+                            try {
+                                sessionStorage.setItem("vp_mfa_return", m.route.get() || "/");
+                            } catch {}
+                            m.route.set("/mfa");
+                        }
+                        return Promise.reject(e);
+                    }
                     // a request the server refused for a reason the person can act on: say that reason, not "something went wrong"
                     const reason = [400, 403, 409, 422].includes(e?.code)
                             ? (e?.response?.message ?? e?.response?.error)
@@ -2394,6 +2407,7 @@ export const $U = {
             method = $V.api.hub.methods.chat,
             retryDelay = $V.sizes.chat.retry,
             onResponse,
+            onLost,
         }: {
             hub: VPTypeApp.HubInstance;
             transient: VPTypeAIChats.Transient;
@@ -2406,6 +2420,8 @@ export const $U = {
             retryDelay?: number;
             /** called with the answer once it is in the conversation (e.g. Explorer runs PulseIQ's query) */
             onResponse?: (response: any) => void;
+            /** the connection dropped before the answer arrived (the server keeps working and saves it): recover it */
+            onLost?: (question: string, askedAt: number) => void;
         }) => {
             if (hub.closed) return (transient.error = new Error("connection"));
             if (!hub.connected || transient.asking) {
@@ -2424,6 +2440,7 @@ export const $U = {
                             session,
                             retryDelay: delay * 2,
                             onResponse,
+                            onLost,
                         }),
                     delay,
                 );
@@ -2455,6 +2472,7 @@ export const $U = {
             }
             if (payload || message) {
                 transient.asking = true;
+                const askedAt = Date.now();
                 // steps of this question go to this chat (not whichever chat registered the listener last)
                 hub.connection && $U.socket.bindSteps({ connection: hub.connection, conversations, wrapper });
                 scroll();
@@ -2491,6 +2509,10 @@ export const $U = {
                     })
                     .catch((error) => {
                         console.log("invoke_error", error);
+                        // a dropped connection (network blip, reconnect) cancels the call but not the work on the
+                        // server, which saves the answer to the chat: let the page wait for it instead of failing
+                        if (message)
+                            return (onLost ?? ((q: string, t: number) => $U.socket.recover({ question: q, askedAt: t, transient, conversations, wrapper })))(message, askedAt);
                         transient.error = error;
                     })
                     .finally(() => {
@@ -2498,6 +2520,55 @@ export const $U = {
                         m.redraw();
                     });
             }
+        },
+        /**
+         * The connection dropped while an answer was being made: the server finishes and saves it to the person's
+         * chat. Look for it among their newest chats (the one whose last question is this one, with an answer after
+         * it) and put the answer into this conversation; give up after about 20 minutes.
+         */
+        recover: ({
+            question,
+            askedAt,
+            transient,
+            conversations,
+            wrapper,
+        }: {
+            question: string;
+            askedAt: number;
+            transient: VPTypeAIChats.Transient;
+            conversations: VPTypeAIChats.Conversations;
+            wrapper?: Element | null;
+        }) => {
+            const plain = (h: any) => String(h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const q = plain(question);
+            transient.recovering = true;
+            $U.toast.open({ type: "warning", message: $L.l5724 });
+            let tries = 0;
+            const look = async () => {
+                if (!transient.recovering) return;
+                tries++;
+                try {
+                    const list: any = await $U.http.query({ url: $V.api.endpoints.threads.collection, params: { limit: 5 }, background: true } as any);
+                    for (const t of ((list?.data ?? list ?? []) as Array<any>).filter((t) => !t.updatedAt || new Date(t.updatedAt).getTime() >= askedAt - 60000)) {
+                        const res: any = await $U.http.query({ url: $V.api.endpoints.threads.document.replace(":id", String(t.id)), background: true } as any);
+                        const conv: Array<any> = (res?.data ?? res)?.conversations ?? [];
+                        const i = conv.map((c) => c?.type).lastIndexOf("prompt");
+                        const answer = i >= 0 && plain(conv[i]?.html) == q ? conv.slice(i + 1).filter((c) => c?.type && c.type != "prompt" && c.type != "thought") : [];
+                        if (!answer.length) continue;
+                        transient.recovering = false;
+                        conversations.push(...answer);
+                        m.redraw();
+                        await $U.dom.nextFrame();
+                        wrapper?.querySelector(".ConversationList > [data-last]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        return;
+                    }
+                } catch {
+                    /* keep looking */
+                }
+                if (tries < 120) setTimeout(look, 10000);
+                else ((transient.recovering = false), (transient.error = new Error("connection")), m.redraw());
+            };
+            setTimeout(look, 5000);
         },
         /**
          * Routes the hub's reasoning steps into one conversation list. Several chats can share a hub connection

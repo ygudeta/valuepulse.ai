@@ -21,6 +21,7 @@ import {
     emphasize,
 } from "@modules/aichats/AnswerContext";
 import { EntityAvatar } from "@elements/EntityAvatar";
+import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
 const fixTextResponse = (text?: string) =>
@@ -810,6 +811,8 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                     return doc ? <li data-chunk-document>{m(WorkFileCard, { doc })}</li> : null;
                 }
                 switch (chunk.type) {
+                    case "investigation":
+                        return m(ChunkInvestigation, { chunk, action });
                     case "introduction":
                         return m(ChunkIntroduction, { action, chunk });
                     case "html":

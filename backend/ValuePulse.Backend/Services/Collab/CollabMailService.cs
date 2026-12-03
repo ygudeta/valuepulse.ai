@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MailKit;
@@ -60,6 +61,25 @@ public sealed class CollabMailService
     private string? C(string key) => _cfg[$"Collab:{key}"];
     private string Domain => C("MailDomain") ?? "";
     private bool TrustLocal => string.Equals(C("TrustLocalCertificates"), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Tells local recipients' open Mail pages that something arrived, so it shows now instead of on the next poll.</summary>
+    private async Task NotifyDeliveredAsync(long companyId, MimeMessage msg, CancellationToken ct)
+    {
+        try
+        {
+            var addrs = msg.To.Mailboxes.Concat(msg.Cc.Mailboxes).Concat(msg.Bcc.Mailboxes)
+                .Select(a => a.Address.ToLowerInvariant()).Distinct().ToList();
+            var users = await _db.CollabMailboxes.Where(m => m.CompanyId == companyId && addrs.Contains(m.Address.ToLower()))
+                .Select(m => m.UserId.ToString()).ToListAsync(ct);
+            if (users.Count == 0) return;
+            var hub = _services.GetService<Microsoft.AspNetCore.SignalR.IHubContext<CollabHub>>();
+            if (hub != null) await hub.Clients.Users(users).SendAsync("collabMail", new { subject = msg.Subject }, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogDebug(ex, "Mail arrival push skipped");
+        }
+    }
 
     // ---- mailbox ----
 
@@ -514,6 +534,7 @@ public sealed class CollabMailService
             else await smtp.SendAsync(msg, ct);
             await smtp.DisconnectAsync(true, ct);
         }
+        await NotifyDeliveredAsync(companyId, msg, ct);
         var sent = await RoleFolderAsync(imap, "sent", ct);
         if (sent != null) await sent.AppendAsync(msg, MessageFlags.Seen, ct);
         await imap.DisconnectAsync(true, ct);

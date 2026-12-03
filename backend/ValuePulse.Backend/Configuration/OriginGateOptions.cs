@@ -5,8 +5,8 @@ public sealed class OriginGateOptions
 {
     public const string SectionName = "OriginGate";
 
-    /// <summary>When false, the middleware is a no-op (typical for local development).</summary>
-    public bool Enabled { get; set; }
+    /// <summary>On by default; turning it off removes the cross-site request forgery defence.</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>Request path prefixes that skip origin validation (e.g. Hangfire dashboard, OpenAPI, static HTML under wwwroot).</summary>
     public string[] ExemptPathPrefixes { get; set; } = ["/hangfire", "/openapi", "/Page"];

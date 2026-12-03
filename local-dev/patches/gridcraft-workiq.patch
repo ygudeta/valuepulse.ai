@@ -1,0 +1,99 @@
+diff --git a/apps/gridcraft-web/src/web.rs b/apps/gridcraft-web/src/web.rs
+index 1108c4c1..2177a40d 100644
+--- a/apps/gridcraft-web/src/web.rs
++++ b/apps/gridcraft-web/src/web.rs
+@@ -69,7 +69,9 @@ pub fn start() {
+                     // everything, as the default does.
+                     if let Some(chrome) = query_param("chrome") {
+                         match chrome.as_str() {
+-                            "none" => app.chrome = gridcraft_ui_egui::Chrome { title_bar: false, file_tab: false },
++                            "none" => app.chrome = gridcraft_ui_egui::Chrome { title_bar: false, file_tab: false, ribbon: true },
++                            // ValuePulse: WorkIQ draws its own command box, tool rail and selection toolbar
++                            "workiq" => app.chrome = gridcraft_ui_egui::Chrome { title_bar: false, file_tab: false, ribbon: false },
+                             "notitlebar" => app.chrome.title_bar = false,
+                             "nofiletab" => app.chrome.file_tab = false,
+                             _ => {}
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index 94b6b01e..788fa5ee 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -226,7 +226,9 @@ impl SheetApp {
+             // File tab: the Backstage view replaces everything below the title bar.
+             backstage::show(self, ui);
+         } else {
+-            ribbon::show(self, ui);
++            if self.chrome.ribbon {
++                ribbon::show(self, ui);
++            }
+             widgets::notice_bar(self, ui);
+             // Python mode edits only in the formula bar: it shows while a Python edit is open,
+             // also when the preference hides it.
+diff --git a/crates/ui-egui/src/app/commands.rs b/crates/ui-egui/src/app/commands.rs
+index 6dff45cb..d9507a1b 100644
+--- a/crates/ui-egui/src/app/commands.rs
++++ b/crates/ui-egui/src/app/commands.rs
+@@ -158,6 +158,11 @@ impl SheetApp {
+                 self.ui.ribbon_tab = p.get("tab").and_then(Json::as_str).unwrap_or("Home").to_string();
+                 Ok(Json::Null)
+             }
++            "ui.hostRibbon" => {
++                // ValuePulse: the hosting page's "All tools" shows (or hides again) the ribbon
++                self.chrome.ribbon = p.get("on").and_then(Json::as_bool).unwrap_or(!self.chrome.ribbon);
++                Ok(json!({"on": self.chrome.ribbon}))
++            }
+             "view.collapseRibbon" => {
+                 self.ui.ribbon_collapsed = !self.ui.ribbon_collapsed;
+                 Ok(Json::Null)
+diff --git a/crates/ui-egui/src/control.rs b/crates/ui-egui/src/control.rs
+index 602d5ccd..d1b65995 100644
+--- a/crates/ui-egui/src/control.rs
++++ b/crates/ui-egui/src/control.rs
+@@ -263,6 +263,7 @@ pub fn handle(app: &mut SheetApp, ctx: &egui::Context, method: &str, p: &Json) -
+                 ("ui.ribbonTab", "Ribbon Tab", ""),
+                 ("app.checkForUpdates", "Check for Updates…", ""),
+                 ("view.collapseRibbon", "Collapse Ribbon", ""),
++                ("ui.hostRibbon", "Show Ribbon (host)", "{on?: bool} (toggles without it) → {on}"),
+                 (
+                     "view.expandFormulaBar",
+                     "Expand Formula Bar",
+diff --git a/crates/ui-egui/src/services.rs b/crates/ui-egui/src/services.rs
+index 20b8da85..211160d2 100644
+--- a/crates/ui-egui/src/services.rs
++++ b/crates/ui-egui/src/services.rs
+@@ -61,10 +61,13 @@ pub struct Chrome {
+     /// The ribbon's File tab and the Backstage view it opens (also reached by keyboard and
+     /// commands such as `ui.backstage`).
+     pub file_tab: bool,
++    /// ValuePulse: the ribbon and its tab row. A host with its own toolbar (`?chrome=workiq`) leaves it
++    /// undrawn until it turns it back on with `ui.hostRibbon` (its "All tools").
++    pub ribbon: bool,
+ }
+ 
+ impl Default for Chrome {
+     fn default() -> Self {
+-        Chrome { title_bar: true, file_tab: true }
++        Chrome { title_bar: true, file_tab: true, ribbon: true }
+     }
+ }
+diff --git a/crates/ui-egui/tests/it/host_chrome.rs b/crates/ui-egui/tests/it/host_chrome.rs
+index f1105bf1..5c47bd70 100644
+--- a/crates/ui-egui/tests/it/host_chrome.rs
++++ b/crates/ui-egui/tests/it/host_chrome.rs
+@@ -31,7 +31,7 @@ fn the_title_bar_and_file_tab_are_drawn_by_default() {
+ #[test]
+ fn a_host_can_leave_out_the_title_bar_and_the_file_tab() {
+     let full = harness(Chrome::default());
+-    let h = harness(Chrome { title_bar: false, file_tab: false });
++    let h = harness(Chrome { title_bar: false, file_tab: false, ribbon: true });
+     assert!(h.query_by_label("AutoSave").is_none(), "no title bar");
+     assert!(h.query_by_label("File").is_none(), "no File tab");
+     // The ribbon tabs are painted text, so measure the move with the first ribbon control.
+@@ -43,7 +43,7 @@ fn a_host_can_leave_out_the_title_bar_and_the_file_tab() {
+ 
+ #[test]
+ fn without_the_file_tab_the_backstage_view_never_opens() {
+-    let mut h = harness(Chrome { title_bar: true, file_tab: false });
++    let mut h = harness(Chrome { title_bar: true, file_tab: false, ribbon: true });
+     h.state_mut().open_backstage(Page::Home);
+     h.run_steps(3);
+     assert!(h.state().backstage.is_none(), "opening Backstage directly is ignored");

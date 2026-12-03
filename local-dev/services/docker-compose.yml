@@ -26,6 +26,12 @@ services:
     container_name: vp-sqlglot
     restart: unless-stopped
     ports: ["127.0.0.1:8000:8000"]
+  gotenberg:
+    # Server-side rendering for emailed dashboards: the deck's .pptx → PDF (LibreOffice inside). Makes no outside calls.
+    image: gotenberg/gotenberg:8
+    container_name: vp-gotenberg
+    restart: unless-stopped
+    ports: ["127.0.0.1:3010:3000"]
   decisioniq:
     build:
       context: ../../ValuePulse.Backend-master/decisioniq_api
@@ -45,6 +51,52 @@ services:
     container_name: vp-spark
     restart: unless-stopped
     ports: ["127.0.0.1:15002:15002", "127.0.0.1:4040:4040"]
+  s3:
+    # S3-compatible object storage for the local Iceberg catalog (MinIO images are no longer published)
+    image: chrislusf/seaweedfs:3.97
+    container_name: vp-s3
+    restart: unless-stopped
+    environment:
+      ICEBERG_S3_ACCESS_KEY: ${ICEBERG_S3_ACCESS_KEY}
+      ICEBERG_S3_SECRET_KEY: ${ICEBERG_S3_SECRET_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        printf '{"identities":[{"name":"iceberg","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}'
+        "$$ICEBERG_S3_ACCESS_KEY" "$$ICEBERG_S3_SECRET_KEY" > /tmp/s3.json &&
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=256 -volume.max=50 -ip=vp-s3 -ip.bind=0.0.0.0
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["s3-data:/data"]
+  polaris-db:
+    image: postgres:16-alpine
+    container_name: vp-polaris-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: polaris
+      POSTGRES_USER: polaris
+      POSTGRES_PASSWORD: ${POLARIS_DB_PASSWORD}
+    volumes: ["polaris-db:/var/lib/postgresql/data"]
+  polaris:
+    # Apache Polaris: an Iceberg REST catalog (the engine behind Snowflake Open Catalog) to register in ValuePulse by hand.
+    # First time only, set up the realm and root credentials:
+    #   docker run --rm --network valuepulse-services_default -e quarkus.datasource.jdbc.url=jdbc:postgresql://vp-polaris-db:5432/polaris \
+    #     -e quarkus.datasource.username=polaris -e quarkus.datasource.password=$POLARIS_DB_PASSWORD \
+    #     apache/polaris-admin-tool:1.1.0-incubating bootstrap -r POLARIS -c POLARIS,root,$POLARIS_ROOT_SECRET
+    image: apache/polaris:1.1.0-incubating
+    container_name: vp-polaris
+    restart: unless-stopped
+    depends_on: [polaris-db, s3]
+    environment:
+      polaris.realm-context.realms: POLARIS
+      polaris.persistence.type: relational-jdbc
+      quarkus.datasource.jdbc.url: jdbc:postgresql://vp-polaris-db:5432/polaris
+      quarkus.datasource.username: polaris
+      quarkus.datasource.password: ${POLARIS_DB_PASSWORD}
+      quarkus.otel.sdk.disabled: "true"
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${ICEBERG_S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${ICEBERG_S3_SECRET_KEY}
+    ports: ["127.0.0.1:8181:8181", "127.0.0.1:8182:8182"]
   airflow:
     image: apache/airflow:2.10.5-python3.11
     container_name: vp-airflow
@@ -60,6 +112,8 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["airflow-home:/opt/airflow"]
 volumes:
+  s3-data:
+  polaris-db:
   trino-catalogs:
   arango-data:
   arango-apps:

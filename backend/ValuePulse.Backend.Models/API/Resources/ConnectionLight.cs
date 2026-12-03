@@ -25,6 +25,10 @@ namespace ValuePulse.Backend.Models.API.Settings
         [JsonProperty("platform")]
         public PlatformProfile Platform { get; set; }
 
+        /// <summary>What the connection covers (not secret): the Databricks catalog, Snowflake database or BigQuery project.</summary>
+        [JsonProperty("scope", NullValueHandling = NullValueHandling.Ignore)]
+        public string? Scope { get; set; }
+
         [JsonProperty("permissions")]
         public List<GovernancePermissionItemDto> Permissions { get; set; } = new();
     }

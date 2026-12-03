@@ -3,6 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { OntologyPathGraph } from "@modules/aichats/OntologyPathGraph";
 
 interface ThoughtSteps {
     thinking?: boolean;
@@ -16,7 +17,7 @@ const ThoughtSteps: m.Component<ThoughtSteps> = {
     view: ({ attrs: { thinking, steps, isDecimal, isParentLast, isNested } }) =>
         !!steps?.length && (
             <ul data-thought-steps>
-                {steps.map(({ title, flag, html, items, style }, index) => {
+                {steps.map(({ title, flag, html, items, style, graph }, index) => {
                     const isLastInGroup = steps.length == index + 1,
                         isSelfLastInLast = isLastInGroup && (isParentLast || isNested === undefined);
                     return (
@@ -47,6 +48,8 @@ const ThoughtSteps: m.Component<ThoughtSteps> = {
                                         {m.trust(html)}
                                     </div>
                                 )}
+                                {/* the ontology path the answer uses: stays open (it is what the step is about) */}
+                                {graph?.nodes?.length ? m(OntologyPathGraph, { graph }) : null}
                                 {/** Recursive steps */}
                                 {m(ThoughtSteps, {
                                     steps: items,

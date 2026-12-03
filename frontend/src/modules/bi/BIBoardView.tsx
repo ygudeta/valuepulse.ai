@@ -7,6 +7,8 @@ import { NoData } from "@elements/NoData";
 import { PageWrapper } from "@elements/PageWrapper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
+import { exportBoard, type ExportKind } from "@modules/bi/biExport";
+import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { BIFilterBar, applyBoardFilters, filterKind } from "./BIWidgetsFilter";
 import { BIBoardAnalysis } from "./BIBoardAnalysis";
@@ -87,6 +89,8 @@ export const BIBoardView: m.ClosureComponent = () => {
         live: { widgets: number; live: number; ms: number; rows: number; bytes: number; loading: boolean } | null =
             null,
         gridWrapper: HTMLElement,
+        /** PDF / PowerPoint export in progress: the page being captured */
+        exporting: "data" | "file" | null = null,
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
         activePage = (m.route.param("page") as string | undefined) || undefined;
     const filterPayload = {} as Record<string, any>,
@@ -116,6 +120,29 @@ export const BIBoardView: m.ClosureComponent = () => {
                 url.searchParams.set("page", id);
                 history.replaceState(history.state, "", url);
             } catch {}
+        },
+        /** Every page in turn on screen, captured once its charts have drawn, then back to the page the reader was on */
+        /** The board as a WorkIQ deck (PowerPoint, PDF or PNG slides), with the filters on screen */
+        exportAs = async (kind: ExportKind) => {
+            const board = biboardState.data;
+            if (!board || exporting) return;
+            exporting = "data";
+            m.redraw();
+            try {
+                const n = await exportBoard({
+                    kind,
+                    board,
+                    filters: filterPayload,
+                    onStage: (stage) => ((exporting = stage), m.redraw()),
+                });
+                $U.toast.open({ type: "success", message: $L.l5358.replace("%n%", String(n)) });
+            } catch (e: any) {
+                console.error(e);
+                $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });
+            } finally {
+                exporting = null;
+                m.redraw();
+            }
         },
         callbacks = {
             update: getFreshView,
@@ -308,6 +335,12 @@ export const BIBoardView: m.ClosureComponent = () => {
                                             : `${$L.l3052} · ${live.live}/${live.widgets} · ${(live.ms / 1000).toFixed(1)}s`}
                                     </small>
                                 )}
+                                {exporting && (
+                                    <small data-exporting>
+                                        <i class="vp:i-[svg-spinners--ring-resize]" />
+                                        {exporting == "data" ? $L.l5357 : $L.l5432}
+                                    </small>
+                                )}
                                 {/** Refreshed */}
                                 <small>
                                     <i class={$A.icons.ui.clockCircle} />
@@ -320,6 +353,8 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     propagate: false,
                                     callbacks,
                                     wrapper: () => gridWrapper,
+                                    onExport: exportAs,
+                                    onDeliveries: () => $U.dialog.open(BIBoardDeliveries, { board }),
                                     refresh: {
                                         before: () => (busy = true),
                                         after: () => {

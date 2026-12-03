@@ -1,4 +1,6 @@
 import m from "mithril";
+import { ontologyEngine } from "@modules/products/OntologyEngine";
+import { RowActions } from "@modules/products/OntologyActions";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -93,6 +95,7 @@ const trailKey = (trail: TypeTrail) => {
                         key: list.entity.key,
                         limit: $V.sizes.graph.limits.instances,
                         ...context,
+                        ...ontologyEngine.params(productId),
                     },
                 })),
             );
@@ -425,7 +428,10 @@ export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, 
                                                           options: { mode: "tooltip" },
                                                           anchor: (
                                                               <span class="vp:inline-flex vp:items-center vp:gap-1 vp:text-warning">
-                                                                  <i class="vp:i-[hugeicons--alert-02]" aria-label={$L.l831} />
+                                                                  <i
+                                                                      class="vp:i-[hugeicons--alert-02]"
+                                                                      aria-label={$L.l831}
+                                                                  />
                                                                   {name}
                                                               </span>
                                                           ),
@@ -437,7 +443,7 @@ export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, 
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {instances.map(({ key, values }, index) => {
+                                    {instances.map(({ key, values, fields }: any, index) => {
                                         const label = String(values?.[0] ?? key);
                                         return (
                                             <tr>
@@ -456,6 +462,13 @@ export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, 
                                                                 anchor: exploreChevron(disabled),
                                                             })}
                                                         {index + 1 + skip}
+                                                        {/** ⚡ actions on this row (ground an aircraft...) */}
+                                                        {m(RowActions, {
+                                                            productId: product.id,
+                                                            entityKey: list.entity.key,
+                                                            entityName: list.entity.name,
+                                                            fields,
+                                                        })}
                                                     </div>
                                                 </th>
                                                 {properties?.map((_, column) => (

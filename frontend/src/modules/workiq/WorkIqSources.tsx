@@ -10,7 +10,8 @@ import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Conne
  * Enterprise (company files and catalog), or only Web Search. A named product (Product ›) is always the one used.
  */
 export type SourcesState = { mode: "auto" | "enterprise" | "websearch" };
-export const researchOf = (s: SourcesState) => (s.mode == "enterprise" ? "enterprise" : s.mode == "websearch" ? "web" : "auto");
+export const researchOf = (s: SourcesState) =>
+    s.mode == "enterprise" ? "enterprise" : s.mode == "websearch" ? "web" : "auto";
 
 /** The + button and its menu (Enterprise, Web Search, Connectors ›, Product ›) */
 export const WorkIqSourcesButton: m.Component<{
@@ -26,7 +27,13 @@ export const WorkIqSourcesButton: m.Component<{
         m(FloatingPopper, {
             options: { placement: "top-start", arrow: true },
             anchor: (
-                <button type="button" data-sources-plus class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm" disabled={disabled} title={$L.l2112}>
+                <button
+                    type="button"
+                    data-sources-plus
+                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
+                    disabled={disabled}
+                    title={$L.l2112}
+                >
                     <i class="vp:i-[solar--add-circle-linear] vp:text-lg" />
                 </button>
             ),
@@ -34,14 +41,20 @@ export const WorkIqSourcesButton: m.Component<{
                 <ul class="vp:sh-menu" data-sources-menu>
                     {/** modes: switches, the menu stays open */}
                     <li>
-                        <button data-menu-toggle onclick={() => (state.mode = state.mode == "enterprise" ? "auto" : "enterprise")}>
+                        <button
+                            data-menu-toggle
+                            onclick={() => (state.mode = state.mode == "enterprise" ? "auto" : "enterprise")}
+                        >
                             <i class={$A.icons.ui.building} />
                             <span>{$L.l424}</span>
                             <span data-switch data-on={state.mode == "enterprise" ? "" : undefined} />
                         </button>
                     </li>
                     <li>
-                        <button data-menu-toggle onclick={() => (state.mode = state.mode == "websearch" ? "auto" : "websearch")}>
+                        <button
+                            data-menu-toggle
+                            onclick={() => (state.mode = state.mode == "websearch" ? "auto" : "websearch")}
+                        >
                             <i class={$A.icons.ui.globe} />
                             <span>{$L.l423}</span>
                             <span data-switch data-on={state.mode == "websearch" ? "" : undefined} />
@@ -73,7 +86,10 @@ export const WorkIqSourcesButton: m.Component<{
                                     <div data-connectors-flyout>
                                         <ul class="vp:sh-menu">
                                             {apps.map((c) => (
-                                                <li data-app-status title={c.account ? `${c.name} · ${c.account}` : c.name}>
+                                                <li
+                                                    data-app-status
+                                                    title={c.account ? `${c.name} · ${c.account}` : c.name}
+                                                >
                                                     <span data-app-tile>
                                                         <i class={connectorIcon[c.provider] ?? connectorIcon.custom} />
                                                     </span>
@@ -91,7 +107,13 @@ export const WorkIqSourcesButton: m.Component<{
                                             )}
                                             <li data-menu-divider />
                                             <li>
-                                                <button onclick={() => (closeFlyout(), close(), $U.dialog.open(ConnectorsDialog, {}))}>
+                                                <button
+                                                    onclick={() => (
+                                                        closeFlyout(),
+                                                        close(),
+                                                        $U.dialog.open(ConnectorsDialog, {})
+                                                    )}
+                                                >
                                                     <i class="vp:i-[solar--add-circle-linear]" />
                                                     <span>{apps.length ? $L.l2894 : $L.l2897}</span>
                                                 </button>
@@ -140,8 +162,22 @@ export const WorkIqSourcesButton: m.Component<{
 /** the pill beside +: where PulseIQ looks right now (click it to go back to Auto) */
 export const WorkIqSourcesPill: m.Component<{ state: SourcesState }> = {
     view: ({ attrs: { state } }) => (
-        <button type="button" data-sources-pill data-mode={state.mode} onclick={() => (state.mode = "auto")} title={state.mode != "auto" ? $L.l209 : undefined}>
-            <i class={state.mode == "enterprise" ? $A.icons.ui.building : state.mode == "websearch" ? $A.icons.ui.globe : "vp:i-[hugeicons--sparkles]"} />
+        <button
+            type="button"
+            data-sources-pill
+            data-mode={state.mode}
+            onclick={() => (state.mode = "auto")}
+            title={state.mode != "auto" ? $L.l209 : undefined}
+        >
+            <i
+                class={
+                    state.mode == "enterprise"
+                        ? $A.icons.ui.building
+                        : state.mode == "websearch"
+                          ? $A.icons.ui.globe
+                          : "vp:i-[hugeicons--sparkles]"
+                }
+            />
             {state.mode == "enterprise" ? $L.l424 : state.mode == "websearch" ? $L.l423 : $L.l209}
             {state.mode != "auto" && <i class="vp:i-[hugeicons--cancel-01]" />}
         </button>

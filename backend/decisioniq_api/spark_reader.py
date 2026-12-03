@@ -51,18 +51,33 @@ def tables(spark, name: str) -> list[str]:
     return sorted(out)
 
 
-def read(remote: str, cat: dict, namespace: str, table: str, columns: list[str], limit: int):
+def read(remote: str, cat: dict, namespace: str, table: str, columns: list[str], limit: int, where: str | None = None):
+    """`where` is the scenario's row filter, built and validated by the backend (never user-typed SQL)."""
     t0 = time.perf_counter()
     spark = session(remote)
     try:
         name = register(spark, cat)
-        df = spark.table(f"{name}.{ident(namespace)}.{ident(table)}")
-        if columns:
-            df = df.select(*[ident(c) for c in columns])
-        tbl = df.limit(int(limit)).toArrow()
+
+        def load(vectorized: bool):
+            r = spark.read if vectorized else spark.read.option("vectorization-enabled", "false")
+            df = r.table(f"{name}.{ident(namespace)}.{ident(table)}")
+            if where:
+                df = df.where(where)
+            if columns:
+                df = df.select(*[ident(c) for c in columns])
+            return df.limit(int(limit)).toArrow()
+
+        try:
+            tbl = load(True)
+        except Exception as e:
+            # files written by other engines (e.g. Trino UPDATEs use Parquet v2 string encodings) can't be read by
+            # Iceberg's vectorized reader; the row reader handles them
+            if "vectorized reads" not in str(e):
+                raise
+            tbl = load(False)
     finally:
         spark.stop()
-    sql = f"SELECT {', '.join(columns) or '*'} FROM {cat['name']}.{namespace}.{table} LIMIT {limit}"
+    sql = f"SELECT {', '.join(columns) or '*'} FROM {cat['name']}.{namespace}.{table}{(' WHERE ' + where) if where else ''} LIMIT {limit}"
     return tbl, sql, round((time.perf_counter() - t0) * 1000, 1)
 
 

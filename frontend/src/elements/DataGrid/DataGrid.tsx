@@ -193,6 +193,8 @@ const isText = (t: string) => /VARCHAR|TEXT|STRING|CHAR/i.test(t);
 const sqlStr = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const nf = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const AVERAGED = /(rate|ratio|pct|percent|share|avg|average|mean|score|margin_pct)/i;
+/** identifiers (ORDER_ID, customerKey…): numbers, but summing them means nothing */
+const IDENTIFIER = { test: (n: string) => /(^|[_\s])(id|key)$/i.test(n) || /[a-z](Id|Key)$/.test(n) };
 const AGG_LABEL: Record<Agg, string> = {
     sum: $L.l2653,
     avg: $L.l2654,
@@ -452,7 +454,13 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
     const aggOf = (col: string): Agg => state.group.aggs[col] ?? (AVERAGED.test(col) ? "avg" : "sum");
     /** measures of a grouped view: the visible numeric columns that aren't groups */
     const measures = () =>
-        detailCols().filter((c) => isNum(c.type) && !grouped().includes(c.name) && !state.hidden.has(c.name));
+        detailCols().filter(
+            (c) =>
+                isNum(c.type) &&
+                !grouped().includes(c.name) &&
+                !state.hidden.has(c.name) &&
+                (!IDENTIFIER.test(c.name) || state.group.aggs[c.name] !== undefined),
+        );
     /** what the grid shows: detail columns, or groups + rolled-up measures + row count */
     const viewCols = (): Array<{ name: string; type: string }> => {
         const g = grouped();
@@ -514,9 +522,15 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
               `SELECT ${list}, 0 AS ${ident(ROWNUM)} FROM __vp_source__ AS s`
             : `SELECT ${list}, rowid AS ${ident(ROWNUM)} FROM ${ident(a.table)}`;
     };
+    /**
+     * A key as text that matches across types: 382, 382.0 and "382" are one key. Engines return the same column as an
+     * exact decimal or a double (Snowflake NUMBER through an Iceberg engine vs the warehouse), and their texts differ.
+     */
+    const keyText = (e: string) => `COALESCE(CAST(TRY_CAST(${e} AS DOUBLE) AS VARCHAR), CAST(${e} AS VARCHAR))`;
     /** a lookup: the other table rolled up per key (one row each), LEFT JOINed on the key */
     const lookupStep = (prev: string, lk: Lookup, i: number, portable: boolean, castWide = !portable) => {
-        const key = (e: string) => (lk.cast ? `CAST(${e} AS VARCHAR${portable ? "(4000)" : ""})` : e);
+        // in the browser a mixed-type key is compared as normalised text; the warehouse's SQL keeps a plain cast
+        const key = (e: string) => (lk.cast ? (portable ? `CAST(${e} AS VARCHAR(4000))` : keyText(e)) : e);
         const src = portable ? lk.path : ident(lk.table);
         const values = lk.cols.map((c, j) => {
             const v = LOOKUP_SQL[c.agg](ident(c.name));
@@ -1205,7 +1219,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         try {
             const editing = index !== undefined ? state.computed[index]!.name : undefined;
             const at = index ?? state.computed.length;
-            const all = [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)];
+            const all = [...baseCols().map((c) => c.name), ...state.computed.map((c) => c.name)];
             const f = parseFormula(`${name || `Column ${state.computed.length + 1}`} = ${text}`, all, name, editing);
             const before = namesBefore(at).filter((n) => n != editing);
             const expr = compile(f.ast, before, contextFor(at));
@@ -1255,7 +1269,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             const at = index ?? state.computed.length;
             const f = parseFormula(
                 `${name || "X"} = ${text}`,
-                [...a.columns.map((c) => c.name), ...state.computed.map((c) => c.name)],
+                [...baseCols().map((c) => c.name), ...state.computed.map((c) => c.name)],
                 name,
                 editing,
             );
@@ -1443,7 +1457,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 cands.map(async (c) => {
                     try {
                         const [r] = await sqlRows(
-                            `SELECT count(*)::BIGINT AS n, count(l.v)::BIGINT AS m FROM (SELECT DISTINCT CAST(${our} AS VARCHAR) AS v FROM ${from} AS d WHERE ${our} IS NOT NULL LIMIT 5000) AS o LEFT JOIN (SELECT DISTINCT CAST(${ident(c.name)} AS VARCHAR) AS v FROM ${ident(loaded.table)}) AS l ON o.v = l.v`,
+                            `SELECT count(*)::BIGINT AS n, count(l.v)::BIGINT AS m FROM (SELECT DISTINCT ${keyText(our)} AS v FROM ${from} AS d WHERE ${our} IS NOT NULL LIMIT 5000) AS o LEFT JOIN (SELECT DISTINCT ${keyText(ident(c.name))} AS v FROM ${ident(loaded.table)}) AS l ON o.v = l.v`,
                         );
                         return { name: c.name, type: c.type, rate: Number(r?.n) ? Number(r?.m) / Number(r?.n) : 0 };
                     } catch {
@@ -1482,7 +1496,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                 .forEach((c) => lp.chosen.add(c.name));
         for (const c of lp.loaded.columns) lp.aggs[c.name] = lp.unique ? "value" : isNum(c.type) ? "sum" : "count";
         const [p] = await sqlRows(
-            `SELECT count(*)::BIGINT AS total, count(CASE WHEN CAST(${ident(lp.col)} AS VARCHAR) IN (SELECT CAST(${k} AS VARCHAR) FROM ${t}) THEN 1 END)::BIGINT AS matched FROM ${detail("local", 0)} AS d`,
+            `SELECT count(*)::BIGINT AS total, count(CASE WHEN ${keyText(ident(lp.col))} IN (SELECT ${keyText(k)} FROM ${t}) THEN 1 END)::BIGINT AS matched FROM ${detail("local", 0)} AS d`,
         );
         lp.preview = { matched: Number(p?.matched ?? 0), total: Number(p?.total ?? 0) };
         m.redraw();
@@ -3155,6 +3169,9 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                         <canvas />
                         <div
                             data-grid-scroll
+                            // the canvas draws the headers: their layout (row-number gutter, then each column's name and
+                            // width) for automation and assistive tools that need a column's position
+                            data-grid-cols={JSON.stringify([numWidth(), visibleCols().map((c) => [c.name, widthOf(c)])])}
                             tabindex={0}
                             onkeydown={onKey}
                             onmousedown={(ev: MouseEvent) => {

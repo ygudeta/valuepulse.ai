@@ -12,6 +12,32 @@ import { ProductOptions } from "@modules/products/ProductOptions";
 import { ProductDetails } from "@modules/products/ProductDetails";
 import { ProductGlossary } from "@modules/products/ProductGlossary";
 import { ProductInsights } from "@modules/products/ProductInsights";
+import { AccessNeeded, accessState } from "@modules/access/AccessNeeded";
+
+/**
+ * The Insights tab, checked with the server first (the drawer may open from a link without the product's own
+ * permissions): people who can read the data see the insights; others see what it is and how to get access.
+ */
+const ProductInsightsGate: m.ClosureComponent<{
+    entity: VPTypeProducts.CompoundLight;
+    state: any;
+    dialog: any;
+    extras: any;
+}> = ({ attrs }) => {
+    let can: boolean | null = null;
+    accessState({ productId: attrs.entity.id })
+        .then((r) => (can = r.canRead || r.state == "ok"))
+        .catch(() => (can = true))
+        .finally(() => m.redraw());
+    return {
+        view: ({ attrs: a }) =>
+            can == null
+                ? m("div", { class: "vp:min-h-40" })
+                : can
+                  ? m(ProductInsights as any, a)
+                  : m(AccessNeeded, { productId: a.entity.id, inProduct: true }),
+    };
+};
 import { ProductSemantics } from "@modules/products/ProductSemantics";
 import { ProductDecisions } from "@modules/products/ProductDecisions";
 
@@ -25,6 +51,7 @@ interface ProductRecords extends VPTypeApp.DialogAttributes {
 }
 
 export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) => {
+    const canInsights = $U.auth.can($A.permissions.productInsightsRead, $A.scopes.products, attrs.entity);
     const { entity } = attrs,
         dialog = attrs as Required<VPTypeApp.DialogAttributes>,
         status = attrs._status,
@@ -65,14 +92,15 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
             },
             insights: {
                 label: $L.l164,
-                icon: $A.icons.ui.chartHistogram,
-                component: ProductInsights,
+                // people who can find the product but not read its data see the tab locked, with how to get access
+                icon: canInsights ? $A.icons.ui.chartHistogram : "vp:i-[hugeicons--square-lock-02]",
+                component: ProductInsightsGate,
                 state: $U.http.document({
                     status,
                     path: $V.api.endpoints.products.insights,
                     params: { id: entity.id },
                 }),
-                allowed: $U.auth.can($A.permissions.productInsightsRead, $A.scopes.products, entity),
+                allowed: canInsights || $U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity),
                 size: "large",
             },
             semantics: {
@@ -96,7 +124,8 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                     path: $V.api.endpoints.products.decisions,
                     params: { id: entity.id },
                 }),
-                allowed: entity.kit == "360" && $U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity),
+                allowed:
+                    entity.kit == "360" && $U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity),
                 size: "mega",
             },
             permissions: {

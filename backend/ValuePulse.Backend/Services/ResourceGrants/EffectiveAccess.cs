@@ -228,7 +228,7 @@ public sealed class EffectiveAccessService
     {
         var ids = only?.ToHashSet();
         var users = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && (ids == null || ids.Contains(u.Id)))
-            .Select(u => new { u.Id, u.RoleId, u.Status }).ToListAsync();
+            .Select(u => new { u.Id, u.RoleId, u.Status, u.Kind }).ToListAsync();
         var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == companyId).ToListAsync();
         var roleById = new Dictionary<long, (RoleDB Role, Dictionary<string, List<string>> Scopes)>();
         foreach (var r in roles)
@@ -264,7 +264,8 @@ public sealed class EffectiveAccessService
 
             // teams: Everyone (active people), the teams they are in, and what those inherit
             var direct = teams.Where(t => !t.Everyone && t.Members.Any(m => m.UserId == u.Id)).ToList();
-            if (active && everyone != null) ea.Teams.Add((everyone, "member", true));
+            // integrations get their role and explicit grants only, not what every person gets
+            if (active && everyone != null && u.Kind != "service") ea.Teams.Add((everyone, "member", true));
             foreach (var t in direct) ea.Teams.Add((t, t.Members.First(m => m.UserId == u.Id).Type, true));
             var counted = new HashSet<string>();
             foreach (var (t, _, _) in ea.Teams.ToList())

@@ -13,8 +13,11 @@ namespace ValuePulse.Backend.API.Configuration
         /// <summary>Optional literal FK when provisioning external users. If missing or not present in <c>Roles</c>, the linker resolves by <see cref="DefaultProvisionRoleName"/>.</summary>
         public long? DefaultRoleId { get; set; }
 
-        /// <summary>Used when <see cref="DefaultRoleId"/> is absent or invalid. Prefer role rows scoped to <see cref="DefaultCompanyId"/>, then any company.</summary>
-        public string DefaultProvisionRoleName { get; set; } = "Admin";
+        /// <summary>
+        /// Optional role name for auto-provisioned people (in that company). Empty (the default): "New member", which holds
+        /// no permissions itself. Never default to an administrative role: anyone who can sign in would become one.
+        /// </summary>
+        public string DefaultProvisionRoleName { get; set; } = "";
 
         /// <summary>Login is rejected (case-insensitive) if the user status matches an entry in this list.</summary>
         public string[] BlockedUserStatuses { get; set; } = ["inactive", "disabled"];

@@ -17,6 +17,8 @@ namespace ValuePulse.Backend.Models.API.Products
         public string Status { get; set; } // TypeEnums.FlagsEntityStatus
         public string Kit { get; set; } // TypeEnums.FlagsProductKit
         public Certification Certification { get; set; }
+        /// <summary>internal (default), confidential or restricted</summary>
+        public string Sensitivity { get; set; } = "internal";
         public Department Department { get; set; }
 
         [JsonPropertyName("symbol")]

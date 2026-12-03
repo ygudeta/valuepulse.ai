@@ -276,6 +276,126 @@ public sealed class ComposableEngineService
         }
     }
 
+    // ------------------------------------------------------------------ Ontology: read through an engine
+
+    /// <summary>An engine ready to read a connection's tables: catalogs resolved (fresh tokens, Trino catalogs registered).</summary>
+    public sealed class EnginePlan
+    {
+        public ComposableEngineDoc Engine { get; init; } = null!;
+        public List<EngineCatalog> Serving { get; init; } = new();
+        public List<ResolvedCatalog> Resolved { get; init; } = new();
+        public List<string> Namespaces { get; init; } = new();
+        public string Source { get; init; } = "";
+        public string Target { get; init; } = "";
+        public string? Platform { get; init; }
+        public string Label => $"{Engine.Name} ({Engine.Type})";
+        /// <summary>How many of one request's queries run at once. Trino: two, since a burst of parallel metadata lookups
+        /// through the catalog (BigLake via the relay) stalled its analysis for over a minute. Others: six.</summary>
+        public SemaphoreSlim Gate { get; init; } = new(6, 6);
+    }
+
+    /// <summary>
+    /// Prepares <paramref name="engineKey"/> to read <paramref name="conn"/>'s tables. Done once per request: it uses the
+    /// database, so the queries that follow (often run in parallel) only transpile and execute.
+    /// </summary>
+    public async Task<EnginePlan> PlanAsync(string engineKey, ConnectionDB conn, CancellationToken ct)
+    {
+        var engine = await LoadAsync(engineKey, ct);
+        var same = await SameSourceAsync(conn, ct);
+        var serving = engine.Catalogs.Where(c => same(c.ConnectionId)).ToList();
+        if (serving.Count == 0) throw new EngineException(400, $"{engine.Name} has no Iceberg catalog for {conn.Name}.");
+        var resolved = new List<ResolvedCatalog>();
+        foreach (var c in serving) resolved.Add(await ResolveAsync(c, ct));
+        if (engine.Type == "trino")
+            foreach (var r in resolved) await TrinoPrepareAsync(engine, r, ct);
+        return new EnginePlan
+        {
+            Engine = engine, Serving = serving, Resolved = resolved, Namespaces = await NamespacesAsync(conn.Id), Platform = conn.PlatformName,
+            Gate = engine.Type == "trino" ? new SemaphoreSlim(2, 2) : new SemaphoreSlim(6, 6),
+            Source = (conn.PlatformName ?? "").ToLowerInvariant() switch { "databricks" => "databricks", "snowflake" => "snowflake", _ => "bigquery" },
+            Target = engine.Type switch { "trino" => "trino", "spark" => "spark", _ => "duckdb" },
+        };
+    }
+
+    /// <summary>Runs a read-only source-dialect statement on the planned engine and returns its rows in memory.</summary>
+    public async Task<(List<(string Name, string Type)> Cols, List<List<object?>> Rows, string Sql)> QueryAsync(EnginePlan plan, string sql, int maxRows,
+        ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient sqlglot, CancellationToken ct)
+    {
+        var translated = (await sqlglot.TranspileSafeAsync(new ValuePulse.Backend.Connectors.SqLGlot.TranspileRequest
+            { Sql = sql, SourceDialect = plan.Source, TargetDialect = plan.Target }, ct)).TranspiledSql ?? sql;
+        var rewritten = RewriteCatalogs(translated, plan.Serving, plan.Namespaces, plan.Platform);
+        if (!await sqlglot.QuerySafeAsync(rewritten, plan.Target, ct))
+            throw new EngineException(400, "Only read-only statements (SELECT) can run on a composable engine.");
+        await plan.Gate.WaitAsync(ct);
+        try { return await RunPlannedAsync(plan, rewritten, maxRows, ct); }
+        finally { plan.Gate.Release(); }
+    }
+
+    private async Task<(List<(string Name, string Type)> Cols, List<List<object?>> Rows, string Sql)> RunPlannedAsync(EnginePlan plan, string rewritten, int maxRows, CancellationToken ct)
+    {
+        if (plan.Engine.Type == "trino")
+        {
+            var (cols, rows) = await TrinoQueryAsync(plan.Engine, rewritten, ct, maxRows);
+            return (cols, rows.Take(maxRows).Select(r => r.ToList()).ToList(), rewritten);
+        }
+        using var client = Client(TimeSpan.FromMinutes(10));
+        var body = new JsonObject
+        {
+            ["engine"] = plan.Engine.Type, ["remote"] = plan.Engine.Endpoint, ["sql"] = rewritten, ["limit"] = maxRows,
+            ["catalogs"] = new JsonArray(plan.Resolved.Select(c => (JsonNode)CatalogJson(c)).ToArray()),
+        };
+        using var resp = await client.PostAsync($"{DecisionIqUrl}/engine/sql", new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct);
+        if (!resp.IsSuccessStatusCode)
+        {
+            var err = await resp.Content.ReadAsStringAsync(ct);
+            try { err = JsonDocument.Parse(err).RootElement.GetProperty("detail").GetString() ?? err; } catch { }
+            throw new EngineException(502, $"{plan.Engine.Name}: {err}");
+        }
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        var (acols, arows) = await ArrowRowsAsync(stream, maxRows, ct);
+        return (acols, arows, rewritten);
+    }
+
+    /// <summary>An Arrow IPC stream as rows of plain .NET values.</summary>
+    public static async Task<(List<(string Name, string Type)> Cols, List<List<object?>> Rows)> ArrowRowsAsync(Stream arrow, int maxRows, CancellationToken ct)
+    {
+        using var reader = new Apache.Arrow.Ipc.ArrowStreamReader(arrow);
+        var rows = new List<List<object?>>();
+        List<(string, string)>? cols = null;
+        for (var batch = await reader.ReadNextRecordBatchAsync(ct); batch != null && rows.Count < maxRows; batch = await reader.ReadNextRecordBatchAsync(ct))
+        {
+            cols ??= reader.Schema.FieldsList.Select(f => (f.Name, f.DataType.Name)).ToList();
+            for (var i = 0; i < batch.Length && rows.Count < maxRows; i++)
+                rows.Add(Enumerable.Range(0, batch.ColumnCount).Select(c => ArrowValue(batch.Column(c), i)).ToList());
+        }
+        cols ??= reader.Schema?.FieldsList.Select(f => (f.Name, f.DataType.Name)).ToList() ?? new();
+        return (cols, rows);
+    }
+
+    private static object? ArrowValue(Apache.Arrow.IArrowArray a, int i)
+    {
+        if (a.IsNull(i)) return null;
+        return a switch
+        {
+            Apache.Arrow.Int64Array x => x.GetValue(i),
+            Apache.Arrow.Int32Array x => x.GetValue(i),
+            Apache.Arrow.Int16Array x => x.GetValue(i),
+            Apache.Arrow.Int8Array x => x.GetValue(i),
+            Apache.Arrow.UInt64Array x => x.GetValue(i),
+            Apache.Arrow.UInt32Array x => x.GetValue(i),
+            Apache.Arrow.DoubleArray x => x.GetValue(i),
+            Apache.Arrow.FloatArray x => x.GetValue(i),
+            Apache.Arrow.Decimal128Array x => (object?)x.GetValue(i) ?? x.GetString(i),
+            Apache.Arrow.BooleanArray x => x.GetValue(i),
+            Apache.Arrow.StringArray x => x.GetString(i),
+            Apache.Arrow.LargeStringArray x => x.GetString(i),
+            Apache.Arrow.Date32Array x => x.GetDateTime(i),
+            Apache.Arrow.Date64Array x => x.GetDateTime(i),
+            Apache.Arrow.TimestampArray x => x.GetTimestamp(i)?.UtcDateTime,
+            _ => a.GetType().GetMethod("GetString", new[] { typeof(int) })?.Invoke(a, new object[] { i }) ?? a.ToString(),
+        };
+    }
+
     /// <summary>warehouse.ns.table → catalog.ns.table; a bare ns.table of a known namespace → catalog.ns.table.</summary>
     public static string RewriteCatalogs(string sql, List<EngineCatalog> catalogs, IReadOnlyCollection<string> namespaces, string? platform)
     {
@@ -451,12 +571,12 @@ public sealed class ComposableEngineService
 
     /// <summary>Reads columns of an Iceberg table through a Trino engine and returns an Arrow IPC stream.</summary>
     public async Task<(byte[] Arrow, long Rows, string Sql, double Ms)> ReadArrowAsync(ComposableEngineDoc engine, ResolvedCatalog cat, string ns,
-        string table, IReadOnlyList<string> columns, int limit, CancellationToken ct)
+        string table, IReadOnlyList<string> columns, int limit, CancellationToken ct, string? where = null)
     {
         var sw = Stopwatch.StartNew();
         (List<(string Name, string Type)> cols, List<IList<object?>> rows, string sql) res = engine.Type switch
         {
-            "trino" => await TrinoSelectAsync(engine, cat, ns, table, columns, limit, ct),
+            "trino" => await TrinoSelectAsync(engine, cat, ns, table, columns, limit, ct, where),
 
             _ => throw new EngineException(400, $"{engine.Type} engines read inside the DecisionIQ service."),
         };
@@ -617,11 +737,11 @@ public sealed class ComposableEngineService
     }
 
     private async Task<(List<(string, string)>, List<IList<object?>>, string)> TrinoSelectAsync(ComposableEngineDoc e, ResolvedCatalog c, string ns, string table,
-        IReadOnlyList<string> columns, int limit, CancellationToken ct)
+        IReadOnlyList<string> columns, int limit, CancellationToken ct, string? where = null)
     {
         await TrinoPrepareAsync(e, c, ct);
         var cols = columns.Count == 0 ? "*" : string.Join(", ", columns.Select(x => $"\"{x.Replace("\"", "\"\"")}\""));
-        var sql = $"SELECT {cols} FROM {c.Catalog.Name}.\"{ns}\".\"{table}\" LIMIT {limit}";
+        var sql = $"SELECT {cols} FROM {c.Catalog.Name}.\"{ns}\".\"{table}\"{(string.IsNullOrEmpty(where) ? "" : $" WHERE {where}")} LIMIT {limit}";
         var (cs, rows) = await TrinoQueryAsync(e, sql, ct);
         return (cs, rows, sql);
     }

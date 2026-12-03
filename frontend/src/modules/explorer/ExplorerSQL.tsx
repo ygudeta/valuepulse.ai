@@ -495,26 +495,27 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     .map((t) => ({ id: t.id, name: t.name || t.path?.split(".").at(-1) || t.id, path: t.path }));
             },
             loadLookup: (id: string, known?: string) => {
-                if (!lookupLoads.has(id)) {
+                // the looked-up table is read by the engine the query runs on (DuckDB, Trino, Spark over the Iceberg
+                // catalog), so a lookup doesn't quietly fall back to the warehouse; the source only if it can't serve it
+                const engine = (engines.forId == currentRepositoryID ? engines.chosen : (query as any).engine) || "";
+                const memo = `${id}|${engine}`;
+                if (!lookupLoads.has(memo)) {
                     // a saved lookup knows its table's path (the tree may not list that table yet)
                     const t = tables.find((x) => x.id == id);
                     const path = t?.path || known || "";
-                    const p = runArrowQuery(
-                        id,
-                        `SELECT * FROM ${path}`,
-                        500_000,
-                        `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`,
-                    ).then(({ grid: g }) => ({
+                    const read = (on?: string) =>
+                        runArrowQuery(id, `SELECT * FROM ${path}`, 500_000, `lookup_${id.replace(/\W/g, "_").slice(0, 40)}`, undefined, on || undefined);
+                    const p = (engine ? read(engine).catch(() => read()) : read()).then(({ grid: g }) => ({
                         table: g.table,
                         columns: g.columns,
                         path,
                         rows: g.loaded,
                         capped: !!g.capped,
                     }));
-                    p.catch(() => lookupLoads.delete(id));
-                    lookupLoads.set(id, p);
+                    p.catch(() => lookupLoads.delete(memo));
+                    lookupLoads.set(memo, p);
                 }
-                return lookupLoads.get(id)!;
+                return lookupLoads.get(memo)!;
             },
             aiFormula: (
                 prompt: string,
@@ -1263,10 +1264,10 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     <i class={`${$A.icons.ui.chevronDown} vp:opacity-50`} />
                 </button>
             ),
-            content: (
+            content: (close: () => void) => (
                 <div data-engine-menu>
                     <small>{$L.l3945}</small>
-                    <button type="button" aria-checked={String(!cur)} onclick={() => pick("")}>
+                    <button type="button" aria-checked={String(!cur)} onclick={() => (pick(""), close())}>
                         <i class="vp:i-[solar--server-square-cloud-linear]" />
                         <span>
                             <b>{$L.l3944}</b>
@@ -1274,7 +1275,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         </span>
                     </button>
                     {engines.list.map((e) => (
-                        <button type="button" aria-checked={String(cur?.key == e.key)} onclick={() => pick(e.key)}>
+                        <button type="button" aria-checked={String(cur?.key == e.key)} onclick={() => (pick(e.key), close())}>
                             <img src={engineLogo(e.type)} alt="" />
                             <span>
                                 <b>{e.name}</b>

@@ -43,6 +43,41 @@ if [ -d "$WS/local-dev/patches" ]; then
   mkdir -p "$REPO/local-dev/patches"
   rsync -a --delete "${COMMON[@]}" --include '*.patch' --include '*.md' --exclude '*' "$WS/local-dev/patches/" "$REPO/local-dev/patches/"
 fi
+# two-company isolation suite (no tokens: they stay in ISO_TOKENS outside the repo)
+if [ -d "$WS/local-dev/isolation" ]; then
+  mkdir -p "$REPO/local-dev/isolation"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.mjs' --include '*.js' --include '*.json' --include '*.md' --exclude '*' "$WS/local-dev/isolation/" "$REPO/local-dev/isolation/"
+fi
+# promotion tool (vpctl), its docs, CI example and local test (no credentials: they come from the environment)
+if [ -d "$WS/local-dev/promotion" ]; then
+  mkdir -p "$REPO/local-dev/promotion"
+  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.js' --include '*.json' --include '*.md' --include '*.yml' --exclude '*' "$WS/local-dev/promotion/" "$REPO/local-dev/promotion/"
+fi
+# enterprise search regression (seed documents and test)
+if [ -d "$WS/local-dev/search" ]; then
+  mkdir -p "$REPO/local-dev/search"
+  rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
+fi
+# cloud deployment kit (generated settings, data snapshots and bundles in deploy/.out never leave the workspace)
+if [ -d "$WS/deploy" ]; then
+  mkdir -p "$REPO/deploy"
+  rsync -a --delete "${COMMON[@]}" --exclude '.out' --exclude '.out/**' "$WS/deploy/" "$REPO/deploy/"
+fi
+# provider support access test
+if [ -d "$WS/local-dev/support" ]; then
+  mkdir -p "$REPO/local-dev/support"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/support/" "$REPO/local-dev/support/"
+fi
+# chargeback test
+if [ -d "$WS/local-dev/billing" ]; then
+  mkdir -p "$REPO/local-dev/billing"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/billing/" "$REPO/local-dev/billing/"
+fi
+# audit trail test
+if [ -d "$WS/local-dev/audit" ]; then
+  mkdir -p "$REPO/local-dev/audit"
+  rsync -a --delete "${COMMON[@]}" --include '*.py' --include '*.md' --exclude '*' "$WS/local-dev/audit/" "$REPO/local-dev/audit/"
+fi
 # local services (no secrets: credentials stay in local-dev/.env.services)
 mkdir -p "$REPO/local-dev/services"
 for f in docker-compose.yml sqlglot.Dockerfile arango_bootstrap.py arango-schema.json; do

@@ -8,6 +8,8 @@ import { JobsList } from "@modules/jobs/JobsList";
 import { HomePage } from "@modules/home/HomePage";
 import { AuthPage } from "@modules/auth/AuthPage";
 import { AdminsList } from "@modules/bo/AdminsList";
+import { TenantUsage } from "@modules/bo/TenantUsage";
+import { BillingPage } from "@modules/bo/BillingPage";
 import { RolesList } from "@modules/roles/RolesList";
 import { UsersList } from "@modules/users/UsersList";
 import { BIBoardView } from "@modules/bi/BIBoardView";
@@ -31,6 +33,7 @@ import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
+import { MfaPage } from "@modules/auth/MfaPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -48,10 +51,13 @@ const routes = $V.routes.list,
 m.route(document.body, routes.home, {
     /** Public Facing */
     [routes.auth]: resolve(AuthPage, $L.l685),
+    [routes.mfa]: resolve(MfaPage, $L.l5461),
     [routes.workiqpublic]: resolve(WorkIqPublic, $L.l1947),
     /** Back Office (Management) */
     [routes.boCompanies]: resolve(CompaniesList, $L.l742),
     [routes.boAdmins]: resolve(AdminsList, $L.l743),
+    [routes.boUsage]: resolve(TenantUsage, $L.l5586),
+    [routes.boBilling]: resolve(BillingPage, $L.l5621),
     /** Client Facing */
     [routes.home]: resolve(HomePage, $L.l467),
     [routes.jobs]: resolve(JobsList, $L.l016),

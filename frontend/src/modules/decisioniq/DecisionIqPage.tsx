@@ -7,6 +7,7 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { DialogControls } from "@elements/DialogControls";
 import { ProductDecisions } from "@modules/products/ProductDecisions";
 import { ShareScenario } from "@modules/decisioniq/ShareScenario";
+import { RunCompare, type RunRef } from "@modules/decisioniq/RunCompare";
 
 /**
  * DecisionIQ home: every scenario as a list or a grid (like PulseBI boards, Databricks dashboards, Drive), with search,
@@ -298,6 +299,14 @@ export const DecisionIqPage: m.ClosureComponent = () => {
         runMine: false,
         runSearch: "",
         runScenario: "",
+        /** Runs › Compare: picking runs, and the runs being compared (?compare=product.run,product.run) */
+        picking: false,
+        picked: [] as Array<RunRef>,
+        compare: (m.route.param("compare") ?? "")
+            .split(",")
+            .map((x: string) => x.split("."))
+            .filter((x: Array<string>) => x.length == 2 && x[0] && x[1])
+            .map(([productId, key]: Array<string>) => ({ productId, key })) as Array<RunRef>,
     };
     // ---------------- runs (all scenarios)
     let runRows: Array<RunRow> | null = null,
@@ -313,7 +322,21 @@ export const DecisionIqPage: m.ClosureComponent = () => {
             .catch((e: any) => (error = e?.response?.message || $L.l104))
             .finally(m.redraw);
     };
+    const setCompare = (refs: Array<RunRef>) => {
+        ui.compare = refs;
+        ui.picking = false;
+        ui.picked = [];
+        const params: Record<string, string> = { tab: "runs" };
+        if (refs.length) params.compare = refs.map((r) => `${r.productId}.${r.key}`).join(",");
+        m.route.set(m.route.get().split("?")[0], params, { replace: !refs.length });
+    };
+    const isPicked = (r: RunRow) => ui.picked.some((x) => x.key == r.key);
+    const togglePick = (r: RunRow) => {
+        if (isPicked(r)) ui.picked = ui.picked.filter((x) => x.key != r.key);
+        else if (ui.picked.length < 4) ui.picked.push({ productId: r.productId, key: r.key });
+    };
     const setTab = (t: "scenarios" | "runs") => {
+        ui.compare = [];
         ui.tab = t;
         if (t == "runs") loadRuns();
         m.route.set(m.route.get().split("?")[0], t == "runs" ? { tab: "runs" } : {}, { replace: true });
@@ -322,6 +345,12 @@ export const DecisionIqPage: m.ClosureComponent = () => {
     const duration = (sec?: number | null) =>
         sec == null ? "–" : sec < 60 ? `${sec.toFixed(sec < 10 ? 1 : 0)} s` : sec < 3600 ? `${Math.floor(sec / 60)} min ${Math.round(sec % 60)} s` : `${(sec / 3600).toFixed(1)} h`;
     const runsView = () => {
+        if (ui.compare.length >= 2)
+            return m(RunCompare, {
+                refs: ui.compare,
+                onBack: () => setCompare([]),
+                onOpen: (r) => m.route.set(runHref(r.productId, r.scenarioKey, r.key)),
+            });
         const q = ui.runSearch.trim().toLowerCase();
         const rows = (runRows ?? []).filter(
             (r) => !q || `${r.scenario} ${r.product} ${r.key} ${r.by ?? ""} ${r.solverUsed ?? ""} ${r.templateName}`.toLowerCase().includes(q),
@@ -361,6 +390,24 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                 <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" title={$L.l4242} onclick={loadRuns}>
                     <i class="vp:i-[hugeicons--refresh]" />
                 </button>
+                {/* compare: pick 2–4 finished runs, then open them side by side */}
+                {ui.picking ? (
+                    <span data-compare-pick>
+                        <small>{$L.l5719}</small>
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" data-compare-go disabled={ui.picked.length < 2} onclick={() => setCompare(ui.picked)}>
+                            <i class="vp:i-[hugeicons--git-compare]" />
+                            {$L.l5718.replace("%n%", String(ui.picked.length))}
+                        </button>
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((ui.picking = false), (ui.picked = []))}>
+                            {$L.l5720}
+                        </button>
+                    </span>
+                ) : (
+                    <button type="button" class="vp:btn vp:btn-sm" data-compare-start onclick={() => (ui.picking = true)}>
+                        <i class="vp:i-[hugeicons--git-compare]" />
+                        {$L.l5699}
+                    </button>
+                )}
             </div>,
             !runRows ? (
                 <div data-skeleton>
@@ -383,8 +430,25 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                         <span>{$L.l4274}</span>
                     </div>
                     {rows.map((r) => (
-                        <a data-row role="row" href={runHref(r.productId, r.scenarioKey, r.key)} onclick={(e: Event) => (e.preventDefault(), m.route.set(runHref(r.productId, r.scenarioKey, r.key)))}>
-                            <span>{m(StatusIcon, { status: r.status })}</span>
+                        <a
+                            data-row
+                            role="row"
+                            data-picked={ui.picking && isPicked(r) ? "true" : undefined}
+                            href={runHref(r.productId, r.scenarioKey, r.key)}
+                            onclick={(e: Event) => {
+                                e.preventDefault();
+                                // while picking, a click selects finished runs instead of opening them
+                                if (ui.picking) return void (r.status != "running" && r.status != "failed" && togglePick(r));
+                                m.route.set(runHref(r.productId, r.scenarioKey, r.key));
+                            }}
+                        >
+                            <span>
+                                {ui.picking && r.status != "running" && r.status != "failed" ? (
+                                    <input type="checkbox" class="vp:checkbox vp:checkbox-sm vp:checkbox-primary" checked={isPicked(r)} disabled={!isPicked(r) && ui.picked.length >= 4} tabindex={-1} />
+                                ) : (
+                                    m(StatusIcon, { status: r.status })
+                                )}
+                            </span>
                             <span data-when title={new Date(r.startedAt).toLocaleString()}>
                                 <b>{new Date(r.startedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</b>
                                 <small>{$U.date.humanized(r.startedAt)}</small>

@@ -337,9 +337,20 @@ namespace ValuePulse.Backend.API.Controllers
             ConnectionPost? post;
             if (payload?.Id is > 0)
             {
-                var connectionDb = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == payload.Id);
+                // only a connection of the caller's company, by someone who may edit it
+                var companyId = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId;
+                var connectionDb = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == payload.Id && c.CompanyId == companyId);
                 if (connectionDb == null) return NotFound();
-                post = MergePayloadForTest(ConnectionPostFromDb(connectionDb), payload);
+                if (!await _resourceAccess.HasConnectionPermissionAsync(connectionDb.Id, "connectionUpdate", User))
+                    return StatusCode(403, new { message = "You don't have permission to edit this connection." });
+                var stored = ConnectionPostFromDb(connectionDb);
+                // pointing the test somewhere else must not carry the stored secrets there: then the caller enters them
+                static bool Moves(string? asked, string? had) =>
+                    !string.IsNullOrWhiteSpace(asked) && !string.Equals(asked.Trim(), (had ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+                var r = payload.Resource;
+                var movesHost = r != null && (Moves(r.Host, stored.Resource?.Host) || Moves(r.Account, stored.Resource?.Account) ||
+                    Moves(r.Endpoint, stored.Resource?.Endpoint) || (r.Port is > 0 && r.Port != stored.Resource?.Port));
+                post = movesHost ? ToConnectionPost(payload) : MergePayloadForTest(stored, payload);
             }
             else
             {
@@ -460,7 +471,14 @@ namespace ValuePulse.Backend.API.Controllers
                 Name = db.Name,
                 Status = db.Status,
                 Note = db.Note,
-                Platform = GetPlatformProfile(db.PlatformName)
+                Platform = GetPlatformProfile(db.PlatformName),
+                Scope = (db.PlatformName ?? "").ToLowerInvariant() switch
+                {
+                    "databricks" => db.Resource?.Catalog,
+                    "snowflake" => db.Resource?.Database,
+                    "bigquery" => db.Resource?.Project,
+                    _ => null,
+                },
             };
         }
 

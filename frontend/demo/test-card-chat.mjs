@@ -1,0 +1,22 @@
+import { open, click, moveTo } from "./harness.mjs";
+const [tok, out] = process.argv.slice(2);
+const BASE = "https://azure.valuepulse.ai", NAME = "Fleet & Crew Readiness 360";
+const { browser, page } = await open({ base: BASE, tokenFile: tok, width: 1440, height: 810 });
+await page.goto(BASE + "/products", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(5000);
+const q2 = page.locator("main input[type=search], main input[placeholder*=Search]").first();
+await click(page, q2); await q2.fill("Readiness"); await page.waitForTimeout(3500);
+const cardBox = await page.locator("main").getByText(NAME, { exact: true }).first().evaluateHandle((e) => { let x = e; while (x && !x.querySelector("i[class*='tabler--dots']")) x = x.parentElement; return x; });
+const cardDots = await cardBox.asElement().$("button:has(i[class*='tabler--dots'])");
+const db = await cardDots.boundingBox();
+await moveTo(page, db.x + db.width / 2, db.y + db.height / 2);
+await page.waitForTimeout(1500);
+console.log("after hover only, PulseIQ count:", await page.getByText("PulseIQ", { exact: true }).count());
+if (await page.getByText("PulseIQ", { exact: true }).count() < 2) { await cardDots.click(); await page.waitForTimeout(1500); console.log("after click, count:", await page.getByText("PulseIQ", { exact: true }).count()); }
+await page.screenshot({ path: out + "/cc1.png" });
+console.log("PulseIQ texts:", await page.getByText("PulseIQ", { exact: true }).count(), "visible last:", await page.getByText("PulseIQ", { exact: true }).last().isVisible());
+await click(page, page.getByText("PulseIQ", { exact: true }).last());
+const ok2 = await page.getByText("Product:", { exact: false }).last().waitFor({ state: "visible", timeout: 15000 }).then(() => true).catch(() => false);
+console.log("product chat open:", ok2, page.url());
+await page.screenshot({ path: out + "/cc2.png" });
+await browser.close(); process.exit(0);

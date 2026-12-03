@@ -979,7 +979,10 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                             <span class="vp:block vp:truncate">{s.name}</span>
                                             {/** a source table: the warehouse and its full name there (catalog.schema.table) */}
                                             {s.kind == "table" && (
-                                                <span data-source-path class="vp:block vp:break-all vp:whitespace-normal">
+                                                <span
+                                                    data-source-path
+                                                    class="vp:block vp:break-all vp:whitespace-normal"
+                                                >
                                                     {s.platformLabel ? `${s.platformLabel} · ` : ""}
                                                     {s.path}
                                                 </span>
@@ -1150,7 +1153,10 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <a
                                 data-rail-requests
                                 onclick={() =>
-                                    $U.dialog.open(WorkIqRequests, { requests: state.requests, changed: loadCounts } as any)
+                                    $U.dialog.open(WorkIqRequests, {
+                                        requests: state.requests,
+                                        changed: loadCounts,
+                                    } as any)
                                 }
                             >
                                 <i class="vp:i-[solar--hand-shake-linear]" />

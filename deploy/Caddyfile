@@ -1,0 +1,68 @@
+# ValuePulse edge (one VM). Caddy gets Let's Encrypt certificates for each name once DNS points here.
+(api) {
+	reverse_proxy vp-api:8080 {
+		header_up X-Forwarded-Host {host}
+		# long-running chat / dashboard hub connections and Arrow streams
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# the API under /api (like /local-api in development); the prefix is stripped
+	handle_path /api/* {
+		import api
+	}
+	# paths the API must own at the root: sign-in callbacks, MCP OAuth discovery and tokens, MCP, API docs, jobs
+	@root_api path /signin-* /signout-* /.well-known/* /oauth/* /mcp /mcp/* /openapi/* /hangfire /hangfire/*
+	handle @root_api {
+		import api
+	}
+	# the single-page app
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# CollabIQ video and webmail
+meet.{$DOMAIN} {
+	reverse_proxy vp-collab-jitsi-web:80
+}
+mail.{$DOMAIN} {
+	reverse_proxy vp-collab-webmail:80
+}
+
+# engine and pipeline consoles (test environments): behind a shared username/password
+(tools_auth) {
+	basic_auth {
+		{$TOOLS_USER} {$TOOLS_PASSWORD_HASH}
+	}
+}
+trino.{$DOMAIN} {
+	import tools_auth
+	reverse_proxy vp-trino:8080 {
+		header_up X-Forwarded-Proto https
+	}
+}
+spark.{$DOMAIN} {
+	import tools_auth
+	reverse_proxy vp-spark:4040
+}
+airflow.{$DOMAIN} {
+	reverse_proxy vp-airflow:8080
+}

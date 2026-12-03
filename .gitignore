@@ -32,3 +32,6 @@ appsettings.*.local.json
 # ContextLift Bench: local-only outputs
 research/contextlift-bench/.venv/
 research/contextlift-bench/contexts/cache/
+
+# deployment: generated settings, data snapshots, bundles
+deploy/.out/

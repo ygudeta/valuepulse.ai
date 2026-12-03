@@ -14,8 +14,33 @@ index fb808de..142e4d1 100644
                      let mut prefs = crate::prefs::PrefsSync::new(stored);
                      // No document to show: start on File › Home, as the desktop app does (#766).
                      if !sample {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index cd52541..9b6713f 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -80,7 +80,10 @@ impl WordApp {
+             // Focus and Full Screen (#1678) take the whole screen, with only their slim bar.
+             self.focus_ribbon &= screen == chrome::Screen::Focus;
+             if screen != chrome::Screen::Normal {
+-                chrome::screen_bar(self, ui, screen);
++                // ValuePulse: the hosting page draws its own bar over Focus
++                if !(screen == chrome::Screen::Focus && chrome::host_focus()) {
++                    chrome::screen_bar(self, ui, screen);
++                }
+             } else {
+                 chrome::title_bar(self, ui);
+                 if moved(self) {
+@@ -97,7 +100,7 @@ impl WordApp {
+             if moved(self) {
+                 return;
+             }
+-            let fill = if screen == chrome::Screen::Focus { chrome::FOCUS_CANVAS } else { t.canvas };
++            let fill = if screen == chrome::Screen::Focus && !chrome::host_focus() { chrome::FOCUS_CANVAS } else { t.canvas };
+             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| {
+                 canvas::show(self, ui);
+             });
 diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
-index b74b63b..c5c8437 100644
+index b74b63b..ee06890 100644
 --- a/crates/ui-egui/src/chrome.rs
 +++ b/crates/ui-egui/src/chrome.rs
 @@ -302,6 +302,10 @@ pub(crate) fn title_drag_rect(ctx: &egui::Context) -> Option<Rect> {
@@ -29,6 +54,34 @@ index b74b63b..c5c8437 100644
      let t = Tokens::get(ui.ctx());
      // macOS: shorter, so the system's traffic lights are centred in it; the tallest controls
      // shrink to keep a margin above and below them.
+@@ -669,6 +673,12 @@ impl Screen {
+ /// Focus's background around the page, in both themes (our own value, #1678).
+ pub const FOCUS_CANVAS: egui::Color32 = egui::Color32::BLACK;
+ 
++/// ValuePulse: a host that owns the chrome (`?chrome=none`) uses Focus as its editing surface: the
++/// pages on the usual canvas colour, without Focus's slim bar (the host has its own toolbar).
++pub fn host_focus() -> bool {
++    crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed)
++}
++
+ /// Height of the slim bar Focus and Full Screen View show in place of the chrome (#1678).
+ pub const SCREEN_BAR_HEIGHT: f32 = 30.0;
+ 
+diff --git a/crates/ui-egui/src/keys/canvas.rs b/crates/ui-egui/src/keys/canvas.rs
+index f5890f3..5eccef9 100644
+--- a/crates/ui-egui/src/keys/canvas.rs
++++ b/crates/ui-egui/src/keys/canvas.rs
+@@ -532,6 +532,10 @@ fn handle_event(app: &mut WordApp, ctx: &egui::Context, e: egui::Event) {
+ /// the document (`canvas`) a selection, which Escape collapses first (`select.collapse`), as in a
+ /// normal window.
+ pub(super) fn leave_full_screen(app: &mut WordApp, ctx: &egui::Context, key: Key, m: Modifiers, canvas: bool) -> bool {
++    // ValuePulse: a hosting page keeps Focus on (it leaves it with its own "All tools" button)
++    if crate::chrome::host_focus() && crate::chrome::Screen::of(&app.session.view) == crate::chrome::Screen::Focus {
++        return false;
++    }
+     let screen = crate::chrome::Screen::of(&app.session.view).exit_command();
+     let Some(id) = screen.or(app.session.view.full_screen.then_some("view.fullScreen")) else { return false };
+     if key != Key::Escape || !m.is_none() || !app.escape_free {
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
 index 8e25e4d..583b76c 100644
 --- a/crates/ui-egui/src/lib.rs
@@ -44,6 +97,21 @@ index 8e25e4d..583b76c 100644
  pub struct WordApp {
      pub session: Session,
      pub ui: UiState,
+diff --git a/crates/ui-egui/src/mini_toolbar.rs b/crates/ui-egui/src/mini_toolbar.rs
+index 5585738..7cbaee9 100644
+--- a/crates/ui-egui/src/mini_toolbar.rs
++++ b/crates/ui-egui/src/mini_toolbar.rs
+@@ -164,6 +164,10 @@ pub fn track_dismissal(app: &mut WordApp, ctx: &egui::Context, viewport: Rect) {
+ /// Show the bar: `selection` is the screen rect of the selection's first line, `viewport` the
+ /// canvas area it must stay inside.
+ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: Rect) {
++    // ValuePulse: in Focus under a hosting page, the page shows its own toolbar beside the selection
++    if crate::chrome::host_focus() && app.session.view.focus_mode {
++        return;
++    }
+     if !visible(app) {
+         if app.canvas.command_previewed.is_some() {
+             ctx.request_repaint();
 diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
 index ebdcd26..ba97d8d 100644
 --- a/crates/ui-egui/src/ribbon.rs

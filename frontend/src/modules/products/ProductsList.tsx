@@ -18,6 +18,7 @@ import { ProductCounts } from "@modules/products/ProductCounts";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { ProductOptions } from "@modules/products/ProductOptions";
 import { ProductRecords } from "@modules/products/ProductRecords";
+import { ProductOntology } from "@modules/products/ProductOntology";
 import { ProductCondition } from "@modules/products/ProductCondition";
 
 const SkeletonProducts: m.Component<{ repeat?: number }> = {
@@ -45,6 +46,19 @@ const SkeletonProducts: m.Component<{ repeat?: number }> = {
 };
 
 export const ProductsList: m.ClosureComponent = () => {
+    // links in action / automation emails: /products?actions=295, /products?automations=295
+    {
+        const panel = m.route.param("automations") ? "automations" : m.route.param("actions") ? "actions" : null;
+        const id = panel && m.route.param(panel);
+        if (panel && id && /^\d+$/.test(String(id)))
+            $U.http
+                .query<any>({ url: `/products/${id}`, background: true } as any)
+                .then((r: any) => {
+                    const product = r?.data ?? r;
+                    if (product?.id) $U.dialog.open(ProductOntology, { product, openPanel: panel });
+                })
+                .catch(() => undefined);
+    }
     const productsState = $U.http.collection<VPTypeProducts.CompoundLight>({
             path: $V.api.endpoints.products.collection,
             route: $V.routes.list.products,
@@ -72,6 +86,16 @@ export const ProductsList: m.ClosureComponent = () => {
                     { id: "certified", name: $L.l141, color: "success" },
                     { id: "archived", name: $L.l143, color: "secondary" },
                     { id: "draft", name: $L.l403 },
+                ],
+                allowed: () => true,
+            },
+            {
+                field: "sensitivity",
+                title: $L.l1475,
+                options: [
+                    { id: "internal", name: $L.l1468, color: "success" },
+                    { id: "confidential", name: $L.l1469, color: "warning" },
+                    { id: "restricted", name: $L.l960, color: "error" },
                 ],
                 allowed: () => true,
             },
@@ -233,22 +257,57 @@ export const ProductsList: m.ClosureComponent = () => {
                                                         {product.department?.name}
                                                     </small>
                                                 </div>
-                                                <div class="vp:join">
-                                                    {/** Details */}
-                                                    {canDetailsRead && (
-                                                        <button class="vp:join-item vp:btn vp:pl-2 vp:btn-sm">
-                                                            <i class={$A.icons.ui.note} />
-                                                            {$L.l041}
-                                                        </button>
-                                                    )}
-                                                    {/** Options Menu */}
-                                                    {m(ProductOptions, {
-                                                        entity: product,
-                                                        omit: ["details"],
-                                                        compact: true,
-                                                        propagate: false,
-                                                        callbacks,
-                                                    })}
+                                                <div data-card-actions>
+                                                    <div class="vp:join">
+                                                        {/** Details */}
+                                                        {canDetailsRead && (
+                                                            <button class="vp:join-item vp:btn vp:pl-2 vp:btn-sm">
+                                                                <i class={$A.icons.ui.note} />
+                                                                {$L.l041}
+                                                            </button>
+                                                        )}
+                                                        {/** Options Menu */}
+                                                        {m(ProductOptions, {
+                                                            entity: product,
+                                                            omit: ["details"],
+                                                            compact: true,
+                                                            propagate: false,
+                                                            callbacks,
+                                                        })}
+                                                    </div>
+                                                    {/** Sensitivity */}
+                                                    {(() => {
+                                                        const v = product.sensitivity ?? "internal",
+                                                            [label, hint, icon] =
+                                                                v == "restricted"
+                                                                    ? [
+                                                                          $L.l960,
+                                                                          $L.l5129,
+                                                                          "vp:i-[hugeicons--square-lock-02]",
+                                                                      ]
+                                                                    : v == "confidential"
+                                                                      ? [
+                                                                            $L.l1469,
+                                                                            $L.l5128,
+                                                                            "vp:i-[hugeicons--view-off-slash]",
+                                                                        ]
+                                                                      : [
+                                                                            $L.l1468,
+                                                                            $L.l5127,
+                                                                            "vp:i-[hugeicons--building-03]",
+                                                                        ];
+                                                        return (
+                                                            <span
+                                                                data-card-sens={v}
+                                                                title={$L.l5159
+                                                                    .replace("%level%", label)
+                                                                    .replace("%hint%", hint)}
+                                                            >
+                                                                <i class={icon} />
+                                                                {label}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </div>
                                             </div>
                                             {/** Middle */}

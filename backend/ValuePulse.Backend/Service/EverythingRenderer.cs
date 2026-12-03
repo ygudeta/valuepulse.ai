@@ -11,9 +11,9 @@ namespace ValuePulse.Backend.API.Service
 
         public static string Render(EverythingResults r)
         {
-            var terms = string.Join(" ", r.Terms);
+            var terms = string.IsNullOrWhiteSpace(r.Display) ? string.Join(" ", r.Terms) : r.Display;
             var sb = new StringBuilder("<div data-search-results>");
-            sb.Append($"<div data-search-overview><span>{r.Total} results for <b>{E(terms)}</b></span>");
+            sb.Append($"<div data-search-overview><span>{r.Total} results for <b>{E(terms)}</b>{(r.CorrectedFrom != null ? $" <small data-search-corrected>(you typed {E(r.CorrectedFrom)})</small>" : "")}</span>");
             foreach (var g in r.Groups)
                 sb.Append($"<a href=\"#\" data-jump=\"{g.Key}\">{E(g.Title)} <b>{g.Hits.Count}</b></a>");
             sb.Append("</div>");

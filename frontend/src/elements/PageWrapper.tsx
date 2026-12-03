@@ -10,8 +10,11 @@ import { PageCommons } from "@elements/PageCommons";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { SystemInfo } from "@modules/system/SystemInfo";
 import { UserAccount } from "@modules/users/UserAccount";
+import { MfaSettings } from "@modules/users/MfaSettings";
+import { mfaReminder } from "@modules/auth/MfaPage";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
+import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
 
 interface PageWrapper {
     scroll?: boolean;
@@ -23,6 +26,8 @@ const isLinkActive = (routes: Array<keyof typeof $V.routes.list> = []) =>
 
 export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
     $V.user.logged || $U.auth.login();
+    // grace-period reminder to set up two-step verification (once per browser session)
+    mfaReminder();
     return {
         view: ({ attrs: { className = "", scroll = true }, children }) => {
             const me = $V.user.me;
@@ -75,20 +80,6 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                 settingsOptions = $U.menuOptions([
                     /** Administration: access & audit, background runs (moved from Operations) */
                     [
-                        /** Governance */
-                        !$U.auth.can($A.permissions.governancePage, $A.scopes.governance) ? undefined : (
-                            <li>
-                                {m(
-                                    m.route.Link,
-                                    {
-                                        href: $V.routes.list.governance,
-                                        "data-menu-active": isLinkActive(["governance"]),
-                                    },
-                                    <i class={$A.icons.ui.shieldDT} />,
-                                    $L.l020,
-                                )}
-                            </li>
-                        ),
                         /** Jobs */
                         !$U.auth.can($A.permissions.jobsList, $A.scopes.jobs) ? undefined : (
                             <li>
@@ -176,7 +167,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     m.route.Link,
                                     {
                                         href: $V.routes.list.boCompanies,
-                                        "data-menu-active": isLinkActive(["boCompanies", "boAdmins"]),
+                                        "data-menu-active": isLinkActive(["boCompanies", "boAdmins", "boUsage", "boBilling"]),
                                     },
                                     <i class={$A.icons.ui.computerSettings} />,
                                     $L.l741,
@@ -199,6 +190,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
             /** "Wrapper after auth" */
             return (
                 <div class={`PageWrapper ${className}`.trim()}>
+                    {/** Provider support visit: where you are and the way back */}
+                    {m(SupportVisitBanner)}
                     {/** Main Wrapper*/}
                     <main>
                         <header>
@@ -398,6 +391,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "jobs",
                                                     "boCompanies",
                                                     "boAdmins",
+                                                    "boUsage",
+                                                    "boBilling",
                                                     "connections",
                                                     "company",
                                                     "aimodels",
@@ -440,6 +435,13 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                 <button onclick={() => $U.dialog.open(UserAccount)}>
                                                     <i class={$A.icons.ui.userCircle} />
                                                     {$L.l025}
+                                                </button>
+                                            </li>
+                                            {/** Sign-in security (two-step verification) */}
+                                            <li>
+                                                <button data-mfa-menu onclick={() => $U.dialog.open(MfaSettings)}>
+                                                    <i class="vp:i-[hugeicons--shield-key]" />
+                                                    {$L.l5460}
                                                 </button>
                                             </li>
                                             {/** Logout */}

@@ -26,3 +26,404 @@
         @apply vp:grid vp:text-center vp:text-xs;
     }
 }
+
+/** Two-step verification: sign-in code screen, setup, recovery codes */
+.AuthPage[data-mfa-page] {
+    @apply vp:gap-10;
+}
+[data-mfa-card] {
+    @apply vp:flex vp:w-full vp:max-w-sm vp:flex-col vp:items-stretch vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-6 vp:shadow-sm;
+    > div {
+        @apply vp:flex vp:flex-col vp:gap-3;
+    }
+    h4 {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-lg vp:font-semibold;
+    }
+    p {
+        @apply vp:text-sm vp:opacity-80;
+    }
+    [data-error] {
+        @apply vp:text-error vp:opacity-100;
+    }
+    [data-mfa-signout] {
+        @apply vp:mx-auto vp:mt-2;
+    }
+}
+[data-mfa-code] {
+    @apply vp:w-full vp:text-center vp:font-mono vp:text-2xl vp:tracking-[0.4em];
+}
+[data-mfa-qr] {
+    @apply vp:mx-auto vp:size-50 vp:rounded-lg vp:bg-white vp:p-2;
+}
+[data-mfa-key] {
+    @apply vp:text-sm;
+    summary {
+        @apply vp:cursor-pointer vp:opacity-80;
+    }
+    code {
+        @apply vp:my-2 vp:block vp:rounded vp:bg-base-200 vp:p-2 vp:text-center vp:font-mono vp:text-sm vp:break-all;
+    }
+}
+[data-mfa-recovery] {
+    @apply vp:flex vp:flex-col vp:gap-3;
+    [data-codes] {
+        @apply vp:grid vp:grid-cols-2 vp:gap-x-4 vp:gap-y-1 vp:rounded vp:bg-base-200 vp:p-3 vp:font-mono vp:text-sm;
+        list-style: none;
+    }
+}
+[data-mfa-row] {
+    @apply vp:flex vp:flex-wrap vp:gap-2;
+}
+
+/** Profile → Sign-in security */
+[data-mfa-settings] {
+    [data-mfa-state],
+    [data-mfa-recovery] {
+        @apply vp:flex vp:flex-col vp:items-start vp:gap-3 vp:px-5 vp:pt-3 vp:pb-5 vp:text-sm;
+    }
+    [data-mfa-badge] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-base;
+        &[data-on="true"] i {
+            @apply vp:text-success;
+        }
+        &[data-on="false"] i {
+            @apply vp:text-warning;
+        }
+    }
+    [data-mfa-move] {
+        @apply vp:flex vp:w-full vp:flex-col vp:gap-2;
+    }
+}
+
+/** Access management → Sign-in security */
+[data-mfa-section] {
+    [data-mfa-policy] {
+        @apply vp:flex vp:max-w-2xl vp:flex-col vp:gap-2 vp:pb-6;
+        legend {
+            @apply vp:pb-2 vp:font-semibold;
+        }
+        button {
+            @apply vp:self-start;
+        }
+    }
+    [data-mfa-option] {
+        @apply vp:flex vp:cursor-pointer vp:items-start vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:p-3;
+        &[aria-checked="true"] {
+            @apply vp:border-primary vp:bg-primary/5;
+        }
+        input {
+            @apply vp:mt-1;
+        }
+    }
+    [data-mfa-option] span,
+    [data-mfa-grace] span {
+        @apply vp:flex vp:flex-col;
+        small {
+            @apply vp:opacity-70;
+        }
+    }
+    [data-mfa-grace] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-4 vp:py-2;
+        input {
+            @apply vp:w-24;
+        }
+    }
+    [data-mfa-people-head] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-4 vp:pb-2;
+        input {
+            @apply vp:w-56;
+        }
+    }
+    td small {
+        @apply vp:block vp:opacity-70;
+    }
+    [data-mfa-chip] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:px-2 vp:py-0.5 vp:text-xs vp:font-medium;
+        &[data-mfa-chip="on"] {
+            @apply vp:bg-success/15 vp:text-success;
+        }
+        &[data-mfa-chip="pending"] {
+            @apply vp:bg-warning/15 vp:text-warning;
+        }
+        &[data-mfa-chip="off"] {
+            @apply vp:bg-base-200 vp:opacity-80;
+        }
+    }
+}
+
+/** Access management → Sign-in security → Organization sign-in */
+[data-org-signin] {
+    @apply vp:flex vp:max-w-3xl vp:flex-col vp:gap-3 vp:pb-8;
+    h3 {
+        @apply vp:font-semibold;
+    }
+    [data-org-grid] {
+        @apply vp:grid vp:gap-4 vp:md:grid-cols-2;
+        > div {
+            @apply vp:flex vp:flex-col vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-3;
+        }
+        h4 {
+            @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:font-semibold;
+        }
+    }
+    [data-org-list] {
+        @apply vp:flex vp:w-full vp:flex-col vp:gap-1;
+        li {
+            @apply vp:flex vp:items-center vp:justify-between vp:gap-2 vp:text-sm;
+        }
+        code {
+            @apply vp:break-all vp:font-mono vp:text-xs;
+        }
+        [data-empty] {
+            @apply vp:opacity-60;
+        }
+    }
+    [data-hint] {
+        @apply vp:text-xs vp:opacity-70;
+    }
+    [data-org-manual] {
+        @apply vp:flex vp:gap-2;
+        input {
+            @apply vp:w-80;
+        }
+    }
+    [data-org-autojoin] {
+        @apply vp:flex vp:cursor-pointer vp:items-start vp:gap-3;
+        span {
+            @apply vp:flex vp:flex-col;
+        }
+        small {
+            @apply vp:opacity-70;
+        }
+    }
+}
+
+/** Access management → Integrations */
+[data-integrations] {
+    td small {
+        @apply vp:block vp:opacity-70;
+    }
+    td code {
+        @apply vp:font-mono vp:text-xs;
+    }
+    tr[data-integration] {
+        @apply vp:cursor-pointer;
+        &[data-off] {
+            @apply vp:opacity-60;
+        }
+    }
+    [data-chip-off] {
+        @apply vp:ml-2 vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs;
+    }
+    [data-integration-form] {
+        @apply vp:mb-4 vp:grid vp:max-w-2xl vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4;
+        label {
+            @apply vp:grid vp:gap-1 vp:text-sm;
+        }
+        footer {
+            @apply vp:flex vp:justify-end vp:gap-2;
+        }
+    }
+    [data-secret-once] {
+        @apply vp:mb-4 vp:flex vp:max-w-3xl vp:flex-col vp:gap-2 vp:rounded-box vp:border vp:border-warning vp:bg-warning/10 vp:p-4 vp:text-sm;
+        h4 {
+            @apply vp:flex vp:items-center vp:gap-2 vp:font-semibold;
+        }
+        dl {
+            @apply vp:grid vp:grid-cols-[auto_1fr] vp:items-center vp:gap-x-3 vp:gap-y-1;
+        }
+        dd {
+            @apply vp:flex vp:items-center vp:gap-2;
+        }
+        code {
+            @apply vp:break-all vp:font-mono vp:text-xs;
+        }
+        pre {
+            @apply vp:overflow-x-auto vp:rounded vp:bg-base-200 vp:p-2 vp:font-mono vp:text-xs;
+        }
+        > button {
+            @apply vp:self-start;
+        }
+    }
+    [data-integration-detail] td {
+        @apply vp:bg-base-200/40;
+    }
+    [data-secrets] {
+        @apply vp:my-2 vp:flex vp:flex-col vp:gap-1;
+        li {
+            @apply vp:grid vp:grid-cols-[1fr_auto_auto] vp:items-center vp:gap-3 vp:text-sm;
+            &[data-state="revoked"],
+            &[data-state="expired"] {
+                @apply vp:opacity-50;
+            }
+        }
+    }
+    [data-integration-actions] {
+        @apply vp:flex vp:gap-2 vp:pt-2;
+    }
+}
+
+/** Access management → Audit log */
+[data-audit-log] {
+    [data-audit-filters] {
+        @apply vp:mb-3 vp:flex vp:flex-wrap vp:items-end vp:gap-2;
+        label {
+            @apply vp:flex vp:flex-col vp:text-xs;
+        }
+        [data-audit-search] {
+            @apply vp:min-w-64 vp:flex-1;
+        }
+    }
+    td {
+        @apply vp:align-top vp:text-sm;
+    }
+    [data-nowrap] {
+        @apply vp:whitespace-nowrap;
+    }
+    tr[data-audit-row] {
+        @apply vp:cursor-pointer;
+        &[data-denied] {
+            @apply vp:bg-error/5;
+        }
+    }
+    code {
+        @apply vp:font-mono vp:text-xs;
+    }
+    td small {
+        @apply vp:opacity-60;
+    }
+    [data-actor] {
+        @apply vp:ml-1 vp:rounded-full vp:bg-info/15 vp:px-1.5 vp:py-0.5 vp:text-[10px] vp:text-info;
+    }
+    [data-channel] {
+        @apply vp:rounded vp:bg-base-200 vp:px-1.5 vp:py-0.5 vp:font-mono vp:text-xs;
+    }
+    [data-outcome="denied"] {
+        @apply vp:font-medium vp:text-error;
+    }
+    [data-outcome="allowed"] {
+        @apply vp:text-success;
+    }
+    [data-audit-detail] td {
+        @apply vp:bg-base-200/40;
+        dl {
+            @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-4 vp:gap-y-1;
+        }
+        dt {
+            @apply vp:text-xs vp:opacity-60;
+        }
+        dd code {
+            @apply vp:break-all vp:whitespace-pre-wrap;
+        }
+    }
+    [data-audit-footer] {
+        @apply vp:flex vp:items-center vp:justify-between vp:pt-3;
+    }
+}
+
+/** Access management → Support access */
+[data-support-access] {
+    @apply vp:flex vp:max-w-3xl vp:flex-col vp:gap-4;
+    > header h2 {
+        @apply vp:text-xl vp:font-semibold;
+    }
+    > header p {
+        @apply vp:mt-1 vp:text-sm vp:text-base-content/70;
+    }
+    [data-support-state] {
+        @apply vp:flex vp:items-center vp:gap-3 vp:rounded-xl vp:border vp:border-base-content/10 vp:p-4;
+        > i {
+            @apply vp:size-6 vp:shrink-0 vp:text-base-content/50;
+        }
+        > div {
+            @apply vp:flex vp:grow vp:flex-col;
+            small {
+                @apply vp:text-xs vp:text-base-content/60;
+            }
+        }
+        &[data-on="true"] {
+            @apply vp:border-warning/50 vp:bg-warning/8;
+            > i {
+                @apply vp:text-warning;
+            }
+        }
+    }
+    [data-support-grant] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+        input {
+            @apply vp:input vp:input-sm vp:min-w-60 vp:grow;
+        }
+    }
+    [data-durations] {
+        @apply vp:flex vp:gap-1;
+        button {
+            @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/12 vp:px-3 vp:py-1 vp:text-sm;
+            &[data-active] {
+                @apply vp:border-primary vp:bg-primary/8 vp:text-primary;
+            }
+        }
+    }
+    [data-support-note] {
+        @apply vp:text-sm vp:text-base-content/60;
+    }
+    [data-support-error] {
+        @apply vp:text-sm vp:text-error;
+    }
+    [data-support-lists] {
+        @apply vp:grid vp:gap-6 vp:md:grid-cols-2;
+        h3 {
+            @apply vp:mb-2 vp:text-sm vp:font-semibold;
+        }
+        ul {
+            @apply vp:flex vp:flex-col vp:gap-2 vp:text-sm;
+        }
+        li small {
+            @apply vp:block vp:text-xs vp:text-base-content/60;
+        }
+        span {
+            @apply vp:text-base-content/70;
+        }
+        [data-state="active"] {
+            @apply vp:text-warning;
+        }
+    }
+}
+
+/** The banner during a provider support visit */
+[data-support-banner] {
+    @apply vp:sticky vp:top-0 vp:z-50 vp:flex vp:items-center vp:gap-3 vp:bg-warning vp:px-4 vp:py-2 vp:text-sm vp:text-warning-content;
+    > i {
+        @apply vp:size-5 vp:shrink-0;
+    }
+    > span {
+        @apply vp:grow;
+        small {
+            @apply vp:opacity-80;
+        }
+    }
+    button {
+        @apply vp:cursor-pointer vp:rounded-lg vp:border vp:border-warning-content/40 vp:px-3 vp:py-1 vp:font-semibold vp:hover:bg-warning-content/10;
+    }
+}
+
+[data-actor="support"] {
+    @apply vp:ml-1 vp:rounded vp:bg-warning/15 vp:px-1.5 vp:text-[10px] vp:text-warning;
+}
+
+[data-open-org] {
+    label {
+        @apply vp:flex vp:flex-col vp:gap-1.5 vp:text-sm vp:text-base-content/70;
+        textarea {
+            @apply vp:textarea vp:w-full vp:text-base-content;
+        }
+    }
+    [data-error] {
+        @apply vp:mt-2 vp:text-sm vp:text-error;
+    }
+}
+[data-support-cell] {
+    @apply vp:whitespace-nowrap;
+    small {
+        @apply vp:mr-2 vp:text-xs;
+    }
+}

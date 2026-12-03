@@ -5,11 +5,9 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
 import { FormInput } from "@elements/FormInput";
-import { ListSplice } from "@elements/ListSplice";
 import { PageWrapper } from "@elements/PageWrapper";
 import { PanelToggle } from "@elements/PanelToggle";
 import { FormTextarea } from "@elements/FormTextarea";
-import { SymbolSelect } from "@elements/SymbolSelect";
 import { IndustryPicker } from "@modules/company/IndustryPicker";
 
 export const CompanyUpdate: m.ClosureComponent = () => {
@@ -151,66 +149,17 @@ export const CompanyUpdate: m.ClosureComponent = () => {
                                     disabled: isBusy || !canUpdateCompany,
                                 })}
                             </div>
-                            {/** Domains */}
-                            <div class="vp:grid vp:gap-5">
-                                {m(PanelToggle, {
-                                    title: (
-                                        <>
-                                            {$L.l073}
-                                            <b class="vp:text-base vp:text-ash">
-                                                {" "}
-                                                - {company?.departments?.length || 0}
-                                            </b>
-                                        </>
-                                    ),
-                                    description: [$L.l101, $L.l064, $L.l078].join(", "),
-                                })}
-                                {company?.departments?.map((department, index) => (
-                                    <div
-                                        class="vp:join"
-                                        key={department.id}
-                                        data-new-domain={suggested.has(department.id) ? "true" : undefined}
-                                        title={suggested.has(department.id) ? $L.l781 : undefined}
-                                    >
-                                        {/** Symbol */}
-                                        {m(SymbolSelect, { target: department })}
-                                        {/** Name */}
-                                        {m(FormInput, {
-                                            target: department,
-                                            field: "name",
-                                            placeholder: $L.l064,
-                                            className: "vp:flex-2",
-                                        })}
-                                        {/** Acronym */}
-                                        {m(FormInput, {
-                                            target: department,
-                                            field: "short",
-                                            placeholder: $L.l078,
-                                            className: "vp:flex-1",
-                                        })}
-                                        {/** Remove */}
-                                        {canUpdateCompany && (
-                                            <div>
-                                                {m(ListSplice, {
-                                                    index,
-                                                    list: company.departments,
-                                                    name: department.name,
-                                                })}
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                                {canUpdateCompany && (
-                                    <button
-                                        class="vp:btn vp:btn-sm"
-                                        onclick={() =>
-                                            company?.departments?.push({ id: $U.random.id(), name: "" } as never)
-                                        }
-                                    >
-                                        <i class={$A.icons.ui.plus} />
-                                        {$L.l046} {$L.l094}
-                                    </button>
-                                )}
+                            {/** Domains live in Access › Domains */}
+                            <div class="vp:flex vp:flex-wrap vp:items-center vp:gap-3">
+                                <p class="vp:flex-1 vp:text-xs vp:text-base-content/60">{$L.l5156}</p>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm"
+                                    onclick={() => m.route.set("/access/domains")}
+                                >
+                                    <i class="vp:i-[hugeicons--building-03]" />
+                                    {$L.l5155}
+                                </button>
                             </div>
                         </fieldset>
                     )}

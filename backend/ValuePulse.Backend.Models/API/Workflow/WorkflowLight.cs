@@ -23,6 +23,15 @@ namespace ValuePulse.Backend.Models.API.Workflow
         public UserLight Owner { get; set; } // Will now include Role/Dept
         public ProductBaseLight Product { get; set; }
 
+        /// <summary>"product" (a request for a data product) or "access" (read-only access to one)</summary>
+        public string Type { get; set; } = "product";
+        /// <summary>Access requests: "read"</summary>
+        public string? AccessLevel { get; set; }
+        /// <summary>Access requests: days asked for</summary>
+        public int? RequestedDays { get; set; }
+        /// <summary>Access requests: the access given on approval</summary>
+        public Guid? GrantId { get; set; }
+
         [JsonPropertyName("permissions")]
         public List<GovernancePermissionItemDto> Permissions { get; set; } = new();
     }

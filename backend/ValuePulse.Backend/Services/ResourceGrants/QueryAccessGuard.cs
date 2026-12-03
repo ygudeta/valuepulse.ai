@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
@@ -98,7 +99,11 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
             "RETURN { key: t._key, full: t.fullName, name: t.name, schema: s.name, db: d.name, connectionId: TO_STRING(d.connectionId) }",
             new Dictionary<string, object> { { "k", tableKey } })).FirstOrDefault();
         if (here?.ConnectionId == null) return "Table not found.";
-        var connection = await _db.Connections.FindAsync(new object[] { long.Parse(here.ConnectionId) }, ct);
+        var companyText = user.FindFirst("company_id")?.Value;
+        var connectionId = long.Parse(here.ConnectionId);
+        var connection = long.TryParse(companyText, out var companyId)
+            ? await _db.Connections.FirstOrDefaultAsync(c => c.Id == connectionId && c.CompanyId == companyId, ct)
+            : null;
         if (connection == null) return "Table not found.";
 
         Parsed parsed;

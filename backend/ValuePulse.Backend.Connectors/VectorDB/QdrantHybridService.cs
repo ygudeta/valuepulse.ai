@@ -55,9 +55,10 @@ namespace ValuePulse.Backend.Connectors.VectorDB
             float[] denseVector,
             UniversalSparseVector sparseVector,
             long companyId,
-            int limit = 10)
+            int limit = 10,
+            IReadOnlyCollection<string>? types = null)
         {
-            var tenantFilter = BuildHybridTenantFilter(companyId);
+            var tenantFilter = BuildHybridTenantFilter(companyId, types);
 
             // 2. Build Query API Request (CORRECT SYNTAX)
             // Note: Query API uses "query" for the vector data and "using" for the vector name.
@@ -108,12 +109,14 @@ namespace ValuePulse.Backend.Connectors.VectorDB
             }
 
             // 4. Parse (Use Public DTOs)
-            var resultWrapper = await response.Content.ReadFromJsonAsync<QueryResponse>(_jsonOptions);
+            // the Query API answers {"result": {"points": [...]}}; older search endpoints {"result": [...]}
+            using var json = await System.Text.Json.JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+            if (!json.RootElement.TryGetProperty("result", out var result)) return new List<ScoredPoint>();
+            var points = result.ValueKind == System.Text.Json.JsonValueKind.Object && result.TryGetProperty("points", out var p) ? p : result;
+            if (points.ValueKind != System.Text.Json.JsonValueKind.Array) return new List<ScoredPoint>();
+            var list = points.Deserialize<List<QueryPoint>>(_jsonOptions) ?? new List<QueryPoint>();
 
-            if (resultWrapper?.Result == null)
-                return new List<ScoredPoint>();
-
-            return resultWrapper.Result.Select(r => new ScoredPoint
+            return list.Select(r => new ScoredPoint
             {
                 Id = r.Id?.ToString(),
                 Score = r.Score,
@@ -121,36 +124,13 @@ namespace ValuePulse.Backend.Connectors.VectorDB
             }).ToList();
         }
 
-        /// <summary>
-        /// Company 6: legacy Qdrant tenant 1 OR 6. Other companies: exact <paramref name="companyId"/>.
-        /// </summary>
-        private static object BuildHybridTenantFilter(long companyId)
+        /// <summary>Exactly this company's points (and, when given, only these document types).</summary>
+        private static object BuildHybridTenantFilter(long companyId, IReadOnlyCollection<string>? types = null)
         {
-            if (companyId == VectorTenantFilter.LegacyDualSearchCompanyId)
-            {
-                return new
-                {
-                    must = new object[]
-                    {
-                        new
-                        {
-                            should = new[]
-                            {
-                                new { key = "tenantId", match = new { value = VectorTenantFilter.LegacyIndexedTenantId } },
-                                new { key = "tenantId", match = new { value = VectorTenantFilter.LegacyDualSearchCompanyId } }
-                            }
-                        }
-                    }
-                };
-            }
-
-            return new
-            {
-                must = new object[]
-                {
-                    new { key = "tenantId", match = new { value = companyId } }
-                }
-            };
+            var must = new List<object> { new { key = "tenantId", match = new { value = companyId } } };
+            if (types is { Count: > 0 })
+                must.Add(new { should = types.Select(t => (object)new { key = "type", match = new { value = t } }).ToArray() });
+            return new { must = must.ToArray() };
         }
     }
 

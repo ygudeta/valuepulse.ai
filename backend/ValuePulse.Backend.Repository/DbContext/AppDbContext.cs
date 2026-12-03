@@ -31,7 +31,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<RoleDB> Roles { get; set; }
         public DbSet<CompanyDB> Companies { get; set; }
         public DbSet<DepartmentDB> Departments { get; set; }
+        public DbSet<DepartmentGroupDb> DepartmentGroups { get; set; }
         public DbSet<BOCompany> BOCompanies { get; set; }
+        public DbSet<BillingPlanDb> BillingPlans { get; set; }
+        public DbSet<TenantBillingDb> TenantBilling { get; set; }
+        public DbSet<UsageStatementDb> UsageStatements { get; set; }
+        public DbSet<SupportAccessGrantDb> SupportAccessGrants { get; set; }
         public DbSet<BOAdmin> BOAdmins { get; set; }
         public DbSet<WorkflowDB> Workflows { get; set; }
         public DbSet<JobExecution> JobExecutions { get; set; }
@@ -41,6 +46,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<ResourceGrantPrincipalDb> ResourceGrantPrincipals { get; set; }
         public DbSet<AccessLevelDb> AccessLevels { get; set; }
         public DbSet<AccessEventDb> AccessEvents { get; set; }
+        public DbSet<UserMfaDB> UserMfa { get; set; }
+        public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
+        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
+        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -129,10 +138,11 @@ namespace ValuePulse.Backend.Repository
                     v => JsonSerializer.Deserialize<ResourceDetailPost>(v, jsonOptions))
                 .HasColumnType("jsonb");
 
+            // credentials are stored with their secrets encrypted (ConnectionSecretCipher); code sees plain values
             modelBuilder.Entity<ConnectionDB>().Property(e => e.Auth)
                 .HasConversion(
-                    v => JsonSerializer.Serialize(v, jsonOptions),
-                    v => JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions))
+                    v => JsonSerializer.Serialize(ConnectionSecretCipher.Seal(v), jsonOptions),
+                    v => ConnectionSecretCipher.Open(JsonSerializer.Deserialize<ConnectionFullAuth>(v, jsonOptions)))
                 .HasColumnType("jsonb");
 
             modelBuilder.Entity<WorkIqStorageSettingsDb>(entity =>
@@ -397,11 +407,44 @@ namespace ValuePulse.Backend.Repository
                 entity.HasMany(e => e.Principals).WithOne(p => p.Grant!).HasForeignKey(p => p.GrantId).OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<UserMfaDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.CompanyId);
+                entity.Property(e => e.RecoveryHashes)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<string>>(v, jsonOptions) ?? new List<string>())
+                    .HasColumnType("jsonb");
+            });
+
+            modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
+
+            modelBuilder.Entity<ServicePrincipalDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.ClientId).IsUnique();
+                entity.HasIndex(e => e.CompanyId);
+            });
+            modelBuilder.Entity<ServicePrincipalSecretDB>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.Hash).IsUnique();
+                entity.HasIndex(e => e.UserId);
+            });
+            modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
+
             modelBuilder.Entity<AccessEventDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.ResourceKind, e.ResourceId, e.AtUtc });
+                entity.HasIndex(e => new { e.CompanyId, e.AtUtc }); // the company-wide audit log
             });
+            modelBuilder.Entity<UsageStatementDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.PeriodStart }).IsUnique(); // one statement per organisation and month
+            });
+            modelBuilder.Entity<SupportAccessGrantDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.ExpiresAt }));
 
             modelBuilder.Entity<AccessLevelDb>(entity =>
             {

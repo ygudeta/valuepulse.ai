@@ -2877,8 +2877,8 @@
         }
     ],
     "images": {
-        "light": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_light_b2b02ea7.png?sv=2018-03-28&sr=b&sig=FUn14JXj7gjap8XpHfv1ESZR4dUt6BsvkOLgeczbAFw%3D&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r",
-        "dark": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_dark_5603c022.png?sv=2018-03-28&sr=b&sig=SXbgnka%2Bt0FUaX80NjihkgOYlPq27b85GFwt0WQ5UQQ%3D&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r"
+        "light": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_light_b2b02ea7.png?sv=2018-03-28&sr=b&sig=__SET_VIA_ENV_OR_USER_SECRETS__&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r",
+        "dark": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_dark_5603c022.png?sv=2018-03-28&sr=b&sig=__SET_VIA_ENV_OR_USER_SECRETS__&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r"
     },
     "status": "Active",
     "created": "2026-03-11T16:21:32.4104609Z",

@@ -160,9 +160,11 @@ public sealed class WriteBackService
         else
         {
             // a derived table needs an alias in MySQL and SQL Server (Oracle takes one without AS); one the steps already
-            // give it (FROM __vp_source__ t) is kept
+            // give it (FROM __vp_source__ t, or quoted as Snowflake writes it: "__vp_source__" AS "s") is kept
             var alias = dialect == "oracle" ? " vp_source" : " AS vp_source";
-            const string next = @"(?!\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|HAVING|WINDOW|QUALIFY|OFFSET|FETCH|EXCEPT|INTERSECT|MINUS|PIVOT|UNPIVOT|SAMPLE|TABLESAMPLE)\b)[A-Za-z_])";
+            const string next = @"(?!\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|LIMIT|JOIN|LEFT|RIGHT|INNER|FULL|CROSS|ON|UNION|HAVING|WINDOW|QUALIFY|OFFSET|FETCH|EXCEPT|INTERSECT|MINUS|PIVOT|UNPIVOT|SAMPLE|TABLESAMPLE)\b)[A-Za-z_""`\[])";
+            // the placeholder as the dialect wrote it ("__vp_source__" in Snowflake) → bare, so its alias is seen
+            body = Regex.Replace(body, $@"[`""\[]{Placeholder}[`""\]]", Placeholder);
             body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?{next}", "(\n" + source + "\n)" + alias, RegexOptions.IgnoreCase);
             body = Regex.Replace(body, $@"[`""\[]?{Placeholder}[`""\]]?", "(\n" + source + "\n)");
         }

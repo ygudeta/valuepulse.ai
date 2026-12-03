@@ -1264,10 +1264,10 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     <i class={`${$A.icons.ui.chevronDown} vp:opacity-50`} />
                 </button>
             ),
-            content: (
+            content: (close: () => void) => (
                 <div data-engine-menu>
                     <small>{$L.l3945}</small>
-                    <button type="button" aria-checked={String(!cur)} onclick={() => pick("")}>
+                    <button type="button" aria-checked={String(!cur)} onclick={() => (pick(""), close())}>
                         <i class="vp:i-[solar--server-square-cloud-linear]" />
                         <span>
                             <b>{$L.l3944}</b>
@@ -1275,7 +1275,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         </span>
                     </button>
                     {engines.list.map((e) => (
-                        <button type="button" aria-checked={String(cur?.key == e.key)} onclick={() => pick(e.key)}>
+                        <button type="button" aria-checked={String(cur?.key == e.key)} onclick={() => (pick(e.key), close())}>
                             <img src={engineLogo(e.type)} alt="" />
                             <span>
                                 <b>{e.name}</b>

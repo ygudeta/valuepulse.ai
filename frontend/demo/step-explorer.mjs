@@ -95,4 +95,39 @@ await page.waitForTimeout(1500);
 await page.locator("select:visible").nth(1).selectOption({ label: "CHANNEL" }).catch((e) => console.log("sel1", String(e).slice(0, 80)));
 await page.waitForTimeout(2500);
 await shot("15-grouped");
+// PulseIQ writes the 4-table join
+const ask = page.locator("textarea:visible").last();
+console.log("ask placeholder:", await ask.getAttribute("placeholder"), "disabled:", await ask.isDisabled());
+await page.waitForFunction(() => { const t = [...document.querySelectorAll("textarea")].filter((x) => x.offsetParent).pop(); return t && !t.disabled && /Ask to generate/.test(t.placeholder); }, null, { timeout: 60000, polling: 500 }).catch(() => console.log("ask box not ready"));
+await click(page, ask);
+await ask.pressSequentially("Revenue by customer segment and product category for completed orders: join orders, customers, order items and products", { delay: 10 });
+await page.keyboard.press("Enter");
+await page.waitForFunction(() => /JOIN/i.test([...document.querySelectorAll(".view-lines")].map((e) => e.textContent).join(" ")), null, { timeout: 120000, polling: 1000 }).catch(() => console.log("no join in editor"));
+await page.waitForTimeout(2500);
+await page.waitForFunction(() => { const t = [...document.querySelectorAll("textarea")].filter((x) => x.offsetParent).pop(); return t && /Ask to generate/.test(t.placeholder); }, null, { timeout: 120000, polling: 500 }).catch(() => {});
+await page.waitForTimeout(4000);
+await shot("16-ai-sql");
+
+console.log("sql:", (await page.locator(".view-lines").first().innerText()).replace(/\s+/g, " ").slice(0, 700));
+await click(page, page.getByText("Results", { exact: true }).first());
+await page.waitForTimeout(800);
+for (const eng of (process.env.ENGINES || "").split(",").filter(Boolean)) {
+  await click(page, page.locator("button[title='Where this query runs']:visible").filter({ hasText: /DuckDB|Compute|Spark|Trino/ }).first());
+  await page.waitForTimeout(900);
+  await click(page, page.getByText(new RegExp("^" + eng)).last());
+  await page.waitForTimeout(700);
+  const t0 = Date.now();
+  const resp = page.waitForResponse((r) => /query\/arrow/.test(r.url()) && r.request().method() == "POST", { timeout: 300000 });
+  await click(page, page.getByRole("button", { name: "Run", exact: true }).first());
+  const r = await resp.catch(() => null);
+  await page.waitForTimeout(2500);
+  const status = await page.locator("text=/\\d+ rows · /").first().innerText().catch(() => "?");
+  console.log("engine", eng, "→", r && r.headers()["x-vp-engine"], ((Date.now() - t0) / 1000).toFixed(1) + "s |", status.replace(/\s+/g, " "));
+  await shot("17-" + eng.replace(/\W+/g, "_"));
+}
+// Save to source
+await click(page, page.locator("button[title='Save to source']:visible").first());
+await page.waitForTimeout(2500);
+await shot("18-save");
+console.log("save ui:", (await labels()).slice(-25).join(" | "));
 await browser.close(); process.exit(0);

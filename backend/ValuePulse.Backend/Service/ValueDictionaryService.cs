@@ -368,6 +368,7 @@ namespace ValuePulse.Backend.API.Service
                 "mssql" => await sp.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, q, ct),
                 "databricks" => await sp.GetRequiredService<DatabricksRepository>().ExecuteQuery(conn, q, ct),
                 "snowflake" => await sp.GetRequiredService<SnowflakeRepository>().ExecuteQuery(conn, q, ct),
+                "bigquery" => await sp.GetRequiredService<BigQueryRepository>().ExecuteQuery(conn, q, ct),
                 _ => throw new NotSupportedException($"value dictionary: unsupported platform {conn.PlatformName}")
             };
             if (result?.Success == false) throw new InvalidOperationException(result.ErrorMessage ?? "query failed");

@@ -117,7 +117,7 @@ try {
     const nameBox = (await page.evaluateHandle(() => [...document.querySelectorAll("input")].find((i) => i.value == "Column 1" && i.offsetParent))).asElement();
     await click(page, nameBox);
     await nameBox.fill("");
-    await nameBox.pressSequentially("Avg item price", { delay: 45 });
+    await nameBox.type("Avg item price", { delay: 45 });
     const describe = page.getByPlaceholder(/Describe the column/).first();
     await click(page, describe);
     await describe.pressSequentially("average price per item: the order amount divided by the total quantity", { delay: 28 });
@@ -161,6 +161,14 @@ try {
         await page.waitForFunction(() => { const t = [...document.querySelectorAll("textarea")].filter((x) => x.offsetParent).pop(); return t && /Ask to generate/.test(t.placeholder); }, null, { timeout: 120000, polling: 600 }).catch(() => {});
     });
     await pause(1000);
+    // the answer's start (its title and steps) rather than its closing notes
+    await page.evaluate(() => {
+        const k = [...document.querySelectorAll("*")].find((e) => e.children.length == 0 && /^Keep exploring$/.test(e.textContent?.trim() || ""));
+        let x = k?.parentElement;
+        while (x && !(x.scrollHeight > x.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(x).overflowY))) x = x.parentElement;
+        if (x) x.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    await pause(1200);
     await say("ORDERS → CUSTOMERS → ORDER_ITEMS → PRODUCTS, completed orders only", 300);
     await zoom(page, page.locator(".view-lines").first(), 1.35);
     await pause(4200);
@@ -195,8 +203,21 @@ try {
     await click(page, page.getByText("Results", { exact: true }).first());
     await pause(900);
     await click(page, page.locator("button[title='Save to source']:visible").first());
-    await pause(2200);
-    await say("And save the result back to the source as a table, with its lineage", 4200);
+    await pause(2000);
+    await say("Save it back to Snowflake as a view: the query is checked read-only first", 300);
+    const nameIn = (await page.evaluateHandle(() => [...document.querySelectorAll("input")].find((i) => i.offsetParent && /_saved$/i.test(i.value)))).asElement();
+    await click(page, nameIn);
+    await nameIn.fill("");
+    await nameIn.type("REVENUE_BY_SEGMENT", { delay: 45 });
+    await pause(1500);
+    await click(page, page.getByRole("button", { name: /Create view/ }).first());
+    await fast(3, () => page.getByText("Saved as a view").first().waitFor({ timeout: 60000 }).catch(() => {}));
+    await pause(800);
+    await say("Saved in Snowflake, and recorded in the audit log", 300);
+    await zoom(page, page.getByText(/REVENUE_BY_SEGMENT$/).first(), 1.6);
+    await pause(3200);
+    await zoom(page, null);
+    await say("Any engine, Sigma-style steps or SQL written for you, on the same Iceberg tables", 4200);
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);
     await page.screenshot({ path: `${out}/failed.png` }).catch(() => {});

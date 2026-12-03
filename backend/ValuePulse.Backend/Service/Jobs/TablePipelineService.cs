@@ -201,6 +201,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                 {
                     var r = await _valueDictionary.BuildForTableAsync(tableId, draftMeanings: true);
                     _logger.LogInformation("Data profile for {Table}: {Dicts} value dictionaries, {Meanings} meanings drafted", r.Table, r.Dictionaries, r.Meanings);
+                    if (r.Notes.Count > 0) _logger.LogWarning("Data profile for {Table}: {Notes}", r.Table, string.Join(" | ", r.Notes.Take(5)));
                 }
                 catch (Exception ex)
                 {

@@ -106,6 +106,38 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             _ => null,
         };
 
+        /// <summary>The part of a request that asks for the path map (up to the next sentence or bracket end), or null.</summary>
+        internal static string? PathClause(string msg)
+        {
+            foreach (Match m in PathAsk.Matches(msg))
+            {
+                int start = Math.Max(msg.LastIndexOfAny(new[] { '.', '(', ';' }, Math.Max(0, m.Index - 1)) + 1, 0);
+                int end = msg.IndexOfAny(new[] { '.', ')', ';' }, m.Index + m.Length);
+                var clause = msg[start..(end < 0 ? msg.Length : end)];
+                if (Regex.IsMatch(clause, @"(?i)\b(map|arcs?|lines?|drawn)\b")) return clause;
+            }
+            return null;
+        }
+
+        /// <summary>A measure of the widget's base table whose name or label holds every word of <paramref name="phrase"/>.</summary>
+        private static MetricInfo? MeasureNamed(OrchestrationContext context, DashboardSuggestion s, string phrase)
+        {
+            var words = Regex.Split(phrase.ToLowerInvariant(), "[^a-z]+").Where(w => w.Length > 2 && w != "the").ToList();
+            if (words.Count == 0) return null;
+            var tables = s.Metrics.Select(m => m?.SourceTableId).Concat(s.Dimensions.Select(d => d?.SourceTableId)).Where(t => t != null).ToHashSet();
+            var views = (context.AllSemanticViews ?? context.SemanticViews ?? new()).Where(v => v?.TableId != null && tables.Contains(v.TableId));
+            foreach (var v in views)
+                foreach (var m in v.Measures ?? new())
+                {
+                    if (string.IsNullOrWhiteSpace(m?.Expression)) continue;
+                    var text = $"{m.Name} {m.Label}".ToLowerInvariant().Replace('_', ' ');
+                    if (!words.All(w => text.Contains(w) || (w == "average" && text.Contains("avg")))) continue;
+                    var name = string.IsNullOrWhiteSpace(m.Label) ? m.Name : m.Label;
+                    return new MetricInfo { Id = m.Name, Name = name, SqlAlias = Regex.Replace(m.Name.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_'), Expression = m.Expression, SourceTableId = v.TableId };
+                }
+            return null;
+        }
+
         /// <summary>Prepare one widget's fields for its visual; returns the line to add to the SQL brief.</summary>
         public static string Prepare(DashboardSuggestion s, OrchestrationContext context, string chartType, string? layer)
         {
@@ -181,7 +213,24 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     }
                 }
                 s.Dimensions = dims;
-                return "This is a flow map: one row per From -> To pair with its values, plus from_latitude, from_longitude, to_latitude, to_longitude. ";
+                // what the request says about this map: "the 50 busiest routes ... coloured by average arrival delay"
+                var clause = PathClause(context.Message ?? "");
+                var extra = "";
+                if (clause != null)
+                {
+                    var colour = Regex.Match(clause, @"(?i)colou?r(?:ed|s)?\s+(?:by|with)\s+(?:the\s+)?(?<m>[a-z][a-z \-]{2,40}?)(?=\s*(?:[,.;)]|\band\b|$))");
+                    if (colour.Success && MeasureNamed(context, s, colour.Groups["m"].Value) is { } m
+                        && !s.Metrics.Any(x => string.Equals(x?.Expression, m.Expression, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        // width follows the first measure (volume), colour the second
+                        if (s.Metrics.Count == 0) s.Metrics.Add(new MetricInfo { Id = "flights", Name = "Flights", SqlAlias = "flights", Expression = "COUNT(*)", SourceTableId = ends.FirstOrDefault()?.SourceTableId });
+                        s.Metrics.Insert(Math.Min(1, s.Metrics.Count), m);
+                        s.Metrics = s.Metrics.Take(2).ToList();
+                    }
+                    var top = Regex.Match(clause, @"(?i)\b(?:top\s+(?<n>\d{1,4})|(?<n>\d{1,4})\s+(?:busiest|largest|biggest|most|top|main|highest))\b");
+                    if (top.Success) extra = $"Return only the {top.Groups["n"].Value} pairs with the largest {s.Metrics.FirstOrDefault()?.Name ?? "first measure"} (ORDER BY it DESC LIMIT {top.Groups["n"].Value}). ";
+                }
+                return "This is a flow map: one row per From -> To pair with its values, plus from_latitude, from_longitude, to_latitude, to_longitude. " + extra;
             }
             return "";
         }

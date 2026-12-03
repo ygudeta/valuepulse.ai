@@ -26,7 +26,7 @@ const tabs = await page.locator("button:visible, [role=tab]:visible").filter({ h
 console.log("results tabs:", tabs);
 page.on("request", (q) => !/\.(js|css|png|svg|woff2?)(\?|$)/.test(q.url()) && /\/api\//.test(q.url()) && console.log("REQ", q.method(), q.url().replace(/^.*\/api/, "").slice(0, 100), (q.postData() || "").slice(0, 300).replace(/\s+/g, " ")));
 page.on("response", async (r) => /writeback/.test(r.url()) && console.log("WB", r.status(), (await r.text().catch(() => "")).slice(0, 400)));
-for (const eng of ["Local Trino"]) {
+for (const eng of ["Compute pushdown"]) {
   await click(page, page.locator("button[title='Where this query runs']:visible").filter({ hasText: /DuckDB|Compute|Spark|Trino/ }).first());
   await page.waitForTimeout(900);
   await click(page, page.getByText(new RegExp("^" + eng)).last());
@@ -35,7 +35,7 @@ for (const eng of ["Local Trino"]) {
   await page.getByText("Run this query on").first().waitFor({ state: "hidden", timeout: 5000 }).catch(async () => { await page.keyboard.press("Escape"); await page.waitForTimeout(500); });
   console.log("chip:", (await page.locator("button[title='Where this query runs']:visible").filter({ hasText: /DuckDB|Compute|Spark|Trino/ }).first().innerText()).trim());
   const t0 = Date.now();
-  const resp = page.waitForResponse((r) => /query\/arrow/.test(r.url()) && r.request().method() == "POST", { timeout: 30000 });
+  const resp = page.waitForResponse((r) => /query\/arrow/.test(r.url()) && r.request().method() == "POST", { timeout: 180000 });
   await click(page, page.getByRole("button", { name: "Run", exact: true }).first());
   await page.waitForTimeout(2500); await shot("after-run-" + eng.replace(/\W+/g, "_"));
   const r = await resp.catch(() => null);
@@ -48,5 +48,13 @@ for (const eng of ["Local Trino"]) {
 await click(page, page.locator("button[title='Save to source']:visible").first());
 await page.waitForTimeout(2500);
 await shot("save");
+const nm = page.locator("input[value='customers_saved']:visible, input:visible").filter({ hasNot: page.locator("xpath=..//*") }).first();
+const nameIn = (await page.evaluateHandle(() => [...document.querySelectorAll("input")].find((i) => i.offsetParent && /_saved$/.test(i.value)))).asElement();
+await nameIn.fill("REVENUE_BY_SEGMENT_TEST");
+await page.waitForTimeout(1200);
+await click(page, page.getByRole("button", { name: /Create view/ }).first());
+await page.waitForTimeout(12000);
+await shot("saved");
+console.log("after save:", (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").match(/.{0,200}(REVENUE_BY_SEGMENT_TEST|Created|created|lineage|Lineage).{0,300}/)?.[0]);
 console.log("save ui:", (await labels()).slice(-30).join(" | "));
 await browser.close(); process.exit(0);

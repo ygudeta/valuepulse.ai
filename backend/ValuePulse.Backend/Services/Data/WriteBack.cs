@@ -142,9 +142,10 @@ public sealed class WriteBackService
         string body;
         try { body = (await _glot.TranspileAsync(new TranspileRequest { Sql = transform, SourceDialect = "duckdb", TargetDialect = dialect }, ct)).TranspiledSql; }
         catch (Exception ex) { throw new InvalidOperationException("The grid steps could not be translated to " + connection.PlatformName + ": " + ex.Message); }
-        // Oracle stores unquoted names in capitals: the grid's quoted lowercase names ("player_api_id") would miss the
-        // query's columns (PLAYER_API_ID), so simple lowercase names go unquoted; names that need quotes keep them
-        if (dialect == "oracle")
+        // Oracle and Snowflake store unquoted names in capitals: the grid's quoted lowercase names ("player_api_id",
+        // "orders") would miss the query's columns (PLAYER_API_ID, ORDERS), so simple lowercase names go unquoted;
+        // names that need quotes keep them
+        if (dialect is "oracle" or "snowflake")
             body = Regex.Replace(body, "\"([a-z][a-z0-9_$#]{0,127})\"", m => OracleReserved.Contains(m.Groups[1].Value) ? m.Value : m.Groups[1].Value);
         // SQL Server can't nest a WITH query in a derived table: its WITH steps go first and its final SELECT becomes the
         // __vp_source__ step (CTE bodies sit in parentheses, so the first SELECT outside them is the final one)

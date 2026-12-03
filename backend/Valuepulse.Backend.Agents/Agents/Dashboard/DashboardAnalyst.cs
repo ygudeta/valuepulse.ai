@@ -224,7 +224,7 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                 summaries.Add(new
                 {
                     widget = c.Title, type = "map",
-                    summary = (object)new { points = mv.Static!.Count, largest = mv.Static.OrderByDescending(x => x.Scale ?? 0).Take(6).Select(x => $"{x.Name}{(x.Extra?.Count > 0 ? " (" + string.Join(", ", x.Extra.Take(2)) + ")" : "")}") },
+                    summary = (object)new { points = mv.Static!.Count, withCoordinates = mv.Static.Count(x => x.LatLon?.Length == 2 && double.TryParse(x.LatLon[0], NumberStyles.Any, CultureInfo.InvariantCulture, out var la) && la != 0), largest = mv.Static.OrderByDescending(x => x.Scale ?? 0).Take(6).Select(x => $"{x.Name}{(x.Extra?.Count > 0 ? " (" + string.Join(", ", x.Extra.Take(2)) + ")" : "")}") },
                 });
             }
 

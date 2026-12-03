@@ -252,7 +252,7 @@ public sealed class CollabRecordingService
 
     private async Task<List<CollabSegment>> TranscribeAsync(CollabRecordingDb r, CancellationToken ct)
     {
-        var key = _cfg["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        var key = _cfg["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? _cfg["OpenAi:Key"];
         if (string.IsNullOrWhiteSpace(key)) throw new CollabException(503, "Transcripts need a speech-to-text key (OpenAI) on the server.");
         var fileId = r.AudioFileId ?? r.VideoFileId ?? throw new CollabException(400, "Nothing to transcribe.");
         var (content, _, _) = await _files.ReadAsync(r.CompanyId, r.UserId, fileId, ct);

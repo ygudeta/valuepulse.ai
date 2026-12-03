@@ -35,7 +35,7 @@ public class AiAudioController : ControllerBase
     {
         if (audio == null || audio.Length == 0) return BadRequest(new { message = "No audio was recorded." });
         if (audio.Length > MaxBytes) return BadRequest(new { message = "The recording is too long (25 MB at most)." });
-        var key = _config["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+        var key = _config["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? _config["OpenAi:Key"];
         if (string.IsNullOrWhiteSpace(key))
             return StatusCode(503, new { message = "Voice questions need an OpenAI key on the server.", fallback = true });
 

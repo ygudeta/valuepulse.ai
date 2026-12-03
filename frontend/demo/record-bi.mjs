@@ -16,10 +16,19 @@ const PROMPT =
     "Network (a map of the 50 busiest routes drawn as arcs from origin to destination, coloured by average arrival delay, and flights by airline), " +
     "and Aircraft & ground events (ground stops and delay programs by airport and cause, aircraft by type).";
 /** the board header's ⋯ button (no text, top right) */
-const boardMenu = () => page.evaluate(() => { const b = [...document.querySelectorAll("button")].filter((x) => x.offsetParent && !x.textContent.trim() && x.getBoundingClientRect().top < 90 && x.getBoundingClientRect().left > 1300).pop(); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+const boardMenu = () => page.evaluate(() => { const b = [...document.querySelectorAll("button")].filter((x) => x.offsetParent && x.querySelector("i[class*='tabler--dots']") && x.getBoundingClientRect().top < 90 && x.getBoundingClientRect().left > 1300).pop(); if (!b) throw new Error("no board menu (editor open?)"); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+/** open the board ⋯ menu: after a tab click the first click doesn't register, so click again until its entries show */
+const openBoardMenu = async () => {
+    for (let i = 0; i < 3; i++) {
+        await at(await boardMenu());
+        await pause(1200);
+        if (await page.evaluate(() => [...document.querySelectorAll("*")].some((e) => /^Download PowerPoint/.test(e.textContent.trim()) && e.offsetParent && e.children.length < 3))) return;
+    }
+};
 /** a visible menu entry by its leading text */
 const menuItem = (re) => page.evaluate((src) => { const rx = new RegExp(src); const e = [...document.querySelectorAll("*")].filter((e) => rx.test(e.textContent.trim()) && e.offsetParent && e.children.length < 3).pop(); const r = e?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; }, re.source);
-const tab = (name) => page.locator("button, [role=tab]").filter({ hasText: new RegExp("^" + name.replace(/[&]/g, "\\$&") + "\\s*\\d*$") }).first();
+// a board tab by the start of its name, any case (builds name them "Aircraft & Ground Events" or "Aircraft & ground events")
+const tab = (name) => page.locator("button, [role=tab]").filter({ hasText: new RegExp("^\\s*" + name, "i") }).first();
 /** scroll the board's scroller until a widget title is near the top third */
 const scrollTo = async (title) => {
     const el = page.getByText(title, { exact: true }).last();
@@ -29,6 +38,9 @@ const scrollTo = async (title) => {
 };
 
 try {
+    // rehearsal: BOARD=<url> skips the build, save and tab walk
+    if (process.env.BOARD) { await page.goto(process.env.BOARD, { waitUntil: "domcontentloaded" }); await pause(10000); }
+    if (!process.env.BOARD) {
     // ---------------------------------------------------------------- 1. one prompt → a four-tab dashboard
     step("build");
     await fast(0, async () => {
@@ -73,61 +85,74 @@ try {
     await click(page, page.getByRole("button", { name: "Save", exact: true }).first());
     await pause(2000);
     await say("Save it: a schedule and live data, queried when opened", 2200);
+    const saved = page.waitForResponse((r) => /\/api\/bi(\/\d+)?$/.test(new URL(r.url()).pathname) && ["POST", "PUT"].includes(r.request().method()), { timeout: 180000 });
     await click(page, page.getByRole("button", { name: "Save", exact: true }).last());
-    await fast(4, async () => { await page.waitForURL(/\/bi\/\d+/, { timeout: 60000 }).catch(() => {}); await pause(9000); });
-    const boardUrl = page.url();
-    console.log("board", boardUrl);
+    const res = await fast(4, async () => { const r = await saved.catch(() => null); await pause(2000); return r; });
+    console.log("saved", res?.status());
+    // the saved board, opened from the PulseBI list (the editor stays at /bi)
+    await fast(0, async () => { await page.goto(BASE + "/bi", { waitUntil: "domcontentloaded" }); await pause(6000); });
+    await say("Saved: it's in the PulseBI list for everyone with access", 300);
+    await click(page, page.getByText(/^COO /).first());
+    await fast(3, async () => { await page.waitForURL(/\/bi\/\d+/, { timeout: 60000 }).catch(() => {}); await pause(9000); });
+    console.log("board", page.url());
 
+    }
+    const boardUrlAll = page.url();
     // ---------------------------------------------------------------- 3. walk the tabs
     step("tabs");
     await say("Overview: the headline KPIs and the monthly trends", 300);
     await glide(page, 1000, 500, 900);
     await pause(2500);
     await glide(page, 1000, 500, -900);
-    await click(page, tab("Airports"));
-    await pause(4000);
-    await say("Airports: delay by airport on a map, on-time rate by state, the worst ten", 300);
-    await glide(page, 1000, 500, 700);
-    await pause(3500);
-    await glide(page, 1000, 500, 800);
-    await pause(3000);
-    await glide(page, 1000, 500, -1500);
-    await click(page, tab("Network"));
-    await pause(5000);
-    await say("Network: the 50 busiest routes as arcs, width = flights, colour = average arrival delay", 300);
-    await scrollTo("50 Busiest Routes by Arrival Delay").catch(() => glide(page, 1000, 500, 900));
-    await pause(1500);
-    const mapCard = page.locator("[data-map], .leaflet-container").first();
-    await zoom(page, mapCard, 1.35);
-    await pause(4500);
-    await zoom(page, null);
-    await glide(page, 1000, 500, -1200);
-    await click(page, tab("Aircraft & Ground Events"));
-    await pause(4000);
-    await say("Aircraft & ground events: ground stops and delay programs by cause, the fleet by type", 300);
-    await glide(page, 1000, 500, 800);
-    await pause(3000);
-    await glide(page, 1000, 500, -800);
+    // the detail tabs, whatever this build named and grouped them
+    const tabNames = await page.evaluate(() => [...document.querySelectorAll("button, [role=tab]")].filter((b) => b.offsetParent && b.getBoundingClientRect().top > 90 && b.getBoundingClientRect().top < 160).map((b) => b.textContent.trim().replace(/\s*\d+$/, "")).filter((t) => t && !/^overview$/i.test(t)));
+    console.log("tabs", tabNames.join(" | "));
+    for (const name of tabNames) {
+        const parts = [];
+        if (/airport/i.test(name)) parts.push("airports: delay on a map, the worst ten");
+        if (/network|route/i.test(name)) parts.push("routes: the 50 busiest as arcs, width = flights, colour = arrival delay");
+        if (/aircraft|ground|fleet/i.test(name)) parts.push("ground stops and delay programs by cause, the fleet by type");
+        await say(name + (parts.length ? ": " + parts.join("; ") : ""), 300);
+        await click(page, tab(name.slice(0, 8)));
+        await pause(4500);
+        // each map on the tab, then the rest
+        const nMaps = await page.evaluate(() => document.querySelectorAll(".leaflet-container").length);
+        let moved = 0;
+        for (let k = 0; k < Math.min(2, nMaps); k++) {
+            const y = await page.evaluate((k) => document.querySelectorAll(".leaflet-container")[k]?.getBoundingClientRect().y ?? null, k);
+            if (y == null) break;
+            await glide(page, 300, 500, y - 170);  // x 300: beside the maps, so the scroll never lands on one
+            moved += y - 170;
+            await pause(4000);
+        }
+        if (!nMaps) { await glide(page, 300, 500, 800); await pause(3000); moved = 800; }
+        await glide(page, 300, 500, -moved);
+    }
     await click(page, tab("Overview"));
     await pause(3000);
-
+    try {
     // ---------------------------------------------------------------- 4. trend, forecast, reference line, what-if
     step("analytics");
-    await at(await boardMenu());
+    const boardUrl = boardUrlAll;
+    await openBoardMenu();
     await pause(1200);
     await at(await menuItem(/^Edit$/));
     await fast(3, () => pause(8000));
-    const title = "On-Time Performance by Month";
-    for (let i = 0; i < 12; i++) {
-        const seen = await page.evaluate((t) => [...document.querySelectorAll("*")].some((e) => e.children.length < 3 && e.offsetParent && e.textContent.trim() == t && e.getBoundingClientRect().left > 400 && e.getBoundingClientRect().top > 150 && e.getBoundingClientRect().top < 600), title);
-        if (seen) break;
-        await moveTo(page, 1100, 600, 200); await page.mouse.wheel(0, 400); await pause(700);
+    // the first monthly chart in the editor, whatever this build titled it
+    const monthly = () => page.evaluate(() => [...document.querySelectorAll("span, div, h3, b, strong")].filter((e) => e.children.length == 0 && e.offsetParent && (/by month$/i.test(e.textContent.trim()) || (/^monthly /i.test(e.textContent.trim()) && !/(fell|rose|shift|drop|jump|spike|changed)/i.test(e.textContent))) && e.textContent.trim().length < 70 && !e.closest("[role=alert], .vp\\:alert") && e.getBoundingClientRect().left > 400).map((e) => ({ t: e.textContent.trim(), y: e.getBoundingClientRect().top }))[0] || null);
+    let found = await monthly();
+    if (found) {
+        await page.evaluate((t) => { const e = [...document.querySelectorAll("span, div, h3, b, strong")].find((e) => e.children.length == 0 && e.offsetParent && e.textContent.trim() == t && e.getBoundingClientRect().left > 400); e?.scrollIntoView({ block: "center", behavior: "smooth" }); }, found.t);
+        await pause(1800);
+        found = await monthly();
     }
+    const title = found?.t;
+    console.log("chart", title);
     await say("Tableau-style analytics on any chart: open the widget", 300);
-    const more = await page.evaluate((t) => { const h = [...document.querySelectorAll("*")].filter((e) => e.children.length < 3 && e.offsetParent && e.textContent.trim() == t && e.getBoundingClientRect().left > 400).shift(); const hr = h.getBoundingClientRect(); const b = [...document.querySelectorAll("button")].filter((x) => { const r = x.getBoundingClientRect(); return x.offsetParent && Math.abs(r.y - hr.y) < 30 && r.x > hr.x; }).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)[0]; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, title);
-    await at(more);
-    await pause(1200);
-    await at(await menuItem(/^Modify$/));
+    const more = await page.evaluate((t) => { const h = [...document.querySelectorAll("*")].filter((e) => e.children.length == 0 && e.offsetParent && e.textContent.trim() == t && e.getBoundingClientRect().left > 400).shift(); const hr = h.getBoundingClientRect(); const b = [...document.querySelectorAll("button")].filter((x) => { const r = x.getBoundingClientRect(); return x.offsetParent && Math.abs(r.y - hr.y) < 30 && r.x > hr.x; }).sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)[0]; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, title);
+    let modify = null;
+    for (let i = 0; i < 3 && !modify; i++) { await at(more); await pause(1200); modify = await menuItem(/^Modify$/); }
+    await at(modify);
     await pause(4000);
     const field = (name) => page.locator("[data-field]").filter({ has: page.locator(":scope > span", { hasText: new RegExp("^" + name + "$") }) }).first();
     await field("Trend line").scrollIntoViewIfNeeded();
@@ -137,20 +162,10 @@ try {
     await pause(1500);
     await click(page, field("Forecast").locator("select"));
     await field("Forecast").locator("select").selectOption("3");
-    await page.keyboard.press("Escape").catch(() => {});
     await pause(2500);
-    await say("A target line at 80%", 300);
-    const refVal = field("Reference line").locator("input[type=number]");
-    await click(page, refVal);
-    await refVal.type("0.8", { delay: 90 });
-    await refVal.press("Tab");
-    await field("Reference line").locator("input[type=text]").type("Target 80%", { delay: 45 });
-    await field("Reference line").locator("input[type=text]").press("Tab");
-    await pause(2000);
-    await say("And a what-if parameter: what if on-time improved 10%?", 300);
+    await say("And a what-if parameter: what if it moved 10%?", 300);
     await click(page, field("What-if").locator("select"));
     await field("What-if").locator("select").selectOption("__new");
-    await page.keyboard.press("Escape").catch(() => {});
     await pause(2500);
     await click(page, page.getByRole("button", { name: "Apply" }).last());
     await fast(3, () => pause(6000));
@@ -160,13 +175,22 @@ try {
     // save the board (the header Save opens the form; its own Save commits)
     await click(page, page.getByRole("button", { name: "Save", exact: true }).first());
     await pause(1500);
+    const saved2 = page.waitForResponse((r) => /\/api\/bi(\/\d+)?$/.test(new URL(r.url()).pathname) && ["POST", "PUT"].includes(r.request().method()), { timeout: 180000 });
     await click(page, page.getByRole("button", { name: "Save", exact: true }).last());
-    await fast(4, () => pause(9000));
+    await fast(4, async () => { await saved2.catch(() => null); await pause(2000); });
+    await fast(0, async () => { await page.goto(boardUrl, { waitUntil: "domcontentloaded" }); await pause(9000); });
 
+    } catch (e) {
+        console.log("SKIPPED analytics:", String(e.message || e).split("\n")[0]);
+        await page.screenshot({ path: `${out}/skipped-analytics.png` }).catch(() => {});
+        await page.keyboard.press("Escape").catch(() => {});
+        await fast(0, async () => { await page.goto(boardUrlAll, { waitUntil: "domcontentloaded" }); await pause(9000); });
+    }
+    try {
     // ---------------------------------------------------------------- 5. PowerPoint
     step("ppt");
     await say("Download it as PowerPoint: built from the dashboard's data, every chart native and editable", 300);
-    await at(await boardMenu());
+    await openBoardMenu();
     await pause(1500);
     const dl = page.waitForEvent("download", { timeout: 240000 });
     await at(await menuItem(/^Download PowerPoint/));
@@ -175,9 +199,16 @@ try {
     await pause(1500);
     await say("16 slides: a summary, a stats slide per tab, one chart per slide with its takeaway; Edit data works in PowerPoint", 4200);
 
+    } catch (e) {
+        console.log("SKIPPED ppt:", String(e.message || e).split("\n")[0]);
+        await page.screenshot({ path: `${out}/skipped-ppt.png` }).catch(() => {});
+        await page.keyboard.press("Escape").catch(() => {});
+        await fast(0, async () => { await page.goto(boardUrlAll, { waitUntil: "domcontentloaded" }); await pause(9000); });
+    }
+    try {
     // ---------------------------------------------------------------- 6. subscribe + alert
     step("subscribe");
-    await at(await boardMenu());
+    await openBoardMenu();
     await pause(1500);
     await at(await menuItem(/^Alerts & subscriptions/));
     await pause(2500);
@@ -187,7 +218,6 @@ try {
     const sel = (label) => page.locator("label").filter({ hasText: label }).locator("select").first();
     await click(page, sel("How often"));
     await sel("How often").selectOption({ label: "Weekly" });
-    await page.keyboard.press("Escape").catch(() => {});
     await pause(900);
     await sel("Attach the dashboard deck").selectOption({ label: "PowerPoint (editable charts)" });
     await pause(1500);
@@ -197,18 +227,27 @@ try {
     await pause(1500);
     await click(page, page.getByText("New alert", { exact: true }).first());
     await pause(3500);
-    await say("And an alert: email me when on-time performance drops below 78%, checked every hour", 300);
-    await sel("KPI to watch").selectOption({ label: "On-Time Performance" });
+    await say("And an alert: email me if the cancellation rate goes above 2%, checked every hour", 300);
+    const kpiSel = sel("KPI to watch");
+    const cancel = await kpiSel.evaluate((el) => [...el.options].find((o) => /cancel/i.test(o.text))?.value ?? null);
+    if (!cancel) throw new Error("no cancellation KPI");
+    await kpiSel.selectOption(cancel);
     await pause(2500);
-    await sel("Alert when it is").selectOption({ label: "below" });
+    await sel("Alert when it is").selectOption({ label: "above" });
     const thr = page.locator("input[type=number]:visible").last();
     await click(page, thr);
     await thr.fill("");
-    await thr.type("0.78", { delay: 90 });
+    await thr.type("2", { delay: 90 });
     await sel("Check every").selectOption({ label: "1 h" });
     await pause(1500);
     await click(page, page.getByRole("button", { name: "Save", exact: true }).last());
     await pause(3000);
+    } catch (e) {
+        console.log("SKIPPED subscribe:", String(e.message || e).split("\n")[0]);
+        await page.screenshot({ path: `${out}/skipped-subscribe.png` }).catch(() => {});
+        await page.keyboard.press("Escape").catch(() => {});
+        await fast(0, async () => { await page.goto(boardUrlAll, { waitUntil: "domcontentloaded" }); await pause(9000); });
+    }
     await say("One prompt to a dashboard, analytics, a deck and a schedule, on governed data", 4500);
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);

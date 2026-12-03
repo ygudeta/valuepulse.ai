@@ -28,6 +28,21 @@ namespace ValuePulse.Backend.Models.DB
         public long OwnerId { get; set; }
         public UserDB Owner { get; set; }
 
+        /// <summary>"product" (a request for a new data product: initiative, ROI) or "access" (read-only access to a data
+        /// product or asset for the requester, granted on approval).</summary>
+        [MaxLength(16)]
+        public string Type { get; set; } = "product";
+
+        /// <summary>Access requests: the level asked for ("read").</summary>
+        [MaxLength(16)]
+        public string? AccessLevel { get; set; }
+
+        /// <summary>Access requests: how long the access is wanted for.</summary>
+        public int? RequestedDays { get; set; }
+
+        /// <summary>Access requests: the grant made on approval.</summary>
+        public Guid? GrantId { get; set; }
+
         public long ProductId { get; set; }
         public ProductDB Product { get; set; }
 

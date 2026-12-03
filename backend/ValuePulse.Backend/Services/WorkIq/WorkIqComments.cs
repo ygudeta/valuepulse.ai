@@ -42,6 +42,8 @@ public sealed class WorkIqComments
         public List<CommentDto> Comments { get; set; } = new();
         /// <summary>For the person asking: assigned to them or mentions them.</summary>
         public bool ForYou { get; set; }
+        /// <summary>Stored inside the file (written in Word/Excel/PowerPoint or a PDF annotation): shown, not changed here.</summary>
+        public bool InFile { get; set; }
     }
     public sealed class CreateInput
     {
@@ -94,6 +96,29 @@ public sealed class WorkIqComments
             th.ForYou = t.AssigneeId == userId || new[] { t }.Concat(replies).Any(r => MentionIds(r.Mentions).Contains(userId));
             threads.Add(th);
         }
+        // comments stored in the file itself, so every comment is in one list
+        try
+        {
+            var (f, bytes) = await _svc.BytesForCommentsAsync(companyId, userId, fileId, ct);
+            var i = 0;
+            foreach (var c in WorkIqFileComments.Read(fileId, f.Version, f.Name, bytes))
+            {
+                var key = System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes($"{fileId}|{i++}|{c.Author}|{c.Text}"));
+                var anchor = new JsonObject { ["kind"] = c.Kind, ["label"] = c.Label };
+                if (c.Quote != null) anchor["quote"] = c.Quote;
+                if (c.Block != null) anchor["block"] = c.Block;
+                if (c.Sheet != null) anchor["sheet"] = c.Sheet;
+                if (c.Range != null) anchor["range"] = c.Range;
+                if (c.Slide != null) anchor["slide"] = c.Slide;
+                if (c.Page != null) anchor["page"] = c.Page;
+                var th = new ThreadDto { Id = new Guid(key), Anchor = anchor, Resolved = c.Resolved, InFile = true };
+                th.Comments.Add(new CommentDto { Id = th.Id, Author = new PersonDto { Name = c.Author.Length > 0 ? c.Author : "Unknown" }, Text = c.Text, CreatedDate = c.Date ?? f.CreatedDate });
+                foreach (var r in c.Replies)
+                    th.Comments.Add(new CommentDto { Id = Guid.NewGuid(), Author = new PersonDto { Name = r.Author.Length > 0 ? r.Author : "Unknown" }, Text = r.Text, CreatedDate = r.Date ?? c.Date ?? f.CreatedDate });
+                threads.Add(th);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not WorkIqException) { Console.Error.WriteLine($"WorkIQ: in-file comments of {fileId}: {ex.Message}"); }
         return threads;
     }
 

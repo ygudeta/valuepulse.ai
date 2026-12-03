@@ -122,8 +122,8 @@ export const HomePage: m.ClosureComponent = () => {
                         mode: (modeEnums as any)[annex.mode || (annex.source ? "source" : "auto")],
                         source: annex.mode || !annex.source ? null : { from: annex.source?.from, entity: annex.source?.entity.id },
                         parentContextId: null,
-                        // the Deep research switch (product chats only)
-                        research: !annex.mode && annex.source?.from == "product" && !!annex.research,
+                        // the Deep research switch: a product chat, or Auto (used when the answer comes from a data product)
+                        research: !annex.mode && (!annex.source || annex.source.from == "product") && !!annex.research,
                         // continue the chat's saved thread; enterprise and web answers are saved too
                         threadId,
                         keep: true,
@@ -135,6 +135,7 @@ export const HomePage: m.ClosureComponent = () => {
                         work: mode == "work" && !chunkAction?.type ? format : null,
                     },
                 ],
+                onLost: (question: string, askedAt: number) => recover(question, askedAt),
                 onResponse: (response: any) => {
                     if (response?.thread && response.thread != threadId) {
                         // a new chat, or my own copy of a chat shared with me
@@ -212,12 +213,64 @@ export const HomePage: m.ClosureComponent = () => {
                 workPanel.close();
                 delete annex.source;
                 delete annex.mode;
-                // the newest answer in view
-                requestAnimationFrame(() => wrapper?.scrollTo({ top: wrapper.scrollHeight }));
+                // the newest answer in view from its start (question, headline, traced card and graph), not its
+                // last line: a long research report would otherwise open with its top scrolled under the title bar.
+                // Charts above settle their height a moment later, so place it again once they have.
+                const toNewest = () => {
+                    const last = [...(wrapper?.querySelectorAll(".ConversationList > li[data-prompt]") ?? [])].at(-1);
+                    last ? last.scrollIntoView({ block: "start" }) : wrapper?.scrollTo({ top: wrapper.scrollHeight });
+                };
+                requestAnimationFrame(toNewest);
+                setTimeout(toNewest, 400);
             } finally {
                 opening = false;
                 m.redraw();
             }
+        },
+        /**
+         * The connection dropped while an answer was being made (long Deep research, a network blip): the server
+         * finishes and saves it to the chat. Poll for it (this chat's thread, or for a new chat the newest thread
+         * whose last question is this one) and open it when it is there.
+         */
+        recover = (question: string, askedAt: number) => {
+            const known = threadId;
+            const plain = (h: string) => (h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const q = plain(question);
+            transient.recovering = true;
+            $U.toast.open({ type: "warning", message: $L.l5724 });
+            let tries = 0;
+            const answered = (full: any) => {
+                const conv: Array<any> = full?.conversations ?? [];
+                const i = conv.map((c) => c?.type).lastIndexOf("prompt");
+                return i >= 0 && plain(conv[i]?.html) == q && conv.slice(i + 1).some((c) => c?.type && c.type != "prompt" && c.type != "thought");
+            };
+            const look = async () => {
+                if (!transient.recovering) return;
+                tries++;
+                try {
+                    const ids: Array<string> = known
+                        ? [known]
+                        : ((((await $U.http.query({ url: $V.api.endpoints.threads.collection, params: { limit: 5 }, background: true } as any)) as any)?.data ?? []) as Array<any>)
+                              .filter((t) => !t.updatedAt || new Date(t.updatedAt).getTime() >= askedAt - 60000)
+                              .map((t) => String(t.id));
+                    for (const id of ids) {
+                        const res: any = await $U.http.query({ url: $V.api.endpoints.threads.document.replace(":id", id), background: true } as any);
+                        const full = res?.data ?? res;
+                        if (!answered(full)) continue;
+                        transient.recovering = false;
+                        threadId = null;
+                        await openThread({ id } as VPTypeAIChats.ThreadLight);
+                        listVersion++;
+                        return;
+                    }
+                } catch {
+                    /* keep looking */
+                }
+                // about 20 minutes, the longest a Deep research run takes
+                if (tries < 120) setTimeout(look, 10000);
+                else ((transient.recovering = false), (transient.error = new Error("connection")), m.redraw());
+            };
+            setTimeout(look, 5000);
         },
         /** the newest reasoning step of the question being answered (any agent's) */
         liveStep = () => {
@@ -319,6 +372,13 @@ export const HomePage: m.ClosureComponent = () => {
             // a shared link: /?thread=<id>
             const linked = new URLSearchParams(location.search).get("thread");
             linked && openThread({ id: linked } as VPTypeAIChats.ThreadLight);
+            // from the ⌘K palette: /?ask=<question> asks PulseIQ right away
+            const asked = new URLSearchParams(location.search).get("ask");
+            if (asked && !linked) {
+                history.replaceState(history.state, "", "/");
+                transient.html = asked;
+                ask();
+            }
         },
         onremove: () => {
             document.removeEventListener("keydown", keys);

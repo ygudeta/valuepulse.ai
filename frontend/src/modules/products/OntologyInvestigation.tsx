@@ -1,4 +1,5 @@
 import m from "mithril";
+import { ontologyEngine } from "@modules/products/OntologyEngine";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -7,6 +8,8 @@ import { NoData } from "@elements/NoData";
 import { ListPaginate } from "@elements/ListPaginate";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { MapBoard } from "@elements/MapBoard";
+import { ExpanderPanel } from "@elements/ExpanderPanel";
 
 /**
  * Investigations: a question answered as a path through the ontology
@@ -17,13 +20,18 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 type Result = VPTypeProducts.InvestigationResult;
 type Step = VPTypeProducts.InvestigationStep;
 
-export const investigate = (productId: string | number, question: string, entity?: string): Promise<Result> =>
+export const investigate = (
+    productId: string | number,
+    question: string,
+    entity?: string,
+    rows?: number,
+): Promise<Result> =>
     $U.http
         .query<Result>({
             url: $V.api.endpoints.products.ontologyInvestigate,
             method: "POST",
-            params: { id: productId },
-            body: { question, entity },
+            params: { id: productId, ...ontologyEngine.params(productId) },
+            body: { question, entity, rows },
             background: true,
         })
         .then((res: any) => (res?.data ?? res) as Result);
@@ -38,21 +46,36 @@ const compact = (n?: number | null) =>
           ? Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n)
           : fmt(n);
 
-const share = (step: Step) =>
-    step.count != null && step.tableTotal ? Math.min(100, Math.round((step.count / step.tableTotal) * 100)) : null;
+/** share of the whole table; hidden when it rounds to 0% (2 of 2.7M flights says nothing) */
+const share = (step: Step) => {
+    if (step.count == null || !step.tableTotal) return null;
+    const pct = Math.min(100, Math.round((step.count / step.tableTotal) * 100));
+    return pct >= 1 ? pct : null;
+};
 
 /** The full list behind one step, paged like the Data tab. */
 const StepList: m.ClosureComponent<{ productId: string | number; investigation: string; step: Step }> = ({ attrs }) => {
     const state = $U.http.collection<VPTypeProducts.OntologyItemNode>({
         path: $V.api.endpoints.products.ontologyInvestigationStep,
-        params: { id: attrs.productId, investigation: attrs.investigation, step: attrs.step.index, limit: 20 },
+        params: {
+            id: attrs.productId,
+            investigation: attrs.investigation,
+            step: attrs.step.index,
+            limit: 20,
+            ...ontologyEngine.params(attrs.productId),
+        },
     });
-    state.get({ drop: true, reset: false });
+    // quietly: an answer saved long ago may no longer be rebuildable, which is said inline, not as an error toast
+    state.get({ drop: true, reset: false, background: true } as any).catch(() => undefined);
     return {
         view: ({ attrs: { step } }) => (
             <div data-investigation-list>
                 {!state.touched ? (
                     m(SkeletonTable, { plain: true })
+                ) : (state.error as any)?.code == 410 ? (
+                    <p data-investigation-expired>
+                        {(state.error as any)?.response?.message ?? $L.l5354}
+                    </p>
                 ) : !state.data?.length ? (
                     m(NoData, { state, mini: true })
                 ) : (
@@ -115,6 +138,14 @@ const StepDetail: m.ClosureComponent<{ productId: string | number; result: Resul
                                     <div>
                                         <small>{x.label}</small>
                                         <b>{compact(x.value)}</b>
+                                        {/* the figure rests on only some rows (the rest are empty): say so */}
+                                        {x.recorded != null && step.count != null && x.recorded < step.count && (
+                                            <em data-partial>
+                                                {$L.l5235
+                                                    .replace("%n%", fmt(x.recorded))
+                                                    .replace("%total%", fmt(step.count))}
+                                            </em>
+                                        )}
                                     </div>
                                 ))}
                         </div>
@@ -171,15 +202,63 @@ const StepDetail: m.ClosureComponent<{ productId: string | number; result: Resul
 };
 
 /** The whole answer card. `onAsk` re-asks with a follow-up question. */
+
+/** A column name that holds a latitude / longitude ("latitude", "lat", "airport_lat", "lng", "longitude"…). */
+const isLat = (k: string) => k.toLowerCase().split(/[^a-z]+/).some((t) => t == "lat" || t == "latitude");
+const isLon = (k: string) => k.toLowerCase().split(/[^a-z]+/).some((t) => ["lon", "lng", "long", "longitude"].includes(t));
+
+/**
+ * The ranked items as map points when their rows carry coordinates (airports, stores, plants…): sized and coloured by
+ * the ranking's measure, like a chat answer's map. Null when fewer than two items can be placed.
+ */
+/** A ranking of places opens on the map when the question asked for one ("on a map", "where are…"). */
+export const rankViewFor = (question?: string | null): "list" | "map" =>
+    /\b(map|maps|mapped|where)\b/i.test(question ?? "") ? "map" : "list";
+
+export const rankingMap = (ranking: Result["ranking"]): VPTypeData.MapView | null => {
+    const rows = ranking?.rows ?? [];
+    const keys = Object.keys(rows.find((r) => r.fields)?.fields ?? {});
+    const lat = keys.find(isLat),
+        lon = keys.find((k) => isLon(k) && k != lat);
+    if (!lat || !lon) return null;
+    const num = (v: unknown) => (v == null || v === "" ? NaN : Number(v));
+    const placed = rows
+        .map((r) => ({ r, la: num(r.fields?.[lat]), lo: num(r.fields?.[lon]) }))
+        .filter((x) => isFinite(x.la) && isFinite(x.lo) && Math.abs(x.la) <= 90 && Math.abs(x.lo) <= 180);
+    if (placed.length < 2) return null;
+    const values = placed.map((x) => x.r.value ?? 0),
+        min = Math.min(...values),
+        max = Math.max(...values),
+        norm = (v: number) => (max > min ? (v - min) / (max - min) : 1);
+    return {
+        layer: "points",
+        static: placed.map(({ r, la, lo }) => ({
+            id: r.key,
+            name: r.name,
+            latlon: [String(la), String(lo)] as [string, string],
+            scale: 0.35 + 0.65 * norm(r.value ?? 0),
+            m: [norm(r.value ?? 0)],
+            extra: [`${ranking!.label}: ${compact(r.value)}`] as any,
+        })),
+        measures: [{ name: ranking!.label, min, max, minLabel: compact(min), maxLabel: compact(max) }],
+    };
+};
+
 export const InvestigationAnswer: m.ClosureComponent<{
     productId: string | number;
     result: Result;
     onAsk?: (question: string) => void;
+    /** A path step was picked: the graph focuses its rows */
+    onStep?: (index: number) => void;
+    /** The pointer is on a sentence (null when it leaves): the graph lights up the rows it names */
+    onHover?: (text: string | null) => void;
 }> = ({ attrs }) => {
     // Open on the last step: that's what the question is about.
     let selected = Math.max(0, attrs.result.steps.length - 1);
+    // a ranking of places opens on the map when the question asked for one ("on a map", "where are…")
+    let rankView = rankViewFor(attrs.result.question);
     return {
-        view: ({ attrs: { productId, result, onAsk } }) => {
+        view: ({ attrs: { productId, result, onAsk, onStep, onHover } }) => {
             const step = result.steps.find((s) => s.index == selected) ?? result.steps.at(-1),
                 upperBound = result.steps.some((s) => s.caveat) || result.warnings.length > 0;
             return (
@@ -208,6 +287,60 @@ export const InvestigationAnswer: m.ClosureComponent<{
                         )}
                     </section>
 
+                    {/* "Which X have the most Y": the ranked list is the answer */}
+                    {!!result.ranking?.rows?.length && (() => {
+                        const map = rankingMap(result.ranking),
+                            view = map ? rankView : "list";
+                        return (
+                        <section data-ranking data-ranking-view={view}>
+                            <div data-ranking-head>
+                                <span data-eyebrow>
+                                    {$L.l5243
+                                        .replace("%what%", result.ranking.entityName)
+                                        .replace("%by%", result.ranking.label)}
+                                </span>
+                                {/* places with coordinates: the same ranking as a list or on a map */}
+                                {map && (
+                                    <nav data-ranking-toggle>
+                                        {(["list", "map"] as const).map((v) => (
+                                            <button
+                                                type="button"
+                                                aria-pressed={String(view == v)}
+                                                onclick={() => (rankView = v)}
+                                            >
+                                                <i class={v == "map" ? "vp:i-[hugeicons--maps-location-01]" : "vp:i-[hugeicons--left-to-right-list-number]"} />
+                                                {v == "map" ? $L.l292 : $L.l312}
+                                            </button>
+                                        ))}
+                                    </nav>
+                                )}
+                            </div>
+                            {view == "map" && map ? (
+                                <div data-ranking-map>{m(ExpanderPanel, m(MapBoard, { option: map }))}</div>
+                            ) : (
+                            <ol>
+                                {result.ranking.rows.slice(0, 10).map((row, i, all) => {
+                                    const max = Math.max(...all.map((x) => x.value ?? 0)) || 1;
+                                    return (
+                                        <li
+                                            onmouseenter={() => onHover?.(row.name)}
+                                            onmouseleave={() => onHover?.(null)}
+                                        >
+                                            <b>{i + 1}</b>
+                                            <span title={row.name}>{row.name}</span>
+                                            <span data-track>
+                                                <span style={`width:${((row.value ?? 0) / max) * 100}%`} />
+                                            </span>
+                                            <em>{compact(row.value)}</em>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                            )}
+                        </section>
+                        );
+                    })()}
+
                     {/* The traced path as cards */}
                     {!!result.steps.length && (
                         <section data-path-section>
@@ -225,7 +358,7 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                                 data-step
                                                 data-caveat={s.caveat ? "" : undefined}
                                                 aria-pressed={String(s.index == step?.index)}
-                                                onclick={() => (selected = s.index)}
+                                                onclick={() => ((selected = s.index), onStep?.(s.index))}
                                             >
                                                 <small>{s.caveat ? $L.l846 : " "}</small>
                                                 <b>{compact(s.count)}</b>
@@ -256,7 +389,7 @@ export const InvestigationAnswer: m.ClosureComponent<{
                             <span data-eyebrow>{$L.l850}</span>
                             <ul data-highlights>
                                 {result.highlights.map((h) => (
-                                    <li>
+                                    <li onmouseenter={() => onHover?.(h)} onmouseleave={() => onHover?.(null)}>
                                         <i class="vp:i-[hugeicons--idea-01]" />
                                         <span>{h}</span>
                                     </li>
@@ -295,6 +428,53 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                 </div>
                             )}
                         </section>
+                    )}
+
+                    {/* Show how: the plan in plain words, where it ran and the SQL of every step */}
+                    {!!result.steps.length && (
+                        <details data-show-how>
+                            <summary>
+                                <i class="vp:i-[hugeicons--source-code]" />
+                                {$L.l5222}
+                            </summary>
+                            {result.source && (
+                                <p data-source>
+                                    {$L.l5223}: <b>{result.source}</b>
+                                </p>
+                            )}
+                            <ol>
+                                {result.steps.map((s) => (
+                                    <li>
+                                        <b>
+                                            {s.index + 1}. {s.entityName}
+                                            <span>{fmt(s.count)}</span>
+                                        </b>
+                                        {s.via && <small>{s.via}</small>}
+                                        {!!s.filters.length && <small>{s.filters.join(" · ")}</small>}
+                                        {s.rankedBy && (
+                                            <small>
+                                                {$L.l5225}: {s.rankedBy}
+                                            </small>
+                                        )}
+                                        {s.sql && (
+                                            <div data-sql>
+                                                <pre>
+                                                    <code>{s.sql}</code>
+                                                </pre>
+                                                <button
+                                                    type="button"
+                                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                    onclick={() => navigator.clipboard?.writeText(s.sql || "")}
+                                                >
+                                                    <i class="vp:i-[hugeicons--copy-01]" />
+                                                    {$L.l5227}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </li>
+                                ))}
+                            </ol>
+                        </details>
                     )}
                 </div>
             );

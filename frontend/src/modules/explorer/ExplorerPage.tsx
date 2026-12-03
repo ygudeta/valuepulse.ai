@@ -13,6 +13,10 @@ import { QueryOptions } from "@modules/explorer/QueryOptions";
 import { ExplorerDashboard } from "@modules/explorer/ExplorerDashboard";
 import { ExplorerQueries } from "@modules/explorer/ExplorerQueries";
 import { QueryUpsert } from "@modules/explorer/QueryUpsert";
+import { AccessNeeded, accessState } from "@modules/access/AccessNeeded";
+
+/** Explorer opened on a product or table the person cannot read: the access panel shows instead */
+let locked: null | { productId?: string; tableId?: string } = null;
 
 /** the left panel: the source's tables, or the saved queries (as Snowflake's Databases / Workspaces) */
 const LEFT_KEY = "vp.explorer.left";
@@ -145,9 +149,21 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
             }
             current.tab = id;
         },
-        addQueryFromPath = () => {
+        addQueryFromPath = async () => {
             const from = $V.routes.resolved.args.from as "product" | "connection" | "repository" | "query",
                 id = $V.routes.resolved.args.entity as string;
+            // data the person cannot read yet: show what it is, why, and how to get it (instead of a 403 toast)
+            locked = null;
+            if (from == "product" || from == "repository") {
+                const q = from == "product" ? { productId: id } : { tableId: id };
+                const st = await accessState(q).catch(() => null);
+                if (st && !st.canRead && st.state != "ok") {
+                    locked = q;
+                    $V.routes.resolved.explorer = false;
+                    m.redraw();
+                    return;
+                }
+            }
             $U.http
                 .document({
                     path: {
@@ -166,7 +182,13 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
             $V.routes.resolved.explorer = false;
         };
     /** the tab menu's search: open tabs filter as you type; saved queries come from the server (name, note, SQL) */
-    const tabSearch = { text: "", results: null as null | Array<VPTypeExplorer.Query>, loading: false, timer: 0 as any, seq: 0 };
+    const tabSearch = {
+        text: "",
+        results: null as null | Array<VPTypeExplorer.Query>,
+        loading: false,
+        timer: 0 as any,
+        seq: 0,
+    };
     const searchSaved = (text: string) => {
         tabSearch.text = text;
         clearTimeout(tabSearch.timer);
@@ -181,7 +203,10 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                     params: { limit: 15, ...(text.trim() ? { search: text.trim() } : {}) },
                     background: true,
                 })
-                .then((r: any) => seq == tabSearch.seq && (tabSearch.results = (r?.data ?? r) as Array<VPTypeExplorer.Query>))
+                .then(
+                    (r: any) =>
+                        seq == tabSearch.seq && (tabSearch.results = (r?.data ?? r) as Array<VPTypeExplorer.Query>),
+                )
                 .catch(() => seq == tabSearch.seq && (tabSearch.results = []))
                 .finally(() => {
                     if (seq == tabSearch.seq) tabSearch.loading = false;
@@ -190,6 +215,7 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
         }, 250);
     };
     searchSaved("");
+    locked = null;
     $U.socket.connect(hub);
     $V.routes.resolved.args.from ? addQueryFromPath() : getFreshList();
     return {
@@ -401,25 +427,33 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                                 const q = tabSearch.text.trim().toLowerCase(),
                                     words = q.split(/\s+/).filter(Boolean),
                                     hit = (x: VPTypeExplorer.Query) =>
-                                        words.every((w) => `${x.name} ${x.note ?? ""} ${x.input ?? ""}`.toLowerCase().includes(w)),
+                                        words.every((w) =>
+                                            `${x.name} ${x.note ?? ""} ${x.input ?? ""}`.toLowerCase().includes(w),
+                                        ),
                                     openIds = new Set(workbenchesList.map(({ entity }) => String(entity.id))),
                                     tabs = workbenchesList.filter(({ entity }) => hit(entity)),
                                     saved = (tabSearch.results ?? []).filter((x) => !openIds.has(String(x.id)));
                                 return (
                                     <div data-tab-search>
-                                        <label class="vp:input vp:input-sm vp:w-full">
+                                        <label class="vp:input vp:w-full vp:input-sm">
                                             <i class={$A.icons.ui.searchBold} />
                                             <input
                                                 type="search"
                                                 placeholder={$L.l3949}
                                                 value={tabSearch.text}
-                                                oncreate={({ dom }) => setTimeout(() => (dom as HTMLInputElement).focus(), 30)}
-                                                oninput={(e: Event) => searchSaved((e.target as HTMLInputElement).value)}
+                                                oncreate={({ dom }) =>
+                                                    setTimeout(() => (dom as HTMLInputElement).focus(), 30)
+                                                }
+                                                oninput={(e: Event) =>
+                                                    searchSaved((e.target as HTMLInputElement).value)
+                                                }
                                                 onkeydown={(e: KeyboardEvent) => {
                                                     if (e.key != "Enter") return;
                                                     const first = tabs[0]?.entity ?? saved[0];
                                                     if (!first) return;
-                                                    tabs[0] ? (showTab(first.id), scrollTabsToEndOrID(first.id)) : addQueryFromQuery(first);
+                                                    tabs[0]
+                                                        ? (showTab(first.id), scrollTabsToEndOrID(first.id))
+                                                        : addQueryFromQuery(first);
                                                     close();
                                                 }}
                                             />
@@ -432,27 +466,51 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                                                     <button
                                                         type="button"
                                                         data-menu-active={t.id == current.tab}
-                                                        onclick={() => (showTab(t.id), scrollTabsToEndOrID(t.id), close())}
+                                                        onclick={() => (
+                                                            showTab(t.id),
+                                                            scrollTabsToEndOrID(t.id),
+                                                            close()
+                                                        )}
                                                     >
-                                                        <i class={$A.safe.icon("repository", $U.data.queryType(t.source))} />
+                                                        <i
+                                                            class={$A.safe.icon(
+                                                                "repository",
+                                                                $U.data.queryType(t.source),
+                                                            )}
+                                                        />
                                                         {t.name}
                                                     </button>
                                                 </li>
                                             ))}
                                             <li data-menu-title>
                                                 {$L.l3951}
-                                                {tabSearch.loading && <i class={`${$A.icons.ui.spinnerRing} vp:ml-1`} />}
+                                                {tabSearch.loading && (
+                                                    <i class={`${$A.icons.ui.spinnerRing} vp:ml-1`} />
+                                                )}
                                             </li>
                                             {!tabSearch.loading && saved.length == 0 && (
                                                 <li data-tab-empty>{q ? $L.l3952 : $L.l3953}</li>
                                             )}
                                             {saved.map((x) => (
                                                 <li>
-                                                    <button type="button" onclick={() => (addQueryFromQuery(x), close())} title={x.note ?? ""}>
-                                                        <i class={$A.safe.icon("repository", $U.data.queryType(x.source))} />
+                                                    <button
+                                                        type="button"
+                                                        onclick={() => (addQueryFromQuery(x), close())}
+                                                        title={x.note ?? ""}
+                                                    >
+                                                        <i
+                                                            class={$A.safe.icon(
+                                                                "repository",
+                                                                $U.data.queryType(x.source),
+                                                            )}
+                                                        />
                                                         <span data-saved-query>
                                                             <span>{x.name}</span>
-                                                            <small>{(x.source?.entity as any)?.name ?? (x.source?.entity as any)?.path ?? ""}</small>
+                                                            <small>
+                                                                {(x.source?.entity as any)?.name ??
+                                                                    (x.source?.entity as any)?.path ??
+                                                                    ""}
+                                                            </small>
                                                         </span>
                                                     </button>
                                                 </li>
@@ -509,20 +567,35 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                     {/** Main Workspace */}
                     <div data-explorer-workspace>
                         {/** Empty Notice */}
-                        {(initialLoading || noQueries) && (
-                            <div data-workbench-active class="vp:sh-empty-notice">
-                                {initialLoading ? (
-                                    <>
-                                        <i class={$A.icons.ui.spinnerPulse} />
-                                        <span>{$L.l135}</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <i class={$A.icons.ui.codeFolder} />
-                                        <span>{$L.l598}</span>
-                                    </>
-                                )}
+                        {locked && noQueries ? (
+                            <div data-workbench-active class="vp:grid vp:h-full vp:w-full vp:place-items-center">
+                                {[
+                                    m(AccessNeeded, {
+                                        key: JSON.stringify(locked),
+                                        ...locked,
+                                        onok: () => {
+                                            locked = null;
+                                            addQueryFromPath();
+                                        },
+                                    }),
+                                ]}
                             </div>
+                        ) : (
+                            (initialLoading || noQueries) && (
+                                <div data-workbench-active class="vp:sh-empty-notice">
+                                    {initialLoading ? (
+                                        <>
+                                            <i class={$A.icons.ui.spinnerPulse} />
+                                            <span>{$L.l135}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <i class={$A.icons.ui.codeFolder} />
+                                            <span>{$L.l598}</span>
+                                        </>
+                                    )}
+                                </div>
+                            )
                         )}
                         {/** Workbenches */}
                         {workbenchesList?.map((workbench) => {

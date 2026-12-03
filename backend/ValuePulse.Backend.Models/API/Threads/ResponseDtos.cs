@@ -36,6 +36,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatMapDto), "map")]
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
     [JsonDerivedType(typeof(FormatDocumentDto), "document")]
+    [JsonDerivedType(typeof(FormatInvestigationDto), "investigation")]
     public abstract class FormatCompoundBaseDto
     {
         [JsonPropertyName("id")]
@@ -741,4 +742,20 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         public ViewMapDto Data { get; set; } = new();
     }
 
+
+    /// <summary>
+    /// An answer traced through the product's ontology: headline, the path with a count at every step (KPI cards),
+    /// ranking, explanation, the evidence graph and the SQL of every step ("Show how").
+    /// </summary>
+    public class FormatInvestigationDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("productId")]
+        public string ProductId { get; set; } = "";
+
+        [JsonPropertyName("productName")]
+        public string? ProductName { get; set; }
+
+        [JsonPropertyName("data")]
+        public ValuePulse.Backend.Models.API.Semantic.InvestigationResult Data { get; set; } = new();
+    }
 }

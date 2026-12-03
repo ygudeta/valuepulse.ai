@@ -21,9 +21,12 @@ public class WorkController : ControllerBase
     private readonly WorkIqService _workiq;
     private readonly ICurrentUserContext _user;
     private readonly ValuePulse.Backend.API.Services.Connectors.ConnectorService _connectors;
+    private readonly ValuePulse.Backend.API.Services.WorkIq.AssetLinksService _links;
 
-    public WorkController(WorkIqService workiq, ICurrentUserContext user, ValuePulse.Backend.API.Services.Connectors.ConnectorService connectors)
+    public WorkController(WorkIqService workiq, ICurrentUserContext user, ValuePulse.Backend.API.Services.Connectors.ConnectorService connectors,
+        ValuePulse.Backend.API.Services.WorkIq.AssetLinksService links)
     {
+        _links = links;
         _workiq = workiq; _user = user; _connectors = connectors;
     }
 
@@ -184,7 +187,13 @@ public class WorkController : ControllerBase
             // no folder given: PulseIQ's own folder, by kind (PulseIQ / Documents, Presentations, Spreadsheets)
             var parent = input.ParentId ?? await _workiq.FolderPathAsync(_user.CompanyId, _user.UserId,
                 new[] { "PulseIQ", ext switch { "docx" => "Documents", "xlsx" => "Spreadsheets", _ => "Presentations" } }, ct);
-            return Ok(await _workiq.CreateFileAsync(_user.CompanyId, _user.UserId, parent, WorkFiles.FileName(input.Doc, ext).Replace('_', ' '), ms, ct));
+            var saved = await _workiq.CreateFileAsync(_user.CompanyId, _user.UserId, parent, WorkFiles.FileName(input.Doc, ext).Replace('_', ' '), ms, ct);
+            // what the figures came from becomes the file's "Built from" (lineage); never blocks the save
+            var from = (input.Doc.Lineage ?? new()).Where(l => l.Kind is "product" or "table" && !string.IsNullOrWhiteSpace(l.Id))
+                .Select(l => (l.Kind, l.Id)).Distinct().ToList();
+            if (from.Count > 0)
+                try { await _links.RecordAsync(_user.CompanyId, _user.UserId, "workiq_file", saved.Id.ToString(), from, "research", ct); } catch { }
+            return Ok(saved);
         }
         catch (WorkIqException ex)
         {

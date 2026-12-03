@@ -75,7 +75,9 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(entity))
                 {
-                    var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep);
+                    var companyConnections = await HttpContext.RequestServices.GetRequiredService<TenantScope>()
+                        .ConnectionIdsAsync(HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, ct);
+                    var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep, companyConnections);
                     var catalogIds = new List<string>();
                     foreach (var row in catalog.Data)
                         CollectRepositoryGrantIds(row, catalogIds);
@@ -83,6 +85,14 @@ namespace ValuePulse.Backend.API.Controllers
                     var catalogPermMap = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.Repository, catalogIds, User, ct);
                     foreach (var row in catalog.Data)
                         await ApplyRepositoryNodeAsync(row, catalogGrantMap, catalogPermMap, User, ct);
+                    // tables of hidden data products (Restricted, restricted audience, shared) the caller can't find
+                    var hiddenKeys = await HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>().HiddenTableKeysAsync(User, ct);
+                    if (hiddenKeys.Count > 0)
+                    {
+                        var before = catalog.Data.Count();
+                        catalog.Data = catalog.Data.Where(r => r.Id == null || !hiddenKeys.Contains(r.Id)).ToList();
+                        if (catalog.Meta != null) { var removed = before - catalog.Data.Count(); catalog.Meta.Total = (catalog.Meta.Total ?? 0) > removed ? (catalog.Meta.Total ?? 0) - removed : 0; }
+                    }
                     return Ok(catalog);
                 }
 
@@ -90,6 +100,17 @@ namespace ValuePulse.Backend.API.Controllers
                 {
                     return BadRequest("Provide both 'from' and 'entity' for context listing, or omit both for catalog listing.");
                 }
+
+                // the listed connection / product / catalog item must belong to the caller's company
+                var tenantScope = HttpContext.RequestServices.GetRequiredService<TenantScope>();
+                var me = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId;
+                var inTenant = from.ToLowerInvariant() switch
+                {
+                    "connection" => await tenantScope.ConnectionBelongsAsync(me, entity, ct),
+                    "product" => long.TryParse(entity, out var pid) && await _context.Products.AnyAsync(p => p.Id == pid && p.CompanyId == me, ct),
+                    _ => await tenantScope.CatalogBelongsAsync(me, entity, ct),
+                };
+                if (!inTenant) return NotFound();
 
                 var result = await _repositoryService.GetRepositoryListAsync(from, entity, null, false, false);
                 var platform = new PlatformProfile();
@@ -153,6 +174,8 @@ namespace ValuePulse.Backend.API.Controllers
                 foreach (var repo in result)
                     await ApplyRepositoryNodeAsync(repo, listGrantMap, listPermMap, User, ct);
 
+                var hidden = await HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>().HiddenTableKeysAsync(User, ct);
+                if (hidden.Count > 0) result = PruneHiddenTables(result, hidden).ToList();
                 return Ok(result);
             }
             catch (NotSupportedException ex)
@@ -162,6 +185,17 @@ namespace ValuePulse.Backend.API.Controllers
             catch (Exception ex)
             {
                 return StatusCode(500, ex.Message);
+            }
+        }
+
+        /// <summary>Drops tables in <paramref name="hidden"/> from a connection's database › schema › table tree.</summary>
+        private static IEnumerable<RepositoryBase> PruneHiddenTables(IEnumerable<RepositoryBase> nodes, HashSet<string> hidden)
+        {
+            foreach (var n in nodes)
+            {
+                if (n.Id != null && hidden.Contains(n.Id)) continue;
+                if (n.Items != null) n.Items = PruneHiddenTables(n.Items, hidden).ToList();
+                yield return n;
             }
         }
 

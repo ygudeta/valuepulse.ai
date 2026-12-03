@@ -22,6 +22,7 @@ import { BIBoardSources } from "@modules/bi/BIBoardSources";
 import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
 import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
+import { restoreCalcFields } from "@modules/bi/BICalcEditor";
 import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
 import { BIBoardSemantics } from "@modules/bi/BIBoardSemantics";
 import { ConversationList } from "@modules/aichats/ConversationList";
@@ -140,13 +141,21 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     // keep the user's display choices if the response omits them; the AI instruction is one-off
                     const display = currentWidget.display;
                     Object.assign(currentWidget, response);
+                    restoreCalcFields(board, currentWidget);
                     currentWidget.display = response.display ?? display;
                     currentWidget.instruction = undefined;
                     currentWidget._temp.type = response.type;
-                    currentWidget._temp.chart?.setOption(response.option, true);
+                    // charts draw from their view: an empty option ({}) would wipe the canvas, so redraw from the view instead
+                    if ((response.option as any)?.series) currentWidget._temp.chart?.setOption(response.option, true);
+                    else reloadWidgetsGrid();
                     console.log(`response: ${currentWidget._temp.new ? "create" : "update"}: widget`, response);
                 })
-                .catch(console.log)
+                .catch((e: any) => {
+                    // the server's reason (e.g. a field that isn't on the table), not a silent spinner
+                    console.log(e);
+                    const why = String(e?.message ?? "").replace(/^.*HubException:\s*/, "").replace(/^Processing failed:\s*/, "");
+                    $U.toast.open({ type: "error", message: why || $L.l104 });
+                })
                 .finally(() => {
                     status.apply.busy = currentWidget._temp.updating = false;
                     m.redraw();
@@ -311,10 +320,16 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         },
         getWidgetPayload = (widget = {} as VPTypeBI.WidgetCompound) =>
             $U.object.deepCleanClone(widget, ["_temp", "owner", "created"], (cloned) => {
+                // dataset fields travel as their id (the server looks them up); a calculated field travels whole,
+                // because its SQL lives on the board, not in the dataset
+                const field = (f: any) =>
+                    String(f?.id ?? "").startsWith("calc:")
+                        ? { id: f.id, name: f.name, label: f.label, flag: f.flag, type: f.type, expression: f.expression }
+                        : f.id;
                 cloned.metrics = {
-                    x: cloned.metrics?.x?.map(({ id }) => id) || [],
-                    y: cloned.metrics?.y?.map(({ id }) => id) || [],
-                    single: cloned.metrics?.single?.map(({ id }) => id) || [],
+                    x: cloned.metrics?.x?.map(field) || [],
+                    y: cloned.metrics?.y?.map(field) || [],
+                    single: cloned.metrics?.single?.map(field) || [],
                 } as any;
                 if (cloned.type == "html") {
                     cloned.option.value = flushWidgetHtml(widget);

@@ -1,8 +1,8 @@
 namespace ValuePulse.Backend.Connectors.VectorDB;
 
 /// <summary>
-/// Qdrant tenant filtering for universal search: company 6 may match legacy index tenant 1 or tenant 6;
-/// all other companies match exactly their company id.
+/// Qdrant tenant filtering for universal search: every company matches exactly its own company id. (Company 6 used
+/// to also match legacy tenant-1 vectors; re-index such vectors under their real company instead.)
 /// </summary>
 public static class VectorTenantFilter
 {
@@ -14,21 +14,6 @@ public static class VectorTenantFilter
 
     public static Condition BuildTenantCondition(long companyId)
     {
-        if (companyId == LegacyDualSearchCompanyId)
-        {
-            return new Condition
-            {
-                Filter = new Filter
-                {
-                    Should =
-                    [
-                        new Condition { Field = new FieldCondition { Key = "tenantId", Match = new Match { Integer = LegacyIndexedTenantId } } },
-                        new Condition { Field = new FieldCondition { Key = "tenantId", Match = new Match { Integer = LegacyDualSearchCompanyId } } }
-                    ]
-                }
-            };
-        }
-
         return new Condition
         {
             Field = new FieldCondition { Key = "tenantId", Match = new Match { Integer = companyId } }

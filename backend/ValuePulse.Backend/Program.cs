@@ -112,6 +112,9 @@ namespace ValuePulse.Backend
             });
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.IBackofficeCompanyProvisioningService, ValuePulse.Backend.API.Services.Backoffice.BackofficeCompanyProvisioningService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.TenantUsageService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.SupportAccessService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Backoffice.BillingService>();
 
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantDtoMapper>();
 
@@ -120,14 +123,30 @@ namespace ValuePulse.Backend
             builder.Services.Configure<ValuePulse.Backend.API.Services.ResourceGrants.AccessPolicyOptions>(builder.Configuration.GetSection("AccessPolicy"));
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TimeBoundAccessPolicy>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessRiskService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DataAccessRequests>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
+            // second factor at sign-in, and the Data Protection key ring in Postgres (shared by instances, kept across restarts)
+            // legacy blob storage (avatars, board images): connection string from configuration, never from code
+            ValuePulse.Backend.Shared.AzureBlobStorage.ConnectionString = builder.Configuration["Storage:Azure:ConnectionString"];
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Promotion.PromotionService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
+            // The application name scopes everything Data Protection encrypts (authenticator secrets, connector tokens,
+            // cookies). Unset, it is the content root folder, which differs between a laptop and a container; copies of
+            // the same database must share it (DataProtection:ApplicationName), or nothing encrypted elsewhere is readable.
+            var dataProtection = builder.Services.AddDataProtection();
+            if (builder.Configuration["DataProtection:ApplicationName"] is { Length: > 0 } dpName) Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.SetApplicationName(dataProtection, dpName);
+            builder.Services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
+                .Configure<IServiceProvider>((o, sp) => o.XmlRepository = sp.GetRequiredService<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>());
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AuditService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantEmbedService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantEmbedService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator, ValuePulse.Backend.API.Services.ResourceGrants.ResourceAccessEvaluator>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.TableAccessGuard>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TenantScope>();
             // Phase 0 governance: every table a query touches; directory rules (no escalation / lock-out); company access default
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IQueryAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.QueryAccessGuard>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DirectoryGuard>();
@@ -152,22 +171,50 @@ namespace ValuePulse.Backend
             });
             builder.Services.Configure<OriginGateOptions>(builder.Configuration.GetSection(OriginGateOptions.SectionName));
 
-            // TEMPORARY: permissive CORS — any Origin is reflected with AllowCredentials (cannot combine AllowAnyOrigin + credentials).
-            // Restore explicit Cors:PlatformOrigins / Cors:EmailOrigins in appsettings before production hardening.
+            // CORS: only our own sites (Cors:PlatformOrigins) may call the API with the sign-in cookie; /api/Email also
+            // accepts Cors:EmailOrigins (marketing site). Localhost is allowed in Development only.
+            var corsConfig = builder.Configuration.GetSection(AppCorsOptions.SectionName).Get<AppCorsOptions>() ?? new AppCorsOptions();
+            var platformOrigins = new HashSet<string>(NormalizeCorsOrigins(corsConfig.PlatformOrigins is { Length: > 0 } ? corsConfig.PlatformOrigins : corsConfig.AllowedOrigins ?? []), StringComparer.OrdinalIgnoreCase);
+            var emailOrigins = new HashSet<string>(NormalizeCorsOrigins(corsConfig.EmailOrigins ?? []), StringComparer.OrdinalIgnoreCase);
+            var corsLoopback = builder.Environment.IsDevelopment();
+            bool PlatformAllowed(string origin) =>
+                platformOrigins.Contains(origin.TrimEnd('/')) || (corsLoopback && CorsLoopback.IsLoopbackHttpOrigin(origin));
             builder.Services.AddCors(options =>
             {
                 options.AddDefaultPolicy(policy =>
-                    policy.SetIsOriginAllowed(_ => true)
+                    policy.SetIsOriginAllowed(PlatformAllowed)
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials());
 
                 options.AddPolicy("Email", policy =>
-                    policy.SetIsOriginAllowed(_ => true)
+                    policy.SetIsOriginAllowed(o => PlatformAllowed(o) || emailOrigins.Contains(o.TrimEnd('/')))
                         .AllowAnyMethod()
                         .AllowAnyHeader()
                         .AllowCredentials());
             });
+
+            // Behind a load balancer / App Service / Cloud Run: take the client IP and https scheme from X-Forwarded-*,
+            // so OAuth redirect URIs are https and cookies are marked Secure.
+            builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost;
+                o.ForwardLimit = 1;
+                o.KnownNetworks.Clear(); // the platform's proxy addresses vary; it is the only thing that can reach the app
+                o.KnownProxies.Clear();
+                var hosts = builder.Configuration.GetSection("ForwardedHeaders:AllowedHosts").Get<string[]>();
+                if (hosts is { Length: > 0 }) o.AllowedHosts = hosts;
+            });
+            if (!builder.Environment.IsDevelopment())
+            {
+                builder.Services.PostConfigure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
+                    Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme,
+                    o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                builder.Services.PostConfigure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
+                if (platformOrigins.Count == 0)
+                    Console.WriteLine("WARNING: Cors:PlatformOrigins is empty — only same-origin browser calls will work.");
+            }
 
             // Load the PostgreSQL connection string from configuration
             var hangFireConnectionString = builder.Configuration.GetConnectionString("HangFireConnection");
@@ -208,8 +255,42 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IEfficiencyCheckLogic, EfficiencyCheckLogic>();
 
             builder.Services.AddOpenApi();
+
+            // Rate limits (per minute, configurable under RateLimits): the token endpoint per client IP; signed-in callers per
+            // person or integration; anonymous calls per IP. Over the limit: 429 with Retry-After.
+            builder.Services.AddRateLimiter(o =>
+            {
+                o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                o.OnRejected = async (ctx, ct) =>
+                {
+                    if (ctx.Lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var retry))
+                        ctx.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retry.TotalSeconds)).ToString();
+                    await ctx.HttpContext.Response.WriteAsJsonAsync(new { code = "rate_limited", message = "Too many requests. Retry after the number of seconds in Retry-After." }, ct);
+                };
+                var cfg = builder.Configuration.GetSection("RateLimits");
+                int Limit(string key, int fallback) => Math.Max(1, cfg.GetValue(key, fallback));
+                static System.Threading.RateLimiting.RateLimitPartition<string> Window(string key, int permits) =>
+                    System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(key, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+                    });
+                o.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+                {
+                    var ip = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                    if (ctx.Request.Path.StartsWithSegments("/oauth/token")) return Window("token:" + ip, Limit("TokenPerMinute", 30));
+                    var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    if (uid == null) return Window("anon:" + ip, Limit("AnonymousPerMinute", 300));
+                    var service = ctx.User.FindFirst("principal_type")?.Value == "service";
+                    return service ? Window("sp:" + uid, Limit("IntegrationPerMinute", 600)) : Window("user:" + uid, Limit("PersonPerMinute", 3000));
+                });
+            });
             // development: a hub call that fails says why (in the browser and the log), not just "an error on the server"
-            builder.Services.AddSignalR(o => o.EnableDetailedErrors = builder.Environment.IsDevelopment());
+            builder.Services.AddSignalR(o =>
+            {
+                o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+                // hub work keeps knowing who asked even when the transport isn't a WebSocket
+                Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
+            });
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {
@@ -500,6 +581,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>();
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.BoardDelivery.DeckRenderer>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.BiCalculations.CalcAssistant>();
 
 
             builder.Services.AddScoped<SemanticInferenceService>();
@@ -668,6 +754,61 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
+            ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;
+            ValuePulse.Backend.API.Services.Backoffice.BillingJobs.Services = app.Services;
+            ValuePulse.Backend.Repository.QueryAudit.Sink = async (request, rows, ok, sql) =>
+            {
+                using var scope = app.Services.CreateScope();
+                var log = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
+                var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext;
+                long? userId = long.TryParse(request.UserId, out var u) ? u
+                    : long.TryParse(http?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var hu) ? hu : null;
+                var text = (sql ?? request.Input ?? "").Trim();
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
+                var what = string.Join(" · ", new[] { request.TableName != null ? $"table {request.TableName}" : null, request.ProductId != null ? $"product {request.ProductId}" : null }.Where(x => x != null));
+                var detail = $"sql#{hash}{(what.Length > 0 ? " · " + what : "")} · {(text.Length > 300 ? text[..300] + "…" : text)}";
+                await log.WriteAsync(request.AuditCompanyId!.Value, "Connection", request.AuditConnectionId?.ToString() ?? "-", userId, "query.run", ok, ok ? "ok" : "failed",
+                    detail: detail, collapse: false, rows: rows);
+            };
+
+            // connection credentials: secrets encrypted at rest with the Data Protection key ring (sealed in the EF
+            // conversion); rows saved before this are sealed once here
+            {
+                var secretProtector = app.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>()
+                    .CreateProtector("ValuePulse.ConnectionSecrets.v1");
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Protect = s => Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(secretProtector, s);
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Unprotect = s => Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(secretProtector, s);
+                var cipherLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ConnectionSecrets");
+                ValuePulse.Backend.Repository.ConnectionSecretCipher.Warn = m => cipherLog.LogWarning("{Message}", m);
+                try
+                {
+                    using var sealScope = app.Services.CreateScope();
+                    var sealDb = sealScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+                    var sealedCount = 0;
+                    foreach (var c in sealDb.Connections.ToList())
+                    {
+                        if (!ValuePulse.Backend.Repository.ConnectionSecretCipher.HasPlainSecrets(c.Auth)) continue;
+                        sealDb.Entry(c).Property(x => x.Auth).IsModified = true;
+                        sealedCount++;
+                    }
+                    if (sealedCount > 0) sealDb.SaveChanges();
+                    if (sealedCount > 0) cipherLog.LogInformation("Encrypted the stored secrets of {Count} connection(s)", sealedCount);
+                }
+                catch (Exception ex) { cipherLog.LogError(ex, "Encrypting stored connection secrets failed"); }
+            }
+
+            // the catalog's keyword index (ArangoSearch) for enterprise search; built in the background, scans are used until it is ready
+            _ = Task.Run(() => app.Services.GetRequiredService<ArangoGraphService>().EnsureCatalogSearchAsync());
+
+            if (!app.Environment.IsDevelopment() || app.Configuration.GetValue("ForwardedHeaders:Enabled", false))
+                app.UseForwardedHeaders();
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseHsts();
+                app.UseHttpsRedirection();
+            }
+
             // Governance: CollabIQ became its own permission area. Roles that had it through WorkIQ Access keep it
             // (added once per role: a role that already has a "collabiq" entry, even empty, is left as the admin set it).
             try
@@ -757,12 +898,26 @@ namespace ValuePulse.Backend
             app.UseResponseCompression();
             app.UseRouting();
             app.UseCors();
-            // Origin gate temporarily disabled — cross-origin allowlist is enforced by CORS alone.
-            // Auth (JWT / cookie / [Authorize]) is unchanged. Re-enable only if you want defense-in-depth Origin checks again.
-            // app.UseMiddleware<OriginGateMiddleware>();
+            // cross-site request forgery defence: cookie-session requests that change something must come from our own origins
+            app.UseMiddleware<OriginGateMiddleware>();
 
+            // MCP clients learn where to authenticate from the 401 (RFC 9728)
+            app.Use(async (ctx, next) =>
+            {
+                if (ctx.Request.Path.StartsWithSegments("/mcp"))
+                    ctx.Response.OnStarting(() =>
+                    {
+                        if (ctx.Response.StatusCode == StatusCodes.Status401Unauthorized)
+                            ctx.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{ctx.Request.Scheme}://{ctx.Request.Host}/.well-known/oauth-protected-resource/mcp\"";
+                        return Task.CompletedTask;
+                    });
+                await next();
+            });
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
+            app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.SupportSessionGuard>(); // ends provider support visits on time or revoke
+            app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();
 
             app.UseHangfireDashboard("/hangfire", new DashboardOptions
             {
@@ -770,6 +925,10 @@ namespace ValuePulse.Backend
             });
 
             // WorkIQ: local drive copied to the cloud connection (each company at its own interval)
+            // the audit log is kept Audit:RetentionDays (default 365 days)
+            RecurringJob.AddOrUpdate("audit-retention", () => ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.PurgeAsync(), Cron.Daily(3));
+            // chargeback: freeze last month's usage and charges for every organisation on the 1st
+            RecurringJob.AddOrUpdate("billing-month-close", () => ValuePulse.Backend.API.Services.Backoffice.BillingJobs.CloseLastMonthAsync(), "0 2 1 * *");
             RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>(
                 "workiq-cloud-sync", s => s.SyncAllAsync(), "*/5 * * * *");
             RecurringJob.AddOrUpdate<QualityJobService>(
@@ -783,23 +942,32 @@ namespace ValuePulse.Backend
                     s => s.ApplyReportRetentionAsync(),
                     Cron.Daily(3));
 
+            // Ontology automations: run the monitors that are due (each as the person who set it up)
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>(
+                    "ontology-automations",
+                    s => s.RunDueAsync(),
+                    "*/5 * * * *");
+            // PulseBI: KPI alerts and emailed dashboards that are due, each run as the person who set it up
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>(
+                "board-deliveries", s => s.RunDueAsync(), "*/5 * * * *");
+
             // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
             RecurringJob.AddOrUpdate<JobStatusSweeperService>(
                     "job-status-sweeper",
                     s => s.ReconcileStaleJobsAsync(),
                     Cron.MinuteInterval(10));
 
-            if (app.Environment.IsDevelopment())
-            {
-                app.MapOpenApi();
-            }
+            // the API description: open in Development, for signed-in callers (people and integrations) elsewhere
+            if (app.Environment.IsDevelopment()) app.MapOpenApi();
+            else app.MapOpenApi().RequireAuthorization();
 
+            // liveness for load balancers and the deploy scripts (no data, no auth)
+            app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
             app.MapHub<AgentHub>("/hub/AgentHub");
             app.MapHub<DashboardHub>("/hub/DashboardHub");
             app.MapHub<SearchHub>("/hubs/search");
             app.MapHub<ValuePulse.Backend.API.Services.Collab.CollabHub>("/hubs/collab");
 
-            //app.UseHttpsRedirection();
 
             app.MapControllers();
 

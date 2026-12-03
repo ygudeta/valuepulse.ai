@@ -80,7 +80,7 @@ export const ChunkContext: m.Component<{ chunk: VPTypeAIChats.ChunkContext }> = 
                           ]
                         : entities.length
                           ? m(BIOntologyGraph, graph)
-                          : <p data-muted>{$L.l1784}</p>}
+                          : <p data-muted>{context.ontologyProductId ? $L.l5353 : $L.l1784}</p>}
                     {!!entities.length && (
                         <small data-legend>
                             <span data-dot="used" />

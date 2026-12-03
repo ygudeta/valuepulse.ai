@@ -103,7 +103,8 @@ namespace ValuePulse.Backend.Services
         public async Task<CollectionApiResponse<RepositoryBase>> GetRepositoryCatalogAsync(
             Query? query,
             RepositoryFilter? filter,
-            bool deep)
+            bool deep,
+            IReadOnlyCollection<string> connectionIds)
         {
             var skip = query?.Skip ?? 0;
             if (skip < 0) skip = 0;
@@ -128,8 +129,8 @@ namespace ValuePulse.Backend.Services
             var keys = filter?.RepoIds;
             var search = query?.Search;
 
-            var countTask = _arangoService.CountTableVerticesForCatalogAsync(keys, search);
-            var pageTask = _arangoService.GetTableVerticesForCatalogAsync(skip, limit, keys, search, sortField, descending);
+            var countTask = _arangoService.CountTableVerticesForCatalogAsync(keys, search, connectionIds);
+            var pageTask = _arangoService.GetTableVerticesForCatalogAsync(skip, limit, keys, search, sortField, descending, connectionIds);
             await Task.WhenAll(countTask, pageTask);
 
             var total = await countTask;

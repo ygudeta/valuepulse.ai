@@ -5,7 +5,7 @@ repo = sys.argv[1]
 PH = "__SET_VIA_ENV_OR_USER_SECRETS__"
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".venv"}
 
-SECRET_KEY = re.compile(r"(?i)(password|pwd|secret|clientsecret|apikey|api_key|token|accesstoken|personalaccesstoken|privatekey|key)$")
+SECRET_KEY = re.compile(r"(?i)(password|pwd|secret|clientsecret|apikey|api_key|token|accesstoken|personalaccesstoken|privatekey|key|connectionstring|sas|sastoken)$")
 
 def scrub_json_settings(path):
     """appsettings*.json (may hold comments): secret-named values and connection-string passwords become placeholders."""
@@ -34,7 +34,19 @@ INLINE = [
     (re.compile(r"[A-Za-z0-9_~.-]{3}8Q~[A-Za-z0-9_~.-]{30,}"), PH),
     (re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"), PH),
 ]
-LEFT = [r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/]", r"dapi[0-9a-f]{32}", r"GOCSPX-[A-Za-z0-9_-]{20,}",
+# Applied to every text file (not only TARGETS): credentials with an unmistakable shape.
+GLOBAL = [
+    (re.compile(r"(AccountKey=)[A-Za-z0-9+/]{40,}={0,2}"), r"\1" + PH),          # Azure Storage account key
+    (re.compile(r"(SharedAccessKey=)[A-Za-z0-9+/]{30,}={0,2}"), r"\1" + PH),     # Service Bus / Event Hubs
+    (re.compile(r"([?&]sig=)[A-Za-z0-9%+/]{30,}={0,2}"), r"\1" + PH),            # SAS signature
+    (re.compile(r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}"), PH),            # OpenAI
+    (re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"), PH),                                # Anthropic
+    (re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"), PH),                             # Slack
+    (re.compile(r"AIza[0-9A-Za-z_-]{35}"), PH),                                    # Google API key
+]
+LEFT = [r"AccountKey=[A-Za-z0-9+/]{40,}", r"SharedAccessKey=[A-Za-z0-9+/]{30,}", r"[?&]sig=[A-Za-z0-9%+/]{30,}",
+        r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}", r"xox[baprs]-[A-Za-z0-9-]{10,}", r"AIza[0-9A-Za-z_-]{35}",
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/]", r"dapi[0-9a-f]{32}", r"GOCSPX-[A-Za-z0-9_-]{20,}",
         r"[A-Za-z0-9_~.-]{3}8Q~[A-Za-z0-9_~.-]{30,}", r"sk-ant-[A-Za-z0-9_-]{20,}", r"AKIA[0-9A-Z]{16}", r"gh[pousr]_[A-Za-z0-9]{30,}"]
 
 changed, left = [], []
@@ -58,6 +70,10 @@ for d, ds, fs in os.walk(repo):
                 t2 = re.sub(r'("(?:token|secret|password)"\s*:\s*")(?!\*+")[^"]{6,}(")', r"\1" + PH + r"\2", t2)
             if t2 != t:
                 open(p, "w", encoding="utf-8").write(t2); changed.append(rel); t = t2
+        t2 = t
+        for r, sub in GLOBAL: t2 = r.sub(sub, t2)
+        if t2 != t:
+            open(p, "w", encoding="utf-8").write(t2); changed.append(rel); t = t2
         for r in LEFT:
             if re.search(r, t): left.append(f"{rel}: {r[:20]}")
 

@@ -43,6 +43,86 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
     private readonly Dictionary<(string Kind, string Id, string Key), bool> _flagCache = new();
     private UserDB? _cachedUser;
     private readonly HashSet<Guid> _usedGrantIds = new();
+    /// <summary>Find and read the docs of a data product (no data).</summary>
+    public static readonly IReadOnlySet<string> ProductDocsKeys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "productsList", "productDetailsRead", "productSemanticsRead", "productLineageRead", "productGlossaryRead",
+        "productOntologyRead", "productRequest",
+    };
+    /// <summary>Docs plus reading its data (insights, PulseIQ, queries).</summary>
+    public static readonly IReadOnlySet<string> ProductDataReadKeys = new HashSet<string>(
+        ProductDocsKeys.Concat(new[] { "productInsightsRead", "productAIChat", "productQuery" }), StringComparer.Ordinal);
+
+    /// <summary>A data product's access policy for the caller (see <see cref="ProductPolicyAsync"/>).</summary>
+    public readonly record struct ProductPolicy(bool Restricted, bool Confidential, string Sensitivity, IReadOnlySet<string> DepartmentKeys, string? DepartmentLevel);
+
+    private Dictionary<string, (string? Audience, string? Sensitivity, string? Department)>? _products;
+    private List<DepartmentGroupDb>? _departmentGroups;
+    private (HashSet<long> Roles, HashSet<string> Teams)? _myGroups;
+    private static readonly IReadOnlySet<string> NoKeys = new HashSet<string>();
+
+    /// <summary>
+    /// What a data product's labels mean for the caller: restricted (audience or sensitivity) = closed for every key;
+    /// confidential = its data closed (docs open); and the keys the caller's department groups give on it ("find" =
+    /// docs; "read" = docs and data, on Internal products only). Loaded once per request.
+    /// </summary>
+    public async Task<ProductPolicy> ProductPolicyAsync(string resourceId, CancellationToken ct)
+    {
+        _products ??= (await _db.Products.AsNoTracking().Where(p => p.CompanyId == _current.CompanyId)
+                .Select(p => new { p.Id, p.Audience, p.Sensitivity, p.Department }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id.ToString(CultureInfo.InvariantCulture), p => (p.Audience, p.Sensitivity, p.Department));
+        if (!_products.TryGetValue(resourceId, out var meta)) return new ProductPolicy(false, false, "internal", NoKeys, null);
+        var sensitivity = meta.Sensitivity ?? "internal";
+        var restricted = meta.Audience == "restricted" || sensitivity == "restricted";
+        string? level = null;
+        if (!string.IsNullOrEmpty(meta.Department))
+        {
+            _departmentGroups ??= await _db.DepartmentGroups.AsNoTracking().Where(d => d.CompanyId == _current.CompanyId).ToListAsync(ct).ConfigureAwait(false);
+            var tags = _departmentGroups.Where(d => d.DepartmentId == meta.Department).ToList();
+            if (tags.Count > 0)
+            {
+                var (roles, teams) = await MyGroupsAsync().ConfigureAwait(false);
+                foreach (var t in tags)
+                    if ((t.GroupKind == "role" && long.TryParse(t.GroupId, out var rid) && roles.Contains(rid)) || (t.GroupKind == "team" && teams.Contains(t.GroupId)))
+                        level = level == "read" || t.Level == "read" ? "read" : "find";
+            }
+        }
+        var keys = level == "read" && sensitivity == "internal" ? ProductDataReadKeys : level != null ? ProductDocsKeys : NoKeys;
+        return new ProductPolicy(restricted, sensitivity == "confidential", sensitivity, keys, level);
+    }
+
+    /// <summary>The caller's roles (primary and additional) and teams (with the teams they inherit from).</summary>
+    private async Task<(HashSet<long> Roles, HashSet<string> Teams)> MyGroupsAsync()
+    {
+        if (_myGroups is { } g) return g;
+        var roles = new HashSet<long>();
+        var teams = new HashSet<string>();
+        try
+        {
+            var svc = _services?.GetService(typeof(EffectiveAccessService)) as EffectiveAccessService;
+            var me = svc == null ? null : await svc.ForUserAsync(_current.UserId).ConfigureAwait(false);
+            if (me != null)
+            {
+                foreach (var (role, _) in me.Roles) roles.Add(role.Id);
+                foreach (var (team, _, _) in me.Teams) teams.Add(team.Key);
+            }
+            else
+            {
+                var u = await MeAsync(CancellationToken.None).ConfigureAwait(false);
+                if (u != null) roles.Add(u.RoleId);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.Error.WriteLine("Access: department groups unavailable: " + ex.Message);   // never widen access on failure
+        }
+        _myGroups = (roles, teams);
+        return _myGroups.Value;
+    }
+
+    /// <summary>Closed for this key by the product's labels (or the company default).</summary>
+    private static bool ClosedFor(ProductPolicy p, string key, bool companyClosed) =>
+        companyClosed || p.Restricted || (p.Confidential && !ProductDocsKeys.Contains(key));
     private static readonly TimeSpan UsageWriteThrottle = TimeSpan.FromMinutes(15);
 
     /// <summary>
@@ -86,6 +166,19 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         catch { return new HashSet<string>(); }
     }
 
+    private async Task<bool> BoardInTenantAsync(string boardKey)
+    {
+        if (string.IsNullOrWhiteSpace(boardKey) || _services == null) return false;
+        try
+        {
+            var arango = _services.GetRequiredService<ValuePulse.Backend.Repository.Graph.ArangoGraphService>();
+            var rows = await arango.QueryAsync<string>("FOR b IN Board FILTER b._key == @k AND b.companyId == @co LIMIT 1 RETURN b._key",
+                new Dictionary<string, object> { { "k", boardKey }, { "co", _current.CompanyId } }).ConfigureAwait(false);
+            return rows.Count > 0;
+        }
+        catch { return false; }
+    }
+
     public ResourceAccessEvaluator(AppDbContext db, ICurrentUserContext current, AccessEventLog? events = null, GovernanceSettingsService? settings = null, IServiceProvider? services = null)
     {
         _services = services;
@@ -113,7 +206,9 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     && JwtScopeClaims.HasScope(user, sk, pk));
 
     /// <summary>Kinds whose single-resource accesses are recorded for the Audit tab.</summary>
-    private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection;
+    /// <summary>Kinds whose single-resource checks are recorded (collapsed for 5 minutes per person and action); list views aren't.</summary>
+    private static bool Audited(string kind) => kind is ResourceGrantKinds.Product or ResourceGrantKinds.Connection
+        or ResourceGrantKinds.Repository or ResourceGrantKinds.BiBoard or ResourceGrantKinds.Explorer;
 
     public Task<bool> HasProductPermissionAsync(long productId, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default) =>
         EvaluateOneAsync(ResourceGrantKinds.Product, productId.ToString(CultureInfo.InvariantCulture), permissionKey, user, ct);
@@ -203,8 +298,11 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     continue;
                 }
 
+                var policy = resourceKind == ResourceGrantKinds.Product ? await ProductPolicyAsync(id, ct).ConfigureAwait(false) : (ProductPolicy?)null;
                 var flag = (resourceKind == ResourceGrantKinds.BiBoard && ctx.Exists && await CompanyWideBoardAsync(id, key).ConfigureAwait(false))
-                           || ComputeFlag(scopeKey, ctx, grants, key, user, me, OpenWithoutGrants(resourceKind, user, closed));
+                           || (policy is { } dp && ctx.Exists && dp.DepartmentKeys.Contains(key))
+                           || ComputeFlag(resourceKind, scopeKey, ctx, grants, key, user, me,
+                               OpenWithoutGrants(resourceKind, user, policy is { } pp ? ClosedFor(pp, key, closed) : closed));
                 _flagCache[ck] = flag;
                 perKey[key] = flag;
             }
@@ -232,36 +330,27 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             flag = true;
             via = "company";
         }
-        else if (!JwtScopeClaims.HasScope(user, scopeKey, key))
-        {
-            flag = false;
-            via = "no-role-permission";
-        }
-        else if (!ctx.Exists)
-            flag = false;
-        else if (ctx.IsOwner)
-        {
-            flag = true;
-            via = "owner";
-        }
         else
         {
             var grants = await LoadGrantsCachedAsync(kind, resourceId, ct).ConfigureAwait(false);
-            if (grants.Count == 0)
+            var me = grants.Count > 0 ? await MeAsync(ct).ConfigureAwait(false) : null;
+            ResourceGrantDb? used = null;
+            var companyClosed = await ClosedAsync().ConfigureAwait(false);
+            var policy = kind == ResourceGrantKinds.Product ? await ProductPolicyAsync(resourceId, ct).ConfigureAwait(false) : (ProductPolicy?)null;
+            if (policy is { } dp && ctx.Exists && dp.DepartmentKeys.Contains(key))
             {
-                // open by default only when NO grant (live or expired) restricts it — and the company isn't closed by default
-                flag = OpenWithoutGrants(kind, user, await ClosedAsync().ConfigureAwait(false));
-                via = flag ? "open" : "closed-default";
+                // a group tagged to the product's department (additive, like an approved request)
+                flag = true;
+                via = "department";
             }
             else
             {
-                var me = await MeAsync(ct).ConfigureAwait(false);
-                var now = DateTime.UtcNow;
-                var used = grants.FirstOrDefault(g => IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
-                flag = used != null;
-                via = used != null ? "grant" : "not-granted";
+                // labels close the product (restricted) or its data (confidential), whatever the company setting
+                var closed = policy is { } pp ? ClosedFor(pp, key, companyClosed) : companyClosed;
+                (flag, via, used) = Decide(kind, scopeKey, ctx, grants, key, user, me,
+                    grants.All(IsRequestGrant) ? OpenWithoutGrants(kind, user, closed) : false);
                 viaGrant = used?.Id;
-                if (used != null) await RecordUsageAsync(used, now, ct).ConfigureAwait(false);
+                if (used != null) await RecordUsageAsync(used, DateTime.UtcNow, ct).ConfigureAwait(false);
             }
         }
 
@@ -273,15 +362,45 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         return flag;
     }
 
-    private static bool ComputeFlag(string scopeKey, (bool Exists, bool IsOwner) ctx, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants)
+    private static bool ComputeFlag(string kind, string scopeKey, (bool Exists, bool IsOwner) ctx, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants) =>
+        Decide(kind, scopeKey, ctx, grants, key, user, me, openWithoutGrants).Flag;
+
+    /// <summary>An approved access request's grant: additive (see <see cref="ResourceGrantDb.Source"/>).</summary>
+    public static bool IsRequestGrant(ResourceGrantDb g) => g.Source == "request";
+
+    /// <summary>
+    /// The one access decision (single and batch checks use it):
+    /// <list type="number">
+    /// <item>a live request grant gives its principals its read-only keys on a data product, even without the role
+    /// permission (that's what an approved request is for);</item>
+    /// <item>otherwise the role must hold the permission; the owner gets in;</item>
+    /// <item>a resource whose only grants are request grants stays as open as it was (<paramref name="openWithoutGrants"/>);</item>
+    /// <item>otherwise a live grant for the person decides.</item>
+    /// </list>
+    /// </summary>
+    private static (bool Flag, string Via, ResourceGrantDb? Used) Decide(string kind, string scopeKey, (bool Exists, bool IsOwner) ctx,
+        List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants)
     {
-        if (!JwtScopeClaims.HasScope(user, scopeKey, key)) return false;
-        if (!ctx.Exists) return false;
-        if (ctx.IsOwner) return true;
-        if (grants.Count == 0) return openWithoutGrants; // open by default only when NO grant restricts it (and the company isn't closed)
-        if (me == null) return false;
+        if (!ctx.Exists) return (false, "missing", null);
         var now = DateTime.UtcNow;
-        return grants.Any(g => IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
+        ResourceGrantDb? Match(Func<ResourceGrantDb, bool> which) =>
+            me == null ? null : grants.FirstOrDefault(g => which(g) && IsLive(g, now) && g.Permissions.Any(p => p.PermissionKey == key) && PrincipalMatches(g, me));
+        var readOnly = kind == ResourceGrantKinds.Product && TimeBoundAccessPolicy.ProductReadOnlyKeys.Contains(key);
+        if (!JwtScopeClaims.HasScope(user, scopeKey, key))
+        {
+            var req = readOnly ? Match(IsRequestGrant) : null;
+            return req != null ? (true, "request", req) : (false, "no-role-permission", null);
+        }
+        if (ctx.IsOwner) return (true, "owner", null);
+        var restricting = grants.Where(g => !IsRequestGrant(g)).ToList();
+        if (restricting.Count == 0)
+        {
+            if (openWithoutGrants) return (true, "open", null);
+            var req = Match(IsRequestGrant);
+            return req != null ? (true, "request", req) : (false, "closed-default", null);
+        }
+        var used = Match(_ => true);
+        return used != null ? (true, IsRequestGrant(used) ? "request" : "grant", used) : (false, "not-granted", null);
     }
 
     /// <summary>
@@ -375,10 +494,19 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                     return r == null ? (false, false) : (true, r.OwnerId == _current.UserId);
                 }
             case ResourceGrantKinds.Repository:
-                return (!string.IsNullOrWhiteSpace(resourceId), false);
+                {
+                    // catalog vertices belong to a company through their database's connection
+                    var tenant = _services?.GetService<TenantScope>();
+                    var inTenant = tenant != null && await tenant.CatalogBelongsAsync(_current.CompanyId, resourceId, ct).ConfigureAwait(false);
+                    return (inTenant, false);
+                }
             case ResourceGrantKinds.BiBoard:
-                // the dashboard's owner always keeps it, also after sharing it with named people
-                return (!string.IsNullOrWhiteSpace(resourceId), (await OwnedBoardsAsync(new[] { resourceId }).ConfigureAwait(false)).Contains(resourceId));
+                {
+                    // a dashboard of another company (or with no company) doesn't exist for this caller;
+                    // the dashboard's owner always keeps it, also after sharing it with named people
+                    if (!await BoardInTenantAsync(resourceId).ConfigureAwait(false)) return (false, false);
+                    return (true, (await OwnedBoardsAsync(new[] { resourceId }).ConfigureAwait(false)).Contains(resourceId));
+                }
             default:
                 return (false, false);
         }

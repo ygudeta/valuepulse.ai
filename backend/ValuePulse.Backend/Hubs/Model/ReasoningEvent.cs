@@ -52,6 +52,11 @@ namespace ValuePulse.Backend.API.Hubs.Model
 
         [JsonPropertyName("items")]
         public List<ReasoningItem> Items { get; set; } = new List<ReasoningItem>();
+
+        /// <summary>The ontology path PulseIQ planned for the answer (drawn as a small graph under the step).</summary>
+        [JsonPropertyName("graph")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview Graph { get; set; }
     }
 
     /// <summary>

@@ -7,6 +7,17 @@ namespace ValuePulse.Backend.API.Service
 {
     public interface IOntologyGraphExplorerService
     {
+        /// <summary>Composable engine that reads the data instead of the source (null = compute pushdown on the source). Set per request.</summary>
+        string EngineKey { get; set; }
+        Task<OntologyGraphExplorerService.ActionTarget> ActionTargetAsync(string productId, string entityId, string keyColumn);
+        Task<Dictionary<string, object>> ReadActionRowAsync(OntologyGraphExplorerService.ActionTarget t, string keyValue, IEnumerable<string> columns);
+        Task<OntologyGraphExplorerService.AutomationTarget> AutomationTargetAsync(string productId, string entityId);
+        Task<OntologyGraphExplorerService.AutomationEvaluation> EvaluateAutomationAsync(OntologyGraphExplorerService.AutomationTarget t,
+            List<(ValuePulse.Backend.API.Services.DecisionIq.RowFilter F, ValuePulse.Backend.Models.Graph.ColumnVertex Col)> filters,
+            string measure, string column, IReadOnlyList<string> sampleColumns, int sampleSize);
+        Task<(string Sql, string Via)> ApplyActionAsync(OntologyGraphExplorerService.ActionTarget t, string keyValue, IReadOnlyDictionary<string, string> values, CancellationToken ct);
+        Task<List<OntologyGraphExplorerService.JoinSuggestion>> SuggestJoinsAsync(string productId, string sourceKey, string targetKey, CancellationToken ct = default);
+
         Task<OntologyGraphResponseDto> GetFullGraphAsync(string productId);
         Task<GraphTraverseResponseDto> TraverseAsync(string productId, GraphTraverseRequest request);
         Task<GraphQueryResponseDto> QueryAsync(string productId, string query, int limit = 50);

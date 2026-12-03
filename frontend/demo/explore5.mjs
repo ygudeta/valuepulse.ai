@@ -1,0 +1,17 @@
+import { open } from "./harness.mjs";
+const [tok, out] = process.argv.slice(2);
+const BASE = "https://azure.valuepulse.ai";
+const { browser, page } = await open({ base: BASE, tokenFile: tok, width: 1440, height: 810 });
+await page.goto(BASE + "/products", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(5000);
+const q = page.locator("main input[type=search], main input[placeholder*=Search]").first();
+await q.fill("Readiness"); await page.waitForTimeout(3500);
+const card = page.locator("main").getByText("Fleet & Crew Readiness 360", { exact: true }).first();
+const box = await card.evaluateHandle((e) => { let x = e; while (x && !x.querySelector("i[class*='tabler--dots']")) x = x.parentElement; return x; });
+const dots = (await box.asElement()).$("button:has(i[class*='tabler--dots'])");
+await (await dots).click(); await page.waitForTimeout(1500);
+await page.screenshot({ path: out + "/p1.png" });
+await page.getByText("PulseIQ", { exact: true }).last().click(); await page.waitForTimeout(6000);
+await page.screenshot({ path: out + "/p2.png" });
+console.log("url", page.url());
+await browser.close(); process.exit(0);

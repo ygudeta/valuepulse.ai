@@ -101,6 +101,10 @@ public sealed class WorkIqAssistant
             return new("polish", q, "asks to improve how the file looks");
         if (Has(q, "search", "find", "where (is|are)", "look for", "locate") && Has(q, fileWords))
             return new("search_files", q, "looks for files");
+        // sources added and a piece of work asked for ("write a report on …", "research …"): that's research, even when
+        // the request also says "what" or "data product" (it used to be taken as a catalog search)
+        if (hasSources && Has(q, "write", "draft", "research", "analy", "investigate", "deep", "report", "insight", "build", "create", "prepare", "brief", "review"))
+            return new("research", q, "analysis on the added sources");
         if (Has(q, "which", "what", "find", "search", "list", "show") && Has(q, "data product", "products?", "assets?", "datasets?", "tables?", "360") && !Has(q, "revenue", "by (region|month|year|status)"))
             return new("search_catalog", q, "looks for data products or assets");
         if (kind == "spreadsheet" && !hasSources && Has(q, "get", "pull", "import", "load", "bring", "fetch", "show", "give me", "data (on|about|for)", "by (region|month|year|status|airport|product)"))

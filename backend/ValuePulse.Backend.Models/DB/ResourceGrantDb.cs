@@ -38,6 +38,17 @@ public class ResourceGrantDb
 
     public DateTime? Expiry { get; set; }
 
+    /// <summary>
+    /// How the grant came to be: null = given directly; <c>request</c> = an approved access request. A request grant is
+    /// additive: it gives its principals its read-only keys (even when their role lacks them) and never turns an open
+    /// resource into a restricted one.
+    /// </summary>
+    [MaxLength(32)]
+    public string? Source { get; set; }
+
+    /// <summary>The access request (workflow) that produced it.</summary>
+    public long? RequestId { get; set; }
+
     /// <summary>Last time this grant actually let someone open the resource (throttled; null = never used).</summary>
     public DateTime? LastUsedUtc { get; set; }
 

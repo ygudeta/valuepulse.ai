@@ -18,9 +18,12 @@ public sealed class ChatAnswerContextService
     private readonly AppDbContext _db;
     private readonly DashboardBusinessContextService _business;
     private readonly ILogger<ChatAnswerContextService> _logger;
+    private readonly ValuePulse.Backend.Repository.Graph.ArangoGraphService _arango;
 
-    public ChatAnswerContextService(AppDbContext db, DashboardBusinessContextService business, ILogger<ChatAnswerContextService> logger)
+    public ChatAnswerContextService(AppDbContext db, DashboardBusinessContextService business, ILogger<ChatAnswerContextService> logger,
+        ValuePulse.Backend.Repository.Graph.ArangoGraphService arango)
     {
+        _arango = arango;
         _db = db;
         _business = business;
         _logger = logger;
@@ -45,6 +48,19 @@ public sealed class ChatAnswerContextService
             .Where(t => t.TableVertex?.Key != null)
             .GroupBy(t => t.TableVertex.Key)
             .ToDictionary(g => g.Key, g => g.First().TableVertex.Name ?? g.Key, StringComparer.OrdinalIgnoreCase);
+        // a research step runs on its own copy of the context, so its tables may not be in the scoped metadata:
+        // the product's own tables are looked up too, so whatever the SQL read is recognised
+        foreach (var a in assets)
+        {
+            var key = Key(a.RepositoryId);
+            if (key.Length == 0 || tableByKey.ContainsKey(key)) continue;
+            try
+            {
+                var t = await _arango.GetVertexByKeyAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table", key);
+                if (!string.IsNullOrWhiteSpace(t?.Name)) tableByKey[key] = t.Name;
+            }
+            catch (Exception ex) { _logger.LogDebug(ex, "Table {Key} not found for the answer context", key); }
+        }
         var read = new HashSet<string>(sqlTables.Select(Last), StringComparer.OrdinalIgnoreCase);
         var usedKeys = tableByKey.Where(t => read.Contains(Last(t.Value))).Select(t => t.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 

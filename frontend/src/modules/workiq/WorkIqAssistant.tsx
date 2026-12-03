@@ -1,4 +1,5 @@
 import m from "mithril";
+import { parseDoc } from "@modules/home/WorkPreview";
 import { marked } from "marked";
 import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
 import { $L } from "@core/locales";
@@ -8,9 +9,15 @@ import { WorkIq } from "@modules/workiq/workiq";
 import { PALETTES, polishSheet, datasetToSheet, readDeck, buildDeck } from "@modules/workiq/WorkIqPolish";
 import { workiqAsk, REF_ICON, REF_LABEL, type Ref } from "@modules/workiq/WorkIqAsk";
 import { WorkIqSourcesButton, WorkIqSourcesPill, researchOf, type SourcesState } from "@modules/workiq/WorkIqSources";
-import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop, speak, speakStop } from "@modules/aichats/voice";
-
-
+import {
+    voice,
+    canVoice,
+    start as voiceStart,
+    finish as voiceFinish,
+    stop as voiceStop,
+    speak,
+    speakStop,
+} from "@modules/aichats/voice";
 
 type Source = { id: number; name: string; kit: "asset" | "360" };
 type Hit = {
@@ -41,16 +48,44 @@ type Message = {
     made?: { seconds: number; questions: number; sources: Array<{ site: string; url: string }>; undone?: boolean };
 };
 
-
 /** Highlighted text: what PulseIQ can do with it (the prompt says what to write in its place). */
 const SELECTION_ACTIONS: Array<{ label: string; icon: string; prompt: string; explain?: boolean }> = [
-    { label: $L.l2980, icon: "vp:i-[solar--pen-new-square-linear]", prompt: "Rewrite the selected text so it reads better; keep its meaning." },
-    { label: $L.l2981, icon: "vp:i-[solar--minimize-square-linear]", prompt: "Make the selected text shorter and tighter; keep every key fact." },
-    { label: $L.l2982, icon: "vp:i-[solar--maximize-square-linear]", prompt: "Expand the selected text with more detail and explanation, in the same voice." },
-    { label: $L.l2983, icon: "vp:i-[solar--case-round-linear]", prompt: "Rewrite the selected text in a more formal, professional tone." },
-    { label: $L.l2984, icon: "vp:i-[solar--lightbulb-linear]", prompt: "Rewrite the selected text in plain, simple language." },
-    { label: $L.l2985, icon: "vp:i-[solar--check-read-linear]", prompt: "Fix spelling, grammar and punctuation in the selected text; change nothing else." },
-    { label: $L.l2986, icon: "vp:i-[solar--question-circle-linear]", prompt: "Explain the selected text: what it means and anything to check.", explain: true },
+    {
+        label: $L.l2980,
+        icon: "vp:i-[solar--pen-new-square-linear]",
+        prompt: "Rewrite the selected text so it reads better; keep its meaning.",
+    },
+    {
+        label: $L.l2981,
+        icon: "vp:i-[solar--minimize-square-linear]",
+        prompt: "Make the selected text shorter and tighter; keep every key fact.",
+    },
+    {
+        label: $L.l2982,
+        icon: "vp:i-[solar--maximize-square-linear]",
+        prompt: "Expand the selected text with more detail and explanation, in the same voice.",
+    },
+    {
+        label: $L.l2983,
+        icon: "vp:i-[solar--case-round-linear]",
+        prompt: "Rewrite the selected text in a more formal, professional tone.",
+    },
+    {
+        label: $L.l2984,
+        icon: "vp:i-[solar--lightbulb-linear]",
+        prompt: "Rewrite the selected text in plain, simple language.",
+    },
+    {
+        label: $L.l2985,
+        icon: "vp:i-[solar--check-read-linear]",
+        prompt: "Fix spelling, grammar and punctuation in the selected text; change nothing else.",
+    },
+    {
+        label: $L.l2986,
+        icon: "vp:i-[solar--question-circle-linear]",
+        prompt: "Explain the selected text: what it means and anything to check.",
+        explain: true,
+    },
 ];
 
 /** a request to write something into the document (not a question about it) */
@@ -210,7 +245,10 @@ export const forDocument = (html: string) => {
 
 /** writing starters for a document: these write at the cursor, as suggestions to accept or reject */
 const WRITE_STARTERS: Array<[string, string]> = [
-    [$L.l2987, "Continue writing from where the document ends, in the same voice and structure (two or three paragraphs)."],
+    [
+        $L.l2987,
+        "Continue writing from where the document ends, in the same voice and structure (two or three paragraphs).",
+    ],
     [$L.l2988, "Write a short executive summary of this document: a heading and four or five crisp bullets."],
 ];
 
@@ -274,7 +312,7 @@ export const WorkIqAssistant: m.ClosureComponent<{
     const editor = () =>
         (attrs.frame()?.contentWindow as any)?.[attrs.app] as
             undefined | { execute: (c: string, p?: any) => Promise<any>; docInspect: (p?: any) => Promise<any> };
-    const canEdit = () => WorkIq.rank(attrs.file.role) >= 3;   // writing into the document is for editors (commenters only comment)
+    const canEdit = () => WorkIq.rank(attrs.file.role) >= 3; // writing into the document is for editors (commenters only comment)
     const scroll = () =>
         requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" }));
 
@@ -349,28 +387,73 @@ export const WorkIqAssistant: m.ClosureComponent<{
                 await ed.execute("edit.paste", { html: msg.html });
             } else if (attrs.app == "gridcraft") {
                 const list = tables.length ? tables : htmlTables(msg.html);
-                if (!list.length) {
-                    // no table: the text goes down column A of a new sheet
-                    await ed.execute("home.insertSheet", { name: "PulseIQ" }).catch(() => undefined);
-                    const lines = new DOMParser()
-                        .parseFromString(msg.html, "text/html")
-                        .body.innerText.split("\n")
-                        .filter((l) => l.trim());
+                const info: any = await ed.docInspect({}).catch(() => null);
+                const before: Array<any> = info?.sheets ?? [];
+                const names = new Set(before.map((x: any) => String(x.name).toLowerCase()));
+                // a sheet name Excel accepts, without the section numbering ("4. Demand…"), unique in the workbook
+                const sheetName = (raw: string, fallback: string) => {
+                    let n =
+                        (raw || fallback)
+                            .replace(/[\[\]:*?/\\]/g, " ")
+                            .replace(/^\s*\(?\d+[).:]?\s+/, "")
+                            .replace(/\s+/g, " ")
+                            .trim()
+                            .slice(0, 31) || fallback;
+                    for (let k = 2; names.has(n.toLowerCase()); k++) n = `${n.slice(0, 27)} (${k})`;
+                    names.add(n.toLowerCase());
+                    return n;
+                };
+                // each new sheet goes after the others, in the order PulseIQ wrote them
+                let count = before.length;
+                const addSheet = async (name: string) => {
+                    await ed.execute("home.insertSheet", { name }).catch(() => undefined);
+                    await ed.execute("sheet.move", { sheet: name, to: count }).catch(() => undefined);
+                    await ed.execute("sheet.activate", { sheet: name }).catch(() => undefined);
+                    count++;
+                };
+                // the summary (headline figures and findings) first, down column A
+                const lines = new DOMParser()
+                    .parseFromString(msg.html, "text/html")
+                    .body.innerText.split("\n")
+                    .map((l) => l.trim())
+                    .filter(Boolean)
+                    .slice(0, 60);
+                if (lines.length) {
+                    await addSheet(sheetName(list.length ? $L.l5030 : "PulseIQ", "PulseIQ"));
                     await ed.execute("range.setValues", { range: "A1", values: lines.map((l) => [l]), parse: false });
+                    await ed.execute("home.bold", {}).catch(() => undefined);
                 }
                 for (const [i, t] of list.entries()) {
-                    await ed
-                        .execute("home.insertSheet", {
-                            name: (t.title || `PulseIQ ${i + 1}`).replace(/[\[\]:*?/\\]/g, " ").slice(0, 31),
-                        })
-                        .catch(() => undefined);
+                    await addSheet(sheetName(t.title, `PulseIQ ${i + 1}`));
                     await ed.execute("range.setValues", { range: "A1", values: [t.columns, ...t.rows] });
-                    await ed
-                        .execute("insert.table", {
-                            range: `A1:${String.fromCharCode(64 + Math.min(t.columns.length, 26))}${t.rows.length + 1}`,
-                        })
-                        .catch(() => undefined);
+                    const last = `${String.fromCharCode(64 + Math.min(t.columns.length, 26))}${t.rows.length + 1}`;
+                    await ed.execute("insert.table", { range: `A1:${last}` }).catch(() => undefined);
+                    // a chart beside a table that has numbers (a line over time, else columns)
+                    const numeric = t.columns.some(
+                        (_, c) =>
+                            t.rows.length > 1 &&
+                            t.rows.every((r) => r[c] == "" || !isNaN(Number(String(r[c]).replace(/[,$%]/g, "")))) &&
+                            c > 0,
+                    );
+                    if (numeric && t.rows.length >= 2 && t.rows.length <= 60) {
+                        const overTime = /month|year|date|quarter|week|day|period/i.test(t.columns[0] ?? "");
+                        await ed
+                            .execute("insert.chart", {
+                                range: `A1:${last}`,
+                                type: overTime ? "line" : "column",
+                                title: t.title,
+                            })
+                            .catch(() => undefined);
+                    }
                 }
+                // a new workbook's empty first sheet isn't needed once PulseIQ has written its own
+                const blank = before.length == 1 && !before[0].used && !before[0].usedRange && !before[0].dimension;
+                if (blank && count > 1)
+                    await ed.execute("home.deleteSheet", { sheet: before[0].name }).catch(() => undefined);
+                if (count > before.length)
+                    await ed
+                        .execute("sheet.activate", { sheet: before.length == 1 && blank ? 0 : before.length })
+                        .catch(() => undefined);
             } else if (attrs.app == "deckcraft") {
                 // one slide per section (h2/h3 → title, list items and paragraphs → bullets)
                 const doc = new DOMParser().parseFromString(msg.html, "text/html");
@@ -435,6 +518,79 @@ export const WorkIqAssistant: m.ClosureComponent<{
         return { html: parts.join("\n"), tables, sql };
     };
 
+    /** Nothing written in the open file yet (a new document, workbook or deck). */
+    const isEmpty = async () => {
+        const d: any = await editor()
+            ?.docInspect({})
+            .catch(() => null);
+        if (!d) return false;
+        if (attrs.app == "wordcraft") return !d.words && (d.blocks ?? []).length <= 2;
+        if (attrs.app == "gridcraft")
+            return (d.sheets ?? []).every((x: any) => !x.used && !x.usedRange && !x.dimension);
+        // a new deck: one slide whose placeholders are still empty
+        if (attrs.app == "deckcraft")
+            return (
+                (d.slides ?? []).length <= 1 &&
+                !(d.slides ?? []).some((x: any) => String(x.title ?? "").trim() || x.notes)
+            );
+        return false;
+    };
+    /**
+     * The Work writer (PulseIQ's Work mode) on the first added product: deep research, then the file written with the
+     * data-rich rules (WorkStyle.DataAnalysis); the server builds the native file and it replaces the empty one.
+     */
+    const workWrite = async (prompt: string, answer: Message) => {
+        const s = state.sources[0];
+        if (!s) return null;
+        const connection = await connect();
+        const work = attrs.app == "gridcraft" ? "sheet" : attrs.app == "deckcraft" ? "slides" : "document";
+        const format = attrs.app == "gridcraft" ? "xlsx" : attrs.app == "deckcraft" ? "pptx" : "docx";
+        const conv = await connection.invoke($V.api.hub.methods.search, {
+            sessionId: `${session}-work-${s.id}`,
+            query: prompt,
+            mode: 0,
+            source: { from: s.kit == "asset" ? "asset" : "product", entity: String(s.id) },
+            parentContextId: null,
+            research: true,
+            work,
+        });
+        const find = (x: any): any =>
+            !x || typeof x != "object"
+                ? null
+                : x.type == "document" && x.data
+                  ? x
+                  : (Array.isArray(x) ? x : Object.values(x)).reduce((hit: any, v: any) => hit ?? find(v), null);
+        const doc = parseDoc(find(conv)?.data);
+        if (!doc) return null;
+        const res = await fetch($V.api.endpoints.root + "/pulseiq/work/file", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ doc, format }),
+        });
+        if (!res.ok) return null;
+        await WorkIq.api.saveContent(attrs.file.id, await res.arrayBuffer());
+        const parts = (doc as any).sections ?? (doc as any).slides ?? (doc as any).sheets ?? [];
+        answer.html =
+            `<p><strong>${esc((doc as any).title ?? "")}</strong></p>` +
+            (parts.length
+                ? `<ul>${parts
+                      .slice(0, 12)
+                      .map((x: any) => `<li>${esc(x.title ?? x.heading ?? x.name ?? "")}</li>`)
+                      .join("")}</ul>`
+                : "") +
+            `<p>${esc($L.l5031)}</p>`;
+        answer.inserted = true;
+        const sql: Array<string> = [];
+        JSON.stringify(conv ?? {}).replace(
+            /"executedSql":"((?:[^"\\]|\\.)*)"/gi,
+            (_, q) => (sql.push(JSON.parse(`"${q}"`)), ""),
+        );
+        // the editor reopens on the written file
+        attrs.reopen?.();
+        return { sql };
+    };
+
     /** Polish the open file the way its type takes it (Word on the server; sheets in place; decks rebuilt). */
     const polish = async (answer: Message, palette?: string) => {
         const ed = editor();
@@ -476,7 +632,9 @@ export const WorkIqAssistant: m.ClosureComponent<{
         voiceStart("talk", (text) => {
             ask(text).then(() => {
                 const last = state.messages[state.messages.length - 1];
-                const said = last?.error ?? (last?.html ? new DOMParser().parseFromString(last.html, "text/html").body.innerText : "");
+                const said =
+                    last?.error ??
+                    (last?.html ? new DOMParser().parseFromString(last.html, "text/html").body.innerText : "");
                 if (voice.talking && said) speak(said.slice(0, 1200), () => voice.talking && talkTurn());
                 else if (voice.talking) talkTurn();
             });
@@ -510,7 +668,12 @@ export const WorkIqAssistant: m.ClosureComponent<{
         if (!ed || state.busy) return;
         state.busy = true;
         state.input = "";
-        state.messages.push({ role: "user", text: opts.label ? `${opts.label}: “${opts.selection!.slice(0, 120)}${opts.selection!.length > 120 ? "…" : ""}”` : prompt });
+        state.messages.push({
+            role: "user",
+            text: opts.label
+                ? `${opts.label}: “${opts.selection!.slice(0, 120)}${opts.selection!.length > 120 ? "…" : ""}”`
+                : prompt,
+        });
         const answer: Message = { role: "assistant", route: "write", live: "writing", html: "" };
         state.messages.push(answer);
         scroll();
@@ -607,12 +770,19 @@ export const WorkIqAssistant: m.ClosureComponent<{
         if (a.explain) {
             if (state.busy) return;
             state.busy = true;
-            state.messages.push({ role: "user", text: `${a.label}: “${sel.slice(0, 120)}${sel.length > 120 ? "…" : ""}”` });
+            state.messages.push({
+                role: "user",
+                text: `${a.label}: “${sel.slice(0, 120)}${sel.length > 120 ? "…" : ""}”`,
+            });
             const answer: Message = { role: "assistant", route: "write" };
             state.messages.push(answer);
             scroll();
             try {
-                const r = await WorkIq.api.assist(attrs.file.id, { prompt: a.prompt, document: await fileText(), selection: sel });
+                const r = await WorkIq.api.assist(attrs.file.id, {
+                    prompt: a.prompt,
+                    document: await fileText(),
+                    selection: sel,
+                });
                 answer.html = clean(r.html);
                 answer.inserted = true; // an explanation isn't for the document
             } catch (e: any) {
@@ -634,11 +804,24 @@ export const WorkIqAssistant: m.ClosureComponent<{
         const mt = before.match(/(^|\s)@([^@\n]{0,40})$/);
         if (!mt) return void (state.mention = null);
         const q = mt[2];
-        state.mention = { at: before.length - q.length - 1, q, hits: state.mention?.hits ?? [], index: 0, loading: true };
+        state.mention = {
+            at: before.length - q.length - 1,
+            q,
+            hits: state.mention?.hits ?? [],
+            index: 0,
+            loading: true,
+        };
         clearTimeout(mentionTimer);
         mentionTimer = window.setTimeout(async () => {
             const hits: any = q.trim()
-                ? await $U.http.query({ method: "GET", url: "/workiq/mentions", params: { q: q.trim() }, background: true } as any).catch(() => [])
+                ? await $U.http
+                      .query({
+                          method: "GET",
+                          url: "/workiq/mentions",
+                          params: { q: q.trim() },
+                          background: true,
+                      } as any)
+                      .catch(() => [])
                 : [];
             if (state.mention?.q != q) return;
             state.mention.hits = (Array.isArray(hits) ? hits : (hits?.data ?? [])).filter((h: Ref) => h?.name && h?.id);
@@ -653,7 +836,12 @@ export const WorkIqAssistant: m.ClosureComponent<{
         const after = state.input.slice(mn.at + 1 + mn.q.length);
         state.input = `${state.input.slice(0, mn.at)}@${hit.name} ${after.replace(/^\s+/, "")}`;
         if ((hit.kind == "product" || hit.kind == "asset") && !isNaN(Number(hit.id))) {
-            if (!state.sources.some((x) => x.id == Number(hit.id))) state.sources.push({ id: Number(hit.id), name: hit.name, kit: hit.kind == "product" ? "360" : "asset" });
+            if (!state.sources.some((x) => x.id == Number(hit.id)))
+                state.sources.push({
+                    id: Number(hit.id),
+                    name: hit.name,
+                    kit: hit.kind == "product" ? "360" : "asset",
+                });
         } else if (!state.refs.some((r) => r.kind == hit.kind && r.id == hit.id)) state.refs.push(hit);
         state.mention = null;
         if (box) {
@@ -666,7 +854,9 @@ export const WorkIqAssistant: m.ClosureComponent<{
     const withRefs = (text: string) => {
         const named = state.refs.filter((r) => text.includes(`@${r.name}`));
         state.refs = [];
-        return named.length ? `${text}\n\n(${$L.l3017}: ${named.map((r) => `${r.name} — ${REF_LABEL[r.kind] ?? r.kind}`).join("; ")})` : text;
+        return named.length
+            ? `${text}\n\n(${$L.l3017}: ${named.map((r) => `${r.name} — ${REF_LABEL[r.kind] ?? r.kind}`).join("; ")})`
+            : text;
     };
     const send = () => {
         const text = state.input;
@@ -684,7 +874,8 @@ export const WorkIqAssistant: m.ClosureComponent<{
         const prompt = text.trim();
         if (!prompt || state.busy) return;
         // Word: "write / draft / add …" writes at the cursor, live, as suggestions
-        if (attrs.app == "wordcraft" && canEdit() && !state.sources.length && WRITES.test(prompt)) return liveWrite(prompt);
+        if (attrs.app == "wordcraft" && canEdit() && !state.sources.length && WRITES.test(prompt))
+            return liveWrite(prompt);
         state.input = "";
         state.busy = true;
         state.messages.push({ role: "user", text: prompt });
@@ -763,6 +954,15 @@ export const WorkIqAssistant: m.ClosureComponent<{
                         state.pending = prompt;
                         break;
                     }
+                    // a new, empty file: PulseIQ's Work writer builds it whole from the product's data (KPI tiles,
+                    // native charts and a table from the query results, each with a "Based on" line)
+                    if (canEdit() && attrs.app != "pdfcraft" && (await isEmpty())) {
+                        const made = await workWrite(prompt, answer);
+                        if (made) {
+                            recordSources("research", made.sql);
+                            break;
+                        }
+                    }
                     const r = await queryProducts(prompt, state.research);
                     answer.html = r.html || `<p>${esc($L.l2097)}</p>`;
                     // the report goes straight into the file; undo or version history reverts it
@@ -770,7 +970,11 @@ export const WorkIqAssistant: m.ClosureComponent<{
                     break;
                 }
                 default: {
-                    const r = await WorkIq.api.assist(attrs.file.id, { prompt, document: await fileText(), research: researchOf(state.scope) });
+                    const r = await WorkIq.api.assist(attrs.file.id, {
+                        prompt,
+                        document: await fileText(),
+                        research: researchOf(state.scope),
+                    });
                     answer.html = clean(r.html);
                 }
             }
@@ -858,8 +1062,16 @@ export const WorkIqAssistant: m.ClosureComponent<{
     /** what to do next with a file PulseIQ just made */
     const NEXT: Record<string, Array<[string, string, boolean]>> = {
         document: [
-            [$L.l2998, "Write a short executive summary of this document: a heading and four or five crisp bullets.", true],
-            [$L.l2999, "Suggest how to make this document more concise: which sections to cut or merge, and a tighter version of the longest one.", false],
+            [
+                $L.l2998,
+                "Write a short executive summary of this document: a heading and four or five crisp bullets.",
+                true,
+            ],
+            [
+                $L.l2999,
+                "Suggest how to make this document more concise: which sections to cut or merge, and a tighter version of the longest one.",
+                false,
+            ],
             [$L.l3000, "Review this document: what's missing, unclear or unsupported, and what to add.", false],
         ],
         presentation: [
@@ -876,7 +1088,12 @@ export const WorkIqAssistant: m.ClosureComponent<{
     if (attrs.seed?.text) state.input = attrs.seed.text;
     return {
         oncreate: () => watchSelection(),
-        onremove: () => (hub?.stop(), clearInterval(selectionTimer), voice.phase != "idle" && voiceStop(true), speakStop()),
+        onremove: () => (
+            hub?.stop(),
+            clearInterval(selectionTimer),
+            voice.phase != "idle" && voiceStop(true),
+            speakStop()
+        ),
         onbeforeupdate: ({ attrs: a }) => {
             if (a.seed && a.seed.n != seen) {
                 seen = a.seed.n;
@@ -980,7 +1197,9 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                         {$L.l2990}
                                                     </small>
                                                 )}
-                                                <article data-answer data-live={msg.live}>{m.trust(msg.html)}</article>
+                                                <article data-answer data-live={msg.live}>
+                                                    {m.trust(msg.html)}
+                                                </article>
                                                 {msg.made && (
                                                     <div data-made>
                                                         <small data-made-what>
@@ -994,8 +1213,24 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                                 <ul>
                                                                     {msg.made.sources.map((src) => (
                                                                         <li>
-                                                                            <a href={src.url} target="_blank" rel="noopener">
-                                                                                {src.url && <img src={`https://www.google.com/s2/favicons?domain=${(() => { try { return new URL(src.url).hostname; } catch { return ""; } })()}&sz=32`} alt="" />}
+                                                                            <a
+                                                                                href={src.url}
+                                                                                target="_blank"
+                                                                                rel="noopener"
+                                                                            >
+                                                                                {src.url && (
+                                                                                    <img
+                                                                                        src={`https://www.google.com/s2/favicons?domain=${(() => {
+                                                                                            try {
+                                                                                                return new URL(src.url)
+                                                                                                    .hostname;
+                                                                                            } catch {
+                                                                                                return "";
+                                                                                            }
+                                                                                        })()}&sz=32`}
+                                                                                        alt=""
+                                                                                    />
+                                                                                )}
                                                                                 {src.site}
                                                                             </a>
                                                                         </li>
@@ -1004,29 +1239,52 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                             </div>
                                                         )}
                                                         {!msg.made.undone && canEdit() && (
-                                                            <button type="button" class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs" onclick={() => undoMade(msg)}>
+                                                            <button
+                                                                type="button"
+                                                                class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs"
+                                                                onclick={() => undoMade(msg)}
+                                                            >
                                                                 <i class="vp:i-[solar--undo-left-round-linear]" />
                                                                 {$L.l2144}
                                                             </button>
                                                         )}
                                                         <div data-made-next>
-                                                            {(NEXT[kind] ?? NEXT.document)!.map(([label, prompt, write]) => (
-                                                                <button type="button" onclick={() => (write && attrs.app == "wordcraft" && canEdit() ? liveWrite(prompt) : ask(prompt))}>
-                                                                    <i class="vp:i-[hugeicons--arrow-turn-forward]" />
-                                                                    {label}
-                                                                </button>
-                                                            ))}
+                                                            {(NEXT[kind] ?? NEXT.document)!.map(
+                                                                ([label, prompt, write]) => (
+                                                                    <button
+                                                                        type="button"
+                                                                        onclick={() =>
+                                                                            write &&
+                                                                            attrs.app == "wordcraft" &&
+                                                                            canEdit()
+                                                                                ? liveWrite(prompt)
+                                                                                : ask(prompt)
+                                                                        }
+                                                                    >
+                                                                        <i class="vp:i-[hugeicons--arrow-turn-forward]" />
+                                                                        {label}
+                                                                    </button>
+                                                                ),
+                                                            )}
                                                         </div>
                                                     </div>
                                                 )}
                                                 {msg.live == "review" && state.reviewing == msg && (
                                                     <div data-review>
                                                         <span>{$L.l2991}</span>
-                                                        <button type="button" class="vp:btn vp:rounded-full vp:btn-primary vp:btn-xs" onclick={() => resolve(true)}>
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-xs"
+                                                            onclick={() => resolve(true)}
+                                                        >
                                                             <i class="vp:i-[solar--check-circle-linear]" />
                                                             {$L.l1632}
                                                         </button>
-                                                        <button type="button" class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs" onclick={() => resolve(false)}>
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs"
+                                                            onclick={() => resolve(false)}
+                                                        >
                                                             <i class="vp:i-[solar--close-circle-linear]" />
                                                             {$L.l2992}
                                                         </button>
@@ -1034,7 +1292,13 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                 )}
                                                 {(msg.live == "accepted" || msg.live == "rejected") && (
                                                     <small data-live data-done>
-                                                        <i class={msg.live == "accepted" ? "vp:i-[solar--check-circle-bold] vp:text-success" : "vp:i-[solar--undo-left-round-linear]"} />
+                                                        <i
+                                                            class={
+                                                                msg.live == "accepted"
+                                                                    ? "vp:i-[solar--check-circle-bold] vp:text-success"
+                                                                    : "vp:i-[solar--undo-left-round-linear]"
+                                                            }
+                                                        />
                                                         {msg.live == "accepted" ? $L.l2993 : $L.l2994}
                                                     </small>
                                                 )}
@@ -1176,7 +1440,11 @@ export const WorkIqAssistant: m.ClosureComponent<{
                         <div data-selection-bar>
                             <p>
                                 <i class="vp:i-[solar--text-selection-linear]" />
-                                <span>“{state.selection.length > 90 ? state.selection.slice(0, 90) + "…" : state.selection}”</span>
+                                <span>
+                                    “
+                                    {state.selection.length > 90 ? state.selection.slice(0, 90) + "…" : state.selection}
+                                    ”
+                                </span>
                             </p>
                             <div>
                                 {SELECTION_ACTIONS.map((a) => (
@@ -1232,7 +1500,11 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                     </small>
                                 ) : (
                                     state.mention.hits.map((h, i) => (
-                                        <button type="button" data-active={i == state.mention!.index} onmousedown={(e: Event) => (e.preventDefault(), pickMention(h))}>
+                                        <button
+                                            type="button"
+                                            data-active={i == state.mention!.index}
+                                            onmousedown={(e: Event) => (e.preventDefault(), pickMention(h))}
+                                        >
                                             <i class={REF_ICON[h.kind] ?? REF_ICON.file} />
                                             <span>
                                                 <b>{h.name}</b>
@@ -1252,7 +1524,10 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                     <span title={REF_LABEL[r.kind]}>
                                         <i class={REF_ICON[r.kind] ?? REF_ICON.file} />
                                         {r.name}
-                                        <button type="button" onclick={() => state.refs.splice(state.refs.indexOf(r), 1)}>
+                                        <button
+                                            type="button"
+                                            onclick={() => state.refs.splice(state.refs.indexOf(r), 1)}
+                                        >
                                             <i class="vp:i-[hugeicons--cancel-01]" />
                                         </button>
                                     </span>
@@ -1263,18 +1538,34 @@ export const WorkIqAssistant: m.ClosureComponent<{
                             <div data-ask-voice data-phase={voice.phase}>
                                 <span data-voice-meter aria-hidden="true">
                                     {[0.55, 0.85, 1, 0.75, 0.5].map((k) => (
-                                        <i style={`--h:${Math.max(0.14, Math.min(1, voice.level * k * 1.6)).toFixed(2)}`} />
+                                        <i
+                                            style={`--h:${Math.max(0.14, Math.min(1, voice.level * k * 1.6)).toFixed(2)}`}
+                                        />
                                     ))}
                                 </span>
                                 <span>
-                                    {voice.phase == "transcribing" ? $L.l2814 : voice.phase == "speaking" ? $L.l2815 : voice.interim || (voice.mode == "talk" ? $L.l2816 : $L.l2817)}
+                                    {voice.phase == "transcribing"
+                                        ? $L.l2814
+                                        : voice.phase == "speaking"
+                                          ? $L.l2815
+                                          : voice.interim || (voice.mode == "talk" ? $L.l2816 : $L.l2817)}
                                 </span>
                                 {voice.phase == "listening" && voice.mode == "dictate" && (
-                                    <button type="button" class="vp:btn vp:btn-xs vp:btn-circle vp:btn-primary" title={$L.l2049} onclick={() => voiceFinish()}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-circle vp:btn-primary vp:btn-xs"
+                                        title={$L.l2049}
+                                        onclick={() => voiceFinish()}
+                                    >
                                         <i class="vp:i-[solar--check-read-linear]" />
                                     </button>
                                 )}
-                                <button type="button" class="vp:btn vp:btn-xs vp:btn-circle vp:btn-ghost" title={$L.l2733} onclick={() => (voiceStop(), speakStop())}>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-xs"
+                                    title={$L.l2733}
+                                    onclick={() => (voiceStop(), speakStop())}
+                                >
                                     <i class="vp:i-[hugeicons--cancel-01]" />
                                 </button>
                             </div>
@@ -1292,7 +1583,8 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                 const mn = state.mention;
                                 if (mn && mn.hits.length && (e.key == "ArrowDown" || e.key == "ArrowUp")) {
                                     e.preventDefault();
-                                    mn.index = (mn.index + (e.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
+                                    mn.index =
+                                        (mn.index + (e.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
                                     return;
                                 }
                                 if (mn && mn.hits.length && (e.key == "Enter" || e.key == "Tab")) {
@@ -1326,7 +1618,9 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                         data-active={voice.phase == "listening" && voice.mode == "dictate"}
                                         disabled={state.busy || voice.talking}
                                         class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
-                                        title={voice.phase == "listening" && voice.mode == "dictate" ? $L.l2820 : $L.l2821}
+                                        title={
+                                            voice.phase == "listening" && voice.mode == "dictate" ? $L.l2820 : $L.l2821
+                                        }
                                         onclick={dictate}
                                     >
                                         <i class="vp:i-[solar--microphone-3-linear] vp:text-base" />
@@ -1340,7 +1634,13 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                         title={voice.talking ? $L.l2818 : $L.l2822}
                                         onclick={() => (voice.talking ? (voiceStop(), speakStop()) : talkTurn())}
                                     >
-                                        <i class={voice.talking ? "vp:i-[solar--stop-circle-linear] vp:text-base" : "vp:i-[solar--soundwave-linear] vp:text-base"} />
+                                        <i
+                                            class={
+                                                voice.talking
+                                                    ? "vp:i-[solar--stop-circle-linear] vp:text-base"
+                                                    : "vp:i-[solar--soundwave-linear] vp:text-base"
+                                            }
+                                        />
                                     </button>
                                 </span>
                             )}

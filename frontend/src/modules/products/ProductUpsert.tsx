@@ -16,7 +16,17 @@ import { UserProfile } from "@modules/users/UserProfile";
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { ProductProfile } from "@modules/products/ProductProfile";
-import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+import {
+    InlineRepositoryPick,
+    InlineAssetPick,
+    type PickTable,
+    type PickAsset,
+    loadTables,
+    loadAssets,
+    loadDomains,
+    suggestFrom,
+    invalidatePickCache,
+} from "@modules/products/DataPicker";
 import { RepositoryProfile } from "@modules/repositories/RepositoryProfile";
 
 interface ProductUpsert extends VPTypeApp.DialogAttributes {
@@ -49,6 +59,8 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
             status: "active",
             department: null as null | VPTypeProducts.BaseFull["department"],
             kit: isKit360 ? "360" : "asset",
+            /** Who finds it and how its data is given (Access › Domains legend) */
+            sensitivity: "internal" as "internal" | "confidential" | "restricted",
             note: "" as undefined | string,
             approvals: [] as VPTypeProducts.BaseFull["approvals"],
             custodians: [] as VPTypeProducts.BaseFull["custodians"],
@@ -89,6 +101,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                     status: status.save,
                 })
                 .then(() => {
+                    invalidatePickCache();
                     $U.toast.open({
                         type: "success",
                         message: payload.name + " : " + $L.l106,
@@ -114,15 +127,67 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                     payload.name = generated.name;
                     payload.note = generated.note;
                 });
-    dialog._screen.size = "small";
+    dialog._screen.size = "big";
+    // taller than the default box, so long table lists show without scrolling
+    dialog._screen.className = "vp:max-h-[94dvh]";
+    let canSetSensitivity = !entity;
     entity &&
         productState.get().then((response: any) => {
             response.repository = [response.repository];
             $U.object.populate(payload, response);
         });
+    entity &&
+        $U.http
+            .query({ url: `/products/${entity.id}/audience`, method: "GET" } as any)
+            .then((r: any) => {
+                const a = r?.data ?? r;
+                payload.sensitivity = a?.sensitivity ?? "internal";
+                canSetSensitivity = !!a?.canChange;
+            })
+            .catch(() => undefined)
+            .finally(() => m.redraw());
+    /** "+ Add" pickers open inside the form */
+    let repoAdding = false,
+        assetAdding = false,
+        sensTouched = !!entity,
+        domainAuto = "";
+    /** After a pick: fill domain and sensitivity from the data until the person changes them (create only) */
+    const picked = async () => {
+        if (entity) return;
+        const ids =
+            payload.kit == "360"
+                ? payload.assets.map((a: any) => String(a.id))
+                : payload.repository.map((r: any) => String(r?.id));
+        const [tables, assets, domains] = await Promise.all([
+            payload.kit == "asset" ? loadTables().catch(() => []) : Promise.resolve([]),
+            loadAssets().catch(() => []),
+            loadDomains($V.user.me.company?.id).catch(() => []),
+        ]);
+        const sug = ids.length ? suggestFrom(payload.kit as any, ids, tables, assets, domains) : null;
+        if (sug && !sensTouched) payload.sensitivity = sug.sensitivity;
+        const current = (payload.department as any)?.id;
+        if (sug?.domainId && (!current || current == domainAuto)) {
+            const d =
+                assets.find((x) => x.department?.id == sug.domainId)?.department ??
+                domains.find((x) => x.id == sug.domainId);
+            d && ((payload.department = d as any), (domainAuto = sug.domainId));
+        }
+        m.redraw();
+    };
+    // the person creating it owns it unless they pick others
+    !entity && !payload.custodians.length && $V.user.me?.id && payload.custodians.push($V.user.me as any);
     return {
         view: () => {
-            const isBusy = attrs._status?.busy || status.save.busy || status.generate.busy,
+            /** What still blocks publishing, in form order (shown beside Save) */
+            const missing = [
+                    payload.kit == "360" ? !payload.assets.length && $L.l5194 : !payload.repository.length && $L.l5193,
+                    (entity || payload.kit == "360") && !payload.name?.trim() && $L.l5198,
+                    !payload.department && $L.l5195,
+                    // new products only: older ones may have been saved without these
+                    !entity && !payload.approvals.length && $L.l5196,
+                    !entity && !payload.custodians.length && $L.l5197,
+                ].filter(Boolean) as Array<string>,
+                isBusy = attrs._status?.busy || status.save.busy || status.generate.busy,
                 canListUsers = $U.auth.can($A.permissions.usersList, $A.scopes.users);
             return (
                 <article class={`ProductUpsert ${productState.loading ? "vp:skeleton" : ""}`.trim()}>
@@ -194,10 +259,16 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                     negative: "disabled",
                                     title: $L.l485,
                                     description: $L.l486,
-                                    required: true,
                                 })}
                                 {/** Name */}
-                                {m(FormInput, { title: $L.l064, target: payload, field: "name", required: true })}
+                                {m(FormInput, {
+                                    title: $L.l064,
+                                    target: payload,
+                                    field: "name",
+                                    // new assets are named after each table on the server
+                                    required: !!entity || payload.kit == "360",
+                                    description: !entity && payload.kit == "asset" ? $L.l5191 : undefined,
+                                })}
                                 {/** Department */}
                                 {m(EntityPick, {
                                     target: payload,
@@ -210,6 +281,29 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                     attached: "departments",
                                     profiles: { anchor: { border: true }, floating: { border: true } },
                                 })}
+                                {/** Sensitivity: who finds it, how its data is given */}
+                                <fieldset data-sens-pick disabled={!canSetSensitivity || isBusy}>
+                                    <legend>{$L.l1475}</legend>
+                                    {(
+                                        [
+                                            ["internal", $L.l1468, $L.l5127],
+                                            ["confidential", $L.l1469, $L.l5128],
+                                            ["restricted", $L.l960, $L.l5129],
+                                        ] as const
+                                    ).map(([v, label, hint]) => (
+                                        <label data-checked={payload.sensitivity == v ? "true" : undefined}>
+                                            <input
+                                                type="radio"
+                                                name="sensitivity"
+                                                value={v}
+                                                checked={payload.sensitivity == v}
+                                                onchange={() => ((payload.sensitivity = v), (sensTouched = true))}
+                                            />
+                                            <span data-sens={v}>{label}</span>
+                                            <small>{hint}</small>
+                                        </label>
+                                    ))}
+                                </fieldset>
                                 {/** Note */}
                                 {m(FormTextarea, {
                                     title: $L.l069,
@@ -231,6 +325,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 </>
                                             ),
                                             required: true,
+                                            lockOpen: !payload.repository.length,
                                             description: entity ? $L.l500 : $L.l330,
                                         })}
                                         <table>
@@ -260,31 +355,34 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 {$U.auth.can($A.permissions.connectionsList, $A.scopes.connections) && (
                                                     <tr>
                                                         <td colspan="3">
-                                                            {m(RepositoryPick, {
-                                                                anchor: (
-                                                                    <button class="vp:btn vp:w-full vp:btn-sm">
-                                                                        <i class={$A.icons.ui.plus} />
-                                                                        {entity ? $L.l118 : $L.l046}
-                                                                    </button>
-                                                                ),
-                                                                disable: (repository) =>
-                                                                    payload.repository?.some(
-                                                                        ({ id }) => id == repository.id,
+                                                            {repoAdding ? (
+                                                                m(InlineRepositoryPick, {
+                                                                    selected: payload.repository.map((r: any) =>
+                                                                        String(r?.id),
                                                                     ),
-                                                                onclick: (repository, { isFoundation }) => {
-                                                                    if (isFoundation) {
+                                                                    close: () => (repoAdding = false),
+                                                                    onpick: (row) => {
+                                                                        const t = row as PickTable;
                                                                         entity
-                                                                            ? (payload.repository = [repository])
-                                                                            : payload.repository.push(repository);
-                                                                        return true;
-                                                                    }
-                                                                },
-                                                                onPick: (connection /* , close */) => {
-                                                                    payload.connection =
-                                                                        connection as VPTypeConnections.ConnectionLight;
-                                                                    //close();
-                                                                },
-                                                            })}
+                                                                            ? (payload.repository = [t.node])
+                                                                            : payload.repository.push(t.node);
+                                                                        payload.connection = {
+                                                                            id: t.connection.id,
+                                                                            name: t.connection.name,
+                                                                        } as any;
+                                                                        picked();
+                                                                    },
+                                                                })
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    class="vp:btn vp:w-fit vp:btn-sm"
+                                                                    onclick={() => (repoAdding = true)}
+                                                                >
+                                                                    <i class={$A.icons.ui.plus} />
+                                                                    {entity ? $L.l118 : $L.l5185}
+                                                                </button>
+                                                            )}
                                                         </td>
                                                     </tr>
                                                 )}
@@ -303,6 +401,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 </>
                                             ),
                                             required: true,
+                                            lockOpen: !payload.assets.length,
                                             description: $L.l499,
                                         })}
                                         <table>
@@ -332,31 +431,27 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 {$U.auth.can($A.permissions.productsList, $A.scopes.products) && (
                                                     <tr>
                                                         <td colspan="3">
-                                                            {m(EntityPick, {
-                                                                path: $V.api.endpoints.products.collection,
-                                                                params: { kit: "asset" },
-                                                                from: "product",
-                                                                anchor: (
-                                                                    <button class="vp:btn vp:w-full vp:btn-sm">
-                                                                        <i class={$A.icons.ui.plus} />
-                                                                        {$L.l046}
-                                                                    </button>
-                                                                ),
-                                                                disable: (product) =>
-                                                                    payload.assets?.some(
-                                                                        (asset) => asset.id == product.id,
+                                                            {assetAdding ? (
+                                                                m(InlineAssetPick, {
+                                                                    selected: payload.assets.map((a: any) =>
+                                                                        String(a.id),
                                                                     ),
-                                                                profiles: {
-                                                                    floating: {
-                                                                        onclick: (asset /* , close */) => {
-                                                                            payload.assets?.push(
-                                                                                asset as VPTypeProducts.AssetLight,
-                                                                            );
-                                                                            //close?.();
-                                                                        },
+                                                                    close: () => (assetAdding = false),
+                                                                    onpick: (row) => {
+                                                                        payload.assets.push((row as PickAsset).node);
+                                                                        picked();
                                                                     },
-                                                                },
-                                                            })}
+                                                                })
+                                                            ) : (
+                                                                <button
+                                                                    type="button"
+                                                                    class="vp:btn vp:w-fit vp:btn-sm"
+                                                                    onclick={() => (assetAdding = true)}
+                                                                >
+                                                                    <i class={$A.icons.ui.plus} />
+                                                                    {$L.l5186}
+                                                                </button>
+                                                            )}
                                                         </td>
                                                     </tr>
                                                 )}
@@ -375,6 +470,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                         ),
                                         required: true,
                                         opened: panelsOpened,
+                                        lockOpen: !payload.approvals.length,
                                         description: [$L.l201, $L.l202].join(", "),
                                     })}
                                     <table>
@@ -419,9 +515,9 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                             path: $V.api.endpoints.users.collection,
                                                             from: "user",
                                                             anchor: (
-                                                                <button class="vp:btn vp:w-full vp:btn-sm">
+                                                                <button class="vp:btn vp:w-fit vp:btn-sm">
                                                                     <i class={$A.icons.ui.plus} />
-                                                                    {$L.l046}
+                                                                    {$L.l5187}
                                                                 </button>
                                                             ),
                                                             disable: (user) =>
@@ -458,6 +554,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                         ),
                                         required: true,
                                         opened: panelsOpened,
+                                        lockOpen: !payload.custodians.length,
                                         description: $L.l203,
                                     })}
                                     <table>
@@ -490,9 +587,9 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                             path: $V.api.endpoints.users.collection,
                                                             from: "user",
                                                             anchor: (
-                                                                <button class="vp:btn vp:w-full vp:btn-sm">
+                                                                <button class="vp:btn vp:w-fit vp:btn-sm">
                                                                     <i class={$A.icons.ui.plus} />
-                                                                    {$L.l046}
+                                                                    {$L.l5188}
                                                                 </button>
                                                             ),
                                                             disable: (user) =>
@@ -523,7 +620,7 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                     m(FloatingPopper, {
                                         options: { mode: "tooltip" },
                                         anchor: (
-                                            <button disabled={isBusy} class="vp:btn vp:ml-auto" onclick={generate}>
+                                            <button disabled={isBusy} class="vp:btn vp:btn-ghost" onclick={generate}>
                                                 <i
                                                     class={
                                                         status.generate.busy
@@ -534,10 +631,25 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 {$L.l209}
                                             </button>
                                         ),
-                                        content: <p class="vp:max-w-40!">{$L.l210}</p>,
+                                        content: <p class="vp:max-w-48!">{$L.l210}</p>,
                                     })}
                                 {/** Save */}
-                                <button disabled={isBusy} class="vp:btn vp:btn-primary" onclick={save}>
+                                {missing.length > 0 && (
+                                    <small data-missing class="vp:ml-auto">
+                                        <i class="vp:i-[hugeicons--information-circle]" />
+                                        {$L.l5192.replace(
+                                            "%list%",
+                                            missing.length > 1
+                                                ? missing.slice(0, -1).join(", ") + $L.l5199 + missing.at(-1)
+                                                : missing[0],
+                                        )}
+                                    </small>
+                                )}
+                                <button
+                                    disabled={isBusy || missing.length > 0}
+                                    class={`vp:btn vp:btn-primary ${missing.length ? "" : "vp:ml-auto"}`.trim()}
+                                    onclick={save}
+                                >
                                     <i class={status.save.busy ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
                                     {$L.l047}
                                 </button>

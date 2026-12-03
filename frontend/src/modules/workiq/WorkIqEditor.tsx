@@ -7,6 +7,11 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqComments, type CommentAnchor } from "@modules/workiq/WorkIqComments";
+import { CommandBox, flattenMenus, PickDialog } from "@modules/workiq/WorkIqCanvas";
+import { googleMenus } from "@modules/workiq/WorkIqMenusGoogle";
+import { deckExport } from "@modules/workiq/workiqExport";
+import { DocTabs, jumpToHeading, type DocTab } from "@modules/workiq/WorkIqDocTabs";
+import { Toolbar, PALETTE, FONTS, ZOOMS, type TbItem } from "@modules/workiq/WorkIqToolbar";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
@@ -51,9 +56,26 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         /** open comment threads (the header badge) and a counter that starts a new comment in the panel */
         openComments: 0,
         compose: 0,
+        /** the editor's own Office ribbon instead of WorkIQ's surface ("All tools") */
+        allTools: false,
+        /** the selection's formatting, for the toolbar */
+        fmt: null as any,
         seed: { text: "", n: 0 },
         frameKey: 0,
-        downloadNext: "" as "" | "pdf",
+        downloadNext: "" as string,
+        /** Docs' modes: Editing, Suggesting (tracked changes) or Viewing (read-only for this person, on this page) */
+        mode: "editing" as "editing" | "suggesting" | "viewing",
+        /** the open document tab (its own file); null = the first tab, which is the document itself */
+        tab: (m.route.param("tab") || null) as string | null,
+        tabs: [] as Array<DocTab>,
+        /** Docs' "Document tabs" panel on the left (remembered per person) */
+        tabsOpen: (() => {
+            try {
+                return localStorage.getItem("workiq.docTabs") != "0";
+            } catch {
+                return true;
+            }
+        })(),
         /** A DeckCraft slideshow WorkIQ started: "full" fills the screen, "presenter" fills the tab beside a presenter window. */
         presenting: "" as "" | "full" | "presenter",
         /** the "Request edit access" button pulses when a viewer tries to change something */
@@ -85,7 +107,18 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     const reload = () =>
         WorkIq.api
             .get(id())
-            .then((f) => ((state.file = f), (document.title = `${f.name} - ${$L.l1947}`)))
+            .then((f) => {
+                // a tab's own link (a comment email, search) opens its document on that tab
+                if ((f as any).tabOfId) {
+                    const params: Record<string, string> = { id: (f as any).tabOfId, tab: f.id };
+                    const c = m.route.param("comment");
+                    if (c) params.comment = c;
+                    m.route.set($V.routes.list.workiqfile, params, { replace: true });
+                    return;
+                }
+                state.file = f;
+                document.title = `${f.name} - ${$L.l1947}`;
+            })
             .catch((e) =>
                 e?.code == 404 || e?.code == 403
                     ? (state.noAccess = true)
@@ -98,18 +131,32 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         // a link from an access-request email: the owner lands in sharing with the person ready to add
         const who = Number(m.route.param("share"));
         if (who && WorkIq.rank(f.role) >= 4)
-            $U.dialog.open(WorkIqShare, { entity: f, callback: reload, prefill: { userId: who, role: m.route.param("role") } });
+            $U.dialog.open(WorkIqShare, {
+                entity: f,
+                callback: reload,
+                prefill: { userId: who, role: m.route.param("role") },
+            });
         // the Comments badge (open threads), for anyone who can comment
         if (WorkIq.rank(f.role) >= 2)
             $U.http
-                .query<Array<{ resolved: boolean }>>({ method: "GET", url: "/workiq/files/:id/threads", params: { id: f.id }, background: true })
+                .query<Array<{ resolved: boolean }>>({
+                    method: "GET",
+                    url: "/workiq/files/:id/threads",
+                    params: { id: f.id },
+                    background: true,
+                })
                 .then((t) => ((state.openComments = t.filter((x) => !x.resolved).length), m.redraw()))
                 .catch(() => undefined);
         // PDFs for viewers: the browser's reader, not the editor
         if (WorkIq.rank(f.role) < 2 && /\.pdf$/i.test(f.name))
             WorkIq.api
                 .content(f.id)
-                .then((buf) => ((state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }))), m.redraw()))
+                .then(
+                    (buf) => (
+                        (state.pdfUrl = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }))),
+                        m.redraw()
+                    ),
+                )
                 .catch(() => undefined);
     });
     /** like Docs: a role change reaches an open file within seconds (the editor reopens in the new mode) */
@@ -126,7 +173,11 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 state.frameKey++;
                 $U.toast.open({
                     type: up ? "success" : "info",
-                    message: $L.l4494.replace("%role%", ({ viewer: $L.l1997, commenter: $L.l1998, editor: $L.l1999, owner: $L.l2040 } as any)[x.role] ?? x.role),
+                    message: $L.l4494.replace(
+                        "%role%",
+                        ({ viewer: $L.l1997, commenter: $L.l1998, editor: $L.l1999, owner: $L.l2040 } as any)[x.role] ??
+                            x.role,
+                    ),
                 });
                 m.redraw();
             })
@@ -145,27 +196,176 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             const block = sel?.anchor?.story == "body" ? sel?.anchor?.path?.[0] : undefined;
             const text: string = (sel?.text || doc.blocks?.find((b: any) => b.index == block)?.text || "").trim();
             const quote = text.length > 160 ? text.slice(0, 160) + "…" : text;
-            return { kind: "word", label: quote ? `"${quote}"` : "", quote: text.slice(0, 1000), sel: { anchor: sel?.anchor, focus: sel?.focus } };
+            return {
+                kind: "word",
+                label: quote ? `"${quote}"` : "",
+                quote: text.slice(0, 1000),
+                sel: { anchor: sel?.anchor, focus: sel?.focus },
+            };
         }
         if (app == "gridcraft") {
             const sheets: Array<any> = doc.sheets ?? [];
-            const sh = sheets[doc.activeSheet]?.name ?? sheets.find((x: any) => x.name == doc.activeSheet)?.name ?? String(doc.activeSheet ?? "");
+            const sh =
+                sheets[doc.activeSheet]?.name ??
+                sheets.find((x: any) => x.name == doc.activeSheet)?.name ??
+                String(doc.activeSheet ?? "");
             const range = String(doc.selection ?? doc.activeCell ?? "A1");
             return { kind: "cell", label: `${sh ? sh + "!" : ""}${range}`, sheet: sh, range };
         }
         if (app == "deckcraft") {
             const n = Number(doc.selection?.slide ?? 0);
             const title = doc.slides?.[n]?.title;
-            return { kind: "slide", label: $L.l4536.replace("%n%", String(n + 1)) + (title ? ` · ${title}` : ""), slide: n };
+            return {
+                kind: "slide",
+                label: $L.l4536.replace("%n%", String(n + 1)) + (title ? ` · ${title}` : ""),
+                slide: n,
+            };
+        }
+        if (app == "pdfcraft") {
+            const n = Number(doc.active?.page ?? 1);
+            return { kind: "page", label: $L.l4543.replace("%n%", String(n)), page: n };
         }
         return { kind: "file", label: "" };
     };
     /** select what a comment points at */
     const commentJump = (a: CommentAnchor) => {
         if (a.kind == "word" && (a.sel as any)?.anchor) exec("select.range", a.sel);
-        else if (a.kind == "cell" && a.range) exec("selection.set", { range: a.range, sheet: a.sheet || undefined });
+        else if (a.kind == "word" && a.block != null) {
+            const at = { off: 0, path: [a.block], story: "body" };
+            exec("select.range", { anchor: at, focus: at }).then(() => exec("select.paragraph"));
+        } else if (a.kind == "cell" && a.range) exec("selection.set", { range: a.range, sheet: a.sheet || undefined });
         else if (a.kind == "slide" && a.slide != null) exec("slide.go", { index: a.slide });
+        else if (a.kind == "page" && a.page != null)
+            (
+                (frame?.contentWindow as any)?.pdfcraft?.request?.("ui.set", {
+                    key: "page",
+                    value: a.page,
+                }) as Promise<unknown>
+            )?.catch?.(() => undefined);
     };
+    /**
+     * One place for comments: when an editor's own comments pane opens (Word's Comments / New Comment, PowerPoint's
+     * Comments pane), it closes and the WorkIQ panel opens instead, with mentions, assignment and emails.
+     */
+    /** WorkIQ's own surface (command box, rail, selection toolbar) over the editor in Focus: documents for now */
+    const canvasOn = () =>
+        ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(WorkIq.editorFor(state.file?.name ?? "") ?? "") &&
+        !state.allTools;
+    /** presentations: the deck's themes for the rail's Design menu */
+    let deckThemes: Array<string> = [];
+    /** spreadsheets: the selection's address and totals for the docked bar */
+    let gridRibbonFor = "";
+    const insertImage = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/jpeg,image/gif,image/webp";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            exec("insert.picture", { data: b64, alt: file.name });
+        };
+        input.click();
+    };
+    const askLink = async () => {
+        const url = await WorkIqDialog.ask({ title: $L.l2167, value: "https://" });
+        if (url && url != "https://") exec("insert.link", { url });
+    };
+    /** what the toolbar shows: the selection's formatting (font, size, bold…), polled from the editor */
+    const selPoll = window.setInterval(async () => {
+        const f = state.file;
+        if (document.hidden || !f || !canvasOn()) return;
+        const app = WorkIq.editorFor(f.name);
+        if (WorkIq.rank(f.role) < (app == "pdfcraft" ? 2 : 3)) return;
+        const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        if (!ed?.execute) return;
+        let fmt: any = null;
+        if (app == "wordcraft") {
+            const st: any = await ed.execute("format.state", {}).catch(() => null);
+            const ui: any = await ed.uiInspect({}).catch(() => null);
+            fmt = st && { ...st, zoom: Math.round((ui?.view?.zoom ?? 1) * 100) };
+        } else if (app == "gridcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            const cell = d?.activeCell;
+            const c: any = cell ? await ed.request?.("cell.get", { cell }).catch(() => null) : null;
+            fmt = { style: c?.style ?? {}, cell, range: d?.selection ?? cell };
+        } else if (app == "pdfcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            fmt = { page: Number(d?.active?.page ?? 1), tool: d?.quick_tool ?? null };
+        } else if (app == "deckcraft") {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            fmt = { slide: d?.selection?.slide ?? 0, shapes: (d?.selection?.shapes ?? []).length };
+            if (!deckThemes.length)
+                ed.execute("design.themes", {})
+                    .then(
+                        (r: any) =>
+                            (deckThemes = (r?.themes ?? [])
+                                .map((t: any) => t?.name ?? t)
+                                .filter(Boolean)
+                                .slice(0, 12)),
+                    )
+                    .catch(() => undefined);
+        }
+        if (JSON.stringify(fmt) != JSON.stringify(state.fmt)) ((state.fmt = fmt), m.redraw());
+    }, 400);
+
+    let markupHiddenFor = -1;
+    let modeSyncedFor = -1;
+    let zoomSetFor = -1;
+    const nativeWatch = window.setInterval(async () => {
+        const f = state.file;
+        if (document.hidden || !f) return;
+        const app = WorkIq.editorFor(f.name);
+        const ed = (frame?.contentWindow as any)?.[app ?? ""];
+        if (app == "pdfcraft" && ed?.docInspect) {
+            const d: any = await ed.docInspect({}).catch(() => null);
+            if (d && !!(d.hidden_interface?.toolbar || d.hidden_interface?.menubar) != canvasOn())
+                await ed.execute("view.toggle_interface", {}).catch(() => undefined);
+            return;
+        }
+        if (!ed?.uiInspect || (app != "wordcraft" && app != "deckcraft" && app != "gridcraft")) return;
+        const ui: any = await ed.uiInspect({}).catch(() => null);
+        if ((app == "gridcraft" || app == "deckcraft") && ed?.execute) {
+            const want = `${state.frameKey}:${state.allTools}`;
+            if (gridRibbonFor != want) {
+                gridRibbonFor = want;
+                await ed.execute("ui.hostRibbon", { on: state.allTools }).catch(() => undefined);
+            }
+        }
+        // WorkIQ's surface: the editor in Focus (no ribbon); "All tools" brings the ribbon back
+        if (app == "wordcraft" && ui?.view && !!ui.view.focusMode != canvasOn())
+            await ed.execute("view.focus", {}).catch(() => undefined);
+        if (app == "wordcraft" && ui?.view?.focusMode && zoomSetFor != state.frameKey) {
+            zoomSetFor = state.frameKey;
+            await ed.execute("view.zoom", { value: 100 }).catch(() => undefined);
+        }
+        // the comments are listed in the WorkIQ panel: the page shows the document without Word's balloons
+        if (app == "wordcraft" && ui?.view && markupHiddenFor != state.frameKey) {
+            markupHiddenFor = state.frameKey;
+            if (ui.view.showMarkup) await ed.execute("review.showMarkup", {}).catch(() => undefined);
+        }
+        // the mode chip follows the file: a document saved with tracked changes on opens in Suggesting
+        if (app == "wordcraft" && modeSyncedFor != state.frameKey && WorkIq.rank(f.role) >= 3) {
+            modeSyncedFor = state.frameKey;
+            const d: any = await ed.docInspect({}).catch(() => null);
+            const tc = d?.trackChanges;
+            const on = tc === true || !!(tc && typeof tc == "object" && (tc.on ?? tc.enabled ?? tc.tracking));
+            if (on && state.mode == "editing") ((state.mode = "suggesting"), m.redraw());
+            else if (!on && state.mode == "suggesting") ((state.mode = "editing"), m.redraw());
+        }
+        if (WorkIq.rank(f.role) < 2) return;
+        if (app == "wordcraft" && ui?.view?.commentsPane) {
+            await ed.execute("view.commentsPane", {}).catch(() => undefined);
+            addComment();
+        } else if (app == "deckcraft" && ui?.ui?.pane == "comments") {
+            await ed.execute("view.pane", { pane: null }).catch(() => undefined);
+            addComment();
+        }
+    }, 800);
     /** commenters (and everyone else who can comment): the Comments panel with a new comment started */
     const addComment = () => {
         state.panel = "comments";
@@ -182,7 +382,10 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         WorkIq.api
             .requestAccess(state.file!.id, state.requestRole, state.requestMessage)
             .then((r) => {
-                $U.toast.open({ type: r.sent ? "success" : "warning", message: r.sent ? $L.l4477 : r.reason || $L.l104 });
+                $U.toast.open({
+                    type: r.sent ? "success" : "warning",
+                    message: r.sent ? $L.l4477 : r.reason || $L.l104,
+                });
                 if (r.sent) ((state.requesting = false), (state.requestMessage = ""), (state.requested = true));
             })
             .catch(() => undefined)
@@ -201,9 +404,27 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     message: `${$L.l2213}: ${r.words ?? r.wordCount ?? JSON.stringify(r).slice(0, 80)}`,
                 });
         } catch (e: any) {
-            $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+            const raw = String(e?.message ?? e);
+            // the deck's emoji/symbol needs a text cursor: with none, the emoji goes in a new text box
+            if (command == "insert.symbol" && /insertion point/i.test(raw) && (params as any)?.text)
+                return exec("insert.textBox", { text: (params as any).text });
+            $U.toast.open({ type: "info", message: friendlyError(raw) });
         }
     };
+    /** the editors' own messages are written for scripts: say what to do instead */
+    const friendlyError = (raw: string) =>
+        /nothing selected|no selection|select (a|an|some)/i.test(raw)
+            ? $L.l5008
+            : /insertion point|cursor|caret/i.test(raw)
+              ? $L.l5009
+              : /not available right now/i.test(raw)
+                ? $L.l5010
+                : /invalid parameters/i.test(raw)
+                  ? $L.l5011
+                  : raw
+                        .replace(/`[a-z]+\.[A-Za-z.]+`/g, "")
+                        .replace(/\s+/g, " ")
+                        .slice(0, 160);
     /**
      * A file still called "Untitled …" gets a real name once it has content (typed, or written by PulseIQ): a title
      * PulseIQ suggests from it (its own heading when that's a good one). Once per visit, and never over a name the
@@ -257,10 +478,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     };
-    const download = async (format: "original" | "pdf") => {
+    const download = async (format: "original" | "pdf"): Promise<unknown> => {
         const f = state.file!;
         if (WorkIq.rank(f.role) < 2) return blockedNudge();
         if (format == "original") return saveBlob(await WorkIq.api.content(f.id), f.name);
+        const which = WorkIq.editorFor(f.name);
+        if ((which == "deckcraft" || which == "gridcraft") && state.downloadNext != "pdf") return downloadAs("pdf");
         // the editor exports a PDF; the next copy it hands over goes to the browser instead of WorkIQ
         state.downloadNext = "pdf";
         const base = f.name.replace(/\.[^.]+$/, "");
@@ -270,6 +493,229 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             app == "deckcraft" ? { path: `${base}.pdf`, format: "pdf" } : { path: `${base}.pdf` },
         );
     };
+    /** File › Download in every format the editor can write */
+    const downloadAs = async (ext: string): Promise<unknown> => {
+        const f = state.file!;
+        if (WorkIq.rank(f.role) < 2) return blockedNudge();
+        const app = WorkIq.editorFor(f.name);
+        const base = f.name.replace(/\.[^.]+$/, "");
+        const own = (f.name.split(".").pop() ?? "").toLowerCase();
+        if (ext == "tab-docx") {
+            const name = state.tabs.find((t) => t.id == (state.tab ?? f.id))?.name ?? "Tab";
+            return saveBlob(await WorkIq.api.content(state.tab ?? f.id), `${base} - ${name}.docx`);
+        }
+        if (ext == own && app == "wordcraft" && state.tabs.length > 1) {
+            if (link && link.isDirty()) await link.saveNow();
+            const bytes = await WorkIq.api.combined(f.id);
+            return saveBlob(bytes, f.name);
+        }
+        if (ext == own) return saveBlob(await WorkIq.api.content(f.id), f.name);
+        const ed: any = editor();
+        try {
+            if (app == "deckcraft") {
+                const out = await deckExport(ed, ext, state.fmt?.slide ?? 0);
+                if (out) return saveBlob(out.bytes.buffer as ArrayBuffer, `${base}.${out.ext}`);
+            }
+            if (app == "gridcraft" && ext == "pdf") {
+                const r: any = await ed.execute("file.exportPdf", { sheets: "active", fitToPage: true });
+                const bin = Uint8Array.from(atob(r?.base64 ?? ""), (c) => c.charCodeAt(0));
+                return saveBlob(bin.buffer as ArrayBuffer, `${base}.pdf`);
+            }
+            if (app == "gridcraft" && ["csv", "tsv", "html", "json", "xlsx"].includes(ext)) {
+                const r: any = await ed.execute("file.saveBytes", { format: ext });
+                const bin = Uint8Array.from(atob(r?.base64 ?? r?.data ?? ""), (c) => c.charCodeAt(0));
+                return saveBlob(bin.buffer as ArrayBuffer, `${base}.${ext}`);
+            }
+            state.downloadNext = ext;
+            if (ext == "pdf") return await download("pdf");
+            if (app == "deckcraft")
+                return await exec("file.export", { path: `${base}.${ext == "jpeg" ? "jpg" : ext}`, format: ext });
+            await exec("file.saveAs", { path: `${base}.${ext}` });
+        } catch (e: any) {
+            state.downloadNext = "";
+            $U.toast.open({ type: "warning", message: String(e?.message ?? e).slice(0, 160) });
+        }
+    };
+    const pickFile = (accept: string, then: (file: globalThis.File, b64: string) => unknown) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = accept;
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            then(file, b64);
+        };
+        input.click();
+    };
+    const imageFor = (b64: string, name: string, mime: string) => {
+        const app = WorkIq.editorFor(state.file?.name ?? "");
+        if (app == "gridcraft") return exec("insert.picture", { base64: b64, mime, alt: name });
+        if (app == "deckcraft") return exec("insert.picture", { data: b64, name });
+        return exec("insert.picture", { data: b64, alt: name });
+    };
+    const imageUrl = async () => {
+        const url = await WorkIqDialog.ask({ title: $L.l4983, value: "https://" });
+        if (!url || url == "https://") return;
+        try {
+            const res = await fetch(url);
+            const blob = await res.blob();
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(blob);
+            });
+            imageFor(b64, url.split("/").pop() ?? "image", blob.type || "image/png");
+        } catch {
+            $U.toast.open({ type: "warning", message: $L.l4984 });
+        }
+    };
+    const importFile = () =>
+        pickFile(".docx,.xlsx,.pptx,.pdf,.csv,.txt,.md,.odt,.rtf", async (file) => {
+            const made: any = await WorkIq.api.upload([file], state.file?.parentId ?? null);
+            const id = (Array.isArray(made) ? made[0] : made)?.id;
+            if (id) m.route.set($V.routes.list.workiqfile, { id });
+        });
+    const emailCollaborators = async () => {
+        const message = await WorkIqDialog.ask({
+            title: $L.l4985,
+            message: $L.l4986,
+            value: "",
+            multiline: true,
+            ok: $L.l4470,
+        });
+        if (!message) return;
+        const r: any = await $U.http
+            .query({
+                method: "POST",
+                url: "/workiq/files/:id/email",
+                params: { id: state.file!.id },
+                body: { message },
+            })
+            .catch(() => null);
+        if (r) $U.toast.open({ type: "success", message: $L.l4987.replace("%n%", String(r.sent ?? 0)) });
+    };
+    const nameVersion = async () => {
+        const list: any = await $U.http
+            .query<any>({ method: "GET", url: "/workiq/files/:id/versions", params: { id: tabFile()!.id } })
+            .catch(() => null);
+        const current = (list ?? []).find((v: any) => v.current) ?? (list ?? [])[0];
+        if (!current) return;
+        const note = await WorkIqDialog.ask({
+            title: $L.l4988,
+            value: current.note && current.note != "saved" ? current.note : "",
+            ok: $L.l047,
+        });
+        if (note == null) return;
+        await $U.http.query({
+            method: "PATCH",
+            url: "/workiq/files/:id/versions/:v",
+            params: { id: tabFile()!.id, v: current.version },
+            body: { note },
+        });
+        $U.toast.open({ type: "success", message: $L.l4989.replace("%n%", String(current.version)) });
+    };
+    const setMode = (mode: "editing" | "suggesting" | "viewing") => {
+        const was = state.mode;
+        if (was == mode) return;
+        state.mode = mode;
+        if (WorkIq.editorFor(state.file?.name ?? "") == "wordcraft" && (mode == "suggesting" || was == "suggesting"))
+            exec("review.trackChanges", { value: mode == "suggesting" });
+        // into or out of Viewing: the editor reopens read-only (or editable again)
+        if (mode == "viewing" || was == "viewing")
+            Promise.resolve(link && link.isDirty() ? link.saveNow() : undefined).then(
+                () => (state.frameKey++, m.redraw()),
+            );
+        m.redraw();
+    };
+    /** Insert › Smart chips: a person (who gets an email), a WorkIQ file or a data product, as a link */
+    const insertLink = (url: string, text: string) => {
+        const app = WorkIq.editorFor(state.file?.name ?? "");
+        if (app == "gridcraft") return exec("insert.link", { target: url, text });
+        if (app == "deckcraft") return exec("insert.textBox", { text });
+        // a space after the chip, so the next one (or typing) doesn't run into it
+        return exec("insert.link", { url, text }).then(() => exec("text.insert", { text: " " }));
+    };
+    const mention = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4990,
+            load: async (q: string) =>
+                (await WorkIq.api.people(q)).map((p) => ({
+                    label: p.name,
+                    sub: p.email,
+                    icon: "vp:i-[solar--user-linear]",
+                    value: p,
+                })),
+            pick: async (p: any) => {
+                await insertLink(`mailto:${p.email}`, `@${p.name}`);
+                const r: any = await $U.http
+                    .query({
+                        method: "POST",
+                        url: "/workiq/files/:id/mention",
+                        params: { id: state.file!.id },
+                        body: { userId: p.id },
+                    })
+                    .catch(() => null);
+                if (r?.noAccess && WorkIq.rank(state.file?.role) >= 4) {
+                    if (
+                        await WorkIqDialog.confirm({
+                            title: $L.l4991.replace("%name%", p.name),
+                            message: $L.l4992,
+                            ok: $L.l4532,
+                        })
+                    ) {
+                        await WorkIq.api.share(state.file!.id, p.id, "commenter");
+                        await $U.http
+                            .query({
+                                method: "POST",
+                                url: "/workiq/files/:id/mention",
+                                params: { id: state.file!.id },
+                                body: { userId: p.id },
+                            })
+                            .catch(() => null);
+                    }
+                } else if (r?.noAccess) $U.toast.open({ type: "info", message: $L.l5012.replace("%name%", p.name) });
+                else if (r?.emailed) $U.toast.open({ type: "success", message: $L.l4993.replace("%name%", p.name) });
+            },
+        } as any);
+    const fileChip = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4994,
+            load: async (q: string) =>
+                ((await WorkIq.api.list(q ? { q } : { view: "recent" }))?.items ?? [])
+                    .filter((x: any) => x.kind != "folder" && x.id != state.file?.id)
+                    .map((x: any) => ({
+                        label: x.name,
+                        sub: x.location,
+                        icon: WorkIq.kindIcon[x.kind as keyof typeof WorkIq.kindIcon],
+                        value: x,
+                    })),
+            pick: (x: any) => insertLink(`${location.origin}/workiq/file/${x.id}`, x.name),
+        } as any);
+    const dataChip = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l4995,
+            load: async (q: string) =>
+                (
+                    (await $U.http
+                        .query<any>({
+                            method: "GET",
+                            url: `/workiq/data/products?q=${encodeURIComponent(q)}`,
+                            background: true,
+                        })
+                        .catch(() => [])) ?? []
+                ).map((p: any) => ({
+                    label: p.name,
+                    sub: p.department ?? p.kind ?? "",
+                    icon: "vp:i-[solar--database-linear]",
+                    value: p,
+                })),
+            pick: (p: any) => insertLink(`${location.origin}/products/${p.id}`, p.name),
+        } as any);
     const label = () =>
         ({
             loading: $L.l1993,
@@ -385,108 +831,1007 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             pick: pick ?? state.visuals[0],
         } as any);
 
+    /** the tool rail for the file type (editors and owners) */
+    const HL: Record<string, string> = {
+        FFFF00: "yellow",
+        "00FF00": "brightGreen",
+        "00FFFF": "turquoise",
+        FF00FF: "pink",
+        "0000FF": "blue",
+        FF0000: "red",
+        "000080": "darkBlue",
+        "008080": "teal",
+        "008000": "green",
+        "800080": "violet",
+        "800000": "darkRed",
+        "808000": "darkYellow",
+        "808080": "darkGray",
+        C0C0C0: "lightGray",
+        "000000": "black",
+    };
+    const zoomItem = (app: string | null, value: number | null): TbItem => ({
+        kind: "select",
+        id: "zoom",
+        label: $L.l4619,
+        width: "5.4rem",
+        value: value ? String(value) : "100",
+        options: [
+            ...(value && !ZOOMS.includes(String(value)) ? [{ label: `${value}%`, value: String(value) }] : []),
+            ...ZOOMS.map((z) => ({ label: `${z}%`, value: z })),
+            { label: $L.l4620, value: "fit" },
+        ],
+        pick: (v) =>
+            app == "wordcraft"
+                ? exec("view.zoom", { value: v == "fit" ? "pageWidth" : Number(v) })
+                : app == "deckcraft" && v == "fit"
+                  ? exec("view.fit")
+                  : exec("view.zoom", { percent: v == "fit" ? 100 : Number(v) }),
+    });
+    const printItem: TbItem = {
+        kind: "button",
+        id: "print",
+        label: $L.l2143,
+        icon: "vp:i-[solar--printer-linear]",
+        run: () => exec("file.print"),
+    };
+    const undoRedo: Array<TbItem> = [
+        {
+            kind: "button",
+            id: "undo",
+            label: $L.l4621,
+            icon: "vp:i-[solar--undo-left-linear]",
+            run: () => exec("edit.undo"),
+        },
+        {
+            kind: "button",
+            id: "redo",
+            label: $L.l4622,
+            icon: "vp:i-[solar--undo-right-linear]",
+            run: () => exec("edit.redo"),
+        },
+    ];
+    const commentItem: TbItem = {
+        kind: "button",
+        id: "comment",
+        label: $L.l4497,
+        icon: "vp:i-[solar--chat-square-like-linear]",
+        run: addComment,
+    };
+    const fontOptions = (current?: string | null) =>
+        [...new Set([...(current ? [current] : []), ...FONTS])].map((n) => ({
+            label: n,
+            value: n,
+            style: `font-family:'${n}'`,
+        }));
+    const pickImage = (then: (b64: string, name: string) => unknown) => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/jpeg,image/gif,image/webp";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            const b64 = await new Promise<string>((ok) => {
+                const r = new FileReader();
+                r.onload = () => ok(String(r.result).split(",")[1] ?? "");
+                r.readAsDataURL(file);
+            });
+            then(b64, file.name);
+        };
+        input.click();
+    };
+    /** Google Docs' toolbar */
+    const docToolbar = (fmt: any): Array<TbItem> => [
+        ...undoRedo,
+        printItem,
+        {
+            kind: "button",
+            id: "spell",
+            label: $L.l5000,
+            icon: "vp:i-[solar--text-field-focus-linear]",
+            run: () => exec("review.spelling"),
+        },
+        {
+            kind: "button",
+            id: "paint",
+            label: $L.l4623,
+            icon: "vp:i-[solar--paint-roller-linear]",
+            run: () => exec("edit.formatPainter"),
+        },
+        zoomItem("wordcraft", fmt?.zoom ?? null),
+        "|",
+        {
+            kind: "select",
+            id: "style",
+            label: $L.l4549,
+            width: "7.5rem",
+            value: ((st: string) =>
+                ["Title", "Subtitle", "Heading1", "Heading2", "Heading3"].includes(st) ? st : "Normal")(
+                String(fmt?.style ?? "").replace(/\s+/g, ""),
+            ),
+            options: [
+                { label: $L.l4554, value: "Normal" },
+                { label: $L.l4550, value: "Title", style: "font-size:1.35rem" },
+                { label: $L.l4624, value: "Subtitle", style: "font-size:1.05rem;color:#666" },
+                { label: $L.l4551, value: "Heading1", style: "font-size:1.25rem" },
+                { label: $L.l4552, value: "Heading2", style: "font-size:1.1rem" },
+                { label: $L.l4553, value: "Heading3", style: "font-size:1rem;font-weight:600" },
+            ],
+            pick: (v) =>
+                v == "Normal"
+                    ? exec("para.normal")
+                    : v.startsWith("Heading")
+                      ? exec(`para.heading${v.slice(-1)}`)
+                      : exec("para.style", { style: v }),
+        },
+        "|",
+        {
+            kind: "select",
+            id: "font",
+            label: $L.l4625,
+            width: "7.5rem",
+            value: fmt?.font ?? "Calibri",
+            options: fontOptions(fmt?.font),
+            pick: (v) => exec("format.font", { name: v }),
+        },
+        "|",
+        {
+            kind: "size",
+            id: "size",
+            label: $L.l4626,
+            value: fmt?.size ?? null,
+            set: (n) => exec("format.size", { size: n }),
+        },
+        "|",
+        {
+            kind: "button",
+            id: "b",
+            label: $L.l4564,
+            text: "B",
+            cls: "vp:font-bold",
+            active: !!fmt?.bold,
+            run: () => exec("format.bold"),
+        },
+        {
+            kind: "button",
+            id: "i",
+            label: $L.l4565,
+            text: "I",
+            cls: "vp:italic vp:font-serif",
+            active: !!fmt?.italic,
+            run: () => exec("format.italic"),
+        },
+        {
+            kind: "button",
+            id: "u",
+            label: $L.l4566,
+            text: "U",
+            cls: "vp:underline",
+            active: !!fmt?.underline && fmt.underline != "none",
+            run: () => exec("format.underline"),
+        },
+        {
+            kind: "color",
+            id: "color",
+            label: $L.l4627,
+            text: "A",
+            swatch: fmt?.color && fmt.color != "auto" ? fmt.color : "000000",
+            colors: PALETTE,
+            pick: (c) => exec("format.color", { color: c ?? "auto" }),
+        },
+        {
+            kind: "color",
+            id: "hl",
+            label: $L.l4567,
+            icon: "vp:i-[solar--pen-2-linear]",
+            swatch: Object.entries(HL).find(([, n]) => n == fmt?.highlight)?.[0] ?? null,
+            colors: Object.keys(HL),
+            pick: (c) => exec("format.highlight", { color: c ? HL[c] : "none" }),
+        },
+        "|",
+        { kind: "button", id: "link", label: $L.l2167, icon: "vp:i-[solar--link-linear]", run: askLink },
+        commentItem,
+        { kind: "button", id: "image", label: $L.l4558, icon: "vp:i-[solar--gallery-linear]", run: insertImage },
+        "|",
+        {
+            kind: "menu",
+            id: "align",
+            label: $L.l4628,
+            icon: "vp:i-[solar--align-left-linear]",
+            items: [
+                { label: $L.l4629, icon: "vp:i-[solar--align-left-linear]", run: () => exec("para.alignLeft") },
+                {
+                    label: $L.l4611,
+                    icon: "vp:i-[solar--align-horizontal-center-linear]",
+                    run: () => exec("para.alignCenter"),
+                },
+                { label: $L.l4630, icon: "vp:i-[solar--align-right-linear]", run: () => exec("para.alignRight") },
+                { label: $L.l4631, icon: "vp:i-[solar--hamburger-menu-linear]", run: () => exec("para.justify") },
+            ],
+        },
+        {
+            kind: "menu",
+            id: "spacing",
+            label: $L.l4632,
+            icon: "vp:i-[solar--sort-vertical-linear]",
+            items: [
+                { label: $L.l4633, run: () => exec("para.single") },
+                { label: "1.15", run: () => exec("para.lineSpacing", { value: 1.15 }) },
+                { label: "1.5", run: () => exec("para.oneAndHalf") },
+                { label: $L.l4634, run: () => exec("para.double") },
+            ],
+        },
+        {
+            kind: "button",
+            id: "checklist",
+            label: $L.l5001,
+            icon: "vp:i-[solar--checklist-minimalistic-linear]",
+            run: () => exec("para.bullets", { kind: "☐" }),
+        },
+        {
+            kind: "button",
+            id: "bullets",
+            label: $L.l4555,
+            icon: "vp:i-[solar--list-linear]",
+            run: () => exec("para.bullets"),
+        },
+        {
+            kind: "menu",
+            id: "bulletStyles",
+            label: $L.l5002,
+            text: "",
+            items: ["•", "○", "■", "➢", "✓", "–"].map((c) => ({
+                label: `${c}  ${c}  ${c}`,
+                run: () => exec("para.bullets", { kind: c == "•" ? "bullet" : c }),
+            })),
+        },
+        {
+            kind: "button",
+            id: "numbers",
+            label: $L.l4556,
+            icon: "vp:i-[solar--list-arrow-down-linear]",
+            run: () => exec("para.numbering"),
+        },
+        {
+            kind: "menu",
+            id: "numberStyles",
+            label: $L.l5003,
+            text: "",
+            items: (
+                [
+                    ["1. 2. 3.", "numbered"],
+                    ["1) 2) 3)", "numberedParen"],
+                    ["A. B. C.", "upperLetter"],
+                    ["a. b. c.", "lowerLetter"],
+                    ["i. ii. iii.", "lowerRoman"],
+                ] as Array<[string, string]>
+            ).map(([label, kind]) => ({ label, run: () => exec("para.numbering", { kind }) })),
+        },
+        {
+            kind: "button",
+            id: "outdent",
+            label: $L.l4635,
+            icon: "vp:i-[solar--alt-arrow-left-linear]",
+            run: () => exec("para.outdent"),
+        },
+        {
+            kind: "button",
+            id: "indent",
+            label: $L.l4636,
+            icon: "vp:i-[solar--alt-arrow-right-linear]",
+            run: () => exec("para.indent"),
+        },
+        {
+            kind: "button",
+            id: "clear",
+            label: $L.l4637,
+            icon: "vp:i-[solar--eraser-linear]",
+            run: () => exec("format.clear"),
+        },
+    ];
+    /** Google Sheets' toolbar */
+    const sheetToolbar = (fmt: any): Array<TbItem> => {
+        const st = fmt?.style ?? {};
+        const font = st.font ?? st.fontName;
+        const fontName: string | undefined = typeof font == "object" ? font?.name : font;
+        const size: number | null = (typeof font == "object" ? font?.size : null) ?? st.size ?? st.fontSize ?? null;
+        const bold = !!(st.bold ?? (typeof font == "object" && font?.bold));
+        const italic = !!(st.italic ?? (typeof font == "object" && font?.italic));
+        const strike = !!(typeof font == "object" && font?.strike);
+        const rgb = (c: any) =>
+            typeof c?.Rgb == "number"
+                ? (c.Rgb & 0xffffff).toString(16).padStart(6, "0").toUpperCase()
+                : typeof c == "string" && /^[0-9a-f]{6,8}$/i.test(c)
+                  ? c.slice(-6)
+                  : null;
+        const textColor = rgb(typeof font == "object" ? font?.color : null) ?? "000000";
+        const fillColor = st.fill?.pattern && st.fill.pattern != "None" ? rgb(st.fill?.fg) : null;
+        return [
+            ...undoRedo,
+            printItem,
+            {
+                kind: "button",
+                id: "paint",
+                label: $L.l4623,
+                icon: "vp:i-[solar--paint-roller-linear]",
+                run: () => exec("edit.formatPainter"),
+            },
+            zoomItem("gridcraft", null),
+            "|",
+            {
+                kind: "button",
+                id: "cur",
+                label: $L.l4587,
+                text: "$",
+                run: () => exec("home.numberFormat", { format: "Currency" }),
+            },
+            {
+                kind: "button",
+                id: "pct",
+                label: $L.l4588,
+                text: "%",
+                run: () => exec("home.numberFormat", { format: "Percentage" }),
+            },
+            { kind: "button", id: "dec", label: $L.l4589, text: ".0", run: () => exec("home.decreaseDecimal") },
+            { kind: "button", id: "inc", label: $L.l4590, text: ".00", run: () => exec("home.increaseDecimal") },
+            {
+                kind: "menu",
+                id: "numfmt",
+                label: $L.l4638,
+                text: "123",
+                items: [
+                    "General",
+                    "Number",
+                    "Currency",
+                    "Accounting",
+                    "Percentage",
+                    "Scientific",
+                    "Short Date",
+                    "Long Date",
+                    "Time",
+                    "Text",
+                ].map((x) => ({
+                    label: x,
+                    run: () => exec("home.numberFormat", { format: x }),
+                })),
+            },
+            "|",
+            {
+                kind: "select",
+                id: "font",
+                label: $L.l4625,
+                width: "7rem",
+                value: fontName ?? "Calibri",
+                options: fontOptions(fontName),
+                pick: (v) => exec("home.fontName", { name: v }),
+            },
+            "|",
+            {
+                kind: "size",
+                id: "size",
+                label: $L.l4626,
+                value: size ?? 11,
+                set: (n) => exec("home.fontSize", { size: n }),
+            },
+            "|",
+            {
+                kind: "button",
+                id: "b",
+                label: $L.l4564,
+                text: "B",
+                cls: "vp:font-bold",
+                active: bold,
+                run: () => exec("home.bold"),
+            },
+            {
+                kind: "button",
+                id: "i",
+                label: $L.l4565,
+                text: "I",
+                cls: "vp:italic vp:font-serif",
+                active: italic,
+                run: () => exec("home.italic"),
+            },
+            {
+                kind: "button",
+                id: "s",
+                label: $L.l4639,
+                text: "S",
+                cls: "vp:line-through",
+                active: strike,
+                run: () => exec("home.strikethrough"),
+            },
+            {
+                kind: "color",
+                id: "color",
+                label: $L.l4627,
+                text: "A",
+                swatch: textColor,
+                colors: PALETTE,
+                pick: (c) => exec("home.fontColor", { color: c ? `#${c}` : "auto" }),
+            },
+            "|",
+            {
+                kind: "color",
+                id: "fill",
+                label: $L.l4591,
+                icon: "vp:i-[solar--paint-roller-linear]",
+                swatch: fillColor,
+                colors: PALETTE,
+                pick: (c) => exec("home.fillColor", { color: c ? `#${c}` : "none" }),
+            },
+            {
+                kind: "menu",
+                id: "borders",
+                label: $L.l4640,
+                icon: "vp:i-[solar--widget-4-linear]",
+                items: [
+                    { label: $L.l4641, run: () => exec("home.borders", { preset: "all" }) },
+                    { label: $L.l4642, run: () => exec("home.borders", { preset: "outside" }) },
+                    { label: $L.l4643, run: () => exec("home.borders", { preset: "bottom" }) },
+                    { label: $L.l4644, run: () => exec("home.borders", { preset: "none" }) },
+                ],
+            },
+            {
+                kind: "button",
+                id: "merge",
+                label: $L.l4645,
+                icon: "vp:i-[solar--maximize-square-minimalistic-linear]",
+                run: () => exec("home.mergeCenter"),
+            },
+            "|",
+            {
+                kind: "menu",
+                id: "halign",
+                label: $L.l4628,
+                icon: "vp:i-[solar--align-left-linear]",
+                items: [
+                    { label: $L.l4629, icon: "vp:i-[solar--align-left-linear]", run: () => exec("home.alignLeft") },
+                    {
+                        label: $L.l4611,
+                        icon: "vp:i-[solar--align-horizontal-center-linear]",
+                        run: () => exec("home.alignCenter"),
+                    },
+                    { label: $L.l4630, icon: "vp:i-[solar--align-right-linear]", run: () => exec("home.alignRight") },
+                ],
+            },
+            {
+                kind: "menu",
+                id: "valign",
+                label: $L.l4646,
+                icon: "vp:i-[solar--align-vertical-center-linear]",
+                items: [
+                    { label: $L.l4647, run: () => exec("home.alignTop") },
+                    { label: $L.l4648, run: () => exec("home.alignMiddle") },
+                    { label: $L.l4649, run: () => exec("home.alignBottom") },
+                ],
+            },
+            {
+                kind: "button",
+                id: "wrap",
+                label: $L.l4650,
+                icon: "vp:i-[solar--text-field-linear]",
+                run: () => exec("home.wrapText"),
+            },
+            {
+                kind: "menu",
+                id: "rotate",
+                label: $L.l4651,
+                icon: "vp:i-[solar--restart-linear]",
+                items: [
+                    { label: $L.l4652, run: () => exec("home.orientation", { angle: 0 }) },
+                    { label: $L.l4653, run: () => exec("home.orientation", { angle: 45 }) },
+                    { label: $L.l4654, run: () => exec("home.orientation", { angle: -45 }) },
+                    { label: $L.l4655, run: () => exec("home.orientation", { angle: "vertical" }) },
+                ],
+            },
+            "|",
+            {
+                kind: "button",
+                id: "link",
+                label: $L.l2167,
+                icon: "vp:i-[solar--link-linear]",
+                run: async () => {
+                    const url = await WorkIqDialog.ask({ title: $L.l2167, value: "https://" });
+                    if (url && url != "https://") exec("insert.link", { target: url });
+                },
+            },
+            commentItem,
+            {
+                kind: "button",
+                id: "chart",
+                label: $L.l4584,
+                icon: "vp:i-[solar--chart-2-linear]",
+                run: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+            },
+            {
+                kind: "button",
+                id: "filter",
+                label: $L.l4579,
+                icon: "vp:i-[solar--filter-linear]",
+                run: () => exec("data.filter"),
+            },
+            {
+                kind: "menu",
+                id: "fx",
+                label: $L.l4577,
+                text: "Σ",
+                items: [
+                    ...["SUM", "AVERAGE", "COUNT", "MAX", "MIN"].map((fn) => ({
+                        label: fn,
+                        run: () => exec("formulas.autoSum", { function: fn }),
+                    })),
+                    { label: $L.l4578, run: () => exec("formulas.insertFunction") },
+                ],
+            },
+        ];
+    };
+    /** Google Slides' toolbar: object tools, then text tools when something is selected, else slide tools */
+    const slideToolbar = (fmt: any): Array<TbItem> => [
+        {
+            kind: "menu",
+            id: "new",
+            label: $L.l4596,
+            icon: "vp:i-[solar--add-square-linear]",
+            items: [
+                { label: $L.l4597, run: () => exec("slide.new", { layout: "titleAndContent" }) },
+                { label: $L.l4598, run: () => exec("slide.new", { layout: "title" }) },
+                { label: $L.l4599, run: () => exec("slide.new", { layout: "sectionHeader" }) },
+                { label: $L.l4600, run: () => exec("slide.new", { layout: "twoContent" }) },
+                { label: $L.l4601, run: () => exec("slide.duplicate") },
+            ],
+        },
+        ...undoRedo,
+        printItem,
+        {
+            kind: "button",
+            id: "paint",
+            label: $L.l4623,
+            icon: "vp:i-[solar--paint-roller-linear]",
+            run: () => exec("format.painter"),
+        },
+        zoomItem("deckcraft", null),
+        "|",
+        {
+            kind: "button",
+            id: "text",
+            label: $L.l4602,
+            icon: "vp:i-[solar--text-square-linear]",
+            run: () => exec("insert.textBox", { text: $L.l4603 }),
+        },
+        {
+            kind: "button",
+            id: "image",
+            label: $L.l4558,
+            icon: "vp:i-[solar--gallery-linear]",
+            run: () => pickImage((data, name) => exec("insert.picture", { data, name })),
+        },
+        {
+            kind: "button",
+            id: "table",
+            label: $L.l4557,
+            icon: "vp:i-[solar--widget-4-linear]",
+            run: () => exec("insert.table", { rows: 3, cols: 3 }),
+        },
+        {
+            kind: "menu",
+            id: "shape",
+            label: $L.l4669,
+            icon: "vp:i-[solar--figma-linear]",
+            items: (
+                [
+                    [$L.l4670, "rect", "vp:i-[solar--stop-linear]"],
+                    [$L.l4671, "roundRect", "vp:i-[solar--widget-linear]"],
+                    [$L.l4672, "ellipse", "vp:i-[solar--record-linear]"],
+                    [$L.l4673, "triangle", "vp:i-[solar--play-linear]"],
+                    [$L.l4674, "rightArrow", "vp:i-[solar--arrow-right-linear]"],
+                    [$L.l4675, "star5", "vp:i-[solar--star-linear]"],
+                ] as Array<[string, string, string]>
+            ).map(([label, preset, icon]) => ({ label, icon, run: () => exec("shape.insert", { preset }) })),
+        },
+        {
+            kind: "menu",
+            id: "line",
+            label: $L.l5004,
+            icon: "vp:i-[solar--pen-linear]",
+            items: (
+                [
+                    [$L.l5004, "line"],
+                    [$L.l4674, "straightConnector1"],
+                    [$L.l5005, "bentConnector3"],
+                    [$L.l5006, "curvedConnector3"],
+                ] as Array<[string, string]>
+            ).map(([label, preset]) => ({ label, run: () => exec("shape.insert", { preset }) })),
+        },
+        {
+            kind: "color",
+            id: "background",
+            label: $L.l5007,
+            icon: "vp:i-[solar--palette-linear]",
+            swatch: null,
+            colors: PALETTE,
+            pick: (c) => exec("design.background", c ? { color: `#${c}` } : { reset: true }),
+        },
+        commentItem,
+        "|",
+        ...(fmt?.shapes
+            ? ([
+                  {
+                      kind: "select",
+                      id: "font",
+                      label: $L.l4625,
+                      width: "7rem",
+                      value: "Calibri",
+                      options: fontOptions(null),
+                      pick: (v) => exec("format.font", { family: v }),
+                  },
+                  {
+                      kind: "button",
+                      id: "shrink",
+                      label: $L.l4610,
+                      icon: "vp:i-[solar--minus-square-linear]",
+                      run: () => exec("format.shrink"),
+                  },
+                  {
+                      kind: "button",
+                      id: "grow",
+                      label: $L.l4609,
+                      icon: "vp:i-[solar--add-square-linear]",
+                      run: () => exec("format.grow"),
+                  },
+                  "|",
+                  {
+                      kind: "button",
+                      id: "b",
+                      label: $L.l4564,
+                      text: "B",
+                      cls: "vp:font-bold",
+                      run: () => exec("format.bold"),
+                  },
+                  {
+                      kind: "button",
+                      id: "i",
+                      label: $L.l4565,
+                      text: "I",
+                      cls: "vp:italic vp:font-serif",
+                      run: () => exec("format.italic"),
+                  },
+                  {
+                      kind: "button",
+                      id: "u",
+                      label: $L.l4566,
+                      text: "U",
+                      cls: "vp:underline",
+                      run: () => exec("format.underline"),
+                  },
+                  {
+                      kind: "color",
+                      id: "color",
+                      label: $L.l4627,
+                      text: "A",
+                      swatch: "000000",
+                      colors: PALETTE,
+                      pick: (c) => exec("format.color", { color: c ? `#${c}` : "tx1" }),
+                  },
+                  "|",
+                  {
+                      kind: "menu",
+                      id: "align",
+                      label: $L.l4628,
+                      icon: "vp:i-[solar--align-left-linear]",
+                      items: [
+                          { label: $L.l4629, run: () => exec("format.alignLeft") },
+                          { label: $L.l4611, run: () => exec("format.alignCenter") },
+                          { label: $L.l4630, run: () => exec("format.alignRight") },
+                      ],
+                  },
+              ] as Array<TbItem>)
+            : ([
+                  {
+                      kind: "menu",
+                      id: "layout",
+                      label: $L.l4656,
+                      text: $L.l4656,
+                      items: [
+                          { label: $L.l4597, run: () => exec("slide.layout", { layout: "titleAndContent" }) },
+                          { label: $L.l4598, run: () => exec("slide.layout", { layout: "title" }) },
+                          { label: $L.l4599, run: () => exec("slide.layout", { layout: "sectionHeader" }) },
+                          { label: $L.l4600, run: () => exec("slide.layout", { layout: "twoContent" }) },
+                      ],
+                  },
+                  {
+                      kind: "menu",
+                      id: "theme",
+                      label: $L.l4606,
+                      text: $L.l4606,
+                      items: [
+                          ...[0, 1, 2, 3].map((i) => ({
+                              label: $L.l4605.replace("%n%", String(i + 1)),
+                              run: () => exec("design.variant", { index: i }),
+                          })),
+                          ...deckThemes.map((name) => ({ label: name, run: () => exec("design.theme", { name }) })),
+                      ],
+                  },
+                  {
+                      kind: "menu",
+                      id: "transition",
+                      label: $L.l4657,
+                      text: $L.l4657,
+                      items: ["none", "fade", "push", "wipe", "split", "reveal", "morph"].map((k) => ({
+                          label: k == "none" ? $L.l4618 : k[0]!.toUpperCase() + k.slice(1),
+                          run: () => exec("transition.set", { kind: k }),
+                      })),
+                  },
+              ] as Array<TbItem>)),
+    ];
+    /** PDFs: Drive-like reading controls plus the annotation tools (how a PDF is commented on) */
+    const pdfToolbar = (fmt: any): Array<TbItem> => {
+        const page = Number(fmt?.page ?? 1);
+        const go = (n: number) =>
+            (
+                (frame?.contentWindow as any)?.pdfcraft?.request?.("ui.set", {
+                    key: "page",
+                    value: Math.max(1, n),
+                }) as Promise<unknown>
+            )?.catch?.(() => undefined);
+        const tool = (id: string, label: string, icon: string): TbItem => ({
+            kind: "button",
+            id,
+            label,
+            icon,
+            active: fmt?.tool == id,
+            run: () => exec(`comment.${id}`),
+        });
+        return [
+            ...undoRedo,
+            {
+                kind: "select",
+                id: "zoom",
+                label: $L.l4619,
+                width: "7rem",
+                value: "width",
+                options: [
+                    { label: $L.l4693, value: "width" },
+                    { label: $L.l4694, value: "page" },
+                ],
+                pick: (v) => exec(v == "page" ? "view.fit_one_page" : "view.fit_width_scrolling"),
+            },
+            "|",
+            {
+                kind: "button",
+                id: "prev",
+                label: $L.l4695,
+                icon: "vp:i-[solar--alt-arrow-up-linear]",
+                disabled: page <= 1,
+                run: () => go(page - 1),
+            },
+            {
+                kind: "button",
+                id: "page",
+                label: $L.l4543.replace("%n%", String(page)),
+                text: String(page),
+                run: () => undefined,
+            },
+            {
+                kind: "button",
+                id: "next",
+                label: $L.l4696,
+                icon: "vp:i-[solar--alt-arrow-down-linear]",
+                run: () => go(page + 1),
+            },
+            "|",
+            tool("highlight", $L.l4567, "vp:i-[solar--pen-2-linear]"),
+            tool("underline", $L.l4566, "vp:i-[solar--text-underline-linear]"),
+            tool("strikeout", $L.l4639, "vp:i-[solar--text-cross-linear]"),
+            tool("freetext", $L.l4602, "vp:i-[solar--text-square-linear]"),
+            tool("ink", $L.l4697, "vp:i-[solar--pen-linear]"),
+            tool("note", $L.l4698, "vp:i-[solar--notes-linear]"),
+            tool("eraser", $L.l4699, "vp:i-[solar--eraser-linear]"),
+            "|",
+            commentItem,
+        ];
+    };
+    const toolbarFor = (app: string | null, rank: number, fmt: any): Array<TbItem> =>
+        app == "pdfcraft" && rank >= 2
+            ? pdfToolbar(fmt)
+            : rank < 3
+              ? rank >= 2
+                  ? [printItem, zoomItem(app, null), "|", commentItem]
+                  : [zoomItem(app, null)]
+              : app == "gridcraft"
+                ? sheetToolbar(fmt)
+                : app == "deckcraft"
+                  ? slideToolbar(fmt)
+                  : docToolbar(fmt);
+    /** the file the editor shows: the open tab's, else the document's */
+    const tabFile = () =>
+        state.file && state.tab && state.tab != state.file.id ? { ...state.file, id: state.tab } : state.file;
+    const openTab = async (tabId: string, heading?: string) => {
+        const f = state.file;
+        if (!f) return;
+        const next = tabId == f.id ? null : tabId;
+        if (next != state.tab) {
+            if (link && link.isDirty()) await link.saveNow();
+            state.tab = next;
+            // the address follows the tab (a reload or a shared link opens it), without reopening the page
+            const url = new URL(location.href);
+            next ? url.searchParams.set("tab", next) : url.searchParams.delete("tab");
+            url.searchParams.delete("comment");
+            history.replaceState(history.state, "", url);
+            state.frameKey++;
+            m.redraw();
+        }
+        if (heading) jumpToHeading(() => (frame?.contentWindow as any)?.wordcraft, heading);
+    };
+    const toggleTabs = () => {
+        state.tabsOpen = !state.tabsOpen;
+        try {
+            localStorage.setItem("workiq.docTabs", state.tabsOpen ? "1" : "0");
+        } catch {
+            /* private window */
+        }
+    };
+    const googleActions = (rank: number, canSwitch: boolean) => ({
+        toggleTabs,
+        tabsOpen: state.tabsOpen,
+        tabCount: state.tabs.length,
+        canSwitch,
+        run: exec,
+        ask: (title: string, value?: string, multiline?: boolean) =>
+            WorkIqDialog.ask({ title, value: value ?? "", multiline, ok: "OK" }),
+        rank,
+        canDownload: rank >= 2,
+        canCreate: WorkIq.can("workiqFileCreate"),
+        download: downloadAs,
+        importFile,
+        emailCollaborators,
+        nameVersion,
+        versions: () => setPanel("versions"),
+        share: () => $U.dialog.open(WorkIqShare, { entity: state.file!, callback: reload }),
+        searchMenus: () => (document.querySelector("[data-cmdbox] input") as HTMLInputElement | null)?.focus(),
+        mode: state.mode,
+        setMode,
+        image: () =>
+            pickFile("image/png,image/jpeg,image/gif,image/webp", (file, b64) => imageFor(b64, file.name, file.type)),
+        imageUrl,
+        media: (kind: "video" | "audio") =>
+            pickFile(kind == "video" ? "video/*" : "audio/*", (file, b64) =>
+                exec(`insert.${kind}`, { data: b64, name: file.name }),
+            ),
+        mention,
+        fileChip,
+        dataChip,
+        activeCell: () => state.fmt?.cell ?? null,
+        pulse,
+        pulseBar: () => setPanel("ai"),
+        present: () => present("start"),
+        themes: () => deckThemes,
+        shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
+        comments: () => setPanel("comments"),
+    });
     return {
         onremove: () => {
             link?.disconnect();
             clearInterval(showPoll);
             clearInterval(visualPoll);
             clearInterval(roleWatch);
+            clearInterval(nativeWatch);
+            clearInterval(selPoll);
             document.removeEventListener("fullscreenchange", onFullscreen);
             document.removeEventListener("keydown", onKey);
         },
         view: () => {
             const f = state.file,
                 app = f ? WorkIq.editorFor(f.name) : null,
-                rank = WorkIq.rank(f?.role);
+                rank = WorkIq.rank(f?.role),
+                // Viewing mode: an editor sees the reader's menus (View › Mode still switches back)
+                menuRank = state.mode == "viewing" ? Math.min(rank, 2) : rank;
             const menus =
                 f && app
-                    ? editorMenus(app, {
-                          run: exec,
-                          ask: (q, d, multiline) => WorkIqDialog.ask({ title: q, value: d ?? "", multiline, ok: "OK" }),
-                          newFile: async (kind, template) => {
-                              if (template)
-                                  return $U.dialog.open(WorkIqTemplatePicker, {
-                                      kind,
-                                      pick: async (t: string | null) =>
-                                          m.route.set($V.routes.list.workiqfile, {
-                                              id: (await WorkIq.api.newFile(kind, null, t)).id,
-                                          }),
+                    ? googleMenus(
+                          app,
+                          googleActions(menuRank, rank >= 3),
+                          editorMenus(app, {
+                              run: exec,
+                              ask: (q, d, multiline) =>
+                                  WorkIqDialog.ask({ title: q, value: d ?? "", multiline, ok: "OK" }),
+                              newFile: async (kind, template) => {
+                                  if (template)
+                                      return $U.dialog.open(WorkIqTemplatePicker, {
+                                          kind,
+                                          pick: async (t: string | null) =>
+                                              m.route.set($V.routes.list.workiqfile, {
+                                                  id: (await WorkIq.api.newFile(kind, null, t)).id,
+                                              }),
+                                      });
+                                  const x = await WorkIq.api.newFile(kind, null);
+                                  window.open(`/workiq/file/${x.id}`, "_blank");
+                              },
+                              openDrive: () =>
+                                  m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {}),
+                              copy: async () => {
+                                  const x = await WorkIq.api.duplicate(f.id);
+                                  $U.toast.open({ type: "success", message: `${$L.l2037}: ${x.name}` });
+                              },
+                              share: () => $U.dialog.open(WorkIqShare, { entity: f, callback: reload }),
+                              copyLink: async () => {
+                                  await navigator.clipboard
+                                      .writeText(
+                                          f.publicToken
+                                              ? WorkIq.publicUrl(f.publicToken)
+                                              : location.href.split("?")[0]!,
+                                      )
+                                      .catch(() => undefined);
+                                  $U.toast.open({ type: "success", message: $L.l2001 });
+                              },
+                              download,
+                              rename: startRename,
+                              move: () => $U.dialog.open(WorkIqMove, { files: [f], callback: reload }),
+                              trash: async () => {
+                                  await WorkIq.api.patch(f.id, { trashed: true });
+                                  m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {});
+                              },
+                              saveToDatabase: () =>
+                                  saveSheetToDatabase(
+                                      f.id,
+                                      () => editor() as any,
+                                      async () => {
+                                          // the server reads the stored file: the latest edits first
+                                          if (link?.isDirty()) {
+                                              await link.saveNow();
+                                              for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                                  await new Promise((r) => setTimeout(r, 250));
+                                          }
+                                      },
+                                  ),
+                              canTemplate: state.canTemplate && app != "pdfcraft",
+                              saveAsTemplate: async () => {
+                                  const name = await WorkIqDialog.ask({
+                                      title: $L.l2409,
+                                      message: $L.l2434,
+                                      value: f.name.replace(/\.[^.]+$/, ""),
+                                      placeholder: $L.l2410,
+                                      ok: $L.l047,
                                   });
-                              const x = await WorkIq.api.newFile(kind, null);
-                              window.open(`/workiq/file/${x.id}`, "_blank");
-                          },
-                          openDrive: () => m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {}),
-                          copy: async () => {
-                              const x = await WorkIq.api.duplicate(f.id);
-                              $U.toast.open({ type: "success", message: `${$L.l2037}: ${x.name}` });
-                          },
-                          share: () => $U.dialog.open(WorkIqShare, { entity: f, callback: reload }),
-                          copyLink: async () => {
-                              await navigator.clipboard
-                                  .writeText(
-                                      f.publicToken ? WorkIq.publicUrl(f.publicToken) : location.href.split("?")[0]!,
-                                  )
-                                  .catch(() => undefined);
-                              $U.toast.open({ type: "success", message: $L.l2001 });
-                          },
-                          download,
-                          rename: startRename,
-                          move: () => $U.dialog.open(WorkIqMove, { files: [f], callback: reload }),
-                          trash: async () => {
-                              await WorkIq.api.patch(f.id, { trashed: true });
-                              m.route.set($V.routes.list.workiq, f.parentId ? { folder: f.parentId } : {});
-                          },
-                          saveToDatabase: () =>
-                              saveSheetToDatabase(
-                                  f.id,
-                                  () => editor() as any,
-                                  async () => {
-                                      // the server reads the stored file: the latest edits first
-                                      if (link?.isDirty()) {
-                                          await link.saveNow();
-                                          for (let i = 0; i < 40 && state.save != "saved"; i++)
-                                              await new Promise((r) => setTimeout(r, 250));
-                                      }
-                                  },
-                              ),
-                          canTemplate: state.canTemplate && app != "pdfcraft",
-                          saveAsTemplate: async () => {
-                              const name = await WorkIqDialog.ask({
-                                  title: $L.l2409,
-                                  message: $L.l2434,
-                                  value: f.name.replace(/\.[^.]+$/, ""),
-                                  placeholder: $L.l2410,
-                                  ok: $L.l047,
-                              });
-                              if (!name) return;
-                              // the latest edits first, so the template matches what's on screen
-                              if (link?.isDirty()) {
-                                  await link.saveNow();
-                                  for (let i = 0; i < 40 && state.save != "saved"; i++)
-                                      await new Promise((r) => setTimeout(r, 250));
-                              }
-                              await WorkIq.api
-                                  .templateFromFile(f.id, name)
-                                  .then(() => $U.toast.open({ type: "success", message: $L.l2411 }))
-                                  .catch((e: any) =>
-                                      $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 }),
-                                  );
-                          },
-                          charts: () => $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
-                          visuals: state.visualsAll.length ? () => openVisuals() : undefined,
-                          loadData: () => loadFromDataSource(() => editor() as any, f.id),
-                          versions: () => setPanel("versions"),
-                          details: () =>
-                              m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
-                          pulse,
-                          pulseBar: () => setPanel("ai"),
-                          shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
-                          canEdit: rank >= 3,
-                          canManage: rank >= 4,
-                          canDownload: rank >= 2,
-                          canCreate: WorkIq.can("workiqFileCreate"),
-                      })
+                                  if (!name) return;
+                                  // the latest edits first, so the template matches what's on screen
+                                  if (link?.isDirty()) {
+                                      await link.saveNow();
+                                      for (let i = 0; i < 40 && state.save != "saved"; i++)
+                                          await new Promise((r) => setTimeout(r, 250));
+                                  }
+                                  await WorkIq.api
+                                      .templateFromFile(f.id, name)
+                                      .then(() => $U.toast.open({ type: "success", message: $L.l2411 }))
+                                      .catch((e: any) =>
+                                          $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 }),
+                                      );
+                              },
+                              charts: () =>
+                                  $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
+                              visuals: state.visualsAll.length ? () => openVisuals() : undefined,
+                              loadData: () => loadFromDataSource(() => editor() as any, f.id),
+                              versions: () => setPanel("versions"),
+                              details: () =>
+                                  m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
+                              pulse,
+                              pulseBar: () => setPanel("ai"),
+                              shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
+                              canEdit: menuRank >= 3,
+                              canManage: rank >= 4,
+                              canDownload: rank >= 2,
+                              canCreate: WorkIq.can("workiqFileCreate"),
+                          }),
+                      )
                     : [];
+            // the editor's full Office-style toolbar, for anything the WorkIQ toolbar leaves out (View menu)
+            if (app && ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(app)) {
+                const view = (menus as Array<[string, Array<any>]>).find(([t]) => t == $L.l2228);
+                view?.[1].push("divider", {
+                    label: state.allTools ? $L.l4562 : $L.l4563,
+                    icon: "vp:i-[solar--widget-6-linear]",
+                    run: () => (state.allTools = !state.allTools),
+                });
+            }
             return m(
                 PageWrapper,
                 { className: "WorkIqEditor", scroll: false },
@@ -504,7 +1849,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             {f ? <i class={WorkIq.kindIcon[f.kind]} /> : <i class="vp:i-[solar--arrow-left-linear]" />}
                         </a>
                         <div data-doc-titles>
-                            <div data-doc-title>
+                            <div data-doc-title title={f && !f.isOwner ? `${$L.l2040}: ${f.owner}` : undefined}>
                                 {/** Name: click to rename (editors and owners) */}
                                 {f && state.renaming ? (
                                     <input
@@ -599,7 +1944,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     </small>
                                 )}
                             </div>
-                            {/** Menu bar */}
+                            {/** Menu bar (the editor's own surface: All tools) */}
                             <nav data-doc-menubar>
                                 {menus.map(([title, items]) =>
                                     m(FloatingPopper, {
@@ -611,6 +1956,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 )}
                             </nav>
                         </div>
+
                         <div data-doc-actions>
                             {f && app == "deckcraft" && (
                                 <div data-slideshow>
@@ -686,17 +2032,35 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     <span>{$L.l2118}</span>
                                 </button>
                             )}
-                            {f && rank == 2 && app && app != "pdfcraft" && (
-                                <button type="button" data-add-comment data-pulse={state.pulse ? "" : undefined} onclick={addComment}>
+                            {f && rank == 2 && app && (
+                                <button
+                                    type="button"
+                                    data-add-comment
+                                    data-pulse={state.pulse ? "" : undefined}
+                                    onclick={addComment}
+                                >
                                     <i class="vp:i-[solar--chat-square-like-linear]" /> {$L.l4497}
                                 </button>
                             )}
                             {f && rank < 3 && (
-                                <button type="button" data-request-access data-pulse={state.pulse && rank < 2 ? "" : undefined} disabled={state.requested} onclick={() => ((state.requesting = true), (state.requestRole = "editor"))}>
-                                    {state.requested ? <><i class="vp:i-[solar--check-circle-linear]" /> {$L.l4485}</> : $L.l4471}
+                                <button
+                                    type="button"
+                                    data-request-access
+                                    data-pulse={state.pulse && rank < 2 ? "" : undefined}
+                                    disabled={state.requested}
+                                    onclick={() => ((state.requesting = true), (state.requestRole = "editor"))}
+                                >
+                                    {state.requested ? (
+                                        <>
+                                            <i class="vp:i-[solar--check-circle-linear]" /> {$L.l4485}
+                                        </>
+                                    ) : (
+                                        $L.l4471
+                                    )}
                                 </button>
                             )}
-                            {f && state.requesting &&
+                            {f &&
+                                state.requesting &&
                                 m(
                                     Modal,
                                     {
@@ -705,11 +2069,21 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         icon: "vp:i-[solar--key-linear]",
                                         onclose: () => (state.requesting = false),
                                         footer: [
-                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (state.requesting = false)}>
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:btn-ghost vp:btn-sm"
+                                                onclick={() => (state.requesting = false)}
+                                            >
                                                 {$L.l4312}
                                             </button>,
-                                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={state.requestBusy} onclick={sendRequest}>
-                                                {state.requestBusy && <i class="vp:i-[svg-spinners--ring-resize]" />} {$L.l4476}
+                                            <button
+                                                type="button"
+                                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                                disabled={state.requestBusy}
+                                                onclick={sendRequest}
+                                            >
+                                                {state.requestBusy && <i class="vp:i-[svg-spinners--ring-resize]" />}{" "}
+                                                {$L.l4476}
                                             </button>,
                                         ],
                                     },
@@ -717,7 +2091,12 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         {rank < 2 && (
                                             <div data-segment role="radiogroup">
                                                 {(["editor", "commenter"] as const).map((r) => (
-                                                    <button type="button" role="radio" aria-checked={state.requestRole == r ? "true" : "false"} onclick={() => (state.requestRole = r)}>
+                                                    <button
+                                                        type="button"
+                                                        role="radio"
+                                                        aria-checked={state.requestRole == r ? "true" : "false"}
+                                                        onclick={() => (state.requestRole = r)}
+                                                    >
                                                         <b>{r == "editor" ? $L.l4473 : $L.l4474}</b>
                                                     </button>
                                                 ))}
@@ -729,7 +2108,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 class="vp:textarea vp:w-full"
                                                 rows={3}
                                                 value={state.requestMessage}
-                                                oninput={(e: Event) => (state.requestMessage = (e.target as HTMLTextAreaElement).value)}
+                                                oninput={(e: Event) =>
+                                                    (state.requestMessage = (e.target as HTMLTextAreaElement).value)
+                                                }
                                             />
                                         </label>
                                     </div>,
@@ -754,6 +2135,45 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             )}
                         </div>
                     </header>
+                    {f &&
+                        app &&
+                        canvasOn() &&
+                        m(Toolbar, {
+                            items: toolbarFor(app, state.mode == "viewing" ? Math.min(rank, 2) : rank, state.fmt),
+                            mode:
+                                rank >= 3
+                                    ? {
+                                          label:
+                                              state.mode == "viewing"
+                                                  ? $L.l4662
+                                                  : state.mode == "suggesting"
+                                                    ? $L.l4996
+                                                    : $L.l4660,
+                                          icon:
+                                              state.mode == "viewing"
+                                                  ? "vp:i-[solar--eye-linear]"
+                                                  : state.mode == "suggesting"
+                                                    ? "vp:i-[solar--chat-square-like-linear]"
+                                                    : "vp:i-[solar--pen-linear]",
+                                          options: [
+                                              { label: $L.l4660, sub: $L.l4997, value: "editing" },
+                                              ...(app == "wordcraft"
+                                                  ? [{ label: $L.l4996, sub: $L.l4998, value: "suggesting" }]
+                                                  : []),
+                                              { label: $L.l4662, sub: $L.l4999, value: "viewing" },
+                                          ],
+                                          value: state.mode,
+                                          pick: (v: string) => setMode(v as any),
+                                      }
+                                    : rank == 2
+                                      ? { label: $L.l4661, icon: "vp:i-[solar--chat-line-linear]" }
+                                      : { label: $L.l4662, icon: "vp:i-[solar--eye-linear]" },
+                            search: m(CommandBox, {
+                                actions: () => flattenMenus(menus as any),
+                                ask: (q: string) => pulse(q),
+                                placeholder: $L.l4659,
+                            }),
+                        })}
                     {state.noAccess ? (
                         <div data-need-access>
                             <div data-need-access-card>
@@ -776,7 +2196,9 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                             maxlength={1000}
                                             placeholder={$L.l4475}
                                             value={state.askMessage}
-                                            oninput={(e: Event) => (state.askMessage = (e.target as HTMLTextAreaElement).value)}
+                                            oninput={(e: Event) =>
+                                                (state.askMessage = (e.target as HTMLTextAreaElement).value)
+                                            }
                                         />
                                         <button
                                             type="button"
@@ -821,18 +2243,52 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app && rank < 2 && /\.pdf$/i.test(f.name) ? (
                         <div data-editor-body>
-                            {state.pdfUrl ? <iframe data-pdf-reader title={f.name} src={`${state.pdfUrl}#toolbar=0&navpanes=0`} oncontextmenu={(e: Event) => e.preventDefault()} /> : <p class="vp:skeleton vp:m-6 vp:h-96" />}
+                            {state.pdfUrl ? (
+                                <iframe
+                                    data-pdf-reader
+                                    title={f.name}
+                                    src={`${state.pdfUrl}#toolbar=0&navpanes=0`}
+                                    oncontextmenu={(e: Event) => e.preventDefault()}
+                                />
+                            ) : (
+                                <p class="vp:m-6 vp:h-96 vp:skeleton" />
+                            )}
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
+                            {app == "wordcraft" &&
+                                canvasOn() &&
+                                (state.tabsOpen
+                                    ? m(DocTabs, {
+                                          docId: f.id,
+                                          current: state.tab ?? f.id,
+                                          editor: () => (frame?.contentWindow as any)?.wordcraft,
+                                          canEdit: rank >= 3 && state.mode != "viewing",
+                                          open: openTab,
+                                          ask: (title: string, value?: string) =>
+                                              WorkIqDialog.ask({ title, value: value ?? "", ok: "OK" }),
+                                          confirm: (title: string, message: string, ok: string) =>
+                                              WorkIqDialog.confirm({ title, message, ok }),
+                                          close: toggleTabs,
+                                          changed: (tabs: Array<DocTab>) => {
+                                              state.tabs = tabs;
+                                              // the open tab was deleted elsewhere: back to the first
+                                              if (state.tab && !tabs.some((t) => t.id == state.tab)) openTab(f.id);
+                                          },
+                                      })
+                                    : m(
+                                          "button[type=button][data-tabs-open]",
+                                          { title: $L.l5026, "aria-label": $L.l5026, onclick: toggleTabs },
+                                          m("i.vp:i-[solar--list-linear]"),
+                                      ))}
                             <div data-frame-wrap data-presenting={state.presenting || undefined}>
                                 {[
                                     <iframe
-                                        key={state.frameKey}
+                                        key={`${state.frameKey}:${state.tab ?? ""}`}
                                         title={f.name}
                                         onload={(e: Event) =>
                                             // viewers: read-only, no download; commenters (not PDFs, which annotate with the mouse): read-only + Add comment
-                                            (rank < 2 || (rank == 2 && app != "pdfcraft")) &&
+                                            (rank < 2 || (rank == 2 && app != "pdfcraft") || state.mode == "viewing") &&
                                             WorkIq.guardViewOnly(e.target as HTMLIFrameElement, blockedNudge, rank < 2)
                                         }
                                         src={WorkIq.editorSrc(app, $V.user.me?.name)}
@@ -844,20 +2300,24 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                                 frame: dom as HTMLIFrameElement,
                                                 app,
                                                 name: f.name,
-                                                load: () => WorkIq.api.content(f.id),
+                                                load: () => WorkIq.api.content(state.tab ?? f.id),
                                                 // viewers and commenters open a read-only session: nothing is saved back (commenters add comments through the server)
                                                 save:
                                                     rank >= 3
-                                                        ? (bytes) =>
-                                                              WorkIq.api.saveContent(f.id, bytes).then(
-                                                                  (x) =>
-                                                                      (state.file = {
-                                                                          ...state.file!,
-                                                                          ...x,
-                                                                          role: state.file!.role,
-                                                                          owner: x.owner || state.file!.owner,
-                                                                      }),
-                                                              )
+                                                        ? (
+                                                              (cid: string) => (bytes: ArrayBuffer) =>
+                                                                  WorkIq.api.saveContent(cid, bytes).then(
+                                                                      (x) =>
+                                                                          // a tab's save: the document's own record is unchanged
+                                                                          cid != f.id ||
+                                                                          (state.file = {
+                                                                              ...state.file!,
+                                                                              ...x,
+                                                                              role: state.file!.role,
+                                                                              owner: x.owner || state.file!.owner,
+                                                                          }),
+                                                                  )
+                                                          )(state.tab ?? f.id)
                                                         : null,
                                                 saveCopy: async (name, bytes) => {
                                                     // viewers: no copies and no downloads (Save as, Export, Download in the editor)
@@ -896,42 +2356,87 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     </button>
                                 )}
                             </div>
-                            {state.panel == "ai" &&
-                                m(WorkIqAssistant, {
-                                    file: f,
-                                    app,
-                                    frame: () => frame,
-                                    close: () => setPanel("ai"),
-                                    reopen: async () => {
-                                        await reload();
-                                        state.frameKey++;
-                                        m.redraw();
-                                    },
-                                    seed: state.seed,
-                                })}
-                            {state.panel == "comments" &&
-                                f &&
-                                rank >= 2 &&
-                                m(WorkIqComments, {
-                                    file: f,
-                                    anchor: commentAnchor,
-                                    jump: commentJump,
-                                    focus: m.route.param("comment"),
-                                    compose: state.compose,
-                                    close: () => setPanel("comments"),
-                                    count: (n) => ((state.openComments = n), m.redraw()),
-                                })}
-                            {state.panel == "versions" &&
-                                m(WorkIqVersions, {
-                                    file: f,
-                                    close: () => setPanel("versions"),
-                                    restored: async () => {
-                                        // the editor reopens on the restored version
-                                        await reload();
-                                        state.frameKey++;
-                                        m.redraw();
-                                    },
-                                })}
+                            {state.panel && f && (
+                                <div data-side>
+                                    <nav
+                                        data-side-tabs
+                                        role="tablist"
+                                        hidden={
+                                            [rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3].filter(Boolean)
+                                                .length < 2
+                                        }
+                                    >
+                                        {rank >= 2 && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "comments"}
+                                                onclick={() => (state.panel = "comments")}
+                                            >
+                                                {$L.l4507}
+                                                {state.openComments > 0 && <small>{state.openComments}</small>}
+                                            </button>
+                                        )}
+                                        {WorkIq.can("workiqAIAssist") && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "ai"}
+                                                data-ai
+                                                onclick={() => (state.panel = "ai")}
+                                            >
+                                                PulseIQ
+                                            </button>
+                                        )}
+                                        {rank >= 3 && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "versions"}
+                                                onclick={() => (state.panel = "versions")}
+                                            >
+                                                {$L.l4573}
+                                            </button>
+                                        )}
+                                    </nav>
+                                    {state.panel == "ai" &&
+                                        m(WorkIqAssistant, {
+                                            file: f,
+                                            app,
+                                            frame: () => frame,
+                                            close: () => setPanel("ai"),
+                                            reopen: async () => {
+                                                await reload();
+                                                state.frameKey++;
+                                                m.redraw();
+                                            },
+                                            seed: state.seed,
+                                        })}
+                                    {state.panel == "comments" &&
+                                        f &&
+                                        rank >= 2 &&
+                                        m(WorkIqComments, {
+                                            file: tabFile()!,
+                                            anchor: commentAnchor,
+                                            jump: commentJump,
+                                            focus: m.route.param("comment"),
+                                            compose: state.compose,
+                                            close: () => setPanel("comments"),
+                                            count: (n) => ((state.openComments = n), m.redraw()),
+                                        })}
+                                    {state.panel == "versions" &&
+                                        m(WorkIqVersions, {
+                                            file: tabFile()!,
+                                            close: () => setPanel("versions"),
+                                            restored: async () => {
+                                                // the editor reopens on the restored version
+                                                await reload();
+                                                state.frameKey++;
+                                                m.redraw();
+                                            },
+                                        })}
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <div class="vp:m-4 vp:grow vp:skeleton vp:rounded-xl" />

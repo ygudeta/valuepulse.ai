@@ -595,6 +595,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string baseUri = authConnection.Resource.Host;
             string patToken = authConnection.Auth.Credentials.Password;
             string warehouseId = authConnection.Resource.Cluster;
@@ -684,6 +685,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<long> StreamArrowAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, Func<System.IO.Stream, CancellationToken, Task> onChunk, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             var runner = new DatabricksSqlExecutor(authConnection.Resource.Host, authConnection.Auth.Credentials.Password);
             var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.Databricks);
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, "databricks");
@@ -708,6 +710,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteQueryWithoutPaging(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string baseUri = authConnection.Resource.Host;
             string patToken = authConnection.Auth.Credentials.Password;
             string warehouseId = authConnection.Resource.Cluster;
@@ -777,6 +780,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<QueryModel> ExecuteProfilingQuery(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
+            QueryAudit.Bind(request, authConnection);
             string baseUri = authConnection.Resource.Host;
             string patToken = authConnection.Auth.Credentials.Password;
             string warehouseId = authConnection.Resource.Cluster;
@@ -852,6 +856,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
         private async Task LogQueryAsync(QueryRequestModel request, TimeSpan duration, int rowCount, bool success, string errorMessage, List<List<object>> rows, List<ColumnInfo> columns, string normalizedSql)
         {
+            QueryAudit.Record(request, rowCount, success, normalizedSql);
             try
             {
                 //var queryType = await _sqlGlotClient.DetermineQueryTypeAsync(request.Input, request.Dialect ?? "spark");

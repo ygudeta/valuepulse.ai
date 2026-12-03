@@ -26,10 +26,14 @@ export interface BIBoardOptions {
         after?: () => void;
     };
     omit?: Array<"view" | "permissions" | "audit" | "refresh" | "image" | "print">;
+    /** Every page as a PDF or PowerPoint (the board view does the capturing, page by page) */
+    onExport?: (kind: "pdf" | "pptx" | "png") => void;
+    /** Email subscriptions and KPI alerts (the board view opens them with the full board) */
+    onDeliveries?: () => void;
 }
 
 export const BIBoardOptions: m.Component<BIBoardOptions> = {
-    view: ({ attrs: { entity, anchor, omit, compact, callbacks, propagate, refresh, wrapper } }) => {
+    view: ({ attrs: { entity, anchor, omit, compact, callbacks, propagate, refresh, wrapper, onExport, onDeliveries } }) => {
         const outputTitle = `dashboard_${entity.name}`,
             outputElement = wrapper?.(),
             record = [
@@ -175,8 +179,8 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                         </button>
                     </li>
                 ),
-                /** Image */
-                omit?.includes("image") ? undefined : (
+                /** Image (a screenshot of the grid) where the deck export isn't offered */
+                omit?.includes("image") || onExport ? undefined : (
                     <li>
                         <button
                             onclick={() => {
@@ -189,6 +193,46 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                         </button>
                     </li>
                 ),
+                /** Subscriptions and KPI alerts */
+                !onDeliveries ? undefined : (
+                    <li>
+                        <button
+                            data-deliveries
+                            onclick={() => {
+                                document.body.click();
+                                onDeliveries();
+                            }}
+                        >
+                            <i class="vp:i-[hugeicons--notification-03]" />
+                            {$L.l5359}
+                        </button>
+                    </li>
+                ),
+                /** PDF and PowerPoint: every page of the board */
+                ...(!onExport
+                    ? []
+                    : (["pptx", "pdf", "png"] as const).map((kind) => (
+                          <li>
+                              <button
+                                  data-export={kind}
+                                  onclick={() => {
+                                      document.body.click();
+                                      onExport(kind);
+                                  }}
+                              >
+                                  <i
+                                      class={
+                                          kind == "pdf"
+                                              ? "vp:i-[hugeicons--pdf-02]"
+                                              : kind == "pptx"
+                                                ? "vp:i-[hugeicons--ppt-02]"
+                                                : $A.icons.ui.downloadImage
+                                      }
+                                  />
+                                  {kind == "pdf" ? $L.l5355 : kind == "pptx" ? $L.l5356 : $L.l5433}
+                              </button>
+                          </li>
+                      ))),
                 /** Print */
                 omit?.includes("print") ? undefined : (
                     <li>

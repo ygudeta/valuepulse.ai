@@ -29,6 +29,7 @@ using ValuePulse.Backend.API.Services.Auth;
 namespace ValuePulse.Backend.API.Controllers
 {
     [ApiController]
+    [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Job")]
     [Route("jobs")] // Standardized route
     public class JobsController : ControllerBase
     {
@@ -98,6 +99,10 @@ namespace ValuePulse.Backend.API.Controllers
                 return BadRequest("ConnectionId is invalid.");
             }
 
+            // the connection must be the caller's company's (checked first: the duplicate check below must not reveal other companies' jobs)
+            var connection = await _context.Connections.FirstOrDefaultAsync(c => c.Id == connectionId && c.CompanyId == _currentUser.CompanyId);
+            if (connection == null) return NotFound("Connection not found.");
+
             // Idempotency check
             var activeJob = await _context.JobExecutions
                 .Where(j => j.ConnectionId == connectionId && (j.Status == JobStatus.Queued || j.Status == JobStatus.Running))
@@ -109,11 +114,6 @@ namespace ValuePulse.Backend.API.Controllers
                 _logger.LogInformation("Found active job {HangfireJobId} for ConnectionId {ConnectionId}. Skipping.", activeJob.HangfireJobId, connectionId);
                 return Ok(new { JobId = activeJob.HangfireJobId, Message = "An active job is already in progress." });
             }
-
-            var connection = await _context.Connections.FindAsync(connectionId);
-            if (connection == null) return NotFound("Connection not found.");
-            if (connection.CompanyId != _currentUser.CompanyId)
-                return Forbid();
 
             // Create Tracking Record
             var jobExecution = new JobExecution
@@ -932,8 +932,12 @@ namespace ValuePulse.Backend.API.Controllers
         // =================================================================================
 
         [HttpGet("status/{jobId}")]
-        public IActionResult GetJobStatus(string jobId)
+        public async Task<IActionResult> GetJobStatus(string jobId)
         {
+            // only jobs the caller's company started (tracked in JobExecutions)
+            var ours = await _context.JobExecutions.AsNoTracking().AnyAsync(j => j.HangfireJobId == jobId &&
+                ((j.Connection != null && j.Connection.CompanyId == _currentUser.CompanyId) || (j.Product != null && j.Product.CompanyId == _currentUser.CompanyId)));
+            if (!ours) return NotFound(new { message = $"Job with ID {jobId} not found." });
             var _monitoringApi = JobStorage.Current.GetMonitoringApi();
             var jobDetails = _monitoringApi.JobDetails(jobId);
 
@@ -963,6 +967,7 @@ namespace ValuePulse.Backend.API.Controllers
         // 4. AIRFLOW INTEGRATION (Restored)
         // =================================================================================
 
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // Airflow runs and logs span every company
         [HttpGet("dags/active")]
         public async Task<IActionResult> GetActiveDags()
         {
@@ -970,6 +975,7 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(dags);
         }
 
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // Airflow runs and logs span every company
         [HttpGet("dags/{dagId}/runs")]
         public async Task<IActionResult> GetDagRuns(string dagId, [FromQuery] int limit = 5)
         {
@@ -977,6 +983,7 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(runs);
         }
 
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // Airflow runs and logs span every company
         [HttpGet("dags/{dagId}/runs/{dagRunId}/tasks")]
         public async Task<IActionResult> GetTaskInstances(string dagId, string dagRunId)
         {
@@ -984,6 +991,7 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(tasks);
         }
 
+        [Microsoft.AspNetCore.Authorization.Authorize(Policy = "BackofficeAdmin")] // Airflow runs and logs span every company
         [HttpGet("dags/{dagId}/runs/{dagRunId}/tasks/{taskId}/logs")]
         public async Task<IActionResult> GetTaskLogs(string dagId, string dagRunId, string taskId, [FromQuery] int tryNumber = 1)
         {

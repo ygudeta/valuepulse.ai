@@ -29,6 +29,7 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("symbol")] public string? Symbol { get; set; }
         [JsonPropertyName("color")] public string? Color { get; set; }
         [JsonPropertyName("attributes")] public List<OntologyEntityAttribute> Attributes { get; set; } = new();
+        [JsonPropertyName("access")] public string? Access { get; set; }
     }
 
     public sealed class OntologySaveEdge
@@ -37,6 +38,14 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("target")] public string? Target { get; set; }
         [JsonPropertyName("label")] public string? Label { get; set; }
         [JsonPropertyName("description")] public string? Description { get; set; }
+        /// <summary>Join columns; null keeps what's saved, an empty list clears them.</summary>
+        [JsonPropertyName("join")] public List<OntologyJoinColumn>? Join { get; set; }
+    }
+
+    public sealed class OntologyActionsSaveRequest
+    {
+        [JsonPropertyName("version")] public int Version { get; set; }
+        [JsonPropertyName("actions")] public List<OntologyAction> Actions { get; set; } = new();
     }
 
     public sealed class OntologyRulesSaveRequest
@@ -135,8 +144,10 @@ namespace ValuePulse.Backend.API.Service
                         Name = a.Name,
                         Type = a.DataType,
                         Description = a.Description,
-                        Column = a.Column
+                        Column = a.Column,
+                        Access = a.Access,
                     }).ToList() ?? new List<OntologyEntityAttribute>(),
+                    Access = e.Access,
                     Review = e.Review switch
                     {
                         { Edited: true } r => new OntologyEntityReviewDto { Status = "edited", By = r.EditedBy, At = r.EditedAt },
@@ -149,7 +160,8 @@ namespace ValuePulse.Backend.API.Service
                     Source = r.SourceEntityId,
                     Target = r.TargetEntityId,
                     Label = r.RelationshipVerb,
-                    Description = r.Description
+                    Description = r.Description,
+                    Join = r.JoinColumns?.Select(j => new OntologyJoinColumn { Source = j.SourceColumn, Target = j.TargetColumn }).ToList(),
                 }).ToList() ?? new List<OntologyEdge>(),
                 Rules = (content.Rules ?? new()).Select(r => new OntologyRuleDto
                 {
@@ -165,6 +177,10 @@ namespace ValuePulse.Backend.API.Service
             _grounding.DecorateAsync(ToGraph(ontology), ontology);
 
         // ---------------------------------------------------------------- edit
+
+        /// <summary>A relationship's join columns as text, to tell whether they changed.</summary>
+        private static string JoinPrint(SemanticEdge r) =>
+            string.Join(",", (r.JoinColumns ?? new()).Select(j => $"{j.SourceColumn}={j.TargetColumn}".ToLowerInvariant()).OrderBy(x => x));
 
         public async Task<OntologyEntitiesGraph> SaveAsync(long productId, OntologySaveRequest request, CancellationToken ct = default)
         {
@@ -234,6 +250,10 @@ namespace ValuePulse.Backend.API.Service
                     InverseVerb = old?.InverseVerb ?? "",
                     Description = Clean(r.Description),
                     Cardinality = old?.Cardinality ?? "N:1",
+                    JoinColumns = r.Join == null
+                        ? old?.JoinColumns
+                        : r.Join.Where(j => !string.IsNullOrWhiteSpace(j.Source) && !string.IsNullOrWhiteSpace(j.Target))
+                            .Select(j => new JoinColumnPair { SourceColumn = j.Source!.Trim(), TargetColumn = j.Target!.Trim() }).ToList(),
                 });
             }
 
@@ -269,7 +289,9 @@ namespace ValuePulse.Backend.API.Service
                         DataType = string.IsNullOrWhiteSpace(a.Type) ? "string" : a.Type.Trim(),
                         Description = Clean(a.Description),
                         Column = string.IsNullOrWhiteSpace(a.Column) ? null : a.Column.Trim(),
+                        Access = a.Access == "owners" ? "owners" : null,
                     }).ToList(),
+                    Access = e.Access == "owners" ? "owners" : null,
                     Review = old?.Review,
                 };
 
@@ -279,8 +301,8 @@ namespace ValuePulse.Backend.API.Service
                     foreach (var a in entity.KeyAttributes)
                         a.Column = OntologyGrounding.Resolve(a.Name, a.Column, cols);
 
-                var edgesNow = edges.Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + r.Description).OrderBy(x => x);
-                var edgesBefore = (content.Relationships ?? new()).Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + (r.Description ?? "")).OrderBy(x => x);
+                var edgesNow = edges.Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + r.Description + "|" + JoinPrint(r)).OrderBy(x => x);
+                var edgesBefore = (content.Relationships ?? new()).Where(r => r.SourceEntityId == key || r.TargetEntityId == key).Select(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) + "|" + (r.Description ?? "") + "|" + JoinPrint(r)).OrderBy(x => x);
                 var isNew = old == null;
                 var isChanged = isNew || Fingerprint(old!, cols) != Fingerprint(entity, cols) || !edgesNow.SequenceEqual(edgesBefore);
                 if (isChanged && cols != null)
@@ -310,7 +332,9 @@ namespace ValuePulse.Backend.API.Service
             var edgesAdded = edges.Count(r => !oldEdgeIndex.ContainsKey(EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb)));
             var edgesRemoved = oldEdgeIndex.Keys.Count(id => !edges.Any(r => EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb) == id));
 
-            if (changed.Count == 0 && added.Count == 0 && removed.Count == 0 && edgesAdded == 0 && edgesRemoved == 0)
+            // join columns changed on a relationship (the entities themselves may be untouched)
+            var joinsChanged = edges.Count(r => oldEdgeIndex.TryGetValue(EdgeId(r.SourceEntityId, r.TargetEntityId, r.RelationshipVerb), out var o) && JoinPrint(o) != JoinPrint(r));
+            if (changed.Count == 0 && added.Count == 0 && removed.Count == 0 && edgesAdded == 0 && edgesRemoved == 0 && joinsChanged == 0)
                 return await ToGroundedGraphAsync(ontology); // nothing to save
 
             content.Entities = newEntities;
@@ -334,6 +358,70 @@ namespace ValuePulse.Backend.API.Service
         // ---------------------------------------------------------------- decision rules
 
         /// <summary>Replaces the ontology's decision rules (whole list + the version it was based on).</summary>
+        /// <summary>
+        /// Replaces the ontology's action types. Each must change real columns of its entity's table; changing them is
+        /// recorded in the history but keeps certification (every run is approved and audited on its own).
+        /// </summary>
+        public async Task<List<OntologyAction>> SaveActionsAsync(long productId, OntologyActionsSaveRequest request, CancellationToken ct = default)
+        {
+            var (ontology, who) = await LoadForChangeAsync(productId, request.Version, ct);
+            var content = ontology.Content;
+            var problems = new List<string>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var now = DateTime.UtcNow;
+            var before = (content.Actions ?? new()).ToDictionary(a => a.Id, StringComparer.Ordinal);
+            var result = new List<OntologyAction>();
+            foreach (var a in request.Actions ?? new())
+            {
+                var name = Clean(a.Name);
+                if (name.Length == 0) { problems.Add("Every action needs a name."); continue; }
+                var entity = content.Entities.FirstOrDefault(e => e.Id == a.EntityId);
+                if (entity == null) { problems.Add($"Action \"{name}\" must belong to an entity of this ontology."); continue; }
+                var tableId = entity.MappedTableIds?.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+                var cols = tableId == null ? null : await _grounding.ColumnsForTableAsync(tableId);
+                if (cols == null || cols.Count == 0) { problems.Add($"{entity.Name} has no table columns to change."); continue; }
+                string Real(string c) => cols.FirstOrDefault(x => string.Equals(x.Name, c?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name;
+                var fields = new List<OntologyActionField>();
+                foreach (var f in a.Fields ?? new())
+                {
+                    var col = Real(f.Column);
+                    if (col == null) { problems.Add($"Action \"{name}\": {entity.Name} has no column \"{f.Column}\"."); continue; }
+                    fields.Add(new OntologyActionField
+                    {
+                        Column = col, Label = string.IsNullOrWhiteSpace(f.Label) ? null : f.Label.Trim(), Required = f.Required,
+                        Allowed = f.Allowed?.Select(v => v?.Trim()).Where(v => !string.IsNullOrEmpty(v)).Distinct().ToList(),
+                    });
+                }
+                if (fields.Count == 0) problems.Add($"Action \"{name}\" must change at least one column.");
+                var key = string.IsNullOrWhiteSpace(a.KeyColumn) ? null : Real(a.KeyColumn);
+                if (!string.IsNullOrWhiteSpace(a.KeyColumn) && key == null) problems.Add($"Action \"{name}\": key column \"{a.KeyColumn}\" isn't in {entity.Name}'s table.");
+                if (fields.Any(f => string.Equals(f.Column, key, StringComparison.OrdinalIgnoreCase))) problems.Add($"Action \"{name}\" can't change its key column.");
+                var id = string.IsNullOrWhiteSpace(a.Id) ? $"action.{Kebab(name)}" : a.Id;
+                if (!ids.Add(id)) problems.Add($"Two actions have the id {id}.");
+                before.TryGetValue(id, out var old);
+                var action = new OntologyAction
+                {
+                    Id = id, Name = name, Description = string.IsNullOrWhiteSpace(a.Description) ? null : a.Description.Trim(), EntityId = entity.Id,
+                    KeyColumn = key, Fields = fields, RequiresApproval = a.RequiresApproval, Enabled = a.Enabled,
+                    UpdatedBy = old?.UpdatedBy, UpdatedAt = old?.UpdatedAt,
+                };
+                string Fp(OntologyAction x) => System.Text.Json.JsonSerializer.Serialize(new { x.Name, x.Description, x.EntityId, x.KeyColumn, x.Fields, x.RequiresApproval, x.Enabled });
+                if (old == null || Fp(old) != Fp(action))
+                {
+                    action.UpdatedBy = who.Name;
+                    action.UpdatedAt = now;
+                }
+                result.Add(action);
+            }
+            if (problems.Count > 0)
+                throw new OntologyEditException(StatusCodes.Status400BadRequest, problems.Distinct().First(), problems.Distinct().ToList());
+            content.Actions = result;
+            Record(ontology, who, "edit", $"Actions: {result.Count} action type(s) — {List(result.Select(x => x.Name).ToList())}.", now);
+            ontology.Version = Math.Max(1, ontology.Version) + 1;
+            await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
+            return result;
+        }
+
         public async Task<OntologyEntitiesGraph> SaveRulesAsync(long productId, OntologyRulesSaveRequest request, CancellationToken ct = default)
         {
             var (ontology, who) = await LoadForChangeAsync(productId, request.Version, ct);
@@ -589,6 +677,9 @@ namespace ValuePulse.Backend.API.Service
         }
 
         /// <summary>Rebuilds OntologyConcept/OntologyProperty records from the document, keeping synonyms and keywords.</summary>
+        /// <summary>Rebuilds a product's concept graph from its ontology content (used when an ontology is promoted in).</summary>
+        public Task RebuildGraphAsync(long productId, OntologyVertex ontology, CancellationToken ct) => RebuildGraphNodesAsync(productId.ToString(), ontology, ct);
+
         private async Task RebuildGraphNodesAsync(string productId, OntologyVertex ontology, CancellationToken ct)
         {
             var existing = await _arango.GetOntologyConceptsByProductIdAsync(productId);
@@ -665,10 +756,10 @@ namespace ValuePulse.Backend.API.Service
         // but pointing an attribute at a different column is.
         private static string Fingerprint(BusinessEntity e, IReadOnlyList<ValuePulse.Backend.Models.Graph.ColumnVertex>? cols) => JsonSerializer.Serialize(new
         {
-            e.Name, e.Type, Description = e.Description ?? "",
+            e.Name, e.Type, Description = e.Description ?? "", e.Access,
             A = e.KeyAttributes.Select(a => new
             {
-                a.Name, a.DataType, Description = a.Description ?? "",
+                a.Name, a.DataType, Description = a.Description ?? "", a.Access,
                 Column = cols == null ? a.Column : OntologyGrounding.Resolve(a.Name, a.Column, cols),
             }),
         });

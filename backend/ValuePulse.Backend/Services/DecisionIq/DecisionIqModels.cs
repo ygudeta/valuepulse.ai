@@ -117,6 +117,8 @@ public sealed class DatasetBinding
     [JsonPropertyName("table")] public string? Table { get; set; }
     /// <summary>Template field → physical column.</summary>
     [JsonPropertyName("fields")] public Dictionary<string, string> Fields { get; set; } = new();
+    /// <summary>Which rows this scenario uses (one day, one carrier...). Empty = the whole table.</summary>
+    [JsonPropertyName("filters")] public List<RowFilter>? Filters { get; set; }
 }
 
 public sealed class SolveOptions
@@ -124,7 +126,8 @@ public sealed class SolveOptions
     [JsonPropertyName("timeLimit")] public double TimeLimit { get; set; } = 30;
     [JsonPropertyName("gapRel")] public double GapRel { get; set; } = 0.01;
     [JsonPropertyName("engine")] public string Engine { get; set; } = DecisionIqCatalog.DefaultEngine;
-    [JsonPropertyName("solver")] public string Solver { get; set; } = DecisionIqCatalog.DefaultSolver;
+    /// <summary>New scenarios run every available solver on the same model and keep the best plan.</summary>
+    [JsonPropertyName("solver")] public string Solver { get; set; } = DecisionIqCatalog.DefaultRunSolver;
 }
 
 public sealed class DecisionRunSummary
@@ -436,6 +439,8 @@ public static class DecisionIqCatalog
 {
     public const string DefaultEngine = "source-arrow-duckdb";
     public const string DefaultSolver = "highs";
+    /// <summary>What a new scenario runs with: every available solver, keeping the best plan (lowest cost, proven optimum, fastest).</summary>
+    public const string DefaultRunSolver = "compare";
 
     /// <summary>Compute pushdown: each source runs the projection query itself (SQL Server, Oracle, MySQL, PostgreSQL, Snowflake,
     /// BigQuery, Databricks) and streams Arrow. Registered composable engines are added per company as "engine:&lt;key&gt;".</summary>

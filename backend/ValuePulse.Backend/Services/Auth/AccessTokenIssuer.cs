@@ -18,7 +18,10 @@ namespace ValuePulse.Backend.API.Services.Auth
             _options = options.Value;
         }
 
-        public (string Token, int ExpiresInSeconds) CreateAccessToken(UserDB user, RoleDB? role)
+        public (string Token, int ExpiresInSeconds) CreateAccessToken(UserDB user, RoleDB? role) =>
+            CreateAccessToken(user, role, Array.Empty<Claim>());
+
+        public (string Token, int ExpiresInSeconds) CreateAccessToken(UserDB user, RoleDB? role, IEnumerable<Claim> extra)
         {
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
             var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -35,6 +38,8 @@ namespace ValuePulse.Backend.API.Services.Auth
                 new(ClaimTypes.Name, user.Name),
             };
 
+            claims.AddRange(extra);
+            if (string.Equals(user.Kind, "service", StringComparison.OrdinalIgnoreCase)) claims.Add(new Claim("principal_type", "service"));
             if (role != null)
             {
                 claims.Add(new Claim("role_name", role.Name));

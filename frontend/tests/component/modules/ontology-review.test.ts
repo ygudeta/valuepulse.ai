@@ -7,6 +7,7 @@ import {
     OntologyEntityEditor,
     OntologyReviewBar,
     OntologyReviewChip,
+    remainingColumns,
     type OntologyReviewContext,
 } from "@modules/products/OntologyReview";
 
@@ -47,7 +48,7 @@ describe("Ontology review", () => {
     afterEach(() => root && cleanupComponent(root));
     beforeEach(() => {
         calls = [];
-        respond = (o) => Promise.resolve(graph({ version: 5 }));
+        respond = () => Promise.resolve(graph({ version: 5 }));
         vi.spyOn($U.http, "query").mockImplementation(((o: any) => (calls.push({ url: o.url, method: o.method, body: o.body }), respond(o))) as any);
         vi.spyOn($U.toast, "open").mockImplementation((() => undefined) as any);
     });
@@ -115,11 +116,26 @@ describe("Ontology review", () => {
         // both relationships touching the entity are kept, in the right direction
         expect(body.edges).toEqual(
             expect.arrayContaining([
-                { source: "crew", target: "flight", label: "ASSIGNED_TO", description: "" },
-                { source: "flight", target: "airport", label: "DEPARTS_FROM", description: "" },
+                // join columns travel with the relationship (none set here)
+                { source: "crew", target: "flight", label: "ASSIGNED_TO", description: "", join: [] },
+                { source: "flight", target: "airport", label: "DEPARTS_FROM", description: "", join: [] },
             ]),
         );
         expect(ctx.editing).toBeNull();
+    });
+
+    test("a relationship's join columns survive an edit, oriented source → target from either end", async () => {
+        const g = graph();
+        // crew ASSIGNED_TO flight, joined on crew.flight_ref = flight.flight_id; edited from the flight (the target)
+        g.edges = g.edges.map((e: any) =>
+            e.label == "ASSIGNED_TO" ? { ...e, join: [{ source: "flight_ref", target: "flight_id" }] } : e,
+        );
+        const ctx = ctxFor(g, { editing: { key: "flight" } });
+        root = renderComponent(OntologyEntityEditor, { ctx });
+        (root.querySelector("form") as HTMLFormElement).dispatchEvent(new Event("submit"));
+        await flushRedraw();
+        const saved = calls[0].body.edges.find((e: any) => e.label == "ASSIGNED_TO");
+        expect(saved).toMatchObject({ source: "crew", target: "flight", join: [{ source: "flight_ref", target: "flight_id" }] });
     });
 
     test("deleting needs a second click and removes the entity with its relationships", async () => {
@@ -228,8 +244,9 @@ describe("Ontology review", () => {
         await flushRedraw();
         const flight = calls[0].body.entities.find((e: any) => e.key == "flight");
         expect(flight.attributes).toEqual([
-            { name: "Flight Number", type: "string", description: "", column: "flight_number" },
-            { name: "Delay Reason", type: "string", description: "", column: "delay_reason" },
+            // access: who sees the values (null = everyone who can read the product)
+            { name: "Flight Number", type: "string", description: "", column: "flight_number", access: null },
+            { name: "Delay Reason", type: "string", description: "", column: "delay_reason", access: null },
         ]);
     });
 
@@ -242,5 +259,26 @@ describe("Ontology review", () => {
         m.render(root!, m(OntologyEntityEditor, { ctx }));
         expect(root.querySelector("[data-error]")?.textContent).toContain('two entities named "Airport"');
         expect(ctx.editing).toEqual({ key: "flight" });
+    });
+});
+
+describe("remainingColumns", () => {
+    test("returns unused business columns in table order, skipping technical load columns", () => {
+        const cols = [
+            { name: "flight_id" },
+            { name: "origin" },
+            { name: "dep_delay", type: "integer" },
+            { name: "_ingested_at" },
+            { name: "source_file" },
+            { name: "batch_id" },
+            { name: "Dest" },
+        ];
+        expect(remainingColumns(cols, [{ column: "FLIGHT_ID" }, { column: "dest" }]).map((c) => c.name)).toEqual([
+            "origin",
+            "dep_delay",
+        ]);
+    });
+    test("no columns known → nothing to add", () => {
+        expect(remainingColumns(null, [])).toEqual([]);
     });
 });

@@ -45,6 +45,12 @@ namespace ValuePulse.Backend.API.Configuration;
                 if (!string.IsNullOrEmpty(auth) &&
                     auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                     return JwtBearerDefaults.AuthenticationScheme;
+                // browsers can't put headers on a WebSocket: token clients send ?access_token= to the hubs, which the
+                // JwtBearer handler reads (OnMessageReceived); without this they fell to cookies and got 401
+                var path = context.Request.Path;
+                if (!string.IsNullOrEmpty(context.Request.Query["access_token"]) &&
+                    (path.StartsWithSegments("/hub") || path.StartsWithSegments("/hubs")))
+                    return JwtBearerDefaults.AuthenticationScheme;
                 return CookieAuthenticationDefaults.AuthenticationScheme;
             };
         })
@@ -89,7 +95,13 @@ namespace ValuePulse.Backend.API.Configuration;
                 }
                 var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
                 var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(context.HttpContext.RequestServices, user.Id);
-                context.ReplacePrincipal(ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras));
+                var rebuilt = ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras);
+                // keep what the sign-in established: the second-factor mark (the MFA gate checks it is still current) and
+                // how the person signed in (vp_idp*)
+                if (rebuilt.Identity is System.Security.Claims.ClaimsIdentity rid && context.Principal != null)
+                    foreach (var c in context.Principal.Claims.Where(c => c.Type.StartsWith("vp_", StringComparison.Ordinal)).ToList())
+                        rid.AddClaim(new System.Security.Claims.Claim(c.Type, c.Value));
+                context.ReplacePrincipal(rebuilt);
                 context.Properties.Items[Key] = now.ToString("O");
                 context.ShouldRenew = true;
             };
@@ -104,6 +116,10 @@ namespace ValuePulse.Backend.API.Configuration;
                 google.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                 google.CallbackPath = "/signin-google";
                 google.SaveTokens = false;
+                // Workspace domain and email verification decide whether a sign-in may join or claim an account
+                google.ClaimActions.MapJsonKey("hd", "hd");
+                google.ClaimActions.MapJsonKey("email_verified", "email_verified");
+                google.ClaimActions.MapJsonKey("verified_email", "verified_email");
                 google.Events.OnCreatingTicket = BffOAuthEventHandlers.OnGoogleCreatingTicket;
             });
         }
@@ -209,8 +225,22 @@ namespace ValuePulse.Backend.API.Configuration;
                         var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
                                      ?? context.Principal?.FindFirst("sub")?.Value;
                         if (!long.TryParse(idText, out var userId)) return;
+                        // an integration's token lives only as long as the secret it was issued with (revoking it ends the token)
+                        var secretId = context.Principal?.FindFirst(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim)?.Value;
+                        if (secretId != null)
+                        {
+                            var sp = context.HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
+                            if (!await sp.SecretStillValidAsync(secretId, userId)) { context.Fail("This integration's secret was revoked or expired."); return; }
+                        }
                         var principal = await CurrentPrincipalCache.GetAsync(userId, context.HttpContext.RequestServices);
                         if (principal == null) { context.Fail("This account is no longer active."); return; }
+                        if (secretId != null && principal.Identity is System.Security.Claims.ClaimsIdentity pid && pid.FindFirst(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim) == null)
+                        {
+                            // the cached principal is shared across requests: give this request its own copy with the secret id
+                            var copy = principal.Clone();
+                            ((System.Security.Claims.ClaimsIdentity)copy.Identity!).AddClaim(new System.Security.Claims.Claim(ValuePulse.Backend.API.Services.Auth.ServicePrincipalService.SecretClaim, secretId));
+                            principal = copy;
+                        }
                         context.Principal = principal;
                     },
                 };

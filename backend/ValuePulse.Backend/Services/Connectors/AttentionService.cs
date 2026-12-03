@@ -92,9 +92,14 @@ public sealed class AttentionService
         items.AddRange(await Safe(SharedAsync));
 
         var list = items.OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(8).ToList();
-        Cache[uid] = (DateTime.UtcNow, list);
+        // a "can't be read" problem isn't cached: once the app is reconnected the next look shows its items
+        if (list.Any(i => i.Source == "setup")) Cache.TryRemove(uid, out _);
+        else Cache[uid] = (DateTime.UtcNow, list);
         return Merge(list, collab);
     }
+
+    /// <summary>Drop the person's cached list (an app was connected, reconnected or removed).</summary>
+    public static void Forget(long userId) => Cache.TryRemove(userId, out _);
 
     private static List<AttentionItem> Merge(List<AttentionItem> apps, List<AttentionItem> collab) =>
         apps.Concat(collab).OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(8).ToList();

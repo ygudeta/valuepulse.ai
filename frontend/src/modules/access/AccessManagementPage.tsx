@@ -5,6 +5,14 @@ import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { AddPermissions, permKey, scopesToKeys, keysToScopes } from "@modules/access/AddPermissions";
 import type { PermissionArea } from "@modules/access/AddPermissions";
+import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
+import { MfaSection } from "@modules/access/MfaSection";
+import { IntegrationsSection } from "@modules/access/IntegrationsSection";
+import { AuditLogSection } from "@modules/access/AuditLogSection";
+import { SupportAccessSection } from "@modules/access/SupportAccessSection";
+import { UserUpsert } from "@modules/users/UserUpsert";
+import { AccessRisk } from "@modules/governance/AccessRisk";
+import { PagePlaceholder } from "@elements/PagePlaceholder";
 
 /**
  * Access Management (after MuleSoft Anypoint): Users · Teams · Roles in one place.
@@ -12,52 +20,143 @@ import type { PermissionArea } from "@modules/access/AddPermissions";
  * included) + permissions added for them. Every permission on a person's page says where it comes from.
  */
 
-type Source = { kind: "role" | "team" | "added"; id: string; name: string; via?: string; primary?: boolean; expiresAt?: string; by?: string; reason?: string };
+type Source = {
+    kind: "role" | "team" | "added";
+    id: string;
+    name: string;
+    via?: string;
+    primary?: boolean;
+    expiresAt?: string;
+    by?: string;
+    reason?: string;
+};
 type UserRow = {
-    id: string; name: string; email: string; status: string; image?: string; you?: boolean;
+    id: string;
+    name: string;
+    email: string;
+    status: string;
+    image?: string;
+    you?: boolean;
     roles?: Array<{ id: string; name: string; primary: boolean }>;
     teams?: Array<{ key: string; name: string; type: string }>;
-    permissions: number; added: number;
+    permissions: number;
+    added: number;
 };
 type UserDetail = {
     user: { id: string; name: string; email: string; status: string; image?: string; you?: boolean };
     roles: Array<{ id: string; name: string; description?: string; primary: boolean; permissions: number }>;
     teams: Array<{ key: string; name: string; type: string; direct: boolean; everyone: boolean; permissions: number }>;
-    areas: Array<{ key: string; label: string; permissions: Array<{ key: string; label: string; description: string; sources: Array<Source>; canGrant: boolean }> }>;
+    areas: Array<{
+        key: string;
+        label: string;
+        permissions: Array<{
+            key: string;
+            label: string;
+            description: string;
+            sources: Array<Source>;
+            canGrant: boolean;
+        }>;
+    }>;
     total: number;
-    canEditRoles: boolean; canEditPermissions: boolean; canEditTeams: boolean; whyNot?: string;
-    grants: Array<{ id: string; kind: string; resource: string; via: string; permissions: Array<string>; expiry?: string; live: boolean }>;
+    canEditRoles: boolean;
+    canEditPermissions: boolean;
+    canEditTeams: boolean;
+    whyNot?: string;
+    grants: Array<{
+        id: string;
+        kind: string;
+        resource: string;
+        via: string;
+        permissions: Array<string>;
+        expiry?: string;
+        live: boolean;
+    }>;
 };
-type TeamRow = { key: string; name: string; description?: string; parentKey?: string; everyone: boolean; members: number; maintainers: number; permissions: number; children: number; mine: boolean };
+type TeamRow = {
+    key: string;
+    name: string;
+    description?: string;
+    parentKey?: string;
+    everyone: boolean;
+    members: number;
+    maintainers: number;
+    permissions: number;
+    children: number;
+    mine: boolean;
+};
 type TeamDetail = {
-    team: { key: string; name: string; description?: string; parentKey?: string; everyone: boolean; createdBy?: string };
+    team: {
+        key: string;
+        name: string;
+        description?: string;
+        parentKey?: string;
+        everyone: boolean;
+        createdBy?: string;
+    };
     path: Array<{ key: string; name: string }>;
     children: Array<{ key: string; name: string; members: number }>;
-    members: Array<{ id: string; name: string; email: string; status: string; type: "member" | "maintainer"; addedBy?: string }>;
+    members: Array<{
+        id: string;
+        name: string;
+        email: string;
+        status: string;
+        type: "member" | "maintainer";
+        addedBy?: string;
+    }>;
     permissions: Record<string, Array<string>>;
     inherited: Array<{ key: string; from: string; fromKey: string }>;
     catalog: Array<PermissionArea>;
-    canEdit: boolean; canManageMembers: boolean; canDelete: boolean; whyNot?: string;
+    canEdit: boolean;
+    canManageMembers: boolean;
+    canDelete: boolean;
+    whyNot?: string;
 };
-type RoleRow = { id: string; name: string; description?: string; members: number; permissions: number; technical: boolean };
+type RoleRow = {
+    id: string;
+    name: string;
+    description?: string;
+    members: number;
+    permissions: number;
+    technical: boolean;
+};
 type RoleDetail = {
     role: { id: string; name: string; description?: string; status: string; technical: boolean };
     members: Array<{ id: string; name: string; email: string; status: string; primary: boolean }>;
     permissions: Record<string, Array<string>>;
     catalog: Array<PermissionArea>;
-    canEdit: boolean; canManageMembers: boolean; canDelete: boolean; whyNot?: string;
+    canEdit: boolean;
+    canManageMembers: boolean;
+    canDelete: boolean;
+    whyNot?: string;
 };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
-    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any).then((r: any) => (r?.data !== undefined && !Array.isArray(r) && Object.keys(r).length <= 2 ? r.data : r) as T);
+    $U.http
+        .query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any)
+        .then((r: any) => (r?.data !== undefined && !Array.isArray(r) && Object.keys(r).length <= 2 ? r.data : r) as T);
 const errorOf = (e: any) => e?.response?.message || e?.response?.title || e?.message || $L.l104;
 const go = (path: string) => m.route.set(path);
-const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "");
-const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("");
+const fmtDate = (s?: string | null) =>
+    s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+const initials = (n: string) =>
+    n
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((x) => x[0]?.toUpperCase())
+        .join("");
 const Avatar: m.Component<{ name: string }> = { view: ({ attrs }) => <span data-avatar>{initials(attrs.name)}</span> };
 
 /** The one modal shell of Access Management: icon tile + title + subtitle, scrolling body, footer (primary action right) */
-export const Modal: m.Component<{ title: string; subtitle?: string; icon?: string; tone?: "danger"; onclose: () => void; wide?: boolean; footer?: m.Children }> = {
+export const Modal: m.Component<{
+    title: string;
+    subtitle?: string;
+    icon?: string;
+    tone?: "danger";
+    onclose: () => void;
+    wide?: boolean;
+    footer?: m.Children;
+}> = {
     oncreate: ({ attrs, dom }) => {
         const esc = (e: KeyboardEvent) => e.key == "Escape" && attrs.onclose();
         (dom as any)._esc = esc;
@@ -94,23 +193,37 @@ const ModalSearch: m.Component<{ value: string; placeholder: string; oninput: (v
     view: ({ attrs }) => (
         <label data-modal-search>
             <i class={$A.icons.ui.searchBold} />
-            <input type="search" placeholder={attrs.placeholder} value={attrs.value} oninput={(e: Event) => attrs.oninput((e.target as HTMLInputElement).value)} />
+            <input
+                type="search"
+                placeholder={attrs.placeholder}
+                value={attrs.value}
+                oninput={(e: Event) => attrs.oninput((e.target as HTMLInputElement).value)}
+            />
         </label>
     ),
 };
 
 /** Choose a role to add to a person: search, role cards (business / technical, counts), already-held marked, optional "make primary" */
-const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: string, primary: boolean) => Promise<unknown>; onclose: () => void }> = () => {
+const RolePicker: m.ClosureComponent<{
+    held: Set<string>;
+    onpick: (roleId: string, primary: boolean) => Promise<unknown>;
+    onclose: () => void;
+}> = () => {
     let roles: Array<RoleRow> | null = null,
         q = "",
         picked = "",
         primary = false,
         busy = false,
         error = "";
-    api<Array<RoleRow>>("/access/roles").then((r) => (roles = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    api<Array<RoleRow>>("/access/roles")
+        .then((r) => (roles = r))
+        .catch((e) => (error = errorOf(e)))
+        .finally(m.redraw);
     return {
         view: ({ attrs }) => {
-            const list = (roles ?? []).filter((r) => !q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase()));
+            const list = (roles ?? []).filter(
+                (r) => !q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+            );
             return m(
                 Modal,
                 {
@@ -120,13 +233,20 @@ const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: strin
                     onclose: attrs.onclose,
                     footer: [
                         <label data-footer-check>
-                            <input type="checkbox" class="vp:checkbox vp:checkbox-sm vp:checkbox-primary" checked={primary} onchange={() => (primary = !primary)} />
+                            <input
+                                type="checkbox"
+                                class="vp:checkbox vp:checkbox-sm vp:checkbox-primary"
+                                checked={primary}
+                                onchange={() => (primary = !primary)}
+                            />
                             {$L.l4442}
                         </label>,
-                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={attrs.onclose}>
+                            {$L.l4312}
+                        </button>,
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
                             disabled={!picked || busy}
                             onclick={() => {
                                 busy = true;
@@ -148,7 +268,7 @@ const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: strin
                     {!roles ? (
                         <div data-pick-skeleton>
                             {[1, 2, 3].map(() => (
-                                <p class="vp:skeleton vp:h-14 vp:rounded-box" />
+                                <p class="vp:h-14 vp:skeleton vp:rounded-box" />
                             ))}
                         </div>
                     ) : (
@@ -165,24 +285,45 @@ const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: strin
                                             onclick={() => (picked = picked == r.id ? "" : r.id)}
                                         >
                                             <span data-pick-icon data-kind={r.technical ? "technical" : "business"}>
-                                                <i class={r.technical ? "vp:i-[hugeicons--database-02]" : "vp:i-[hugeicons--user-shield-01]"} />
+                                                <i
+                                                    class={
+                                                        r.technical
+                                                            ? "vp:i-[hugeicons--database-02]"
+                                                            : "vp:i-[hugeicons--user-shield-01]"
+                                                    }
+                                                />
                                             </span>
                                             <span data-pick-text>
                                                 <b>
                                                     {r.name}
-                                                    <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                                                    <em data-kind={r.technical ? "technical" : "business"}>
+                                                        {r.technical ? $L.l4385 : $L.l4386}
+                                                    </em>
                                                 </b>
                                                 <small>{r.description || $L.l4444}</small>
                                                 <span data-pick-meta>
                                                     <span>
-                                                        <i class="vp:i-[hugeicons--key-01]" /> {r.permissions} {$L.l4346}
+                                                        <i class="vp:i-[hugeicons--key-01]" /> {r.permissions}{" "}
+                                                        {$L.l4346}
                                                     </span>
                                                     <span>
-                                                        <i class="vp:i-[hugeicons--user-multiple]" /> {r.members} {r.members == 1 ? $L.l4445 : $L.l4355}
+                                                        <i class="vp:i-[hugeicons--user-multiple]" /> {r.members}{" "}
+                                                        {r.members == 1 ? $L.l4445 : $L.l4355}
                                                     </span>
                                                 </span>
                                             </span>
-                                            {has ? <em data-has>{$L.l4446}</em> : <i data-check class={picked == r.id ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--circle]"} />}
+                                            {has ? (
+                                                <em data-has>{$L.l4446}</em>
+                                            ) : (
+                                                <i
+                                                    data-check
+                                                    class={
+                                                        picked == r.id
+                                                            ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                                            : "vp:i-[hugeicons--circle]"
+                                                    }
+                                                />
+                                            )}
                                         </button>
                                     </li>
                                 );
@@ -197,17 +338,29 @@ const RolePicker: m.ClosureComponent<{ held: Set<string>; onpick: (roleId: strin
 };
 
 /** Pick people (for team and role members) */
-const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; withType?: boolean; onpick: (ids: Array<string>, type: string) => Promise<unknown>; onclose: () => void }> = () => {
+const PeoplePicker: m.ClosureComponent<{
+    title: string;
+    exclude: Set<string>;
+    withType?: boolean;
+    onpick: (ids: Array<string>, type: string) => Promise<unknown>;
+    onclose: () => void;
+}> = () => {
     let people: Array<UserRow> | null = null,
         q = "",
         picked = new Set<string>(),
         type = "member",
         busy = false,
         error = "";
-    api<Array<UserRow>>("/access/users").then((r) => (people = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    api<Array<UserRow>>("/access/users")
+        .then((r) => (people = r))
+        .catch((e) => (error = errorOf(e)))
+        .finally(m.redraw);
     return {
         view: ({ attrs }) => {
-            const list = (people ?? []).filter((p) => !attrs.exclude.has(p.id) && (!q || `${p.name} ${p.email}`.toLowerCase().includes(q.toLowerCase())));
+            const list = (people ?? []).filter(
+                (p) =>
+                    !attrs.exclude.has(p.id) && (!q || `${p.name} ${p.email}`.toLowerCase().includes(q.toLowerCase())),
+            );
             return m(
                 Modal,
                 {
@@ -217,10 +370,12 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
                     onclose: attrs.onclose,
                     footer: [
                         <span data-footer-note>{picked.size ? $L.l4449.replace("%n%", String(picked.size)) : ""}</span>,
-                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={attrs.onclose}>
+                            {$L.l4312}
+                        </button>,
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
                             disabled={!picked.size || busy}
                             onclick={() => {
                                 busy = true;
@@ -232,7 +387,8 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
                                     .finally(() => ((busy = false), m.redraw()));
                             }}
                         >
-                            {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class={$A.icons.ui.plus} />} {$L.l4323.replace("%n%", String(picked.size || ""))}
+                            {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class={$A.icons.ui.plus} />}{" "}
+                            {$L.l4323.replace("%n%", String(picked.size || ""))}
                         </button>,
                     ],
                 },
@@ -241,7 +397,12 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
                     {attrs.withType && (
                         <div data-segment role="radiogroup">
                             {(["member", "maintainer"] as const).map((t) => (
-                                <button type="button" role="radio" aria-checked={type == t ? "true" : "false"} onclick={() => (type = t)}>
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={type == t ? "true" : "false"}
+                                    onclick={() => (type = t)}
+                                >
                                     <b>{t == "member" ? $L.l4321 : $L.l4322}</b>
                                     <small>{t == "member" ? $L.l4450 : $L.l4451}</small>
                                 </button>
@@ -252,7 +413,7 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
                     {!people ? (
                         <div data-pick-skeleton>
                             {[1, 2, 3].map(() => (
-                                <p class="vp:skeleton vp:h-12 vp:rounded-box" />
+                                <p class="vp:h-12 vp:skeleton vp:rounded-box" />
                             ))}
                         </div>
                     ) : (
@@ -270,8 +431,17 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
                                             <b>{p.name}</b>
                                             <small>{p.email}</small>
                                         </span>
-                                        {p.roles?.find((r) => r.primary) && <em data-role>{p.roles.find((r) => r.primary)!.name}</em>}
-                                        <i data-check class={picked.has(p.id) ? "vp:i-[hugeicons--checkmark-square-02]" : "vp:i-[hugeicons--square]"} />
+                                        {p.roles?.find((r) => r.primary) && (
+                                            <em data-role>{p.roles.find((r) => r.primary)!.name}</em>
+                                        )}
+                                        <i
+                                            data-check
+                                            class={
+                                                picked.has(p.id)
+                                                    ? "vp:i-[hugeicons--checkmark-square-02]"
+                                                    : "vp:i-[hugeicons--square]"
+                                            }
+                                        />
                                     </button>
                                 </li>
                             ))}
@@ -285,7 +455,12 @@ const PeoplePicker: m.ClosureComponent<{ title: string; exclude: Set<string>; wi
 };
 
 /** Type-the-name confirmation for destructive actions */
-const ConfirmDelete: m.ClosureComponent<{ what: string; name: string; onconfirm: () => Promise<unknown>; onclose: () => void }> = () => {
+const ConfirmDelete: m.ClosureComponent<{
+    what: string;
+    name: string;
+    onconfirm: () => Promise<unknown>;
+    onclose: () => void;
+}> = () => {
     let typed = "",
         busy = false,
         error = "";
@@ -300,10 +475,12 @@ const ConfirmDelete: m.ClosureComponent<{ what: string; name: string; onconfirm:
                     tone: "danger",
                     onclose: attrs.onclose,
                     footer: [
-                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={attrs.onclose}>{$L.l4312}</button>,
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={attrs.onclose}>
+                            {$L.l4312}
+                        </button>,
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-error"
+                            class="vp:btn vp:btn-error vp:btn-sm"
                             disabled={typed.trim() != attrs.name || busy}
                             onclick={() => {
                                 busy = true;
@@ -320,7 +497,12 @@ const ConfirmDelete: m.ClosureComponent<{ what: string; name: string; onconfirm:
                         <code>{attrs.name}</code>
                         {$L.l4328.split("%name%")[1]}
                     </p>
-                    <input class="vp:input vp:input-sm vp:w-full" value={typed} oninput={(e: Event) => (typed = (e.target as HTMLInputElement).value)} placeholder={attrs.name} />
+                    <input
+                        class="vp:input vp:w-full vp:input-sm"
+                        value={typed}
+                        oninput={(e: Event) => (typed = (e.target as HTMLInputElement).value)}
+                        placeholder={attrs.name}
+                    />
                     {error && <p data-error>{error}</p>}
                 </div>,
             ),
@@ -356,11 +538,21 @@ const PermissionsTable: m.ClosureComponent<{
                     <div data-tools>
                         <label class="vp:input vp:input-sm">
                             <i class={$A.icons.ui.searchBold} />
-                            <input type="search" placeholder={$L.l4299} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                            <input
+                                type="search"
+                                placeholder={$L.l4299}
+                                value={q}
+                                oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)}
+                            />
                         </label>
                         {attrs.inherited && (
                             <label data-toggle>
-                                <input type="checkbox" class="vp:toggle vp:toggle-sm vp:toggle-primary" checked={showInherited} onchange={() => (showInherited = !showInherited)} />
+                                <input
+                                    type="checkbox"
+                                    class="vp:toggle vp:toggle-primary vp:toggle-sm"
+                                    checked={showInherited}
+                                    onchange={() => (showInherited = !showInherited)}
+                                />
                                 {$L.l4329}
                             </label>
                         )}
@@ -388,7 +580,12 @@ const PermissionsTable: m.ClosureComponent<{
                                                     <em>{$L.l4331.replace("%team%", from)}</em>
                                                 ) : (
                                                     attrs.canEdit && (
-                                                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l4332} onclick={() => attrs.onremove(k)}>
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                            title={$L.l4332}
+                                                            onclick={() => attrs.onremove(k)}
+                                                        >
                                                             <i class={$A.icons.ui.cancelX} />
                                                         </button>
                                                     )
@@ -412,18 +609,45 @@ const UsersSection: m.ClosureComponent = () => {
     let rows: Array<UserRow> | null = null,
         q = "",
         error = "";
-    api<Array<UserRow>>("/access/users").then((r) => (rows = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    const load = () =>
+        api<Array<UserRow>>("/access/users")
+            .then((r) => (rows = r))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    load();
     return {
         view: () => {
-            const list = (rows ?? []).filter((u) => !q || `${u.name} ${u.email} ${u.roles?.map((r) => r.name).join(" ")}`.toLowerCase().includes(q.toLowerCase()));
+            const list = (rows ?? []).filter(
+                (u) =>
+                    !q ||
+                    `${u.name} ${u.email} ${u.roles?.map((r) => r.name).join(" ")}`
+                        .toLowerCase()
+                        .includes(q.toLowerCase()),
+            );
             return (
                 <div data-section>
                     <header data-section-head>
                         <h2>{$L.l037}</h2>
                         <label class="vp:input vp:input-sm">
                             <i class={$A.icons.ui.searchBold} />
-                            <input type="search" placeholder={$L.l4333} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                            <input
+                                type="search"
+                                placeholder={$L.l4333}
+                                value={q}
+                                oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)}
+                            />
                         </label>
+                        {/** Add a person by hand: they sign in later with Google or Microsoft using this email */}
+                        {$U.auth.can($A.permissions.userCreate, $A.scopes.users) && (
+                            <button
+                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                data-add-user
+                                onclick={() => $U.dialog.open(UserUpsert, { callback: load })}
+                            >
+                                <i class={$A.icons.ui.plus} />
+                                {$L.l046}
+                            </button>
+                        )}
                     </header>
                     {error && <p data-error>{error}</p>}
                     <table data-am-table>
@@ -440,7 +664,9 @@ const UsersSection: m.ClosureComponent = () => {
                             {!rows
                                 ? [1, 2, 3, 4].map(() => (
                                       <tr>
-                                          <td colspan="5"><p class="vp:skeleton vp:h-6" /></td>
+                                          <td colspan="5">
+                                              <p class="vp:h-6 vp:skeleton" />
+                                          </td>
                                       </tr>
                                   ))
                                 : list.map((u) => (
@@ -472,7 +698,11 @@ const UsersSection: m.ClosureComponent = () => {
                                           </td>
                                           <td>
                                               <b>{u.permissions}</b>
-                                              {u.added > 0 && <small data-added>+{u.added} {$L.l4337}</small>}
+                                              {u.added > 0 && (
+                                                  <small data-added>
+                                                      +{u.added} {$L.l4337}
+                                                  </small>
+                                              )}
                                           </td>
                                           <td>
                                               <span data-status={u.status}>{u.status}</span>
@@ -496,11 +726,20 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         open = new Set<string>(),
         wizard = false,
         rolePicker = false;
-    const load = () => api<UserDetail>(`/access/users/${attrs.id}`).then((r) => (d = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    const load = () =>
+        api<UserDetail>(`/access/users/${attrs.id}`)
+            .then((r) => (d = r))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
     load();
-    const addedKeys = () => d!.areas.flatMap((a) => a.permissions.filter((p) => p.sources.some((s) => s.kind == "added")).map((p) => permKey(a.key, p.key)));
+    const addedKeys = () =>
+        d!.areas.flatMap((a) =>
+            a.permissions.filter((p) => p.sources.some((s) => s.kind == "added")).map((p) => permKey(a.key, p.key)),
+        );
     const setAdded = (keys: Array<string>, expiresAt?: string | null, reason?: string | null) =>
-        api<UserDetail>(`/access/users/${attrs.id}/permissions`, "PUT", { added: keys, expiresAt, reason }).then((r) => ((d = r), m.redraw()));
+        api<UserDetail>(`/access/users/${attrs.id}/permissions`, "PUT", { added: keys, expiresAt, reason }).then(
+            (r) => ((d = r), m.redraw()),
+        );
     const setRoles = (primary: string, extra: Array<string>) =>
         api<UserDetail>(`/access/users/${attrs.id}/roles`, "PUT", { primaryRoleId: primary, roleIds: extra })
             .then((r) => ((d = r), (error = "")))
@@ -527,7 +766,8 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         );
     return {
         view: () => {
-            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            if (!d)
+                return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:h-40 vp:skeleton" />}</div>;
             const u = d.user,
                 held = (a: UserDetail["areas"][0]) => a.permissions.filter((p) => p.sources.length).length;
             return (
@@ -585,17 +825,31 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <div role="tablist">
                                     {(["has", "missing", "all"] as const).map((f) => (
-                                        <button type="button" role="tab" aria-selected={filter == f ? "true" : "false"} onclick={() => (filter = f)}>
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={filter == f ? "true" : "false"}
+                                            onclick={() => (filter = f)}
+                                        >
                                             {{ all: $L.l4018, has: $L.l4297, missing: $L.l4298 }[f]}
                                         </button>
                                     ))}
                                 </div>
                                 <label class="vp:input vp:input-sm">
                                     <i class={$A.icons.ui.searchBold} />
-                                    <input type="search" placeholder={$L.l4299} value={q} oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)} />
+                                    <input
+                                        type="search"
+                                        placeholder={$L.l4299}
+                                        value={q}
+                                        oninput={(e: Event) => (q = (e.target as HTMLInputElement).value)}
+                                    />
                                 </label>
                                 {d.canEditPermissions && (
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => (wizard = true)}
+                                    >
                                         <i class={$A.icons.ui.plus} /> {$L.l4342}
                                     </button>
                                 )}
@@ -612,8 +866,16 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                     const expanded = open.has(a.key) || !!q || filter == "has";
                                     return (
                                         <li data-area>
-                                            <button type="button" data-area-head onclick={() => (open.has(a.key) ? open.delete(a.key) : open.add(a.key))}>
-                                                <i class={expanded ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight} />
+                                            <button
+                                                type="button"
+                                                data-area-head
+                                                onclick={() => (open.has(a.key) ? open.delete(a.key) : open.add(a.key))}
+                                            >
+                                                <i
+                                                    class={
+                                                        expanded ? $A.icons.ui.chevronDown : $A.icons.ui.chevronRight
+                                                    }
+                                                />
                                                 <b>{a.label}</b>
                                                 <span data-meter>
                                                     <span style={`width:${(held(a) / a.permissions.length) * 100}%`} />
@@ -629,7 +891,14 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                             added = p.sources.some((s) => s.kind == "added");
                                                         return (
                                                             <li data-on={p.sources.length ? "" : undefined}>
-                                                                <i data-tick class={p.sources.length ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--circle]"} />
+                                                                <i
+                                                                    data-tick
+                                                                    class={
+                                                                        p.sources.length
+                                                                            ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                                                            : "vp:i-[hugeicons--circle]"
+                                                                    }
+                                                                />
                                                                 <span title={p.description}>{p.label}</span>
                                                                 <span data-sources>
                                                                     {p.sources.map(sourceChip)}
@@ -638,7 +907,16 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                                             type="button"
                                                                             class="vp:btn vp:btn-ghost vp:btn-xs"
                                                                             title={$L.l4343}
-                                                                            onclick={() => setAdded(addedKeys().filter((x) => x != k)).catch((e) => ((error = errorOf(e)), m.redraw()))}
+                                                                            onclick={() =>
+                                                                                setAdded(
+                                                                                    addedKeys().filter((x) => x != k),
+                                                                                ).catch(
+                                                                                    (e) => (
+                                                                                        (error = errorOf(e)),
+                                                                                        m.redraw()
+                                                                                    ),
+                                                                                )
+                                                                            }
                                                                         >
                                                                             <i class={$A.icons.ui.cancelX} />
                                                                         </button>
@@ -663,7 +941,7 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 {d.canEditRoles && (
                                     <button
                                         type="button"
-                                        class="vp:btn vp:btn-sm vp:btn-primary"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
                                         onclick={() => (rolePicker = true)}
                                     >
                                         <i class={$A.icons.ui.plus} /> {$L.l4345}
@@ -692,7 +970,12 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                     class="vp:btn vp:btn-ghost vp:btn-xs"
                                                     onclick={() => {
                                                         const prim = d!.roles.find((x) => x.primary)!;
-                                                        setRoles(r.id, [...d!.roles.filter((x) => !x.primary && x.id != r.id).map((x) => x.id), prim.id]);
+                                                        setRoles(r.id, [
+                                                            ...d!.roles
+                                                                .filter((x) => !x.primary && x.id != r.id)
+                                                                .map((x) => x.id),
+                                                            prim.id,
+                                                        ]);
                                                     }}
                                                 >
                                                     {$L.l4348}
@@ -701,7 +984,14 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                     type="button"
                                                     class="vp:btn vp:btn-ghost vp:btn-xs"
                                                     title={$L.l4349}
-                                                    onclick={() => setRoles(d!.roles.find((x) => x.primary)!.id, d!.roles.filter((x) => !x.primary && x.id != r.id).map((x) => x.id))}
+                                                    onclick={() =>
+                                                        setRoles(
+                                                            d!.roles.find((x) => x.primary)!.id,
+                                                            d!.roles
+                                                                .filter((x) => !x.primary && x.id != r.id)
+                                                                .map((x) => x.id),
+                                                        )
+                                                    }
                                                 >
                                                     <i class={$A.icons.ui.cancelX} />
                                                 </button>,
@@ -729,7 +1019,8 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                             </small>
                                         </div>
                                         <em data-badge data-type={t.type}>
-                                            {{ member: $L.l4321, maintainer: $L.l4322, inherited: $L.l4351 }[t.type] ?? t.type}
+                                            {{ member: $L.l4321, maintainer: $L.l4322, inherited: $L.l4351 }[t.type] ??
+                                                t.type}
                                         </em>
                                     </li>
                                 ))}
@@ -769,11 +1060,24 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                     {wizard &&
                         m(AddPermissions, {
                             title: $L.l4354.replace("%name%", u.name),
-                            catalog: d.areas.map((a) => ({ key: a.key, label: a.label, permissions: a.permissions.map((p) => ({ key: p.key, label: p.label, description: p.description })) })),
-                            held: new Set(d.areas.flatMap((a) => a.permissions.filter((p) => p.sources.length).map((p) => permKey(a.key, p.key)))),
+                            catalog: d.areas.map((a) => ({
+                                key: a.key,
+                                label: a.label,
+                                permissions: a.permissions.map((p) => ({
+                                    key: p.key,
+                                    label: p.label,
+                                    description: p.description,
+                                })),
+                            })),
+                            held: new Set(
+                                d.areas.flatMap((a) =>
+                                    a.permissions.filter((p) => p.sources.length).map((p) => permKey(a.key, p.key)),
+                                ),
+                            ),
                             withExpiry: true,
                             onclose: () => (wizard = false),
-                            onsubmit: (keys, expiresAt, reason) => setAdded([...addedKeys(), ...keys], expiresAt, reason),
+                            onsubmit: (keys, expiresAt, reason) =>
+                                setAdded([...addedKeys(), ...keys], expiresAt, reason),
                         })}
                     {rolePicker &&
                         m(RolePicker, {
@@ -785,7 +1089,9 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 return api<UserDetail>(
                                     `/access/users/${attrs.id}/roles`,
                                     "PUT",
-                                    makePrimary ? { primaryRoleId: id, roleIds: [...extras, prim].filter((x) => x != id) } : { primaryRoleId: prim, roleIds: [...extras, id] },
+                                    makePrimary
+                                        ? { primaryRoleId: id, roleIds: [...extras, prim].filter((x) => x != id) }
+                                        : { primaryRoleId: prim, roleIds: [...extras, id] },
                                 ).then((r) => ((d = r), (error = ""), m.redraw()));
                             },
                         })}
@@ -802,12 +1108,18 @@ const TeamsSection: m.ClosureComponent = () => {
         error = "",
         creating = false,
         form = { name: "", description: "", parentKey: "" };
-    const load = () => api<{ teams: Array<TeamRow>; canCreate: boolean }>("/access/teams").then((r) => (data = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    const load = () =>
+        api<{ teams: Array<TeamRow>; canCreate: boolean }>("/access/teams")
+            .then((r) => (data = r))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
     load();
     const tree = (teams: Array<TeamRow>) => {
         const out: Array<{ t: TeamRow; depth: number }> = [];
         const walk = (parent: string | undefined, depth: number) =>
-            teams.filter((t) => (t.parentKey ?? undefined) == parent).forEach((t) => (out.push({ t, depth }), walk(t.key, depth + 1)));
+            teams
+                .filter((t) => (t.parentKey ?? undefined) == parent)
+                .forEach((t) => (out.push({ t, depth }), walk(t.key, depth + 1)));
         walk(undefined, 0);
         return out;
     };
@@ -819,8 +1131,15 @@ const TeamsSection: m.ClosureComponent = () => {
                     {data?.canCreate && (
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-primary"
-                            onclick={() => ((creating = true), (form = { name: "", description: "", parentKey: data!.teams.find((t) => t.everyone)?.key ?? "" }))}
+                            class="vp:btn vp:btn-primary vp:btn-sm"
+                            onclick={() => (
+                                (creating = true),
+                                (form = {
+                                    name: "",
+                                    description: "",
+                                    parentKey: data!.teams.find((t) => t.everyone)?.key ?? "",
+                                })
+                            )}
                         >
                             <i class={$A.icons.ui.plus} /> {$L.l4356}
                         </button>
@@ -841,15 +1160,25 @@ const TeamsSection: m.ClosureComponent = () => {
                         {!data
                             ? [1, 2, 3].map(() => (
                                   <tr>
-                                      <td colspan="4"><p class="vp:skeleton vp:h-6" /></td>
+                                      <td colspan="4">
+                                          <p class="vp:h-6 vp:skeleton" />
+                                      </td>
                                   </tr>
                               ))
                             : tree(data.teams).map(({ t, depth }) => (
                                   <tr onclick={() => go(`/access/teams/${t.key}`)}>
                                       <td>
                                           <span data-tree style={`padding-left:${depth * 22}px`}>
-                                              {depth > 0 && <i data-branch class="vp:i-[hugeicons--arrow-move-down-right]" />}
-                                              <i class={t.everyone ? "vp:i-[hugeicons--building-03]" : "vp:i-[hugeicons--user-group]"} />
+                                              {depth > 0 && (
+                                                  <i data-branch class="vp:i-[hugeicons--arrow-move-down-right]" />
+                                              )}
+                                              <i
+                                                  class={
+                                                      t.everyone
+                                                          ? "vp:i-[hugeicons--building-03]"
+                                                          : "vp:i-[hugeicons--user-group]"
+                                                  }
+                                              />
                                               <span>
                                                   <b>{t.name}</b>
                                                   {t.description && <small>{t.description}</small>}
@@ -858,7 +1187,12 @@ const TeamsSection: m.ClosureComponent = () => {
                                       </td>
                                       <td>
                                           {t.members}
-                                          {t.maintainers > 0 && <small> · {t.maintainers} {$L.l4360}</small>}
+                                          {t.maintainers > 0 && (
+                                              <small>
+                                                  {" "}
+                                                  · {t.maintainers} {$L.l4360}
+                                              </small>
+                                          )}
                                       </td>
                                       <td>{t.permissions}</td>
                                       <td>{t.children}</td>
@@ -876,10 +1210,16 @@ const TeamsSection: m.ClosureComponent = () => {
                             icon: "vp:i-[hugeicons--user-group]",
                             onclose: () => (creating = false),
                             footer: [
-                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (creating = false)}>{$L.l4312}</button>,
                                 <button
                                     type="button"
-                                    class="vp:btn vp:btn-sm vp:btn-primary"
+                                    class="vp:btn vp:btn-ghost vp:btn-sm"
+                                    onclick={() => (creating = false)}
+                                >
+                                    {$L.l4312}
+                                </button>,
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-primary vp:btn-sm"
                                     disabled={form.name.trim().length < 2}
                                     onclick={() =>
                                         api<TeamDetail>("/access/teams", "POST", form)
@@ -894,15 +1234,28 @@ const TeamsSection: m.ClosureComponent = () => {
                         <div data-form>
                             <label>
                                 <span>{$L.l064}</span>
-                                <input class="vp:input vp:input-sm vp:w-full" value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} placeholder={$L.l4362} />
+                                <input
+                                    class="vp:input vp:w-full vp:input-sm"
+                                    value={form.name}
+                                    oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
+                                    placeholder={$L.l4362}
+                                />
                             </label>
                             <label>
                                 <span>{$L.l4363}</span>
-                                <input class="vp:input vp:input-sm vp:w-full" value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                <input
+                                    class="vp:input vp:w-full vp:input-sm"
+                                    value={form.description}
+                                    oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)}
+                                />
                             </label>
                             <label>
                                 <span>{$L.l4364}</span>
-                                <select class="vp:select vp:select-sm vp:w-full" value={form.parentKey} onchange={(e: Event) => (form.parentKey = (e.target as HTMLSelectElement).value)}>
+                                <select
+                                    class="vp:select vp:w-full vp:select-sm"
+                                    value={form.parentKey}
+                                    onchange={(e: Event) => (form.parentKey = (e.target as HTMLSelectElement).value)}
+                                >
                                     {tree(data.teams).map(({ t, depth }) => (
                                         <option value={t.key}>{`${"  ".repeat(depth)}${t.name}`}</option>
                                     ))}
@@ -927,18 +1280,34 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         form = { name: "", description: "", parentKey: "" };
     const load = () =>
         api<TeamDetail>(`/access/teams/${attrs.id}`)
-            .then((r) => ((d = r), (form = { name: r.team.name, description: r.team.description ?? "", parentKey: r.team.parentKey ?? "" })))
+            .then(
+                (r) => (
+                    (d = r),
+                    (form = {
+                        name: r.team.name,
+                        description: r.team.description ?? "",
+                        parentKey: r.team.parentKey ?? "",
+                    })
+                ),
+            )
             .catch((e) => (error = errorOf(e)))
             .finally(m.redraw);
     load();
-    api<{ teams: Array<TeamRow> }>("/access/teams").then((r) => ((all = r.teams), m.redraw())).catch(() => undefined);
+    api<{ teams: Array<TeamRow> }>("/access/teams")
+        .then((r) => ((all = r.teams), m.redraw()))
+        .catch(() => undefined);
     const save = (p: Promise<TeamDetail>) =>
-        p.then((r) => ((d = r), (error = ""))).catch((e) => (error = errorOf(e))).finally(m.redraw);
-    const setMembers = (members: Array<{ userId: string; type: string }>) => save(api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", { members }));
+        p
+            .then((r) => ((d = r), (error = "")))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    const setMembers = (members: Array<{ userId: string; type: string }>) =>
+        save(api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", { members }));
     const current = () => d!.members.map((x) => ({ userId: x.id, type: x.type }));
     return {
         view: () => {
-            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            if (!d)
+                return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:h-40 vp:skeleton" />}</div>;
             const t = d.team;
             return (
                 <div data-section>
@@ -1005,7 +1374,11 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <p data-explain>{$L.l4368}</p>
                                 {d.canManageMembers && (
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (picker = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => (picker = true)}
+                                    >
                                         <i class={$A.icons.ui.plus} /> {$L.l4369}
                                     </button>
                                 )}
@@ -1035,10 +1408,20 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                             <td>
                                                 {d!.canManageMembers ? (
                                                     <select
-                                                        class="vp:select vp:select-xs vp:w-auto"
+                                                        class="vp:select vp:w-auto vp:select-xs"
                                                         value={x.type}
                                                         onchange={(e: Event) =>
-                                                            setMembers(current().map((c) => (c.userId == x.id ? { ...c, type: (e.target as HTMLSelectElement).value } : c)))
+                                                            setMembers(
+                                                                current().map((c) =>
+                                                                    c.userId == x.id
+                                                                        ? {
+                                                                              ...c,
+                                                                              type: (e.target as HTMLSelectElement)
+                                                                                  .value,
+                                                                          }
+                                                                        : c,
+                                                                ),
+                                                            )
                                                         }
                                                     >
                                                         <option value="member">{$L.l4321}</option>
@@ -1052,7 +1435,14 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                             </td>
                                             <td>
                                                 {d!.canManageMembers && (
-                                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l4371} onclick={() => setMembers(current().filter((c) => c.userId != x.id))}>
+                                                    <button
+                                                        type="button"
+                                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                        title={$L.l4371}
+                                                        onclick={() =>
+                                                            setMembers(current().filter((c) => c.userId != x.id))
+                                                        }
+                                                    >
                                                         <i class={$A.icons.ui.cancelX} />
                                                     </button>
                                                 )}
@@ -1076,7 +1466,11 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <p data-explain>{t.everyone ? $L.l4373 : $L.l4374}</p>
                                 {d.canEdit && (
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => (wizard = true)}
+                                    >
                                         <i class={$A.icons.ui.plus} /> {$L.l4342}
                                     </button>
                                 )}
@@ -1087,7 +1481,11 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 inherited: d.inherited,
                                 canEdit: d.canEdit,
                                 onremove: (k) =>
-                                    save(api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes(scopesToKeys(d!.permissions).filter((x) => x != k)) })),
+                                    save(
+                                        api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", {
+                                            scopes: keysToScopes(scopesToKeys(d!.permissions).filter((x) => x != k)),
+                                        }),
+                                    ),
                             })}
                         </div>
                     )}
@@ -1119,16 +1517,35 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-form>
                                 <label>
                                     <span>{$L.l064}</span>
-                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                                    <input
+                                        class="vp:input vp:w-full vp:input-sm"
+                                        disabled={!d.canEdit}
+                                        value={form.name}
+                                        oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
+                                    />
                                 </label>
                                 <label>
                                     <span>{$L.l4363}</span>
-                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                    <input
+                                        class="vp:input vp:w-full vp:input-sm"
+                                        disabled={!d.canEdit}
+                                        value={form.description}
+                                        oninput={(e: Event) =>
+                                            (form.description = (e.target as HTMLInputElement).value)
+                                        }
+                                    />
                                 </label>
                                 {!t.everyone && (
                                     <label>
                                         <span>{$L.l4364}</span>
-                                        <select class="vp:select vp:select-sm vp:w-full" disabled={!d.canEdit} value={form.parentKey} onchange={(e: Event) => (form.parentKey = (e.target as HTMLSelectElement).value)}>
+                                        <select
+                                            class="vp:select vp:w-full vp:select-sm"
+                                            disabled={!d.canEdit}
+                                            value={form.parentKey}
+                                            onchange={(e: Event) =>
+                                                (form.parentKey = (e.target as HTMLSelectElement).value)
+                                            }
+                                        >
                                             {all
                                                 .filter((x) => x.key != t.key)
                                                 .map((x) => (
@@ -1142,8 +1559,10 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                     <div>
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-sm vp:btn-primary"
-                                            onclick={() => save(api<TeamDetail>(`/access/teams/${attrs.id}`, "PUT", form))}
+                                            class="vp:btn vp:btn-primary vp:btn-sm"
+                                            onclick={() =>
+                                                save(api<TeamDetail>(`/access/teams/${attrs.id}`, "PUT", form))
+                                            }
                                         >
                                             {$L.l4378}
                                         </button>
@@ -1156,7 +1575,11 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                         <b>{$L.l4379}</b>
                                         <small>{$L.l4380}</small>
                                     </div>
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-error vp:btn-outline" onclick={() => (confirm = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-outline vp:btn-error vp:btn-sm"
+                                        onclick={() => (confirm = true)}
+                                    >
                                         {$L.l4379}
                                     </button>
                                 </div>
@@ -1171,9 +1594,9 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             held: new Set([...scopesToKeys(d.permissions), ...d.inherited.map((x) => x.key)]),
                             onclose: () => (wizard = false),
                             onsubmit: (keys) =>
-                                api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]) }).then(
-                                    (r) => ((d = r), m.redraw()),
-                                ),
+                                api<TeamDetail>(`/access/teams/${attrs.id}/permissions`, "PUT", {
+                                    scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]),
+                                }).then((r) => ((d = r), m.redraw())),
                         })}
                     {picker &&
                         m(PeoplePicker, {
@@ -1182,9 +1605,9 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             withType: true,
                             onclose: () => (picker = false),
                             onpick: (ids, type) =>
-                                api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", { members: [...current(), ...ids.map((id) => ({ userId: id, type }))] }).then(
-                                    (r) => ((d = r), m.redraw()),
-                                ),
+                                api<TeamDetail>(`/access/teams/${attrs.id}/members`, "PUT", {
+                                    members: [...current(), ...ids.map((id) => ({ userId: id, type }))],
+                                }).then((r) => ((d = r), m.redraw())),
                         })}
                     {confirm &&
                         m(ConfirmDelete, {
@@ -1206,14 +1629,21 @@ const RolesSection: m.ClosureComponent = () => {
         error = "",
         creating = false,
         form = { name: "", description: "" };
-    api<Array<RoleRow>>("/access/roles").then((r) => (rows = r)).catch((e) => (error = errorOf(e))).finally(m.redraw);
+    api<Array<RoleRow>>("/access/roles")
+        .then((r) => (rows = r))
+        .catch((e) => (error = errorOf(e)))
+        .finally(m.redraw);
     return {
         view: () => (
             <div data-section>
                 <header data-section-head>
                     <h2>{$L.l036}</h2>
                     {$U.auth.can($A.permissions.roleCreate, $A.scopes.roles) && (
-                        <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => ((creating = true), (form = { name: "", description: "" }))}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
+                            onclick={() => ((creating = true), (form = { name: "", description: "" }))}
+                        >
                             <i class={$A.icons.ui.plus} /> {$L.l4383}
                         </button>
                     )}
@@ -1233,7 +1663,9 @@ const RolesSection: m.ClosureComponent = () => {
                         {!rows
                             ? [1, 2, 3].map(() => (
                                   <tr>
-                                      <td colspan="4"><p class="vp:skeleton vp:h-6" /></td>
+                                      <td colspan="4">
+                                          <p class="vp:h-6 vp:skeleton" />
+                                      </td>
                                   </tr>
                               ))
                             : rows.map((r) => (
@@ -1242,7 +1674,9 @@ const RolesSection: m.ClosureComponent = () => {
                                           <span data-who>
                                               <i class="vp:i-[hugeicons--user-shield-01]" />
                                               <b>{r.name}</b>
-                                              <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                                              <em data-kind={r.technical ? "technical" : "business"}>
+                                                  {r.technical ? $L.l4385 : $L.l4386}
+                                              </em>
                                           </span>
                                       </td>
                                       <td>{r.members}</td>
@@ -1263,13 +1697,24 @@ const RolesSection: m.ClosureComponent = () => {
                             icon: "vp:i-[hugeicons--user-shield-01]",
                             onclose: () => (creating = false),
                             footer: [
-                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (creating = false)}>{$L.l4312}</button>,
                                 <button
                                     type="button"
-                                    class="vp:btn vp:btn-sm vp:btn-primary"
+                                    class="vp:btn vp:btn-ghost vp:btn-sm"
+                                    onclick={() => (creating = false)}
+                                >
+                                    {$L.l4312}
+                                </button>,
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-primary vp:btn-sm"
                                     disabled={form.name.trim().length < 2}
                                     onclick={() =>
-                                        api<any>("/roles", "POST", { name: form.name.trim(), note: form.description.trim(), status: "active", scopes: {} })
+                                        api<any>("/roles", "POST", {
+                                            name: form.name.trim(),
+                                            note: form.description.trim(),
+                                            status: "active",
+                                            scopes: {},
+                                        })
                                             .then((r) => go(`/access/roles/${r?.id ?? r?.data?.id}?tab=permissions`))
                                             .catch((e) => ((error = errorOf(e)), (creating = false), m.redraw()))
                                     }
@@ -1281,11 +1726,20 @@ const RolesSection: m.ClosureComponent = () => {
                         <div data-form>
                             <label>
                                 <span>{$L.l064}</span>
-                                <input class="vp:input vp:input-sm vp:w-full" value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} placeholder={$L.l4387} />
+                                <input
+                                    class="vp:input vp:w-full vp:input-sm"
+                                    value={form.name}
+                                    oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
+                                    placeholder={$L.l4387}
+                                />
                             </label>
                             <label>
                                 <span>{$L.l4363}</span>
-                                <input class="vp:input vp:input-sm vp:w-full" value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                <input
+                                    class="vp:input vp:w-full vp:input-sm"
+                                    value={form.description}
+                                    oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)}
+                                />
                             </label>
                         </div>,
                     )}
@@ -1309,11 +1763,16 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
             .finally(m.redraw);
     load();
     const save = (p: Promise<RoleDetail>) =>
-        p.then((r) => ((d = r), (error = ""))).catch((e) => (error = errorOf(e))).finally(m.redraw);
-    const setScopes = (keys: Array<string>) => save(api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes(keys) }));
+        p
+            .then((r) => ((d = r), (error = "")))
+            .catch((e) => (error = errorOf(e)))
+            .finally(m.redraw);
+    const setScopes = (keys: Array<string>) =>
+        save(api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes(keys) }));
     return {
         view: () => {
-            if (!d) return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:skeleton vp:h-40" />}</div>;
+            if (!d)
+                return <div data-section>{error ? <p data-error>{error}</p> : <p class="vp:h-40 vp:skeleton" />}</div>;
             const r = d.role;
             return (
                 <div data-section>
@@ -1326,7 +1785,10 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                         </span>
                         <div>
                             <h2>
-                                {r.name} <em data-kind={r.technical ? "technical" : "business"}>{r.technical ? $L.l4385 : $L.l4386}</em>
+                                {r.name}{" "}
+                                <em data-kind={r.technical ? "technical" : "business"}>
+                                    {r.technical ? $L.l4385 : $L.l4386}
+                                </em>
                             </h2>
                             <small>{r.description}</small>
                         </div>
@@ -1364,7 +1826,11 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <p data-explain>{$L.l4388}</p>
                                 {d.canManageMembers && (
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (picker = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => (picker = true)}
+                                    >
                                         <i class={$A.icons.ui.plus} /> {$L.l4369}
                                     </button>
                                 )}
@@ -1400,7 +1866,14 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                         type="button"
                                                         class="vp:btn vp:btn-ghost vp:btn-xs"
                                                         title={$L.l4371}
-                                                        onclick={() => save(api<RoleDetail>(`/access/roles/${attrs.id}/members/${x.id}`, "DELETE"))}
+                                                        onclick={() =>
+                                                            save(
+                                                                api<RoleDetail>(
+                                                                    `/access/roles/${attrs.id}/members/${x.id}`,
+                                                                    "DELETE",
+                                                                ),
+                                                            )
+                                                        }
                                                     >
                                                         <i class={$A.icons.ui.cancelX} />
                                                     </button>
@@ -1425,7 +1898,11 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <p data-explain>{$L.l4390}</p>
                                 {d.canEdit && (
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" onclick={() => (wizard = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => (wizard = true)}
+                                    >
                                         <i class={$A.icons.ui.plus} /> {$L.l4342}
                                     </button>
                                 )}
@@ -1444,19 +1921,36 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-form>
                                 <label>
                                     <span>{$L.l064}</span>
-                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                                    <input
+                                        class="vp:input vp:w-full vp:input-sm"
+                                        disabled={!d.canEdit}
+                                        value={form.name}
+                                        oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
+                                    />
                                 </label>
                                 <label>
                                     <span>{$L.l4363}</span>
-                                    <input class="vp:input vp:input-sm vp:w-full" disabled={!d.canEdit} value={form.description} oninput={(e: Event) => (form.description = (e.target as HTMLInputElement).value)} />
+                                    <input
+                                        class="vp:input vp:w-full vp:input-sm"
+                                        disabled={!d.canEdit}
+                                        value={form.description}
+                                        oninput={(e: Event) =>
+                                            (form.description = (e.target as HTMLInputElement).value)
+                                        }
+                                    />
                                 </label>
                                 {d.canEdit && (
                                     <div>
                                         <button
                                             type="button"
-                                            class="vp:btn vp:btn-sm vp:btn-primary"
+                                            class="vp:btn vp:btn-primary vp:btn-sm"
                                             onclick={() =>
-                                                api(`/roles/${attrs.id}`, "PUT", { name: form.name.trim(), note: form.description.trim(), status: d!.role.status || "active", scopes: d!.permissions })
+                                                api(`/roles/${attrs.id}`, "PUT", {
+                                                    name: form.name.trim(),
+                                                    note: form.description.trim(),
+                                                    status: d!.role.status || "active",
+                                                    scopes: d!.permissions,
+                                                })
                                                     .then(load)
                                                     .catch((e) => ((error = errorOf(e)), m.redraw()))
                                             }
@@ -1472,7 +1966,12 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                         <b>{$L.l4391}</b>
                                         <small>{d.members.length ? $L.l4392 : $L.l4393}</small>
                                     </div>
-                                    <button type="button" class="vp:btn vp:btn-sm vp:btn-error vp:btn-outline" disabled={d.members.length > 0} onclick={() => (confirm = true)}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-outline vp:btn-error vp:btn-sm"
+                                        disabled={d.members.length > 0}
+                                        onclick={() => (confirm = true)}
+                                    >
                                         {$L.l4391}
                                     </button>
                                 </div>
@@ -1487,16 +1986,19 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             held: new Set(scopesToKeys(d.permissions)),
                             onclose: () => (wizard = false),
                             onsubmit: (keys) =>
-                                api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", { scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]) }).then(
-                                    (x) => ((d = x), m.redraw()),
-                                ),
+                                api<RoleDetail>(`/access/roles/${attrs.id}/permissions`, "PUT", {
+                                    scopes: keysToScopes([...scopesToKeys(d!.permissions), ...keys]),
+                                }).then((x) => ((d = x), m.redraw())),
                         })}
                     {picker &&
                         m(PeoplePicker, {
                             title: $L.l4369,
                             exclude: new Set(d.members.map((x) => x.id)),
                             onclose: () => (picker = false),
-                            onpick: (ids) => api<RoleDetail>(`/access/roles/${attrs.id}/members`, "POST", { userIds: ids }).then((x) => ((d = x), m.redraw())),
+                            onpick: (ids) =>
+                                api<RoleDetail>(`/access/roles/${attrs.id}/members`, "POST", { userIds: ids }).then(
+                                    (x) => ((d = x), m.redraw()),
+                                ),
                         })}
                     {confirm &&
                         m(ConfirmDelete, {
@@ -1521,6 +2023,17 @@ export const AccessManagementPage: m.Component = {
             ["users", $L.l037, "vp:i-[hugeicons--user-multiple]"],
             ["teams", $L.l4334, "vp:i-[hugeicons--user-group]"],
             ["roles", $L.l036, "vp:i-[hugeicons--user-shield-01]"],
+            ["domains", $L.l5125, "vp:i-[hugeicons--building-03]"],
+            ["requests", $L.l4398, "vp:i-[hugeicons--key-01]"],
+            ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
+            // who holds access to products and connections, for how long, and whether they use it (was Settings → Governance)
+            ...($U.auth.can($A.permissions.governancePage, $A.scopes.governance)
+                ? [["risk", $L.l854, "vp:i-[hugeicons--security-lock]"] as [string, string, string]]
+                : []),
+            ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
+            ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
+            ["support", $L.l5664, "vp:i-[hugeicons--customer-support]"],
+            ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]"],
         ];
         return m(
             PageWrapper,
@@ -1541,7 +2054,7 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                     <h6>{$L.l4396}</h6>
                     <ul data-soon>
-                        {[$L.l4397, $L.l4398, $L.l4399, $L.l4400].map((l) => (
+                        {[$L.l4399].map((l) => (
                             <li>
                                 <span>{l}</span>
                             </li>
@@ -1549,17 +2062,38 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                 </aside>
                 <main>
-                    {section == "users"
-                        ? id
-                            ? m(UserPage, { id, key: `u${id}` })
-                            : m(UsersSection, { key: "users" })
-                        : section == "teams"
-                          ? id
-                              ? m(TeamPage, { id, key: `t${id}` })
-                              : m(TeamsSection, { key: "teams" })
-                          : id
-                            ? m(RolePage, { id, key: `r${id}` })
-                            : m(RolesSection, { key: "roles" })}
+                    {section == "risk"
+                        ? $U.auth.can($A.permissions.productPermissionsList, $A.scopes.products)
+                            ? m(AccessRisk, { key: "risk" })
+                            : m(PagePlaceholder, { theme: "info", icon: $A.icons.ui.shieldDT, title: $L.l854, description: $L.l021 })
+                        : section == "audit"
+                        ? m(AuditLogSection, { key: "audit" })
+                        : section == "support"
+                        ? m(SupportAccessSection, { key: "support" })
+                        : section == "integrations"
+                        ? m(IntegrationsSection, { key: "integrations" })
+                        : section == "security"
+                        ? m(MfaSection, { key: "security" })
+                        : section == "domains" || section == "departments"
+                        ? m(DepartmentsSection, { key: "domains" })
+                        : section == "requests"
+                          ? m(AccessRequestsSection, {
+                                key: "requests",
+                                newProduct: m.route.param("new") as string | undefined,
+                            })
+                          : section == "data"
+                            ? m(DataAccessSection, { key: "data" })
+                            : section == "users"
+                              ? id
+                                  ? m(UserPage, { id, key: `u${id}` })
+                                  : m(UsersSection, { key: "users" })
+                              : section == "teams"
+                                ? id
+                                    ? m(TeamPage, { id, key: `t${id}` })
+                                    : m(TeamsSection, { key: "teams" })
+                                : id
+                                  ? m(RolePage, { id, key: `r${id}` })
+                                  : m(RolesSection, { key: "roles" })}
                 </main>
             </section>,
         );

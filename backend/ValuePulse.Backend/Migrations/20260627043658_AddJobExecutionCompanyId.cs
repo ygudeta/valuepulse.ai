@@ -17,7 +17,7 @@ namespace ValuePulse.Backend.API.Migrations
                 nullable: false,
                 defaultValue: 0L);
 
-            migrationBuilder.Sql("UPDATE \"JobExecutions\" SET \"CompanyId\" = 6 WHERE \"CompanyId\" = 0");
+            migrationBuilder.Sql("UPDATE \"JobExecutions\" SET \"CompanyId\" = 6 WHERE \"CompanyId\" = 0;");
         }
 
         /// <inheritdoc />

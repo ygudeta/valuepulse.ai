@@ -328,8 +328,10 @@ export const WorkIq = {
                 background: true,
             }),
         /** a comment written into the file by the server (commenters and up) */
-        addComment: (id: string, body: { text: string; block?: number; sheet?: string; cell?: string; slide?: number }) =>
-            $U.http.query<WorkIq.File>({ method: "POST", url: "/workiq/files/:id/comments", params: { id }, body }),
+        addComment: (
+            id: string,
+            body: { text: string; block?: number; sheet?: string; cell?: string; slide?: number },
+        ) => $U.http.query<WorkIq.File>({ method: "POST", url: "/workiq/files/:id/comments", params: { id }, body }),
         teams: () => $U.http.query<Array<WorkIq.Team>>({ method: "GET", url: "/workiq/teams", background: true }),
         shareTeam: (id: string, teamKey: string, role: WorkIq.ShareRole | null) =>
             $U.http.query<Array<WorkIq.AccessEntry>>({
@@ -415,6 +417,12 @@ export const WorkIq = {
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
             return res.arrayBuffer();
         },
+        /** a document with tabs as one Word file: every tab, each from a new page */
+        combined: async (id: string) => {
+            const res = await fetch(root() + `/workiq/files/${id}/combined`, { credentials: "include" });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+            return res.arrayBuffer();
+        },
         saveContent: async (idOrToken: string, bytes: ArrayBuffer, isPublic = false) => {
             const url = isPublic ? `/workiq/public/${idOrToken}/content` : `/workiq/files/${idOrToken}/content`;
             const res = await fetch(root() + url, {
@@ -491,7 +499,27 @@ export const WorkIq = {
             e.stopImmediatePropagation();
             if (Date.now() - last > 4000) ((last = Date.now()), onBlocked());
         };
-        const NAV = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Tab", "Escape", "Shift", "Control", "Alt", "Meta", "CapsLock", "F1", "F5", "F11", "F12"]);
+        const NAV = new Set([
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            "Tab",
+            "Escape",
+            "Shift",
+            "Control",
+            "Alt",
+            "Meta",
+            "CapsLock",
+            "F1",
+            "F5",
+            "F11",
+            "F12",
+        ]);
         // copy, select all, find, zoom (and print unless downloads are locked)
         const SAFE_COMBOS = new Set(["c", "a", "f", "+", "-", "=", "0", ...(noDownload ? [] : ["p"])]);
         win.addEventListener(
@@ -503,7 +531,8 @@ export const WorkIq = {
             },
             true,
         );
-        for (const type of ["paste", "cut", "drop", "beforeinput", "keypress", "contextmenu", "compositionstart"]) win.addEventListener(type, blocked, true);
+        for (const type of ["paste", "cut", "drop", "beforeinput", "keypress", "contextmenu", "compositionstart"])
+            win.addEventListener(type, blocked, true);
         win.addEventListener("dragover", (e) => e.preventDefault(), true);
         if (noDownload) {
             // the editor's own Download / Save as / Print: no file leaves through it
@@ -650,7 +679,8 @@ export const WorkIq = {
         const q = new URLSearchParams({ host: "parent" });
         author && q.set("author", author);
         // WorkIQ shows the name and owns sharing: the editors leave out their own title bar / Share / community button
-        if (app != "deckcraft") q.set("chrome", "none");
+        // spreadsheets: WorkIQ's own toolbar (the ribbon comes back with ui.hostRibbon, "All tools")
+        q.set("chrome", app == "gridcraft" || app == "deckcraft" ? "workiq" : "none");
         if (app == "pdfcraft") q.set("control", "1"); // PdfCraft's page API (window.pdfcraft) is opt-in
         return `/workiq/${app}/index.html?${q.toString()}`;
     },

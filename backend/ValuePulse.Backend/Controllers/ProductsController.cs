@@ -80,6 +80,17 @@ namespace ValuePulse.Backend.API.Controllers
                 .Where(p => p.CompanyId == _currentUser.CompanyId)
                 .AsQueryable();
 
+            // restricted products only for those they're shared with (and their owner and access managers)
+            var restrictedIds = await _context.Products.AsNoTracking()
+                .Where(p => p.CompanyId == _currentUser.CompanyId && (p.Audience == "restricted" || p.Sensitivity == "restricted")).Select(p => p.Id).ToListAsync();
+            if (restrictedIds.Count > 0)
+            {
+                var seen = await _resourceAccess.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product,
+                    restrictedIds.Select(x => x.ToString()).ToList(), new[] { "productsList" }, User);
+                var hidden = restrictedIds.Where(x => !(seen.TryGetValue(x.ToString(), out var k) && k.TryGetValue("productsList", out var ok) && ok)).ToList();
+                if (hidden.Count > 0) dbQuery = dbQuery.Where(p => !hidden.Contains(p.Id));
+            }
+
             // --- MULTI-VALUE FILTERING ---
             if (!string.IsNullOrEmpty(query?.Search))
             {
@@ -104,9 +115,31 @@ namespace ValuePulse.Backend.API.Controllers
                 dbQuery = dbQuery.Where(p => filter.Department.Contains(p.Department));
             }
 
+            if (filter?.Lifecycle?.Any() == true)
+            {
+                // the cards' condition: archived (status), certified (certification), otherwise draft
+                var lc = filter.Lifecycle.Select(x => x.Trim().ToLower()).ToList();
+                bool cert = lc.Contains("certified"), arch = lc.Contains("archived"), draft = lc.Contains("draft");
+                dbQuery = dbQuery.Where(p =>
+                    (arch && p.Status == "archived")
+                    || (cert && p.Status != "archived" && p.CertificationJson != null && (EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))
+                    || (draft && p.Status != "archived" && (p.CertificationJson == null || !(EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))));
+            }
+
+            if (filter?.Sensitivity?.Any() == true)
+            {
+                // internal is stored as null (the default)
+                var sens = filter.Sensitivity.Select(x => x.Trim().ToLower()).ToList();
+                var withInternal = sens.Contains("internal");
+                dbQuery = dbQuery.Where(p => (withInternal && (p.Sensitivity == null || p.Sensitivity == "internal")) || (p.Sensitivity != null && sens.Contains(p.Sensitivity)));
+            }
+
             if (filter?.Certified.HasValue == true)
             {
-                dbQuery = dbQuery.Where(p => (p.Certification != null && p.Certification.Status == "certified") == filter.Certified.Value);
+                // Certification is a computed property over CertificationJson; filter on the stored JSON
+                dbQuery = filter.Certified.Value
+                    ? dbQuery.Where(p => p.CertificationJson != null && (EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)))
+                    : dbQuery.Where(p => p.CertificationJson == null || !(EF.Functions.JsonContains(p.CertificationJson, CertifiedJson) || EF.Functions.JsonContains(p.CertificationJson, CertifiedJsonLower)));
             }
 
             // Existing Relationship Filters
@@ -258,6 +291,7 @@ namespace ValuePulse.Backend.API.Controllers
                             ChatContext = aiResult.ChatContext,
                             Status = assetPayload.Status,
                             Department = assetPayload.Department,
+                            Sensitivity = SensitivityOf(payload),
                             Approvals = assetPayload.Approvals,
                             Custodians = custodians,
                             OwnerId = _currentUser.UserId,
@@ -344,6 +378,7 @@ namespace ValuePulse.Backend.API.Controllers
                         ChatContext = aiResult.ChatContext,
                         Status = threeSixtyPayload.Status,
                         Department = threeSixtyPayload.Department,
+                        Sensitivity = SensitivityOf(payload),
                         Approvals = threeSixtyPayload.Approvals,
                         Custodians = custodians,
                         OwnerId = _currentUser.UserId,
@@ -391,6 +426,11 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 return BadRequest("The 'kit' query parameter ('asset' or '360') is required.");
             }
+
+            // sensitivity from the edit form (owner or access managers only; others keep the current label)
+            if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("sensitivity", out var sensEl) && sensEl.ValueKind == JsonValueKind.String
+                && CanChangeAudience(productDb))
+                productDb.Sensitivity = SensitivityOf(payload);
 
             // --- Change Detection Logic (Optimization) ---
             // We capture the old state to decide if we need to run the heavy discovery job later.
@@ -475,6 +515,7 @@ namespace ValuePulse.Backend.API.Controllers
                                 ChatContext = aiResult.ChatContext,
                                 Status = assetPayload.Status,
                                 Department = assetPayload.Department,
+                                Sensitivity = productDb.Sensitivity,
                                 Approvals = assetPayload.Approvals,
                                 Custodians = custodians,
                                 OwnerId = productDb.OwnerId,
@@ -664,7 +705,7 @@ namespace ValuePulse.Backend.API.Controllers
         /// <summary>The glossary with its versions, certification, any held-back AI suggestion, and who can review it.</summary>
         private async Task<Glossary> GlossaryResponse(ProductDB product)
         {
-            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Id != _currentUser.UserId)
+            var reviewers = await _context.Users.Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service" && u.Id != _currentUser.UserId)
                 .OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200).ToListAsync();
             return new Glossary { Id = product.Id.ToString(), Content = product.Glossary ?? "", Governance = product.GlossaryGovernance, Reviewers = reviewers, Me = _currentUser.UserId };
         }
@@ -999,6 +1040,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = assetLight.Status,
                     Kit = assetLight.Kit,
                     Certification = assetLight.Certification,
+                    Sensitivity = assetLight.Sensitivity,
                     Department = assetLight.Department,
                     Connection = assetLight.Connection,
                     Repository = assetLight.Repository,
@@ -1021,6 +1063,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = threeSixtyLight.Status,
                     Kit = threeSixtyLight.Kit,
                     Certification = threeSixtyLight.Certification,
+                    Sensitivity = threeSixtyLight.Sensitivity,
                     Department = threeSixtyLight.Department,
                     Assets = threeSixtyLight.Assets,
                     Sla = product.Sla,
@@ -1079,6 +1122,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Status = product.Status,
                     Kit = product.Kit,
                     Certification = certification,
+                    Sensitivity = product.Sensitivity ?? "internal",
                     Department = department,
                     Connection = product.Connection != null ? MapConnectionDbToLight(product.Connection) : null,
 
@@ -1109,6 +1153,7 @@ namespace ValuePulse.Backend.API.Controllers
                 Status = product.Status,
                 Kit = product.Kit,
                 Certification = certification,
+                Sensitivity = product.Sensitivity ?? "internal",
                 Department = department,
                 Assets = assetProducts
 
@@ -1140,6 +1185,69 @@ namespace ValuePulse.Backend.API.Controllers
                 Image = platformInfo?.Image
             };
         }
+
+        /// <summary>Who can find the product and read its docs: "organization" (everyone; data on request) or "restricted"
+        /// (only the people, roles and departments it's shared with). The owner and access managers can change it.</summary>
+        [HttpGet("{id:long}/audience")]
+        public async Task<ActionResult> GetAudience(long id)
+        {
+            var p = await _context.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _currentUser.CompanyId);
+            if (p == null || !await _resourceAccess.HasProductPermissionAsync(id, "productDetailsRead", User)) return NotFound();
+            var deps = (await _context.Companies.AsNoTracking().Where(c => c.Id == _currentUser.CompanyId).Select(c => c.Departments).FirstOrDefaultAsync()) ?? new();
+            var dep = deps.Where(d => d.Id == p.Department).Select(d => new { id = d.Id, name = d.Name }).FirstOrDefault();
+            var tags = dep == null ? new List<DepartmentGroupDb>() : await _context.DepartmentGroups.AsNoTracking().Where(d => d.CompanyId == _currentUser.CompanyId && d.DepartmentId == dep.id).ToListAsync();
+            var roleNames = await _context.Roles.AsNoTracking().Where(r => r.CompanyId == _currentUser.CompanyId).ToDictionaryAsync(r => r.Id.ToString(), r => r.Name);
+            var teamNames = _teams == null ? new Dictionary<string, string>() : (await _teams.ListAsync(_currentUser.CompanyId)).ToDictionary(t => t.Key, t => t.Name);
+            return Ok(new
+            {
+                audience = p.Audience ?? "organization",
+                sensitivity = p.Sensitivity ?? "internal",
+                department = dep,
+                groups = tags.Select(t => new { kind = t.GroupKind, id = t.GroupId, level = t.Level, name = (t.GroupKind == "role" ? roleNames : teamNames).GetValueOrDefault(t.GroupId, t.GroupId) }),
+                canChange = CanChangeAudience(p),
+            });
+        }
+
+        public sealed class ProductAudiencePayload { public string? Audience { get; set; } public string? Sensitivity { get; set; } }
+
+        [HttpPut("{id:long}/audience")]
+        public async Task<ActionResult> SetAudience(long id, [FromBody] ProductAudiencePayload payload)
+        {
+            var p = await _context.Products.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _currentUser.CompanyId);
+            if (p == null) return NotFound();
+            if (!CanChangeAudience(p)) return StatusCode(403, new { message = "Only the product's owner or an access manager can change who can find it." });
+            if (payload.Audience != null)
+            {
+                var a = payload.Audience.Trim().ToLowerInvariant();
+                if (a is not ("organization" or "restricted")) return BadRequest(new { message = "Audience is organization or restricted." });
+                p.Audience = a == "organization" ? null : a;
+            }
+            if (payload.Sensitivity != null)
+            {
+                var sv = payload.Sensitivity.Trim().ToLowerInvariant();
+                if (sv is not ("internal" or "confidential" or "restricted")) return BadRequest(new { message = "Sensitivity is internal, confidential or restricted." });
+                p.Sensitivity = sv == "internal" ? null : sv;
+            }
+            await _context.SaveChangesAsync();
+            return await GetAudience(id);
+        }
+
+        private AccessTeamService? _teams => HttpContext.RequestServices.GetService(typeof(AccessTeamService)) as AccessTeamService;
+
+        /// <summary>CertificationJson (jsonb) of a certified product: {"Status":"certified",…} (camelCase too).</summary>
+        private const string CertifiedJson = "{\"Status\":\"certified\"}";
+        private const string CertifiedJsonLower = "{\"status\":\"certified\"}";
+
+        /// <summary>The form's sensitivity: internal (stored as null, the default), confidential or restricted.</summary>
+        private static string? SensitivityOf(JsonElement payload)
+        {
+            if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("sensitivity", out var el) || el.ValueKind != JsonValueKind.String) return null;
+            var v = (el.GetString() ?? "").Trim().ToLowerInvariant();
+            return v is "confidential" or "restricted" ? v : null;
+        }
+
+        private bool CanChangeAudience(ProductDB p) =>
+            p.OwnerId == _currentUser.UserId || JwtScopeClaims.HasScope(User, "products", "productPermissionCreate");
 
         [HttpGet("{id}/permissions")]
         public async Task<ActionResult<IReadOnlyList<ResourceGrantDto>>> ListProductGrants(long id)

@@ -1,4 +1,7 @@
 import m from "mithril";
+import { ColorPicker } from "@elements/ColorPicker";
+import { BIEditColors } from "@modules/bi/BIEditColors";
+import { BICalcEditor, calcAsField, removeCalc, replaceCalc, type BoardCalculation } from "@modules/bi/BICalcEditor";
 import { MAP_BASEMAPS, MAP_RAMPS, MAP_SHAPES, REGION_LEVELS, mapStyle, shapeSvg } from "@elements/MapBoard";
 import { semanticGroup, semanticOptions } from "@modules/bi/BIBoardPages";
 import { $L } from "@core/locales";
@@ -222,6 +225,51 @@ const MetricsList: m.Component<{
             measures = slot?.accept == "dimension" ? [] : semantic?.measures,
             columns = slot?.accept == "measure" ? [] : semantic?.columns,
             dimensions = slot?.accept == "measure" ? [] : semantic?.dimensions,
+            // calculated fields written on this board for this dataset (a slot that takes only measures gets only measures)
+            calcs = (((board as any).calculations ?? []) as Array<BoardCalculation>).filter(
+                (c) => c.semantic == widget.semantic && (!slot?.accept || slot.accept == c.kind),
+            ),
+            editCalc = (c: BoardCalculation) => {
+                document.body.click();
+                $U.dialog.open(BICalcEditor, {
+                    board,
+                    semantic: c.semantic,
+                    calc: c,
+                    onSave: (next: BoardCalculation) => {
+                        const users = replaceCalc(board, next);
+                        // this widget's own list (it may not be on the board yet)
+                        metrics?.forEach((f, i, arr) => f.id == next.id && (arr[i] = calcAsField(next)));
+                        $U.toast.open({
+                            type: "success",
+                            message: users.length ? $L.l5438.replace("%names%", users.join(", ")) : $L.l5370,
+                        });
+                        m.redraw();
+                    },
+                });
+            },
+            deleteCalc = (c: BoardCalculation) => {
+                document.body.click();
+                const { removed, usedBy } = removeCalc(board, c.id);
+                $U.toast.open(
+                    removed
+                        ? { type: "success", message: $L.l5439.replace("%name%", c.name) }
+                        : { type: "warning", message: $L.l5440.replace("%name%", c.name).replace("%names%", usedBy.join(", ")) },
+                );
+                m.redraw();
+            },
+            newCalc = () => {
+                document.body.click();
+                if (!widget.semantic) return;
+                $U.dialog.open(BICalcEditor, {
+                    board,
+                    semantic: widget.semantic,
+                    onSave: (c: BoardCalculation) => {
+                        ((board as any).calculations ??= []).push(c);
+                        if (!slot?.accept || slot.accept == c.kind) metrics?.push(calcAsField(c));
+                        m.redraw();
+                    },
+                });
+            },
             suggested = [
                 ...(dimensions ?? []).filter(fits).map((f) => ({ f, flag: "dimension" as const })),
                 ...(columns ?? []).filter(fits).map((f) => ({ f, flag: "column" as const })),
@@ -265,6 +313,46 @@ const MetricsList: m.Component<{
                                 <>
                                     <li data-menu-title>{$L.l1255}</li>
                                     {suggested.map(({ f, flag }) => m(SemanticItem, { metrics, semantic: f, flag }))}
+                                </>
+                            )}
+                            {/** Calculated fields on this board, and a new one */}
+                            {!!widget.semantic && (
+                                <>
+                                    <li data-menu-title>{$L.l5426}</li>
+                                    {calcs.map((c) => {
+                                        const f = calcAsField(c),
+                                            added = !!metrics?.find((x) => x.id == c.id);
+                                        return (
+                                            <li data-calc-item class={added ? "vp:menu-disabled" : undefined}>
+                                                <div>
+                                                    <button
+                                                        type="button"
+                                                        data-calc-add
+                                                        title={c.formula}
+                                                        onclick={() => {
+                                                            if (added) return;
+                                                            metrics?.push(f);
+                                                            document.body.click();
+                                                        }}
+                                                    >
+                                                        {m(SemanticProfile, { entity: f, profile: { small: true } })}
+                                                    </button>
+                                                    <button type="button" data-calc-edit title={$L.l044} onclick={(e: Event) => (e.stopPropagation(), editCalc(c))}>
+                                                        <i class="vp:i-[hugeicons--pencil-edit-02]" />
+                                                    </button>
+                                                    <button type="button" data-calc-delete title={$L.l045} onclick={(e: Event) => (e.stopPropagation(), deleteCalc(c))}>
+                                                        <i class="vp:i-[hugeicons--delete-02]" />
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                    <li data-new-calc>
+                                        <button type="button" onclick={newCalc}>
+                                            <i class="vp:i-[hugeicons--function]" />
+                                            {$L.l5427}
+                                        </button>
+                                    </li>
                                 </>
                             )}
                             {/** Columns */}
@@ -793,6 +881,23 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                 </div>
                             ),
                         ],
+                        // a chart with a second breakdown: the server draws it as colours (one bar per value) and keeps it here
+                        !(isTable || isPolar || isMap || isSeat || isPoint || isKPI) && !!widget.metrics?.single?.length && (
+                            <div class="FormControl" data-widget-metrics data-split-by>
+                                <span>
+                                    {$L.l5446}
+                                    <b>{widget.metrics.single.length}</b>
+                                </span>
+                                <small data-slot-hint>{$L.l5447}</small>
+                                {m(MetricsList, {
+                                    board,
+                                    widget,
+                                    metrics: widget.metrics.single,
+                                    title: $L.l5446,
+                                    slot: { accept: "dimension" },
+                                })}
+                            </div>
+                        ),
                         (isTable || isPolar || isMap || isSeat || isPoint || isKPI) && (
                             <div class="FormControl" data-widget-metrics>
                                 <span>
@@ -1555,20 +1660,16 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                                       />
                                                   ))
                                                   .concat(
-                                                      <label data-custom title={$L.l1218}>
-                                                          <i class="vp:i-[hugeicons--paint-board]" />
-                                                          <input
-                                                              type="color"
-                                                              value={
-                                                                  style.color.startsWith("#")
-                                                                      ? style.color
-                                                                      : (MAP_RAMPS[style.color] ?? MAP_RAMPS.blue)[3]
-                                                              }
-                                                              oninput={(e: Event) =>
-                                                                  setMap("color", (e.target as HTMLInputElement).value)
-                                                              }
-                                                          />
-                                                      </label>,
+                                                      <span data-custom title={$L.l1218}>
+                                                          {m(ColorPicker, {
+                                                              value: style.color.startsWith("#")
+                                                                  ? style.color
+                                                                  : (MAP_RAMPS[style.color] ?? MAP_RAMPS.blue)[3],
+                                                              palette: [...$U.color.palette(board.palette)],
+                                                              title: $L.l1218,
+                                                              onChange: (hex: string) => (setMap("color", hex), m.redraw()),
+                                                          })}
+                                                      </span>,
                                                   )}
                                     </div>
                                 </div>
@@ -1721,6 +1822,25 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                     m(
                         Section,
                         { title: $L.l1129 },
+                        // Tableau's Edit Colors: every value of the chart at once, kept by the board for all its charts
+                        <button
+                            type="button"
+                            class="vp:btn vp:justify-self-start vp:btn-xs"
+                            data-edit-colors-open
+                            onclick={() =>
+                                $U.dialog.open(BIEditColors, {
+                                    board,
+                                    widget,
+                                    onApply: (touched: Array<any>) => {
+                                        touched.forEach((w) => tryChartUpdate(w));
+                                        m.redraw();
+                                    },
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--colors]" />
+                            {$L.l5459}
+                        </button>,
                         series.some((item) => item?.custom) && (
                             <button
                                 type="button"
@@ -1744,22 +1864,28 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                             )?.map(
                                 (item) =>
                                     item && (
-                                        <label style={`--color:${item.color}`}>
-                                            <input
-                                                type="color"
-                                                value={item.color}
-                                                oninput={(event: Event) => {
-                                                    item.color = (event.target as HTMLInputElement).value;
+                                        m(
+                                            ColorPicker,
+                                            {
+                                                value: String(item.color ?? "#999999"),
+                                                palette: [...$U.color.palette(board.palette)],
+                                                onChange: (hex: string) => {
+                                                    item.color = hex;
                                                     item.rgb = $U.color.hexToRgbRaw(item.color);
                                                     // picked: kept when the board's palette changes, and after reload
                                                     item.custom = true;
                                                     tryChartUpdate(widget);
-                                                }}
-                                            />
-                                            {((widget as any).view?.dataset?.dimensions ?? []).find(
-                                                (d: any) => d?.name == item.name || d?.name == item.id,
-                                            )?.displayName ?? item.name}
-                                        </label>
+                                                    m.redraw();
+                                                },
+                                                label: String(
+                                                    ((widget as any).view?.dataset?.dimensions ?? []).find(
+                                                        (d: any) => d?.name == item.name || d?.name == item.id,
+                                                    )?.displayName ??
+                                                        item.name ??
+                                                        "",
+                                                ),
+                                            },
+                                        )
                                     ),
                             )}
                         </div>,

@@ -60,6 +60,8 @@ public sealed class WorkIqStorageLocationDto
 public sealed class WorkIqFileDto
 {
     public Guid Id { get; set; }
+    /// <summary>Set on a document tab: the document it belongs to (open that, on this tab).</summary>
+    public Guid? TabOfId { get; set; }
     public Guid? ParentId { get; set; }
     public string Name { get; set; } = "";
     public string Kind { get; set; } = "";
@@ -94,7 +96,7 @@ public sealed class WorkIqException : Exception
     public WorkIqException(int status, string message) : base(message) { Status = status; }
 }
 
-public sealed class WorkIqService
+public sealed partial class WorkIqService
 {
     public const long MaxUploadBytes = 200L * 1024 * 1024;
     private static readonly string[] Providers = { "local", "azure", "s3" };
@@ -429,6 +431,7 @@ public sealed class WorkIqService
         Owner = f.OwnerUserId == userId ? "me" : names?.GetValueOrDefault(f.OwnerUserId) ?? "",
         Role = RoleName(rank),
         PublicToken = rank >= Owner ? f.PublicToken : null, PublicRole = f.PublicRole, Version = f.Version,
+        TabOfId = f.TabOfId,
     };
 
     private async Task<List<WorkIqFileDto>> DtosAsync(long companyId, long userId, List<WorkIqFileDb> files, CancellationToken ct, int? inheritedRank = null)
@@ -467,7 +470,8 @@ public sealed class WorkIqService
     /// <summary>view: files (a folder's children) | recent | starred | shared | trash; q searches names across what you can open.</summary>
     public async Task<List<WorkIqFileDto>> ListAsync(long companyId, long userId, string view, Guid? parentId, string? q, CancellationToken ct)
     {
-        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId);
+        // a document's tabs belong to it and are never listed on their own
+        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.TabOfId == null);
         var myTeams = await TeamKeysAsync(companyId, userId);
         var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var reachable = all.Where(x => x.OwnerUserId == userId || sharedIds.Contains(x.Id));
@@ -823,11 +827,36 @@ public sealed class WorkIqService
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
             content = await CommentsOnlyAsync(f, content, ct, name ?? "");
         }
+        // comments typed in the editors' own comment boxes: @mentions there email people too (after the save)
+        byte[]? before = null, after = null;
+        if (Path.GetExtension(f.Name).ToLowerInvariant() is ".docx" or ".xlsx" or ".pptx" or ".pdf")
+        {
+            var buf = new MemoryStream();
+            await CopyLimitedAsync(content, buf, ct);
+            after = buf.ToArray();
+            content = new MemoryStream(after);
+            try
+            {
+                var (old, _, _) = await OpenAsync(f, ct);
+                await using (old) { var m = new MemoryStream(); await old.CopyToAsync(m, ct); before = m.ToArray(); }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { before = null; }
+        }
         await WriteAsync(f, content, ct, userId); f.UpdatedBy = userId;
+        if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
         await TouchAsync(f.Id, userId, false, true, ct);
         await _db.SaveChangesAsync(ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
+    }
+
+    /// <summary>The stored bytes of a file the person can comment on (the Comments panel reads in-file comments).</summary>
+    public async Task<(WorkIqFileDb File, byte[] Bytes)> BytesForCommentsAsync(long companyId, long userId, Guid id, CancellationToken ct)
+    {
+        var (f, _) = await AccessAsync(companyId, userId, id, Commenter, ct);
+        if (f.Kind == "folder" || f.StorageKey == null) return (f, Array.Empty<byte>());
+        var (stream, _, _) = await OpenAsync(f, ct);
+        await using (stream) { using var ms = new MemoryStream(); await stream.CopyToAsync(ms, ct); return (f, ms.ToArray()); }
     }
 
     /// <summary>Adds one comment (commenters and up) by writing it into the stored file: nothing else changes, and the
@@ -907,7 +936,9 @@ public sealed class WorkIqService
         await using (content)
         {
             var name = $"{Path.GetFileNameWithoutExtension(f.Name)} (copy){Path.GetExtension(f.Name)}";
-            return await CreateFileAsync(companyId, userId, target, name, content, ct);
+            var copy = await CreateFileAsync(companyId, userId, target, name, content, ct);
+            await CopyTabsAsync(f, copy.Id, userId, ct);
+            return copy;
         }
     }
 
@@ -920,8 +951,10 @@ public sealed class WorkIqService
         if (root.TrashedAt == null) throw new WorkIqException(409, "Move it to the trash first.");
         var all = new List<WorkIqFileDb> { root };
         for (var i = 0; i < all.Count; i++)
-            if (all[i].Kind == "folder")
-                all.AddRange(await _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.ParentId == all[i].Id).ToListAsync(ct));
+            if (all[i].Kind == "folder" || all[i].Kind == "document")
+                // a folder's contents; a document's tabs (their own files)
+                all.AddRange(await _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.ParentId == all[i].Id &&
+                                                                              (all[i].Kind == "folder" || x.TabOfId == all[i].Id)).ToListAsync(ct));
         if (all.Any(x => x.OwnerUserId != userId))
             throw new WorkIqException(409, "This folder holds files other people own. They can delete their own files, or move them out first.");
         foreach (var f in all.Where(x => x.StorageKey != null))
@@ -952,7 +985,7 @@ public sealed class WorkIqService
     /// </summary>
     public async Task<HomeDto> HomeAsync(long companyId, long userId, CancellationToken ct)
     {
-        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.TrashedAt == null);
+        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.TrashedAt == null && x.TabOfId == null);
         var myTeams = await TeamKeysAsync(companyId, userId);
         var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var reachable = all.Where(x => x.OwnerUserId == userId || sharedIds.Contains(x.Id));
@@ -1000,7 +1033,8 @@ public sealed class WorkIqService
     /// <summary>Numbers for the rail (Gmail style) and the storage meter.</summary>
     public async Task<CountsDto> CountsAsync(long companyId, long userId, CancellationToken ct)
     {
-        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId);
+        // a document's tabs belong to it and are never listed on their own
+        var all = _db.WorkIqFiles.AsNoTracking().Where(x => x.CompanyId == companyId && x.TabOfId == null);
         var myTeams = await TeamKeysAsync(companyId, userId);
         var sharedIds = SharesFor(userId, myTeams).Where(s => s.CompanyId == companyId && s.Role != "").Select(s => s.FileId);
         var opened = _db.WorkIqUserFiles.Where(u => u.UserId == userId && u.OpenedAt != null).Select(u => u.FileId);
@@ -1147,7 +1181,7 @@ public sealed class WorkIqService
     /// <summary>People in the company to share with (active users, excluding the caller).</summary>
     public async Task<List<PersonDto>> PeopleAsync(long companyId, long userId, string? q, CancellationToken ct)
     {
-        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Id != userId && u.Status == "active");
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Id != userId && u.Status == "active");
         if (!string.IsNullOrWhiteSpace(q))
             users = users.Where(u => EF.Functions.ILike(u.Name, "%" + q.Trim() + "%") || EF.Functions.ILike(u.Email, "%" + q.Trim() + "%"));
         return await users.OrderBy(u => u.Name).Take(20).Select(u => new PersonDto { Id = u.Id, Name = u.Name, Email = u.Email, Image = u.Image }).ToListAsync(ct);
@@ -1200,7 +1234,7 @@ public sealed class WorkIqService
         var svc = _services?.GetService<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
         if (svc == null) return new List<TeamDto>();
         var teams = await svc.ListAsync(companyId);
-        var people = await _db.Users.AsNoTracking().CountAsync(u => u.CompanyId == companyId, ct);
+        var people = await _db.Users.AsNoTracking().CountAsync(u => u.CompanyId == companyId && u.Kind != "service", ct);
         return teams.Select(t => new TeamDto
         {
             Key = t.Key, Name = t.Name, Everyone = t.Everyone,

@@ -159,7 +159,7 @@ public sealed class WorkIqNotify
             if (!string.IsNullOrWhiteSpace(threadText) && why == "replied")
                 body.Append($"<p style=\"font-size:13px;color:#5f6368;margin:0 0 10px;white-space:pre-wrap\">{E(threadText.Length > 400 ? threadText[..400] + "…" : threadText)}</p>");
             body.Append($"<div style=\"background:#f1f3f4;border-radius:8px;padding:12px 14px;margin:0 0 20px\"><b style=\"font-size:13px\">{E(from.Name)}</b><p style=\"font-size:14px;line-height:20px;margin:6px 0 0;white-space:pre-wrap\">{E(text)}</p></div>");
-            body.Append($"<a href=\"{E($"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
+            body.Append($"<a href=\"{E(threadId == Guid.Empty ? $"{App}/workiq/file/{f.Id}" : $"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
             body.Append("<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">You got this because of a comment in WorkIQ. Reply in the file.</p></div>");
             await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = body.ToString() }, ct);
             return null;
@@ -169,5 +169,29 @@ public sealed class WorkIqNotify
             _log.LogWarning("WorkIQ: comment notice for {File} not sent: {Message}", fileId, ex.Message);
             return "The notification couldn't be sent.";
         }
+    }
+
+    /// <summary>File › Email collaborators: the sender's message to everyone who can open the file (Docs style).
+    /// Returns how many got it.</summary>
+    public async Task<int> CollaboratorsAsync(long companyId, long fromUserId, Guid fileId, IEnumerable<long> people, string subject, string message, CancellationToken ct)
+    {
+        var sent = 0;
+        try
+        {
+            var f = await _db.WorkIqFiles.AsNoTracking().FirstOrDefaultAsync(x => x.Id == fileId && x.CompanyId == companyId, ct);
+            var from = await _db.Users.AsNoTracking().Where(u => u.Id == fromUserId).Select(u => new { u.Name }).FirstOrDefaultAsync(ct);
+            if (f == null || from == null) return 0;
+            var noun = Noun(f.Kind, f.Name);
+            var html = Card(E(subject), $"{E(from.Name)} sent this to the people who work on the {noun}:", Icon(f.Kind, f.Name), f.Name, message, "Open", $"{App}/workiq/file/{f.Id}");
+            foreach (var to in people.Distinct().Where(p => p != fromUserId))
+            {
+                var toAddress = await MailboxOfAsync(companyId, to, ct);
+                if (toAddress == null) continue;
+                await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = html }, ct);
+                sent++;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning("WorkIQ: collaborator email for {File}: {Message}", fileId, ex.Message); }
+        return sent;
     }
 }

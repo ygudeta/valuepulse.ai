@@ -72,13 +72,14 @@ namespace ValuePulse.Backend.API.Service.Jobs
         public async Task RunScheduledRefreshAsync(string boardId)
         {
             var board = await _graphService.GetBoardByIdAsync(boardId);
+            if (board?.CompanyId == null) return; // removed board, or one with no company: never run it as someone else's
 
             // 1. Create Parent Job Record
             var job = new JobExecution
             {
                 JobName = board != null ? $"Refresh Dashboard: {board.Name}" : $"Refresh Dashboard: {boardId}",
                 BoardId = boardId,
-                CompanyId = board?.CompanyId ?? 6,
+                CompanyId = board.CompanyId.Value,
                 JobType = JobType.DashboardRefresh,
                 Status = JobStatus.Queued,
                 HangfireJobId = "scheduled",  
@@ -95,13 +96,14 @@ namespace ValuePulse.Backend.API.Service.Jobs
         public async Task<BoardVertex> RunManualRefreshAsync(string boardId)
         {
             var board = await _graphService.GetBoardByIdAsync(boardId);
+            if (board?.CompanyId == null) throw new KeyNotFoundException($"Dashboard {boardId} not found.");
 
             // 1. Create Parent Job Record
             var job = new JobExecution
             {
                 JobName = board != null ? $"Refresh Dashboard: {board.Name}" : $"Refresh Dashboard: {boardId}",
                 BoardId = boardId,
-                CompanyId = board?.CompanyId ?? 6,
+                CompanyId = board.CompanyId.Value,
                 JobType = JobType.DashboardRefresh,
                 Status = JobStatus.Queued,
                 HangfireJobId = "manual",
@@ -168,7 +170,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                             JobName = $"Widget Refresh: {w.Name}",
                             ParentJobId = parentJobId,
                             BoardId = boardId,
-                            CompanyId = parentJob?.CompanyId ?? 6,
+                            CompanyId = parentJob?.CompanyId ?? board?.CompanyId ?? 0,
                             JobType = JobType.WidgetRefresh,
                             Status = JobStatus.Running, // Mark running immediately
                             HangfireJobId = w.Name,     // Store Widget Name here

@@ -9,6 +9,7 @@ namespace ValuePulse.Backend.API.Controllers
     /// Anyone who can grant product access can use them; creating, changing or deleting them requires the
     /// permission to manage product grants.
     /// </summary>
+    [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("AccessLevel")]
     [Route("governance/access-levels")]
     [ApiController]
     public class AccessLevelsController : ControllerBase

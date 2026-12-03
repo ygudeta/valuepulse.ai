@@ -443,7 +443,11 @@
         @apply vp:flex vp:justify-between vp:gap-2;
     }
     [data-mode-source] {
-        @apply vp:flex vp:items-center vp:gap-1 vp:rounded-xl vp:bg-ash/7 vp:px-2.5 vp:py-1.5;
+        /* the product's name stays on one line; in a narrow input (Work mode) the chip shrinks with an ellipsis */
+        @apply vp:flex vp:min-w-0 vp:items-center vp:gap-1 vp:rounded-xl vp:bg-ash/7 vp:px-2.5 vp:py-1.5 vp:whitespace-nowrap;
+        & > *:last-child {
+            @apply vp:min-w-0 vp:truncate;
+        }
         & > span {
             @apply vp:font-extralight vp:font-stretch-ultra-condensed vp:opacity-60;
         }
@@ -1651,4 +1655,125 @@
 /* the follow-up box lines up with the answer text (it spanned the whole chat column) */
 .ConversationList [data-next-steps] {
     @apply vp:max-w-4xl;
+}
+
+/* PulseIQ answer traced through the ontology: answer card (KPI path, ranking, SQL) + answer graph */
+[data-chunk-investigation] {
+    @apply vp:grid vp:gap-3 vp:list-none;
+    > [data-traced] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-xs vp:text-ash;
+        i { @apply vp:text-primary; }
+        b { @apply vp:font-semibold vp:text-base-content; }
+        small { @apply vp:ml-auto vp:opacity-70; }
+    }
+    > [data-answer] {
+        @apply vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4;
+    }
+    [data-answer-graph] {
+        @apply vp:flex vp:h-[26rem] vp:flex-col vp:gap-1 vp:overflow-hidden vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-3;
+        /* maximized: the graph takes the screen (Esc or the button closes it) */
+        &[data-expanded] {
+            @apply vp:fixed vp:inset-[3vh_3vw] vp:z-50 vp:h-auto vp:shadow-2xl;
+        }
+        > [data-answer-graph-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-xs;
+            > b { @apply vp:text-[0.6875rem] vp:font-semibold vp:tracking-wide vp:text-primary vp:uppercase; }
+            [data-spacer] { @apply vp:flex-1; }
+            > button {
+                @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-md vp:px-2 vp:py-1 vp:hover:bg-base-content/8;
+            }
+        }
+        [data-answer-graph-path] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1;
+            > i { @apply vp:text-ash; }
+            button {
+                @apply vp:inline-flex vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-content/15 vp:px-2 vp:py-0.5;
+                &[aria-pressed="true"] { @apply vp:border-primary vp:bg-primary/10; }
+                small { @apply vp:font-semibold; }
+            }
+            [data-dot] { @apply vp:size-2 vp:rounded-full; }
+        }
+        [data-answer-graph-note] { @apply vp:text-[0.6875rem] vp:text-ash; }
+    }
+}
+
+/* ---------------------------------------------------------------- ontology path in the thinking panel */
+[data-onto-path] {
+    margin: 6px 0 4px;
+    padding: 8px 10px 4px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in oklab, var(--color-primary) 22%, transparent);
+    background: color-mix(in oklab, var(--color-primary) 6%, var(--color-base-100));
+    overflow-x: auto;
+    width: fit-content;
+    max-width: 100%;
+    svg {
+        display: block;
+        max-width: none;
+        font: 600 12px/1 system-ui, sans-serif;
+    }
+    figcaption {
+        font-size: 11px;
+        padding: 2px 2px 4px;
+        color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+    }
+    [data-onto-node="path"]:not([data-colored]) rect {
+        fill: color-mix(in oklab, var(--color-primary) 26%, var(--color-base-100));
+        stroke: var(--color-primary);
+        stroke-width: 1.5;
+    }
+    [data-onto-node="path"] text {
+        fill: var(--color-base-content);
+    }
+    [data-onto-node="context"]:not([data-colored]) rect {
+        fill: var(--color-base-100);
+        stroke: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+        stroke-dasharray: 3 3;
+    }
+    [data-onto-node="context"] text {
+        fill: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+        font-weight: 500;
+        font-size: 11px;
+    }
+    [data-onto-node="context"][data-colored] rect {
+        stroke-dasharray: 3 3;
+    }
+    [data-onto-node="context"] [data-onto-icon] {
+        opacity: 0.6;
+    }
+    [data-onto-table] {
+        fill: color-mix(in oklab, var(--color-base-content) 50%, transparent) !important;
+        font: 500 10px/1 ui-monospace, monospace;
+    }
+    [data-onto-edge="path"] {
+        stroke: var(--color-primary);
+        stroke-width: 2;
+    }
+    [data-onto-edge="context"] {
+        stroke: color-mix(in oklab, var(--color-base-content) 18%, transparent);
+        stroke-width: 1;
+    }
+    [data-onto-arrow] {
+        fill: var(--color-primary);
+    }
+    [data-onto-label] {
+        fill: color-mix(in oklab, var(--color-primary) 70%, var(--color-base-content));
+        font-weight: 600;
+        font-size: 11px;
+    }
+}
+[data-onto-path] {
+    animation: onto-in 0.35s ease;
+}
+@keyframes onto-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* PulseIQ composer: "@" data product suggestions above the input (list styles from WorkIQ's Ask) */
+.ChatInput:has([data-chat-mentions]) {
+    @apply vp:relative;
+}
+.ChatInput [data-chat-mentions] {
+    @apply vp:bottom-[calc(100%+0.4rem)];
 }

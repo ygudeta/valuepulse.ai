@@ -28,32 +28,141 @@ flowchart LR
   API <--> App[(Postgres<br/>users, roles, grants,<br/>products, boards)]
   API <-->|agents| LLM[Claude models]
   API --> Jobs[Hangfire<br/>scheduled checks & reports]
-  UI[Web app<br/>PulseIQ · PulseBI · Products · Explorer] <--> API
+  UI[Web app<br/>PulseIQ · WorkIQ · CollabIQ · PulseBI<br/>Products · Explorer · DecisionIQ] <--> API
 ```
 
 ## Key Features
 
-- **Data products.** Group tables into asset products and 360 products, each with an owner, a lifecycle (draft →
-  certified → archived), access requests and time-bound grants.
-- **Ontology and glossary.** AI drafts business terms, definitions and relationships from metadata and sample data;
-  stewards edit and certify them. Certification is versioned, and boards check it before they call themselves trusted.
+ValuePulse is a set of modules that share one trust layer: the certified data product. The same product answers chat
+questions, feeds documents, powers dashboards and runs optimisations.
+
+### PulseIQ: ask anything, then turn the answer into a document
+
+A conversational workspace with two modes, **Chat** and **Work**, grounded in your company's certified data.
+
+**Chat mode** answers from the right source automatically:
+
+- **Routing.** A supervisor agent sends each question to a data product, company knowledge (catalog, dashboards, KPIs,
+  WorkIQ files), the web, or connected apps (Gmail, Google Drive, Calendar, Microsoft 365, MCP servers), or asks several
+  at once and merges the answers. Type `@Airline 360` to pin a question to one data product.
+- **Ontology-traced answers.** The question visibly walks the product's ontology (e.g. Flight → Airport) while PulseIQ
+  thinks. The answer shows *how we traced it*, the key figures, an answer graph of the actual records and the SQL behind
+  it. Places with latitude and longitude are plotted on a map.
+- **Based on.** Every answer names what it used: which product, which tables, which certified definitions.
+- **Deep research** runs multi-step investigations on a data product. Questions can be dictated, or asked in a
+  hands-free voice conversation. Chats are saved and can be shared with colleagues or the whole company.
+
+**Work mode** turns research into finished **Word, PowerPoint, Excel or PDF** files:
+
+- PulseIQ plans the storyline, then researches the data product, company sources, the web and your apps in parallel; a
+  live panel shows every step.
+- Documents are data analyses, not text summaries: KPI tiles, **native, editable charts** in Word and PowerPoint, a
+  compact table, and a *Based on* line under every visual. Workbooks get real formulas and native charts.
+- **Numbers come from query results, never from the model.** A visual that doesn't match the data is dropped.
+- Iterate in plain language ("make this a 5-slide deck for the ops leadership team"), then save to WorkIQ or Google Drive.
+
+### WorkIQ: a modern Drive on your own storage
+
+A Google Drive / SharePoint-style file workspace with AI built in.
+
+- Documents, spreadsheets and presentations with familiar menus, downloads, smart chips and comments, plus a PDF viewer.
+- Folders, labels, Starred, Recent, Shared with me, Trash and a Wiki. Share with people or roles; files stay private until
+  shared.
+- **Ask WorkIQ:** an AI assistant that researches and writes. `@` mention a data product, table, KPI, dashboard or file to
+  ground it.
+- **Your storage, your account.** Files live in **your own Amazon S3 or Azure Data Lake Storage / Blob**, the lakehouse
+  idea applied to documents, with storage that grows as you need. The details panel shows each file's exact storage path.
+- **Lineage for documents.** A file made by PulseIQ records what it was **built from**, the data product and the tables
+  behind its figures, and appears on that product's lineage.
+
+### CollabIQ: mail, calendar, chat, meetings and recordings in one place
+
+- **Mail** with AI drafting, **calendar** invitations and repeating meetings, **chat** one-to-one and in groups, and
+  **video meetings**.
+- **Recordings:** a browser Companion for Loom-style screen recordings shared with a link.
+- **Transcripts and AI notes** for meetings and recordings.
+- **Searchable from PulseIQ:** emails, chats, meetings and recordings can be found from Chat and Work modes, and each
+  person sees only what they may see.
+- **Self-hosted**, with an address per environment (e.g. `name@collabiq.<your-domain>`). Receiving mail needs inbound
+  port 25 open; many clouds block outbound port 25, so mail to outside addresses goes through a relay such as Amazon SES
+  or SendGrid.
+
+### PulseBI: dashboards built by asking, for every business user
+
+An agentic BI tool that needs no analyst: add a data product you have access to, ask your business question, and
+PulseBI builds the dashboard; keep asking to refine it.
+
+- **Interactive at scale.** Widgets stream data as Apache Arrow into an in-browser DuckDB engine, so filtering and
+  drilling stay fast without re-querying the warehouse.
+- **Analytics built in:** quick calculations, trend lines, forecasts, reference lines and what-if parameters.
+- **Grounded in business meaning.** The builder uses the product's certified glossary, KPIs and ontology, so "on-time
+  rate" means the certified definition. You can also talk to the builder by voice.
+- **Accessible colours:** a validated default palette and Tableau-style *Edit Colors* for field values.
+- **Delivery:** subscribe a dashboard daily, on weekdays, weekly or monthly, with the dashboard deck attached (PDF or
+  PowerPoint), or get an alert when a KPI crosses its threshold.
+- **Dashboard to deck:** export the whole board as a presentation.
+
+**What PulseBI adds over Databricks AI/BI today:**
+
+1. **Any platform, not one.** AI/BI dashboards and Genie run on Databricks SQL warehouses. PulseBI builds on data
+   products over Databricks, Snowflake, BigQuery, PostgreSQL, MySQL, SQL Server, Oracle, and Iceberg tables through
+   Trino, Spark or DuckDB, and can combine them.
+2. **Migration built in.** Rebuild existing Power BI or Tableau dashboards, or even a screenshot, on governed product
+   data, with a migration report of what was matched.
+3. **Ontology-grounded answers.** Questions follow the product's certified ontology, glossary and KPI definitions, and
+   every answer shows how it was traced.
+4. **What-if and forecasting** inside the dashboard, not only descriptive charts.
+5. **Native, editable PowerPoint export** with real charts rather than screenshots.
+6. **One workspace.** The same data product powers chat answers, Work documents, dashboards and DecisionIQ.
+
+### Products: composable, certified data products
+
+Build a 360° view of the business, such as **Airline 360** or **Customer 360**, by composing data assets from any
+connected platform. Each product has an owner, a lifecycle (draft → certified → archived) and carries what makes it
+trustworthy:
+
+- **Ontology.** Business entities (Flight, Airport, Aircraft, Crew…), their relationships and **actions**, with row- and
+  column-level security. Products are exposed to AI agents through **MCP** and can run **automations**.
+- **Glossary and KPIs.** AI drafts terms, definitions and relationships from metadata and sample data; stewards edit and
+  certify them, and certified definitions are applied exactly when someone uses those words. Certification is versioned.
 - **Column classification.** Every column gets a *kind* (identifier, measure, category, date, location, text, flag, with
   a unit) and a *sensitivity* (public → restricted, with regulations such as GDPR or PCI). Pattern checks on real values
   (emails, card numbers with Luhn, IBANs, phone numbers) come first; AI fills the gaps; a person's edit is never
-  overwritten, and AI suggestions wait for review.
-- **Data quality.** Checks for completeness, uniqueness, ranges, allowed values, validity, referential integrity and
-  freshness, suggested from each column's classification. Failing checks open issues with an owner; "Why did this
-  fail?" pulls the failing rows and patterns and explains them. Issues can be assigned, accepted for a while, or reopened.
-- **Quality reports.** A three-step wizard (report → columns → schedule) runs a report on a schedule. Each run shows an
-  AI bottom line, row growth, value mix, numeric distributions, blanks and duplicates, and flags drift across runs
-  (population stability index, value moves, median shifts). A trends view follows each measure run by run.
-- **Access control.** Roles carry scoped permissions; resources carry grants. Table views are for technical roles only,
-  and when a data product built on a table is restricted, that restriction flows down to the table: the stricter of the
-  two wins. Ready-made roles (Business user, Data steward, Data engineer) and a Technical/Business label on every role
-  make the split visible.
-- **PulseIQ and PulseBI.** Ask questions in plain language, or have an agent build a multi-page dashboard. Answers and
-  widgets name their sources, and boards show whether those sources are certified and passing their checks.
-- **Explorer.** A SQL editor (Monaco) over connected sources, with saved queries and AI help.
+  overwritten.
+- **Data quality.** Completeness, uniqueness, ranges, allowed values, validity, referential integrity and freshness
+  checks, suggested from each column's classification. Failing checks open issues with an owner, and "Why did this fail?"
+  explains the failing rows. Scheduled **quality reports** flag drift across runs (population stability index, value
+  moves, median shifts).
+- **Lineage.** Table and column lineage (from Unity Catalog's column lineage on Databricks), refreshed nightly when
+  something changes.
+- **Access.** Request-and-approve data access with time-bound grants. Raw tables stay with technical roles; a
+  restriction on a product flows down to its tables, and the stricter of the two wins.
+- **Promotion.** Move products, dashboards and saved queries between environments (dev → prod).
+
+### Explorer: a SQL workbench with composable engines
+
+- **An AI agent** writes, explains and fixes queries using the product's business context.
+- **Engine composability.** Push a query down to the source (a Databricks SQL warehouse, Snowflake or BigQuery), or run it
+  on an open engine (**DuckDB, Spark or Trino**) that reads the **same Iceberg tables through their REST catalogs** (Unity
+  Catalog, Snowflake Horizon, BigLake) with credentials vended by the catalog. That means joins and group-bys **across
+  Databricks, Snowflake and BigQuery in one query**, without copying data.
+- **Large results:** a canvas grid opens a million rows in seconds (Arrow + DuckDB in the browser).
+- **Low-code steps** to transform and visualise results, save them, and write them back to a destination.
+
+### DecisionIQ: optimisation on certified data
+
+A decision engine that runs **linear and mixed-integer optimisation** (HiGHS) directly on certified ontology objects.
+Pick the objects, define the **objective** (e.g. minimise disruption cost), add **constraints** (weather closures,
+grounded aircraft, crew limits, airport capacity), and the solver returns the optimal plan; compare scenarios side by
+side.
+
+*Example, airline disruption recovery:* with storms and grounded aircraft as constraints, the solver re-plans in about two
+seconds, cutting total disruption cost from **610,524 to 162,296** and avoiding all **7 cancellations**.
+
+### Across everything
+
+Single sign-on, two-step verification, roles and teams in Access Management, data access requests, audit logging, and
+connection secrets encrypted at rest.
 
 ## Software Components
 

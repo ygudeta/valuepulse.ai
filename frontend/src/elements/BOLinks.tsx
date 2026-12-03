@@ -29,6 +29,22 @@ export const BOLinks: m.Component = {
                     {$L.l743}
                 </>,
             )}
+            {m(
+                m.route.Link,
+                linkProps($V.routes.list.boUsage),
+                <>
+                    <i class="vp:i-[hugeicons--analytics-01]" />
+                    {$L.l5586}
+                </>,
+            )}
+            {m(
+                m.route.Link,
+                linkProps($V.routes.list.boBilling),
+                <>
+                    <i class="vp:i-[hugeicons--invoice-03]" />
+                    {$L.l5621}
+                </>,
+            )}
         </div>
     ),
 };

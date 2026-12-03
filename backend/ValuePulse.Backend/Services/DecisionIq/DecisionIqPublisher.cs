@@ -536,7 +536,7 @@ public sealed class DecisionIqPublisher
 
     // ------------------------------------------------------------------ Excel in WorkIQ
 
-    /// <summary>The run as a workbook in My Drive › DecisionIQ: a Summary sheet (scenario, run, objective, KPIs) and one sheet per table.</summary>
+    /// <summary>The run as a workbook in My Drive › DecisionIQ: a Summary sheet (scenario, run, objective, KPIs), the solver comparison (Compare all) and one sheet per table.</summary>
     private async Task<RunPublication> SaveWorkbookAsync(Plan p, PublishRequest req, DateTime at, string by, CancellationToken ct)
     {
         var chosen = p.Tables.Where(t => req.Tables is not { Count: > 0 } || req.Tables.Contains(t.Key)).ToList();
@@ -571,6 +571,26 @@ public sealed class DecisionIqPublisher
                 });
         }
         sheets.Add(("Summary", new List<string> { "Item", "Value", "", "" }, summary));
+        // Compare all solvers: every solver that ran on the same model, and the one whose plan this is
+        if (result.TryGetProperty("stats", out var st) && st.TryGetProperty("comparison", out var cmp) && cmp.ValueKind == JsonValueKind.Array)
+        {
+            var rows = cmp.EnumerateArray()
+                .Where(c => c.TryGetProperty("status", out var cs) && cs.GetString() != "Not available"
+                            && !(c.TryGetProperty("solverId", out var id) && (id.GetString() ?? "").Contains("cuopt") && (!c.TryGetProperty("objective", out var co) || co.ValueKind != JsonValueKind.Number)))
+                .Select(c => new List<object?>
+                {
+                    c.TryGetProperty("solver", out var sv) ? sv.GetString() : "",
+                    c.TryGetProperty("version", out var ve) ? ve.GetString() : "",
+                    c.TryGetProperty("status", out var ss) ? ss.GetString() : "",
+                    c.TryGetProperty("objective", out var ob) && ob.ValueKind == JsonValueKind.Number ? ob.GetDouble() : null,
+                    c.TryGetProperty("gap", out var g) && g.ValueKind == JsonValueKind.Number ? g.GetDouble() : null,
+                    c.TryGetProperty("seconds", out var se) && se.ValueKind == JsonValueKind.Number ? se.GetDouble() : null,
+                    c.TryGetProperty("chosen", out var ch) && ch.ValueKind == JsonValueKind.True ? "Kept" : "",
+                    c.TryGetProperty("note", out var nt) ? nt.GetString() : "",
+                }).ToList();
+            if (rows.Count > 0)
+                sheets.Add(("Solver comparison", new List<string> { "Solver", "Version", "Status", "Objective", "Gap", "Seconds", "Plan", "Note" }, rows));
+        }
         // every table of the run (plan tables chosen + the rules applied)
         var all = result.TryGetProperty("tables", out var ts) && ts.ValueKind == JsonValueKind.Array ? ts.EnumerateArray().ToList() : new();
         foreach (var t in all)

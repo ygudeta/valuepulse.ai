@@ -165,48 +165,8 @@ namespace ValuePulse.Backend.API.Service
         }
 
         // --- 3. INDEX SEMANTIC METRICS (KPIs) ---
-        public async Task IndexSemanticMetricsAsync()
-        {
-            var views = await _semanticRepo.GetAllLatestViewsAsync();
-            var docs = new List<UniversalSearchDocument>();
-
-            foreach (var view in views)
-            {
-                if (view.Measures == null) continue;
-
-                foreach (var measure in view.Measures)
-                {
-                    // Dense
-                    string embeddingText = $"Metric: {measure.Name}. {measure.Description}. Synonyms: {string.Join(",", measure.Synonyms ?? new List<string>())}";
-                    var vector = await _embeddingService.GetEmbeddingAsync(embeddingText);
-
-                    // Sparse (Metric Name + Parent Table Name)
-                    string sparseInput = $"{measure.Name} {view.Provenance.SourceTable}";
-                    var sparseVec = _qdrantService.GenerateSparseVector(sparseInput);
-
-                    docs.Add(new UniversalSearchDocument
-                    {
-                        Id = $"Metric/{view.Key}/{measure.Name}",
-                        Type = "Metric",
-                        SubType = "Semantic",
-                        Name = measure.Label ?? measure.Name,
-                        Description = measure.Description,
-                        Route = $"/semantics/view/{view.Key}",
-                        DenseVector = vector.ToArray(),
-                        SparseVector = sparseVec,
-                        TenantId = 6,
-                        Owner = "System",
-                        AdditionalPayload = new Dictionary<string, object>
-                        {
-                            { "expression", measure.Expression },
-                            { "view_name", view.Provenance.SourceTable }
-                        }
-                    });
-                }
-            }
-
-            await _qdrantService.UpsertUniversalDocumentsAsync(COLLECTION_NAME, docs);
-        }
+        // IndexSemanticMetricsAsync removed: it indexed every metric under company 6 (no tenant). Metrics are
+        // found through their table, which search already scopes to the caller's company.
 
         // --- 4. INDEX BI DASHBOARDS & WIDGETS ---
         public async Task IndexBiAssetsAsync()

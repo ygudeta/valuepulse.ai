@@ -116,7 +116,7 @@ public sealed class WikiService
     public async Task<List<GroupDto>> GroupsAsync(long companyId, string? q, CancellationToken ct)
     {
         var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == companyId && r.Status == "active").ToListAsync(ct);
-        var counts = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Status == "active")
+        var counts = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Status == "active")
             .GroupBy(u => u.RoleId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
         return roles.Where(r => string.IsNullOrWhiteSpace(q) || r.Name.Contains(q.Trim(), StringComparison.OrdinalIgnoreCase))
             .Select(r => new GroupDto(r.Id, r.Name, r.Note, counts.GetValueOrDefault(r.Id))).OrderBy(r => r.Name).ToList();

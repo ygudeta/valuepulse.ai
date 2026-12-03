@@ -960,3 +960,45 @@
 .AccessTab [data-policy-card] [data-restrict] {
     @apply vp:ml-auto vp:shrink-0;
 }
+.AccessTab [data-general-access] {
+    @apply vp:mb-3 vp:flex vp:items-center vp:gap-3 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-4 vp:py-3;
+    > i {
+        @apply vp:size-8 vp:shrink-0 vp:rounded-full vp:bg-primary/10 vp:p-1.5 vp:text-primary;
+    }
+    &[data-restricted] > i {
+        @apply vp:bg-warning/15 vp:text-warning;
+    }
+    > div {
+        @apply vp:min-w-0 vp:grow;
+    }
+    h4 {
+        @apply vp:text-sm vp:font-semibold;
+    }
+    p {
+        @apply vp:text-xs vp:text-base-content/60;
+    }
+    select {
+        @apply vp:w-40 vp:shrink-0;
+    }
+}
+.AccessTab [data-general-access] {
+    flex-wrap: wrap;
+    select {
+        @apply vp:w-36;
+    }
+    [data-dept-groups] {
+        @apply vp:mt-1 vp:text-xs vp:text-base-content/70;
+    }
+}
+.AccessTab [data-general-access] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    > i {
+        @apply vp:mt-0.5;
+    }
+    [data-ga-controls] {
+        grid-column: 2;
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+}

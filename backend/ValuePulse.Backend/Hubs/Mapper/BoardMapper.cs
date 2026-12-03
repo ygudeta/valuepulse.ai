@@ -24,6 +24,8 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
             board.Pages = input.Pages;
             board.Palette = string.IsNullOrWhiteSpace(input.Palette) ? null : input.Palette;
             board.Parameters = input.Parameters;
+            board.Calculations = input.Calculations;
+            board.ValueColors = input.ValueColors is { Count: > 0 } vc ? vc.Where(kv => System.Text.RegularExpressions.Regex.IsMatch(kv.Value ?? "", "^#[0-9a-fA-F]{6}$")).Take(500).ToDictionary(kv => kv.Key, kv => kv.Value) : null;
             board.DataMode = input.DataMode is "extract" ? "extract" : null;
 
             if (Enum.TryParse<FlagsEntityStatus>(input.Status, true, out var status))

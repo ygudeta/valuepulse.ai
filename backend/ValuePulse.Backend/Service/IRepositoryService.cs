@@ -9,7 +9,8 @@ namespace ValuePulse.Backend.API.Service;
 /// <summary>Optional contract for repository/catalog operations (implementation: <see cref="RepositoryService"/>).</summary>
 public interface IRepositoryService
 {
-    Task<CollectionApiResponse<RepositoryBase>> GetRepositoryCatalogAsync(Query? query, RepositoryFilter? filter, bool deep);
+    /// <param name="connectionIds">the caller's company connections: only their tables are listed</param>
+    Task<CollectionApiResponse<RepositoryBase>> GetRepositoryCatalogAsync(Query? query, RepositoryFilter? filter, bool deep, IReadOnlyCollection<string> connectionIds);
     Task<IEnumerable<RepositoryBase>> GetRepositoryListAsync(string from, string entityId, int? deep, bool items, bool definitions);
     Task<RepositoryBase?> GetRepositoryDetailsAsync(string entityId);
     Task<RepositoryBase?> GetRepositoryLightAsync(string entityId);

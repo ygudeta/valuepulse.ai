@@ -672,7 +672,7 @@ public class DataQualityService
         var me = _serviceProvider.GetService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
         if (me == null) return new();
         return (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
-            _context.Users.Where(u => u.CompanyId == me.CompanyId).OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200)))
+            _context.Users.Where(u => u.CompanyId == me.CompanyId && u.Kind != "service").OrderBy(u => u.Name).Select(u => new { id = u.Id, name = u.Name, email = u.Email }).Take(200)))
             .Cast<object>().ToList();
     }
 

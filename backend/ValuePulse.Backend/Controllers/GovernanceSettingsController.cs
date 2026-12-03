@@ -6,6 +6,7 @@ namespace ValuePulse.Backend.API.Controllers;
 
 /// <summary>Company-wide governance switches (Governance page). Reading needs the governance page; changing also needs role administration.</summary>
 [ApiController]
+[ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Governance")]
 [Route("governance/settings")]
 public sealed class GovernanceSettingsController : ControllerBase
 {

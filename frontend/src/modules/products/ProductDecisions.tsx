@@ -20,12 +20,44 @@ import { SolverSettings } from "@modules/decisioniq/SolverSettings";
  */
 
 type Column = { name: string; type?: string; property?: string; description?: string };
-type Entity = { key: string; name: string; type?: string; color?: string; tableId?: string; table?: string; platform?: string; connection?: string; reviewed: boolean; columns: Array<Column> };
+type Entity = {
+    key: string;
+    name: string;
+    type?: string;
+    color?: string;
+    tableId?: string;
+    table?: string;
+    platform?: string;
+    connection?: string;
+    reviewed: boolean;
+    columns: Array<Column>;
+};
 type FieldSpec = { name: string; label: string; type: string; required: boolean; description?: string };
 type DatasetSpec = { name: string; label: string; description: string; required: boolean; fields: Array<FieldSpec> };
-type ParamSpec = { name: string; label: string; type: string; default: any; unit?: string; description?: string; min?: number; max?: number; source?: string; group: string };
+type ParamSpec = {
+    name: string;
+    label: string;
+    type: string;
+    default: any;
+    unit?: string;
+    description?: string;
+    min?: number;
+    max?: number;
+    source?: string;
+    group: string;
+};
 type ObjectiveSpec = { name: string; label: string; sense: "min" | "max"; unit?: string; description?: string };
-type Spec = { id: string; name: string; category: string; problem: string; description: string; icon?: string; datasets: Array<DatasetSpec>; params: Array<ParamSpec>; objectives: Array<ObjectiveSpec> };
+type Spec = {
+    id: string;
+    name: string;
+    category: string;
+    problem: string;
+    description: string;
+    icon?: string;
+    datasets: Array<DatasetSpec>;
+    params: Array<ParamSpec>;
+    objectives: Array<ObjectiveSpec>;
+};
 type ObjectiveCfg = {
     mode: "weighted" | "single" | "priority";
     kpi?: string;
@@ -34,18 +66,102 @@ type ObjectiveCfg = {
 };
 type ObjectiveReport = {
     mode: string;
-    steps: Array<{ kpi: string; label: string; unit?: string; sense: string; value: number | null; tolerance: number; tieBreak: boolean; status: string; note?: string }>;
-    targets: Array<{ kpi: string; label: string; unit?: string; op: string; value: number; achieved: number | null; met: boolean | null }>;
+    steps: Array<{
+        kpi: string;
+        label: string;
+        unit?: string;
+        sense: string;
+        value: number | null;
+        tolerance: number;
+        tieBreak: boolean;
+        status: string;
+        note?: string;
+    }>;
+    targets: Array<{
+        kpi: string;
+        label: string;
+        unit?: string;
+        op: string;
+        value: number;
+        achieved: number | null;
+        met: boolean | null;
+    }>;
 };
-type Binding = { dataset: string; entityKey?: string; entityName?: string; tableId?: string; table?: string; fields: Record<string, string> };
+/** Which rows a scenario uses (one day, one carrier...): applied at the source on every engine. */
+type RowFilter = { column: string; op: string; values: Array<string> };
+type Binding = {
+    dataset: string;
+    entityKey?: string;
+    entityName?: string;
+    tableId?: string;
+    table?: string;
+    fields: Record<string, string>;
+    filters?: Array<RowFilter>;
+};
+const FILTER_OPS: Array<[string, string]> = [
+    ["=", "="],
+    ["!=", "≠"],
+    ["in", "is one of"],
+    ["not_in", "is not one of"],
+    [">", ">"],
+    [">=", "≥"],
+    ["<", "<"],
+    ["<=", "≤"],
+    ["between", "between"],
+];
 type Options = { timeLimit: number; gapRel: number; engine: string; solver: string };
-type RunSummary = { runKey: string; at: string; by?: string; status: string; baseline?: number; optimized?: number; unit?: string; label?: string; seconds?: number };
-type RunningInfo = { runKey: string; at: string; by?: string; phase: string; solver?: string; step: number; steps: number };
-type Scenario = { _key: string; running?: RunningInfo | null; name: string; description?: string; createdBy?: string; template: string; bindings: Array<Binding>; params: Record<string, any>; options: Options; objective?: ObjectiveCfg | null; updatedAt: string; updatedBy?: string; lastRun?: RunSummary };
+type RunSummary = {
+    runKey: string;
+    at: string;
+    by?: string;
+    status: string;
+    baseline?: number;
+    optimized?: number;
+    unit?: string;
+    label?: string;
+    seconds?: number;
+};
+type RunningInfo = {
+    runKey: string;
+    at: string;
+    by?: string;
+    phase: string;
+    solver?: string;
+    step: number;
+    steps: number;
+};
+type Scenario = {
+    _key: string;
+    running?: RunningInfo | null;
+    name: string;
+    description?: string;
+    createdBy?: string;
+    template: string;
+    bindings: Array<Binding>;
+    params: Record<string, any>;
+    options: Options;
+    objective?: ObjectiveCfg | null;
+    updatedAt: string;
+    updatedBy?: string;
+    lastRun?: RunSummary;
+};
 type CatalogItem = { id: string; label: string; description: string; available: boolean };
 type Workspace = {
-    ontology?: { version: number; certified: boolean; certifiedBy?: string; certifiedAt?: string; certifiedVersion?: number; entities: Array<Entity> };
-    templates: Array<{ spec: Spec; suggested: Array<Binding>; requiredDatasets: number; boundRequiredDatasets: number; fit: number }>;
+    ontology?: {
+        version: number;
+        certified: boolean;
+        certifiedBy?: string;
+        certifiedAt?: string;
+        certifiedVersion?: number;
+        entities: Array<Entity>;
+    };
+    templates: Array<{
+        spec: Spec;
+        suggested: Array<Binding>;
+        requiredDatasets: number;
+        boundRequiredDatasets: number;
+        fit: number;
+    }>;
     scenarios: Array<Scenario>;
     engines: Array<CatalogItem>;
     /** Why no composable engine is offered (operational source: compute pushdown only) */
@@ -53,9 +169,36 @@ type Workspace = {
     solvers: Array<CatalogItem>;
     service?: string;
 };
-type Step = { kind: string; label: string; detail?: string; status: string; ms?: number; rows?: number; sql?: string; platform?: string; connection?: string; table?: string; entity?: string; columns?: Array<{ field: string; column: string; property?: string }> };
-type Kpi = { key: string; label: string; baseline?: number; optimized?: number; unit?: string; better: "lower" | "higher" | "neutral"; format: string };
-type Table = { key: string; title: string; note?: string; columns: Array<{ key: string; label: string; type: string }>; rows: Array<Record<string, any>> };
+type Step = {
+    kind: string;
+    label: string;
+    detail?: string;
+    status: string;
+    ms?: number;
+    rows?: number;
+    sql?: string;
+    platform?: string;
+    connection?: string;
+    table?: string;
+    entity?: string;
+    columns?: Array<{ field: string; column: string; property?: string }>;
+};
+type Kpi = {
+    key: string;
+    label: string;
+    baseline?: number;
+    optimized?: number;
+    unit?: string;
+    better: "lower" | "higher" | "neutral";
+    format: string;
+};
+type Table = {
+    key: string;
+    title: string;
+    note?: string;
+    columns: Array<{ key: string; label: string; type: string }>;
+    rows: Array<Record<string, any>>;
+};
 type Run = {
     _key: string;
     solver?: string;
@@ -85,7 +228,15 @@ type Run = {
         stats?: { comparison?: Array<any>; [k: string]: any };
     };
 };
-type RunItem = { key: string; startedAt: string; by?: string; status: string; baseline?: number; optimized?: number; unit?: string };
+type RunItem = {
+    key: string;
+    startedAt: string;
+    by?: string;
+    status: string;
+    baseline?: number;
+    optimized?: number;
+    unit?: string;
+};
 
 interface ProductDecisions {
     entity: VPTypeProducts.CompoundLight;
@@ -104,15 +255,39 @@ const ep = () => $V.api.endpoints.products;
 
 const fmt = {
     num: (v: any, digits = 0) =>
-        v === null || v === undefined || Number.isNaN(+v) ? "–" : (+v).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 }),
-    money: (v: any) => (v === null || v === undefined ? "–" : (+v).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 })),
+        v === null || v === undefined || Number.isNaN(+v)
+            ? "–"
+            : (+v).toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 }),
+    money: (v: any) =>
+        v === null || v === undefined
+            ? "–"
+            : (+v).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 }),
     value: (v: any, format?: string, unit?: string) =>
-        format == "currency" || unit == "$" ? fmt.money(v) : format == "percent" ? `${fmt.num(v, 1)}%` : `${fmt.num(v, Math.abs(+v) < 10 ? 1 : 0)}${unit && unit != "$" ? " " + unit : ""}`,
-    time: (iso?: string) => (iso ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–"),
+        format == "currency" || unit == "$"
+            ? fmt.money(v)
+            : format == "percent"
+              ? `${fmt.num(v, 1)}%`
+              : `${fmt.num(v, Math.abs(+v) < 10 ? 1 : 0)}${unit && unit != "$" ? " " + unit : ""}`,
+    time: (iso?: string) =>
+        iso
+            ? new Date(iso.endsWith("Z") || iso.includes("+") ? iso : iso).toLocaleString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+              })
+            : "–",
     cell: (v: any, type: string) => {
         if (v === null || v === undefined || v === "") return "–";
         if (type == "currency") return fmt.money(v);
-        if (type == "datetime") return new Date(v).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+        if (type == "datetime")
+            return new Date(v).toLocaleString(undefined, {
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+            });
         if (type == "date") return String(v).slice(0, 10);
         if (type == "number" || type == "integer") return fmt.num(v, type == "number" ? 2 : 0);
         return String(v);
@@ -120,9 +295,16 @@ const fmt = {
 };
 
 const platformLabel = (p?: string) =>
-    ({ mssql: "SQL Server", sqlserver: "SQL Server", oracledb: "Oracle", mysql: "MySQL", postgresql: "PostgreSQL", snowflake: "Snowflake", bigquery: "BigQuery", databricks: "Databricks" })[
-        (p || "").toLowerCase()
-    ] ?? p;
+    ({
+        mssql: "SQL Server",
+        sqlserver: "SQL Server",
+        oracledb: "Oracle",
+        mysql: "MySQL",
+        postgresql: "PostgreSQL",
+        snowflake: "Snowflake",
+        bigquery: "BigQuery",
+        databricks: "Databricks",
+    })[(p || "").toLowerCase()] ?? p;
 
 const api = <T,>(url: string, method: "GET" | "POST" | "PUT" | "DELETE", params: Record<string, any>, body?: object) =>
     $U.http.query<T>({ url, method, params, body, background: true }).then((r: any) => r as T);
@@ -207,7 +389,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         const s = ws()?.scenarios.find((x) => x._key == key);
         draft = s ? $U.object.clone(s) : null;
         access = "owner";
-        api<{ scenario: Scenario; runs: Array<RunItem>; myAccess?: "view" | "run" | "owner"; sharedCount?: number }>(ep().decisionScenario, "GET", { id: productId, key })
+        api<{ scenario: Scenario; runs: Array<RunItem>; myAccess?: "view" | "run" | "owner"; sharedCount?: number }>(
+            ep().decisionScenario,
+            "GET",
+            { id: productId, key },
+        )
             .then((d) => {
                 access = d.myAccess ?? "owner";
                 sharedCount = d.sharedCount ?? 0;
@@ -224,14 +410,20 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         const changes = JSON.parse(wi) as Record<string, number>;
                         Object.assign((draft.params ??= {}), changes);
                         dirty = true;
-                        whatIf = { label: m.route.param("whatifLabel") || $L.l4145, changes: Object.entries(changes).map(([k, v]) => `${k} = ${v}`).join(", ") };
+                        whatIf = {
+                            label: m.route.param("whatifLabel") || $L.l4145,
+                            changes: Object.entries(changes)
+                                .map(([k, v]) => `${k} = ${v}`)
+                                .join(", "),
+                        };
                     } catch {
                         whatIf = null;
                     }
                 // a link to one run (?run=…, from the Runs list or Recent runs) opens that run; otherwise the last one
                 const wanted = m.route.param("run");
                 routedRun = wanted ?? null;
-                const first = wanted && (d.runs ?? []).some((x) => x.key == wanted) ? wanted : d.scenario.lastRun?.runKey;
+                const first =
+                    wanted && (d.runs ?? []).some((x) => x.key == wanted) ? wanted : d.scenario.lastRun?.runKey;
                 if (first) loadRun(first, true).then(() => whatIf && ((view = "setup"), m.redraw()));
             })
             .catch(() => undefined)
@@ -251,7 +443,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
 
     const create = (tpl: Workspace["templates"][number]) => {
         busy = "create";
-        api<Scenario>(ep().decisionScenarios, "POST", { id: productId }, { template: tpl.spec.id, name: tpl.spec.name, bindings: tpl.suggested, params: {} })
+        api<Scenario>(
+            ep().decisionScenarios,
+            "POST",
+            { id: productId },
+            { template: tpl.spec.id, name: tpl.spec.name, bindings: tpl.suggested, params: {} },
+        )
             .then((s) => {
                 ws()?.scenarios.unshift(s);
                 if (attrs.focus && attrs.onNavigate) attrs.onNavigate({ scenario: s._key });
@@ -267,16 +464,26 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
     const save = () => {
         if (!draft) return Promise.resolve(null);
         busy = "save";
-        return api<Scenario>(ep().decisionScenario, "PUT", { id: productId, key: draft._key }, {
-            name: draft.name,
-            description: draft.description,
-            bindings: draft.bindings,
-            params: draft.params,
-            options: draft.options,
-            objective: draft.objective
-                ? { ...draft.objective, targets: (draft.objective.targets ?? []).filter((t) => t.kpi && t.value !== null && t.value !== undefined && !Number.isNaN(t.value)) }
-                : { mode: "weighted" },
-        })
+        return api<Scenario>(
+            ep().decisionScenario,
+            "PUT",
+            { id: productId, key: draft._key },
+            {
+                name: draft.name,
+                description: draft.description,
+                bindings: draft.bindings,
+                params: draft.params,
+                options: draft.options,
+                objective: draft.objective
+                    ? {
+                          ...draft.objective,
+                          targets: (draft.objective.targets ?? []).filter(
+                              (t) => t.kpi && t.value !== null && t.value !== undefined && !Number.isNaN(t.value),
+                          ),
+                      }
+                    : { mode: "weighted" },
+            },
+        )
             .then((s) => {
                 const list = ws()?.scenarios ?? [],
                     i = list.findIndex((x) => x._key == s._key);
@@ -303,7 +510,14 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         (dirty ? save() : Promise.resolve(null))
             .then(() => {
                 busy = "run";
-                running = { runKey: "", at: new Date().toISOString(), by: $L.l4254, phase: $L.l4255, step: 0, steps: 4 };
+                running = {
+                    runKey: "",
+                    at: new Date().toISOString(),
+                    by: $L.l4254,
+                    phase: $L.l4255,
+                    step: 0,
+                    steps: 4,
+                };
                 watchRun();
                 m.redraw();
                 return api<Run>(ep().decisionRunScenario, "POST", { id: productId, key });
@@ -318,9 +532,26 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     fillTargets = true;
                 } else view = "results";
                 tableTab = r.result?.tables?.[0]?.key ?? "";
-                runs.unshift({ key: r._key, startedAt: r.startedAt, by: r.by, status: r.status, baseline: r.result?.objective?.baseline, optimized: r.result?.objective?.optimized, unit: r.result?.objective?.unit });
+                runs.unshift({
+                    key: r._key,
+                    startedAt: r.startedAt,
+                    by: r.by,
+                    status: r.status,
+                    baseline: r.result?.objective?.baseline,
+                    optimized: r.result?.objective?.optimized,
+                    unit: r.result?.objective?.unit,
+                });
                 const s = ws()?.scenarios.find((x) => x._key == key);
-                s && (s.lastRun = { runKey: r._key, at: r.startedAt, by: r.by, status: r.status, baseline: r.result?.objective?.baseline, optimized: r.result?.objective?.optimized, unit: r.result?.objective?.unit });
+                s &&
+                    (s.lastRun = {
+                        runKey: r._key,
+                        at: r.startedAt,
+                        by: r.by,
+                        status: r.status,
+                        baseline: r.result?.objective?.baseline,
+                        optimized: r.result?.objective?.optimized,
+                        unit: r.result?.objective?.unit,
+                    });
                 r.status == "failed" && $U.toast.open({ type: "error", message: r.error || $L.l104 });
             })
             .catch((e) => e && $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
@@ -344,7 +575,10 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             .then(() => {
                 busy = "save";
                 m.redraw();
-                return api<{ added: Array<string>; version: number }>(ep().decisionPromote, "POST", { id: productId, key });
+                return api<{ added: Array<string>; version: number }>(ep().decisionPromote, "POST", {
+                    id: productId,
+                    key,
+                });
             })
             .then((r) => {
                 $U.toast.open({ type: "success", message: $L.l3808.replace("%n%", String(r.added.length)) });
@@ -387,7 +621,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         let graph: VPTypeProducts.OntologyEntitiesGraph | undefined;
         const fetchGraph = () =>
             $U.http
-                .query<any>({ url: $V.api.endpoints.products.ontology, method: "GET", params: { id: productId }, background: true })
+                .query<any>({
+                    url: $V.api.endpoints.products.ontology,
+                    method: "GET",
+                    params: { id: productId },
+                    background: true,
+                })
                 .then((r: any) => (graph = r?.data ?? r));
         const ctx: OntologyReviewContext = {
             get data() {
@@ -412,12 +651,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
 
     const certificationBar = (w: Workspace) => {
         const o = w.ontology;
-        if (!o) return <div class="vp:alert vp:alert-warning vp:text-sm">{$L.l3724}</div>;
+        if (!o) return <div class="vp:alert vp:text-sm vp:alert-warning">{$L.l3724}</div>;
         return o.certified ? (
             <div data-certification="certified">
                 <i class="vp:i-[hugeicons--checkmark-badge-01]" />
                 <span>
-                    {$L.l3725.replace("%v%", String(o.certifiedVersion ?? o.version)).replace("%by%", o.certifiedBy || "").replace("%date%", fmt.time(o.certifiedAt))}
+                    {$L.l3725
+                        .replace("%v%", String(o.certifiedVersion ?? o.version))
+                        .replace("%by%", o.certifiedBy || "")
+                        .replace("%date%", fmt.time(o.certifiedAt))}
                 </span>
             </div>
         ) : (
@@ -432,7 +674,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         <aside>
             <button
                 type="button"
-                class={`vp:btn vp:btn-sm vp:w-full ${creating ? "vp:btn-primary" : ""}`}
+                class={`vp:btn vp:w-full vp:btn-sm ${creating ? "vp:btn-primary" : ""}`}
                 onclick={() => {
                     creating = true;
                     selected = null;
@@ -451,7 +693,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         r = s.lastRun;
                     return (
                         <li>
-                            <button type="button" aria-current={String(selected == s._key)} onclick={() => open(s._key)}>
+                            <button
+                                type="button"
+                                aria-current={String(selected == s._key)}
+                                onclick={() => open(s._key)}
+                            >
                                 <b>{s.name}</b>
                                 <small>{t?.name ?? s.template}</small>
                                 {r && r.optimized !== undefined && r.optimized !== null && (
@@ -477,19 +723,39 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 {w.templates.map((t) => (
                     <article data-fit={t.fit >= 1 ? "full" : t.fit > 0 ? "partial" : "none"}>
                         <div>
-                            <span class="vp:badge vp:badge-sm vp:badge-ghost">{t.spec.category}</span>
-                            <span class="vp:badge vp:badge-sm vp:badge-outline" title={t.spec.problem == "LP" ? $L.l3732 : $L.l3733}>
+                            <span class="vp:badge vp:badge-ghost vp:badge-sm">{t.spec.category}</span>
+                            <span
+                                class="vp:badge vp:badge-outline vp:badge-sm"
+                                title={t.spec.problem == "LP" ? $L.l3732 : $L.l3733}
+                            >
                                 {t.spec.problem}
                             </span>
                         </div>
                         <h4>{t.spec.name}</h4>
                         <p>{t.spec.description}</p>
                         <small data-fit-label>
-                            <i class={t.fit >= 1 ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--information-circle]"} />
-                            {$L.l3734.replace("%n%", String(t.boundRequiredDatasets)).replace("%of%", String(t.requiredDatasets))}
+                            <i
+                                class={
+                                    t.fit >= 1
+                                        ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                        : "vp:i-[hugeicons--information-circle]"
+                                }
+                            />
+                            {$L.l3734
+                                .replace("%n%", String(t.boundRequiredDatasets))
+                                .replace("%of%", String(t.requiredDatasets))}
                         </small>
-                        <button type="button" class={`vp:btn vp:btn-sm ${t.fit >= 1 ? "vp:btn-primary" : ""}`} disabled={!!busy} onclick={() => create(t)}>
-                            {busy == "create" ? <i class={$A.icons.ui.spinnerRing} /> : <i class="vp:i-[hugeicons--add-01]" />}
+                        <button
+                            type="button"
+                            class={`vp:btn vp:btn-sm ${t.fit >= 1 ? "vp:btn-primary" : ""}`}
+                            disabled={!!busy}
+                            onclick={() => create(t)}
+                        >
+                            {busy == "create" ? (
+                                <i class={$A.icons.ui.spinnerRing} />
+                            ) : (
+                                <i class="vp:i-[hugeicons--add-01]" />
+                            )}
                             {$L.l3735}
                         </button>
                     </article>
@@ -505,6 +771,105 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         </option>
     );
 
+    /** "Which rows": filters on the dataset's table (values for in/not_in are comma-separated; between takes two). */
+    const filtersEditor = (b: Binding, e: Entity) => {
+        const list = b.filters ?? [];
+        const set = (next: Array<RowFilter>) => {
+            b.filters = next.length ? next : undefined;
+            dirty = true;
+        };
+        return (
+            <div data-row-filters>
+                <div data-row-filters-head>
+                    <i class="vp:i-[hugeicons--filter]" />
+                    <b>{$L.l5282}</b>
+                    <small>{list.length ? $L.l5283 : $L.l5284}</small>
+                </div>
+                {list.map((f, i) => (
+                    <div data-row-filter>
+                        <select
+                            class="vp:select vp:select-xs"
+                            aria-label={$L.l3742}
+                            value={f.column}
+                            onchange={(ev: Event) => (
+                                (f.column = (ev.target as HTMLSelectElement).value),
+                                (dirty = true)
+                            )}
+                        >
+                            {e.columns.map((c) => (
+                                <option value={c.name}>{c.property ? `${c.property} (${c.name})` : c.name}</option>
+                            ))}
+                        </select>
+                        <select
+                            class="vp:select vp:select-xs"
+                            aria-label={$L.l5285}
+                            value={f.op}
+                            onchange={(ev: Event) => {
+                                f.op = (ev.target as HTMLSelectElement).value;
+                                if (f.op == "between") f.values = [f.values[0] ?? "", f.values[1] ?? ""];
+                                else if (f.op != "in" && f.op != "not_in") f.values = f.values.slice(0, 1);
+                                dirty = true;
+                            }}
+                        >
+                            {FILTER_OPS.map(([v, label]) => (
+                                <option value={v}>{label}</option>
+                            ))}
+                        </select>
+                        {f.op == "between" ? (
+                            [0, 1].map((k) => (
+                                <input
+                                    class="vp:input vp:input-xs"
+                                    aria-label={k ? $L.l5287 : $L.l5286}
+                                    placeholder={k ? $L.l5287 : $L.l5286}
+                                    value={f.values[k] ?? ""}
+                                    oninput={(ev: Event) => (
+                                        (f.values[k] = (ev.target as HTMLInputElement).value),
+                                        (dirty = true)
+                                    )}
+                                />
+                            ))
+                        ) : (
+                            <input
+                                class="vp:input vp:input-xs"
+                                aria-label={$L.l5288}
+                                placeholder={f.op == "in" || f.op == "not_in" ? $L.l5289 : $L.l5288}
+                                value={f.values.join(f.op == "in" || f.op == "not_in" ? ", " : "")}
+                                oninput={(ev: Event) => {
+                                    const v = (ev.target as HTMLInputElement).value;
+                                    f.values =
+                                        f.op == "in" || f.op == "not_in"
+                                            ? v
+                                                  .split(",")
+                                                  .map((x) => x.trim())
+                                                  .filter(Boolean)
+                                            : [v];
+                                    dirty = true;
+                                }}
+                            />
+                        )}
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-square vp:btn-ghost vp:btn-xs"
+                            aria-label={$L.l045}
+                            onclick={() => set(list.filter((_, j) => j != i))}
+                        >
+                            <i class={$A.icons.ui.delete} />
+                        </button>
+                    </div>
+                ))}
+                <button
+                    type="button"
+                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                    data-add-filter
+                    onclick={() => set([...list, { column: e.columns[0]?.name ?? "", op: "=", values: [""] }])}
+                >
+                    <i class="vp:i-[hugeicons--add-01]" />
+                    {$L.l5290}
+                </button>
+            </div>
+        );
+    };
+
     const bindingCard = (w: Workspace, d: DatasetSpec) => {
         const b = draft!.bindings.find((x) => x.dataset == d.name),
             e = entityOf(b?.entityKey),
@@ -512,7 +877,17 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             others = e?.columns.filter((c) => !c.property) ?? [];
         const setEntity = (key: string) => {
             const ent = entityOf(key);
-            const nb: Binding = { dataset: d.name, entityKey: ent?.key, entityName: ent?.name, tableId: ent?.tableId, table: ent?.table, fields: {} };
+            const nb: Binding = {
+                dataset: d.name,
+                entityKey: ent?.key,
+                entityName: ent?.name,
+                tableId: ent?.tableId,
+                table: ent?.table,
+                fields: {},
+            };
+            // filters stay when the new entity has the column
+            const keep = (b?.filters ?? []).filter((f) => ent?.columns.some((c) => c.name == f.column));
+            if (keep.length) nb.filters = keep;
             // keep a field when the new entity has a column with the same name
             for (const f of d.fields) {
                 const prev = b?.fields[f.name];
@@ -534,7 +909,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </div>
                     <label>
                         <span>{$L.l3737}</span>
-                        <select class="vp:select vp:select-sm" value={b?.entityKey ?? ""} onchange={(ev: Event) => setEntity((ev.target as HTMLSelectElement).value)}>
+                        <select
+                            class="vp:select vp:select-sm"
+                            value={b?.entityKey ?? ""}
+                            onchange={(ev: Event) => setEntity((ev.target as HTMLSelectElement).value)}
+                        >
                             <option value="">{d.required ? $L.l3738 : $L.l3739}</option>
                             {w.ontology?.entities
                                 .filter((x) => x.tableId)
@@ -581,7 +960,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         </td>
                                         <td>
                                             <select
-                                                class={`vp:select vp:select-xs vp:w-full ${f.required && !col ? "vp:select-warning" : ""}`}
+                                                class={`vp:select vp:w-full vp:select-xs ${f.required && !col ? "vp:select-warning" : ""}`}
                                                 value={col}
                                                 onchange={(ev: Event) => {
                                                     const v = (ev.target as HTMLSelectElement).value;
@@ -590,8 +969,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                                 }}
                                             >
                                                 <option value="">{f.required ? $L.l3744 : $L.l3745}</option>
-                                                {props.length > 0 && <optgroup label={$L.l3746}>{props.map(columnOption)}</optgroup>}
-                                                {others.length > 0 && <optgroup label={$L.l3747}>{others.map(columnOption)}</optgroup>}
+                                                {props.length > 0 && (
+                                                    <optgroup label={$L.l3746}>{props.map(columnOption)}</optgroup>
+                                                )}
+                                                {others.length > 0 && (
+                                                    <optgroup label={$L.l3747}>{others.map(columnOption)}</optgroup>
+                                                )}
                                             </select>
                                         </td>
                                         <td>
@@ -621,6 +1004,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         </tbody>
                     </table>
                 )}
+                {e && b && filtersEditor(b, e)}
             </article>
         );
     };
@@ -657,23 +1041,31 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                     </span>
                                     <div class="vp:join vp:w-full">
                                         <input
-                                            class="vp:input vp:input-sm vp:join-item vp:w-full"
+                                            class="vp:join-item vp:input vp:w-full vp:input-sm"
                                             type={p.type == "date" ? "date" : "number"}
                                             step="any"
                                             min={p.min ?? undefined}
                                             max={p.max ?? undefined}
-                                            placeholder={fromData ? $L.l3752 : p.default === null || p.default === undefined ? $L.l3753 : String(p.default)}
+                                            placeholder={
+                                                fromData
+                                                    ? $L.l3752
+                                                    : p.default === null || p.default === undefined
+                                                      ? $L.l3753
+                                                      : String(p.default)
+                                            }
                                             value={overridden ? v : ""}
                                             oninput={(ev: Event) => {
                                                 const raw = (ev.target as HTMLInputElement).value;
-                                                raw === "" ? delete draft!.params[p.name] : (draft!.params[p.name] = p.type == "date" ? raw : +raw);
+                                                raw === ""
+                                                    ? delete draft!.params[p.name]
+                                                    : (draft!.params[p.name] = p.type == "date" ? raw : +raw);
                                                 dirty = true;
                                             }}
                                         />
                                         {overridden && (
                                             <button
                                                 type="button"
-                                                class="vp:btn vp:btn-sm vp:join-item"
+                                                class="vp:join-item vp:btn vp:btn-sm"
                                                 title={$L.l3754}
                                                 onclick={() => {
                                                     delete draft!.params[p.name];
@@ -685,7 +1077,13 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         )}
                                     </div>
                                     <small data-param-source>
-                                        {overridden ? $L.l3755 : fromData ? $L.l3756.replace("%col%", fromData) : p.default === null || p.default === undefined ? $L.l3757 : $L.l3758}
+                                        {overridden
+                                            ? $L.l3755
+                                            : fromData
+                                              ? $L.l3756.replace("%col%", fromData)
+                                              : p.default === null || p.default === undefined
+                                                ? $L.l3757
+                                                : $L.l3758}
                                     </small>
                                 </label>
                             );
@@ -707,7 +1105,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             measured = (name?: string) => {
                 const o = byName(name),
                     ks = run?.result?.kpis ?? [];
-                return o ? ks.find((k) => k.key == o.name) ?? ks.find((k) => k.label == o.label) ?? ks.find((k) => o.name.startsWith(k.key + "_")) : undefined;
+                return o
+                    ? (ks.find((k) => k.key == o.name) ??
+                          ks.find((k) => k.label == o.label) ??
+                          ks.find((k) => o.name.startsWith(k.key + "_")))
+                    : undefined;
             },
             // a round number near the last plan's value, on the side that keeps that plan feasible
             nice = (v: number, op: string) => {
@@ -721,9 +1123,19 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 return v === null || v === undefined ? null : nice(v, t.op);
             },
             fmtT = (v: number | null | undefined, unit?: string) =>
-                v === null || v === undefined ? "–" : fmt.value(v, unit == "%" ? "percent" : unit == "$" ? "currency" : "number", unit == "%" || unit == "$" ? undefined : unit),
+                v === null || v === undefined
+                    ? "–"
+                    : fmt.value(
+                          v,
+                          unit == "%" ? "percent" : unit == "$" ? "currency" : "number",
+                          unit == "%" || unit == "$" ? undefined : unit,
+                      ),
             kpiSelect = (value: string | undefined, onchange: (v: string) => void, exclude: Array<string> = []) => (
-                <select class="vp:select vp:select-sm" value={value ?? ""} onchange={(e: Event) => (onchange((e.target as HTMLSelectElement).value), touch())}>
+                <select
+                    class="vp:select vp:select-sm"
+                    value={value ?? ""}
+                    onchange={(e: Event) => (onchange((e.target as HTMLSelectElement).value), touch())}
+                >
                     <option value="" disabled>
                         {$L.l3828}
                     </option>
@@ -761,7 +1173,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                 onchange={() => {
                                     cfg.mode = mode;
                                     if (mode == "single" && !cfg.kpi) cfg.kpi = objs[1]?.name ?? objs[0].name;
-                                    if (mode == "priority" && !cfg.steps?.length) cfg.steps = [{ kpi: objs[1]?.name ?? objs[0].name, tolerance: 0 }];
+                                    if (mode == "priority" && !cfg.steps?.length)
+                                        cfg.steps = [{ kpi: objs[1]?.name ?? objs[0].name, tolerance: 0 }];
                                     touch();
                                 }}
                             />
@@ -785,27 +1198,46 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             <li>
                                 <b>{i + 1}.</b>
                                 <span>{dir(byName(st.kpi))}</span>
-                                {kpiSelect(st.kpi, (v) => (st.kpi = v), all.map((x) => x.kpi))}
+                                {kpiSelect(
+                                    st.kpi,
+                                    (v) => (st.kpi = v),
+                                    all.map((x) => x.kpi),
+                                )}
                                 {i < all.length - 1 && (
                                     <label title={$L.l3833}>
                                         <span>{$L.l3832}</span>
                                         <input
-                                            class="vp:input vp:input-sm vp:w-20"
+                                            class="vp:input vp:w-20 vp:input-sm"
                                             type="number"
                                             min="0"
                                             max="100"
                                             step="1"
                                             value={st.tolerance}
-                                            oninput={(e: Event) => ((st.tolerance = +(e.target as HTMLInputElement).value || 0), touch())}
+                                            oninput={(e: Event) => (
+                                                (st.tolerance = +(e.target as HTMLInputElement).value || 0),
+                                                touch()
+                                            )}
                                         />
                                         <span>%</span>
                                     </label>
                                 )}
                                 <span data-step-actions>
-                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" disabled={i == 0} title={$L.l3834} onclick={() => (all.splice(i - 1, 0, all.splice(i, 1)[0]), touch())}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                        disabled={i == 0}
+                                        title={$L.l3834}
+                                        onclick={() => (all.splice(i - 1, 0, all.splice(i, 1)[0]), touch())}
+                                    >
                                         <i class="vp:i-[hugeicons--arrow-up-01]" />
                                     </button>
-                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" disabled={all.length == 1} title={$L.l3835} onclick={() => (all.splice(i, 1), touch())}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                        disabled={all.length == 1}
+                                        title={$L.l3835}
+                                        onclick={() => (all.splice(i, 1), touch())}
+                                    >
                                         <i class="vp:i-[hugeicons--cancel-01]" />
                                     </button>
                                 </span>
@@ -830,7 +1262,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         )}
                     </ol>
                 )}
-                {cfg.mode != "weighted" && <small data-param-source>{$L.l3837.replace("%kpi%", objs[0].label.toLowerCase())}</small>}
+                {cfg.mode != "weighted" && (
+                    <small data-param-source>{$L.l3837.replace("%kpi%", objs[0].label.toLowerCase())}</small>
+                )}
                 <h5>{$L.l3838}</h5>
                 <small data-param-source>{$L.l3839}</small>
                 <ul data-targets>
@@ -848,12 +1282,19 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         t.op = o?.sense == "max" ? ">=" : "<=";
                                         t.value = suggest(t);
                                     })}
-                                    <select class="vp:select vp:select-sm vp:w-20" value={t.op} onchange={(e: Event) => ((t.op = (e.target as HTMLSelectElement).value as "<=" | ">="), touch())}>
+                                    <select
+                                        class="vp:select vp:w-20 vp:select-sm"
+                                        value={t.op}
+                                        onchange={(e: Event) => (
+                                            (t.op = (e.target as HTMLSelectElement).value as "<=" | ">="),
+                                            touch()
+                                        )}
+                                    >
                                         <option value="<=">≤</option>
                                         <option value=">=">≥</option>
                                     </select>
                                     <input
-                                        class={`vp:input vp:input-sm vp:w-32 ${t.value === null || t.value === undefined || Number.isNaN(t.value) ? "vp:input-warning" : ""}`}
+                                        class={`vp:input vp:w-32 vp:input-sm ${t.value === null || t.value === undefined || Number.isNaN(t.value) ? "vp:input-warning" : ""}`}
                                         type="number"
                                         step="any"
                                         placeholder={sug === null ? "" : String(sug)}
@@ -865,7 +1306,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         }}
                                     />
                                     <small>{unit}</small>
-                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l3835} onclick={() => (all.splice(i, 1), touch())}>
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                        title={$L.l3835}
+                                        onclick={() => (all.splice(i, 1), touch())}
+                                    >
                                         <i class="vp:i-[hugeicons--cancel-01]" />
                                     </button>
                                 </div>
@@ -873,26 +1319,54 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                     <div data-target-hints>
                                         <small>{$L.l4099}</small>
                                         {k.baseline !== null && k.baseline !== undefined && (
-                                            <button type="button" data-hint onclick={() => set(nice(k.baseline!, t.op))} title={$L.l4103}>
+                                            <button
+                                                type="button"
+                                                data-hint
+                                                onclick={() => set(nice(k.baseline!, t.op))}
+                                                title={$L.l4103}
+                                            >
                                                 {$L.l4100} {fmtT(k.baseline, unit)}
                                             </button>
                                         )}
                                         {k.optimized !== null && k.optimized !== undefined && (
-                                            <button type="button" data-hint="plan" onclick={() => set(nice(k.optimized!, t.op))} title={$L.l4103}>
+                                            <button
+                                                type="button"
+                                                data-hint="plan"
+                                                onclick={() => set(nice(k.optimized!, t.op))}
+                                                title={$L.l4103}
+                                            >
                                                 {$L.l4101} {fmtT(k.optimized, unit)}
                                             </button>
                                         )}
                                         {k.optimized !== null && k.optimized !== undefined && unit != "%" && (
-                                            <button type="button" data-hint="stretch" onclick={() => set(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op))} title={$L.l4104}>
-                                                {$L.l4102} {fmtT(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op), unit)}
+                                            <button
+                                                type="button"
+                                                data-hint="stretch"
+                                                onclick={() =>
+                                                    set(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op))
+                                                }
+                                                title={$L.l4104}
+                                            >
+                                                {$L.l4102}{" "}
+                                                {fmtT(nice(k.optimized! * (t.op == "<=" ? 0.95 : 1.05), t.op), unit)}
                                             </button>
                                         )}
                                     </div>
                                 ) : (
                                     <div data-target-hints>
                                         <small>{$L.l4105}</small>
-                                        <button type="button" data-hint="plan" disabled={!!busy} onclick={() => execute(true)} title={$L.l4107}>
-                                            <i class={busy == "run" ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--play]"} />
+                                        <button
+                                            type="button"
+                                            data-hint="plan"
+                                            disabled={!!busy}
+                                            onclick={() => execute(true)}
+                                            title={$L.l4107}
+                                        >
+                                            <i
+                                                class={
+                                                    busy == "run" ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--play]"
+                                                }
+                                            />
                                             {$L.l4106}
                                         </button>
                                     </div>
@@ -904,11 +1378,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 <div>
                     <button
                         type="button"
-                        class="vp:btn vp:btn-xs vp:self-start"
+                        class="vp:btn vp:self-start vp:btn-xs"
                         onclick={() => {
                             const used = (cfg.targets ?? []).map((x) => x.kpi),
                                 o = objs.slice(1).find((x) => !used.includes(x.name)) ?? objs[0],
-                                t = { kpi: o.name, op: (o.sense == "max" ? ">=" : "<=") as "<=" | ">=", value: null as number | null };
+                                t = {
+                                    kpi: o.name,
+                                    op: (o.sense == "max" ? ">=" : "<=") as "<=" | ">=",
+                                    value: null as number | null,
+                                };
                             t.value = suggest(t);
                             (cfg.targets ??= []).push(t);
                             touch();
@@ -923,7 +1401,14 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
     };
 
     const objectiveReport = (rep: ObjectiveReport, kpis: Array<Kpi>) => {
-        const fmtK = (v: number | null | undefined, unit?: string) => (v === null || v === undefined ? "–" : fmt.value(v, unit == "%" ? "percent" : unit == "$" ? "currency" : "number", unit == "%" || unit == "$" ? undefined : unit));
+        const fmtK = (v: number | null | undefined, unit?: string) =>
+            v === null || v === undefined
+                ? "–"
+                : fmt.value(
+                      v,
+                      unit == "%" ? "percent" : unit == "$" ? "currency" : "number",
+                      unit == "%" || unit == "$" ? undefined : unit,
+                  );
         void kpis;
         return (
             <section data-objective-report>
@@ -935,7 +1420,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             <span>{st.tieBreak ? $L.l3845 : st.sense == "max" ? $L.l3826 : $L.l3827}</span>
                             <b>{st.label}</b>
                             <span data-value>{st.status == "Skipped" ? $L.l3846 : fmtK(st.value, st.unit)}</span>
-                            {!st.tieBreak && st.tolerance > 0 && <small>{$L.l3847.replace("%n%", String(st.tolerance))}</small>}
+                            {!st.tieBreak && st.tolerance > 0 && (
+                                <small>{$L.l3847.replace("%n%", String(st.tolerance))}</small>
+                            )}
                             {st.note && <small>{st.note}</small>}
                         </li>
                     ))}
@@ -944,7 +1431,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <ul data-target-results>
                         {rep.targets.map((t) => (
                             <li data-met={String(t.met)}>
-                                <i class={t.met ? "vp:i-[hugeicons--checkmark-circle-02]" : t.met === false ? "vp:i-[hugeicons--cancel-circle]" : "vp:i-[hugeicons--help-circle]"} />
+                                <i
+                                    class={
+                                        t.met
+                                            ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                            : t.met === false
+                                              ? "vp:i-[hugeicons--cancel-circle]"
+                                              : "vp:i-[hugeicons--help-circle]"
+                                    }
+                                />
                                 <span>
                                     {t.label} {t.op == "<=" ? "≤" : "≥"} {fmtK(t.value, t.unit)}
                                 </span>
@@ -964,8 +1459,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 <label>
                     <span>{$L.l3761}</span>
                     <select
-                        class="vp:select vp:select-sm vp:w-full"
-                        value={w.engines.some((x) => x.id == draft!.options.engine) ? draft!.options.engine : w.engines[0]?.id}
+                        class="vp:select vp:w-full vp:select-sm"
+                        value={
+                            w.engines.some((x) => x.id == draft!.options.engine)
+                                ? draft!.options.engine
+                                : w.engines[0]?.id
+                        }
                         onchange={(ev: Event) => {
                             draft!.options.engine = (ev.target as HTMLSelectElement).value;
                             dirty = true;
@@ -978,7 +1477,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             </option>
                         ))}
                     </select>
-                    <small data-param-source>{w.engines.find((x) => x.id == draft!.options.engine)?.description ?? w.engines[0]?.description}</small>
+                    <small data-param-source>
+                        {w.engines.find((x) => x.id == draft!.options.engine)?.description ?? w.engines[0]?.description}
+                    </small>
                     {w.engineNote && (
                         <small data-param-source>
                             <i class="vp:i-[hugeicons--information-circle]" /> {w.engineNote}
@@ -988,7 +1489,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 <label>
                     <span>{$L.l3763}</span>
                     <select
-                        class="vp:select vp:select-sm vp:w-full"
+                        class="vp:select vp:w-full vp:select-sm"
                         value={draft!.options.solver}
                         onchange={(ev: Event) => {
                             draft!.options.solver = (ev.target as HTMLSelectElement).value;
@@ -1008,7 +1509,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             href="#"
                             onclick={(e: Event) => (
                                 e.preventDefault(),
-                                $U.dialog.open(SolverSettings, { onChange: () => state.get({ options: { background: true } }).then(m.redraw) })
+                                $U.dialog.open(SolverSettings, {
+                                    onChange: () => state.get({ options: { background: true } }).then(m.redraw),
+                                })
                             )}
                         >
                             {$L.l4222}
@@ -1020,7 +1523,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         {$L.l3764} <small>(s)</small>
                     </span>
                     <input
-                        class="vp:input vp:input-sm vp:w-full"
+                        class="vp:input vp:w-full vp:input-sm"
                         type="number"
                         min="1"
                         max="300"
@@ -1036,7 +1539,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         {$L.l3765} <small>(%)</small>
                     </span>
                     <input
-                        class="vp:input vp:input-sm vp:w-full"
+                        class="vp:input vp:w-full vp:input-sm"
                         type="number"
                         min="0"
                         max="50"
@@ -1066,7 +1569,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             {whatIf.changes} · {$L.l4146}
                         </small>
                     </div>
-                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square" onclick={() => (whatIf = null)}>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-square vp:btn-ghost vp:btn-xs"
+                        onclick={() => (whatIf = null)}
+                    >
                         <i class={$A.icons.ui.cancelX} />
                     </button>
                 </div>
@@ -1107,8 +1614,18 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <b>{fmt.value(o, k.format, k.unit)}</b>
                         {has && k.key != "no_disruption_cost" && (
                             <span data-delta={good === null ? "neutral" : good ? "better" : "worse"}>
-                                {!same && <i class={delta < 0 ? "vp:i-[hugeicons--arrow-down-right-01]" : "vp:i-[hugeicons--arrow-up-right-01]"} />}
-                                {same ? $L.l3769 : `${delta > 0 ? "+" : "−"}${fmt.value(Math.abs(delta), k.format == "percent" ? "number" : k.format, k.format == "percent" ? "pts" : k.unit)}`}
+                                {!same && (
+                                    <i
+                                        class={
+                                            delta < 0
+                                                ? "vp:i-[hugeicons--arrow-down-right-01]"
+                                                : "vp:i-[hugeicons--arrow-up-right-01]"
+                                        }
+                                    />
+                                )}
+                                {same
+                                    ? $L.l3769
+                                    : `${delta > 0 ? "+" : "−"}${fmt.value(Math.abs(delta), k.format == "percent" ? "number" : k.format, k.format == "percent" ? "pts" : k.unit)}`}
                                 {good !== null && <em>{good ? $L.l3770 : $L.l3771}</em>}
                             </span>
                         )}
@@ -1125,21 +1642,31 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
 
     const gantt = (chart: any) => {
         const rows: Array<any> = chart.rows.filter((r: any) => r.legs.length || r.aog),
-            times = rows.flatMap((r: any) => [...r.legs.flatMap((l: any) => [l.dep, l.arr]), ...(r.aog ? [r.aog.start, r.aog.end] : [])]).map((t: string) => +new Date(t)),
+            times = rows
+                .flatMap((r: any) => [
+                    ...r.legs.flatMap((l: any) => [l.dep, l.arr]),
+                    ...(r.aog ? [r.aog.start, r.aog.end] : []),
+                ])
+                .map((t: string) => +new Date(t)),
             legTimes = rows.flatMap((r: any) => r.legs.flatMap((l: any) => [+new Date(l.dep), +new Date(l.arr)]));
         if (!legTimes.length) return null;
         const start = Math.min(...legTimes) - 30 * 60000,
             end = Math.max(...legTimes) + 30 * 60000,
             span = end - start,
             pct = (t: number) => `${Math.max(0, Math.min(100, ((t - start) / span) * 100))}%`,
-            width = (a: number, b: number) => `${Math.max(0.3, ((Math.min(b, end) - Math.max(a, start)) / span) * 100)}%`,
+            width = (a: number, b: number) =>
+                `${Math.max(0.3, ((Math.min(b, end) - Math.max(a, start)) / span) * 100)}%`,
             hours: Array<number> = [];
         void times;
         for (let h = Math.ceil(start / 3600000) * 3600000; h <= end; h += 2 * 3600000) hours.push(h);
-        const hm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }),
+        const hm = (t: number) =>
+                new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }),
             palette = $U.color.palette();
         return (
-            <figure data-gantt style={`--vp-planned:${palette[0]};--vp-swapped:${palette[1]};--vp-other:${$U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light}`}>
+            <figure
+                data-gantt
+                style={`--vp-planned:${palette[0]};--vp-swapped:${palette[1]};--vp-other:${$U.color.isDark() ? $A.colors.other.dark : $A.colors.other.light}`}
+            >
                 <figcaption>
                     <b>{chart.title}</b>
                     <span data-legend>
@@ -1216,8 +1743,16 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         const option = {
             grid: { left: 56, right: 16, top: 40, bottom: chart.categories.length > 8 ? 70 : 32 },
             legend: { top: 0, left: 0, itemWidth: 12, itemHeight: 12, icon: "roundRect" },
-            tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, valueFormatter: (v: number) => `${fmt.num(v)} ${chart.unit ?? ""}` },
-            xAxis: { type: "category", data: chart.categories, axisLabel: { rotate: chart.categories.length > 8 ? 40 : 0, interval: 0 } },
+            tooltip: {
+                trigger: "axis",
+                axisPointer: { type: "shadow" },
+                valueFormatter: (v: number) => `${fmt.num(v)} ${chart.unit ?? ""}`,
+            },
+            xAxis: {
+                type: "category",
+                data: chart.categories,
+                axisLabel: { rotate: chart.categories.length > 8 ? 40 : 0, interval: 0 },
+            },
             yAxis: { type: "value", splitNumber: 4 },
             series: chart.series.map((s: any) => ({
                 name: s.name,
@@ -1258,7 +1793,12 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             {rows.map((r) => (
                                 <tr>
                                     {t.columns.map((c) => (
-                                        <td data-type={c.type} data-action={c.key == "action" ? String(r[c.key] ?? "").split(" ")[0] : undefined}>
+                                        <td
+                                            data-type={c.type}
+                                            data-action={
+                                                c.key == "action" ? String(r[c.key] ?? "").split(" ")[0] : undefined
+                                            }
+                                        >
                                             {fmt.cell(r[c.key], c.type)}
                                         </td>
                                     ))}
@@ -1272,14 +1812,17 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         </tbody>
                     </table>
                 </div>
-                {t.rows.length > rows.length && <small>{$L.l3779.replace("%n%", String(rows.length)).replace("%of%", String(t.rows.length))}</small>}
+                {t.rows.length > rows.length && (
+                    <small>{$L.l3779.replace("%n%", String(rows.length)).replace("%of%", String(t.rows.length))}</small>
+                )}
             </div>
         );
     };
 
     /** Where the run's time went: reading the inputs, building the model, HiGHS, and what came out. */
     const timeline = (r: Run) => {
-        const ms = (x?: number) => (x === undefined || x === null ? "–" : x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toFixed(2)} s`);
+        const ms = (x?: number) =>
+            x === undefined || x === null ? "–" : x < 1000 ? `${Math.round(x)} ms` : `${(x / 1000).toFixed(2)} s`;
         const reads = r.steps.filter((x) => x.kind == "read"),
             solve = r.steps.find((x) => x.kind == "solve"),
             readMs = reads.reduce((a, x) => a + (x.ms ?? 0), 0),
@@ -1318,7 +1861,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <i class="vp:i-[hugeicons--database-01]" />
                         <b>{$L.l4183}</b>
                         <em>{ms(readMs)}</em>
-                        <small>{$L.l4184.replace("%t%", String(reads.length)).replace("%r%", readRows.toLocaleString())}</small>
+                        <small>
+                            {$L.l4184.replace("%t%", String(reads.length)).replace("%r%", readRows.toLocaleString())}
+                        </small>
                         <small>{via}</small>
                     </li>
                     <li data-seg="build">
@@ -1335,8 +1880,18 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <small>
                             {r.result?.stats?.comparison
                                 ? $L.l4234
-                                      .replace("%n%", String(r.result.stats.comparison.filter((x: any) => x.objective !== null && x.objective !== undefined).length))
-                                      .replace("%s%", r.result.stats.comparison.find((x: any) => x.chosen)?.solver ?? "–")
+                                      .replace(
+                                          "%n%",
+                                          String(
+                                              r.result.stats.comparison.filter(
+                                                  (x: any) => x.objective !== null && x.objective !== undefined,
+                                              ).length,
+                                          ),
+                                      )
+                                      .replace(
+                                          "%s%",
+                                          r.result.stats.comparison.find((x: any) => x.chosen)?.solver ?? "–",
+                                      )
                                 : `${r.result?.stats?.solver ?? "HiGHS"} · ${r.status}${gap ? ` · gap ${gap}` : ""}`}
                         </small>
                         <small>{$L.l4190}</small>
@@ -1345,8 +1900,17 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <i class="vp:i-[hugeicons--table-02]" />
                         <b>{$L.l4191}</b>
                         <em>{outRows.toLocaleString()}</em>
-                        <small>{out.filter((t) => t.key != "rules").map((t) => `${t.title} ${t.rows.length.toLocaleString()}`).join(" · ")}</small>
-                        <small>{r.published?.length ? $L.l4192.replace("%t%", r.published.map((x) => x.target).join(", ")) : $L.l4193}</small>
+                        <small>
+                            {out
+                                .filter((t) => t.key != "rules")
+                                .map((t) => `${t.title} ${t.rows.length.toLocaleString()}`)
+                                .join(" · ")}
+                        </small>
+                        <small>
+                            {r.published?.length
+                                ? $L.l4192.replace("%t%", r.published.map((x) => x.target).join(", "))
+                                : $L.l4193}
+                        </small>
                     </li>
                 </ol>
             </section>
@@ -1355,7 +1919,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
 
     /** Every solver's result on the same model (Compare all solvers): the kept plan first, then the rest. */
     const comparison = (r: Run) => {
-        const rows = (r.result?.stats?.comparison ?? []) as Array<{
+        let rows = (r.result?.stats?.comparison ?? []) as Array<{
             solver: string;
             solverId: string;
             version?: string;
@@ -1369,11 +1933,21 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             wall?: number;
         }>;
         if (!rows.length) return null;
+        // solvers that weren't set up (or are left out of Compare all, like a billed GPU job) are named once below the
+        // table instead of filling it with empty rows
+        const skipped = rows.filter((x) => x.status == "Not available" || (x.objective == null && /cuopt/i.test(x.solverId ?? "")));
+        rows = rows.filter((x) => !skipped.includes(x));
+        if (!rows.length) return null;
         const unit = r.result?.objective?.unit,
             ran = rows.filter((x) => x.objective !== null && x.objective !== undefined),
             best = rows.find((x) => x.chosen),
             maxSec = Math.max(...rows.map((x) => x.seconds), 0.001),
-            sorted = [...rows].sort((a, b) => Number(!!b.chosen) - Number(!!a.chosen) || (a.objective === null ? 1 : 0) - (b.objective === null ? 1 : 0) || a.seconds - b.seconds);
+            sorted = [...rows].sort(
+                (a, b) =>
+                    Number(!!b.chosen) - Number(!!a.chosen) ||
+                    (a.objective === null ? 1 : 0) - (b.objective === null ? 1 : 0) ||
+                    a.seconds - b.seconds,
+            );
         return (
             <section data-solver-compare>
                 <header>
@@ -1393,9 +1967,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </thead>
                     <tbody>
                         {sorted.map((x) => {
-                            const diff = best && x.objective !== null && best.objective !== null ? x.objective - best.objective : null;
+                            const diff =
+                                best && x.objective !== null && best.objective !== null
+                                    ? x.objective - best.objective
+                                    : null;
                             return (
-                                <tr data-chosen={x.chosen ? "" : undefined} data-ran={x.objective !== null ? "" : undefined}>
+                                <tr
+                                    data-chosen={x.chosen ? "" : undefined}
+                                    data-ran={x.objective !== null ? "" : undefined}
+                                >
                                     <td>
                                         <b>{x.solver}</b>
                                         {x.chosen && <span data-kept>{$L.l4231}</span>}
@@ -1404,19 +1984,37 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                     <td>
                                         <span data-status={x.status}>{x.status}</span>
                                     </td>
-                                    <td data-num>{x.objective === null ? "–" : fmt.value(x.objective, undefined, unit)}</td>
-                                    <td data-num>{diff === null ? "" : Math.abs(diff) < 0.005 ? <em data-same>{$L.l4232}</em> : <em>+{fmt.value(diff, undefined, unit)}</em>}</td>
+                                    <td data-num>
+                                        {x.objective === null ? "–" : fmt.value(x.objective, undefined, unit)}
+                                    </td>
+                                    <td data-num>
+                                        {diff === null ? (
+                                            ""
+                                        ) : Math.abs(diff) < 0.005 ? (
+                                            <em data-same>{$L.l4232}</em>
+                                        ) : (
+                                            <em>+{fmt.value(diff, undefined, unit)}</em>
+                                        )}
+                                    </td>
                                     <td>
                                         {x.objective !== null && (
                                             <div data-time>
-                                                <span style={{ width: `${Math.max(2, (x.seconds / maxSec) * 100)}%` }} />
-                                                <b>{x.seconds < 1 ? `${Math.round(x.seconds * 1000)} ms` : `${x.seconds.toFixed(2)} s`}</b>
+                                                <span
+                                                    style={{ width: `${Math.max(2, (x.seconds / maxSec) * 100)}%` }}
+                                                />
+                                                <b>
+                                                    {x.seconds < 1
+                                                        ? `${Math.round(x.seconds * 1000)} ms`
+                                                        : `${x.seconds.toFixed(2)} s`}
+                                                </b>
                                             </div>
                                         )}
                                     </td>
                                     <td>
                                         <small>
-                                            {x.gap !== null && x.gap !== undefined ? `gap ${(x.gap * 100).toFixed(2)}%` : ""}
+                                            {x.gap !== null && x.gap !== undefined
+                                                ? `gap ${(x.gap * 100).toFixed(2)}%`
+                                                : ""}
                                             {x.gap !== null && x.gap !== undefined && x.note ? " · " : ""}
                                             {x.note}
                                         </small>
@@ -1432,6 +2030,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </tbody>
                 </table>
                 <p data-compare-note>{$L.l4233}</p>
+                {skipped.length > 0 && (
+                    <p data-compare-note title={skipped.map((x) => `${x.solver}: ${x.note ?? x.status}`).join("\n")}>
+                        {$L.l5721} {skipped.map((x) => x.solver).join(", ")}
+                    </p>
+                )}
             </section>
         );
     };
@@ -1461,20 +2064,34 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                     {s.columns.map((c) => (
                                         <span>
                                             {c.field} ← <code>{c.column}</code>
-                                            {c.property ? <em data-kind="property">{c.property}</em> : <em data-kind="column">{$L.l3748}</em>}
+                                            {c.property ? (
+                                                <em data-kind="property">{c.property}</em>
+                                            ) : (
+                                                <em data-kind="column">{$L.l3748}</em>
+                                            )}
                                         </span>
                                     ))}
                                 </div>
                             )}
                             {s.sql && (
-                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => (showSql[i] = !showSql[i])}>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                    onclick={() => (showSql[i] = !showSql[i])}
+                                >
                                     {showSql[i] ? $L.l3781 : $L.l3782}
                                 </button>
                             )}
                             {s.sql && showSql[i] && <pre>{s.sql}</pre>}
                         </div>
-                        {s.rows !== undefined && s.rows !== null && <small data-ms>{s.rows.toLocaleString()} rows</small>}
-                        {s.ms !== undefined && s.ms !== null && <small data-ms>{s.ms < 1000 ? `${Math.round(s.ms)} ms` : `${(s.ms / 1000).toFixed(1)} s`}</small>}
+                        {s.rows !== undefined && s.rows !== null && (
+                            <small data-ms>{s.rows.toLocaleString()} rows</small>
+                        )}
+                        {s.ms !== undefined && s.ms !== null && (
+                            <small data-ms>
+                                {s.ms < 1000 ? `${Math.round(s.ms)} ms` : `${(s.ms / 1000).toFixed(1)} s`}
+                            </small>
+                        )}
                     </li>
                 ))}
             </ol>
@@ -1491,16 +2108,25 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <div>
                         <b>{r.scenarioName}</b>
                         <small>
-                            {$L.l3783.replace("%date%", fmt.time(r.startedAt)).replace("%by%", r.by || "")} · {$L.l3784.replace("%v%", String(r.ontology?.version ?? ""))}
+                            {$L.l3783.replace("%date%", fmt.time(r.startedAt)).replace("%by%", r.by || "")} ·{" "}
+                            {$L.l3784.replace("%v%", String(r.ontology?.version ?? ""))}
                         </small>
                     </div>
-                    <span class={`vp:badge ${r.status == "optimal" ? "vp:badge-success" : r.status == "feasible" ? "vp:badge-warning" : "vp:badge-error"}`}>
-                        {r.status == "optimal" ? $L.l3785 : r.status == "feasible" ? $L.l3786 : r.status == "failed" ? $L.l3787 : r.status}
+                    <span
+                        class={`vp:badge ${r.status == "optimal" ? "vp:badge-success" : r.status == "feasible" ? "vp:badge-warning" : "vp:badge-error"}`}
+                    >
+                        {r.status == "optimal"
+                            ? $L.l3785
+                            : r.status == "feasible"
+                              ? $L.l3786
+                              : r.status == "failed"
+                                ? $L.l3787
+                                : r.status}
                     </span>
                     {(r.status == "optimal" || r.status == "feasible") && canRun() && (
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
                             data-publish
                             onclick={() =>
                                 $U.dialog.open(PublishPlan, {
@@ -1520,13 +2146,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <p data-published>
                         <i class="vp:i-[hugeicons--checkmark-circle-02]" />
                         {r.published.map((p) => (
-                            <span title={`${p.connection} · ${new Date(p.at).toLocaleString()}${p.by ? " · " + p.by : ""}`}>
+                            <span
+                                title={`${p.connection} · ${new Date(p.at).toLocaleString()}${p.by ? " · " + p.by : ""}`}
+                            >
                                 {$L.l4144.replace("%t%", p.target)} · {p.rows.toLocaleString()} {$L.l4139}
                             </span>
                         ))}
                     </p>
                 )}
-                {r.error && <div class="vp:alert vp:alert-error vp:text-sm">{r.error}</div>}
+                {r.error && <div class="vp:alert vp:text-sm vp:alert-error">{r.error}</div>}
                 {timeline(r)}
                 {comparison(r)}
                 {res?.objective && (
@@ -1539,10 +2167,24 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             </span>
                             {res.objective.baseline > res.objective.optimized && (
                                 <em>
-                                    {$L.l3789.replace("%v%", fmt.value(res.objective.baseline - res.objective.optimized, undefined, res.objective.unit)).replace(
-                                        "%p%",
-                                        fmt.num(((res.objective.baseline - res.objective.optimized) / Math.max(1, res.objective.baseline)) * 100, 0),
-                                    )}
+                                    {$L.l3789
+                                        .replace(
+                                            "%v%",
+                                            fmt.value(
+                                                res.objective.baseline - res.objective.optimized,
+                                                undefined,
+                                                res.objective.unit,
+                                            ),
+                                        )
+                                        .replace(
+                                            "%p%",
+                                            fmt.num(
+                                                ((res.objective.baseline - res.objective.optimized) /
+                                                    Math.max(1, res.objective.baseline)) *
+                                                    100,
+                                                0,
+                                            ),
+                                        )}
                                 </em>
                             )}
                         </div>
@@ -1561,7 +2203,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </section>
                 )}
                 {!!res?.warnings?.length && (
-                    <div class="vp:alert vp:alert-warning vp:text-sm">
+                    <div class="vp:alert vp:text-sm vp:alert-warning">
                         <ul>
                             {res.warnings.map((wn) => (
                                 <li>{wn}</li>
@@ -1572,9 +2214,14 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 {(res?.charts ?? []).map((c) => (c.kind == "gantt" ? gantt(c) : c.kind == "bars" ? bars(c) : null))}
                 {tables.length > 0 && (
                     <section data-tables>
-                        <div role="tablist" class="vp:tabs vp:tabs-border">
+                        <div role="tablist" class="vp:tabs-border vp:tabs">
                             {tables.map((t) => (
-                                <button type="button" role="tab" class={`vp:tab ${current?.key == t.key ? "vp:tab-active" : ""}`} onclick={() => (tableTab = t.key)}>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    class={`vp:tab ${current?.key == t.key ? "vp:tab-active" : ""}`}
+                                    onclick={() => (tableTab = t.key)}
+                                >
                                     {t.title}
                                     <small>{t.rows.length}</small>
                                 </button>
@@ -1584,7 +2231,13 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </section>
                 )}
                 {trace(r)}
-                {m(RunModel, { productId, runKey: r._key, template: draft?.template ?? "", templateName: spec(draft?.template)?.name ?? "", model: r.result?.model })}
+                {m(RunModel, {
+                    productId,
+                    runKey: r._key,
+                    template: draft?.template ?? "",
+                    templateName: spec(draft?.template)?.name ?? "",
+                    model: r.result?.model,
+                })}
                 {!!res?.params?.length && (
                     <section data-used-params>
                         <h4>{$L.l3791}</h4>
@@ -1593,10 +2246,20 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                 <li>
                                     <span>{p.label}</span>
                                     <b>
-                                        {p.value === null || p.value === undefined ? "–" : typeof p.value == "number" ? fmt.num(p.value, 2) : String(p.value)}
+                                        {p.value === null || p.value === undefined
+                                            ? "–"
+                                            : typeof p.value == "number"
+                                              ? fmt.num(p.value, 2)
+                                              : String(p.value)}
                                         {p.unit ? ` ${p.unit}` : ""}
                                     </b>
-                                    <small>{p.source == "user" ? $L.l3755 : p.source.startsWith("data:") ? $L.l3792 : $L.l3758}</small>
+                                    <small>
+                                        {p.source == "user"
+                                            ? $L.l3755
+                                            : p.source.startsWith("data:")
+                                              ? $L.l3792
+                                              : $L.l3758}
+                                    </small>
                                 </li>
                             ))}
                         </ul>
@@ -1608,7 +2271,13 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <ul>
                             {res.dataChecks.map((c) => (
                                 <li data-status={c.status}>
-                                    <i class={c.status == "ok" ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--alert-02]"} />
+                                    <i
+                                        class={
+                                            c.status == "ok"
+                                                ? "vp:i-[hugeicons--checkmark-circle-02]"
+                                                : "vp:i-[hugeicons--alert-02]"
+                                        }
+                                    />
                                     <span>
                                         <b>{c.label}</b> · {c.check}
                                     </span>
@@ -1634,7 +2303,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             <section data-editor>
                 <header>
                     <input
-                        class="vp:input vp:input-sm vp:font-semibold"
+                        class="vp:input vp:font-semibold vp:input-sm"
                         value={draft!.name}
                         maxlength={120}
                         aria-label={$L.l3795}
@@ -1643,14 +2312,23 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             dirty = true;
                         }}
                     />
-                    <span class="vp:badge vp:badge-sm vp:badge-ghost">
+                    <span class="vp:badge vp:badge-ghost vp:badge-sm">
                         {s.name} · {s.problem}
                     </span>
                     <div class="vp:join" data-views>
-                        <button type="button" class={`vp:btn vp:btn-sm vp:join-item ${view == "setup" ? "vp:btn-active" : ""}`} onclick={() => (view = "setup")}>
+                        <button
+                            type="button"
+                            class={`vp:join-item vp:btn vp:btn-sm ${view == "setup" ? "vp:btn-active" : ""}`}
+                            onclick={() => (view = "setup")}
+                        >
                             {$L.l3796}
                         </button>
-                        <button type="button" class={`vp:btn vp:btn-sm vp:join-item ${view == "results" ? "vp:btn-active" : ""}`} disabled={!run} onclick={() => (view = "results")}>
+                        <button
+                            type="button"
+                            class={`vp:join-item vp:btn vp:btn-sm ${view == "results" ? "vp:btn-active" : ""}`}
+                            disabled={!run}
+                            onclick={() => (view = "results")}
+                        >
                             {$L.l3797}
                         </button>
                     </div>
@@ -1672,26 +2350,43 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             >
                                 <i class="vp:i-[solar--share-linear]" />
                                 {$L.l4177}
-                                {sharedCount > 0 && <span class="vp:badge vp:badge-xs vp:badge-primary">{sharedCount}</span>}
+                                {sharedCount > 0 && (
+                                    <span class="vp:badge vp:badge-xs vp:badge-primary">{sharedCount}</span>
+                                )}
                             </button>
                         )}
                         {access == "owner" && (
-                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={!!busy} onclick={remove} title={$L.l3798}>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-ghost vp:btn-sm"
+                                disabled={!!busy}
+                                onclick={remove}
+                                title={$L.l3798}
+                            >
                                 <i class="vp:i-[hugeicons--delete-02]" />
                             </button>
                         )}
-                        <button type="button" class="vp:btn vp:btn-sm" disabled={!!busy || !dirty || !canRun()} onclick={() => save().catch(() => undefined)}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm"
+                            disabled={!!busy || !dirty || !canRun()}
+                            onclick={() => save().catch(() => undefined)}
+                        >
                             {busy == "save" && <i class={$A.icons.ui.spinnerRing} />}
                             {$L.l3799}
                         </button>
                         <button
                             type="button"
-                            class="vp:btn vp:btn-sm vp:btn-primary"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
                             disabled={!!busy || !!running || !certified || incomplete || !canRun()}
                             title={!canRun() ? $L.l4174 : !certified ? $L.l3726 : incomplete ? $L.l3800 : ""}
                             onclick={() => execute()}
                         >
-                            {busy == "run" || running ? <i class={$A.icons.ui.spinnerRing} /> : <i class="vp:i-[hugeicons--play]" />}
+                            {busy == "run" || running ? (
+                                <i class={$A.icons.ui.spinnerRing} />
+                            ) : (
+                                <i class="vp:i-[hugeicons--play]" />
+                            )}
                             {busy == "run" || running ? $L.l3801 : $L.l3802}
                         </button>
                     </div>
@@ -1700,12 +2395,21 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <div data-newer-run>
                         <i class="vp:i-[hugeicons--notification-01]" />
                         <span>
-                            <b>{$L.l4251}</b> {$L.l4252.replace("%by%", newer.by ?? "").replace("%at%", fmt.time(newer.startedAt))}
+                            <b>{$L.l4251}</b>{" "}
+                            {$L.l4252.replace("%by%", newer.by ?? "").replace("%at%", fmt.time(newer.startedAt))}
                         </span>
-                        <button type="button" class="vp:btn vp:btn-xs vp:btn-primary" onclick={() => (loadRun(newer!.key), (newer = null))}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-xs"
+                            onclick={() => (loadRun(newer!.key), (newer = null))}
+                        >
                             {$L.l4253}
                         </button>
-                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square" onclick={() => (newer = null)}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-square vp:btn-ghost vp:btn-xs"
+                            onclick={() => (newer = null)}
+                        >
                             <i class={$A.icons.ui.cancelX} />
                         </button>
                     </div>
@@ -1731,7 +2435,10 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             </small>
                             <span data-progress>
                                 {[1, 2, 3, 4].map((i) => (
-                                    <i data-done={(running?.step ?? 0) > i ? "" : undefined} data-now={(running?.step ?? 0) == i ? "" : undefined} />
+                                    <i
+                                        data-done={(running?.step ?? 0) > i ? "" : undefined}
+                                        data-now={(running?.step ?? 0) == i ? "" : undefined}
+                                    />
                                 ))}
                             </span>
                         </div>
@@ -1756,11 +2463,19 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             )}
                             {runs.map((x) => (
                                 <li>
-                                    <button type="button" aria-current={String(run?._key == x.key)} onclick={() => loadRun(x.key)}>
+                                    <button
+                                        type="button"
+                                        aria-current={String(run?._key == x.key)}
+                                        onclick={() => loadRun(x.key)}
+                                    >
                                         <span>{fmt.time(x.startedAt)}</span>
                                         <span>{x.by}</span>
                                         <span data-run={x.status}>{x.status}</span>
-                                        <b>{x.optimized !== undefined && x.optimized !== null ? fmt.value(x.optimized, undefined, x.unit) : "–"}</b>
+                                        <b>
+                                            {x.optimized !== undefined && x.optimized !== null
+                                                ? fmt.value(x.optimized, undefined, x.unit)
+                                                : "–"}
+                                        </b>
                                     </button>
                                 </li>
                             ))}
@@ -1828,13 +2543,19 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             </nav>
                             {certificationBar(w)}
                             {w.ontology && (
-                                <button type="button" class="vp:btn vp:btn-sm" data-rules-button onclick={openRules} title={$L.l3955}>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm"
+                                    data-rules-button
+                                    onclick={openRules}
+                                    title={$L.l3955}
+                                >
                                     <i class="vp:i-[hugeicons--shield-key]" />
                                     {$L.l3954}
                                 </button>
                             )}
                         </header>
-                        {w.service && <div class="vp:alert vp:alert-error vp:text-sm">{w.service}</div>}
+                        {w.service && <div class="vp:alert vp:text-sm vp:alert-error">{w.service}</div>}
                         <main>{draft ? editor(w) : creating ? gallery(w) : m(SkeletonRecord)}</main>
                     </div>
                 );
@@ -1844,23 +2565,39 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <header data-top>
                         <div>
                             <h3>
-                                <i class={attrs.title ? $A.icons.ui.widgetDT : "vp:i-[hugeicons--chart-relationship]"} />
+                                <i
+                                    class={attrs.title ? $A.icons.ui.widgetDT : "vp:i-[hugeicons--chart-relationship]"}
+                                />
                                 {attrs.title ?? $L.l3723}
                             </h3>
                             <p>{$L.l3805}</p>
                         </div>
                         {certificationBar(w)}
                         {w.ontology && (
-                            <button type="button" class="vp:btn vp:btn-sm" data-rules-button onclick={openRules} title={$L.l3955}>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-sm"
+                                data-rules-button
+                                onclick={openRules}
+                                title={$L.l3955}
+                            >
                                 <i class="vp:i-[hugeicons--shield-key]" />
                                 {$L.l3954}
                             </button>
                         )}
                     </header>
-                    {w.service && <div class="vp:alert vp:alert-error vp:text-sm">{w.service}</div>}
+                    {w.service && <div class="vp:alert vp:text-sm vp:alert-error">{w.service}</div>}
                     <div data-layout>
                         {sidebar(w)}
-                        <main>{draft ? editor(w) : creating || !w.scenarios.length ? gallery(w) : <p data-empty>{$L.l3806}</p>}</main>
+                        <main>
+                            {draft ? (
+                                editor(w)
+                            ) : creating || !w.scenarios.length ? (
+                                gallery(w)
+                            ) : (
+                                <p data-empty>{$L.l3806}</p>
+                            )}
+                        </main>
                     </div>
                 </div>
             );

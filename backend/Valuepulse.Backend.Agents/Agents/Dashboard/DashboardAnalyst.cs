@@ -228,6 +228,34 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
                 });
             }
 
+            // route (flow) and region maps keep their data in the option, not as points: without a summary the analyst
+            // saw a planned map with no data and reported "coordinates not loaded"
+            foreach (var c in components.Where(c => c != null && string.Equals(c.Type, "map", StringComparison.OrdinalIgnoreCase)
+                                                   && !(c.View is ValuePulse.Backend.Models.API.BI.MapView m0 && m0.Static?.Count > 0)))
+            {
+                System.Text.Json.Nodes.JsonNode? opt = null;
+                try { opt = System.Text.Json.JsonSerializer.SerializeToNode(c.Option ?? c.View); } catch { }
+                System.Text.Json.Nodes.JsonArray? Find(System.Text.Json.Nodes.JsonNode? n, string key)
+                {
+                    if (n is System.Text.Json.Nodes.JsonObject o)
+                        foreach (var kv in o)
+                        {
+                            if (string.Equals(kv.Key, key, StringComparison.OrdinalIgnoreCase) && kv.Value is System.Text.Json.Nodes.JsonArray a && a.Count > 0) return a;
+                            if (Find(kv.Value, key) is { } hit) return hit;
+                        }
+                    return null;
+                }
+                var flows = Find(opt, "flows");
+                var regions = flows == null ? Find(opt, "regions") : null;
+                var items = flows ?? regions;
+                if (items == null) continue;
+                summaries.Add(new
+                {
+                    widget = c.Title, type = flows != null ? "route map (one arc per origin-destination pair, coordinates present)" : "region map",
+                    summary = (object)new { count = items.Count, first = items.Take(6).Select(x => x?.ToJsonString()) },
+                });
+            }
+
             var prompt = BuildPrompt(context, kpis, summaries, signals, probe);
             DashboardAnalysis analysis;
             try

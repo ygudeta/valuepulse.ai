@@ -3371,3 +3371,25 @@
         }
     }
 }
+
+/* Ossie semantics editor: fits a half-width drawer. Below ~900px the co-author panel floats over the
+   editor's right edge (close it with ✕) instead of pushing the editor and toolbar off screen. */
+[data-ossie-root] {
+    container-type: inline-size;
+}
+@container (max-width: 900px) {
+    [data-ossie-yaml] {
+        position: relative;
+    }
+    [data-ossie-yaml] > [data-wiki-ai] {
+        position: absolute;
+        top: 0;
+        right: 1.25rem;
+        bottom: 1.75rem;
+        z-index: 5;
+        width: min(20rem, calc(100% - 2.5rem));
+        overflow-y: auto;
+        background: var(--color-base-100);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+    }
+}

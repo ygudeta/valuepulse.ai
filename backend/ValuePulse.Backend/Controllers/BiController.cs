@@ -1068,6 +1068,37 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(new { data = new SchedulesPayload { Schedules = _jobScheduler.UpsertDashboardSchedules(key, schedules) } });
         }
 
+        /// <summary>
+        /// Replace only the dashboard's preview pictures (light and dark, PNG data URLs captured in the browser):
+        /// [PUT] /bi/{id}/thumbnail. Nothing else on the board changes.
+        /// </summary>
+        [HttpPut("{id}/thumbnail")]
+        public async Task<IActionResult> UpdateBoardThumbnail(string id, [FromBody] BoardImagesDto? images)
+        {
+            if (images == null || (string.IsNullOrEmpty(images.Light) && string.IsNullOrEmpty(images.Dark))) return BadRequest(new { message = "No picture." });
+            static bool Png(string? v) => string.IsNullOrEmpty(v) || v.StartsWith("data:image/png;base64,", StringComparison.Ordinal);
+            if (!Png(images.Light) || !Png(images.Dark)) return BadRequest(new { message = "Pictures must be PNG data URLs." });
+            if ((images.Light?.Length ?? 0) + (images.Dark?.Length ?? 0) > 12_000_000) return BadRequest(new { message = "Pictures are too large." });
+            var key = id.Contains('/') ? id.Split('/')[1] : id;
+            BoardVertex? board;
+            try { board = await _graphService.GetBoardByIdAsync($"Board/{key}"); }
+            catch { board = null; }
+            if (board == null) return NotFound();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(key, "biBoardUpdate", User))
+                return StatusCode(403, new { message = "You can't change this dashboard." });
+            var stored = await ProcessBoardImages(key, images, board.Images);
+            // an upload that failed keeps the previous picture (never the inline data)
+            if (stored == null || (stored.Light == board.Images?.Light && stored.Dark == board.Images?.Dark))
+                return StatusCode(502, new { message = "The picture couldn't be stored." });
+            await _graphService.PatchVertexAsync("Board", key, new Dictionary<string, object?>
+            {
+                ["images"] = new Dictionary<string, object?> { ["light"] = stored.Light, ["dark"] = stored.Dark },
+            });
+            ResolveImageUris(stored);
+            return Ok(new { data = stored });
+        }
+
         private async Task<IActionResult> SaveOrUpdateBoardInternal(string? id, BoardGenRequest request)
         {
             BoardVertex boardVertex;

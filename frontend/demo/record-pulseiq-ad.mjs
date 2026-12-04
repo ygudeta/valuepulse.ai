@@ -121,6 +121,8 @@ try {
         await click(page, page.locator("[data-mode-switch] [role=tab]").filter({ hasText: "Work" }).first());
         await pause(2000);
         await step("work-mode");
+        const fmt = page.locator("button, [role=tab], [role=radio]").filter({ hasText: /^\s*Document\s*$/ }).first();
+        if (await fmt.isVisible().catch(() => false)) { await click(page, fmt); await pause(1000); }
         const box = page.locator("textarea:visible").last();
         await click(page, box);
         await box.type("@US Airline", { delay: 70 });

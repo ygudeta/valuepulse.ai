@@ -84,7 +84,17 @@ try {
         await say("A blank page and a deadline: ask PulseIQ to write it from the data product", 300);
         await askPanel("Write a one-page brief for the COO on SFO departure delays: KPI tiles, a chart, a short table and what to do next.");
         await step("doc-written");
-        await pause(4000);
+        await pause(3000);
+        // give it a real name (the title in the editor header)
+        const name = page.getByText(/^Untitled document/).first();
+        if (await name.isVisible().catch(() => false)) {
+            await click(page, name);
+            await pause(600);
+            await page.keyboard.press("Meta+A");
+            await page.keyboard.type("SFO delay brief for the COO", { delay: 35 });
+            await page.keyboard.press("Enter");
+            await pause(1500);
+        }
         await glide(page, 1000, 500, 600);
         await pause(2500);
         await step("doc-body");
@@ -93,22 +103,27 @@ try {
 
     // ---------------------------------------------------------------- 3. lineage and where it is stored
     await section("details", async () => {
-        await click(page, page.getByText("File", { exact: true }).locator("visible=true").first());
-        await pause(1000);
-        await click(page, page.getByText("Details", { exact: true }).first());
+        await fast(0, async () => { await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" }); await pause(6000); });
+        const row = page.getByText(/^SFO delay brief for the COO/).first();
+        await click(page, row);
+        await pause(1200);
+        await click(page, page.locator("button[title='Details']").first());
         await pause(3500);
-        await say("Details: built from US Airline Operations 360, and stored in the company's own Azure Data Lake", 300);
+        await say("Details: built from US Airline Operations 360, stored in the company's own Azure Data Lake", 300);
         await step("details");
         await pause(5000);
-        await page.keyboard.press("Escape");
-        await pause(800);
-        await click(page, page.getByText("File", { exact: true }).locator("visible=true").first());
-        await pause(1000);
-        await page.getByText("Download", { exact: true }).first().hover();
+        // the row menu: download and save elsewhere
+        await row.click({ button: "right" }).catch(() => {});
         await pause(1500);
-        await say("Download as Word, PDF or more, or save to Google Drive or SharePoint", 300);
-        await step("download-menu");
-        await pause(3500);
+        await step("row-menu");
+        const dl = page.getByText("Download", { exact: true }).locator("visible=true").first();
+        if (await dl.count()) {
+            await dl.hover();
+            await pause(1500);
+            await say("Download as Word or PDF, or save to Google Drive or SharePoint", 300);
+            await step("download-menu");
+            await pause(3500);
+        }
         await page.keyboard.press("Escape");
     });
 
@@ -122,20 +137,21 @@ try {
         await pause(4000);
     });
 
-    // ---------------------------------------------------------------- 5. a presentation
+    // ---------------------------------------------------------------- 5. a presentation (the COO deck PulseIQ built)
     await section("deck", async () => {
-        await newFile("Presentation");
-        await step("blank-deck");
-        await say("Presentations: a deck for Thursday's COO review, charts native and editable", 300);
-        await askPanel("Make a 5-slide COO review deck on SFO departure delays, with charts.");
-        await step("deck-written");
-        await pause(3000);
+        await fast(0, async () => { await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" }); await pause(6000); });
+        const deck = page.getByText(/(SFO|COO).*\.pptx$/i).first();
+        await say("Presentations: the COO deck PulseIQ built from the same data, every chart editable", 300);
+        await deck.dblclick();
+        await pause(10000);
+        await step("deck-open");
         deckUrl = page.url();
+        await pause(4000);
     });
 
     // ---------------------------------------------------------------- 6. the wiki
     await section("wiki", async () => {
-        await fast(0, async () => { await page.goto(BASE + "/workiq/wiki", { waitUntil: "domcontentloaded" }); await pause(6000); });
+        await fast(0, async () => { await page.goto(BASE + "/workiq/wiki", { waitUntil: "domcontentloaded", timeout: 90000 }); await pause(6000); });
         await step("wiki-home");
         await say("Wiki: the team's runbooks and how-tos, with PulseIQ as co-author", 300);
         await click(page, page.getByRole("button", { name: /New space/ }).first());

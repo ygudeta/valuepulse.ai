@@ -57,6 +57,23 @@ namespace ValuePulse.Backend.API.Service
         public static DateTimeOffset? NextOccurrence(IEnumerable<Schedule>? schedules, DateTimeOffset from) =>
             (schedules ?? Enumerable.Empty<Schedule>()).Select(s => NextOccurrence(s, from)).Where(t => t != null).Min();
 
+        /// <summary>A short English sentence for emails: "Daily at 6:00 AM", "Every Monday at 9:00 AM"; the cron otherwise.</summary>
+        public static string Describe(Schedule? schedule)
+        {
+            if (schedule == null || string.IsNullOrWhiteSpace(schedule.Cron)) return "Not scheduled";
+            var p = NormalizeCron(schedule.Cron).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length != 5 || p[3] != "*" || !int.TryParse(p[0], out var mi) || mi is < 0 or > 59) return $"On schedule ({schedule.Cron})";
+            if (p[1] == "*" && p[2] == "*" && p[4] == "*") return mi == 0 ? "Every hour" : $"Every hour at :{mi:00}";
+            if (!int.TryParse(p[1], out var h) || h is < 0 or > 23) return $"On schedule ({schedule.Cron})";
+            var at = new DateTime(2000, 1, 1, h, mi, 0).ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+            var days = System.Globalization.CultureInfo.InvariantCulture.DateTimeFormat.DayNames;
+            if (p[2] == "*" && p[4] == "*") return $"Daily at {at}";
+            if (p[2] == "*" && p[4] == "1-5") return $"Weekdays at {at}";
+            if (p[2] == "*" && int.TryParse(p[4], out var d) && d is >= 0 and <= 7) return $"Every {days[d % 7]} at {at}";
+            if (p[4] == "*" && int.TryParse(p[2], out var dom)) return $"Monthly on day {dom} at {at}";
+            return $"On schedule ({schedule.Cron})";
+        }
+
         /// <summary>Why a list of schedules can't be saved (an active schedule with an unreadable cron or zone); null when it can.</summary>
         public static string? Problem(IEnumerable<Schedule>? schedules)
         {

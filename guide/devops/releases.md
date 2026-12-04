@@ -1,6 +1,6 @@
 ---
 title: Releases
-description: Promote ValuePulse code from dev to UAT to prod with release tags, smoke-test each environment, roll back, and promote dashboards, data products and saved queries with vpctl.
+description: Promote valuepulse code from dev to UAT to prod with release tags, smoke-test each environment, roll back, and promote dashboards, data products and saved queries with vpctl.
 ---
 Two things move between environments, by different routes:
 

@@ -67,9 +67,10 @@ Open **Connectors**, find Google Drive and reconnect it so it gets permission to
 You have view or comment access. Ask the owner for edit access, or use
 [Request access to a file](workiq/request-access-to-a-file.md).
 
-**A public link with comment access says "Could not save".**
-Comments through public links may not save. Ask the owner to share the file with your account instead.
-[//]: # "verify: public commenter links refuse saves (WorkIqPublic.tsx:21)"
+**Changes I make through a public link with comment access don't save.**
+A **Commenter** link can only add comments, and only in Word, Excel and PowerPoint files and PDFs. The editor still lets
+you type, but any change to the content itself is refused and not saved, and the **Saved** status next to the badge
+disappears. Add comments only, or ask the owner for an **Editor** link or to share the file with your account.
 
 **I want to save a WorkIQ file to Google Drive or SharePoint.**
 That option is only on files PulseIQ makes in a chat. For other files, download the file and upload it. See
@@ -101,7 +102,7 @@ No plan meets every rule and target at once. Relax a target or a decision rule, 
 ## CollabIQ
 
 **The Companion extension won't connect.**
-Check that you entered your ValuePulse address in the extension and that you are signed in. Then select
+Check that you entered your valuepulse address in the extension and that you are signed in. Then select
 **Companion** in **Recordings**. See [Use the companion extension](collabiq/use-the-companion-extension.md).
 
 ## FAQ

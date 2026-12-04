@@ -1,9 +1,9 @@
 ---
 title: "Administration"
-description: "Manage people, permissions, sign-in security, AI models and company settings in ValuePulse."
+description: "Manage people, permissions, sign-in security, AI models and company settings in valuepulse."
 ---
 
-This section is for the people who run ValuePulse for their company: adding people, deciding what they can do, approving data access, keeping sign-in secure, and choosing which AI models the platform uses. Most of it lives on one page, **Access Management**.
+This section is for the people who run valuepulse for their company: adding people, deciding what they can do, approving data access, keeping sign-in secure, and choosing which AI models the platform uses. Most of it lives on one page, **Access Management**.
 
 ## Where to find it
 
@@ -21,7 +21,7 @@ You see only the items your role allows. If something below is missing for you, 
 
 [//]: # "screenshot: /access/users — Access Management page with the left navigation and the Users table"
 
-## How access works in ValuePulse
+## How access works in valuepulse
 
 - **Roles** are named sets of permissions. Every person has one primary role and can hold more. Permissions from all of them add up.
 - **Teams** group people who need the same permissions. A child team inherits everything from its parent. Everyone at the company is in the root team, so give the root team only what everyone should have.
@@ -29,7 +29,7 @@ You see only the items your role allows. If something below is missing for you, 
 - **Domains** (Finance, Flight Operations…) tag data products and people. You can let a role or team find, or also read, the data products of a domain.
 - **Data access** to a data product is read-only, time-limited and usually comes from an approved **access request**.
 
-See [key concepts](../get-started/key-concepts.md) for the terms used across ValuePulse.
+See [key concepts](../get-started/key-concepts.md) for the terms used across valuepulse.
 
 ## Tasks
 
@@ -45,6 +45,7 @@ Data access
 - [Review access risk](review-access-risk.md)
 
 Sign-in and security
+- [Connect Microsoft Entra ID](connect-microsoft-entra.md)
 - [Require two-step verification](require-two-step-verification.md)
 - [Set up your own two-step verification](set-up-two-step-verification.md)
 - [Create an integration](create-an-integration.md)

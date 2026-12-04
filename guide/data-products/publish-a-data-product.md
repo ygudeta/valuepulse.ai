@@ -22,8 +22,8 @@ Publishing turns a table into a data product that people can find, ask about and
 4. **Name**:
    - For a **360** product, enter a name, for example `US Airline Operations 360`.
    - For an **Asset** product, the name is optional: each table is published under its own name.
-5. Pick the **Domain**, for example **Network & Scheduling**. ValuePulse suggests one from the data you pick.
-6. Choose the **Sensitivity**. ValuePulse suggests the strictest level of the data you picked.
+5. Pick the **Domain**, for example **Network & Scheduling**. valuepulse suggests one from the data you pick.
+6. Choose the **Sensitivity**. valuepulse suggests the strictest level of the data you picked.
 
    | Level | Who finds it | How its data is given |
    | --- | --- | --- |
@@ -45,7 +45,7 @@ Publishing turns a table into a data product that people can find, ask about and
 ## What happens next
 
 - The product appears on the **Products** page with the status **Draft**.
-- The glossary starts empty until you write it or generate it with AI. For a 360 product, ValuePulse drafts the ontology with AI. [//]: # "verify: when the AI ontology draft is generated for a new 360 product, and whether the person must trigger it"
+- valuepulse drafts the glossary with AI in the background, so you don't need to start it. For a 360 product with two or more assets, it also drafts the ontology the same way: it first finds the relationships between the tables, then builds the ontology. You can follow these runs on the **Jobs** page. A 360 product with a single asset gets neither draft.
 - Next steps: [add glossary terms and KPIs](add-glossary-terms-and-kpis.md), [grant access](grant-access-to-a-data-product.md), and [certify the product](certify-a-data-product.md).
 
 > **Note:** To change a published product later, open its **⋯** menu and choose **Edit**. On an existing product you can replace its table with **Select**, but you can't change its type.

@@ -1,8 +1,8 @@
 ---
 title: DevOps guide
-description: How ValuePulse is built, deployed and operated in your own Azure, AWS or Google Cloud account, with dev, UAT and prod environments.
+description: How valuepulse is built, deployed and operated in your own Azure, AWS or Google Cloud account, with dev, UAT and prod environments.
 ---
-This guide is for the operator who installs and runs ValuePulse in their company's own cloud. It covers the
+This guide is for the operator who installs and runs valuepulse in their company's own cloud. It covers the
 architecture, the three-environment model (dev, UAT, prod), the deployment kit for each cloud, releases, secrets and
 day-to-day operations.
 
@@ -15,6 +15,8 @@ day-to-day operations.
 | [Releases](releases.md) | Promoting code dev → UAT → prod, smoke checks, rollback, promoting dashboards and products with `vpctl` |
 | [Secrets](secrets.md) | Every secret by name and category, where it lives, rotation |
 | [Operations](operations.md) | Backups, logs, health, upgrades, scaling, security, incident checklist, cost control |
+| [Sleep and wake a demo VM](demo-vm-sleep.md) | Deallocate an idle demo VM on its own and start it again from a wake link |
+| [Databricks Free Edition](databricks-free-edition.md) | What works on a Free Edition workspace, what doesn't, copying tables between workspaces |
 
 > **What exists today and what is guidance.** The deployment kit in `deploy/` (see `deploy/README.md` in the repository) creates
 > **one virtual machine per environment that runs everything in Docker Compose**. Everything this guide describes as a
@@ -54,7 +56,7 @@ every other service is on the Compose network and reached by container name.
 | Compose service | Container | Image / build | Internal port | Role |
 |---|---|---|---|---|
 | `web` | `vp-web` | built: `deploy/docker/web.Dockerfile` (Vite build served by Caddy 2.8.4) | 80, 443 (published) | Single-page app, automatic HTTPS (Let's Encrypt), reverse proxy to the API and consoles |
-| `api` | `vp-api` | built: `deploy/docker/api.Dockerfile` (.NET 9) | 8080 | The ValuePulse API; health at `/health` |
+| `api` | `vp-api` | built: `deploy/docker/api.Dockerfile` (.NET 9) | 8080 | The valuepulse API; health at `/health` |
 | `postgres` | `vp-postgres` | `postgres:17-bookworm` | 5432 | Application database `valuepulse` and job database `valuepulse_jobs` (Hangfire) |
 | `arangodb` | `vp-arangodb` | `arangodb:3.12.4` | 8529 | Metadata catalog and graphs (database `ValuePulse`) |
 | `qdrant` | `vp-qdrant` | `qdrant/qdrant:v1.14.1` | 6333 | Vector search index (`metadata_collection`) |

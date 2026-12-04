@@ -47,7 +47,7 @@ Each query opens in its own tab at the top of the editor. The **Schema** panel o
 ## Read the result
 
 - **Results** shows the rows in the data grid. The footer shows the row count and the time it took. See [Work with large results in the grid](work-with-large-results.md) for sorting, filtering, grouping and calculated columns.
-- **Visualization** shows the result as a chart. ValuePulse picks a chart that fits the data (KPI tiles for one row, a line for dates, bars for categories). You can change the chart type, the x-axis, the measures and the series.
+- **Visualization** shows the result as a chart. valuepulse picks a chart that fits the data (KPI tiles for one row, a line for dates, bars for categories). You can change the chart type, the x-axis, the measures and the series.
 - **History** lists the queries you ran in this tab.
 - **Export** downloads the result.
 - To use the chart on a dashboard, open **Dashboard** and choose **Add this chart to a dashboard**. Under **Build a dashboard with PulseIQ**, choose **Add to existing** or **Create new board** (save the query first).

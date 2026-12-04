@@ -24,7 +24,7 @@ Click **⋯** › **Lineage**. The lineage view of the data product or asset the
 
 ## Read the audit history
 
-Click **⋯** › **Audit** to see the dashboard's activity history. [//]: # "verify: which events the BI audit tab lists"
+Click **⋯** › **Audit**. A panel opens with **Permissions** and **Audit** tabs. The **Audit** tab doesn't list a dashboard's activity yet; it shows no records.
 
 ## Review permission grants
 
@@ -39,7 +39,7 @@ Click **⋯** › **Edit**. The dashboard editor opens full screen. See [Add and
 1. Click **⋯** › **Delete** in the dashboard's header, or on its card in the PulseBI list.
 2. Confirm. The dashboard is deleted and you return to the PulseBI page.
 
-> **Note:** Deleting a dashboard can't be undone. Tell the people who subscribe to it first. [//]: # "verify: whether a deleted board's subscriptions and alerts are removed or keep running"
+> **Note:** Deleting a dashboard can't be undone. Its email subscriptions and KPI alerts stop: each is paused the next time it's due, because the dashboard can no longer be opened. Tell the people who subscribe to it first.
 
 [//]: # "screenshot: /bi/:id — the dashboard ⋯ menu with Permissions, Audit, Lineage, Refresh, Share, downloads, Edit and Delete"
 

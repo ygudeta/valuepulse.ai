@@ -1,8 +1,8 @@
 ---
 title: Azure
-description: Deploy and operate a ValuePulse environment on Azure with scripts/azure.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
+description: Deploy and operate a valuepulse environment on Azure with scripts/azure.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
 ---
-`deploy/scripts/azure.sh` creates one Ubuntu 24.04 VM in its own resource group and runs ValuePulse on it in Docker.
+`deploy/scripts/azure.sh` creates one Ubuntu 24.04 VM in its own resource group and runs valuepulse on it in Docker.
 Read [Environments](environments.md) first if you run more than one environment.
 
 ## Prerequisites

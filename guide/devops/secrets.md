@@ -1,6 +1,6 @@
 ---
 title: Secrets
-description: Every secret ValuePulse uses, by name and category, where it lives in each environment, how to rotate it, and how to move to Key Vault, Secrets Manager or Secret Manager.
+description: Every secret valuepulse uses, by name and category, where it lives in each environment, how to rotate it, and how to move to Key Vault, Secrets Manager or Secret Manager.
 ---
 This page lists secrets **by name only**. Never paste their values into tickets, chat, logs or documentation, and
 never commit them.

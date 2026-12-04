@@ -1,6 +1,6 @@
 ---
 title: "Glossary"
-description: "Short definitions of the terms used in ValuePulse and in this guide."
+description: "Short definitions of the terms used in valuepulse and in this guide."
 ---
 
 Terms are in alphabetical order. Labels in **bold** appear in the app.

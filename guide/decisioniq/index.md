@@ -9,7 +9,7 @@ DecisionIQ answers "what should we do?" questions, such as how to re-plan a disr
 
 Select **DecisionIQ** in the top bar. The tooltip reads "Optimize decisions (what-if, LP/MIP) on certified data products".
 
-You can also open the **DecisionIQ** tab on a 360 data product. That tab lists only the scenarios for that product.
+From a 360 data product, the **⋯** menu has **Open in DecisionIQ**, which opens DecisionIQ on that product.
 
 > **Note:** You only see **DecisionIQ** if your role can read product ontologies. If it is missing from your top bar, ask your company admin. See the [Admin guide](../admin/index.md).
 

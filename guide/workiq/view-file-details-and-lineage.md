@@ -26,7 +26,7 @@ The panel stays open as you select other files. Select one file to see its detai
 | **Who has access** | Avatars of people with access, and a globe if a public link is on. **Manage access** opens the share dialog. |
 | **Built from** | Data products and tables the file was made from, and how: **research** (PulseIQ research), **dataset** (loaded into a sheet) or **written** (written by PulseIQ from the data). Tables show their warehouse and full name, for example `catalog.schema.table`. Select one to open it. |
 | **Details** | **Type**, **Size**, **Location** (folder path), **Owner**, **Date modified**, **Created** and **Version**. |
-| **Storage** | Where the current version is stored: the cloud (Amazon S3, Azure Data Lake Storage, Google Cloud Storage, or the ValuePulse server), the connection name and the full path, such as `s3://…`, `abfss://…` or `gs://…`. |
+| **Storage** | Where the current version is stored: the cloud (Amazon S3, Azure Data Lake Storage, Google Cloud Storage, or the valuepulse server), the connection name and the full path, such as `s3://…`, `abfss://…` or `gs://…`. |
 
 ## Copy the storage path
 

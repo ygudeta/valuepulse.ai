@@ -1,9 +1,9 @@
 ---
-title: "What is ValuePulse"
-description: "What ValuePulse does, the modules in the top bar, and who each one is for."
+title: "What is valuepulse"
+description: "What valuepulse does, the modules in the top bar, and who each one is for."
 ---
 
-ValuePulse is a workspace for trusted company data. Data teams publish tables as **data products** with business
+valuepulse is a workspace for trusted company data. Data teams publish tables as **data products** with business
 meaning, lineage and access rules. Everyone else asks questions about those products, builds dashboards and
 documents from them, and works together on the results.
 

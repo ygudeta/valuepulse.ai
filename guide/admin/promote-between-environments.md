@@ -3,11 +3,11 @@ title: "Promote content between environments"
 description: "Move dashboards and data products from a development environment to test or production with vpctl, safely and repeatably."
 ---
 
-If your company runs more than one ValuePulse environment (for example dev, test and prod), you can move **dashboards**, **data products** (assets and 360 products, with their ontology, semantic views and KPIs) and the **saved queries** they use from one to another. You do this with the `vpctl` command line, which calls the ValuePulse promotion API. There is no promotion screen in the app.
+If your company runs more than one valuepulse environment (for example dev, test and prod), you can move **dashboards**, **data products** (assets and 360 products, with their ontology, semantic views and KPIs) and the **saved queries** they use from one to another. You do this with the `vpctl` command line, which calls the valuepulse promotion API. There is no promotion screen in the app.
 
 ## Before you start
 
-- Get `vpctl` (a Python 3 script) and its `vpctl.json` configuration from your ValuePulse administrator or platform team. [//]: # "verify: how vpctl is distributed to customers"
+- Get `vpctl` from your valuepulse contact. It is a single Python 3 script that uses only the standard library, so there is nothing else to install. It isn't available to download from the app.
 - In each environment, create the target connections and sync their catalogs, so the same tables exist there.
 - In each environment, [create an integration](create-an-integration.md) whose role can:
   - in the source: read the dashboards and data products you export;
@@ -25,7 +25,7 @@ If your company runs more than one ValuePulse environment (for example dev, test
 
 ## Why ids can't simply be copied
 
-Every id is specific to its environment: connections, tables, products, saved queries and people all have different ids, and dashboard SQL contains database names. So `vpctl` exports a **bundle** of names instead of ids. In the target, ValuePulse finds each item by name: connections by name, tables in the target catalog, products by kind and name, saved queries by name, people by email.
+Every id is specific to its environment: connections, tables, products, saved queries and people all have different ids, and dashboard SQL contains database names. So `vpctl` exports a **bundle** of names instead of ids. In the target, valuepulse finds each item by name: connections by name, tables in the target catalog, products by kind and name, saved queries by name, people by email.
 
 When names differ between environments, add a **mapping file** for the target:
 
@@ -40,7 +40,7 @@ Database renames are also applied in the SQL text, where the name qualifies a ta
 
 ## Steps
 
-1. Find what to promote. A dashboard's key is the id in its address (`/bi/<key>`). A data product's id is shown in its address or details. [//]: # "verify: where a user sees a data product's numeric id"
+1. Find what to promote. A dashboard's key is the id in its address (`/bi/<key>`). A data product's id isn't shown on the product itself: on the **Products** page, open the product's menu and select **Explorer**. The address then ends with `entity=` followed by the id (for example `entity=295`).
 2. Export from the source:
 
    ```bash

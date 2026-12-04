@@ -7,7 +7,7 @@ The Meetings app lists your upcoming and past video meetings. You can schedule a
 
 ## Before you start
 
-You need access to CollabIQ. See [CollabIQ overview](index.md). People you invite don't need a ValuePulse account; they get an email invite with the join link. [//]: # "verify: guests without a ValuePulse account can open the join link and enter the room"
+You need access to CollabIQ. See [CollabIQ overview](index.md). People you invite don't need a valuepulse account; they get an email invite with the join link. Guests open the link in their browser, type their name on the meeting's start screen and join without signing in.
 
 ## Steps
 

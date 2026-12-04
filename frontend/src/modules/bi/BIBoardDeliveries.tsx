@@ -3,6 +3,9 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { DialogControls } from "@elements/DialogControls";
+import { FormSchedule } from "@elements/FormSchedule";
+import { ScheduleStatus } from "@elements/ScheduleStatus";
+import { summarizeSchedules, type StoredSchedule } from "@core/schedule";
 
 /**
  * A dashboard's email subscriptions and KPI alerts (Tableau "Subscribe" and "data-driven alerts"). Anyone who can
@@ -21,6 +24,9 @@ export type Subscription = {
     weekday: number;
     day: number;
     timeZone?: string;
+    /** the shared schedule model (several, each pausable); older subscriptions use frequency/hour/weekday/day */
+    schedules?: Array<StoredSchedule & { id?: string }> | null;
+    schedule?: StoredSchedule | null;
     recipients: Array<number>;
     recipientGroups?: Array<string>;
     message?: string | null;
@@ -91,6 +97,25 @@ export const shown = (v: number | null | undefined, format?: string | null) => {
 export const toTyped = (v: number, format?: string | null) => (format == "percent" ? +(v * 100).toFixed(6) : v);
 export const fromTyped = (v: number, format?: string | null) => (format == "percent" ? v / 100 : v);
 
+/** an older subscription's frequency/hour/weekday/day as the shared schedules (one item) */
+export const subscriptionSchedules = (s: Subscription, zone: string): Array<StoredSchedule & { id?: string }> =>
+    Array.isArray(s.schedules)
+        ? s.schedules
+        : [
+              {
+                  id: "main",
+                  cron:
+                      s.frequency == "daily"
+                          ? `0 ${s.hour} * * *`
+                          : s.frequency == "weekdays"
+                            ? `0 ${s.hour} * * 1-5`
+                            : s.frequency == "monthly"
+                              ? `0 ${s.hour} ${s.day} * *`
+                              : `0 ${s.hour} * * ${s.weekday}`,
+                  timezone: s.timeZone || zone,
+                  mode: "simple",
+              },
+          ];
 export const hourLabel = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" });
 export const cadence = (s: Pick<Subscription, "frequency" | "hour" | "weekday" | "day">) =>
     s.frequency == "daily"
@@ -233,7 +258,18 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 .catch(() => (current = { value: null, loading: false }))
                 .finally(m.redraw);
         },
-        newSub = (): Subscription => ({ enabled: true, frequency: "weekly", hour: 8, weekday: 1, day: 1, recipients: [me], recipientGroups: [], message: "", attach: "pdf" }),
+        newSub = (): Subscription => ({
+            enabled: true,
+            frequency: "weekly",
+            hour: 8,
+            weekday: 1,
+            day: 1,
+            schedules: [{ id: "main", cron: "0 8 * * 1", timezone: zone, mode: "simple" }],
+            recipients: [me],
+            recipientGroups: [],
+            message: "",
+            attach: "pdf",
+        }),
         newAlert = (widgetId?: string): Alert => {
             const w = kpis.find((k) => k.id == widgetId) ?? kpis[0];
             const v = Number(w?.option?.value);
@@ -364,45 +400,8 @@ export const BIBoardDeliveries: m.ClosureComponent<
                 saveSub();
             }}
         >
-            <label>
-                <span>{$L.l5378}</span>
-                <select class="vp:select vp:select-sm" value={s.frequency} onchange={(e: Event) => (s.frequency = (e.target as HTMLSelectElement).value as any)}>
-                    <option value="daily">{$L.l5361}</option>
-                    <option value="weekdays">{$L.l5362}</option>
-                    <option value="weekly">{$L.l5363}</option>
-                    <option value="monthly">{$L.l5365}</option>
-                </select>
-            </label>
-            {s.frequency == "weekly" && (
-                <label>
-                    <span>{$L.l5379}</span>
-                    <select class="vp:select vp:select-sm" value={String(s.weekday)} onchange={(e: Event) => (s.weekday = Number((e.target as HTMLSelectElement).value))}>
-                        {DAYS.map((d, i) => (
-                            <option value={String(i)}>{d}</option>
-                        ))}
-                    </select>
-                </label>
-            )}
-            {s.frequency == "monthly" && (
-                <label>
-                    <span>{$L.l5380}</span>
-                    <select class="vp:select vp:select-sm" value={String(s.day)} onchange={(e: Event) => (s.day = Number((e.target as HTMLSelectElement).value))}>
-                        {Array.from({ length: 28 }, (_, i) => (
-                            <option value={String(i + 1)}>{i + 1}</option>
-                        ))}
-                    </select>
-                </label>
-            )}
-            <label>
-                <span>
-                    {$L.l5381} <small>{zone}</small>
-                </span>
-                <select class="vp:select vp:select-sm" value={String(s.hour)} onchange={(e: Event) => (s.hour = Number((e.target as HTMLSelectElement).value))}>
-                    {Array.from({ length: 24 }, (_, h) => (
-                        <option value={String(h)}>{hourLabel(h)}</option>
-                    ))}
-                </select>
-            </label>
+            {/** when it is sent: the same schedule picker as everything else (several schedules, each pausable) */}
+            <div data-wide>{m(FormSchedule, { title: $L.l5378, target: s, field: "schedule", initial: "0 8 * * 1" })}</div>
             <div data-wide>
                 <span>
                     {$L.l5382} <small>{$L.l5383}</small>
@@ -590,7 +589,24 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                 return (
                                     <li data-delivery data-subscription data-paused={s.enabled ? undefined : ""}>
                                         <div data-delivery-head>
-                                            <b>{cadence(s)}</b>
+                                            <b>
+                                                {mine
+                                                    ? m(ScheduleStatus, {
+                                                          item: { schedules: subscriptionSchedules(s, zone) },
+                                                          // Pause / Resume one schedule of this subscription
+                                                          save: (schedules) =>
+                                                              $U.http.query({
+                                                                  url: `${base}/subscriptions/${s._key}`,
+                                                                  method: "PUT",
+                                                                  body: { ...s, schedules, timeZone: zone },
+                                                                  background: true,
+                                                              } as any),
+                                                          onSaved: () => load(),
+                                                      })
+                                                    : Array.isArray(s.schedules)
+                                                      ? summarizeSchedules(s.schedules)
+                                                      : cadence(s)}
+                                            </b>
                                             {!s.enabled && <span data-badge>{$L.l5397}</span>}
                                             <span data-spacer />
                                             {mine && [
@@ -598,7 +614,15 @@ export const BIBoardDeliveries: m.ClosureComponent<
                                                     {busy == `send:${s._key}` ? <i class="vp:i-[svg-spinners--ring-resize]" /> : <i class="vp:i-[hugeicons--mail-send-01]" />}
                                                     {$L.l5398}
                                                 </button>,
-                                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => ((sub = { ...s, recipients: [...s.recipients], recipientGroups: [...(s.recipientGroups ?? [])] }), (error = ""))}>
+                                                <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => (
+                                                        (sub = {
+                                                            ...s,
+                                                            schedules: subscriptionSchedules(s, zone).map((x) => ({ ...x })),
+                                                            recipients: [...s.recipients],
+                                                            recipientGroups: [...(s.recipientGroups ?? [])],
+                                                        }),
+                                                        (error = "")
+                                                    )}>
                                                     {$L.l044}
                                                 </button>,
                                                 <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost vp:text-error" disabled={!!busy} onclick={() => remove("subscriptions", s._key!)}>

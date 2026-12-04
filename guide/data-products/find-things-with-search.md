@@ -3,7 +3,7 @@ title: "Find things with search"
 description: "Use the search palette (Ctrl/⌘ K) to find data products, tables, KPIs, saved queries, dashboards and more, or hand the question to PulseIQ."
 ---
 
-The search palette finds anything you can open in ValuePulse from one box: data products, dashboards, KPIs, tables, saved queries, documents, chats and more. It only shows items you have access to.
+The search palette finds anything you can open in valuepulse from one box: data products, dashboards, KPIs, tables, saved queries, documents, chats and more. It only shows items you have access to.
 
 ## Before you start
 

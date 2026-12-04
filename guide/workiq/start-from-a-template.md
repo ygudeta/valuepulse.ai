@@ -1,9 +1,9 @@
 ---
 title: "Start a file from a template"
-description: "Create a document, spreadsheet or presentation from a ValuePulse template or your organization's own template, and add organization templates."
+description: "Create a document, spreadsheet or presentation from a valuepulse template or your organization's own template, and add organization templates."
 ---
 
-Templates give a new file a ready-made layout. WorkIQ has built-in **ValuePulse templates**, and admins can add **Your organization** templates, such as a branded Acme Air slide deck.
+Templates give a new file a ready-made layout. WorkIQ has built-in **valuepulse templates**, and admins can add **Your organization** templates, such as a branded Acme Air slide deck.
 
 ## Before you start
 
@@ -14,12 +14,12 @@ Templates give a new file a ready-made layout. WorkIQ has built-in **ValuePulse 
 
 1. In **WorkIQ**, open **My files** or a folder you can edit.
 2. Select **New**, then **Document**, **Spreadsheet** or **Presentation**, then **From a template**.
-3. In **Choose a template**, pick a card under **Your organization** or **ValuePulse templates**. **Blank** gives an empty file.
+3. In **Choose a template**, pick a card under **Your organization** or **valuepulse templates**. **Blank** gives an empty file.
 4. The file opens in the editor with **Ask PulseIQ** beside it.
 
 Inside an editor, **File › New › From a template** opens the same picker for the current file type.
 
-[//]: # "screenshot: /workiq — Choose a template dialog with Your organization and ValuePulse templates sections"
+[//]: # "screenshot: /workiq — Choose a template dialog with Your organization and valuepulse templates sections"
 
 ## Add an organization template
 

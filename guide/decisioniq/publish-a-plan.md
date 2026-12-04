@@ -9,7 +9,7 @@ Publishing puts an approved plan where people and systems use it: schedulers, ER
 
 - The run must have finished as **Optimal** or **Best found in the time limit**.
 - You need **Owner** or **Can run & edit** access to the scenario.
-- To write to a table, you need Write Back permission on the source table the run read. Your company admin grants it (see [Admin](../admin/index.md)). Saving a workbook to WorkIQ needs no Write Back. [//]: # "verify: name of the Write Back permission as shown in Access Management"
+- To write to a table, you need the **Repository Write Back (save results to the source as a view or table)** permission (under **Repositories** in a role's permissions) on the source table the run read. Your company admin grants it (see [Admin](../admin/index.md)). Saving a workbook to WorkIQ doesn't need it.
 
 ## Steps
 

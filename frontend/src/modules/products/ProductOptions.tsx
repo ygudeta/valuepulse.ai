@@ -157,6 +157,16 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
             ],
             workflow = [
+                /** DecisionIQ lives in its own module: open this product there */
+                entity?.kit != "360" ||
+                !$U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity) ? undefined : (
+                    <li>
+                        <button onclick={() => m.route.set(`/decisioniq/${entity.id}`)}>
+                            <i class="vp:i-[hugeicons--chart-relationship]" />
+                            {$L.l5962}
+                        </button>
+                    </li>
+                ),
                 /** Request data access: can see the product, not query it */
                 omit?.includes("request") ||
                 !entity?.id ||

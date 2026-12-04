@@ -3,7 +3,7 @@ title: "Choose where WorkIQ files are stored"
 description: "Store your company's WorkIQ files in your own Amazon S3, Azure Data Lake Storage or Google Cloud Storage, or on the server with a scheduled cloud copy."
 ---
 
-By default WorkIQ keeps files on the ValuePulse server. An admin can point WorkIQ at your company's own cloud storage instead, or keep files on the server and copy them to the cloud on a schedule. This is a company-wide setting; people don't pick storage per file.
+By default WorkIQ keeps files on the valuepulse server. An admin can point WorkIQ at your company's own cloud storage instead, or keep files on the server and copy them to the cloud on a schedule. This is a company-wide setting; people don't pick storage per file.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ By default WorkIQ keeps files on the ValuePulse server. An admin can point WorkI
 5. Fill in the **Resource** fields and choose the **Authentication** method, then enter the **Credentials**.
 6. Select **Test**. When you see "Testing succeeded. You can save!", select **Save**.
 
-Storage connections hold files only. ValuePulse doesn't read metadata from them like it does for databases.
+Storage connections hold files only. valuepulse doesn't read metadata from them like it does for databases.
 
 [//]: # "screenshot: /connections — Add Connection dialog with Platform set to Amazon S3 and the Resource fields"
 

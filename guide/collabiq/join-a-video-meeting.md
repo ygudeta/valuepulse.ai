@@ -25,7 +25,7 @@ CollabIQ video meetings run in your browser. Before you join, a lobby lets you c
 
 [//]: # "screenshot: /collab/meet?room=… — lobby with camera preview, device lists, the PulseIQ notes card and Join now"
 
-To share the meeting with someone, open **Other ways to join** and click **Copy the link for guests**. **Open in the video app directly** opens the room outside ValuePulse.
+To share the meeting with someone, open **Other ways to join** and click **Copy the link for guests**. **Open in the video app directly** opens the room outside valuepulse.
 
 ## Use the controls in the call
 

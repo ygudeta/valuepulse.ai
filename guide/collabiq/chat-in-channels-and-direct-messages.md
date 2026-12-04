@@ -17,7 +17,7 @@ You need access to CollabIQ. See [CollabIQ overview](index.md).
 
 Turn on **Unreads** to show only conversations with unread messages.
 
-[//]: # "verify: whether public channels you haven't joined are listed in the sidebar, and how you join one"
+Every public channel in your company is listed under **Channels**, including ones you haven't joined, and you can open and read any of them. Private channels are listed only if you were added. To join a public channel, post a message or a file in it. Unread counts and mentions are shown only for channels you have joined.
 
 ## Start a channel or a direct message
 
@@ -71,7 +71,7 @@ Hover over a message to see its menu:
 ## Other options
 
 - Click the topic under a channel name (**Add a topic** or **Edit the topic**) to change it.
-- **Leave** removes you from a channel.
+- **Leave** removes you from a channel (you can't leave **#general**). A public channel stays in your list after you leave, but you no longer get unread counts for it.
 - Click **Turn on desktop notifications** in the sidebar to get browser notifications for new messages.
 
 ## Related

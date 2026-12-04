@@ -23,7 +23,7 @@ An automation watches the data and tells people, or proposes an action, when a c
 7. Under **Alert when it is**, choose a comparison and a threshold, for example `>` `100`.
 8. Under **Notify**, choose **Once, when it becomes true** or **On every check while true**.
 9. Under **Email**, search people by name or email and add them. If you choose nobody, only you are emailed.
-10. Optional: under **Then propose an action (optional)**, pick an action type. When the condition is met, ValuePulse proposes it on the matching rows for approval.
+10. Optional: under **Then propose an action (optional)**, pick an action type. When the condition is met, valuepulse proposes it on the matching rows for approval.
 11. Click **Preview** to check it now. You see, for example, "Right now: 37 from 37 rows, so the condition is not met."
 12. Click **Save changes**. You see "Automation saved".
 

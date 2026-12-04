@@ -3,7 +3,7 @@ title: "Create an integration"
 description: "Give a script, CI job, MCP client or connected app its own client id and secret, limited to one role."
 ---
 
-An integration lets something other than a person call ValuePulse: a script, a CI job, an MCP client or a connected app. Each integration signs in with a client id and secret, gets only its role's permissions (not what everyone gets), and appears in the audit log.
+An integration lets something other than a person call valuepulse: a script, a CI job, an MCP client or a connected app. Each integration signs in with a client id and secret, gets only its role's permissions (not what everyone gets), and appears in the audit log.
 
 ## Before you start
 
@@ -32,7 +32,7 @@ curl -s -X POST https://<your-valuepulse-api>/oauth/token \
   -d client_secret=<secret>
 ```
 
-Use the returned access token as a bearer token when the integration calls the ValuePulse API.
+Use the returned access token as a bearer token when the integration calls the valuepulse API.
 
 ## Manage an integration
 

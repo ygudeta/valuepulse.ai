@@ -30,7 +30,7 @@ After you sign in with Google or Microsoft, the **Two-step verification** page a
 
 If you don't have your phone, select **Use a recovery code**, enter one of your saved codes, and select **Verify**. Each code works once. To go back, select **Use your authenticator app**. You can also **Sign out** from this page.
 
-> **Note:** If Microsoft already asked you for a second step when you signed in, ValuePulse may not ask again.
+> **Note:** If Microsoft already asked you for a second step when you signed in, valuepulse may not ask again.
 
 ## Manage it later
 

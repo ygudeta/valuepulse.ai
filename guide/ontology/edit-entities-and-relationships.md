@@ -34,7 +34,7 @@ The AI drafts the ontology from the product's tables, but you know the business.
 3. Type the relationship name, for example `OPERATED_BY` (the box shows "Relationship (e.g. HAS_ASSIGNMENT)").
 4. Pick the **Related entity**, for example **Aircraft**.
 5. Under **Joined on**, set the columns that link the two tables:
-   - Click **Suggest from data**. ValuePulse checks which columns share values in the data ("Checking which columns match in the data…") and fills in the strongest pair, for example `tail_number = tail_number`, with how many sampled values match ("%m% of %n% values match").
+   - Click **Suggest from data**. valuepulse checks which columns share values in the data ("Checking which columns match in the data…") and fills in the strongest pair, for example `tail_number = tail_number`, with how many sampled values match ("%m% of %n% values match").
    - Weaker matches are listed below so you can pick one by hand.
    - Or click **Add a column pair** and choose both columns yourself.
 6. Click **Save changes**.
@@ -58,7 +58,7 @@ In the entity editor, click **Delete entity**, then click it again to confirm. I
 
 ## Build the ontology from a file
 
-To reuse an existing model, click **Import** in the header. In **Build the ontology from a file**, choose a ValuePulse export of another product or an OWL model (`.json`, `.ttl`, `.owl`/`.rdf`, `.jsonld`). ValuePulse matches the file's classes to this product's tables and shows how many entities, relationships and rules it kept. Adjust the **Table in this product** for each **Entity in the file**, or choose **Skip (no table)**, then click **Build ontology**. The result is a draft to review and certify.
+To reuse an existing model, click **Import** in the header. In **Build the ontology from a file**, choose a valuepulse export of another product or an OWL model (`.json`, `.ttl`, `.owl`/`.rdf`, `.jsonld`). valuepulse matches the file's classes to this product's tables and shows how many entities, relationships and rules it kept. Adjust the **Table in this product** for each **Entity in the file**, or choose **Skip (no table)**, then click **Build ontology**. The result is a draft to review and certify.
 
 > **Note:** Importing replaces the current ontology. Export the current one first if you want a copy.
 

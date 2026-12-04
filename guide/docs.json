@@ -1,7 +1,7 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "ValuePulse",
+  "name": "valuepulse",
   "colors": {
     "primary": "#1E63DE",
     "light": "#4F9FF1",
@@ -145,6 +145,7 @@
               "data-products/work-with-large-results",
               "data-products/publish-a-data-product",
               "data-products/add-glossary-terms-and-kpis",
+              "data-products/edit-semantics-as-yaml",
               "data-products/certify-a-data-product",
               "data-products/trace-lineage",
               "data-products/find-things-with-search",
@@ -175,6 +176,7 @@
               "admin/handle-access-requests",
               "admin/grant-data-access",
               "admin/review-access-risk",
+              "admin/connect-microsoft-entra",
               "admin/require-two-step-verification",
               "admin/set-up-two-step-verification",
               "admin/create-an-integration",
@@ -207,7 +209,8 @@
           {
             "group": "Environments",
             "pages": [
-              "devops/environments"
+              "devops/environments",
+              "devops/databricks-free-edition"
             ]
           },
           {
@@ -233,7 +236,8 @@
           {
             "group": "Operations",
             "pages": [
-              "devops/operations"
+              "devops/operations",
+              "devops/demo-vm-sleep"
             ]
           }
         ]

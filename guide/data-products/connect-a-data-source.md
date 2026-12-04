@@ -1,9 +1,9 @@
 ---
 title: "Connect a data source"
-description: "Add a connection to a warehouse, database or object store so ValuePulse can read its tables."
+description: "Add a connection to a warehouse, database or object store so valuepulse can read its tables."
 ---
 
-A connection tells ValuePulse how to reach one of your source systems. After you save it, ValuePulse reads the system's catalog (databases, schemas, tables, columns) and keeps it up to date on a schedule.
+A connection tells valuepulse how to reach one of your source systems. After you save it, valuepulse reads the system's catalog (databases, schemas, tables, columns) and keeps it up to date on a schedule.
 
 ## Before you start
 
@@ -25,7 +25,12 @@ A connection tells ValuePulse how to reach one of your source systems. After you
 | Google Cloud Storage | Bucket, Project ID (optional), Folder prefix (optional) | Service Account, or Access key |
 | Azure Data Lake Storage | Storage account, Container (file system), Folder prefix (optional) | Account key, SAS token, or Connection string |
 
-[//]: # "verify: Databricks 'Username & Password' fields map to a personal access token in practice — confirm what users should type"
+For **Databricks**:
+
+- **Host**: the workspace address, for example `adb-1234567890123456.7.azuredatabricks.net` (`https://` is added if you leave it out).
+- **Cluster ID**: the ID of the SQL warehouse valuepulse runs queries on (shown in the warehouse's connection details in Databricks).
+- **Catalog**: the Unity Catalog catalog to read.
+- **Password**: a Databricks personal access token, not your account password. The **Username** field is required by the form but isn't used, so you can enter your Databricks user name or email.
 
 ## Steps
 
@@ -33,7 +38,7 @@ A connection tells ValuePulse how to reach one of your source systems. After you
 2. Click **Add**. The **Add Connection** form opens.
 3. Leave **Enabled** on. If you turn it off, the connection stays private to you.
 4. Enter a **Name**, for example `Snowflake · Acme Air operations`, and an optional **Description**.
-5. Under **Schedule**, choose how often ValuePulse refreshes the catalog: **How often** (**Hour**, **Day**, **Week**, **Month** or **Custom (cron)**), the time, and the **Time zone**. If you leave it empty, the refresh runs nightly at 2:00.
+5. Under **Schedule**, choose how often valuepulse refreshes the catalog: **How often** (**Hour**, **Day**, **Week**, **Month** or **Custom (cron)**), the time, and the **Time zone**. If you leave it empty, the refresh runs nightly at 2:00.
 6. Pick the **Platform**.
 7. Fill in the **Resource** fields for that platform (see the table above).
 8. Under **Credentials**, choose the **Authentication** method and enter the credentials. Password, token, secret and key fields are hidden as you type.
@@ -44,7 +49,7 @@ A connection tells ValuePulse how to reach one of your source systems. After you
 
 ## What happens next
 
-- ValuePulse starts a first metadata extraction straight away. You can follow it under **Settings** › **Jobs**.
+- valuepulse starts a first metadata extraction straight away. You can follow it under **Settings** › **Jobs**.
 - Later refreshes follow your schedule and pick up new and changed tables.
 - The new connection appears in the list on the **Connections** page. Hover its options menu to open **Details**, **Repository** (the data items in this connection), **Permissions**, **Audit**, **PulseIQ**, **Explorer**, **Lineage**, **Edit** or **Delete**.
 - Once tables are found, you can [browse and profile them](browse-and-profile-tables.md) and [query them in Explorer](query-data-in-explorer.md).

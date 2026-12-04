@@ -33,7 +33,7 @@ Each subscription in the list shows its schedule, **To** *who*, **next** *date* 
 - Click **Send now** to send it at once. You see "Sent to" and the names.
 - Click **Edit** to change it, or **Delete** to remove it.
 
-A subscription marked **Paused** doesn't send. [//]: # "verify: how a subscription is paused; the dialog shows a Paused badge but has no pause control"
+A subscription marked **Paused** doesn't send on its schedule. valuepulse pauses a subscription when the person who set it up no longer has an account or can no longer open the dashboard; the reason shows under it, for example "The person who set this up can no longer open the dashboard; it was paused." Saving it again with **Edit** doesn't resume it. Delete it and create a new one.
 
 ## What happens next
 

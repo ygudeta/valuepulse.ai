@@ -42,7 +42,7 @@ Wiki pages are rich-text pages in a space. Each page has a type, an owner, a ver
 4. To link data, type in **Link data** (**Search data products and tables**) and pick a result. The page then shows up in that data's lineage.
 5. Select **Save**, or **Cancel** to discard your changes.
 
-There is no live co-editing: if two people edit the same page, the last **Save** wins. [//]: # "verify: confirm the wiki has no edit lock or conflict warning"
+There is no live co-editing, edit lock or conflict warning: if two people edit the same page, the last **Save** wins. The earlier save is still in **Version history**, so you can restore it.
 
 ## Organize pages
 

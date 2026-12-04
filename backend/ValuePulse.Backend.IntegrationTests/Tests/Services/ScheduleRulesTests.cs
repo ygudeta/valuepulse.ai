@@ -116,4 +116,16 @@ public class ScheduleRulesTests
         ScheduleRules.Problem(new[] { S("0 6 * * *", "Not/AZone") }).Should().Contain("Unknown timezone");
         ScheduleRules.Problem(null).Should().BeNull();
     }
+
+    [Fact]
+    public void Describe_says_simple_schedules_in_words()
+    {
+        ScheduleRules.Describe(S("0 6 * * *")).Should().Be("Daily at 6:00 AM");
+        ScheduleRules.Describe(S("30 9 * * 1")).Should().Be("Every Monday at 9:30 AM");
+        ScheduleRules.Describe(S("0 18 * * 1-5")).Should().Be("Weekdays at 6:00 PM");
+        ScheduleRules.Describe(S("0 7 15 * *")).Should().Be("Monthly on day 15 at 7:00 AM");
+        ScheduleRules.Describe(S("15 * * * *")).Should().Be("Every hour at :15");
+        ScheduleRules.Describe(S("*/5 * * * *")).Should().Be("On schedule (*/5 * * * *)");
+        ScheduleRules.Describe(null).Should().Be("Not scheduled");
+    }
 }

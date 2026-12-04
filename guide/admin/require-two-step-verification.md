@@ -46,5 +46,6 @@ He sets up a new authenticator at his next sign-in.
 
 ## Related
 
+- [Connect Microsoft Entra ID](connect-microsoft-entra.md) — organization sign-in and the Entra directory, on the same page
 - [Set up your own two-step verification](set-up-two-step-verification.md)
 - [Read the audit log](read-the-audit-log.md)

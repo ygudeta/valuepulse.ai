@@ -8,7 +8,7 @@ Lineage shows the tables a table is built from (sources), the tables built from 
 ## Before you start
 
 - You need the **View lineage** permission on the product, or lineage access on the connection.
-- Lineage comes from the source system's own records, such as Databricks Unity Catalog. It refreshes with the connection's schedule. Sources that don't record lineage show the table alone. [//]: # "verify: which platforms besides Databricks provide table and column lineage"
+- Lineage comes from the source system's own records: Unity Catalog for Databricks, Snowflake's lineage function for Snowflake, and the history of the queries that wrote each table for Google BigQuery. Databricks also records column lineage; for Snowflake and BigQuery, valuepulse works out column lineage from the SQL that built the table. Lineage refreshes with the connection's schedule. Other platforms (PostgreSQL, MySQL, MS SQL, OracleDB and object stores) don't provide lineage, so their tables show alone.
 
 ## Open lineage
 

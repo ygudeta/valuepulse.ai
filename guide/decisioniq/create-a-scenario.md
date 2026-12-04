@@ -42,7 +42,7 @@ Under **Data from the ontology**, each dataset the template needs (for example *
 
 ## What happens next
 
-The scenario appears on the **DecisionIQ** page and on the product's **DecisionIQ** tab. Next, [set the objective and targets](set-the-objective-and-targets.md) and [set costs, what-if levers and the solver](set-costs-levers-and-solver.md), or go straight to [Run a scenario](run-a-scenario.md) with the template defaults.
+The scenario appears on the **DecisionIQ** page under its product. Next, [set the objective and targets](set-the-objective-and-targets.md) and [set costs, what-if levers and the solver](set-costs-levers-and-solver.md), or go straight to [Run a scenario](run-a-scenario.md) with the template defaults.
 
 ## Related
 

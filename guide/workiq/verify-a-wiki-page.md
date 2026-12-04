@@ -7,7 +7,7 @@ A verified page shows readers it has been checked. Verified pages rank higher wh
 
 ## Before you start
 
-- Only the page's owner or an owner of the space can verify a page. [//]: # "verify: the Verify button shows for all space editors (WikiPage.tsx), but the server refuses anyone who isn't the page owner or a space owner"
+- Only the page's owner or an owner of the space can verify a page. Other editors of the space also see **Verify**, but selecting it shows "Only the page's owner or the space's owners can verify it." and nothing changes.
 
 ## Verify a page
 

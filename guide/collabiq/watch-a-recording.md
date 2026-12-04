@@ -34,13 +34,11 @@ Each card shows the length and labels such as **With camera**, **From a meeting*
 The panel beside the player has four tabs:
 
 - **Summary**: **Summary**, **Chapters**, **Action items**, **Decisions** and **Open questions**. Chapters and action items have timestamps; click one to jump to that moment.
-- **Transcript**: the full text with timestamps. Use **Search the transcript** to find a word. If the recording is still processing, you see **The transcript appears here when it's ready.**
+- **Transcript**: the full text with timestamps. Click a line to jump the video to that moment; the line being spoken is highlighted as the video plays. Use **Search the transcript** to find a word. If the recording is still processing, you see **The transcript appears here when it's ready.** If nobody spoke, you see **No speech was detected.**
 - **Comments**: type a comment and click **Comment**. It is pinned to the current moment of the video (**Comment at m:ss**). You can also react with an emoji at a moment.
 - **Ask AI**: ask a question about the recording, or click a suggestion such as **What was decided?**, **Who owns the next steps?** or **What numbers were mentioned?**. Answers include timestamps that point to where it was said.
 
 [//]: # "screenshot: /collab/recordings?r=… — player with the Summary tab showing chapters and action items"
-
-[//]: # "verify: clicking a transcript line jumps the player to that time"
 
 ## Share a recording
 

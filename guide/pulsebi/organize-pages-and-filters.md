@@ -24,7 +24,7 @@ You can also ask the AI in the **Vibe** tab for "a page per area"; the **A page 
 
 ## Set where a filter applies
 
-Filters are created by the AI when it builds the dashboard. To get a new one, ask for it in the **Vibe** tab, for example *"Add a filter for aircraft type"*. [//]: # "verify: there is no manual 'add filter' control in the editor; filters come from generation only"
+Filters are created by the AI when it builds the dashboard. To get a new one, ask for it in the **Vibe** tab, for example *"Add a filter for aircraft type"*. There is no control to add a filter by hand.
 
 On a dashboard with several pages, the editor shows the filters in a **Filters** row above the canvas. Each filter shows **All pages** or **This page**.
 

@@ -7,7 +7,7 @@ The ontology graph shows a 360 product's entities and how they relate. From any 
 
 ## Before you start
 
-- You need the **View ontology** permission on the product (part of every access level). To see rows on the **Data** tab you also need **Query data**. [//]: # "verify: which permission the ontology Data tab (GET /products/{id}/ontology/data) requires"
+- You need the **View ontology** permission on the product (part of every access level). It is also all you need to browse rows on the **Data** tab.
 - The product must be a **360** product.
 
 ## Open the graph

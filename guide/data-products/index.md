@@ -24,7 +24,7 @@ The **Products** page shows one card per product. Each card shows the product's 
 
 | Term | Meaning |
 | --- | --- |
-| Connection | A saved link to a source system such as Snowflake, Databricks, Google BigQuery, PostgreSQL or Amazon S3. ValuePulse reads its catalog (metadata) on a schedule. |
+| Connection | A saved link to a source system such as Snowflake, Databricks, Google BigQuery, PostgreSQL or Amazon S3. valuepulse reads its catalog (metadata) on a schedule. |
 | Repository / table | A database, schema, table or view found in a connection. |
 | Asset product | A data product built on one table. Shown as **Asset** ("Curated data resource"). |
 | 360 product | A data product that joins several asset products into one view. Shown as **360** ("Complete unified view"). A 360 product also has an [ontology](../ontology/index.md). |
@@ -42,11 +42,12 @@ The **Products** page shows one card per product. Each card shows the product's 
 6. [Work with large results in the grid](work-with-large-results.md)
 7. [Publish a data product](publish-a-data-product.md)
 8. [Add glossary terms and KPIs](add-glossary-terms-and-kpis.md)
-9. [Certify a data product](certify-a-data-product.md)
-10. [Trace lineage](trace-lineage.md)
-11. [Find things with search](find-things-with-search.md)
-12. [Grant access to a data product](grant-access-to-a-data-product.md)
-13. [Request access to a data product](request-access-to-a-data-product.md)
+9. [Edit semantics as YAML](edit-semantics-as-yaml.md)
+10. [Certify a data product](certify-a-data-product.md)
+11. [Trace lineage](trace-lineage.md)
+12. [Find things with search](find-things-with-search.md)
+13. [Grant access to a data product](grant-access-to-a-data-product.md)
+14. [Request access to a data product](request-access-to-a-data-product.md)
 
 ## Related
 

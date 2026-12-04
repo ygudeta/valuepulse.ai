@@ -8,7 +8,7 @@ A quality report tells you, every day or week, whether a table can be used and w
 ## Before you start
 
 - Find the table in Explorer's **Schema** panel or under the connection's **Repository** (see [Browse and profile tables](browse-and-profile-tables.md)).
-- You need permission to edit the table's quality settings. [//]: # "verify: exact permission name for creating quality reports (repository quality/profile create)"
+- You need the **Repository Quality Profile Create** permission on the table (under **Repositories** in a role's permissions). It covers creating and editing the report, **Suggest checks**, **Test now** and **Run now**. Seeing the **Quality** tab needs **Repository Quality Read**.
 
 ## Steps
 

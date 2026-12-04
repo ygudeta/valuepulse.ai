@@ -12,7 +12,7 @@ Decision rules are operating limits a plan must never break (or may break at a c
 
 ## Open the rules
 
-1. Open a scenario on the product (or the product's **DecisionIQ** tab).
+1. Open a scenario on the product in **DecisionIQ** (or use **Open in DecisionIQ** in the product's **⋯** menu).
 2. Select **Decision rules** in the header, next to the certification line.
 
 The **Decision rules** panel shows whether the rules are **Certified · v`version`** or **Draft**, and how many are **enabled**.

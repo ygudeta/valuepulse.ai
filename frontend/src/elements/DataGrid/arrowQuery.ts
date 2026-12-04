@@ -48,7 +48,16 @@ export const runArrowQuery = async (
         engineName = res.headers.get("X-VP-Engine") ? decodeURIComponent(res.headers.get("X-VP-Engine")!) : undefined,
         engineSql = res.headers.get("X-VP-Engine-Sql")
             ? new TextDecoder().decode(Uint8Array.from(atob(res.headers.get("X-VP-Engine-Sql")!), (ch) => ch.charCodeAt(0)))
-            : undefined;
+            : undefined,
+        // a cross-platform run: the catalogs the engine attached ("name:Platform,…") and whether the SQL ran as written
+        catalogs = (res.headers.get("X-VP-Catalogs") || "")
+            .split(",")
+            .filter(Boolean)
+            .map((c) => {
+                const [name, platform] = c.split(":");
+                return { name, platform: platform || "" };
+            }),
+        engineDialect = res.headers.get("X-VP-Dialect") || undefined;
     const [{ RecordBatchReader, Table, tableToIPC }, duck] = await Promise.all([
         import("apache-arrow"),
         import("@elements/DataGrid/duck"),
@@ -74,6 +83,8 @@ export const runArrowQuery = async (
         platform,
         engine: engineName,
         engineSql,
+        catalogs: catalogs.length ? catalogs : undefined,
+        engineDialect,
     });
     const flush = async () => {
         if (!pending.length) return;

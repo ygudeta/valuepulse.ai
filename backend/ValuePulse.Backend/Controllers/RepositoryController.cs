@@ -411,6 +411,21 @@ namespace ValuePulse.Backend.API.Controllers
         public async Task<IActionResult> AvailableEngines(string id, CancellationToken ct) =>
             Ok(await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>().AvailableForTableAsync(id, ct));
 
+        /// <summary>
+        /// The tables every catalog of an engine serves, by engine name (catalog.namespace.table) with their columns:
+        /// Explorer's autocomplete for cross-platform joins. Only tables registered in ValuePulse, minus hidden ones; each
+        /// is still checked when a query reads it.
+        /// </summary>
+        [HttpGet("{id}/engines/{key}/tables")]
+        [TableAccess("repositoryQuery")]
+        public async Task<IActionResult> EngineTables(string id, string key, CancellationToken ct)
+        {
+            var svc = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>();
+            var hidden = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>().HiddenTableKeysAsync(User, ct);
+            try { return Ok(await svc.EngineTablesAsync(key, hidden, ct)); }
+            catch (ValuePulse.Backend.API.Services.Engines.EngineException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+        }
+
         public sealed class EstimateInput
         {
             public string Input { get; set; } = "";

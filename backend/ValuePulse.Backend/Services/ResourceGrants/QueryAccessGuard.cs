@@ -88,6 +88,46 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
         return full.Split('.').Select(Clean).Where(x => x.Length > 0).ToArray();
     }
 
+    private static string EngineDialect(string? type) => type switch { "trino" => "trino", "spark" => "spark", _ => "duckdb" };
+
+    /// <summary>The tables and statements of the script, parsed by SQLGlot in the first dialect that reads it.</summary>
+    private async Task<(Parsed? Parsed, string? Error)> ParseAsync(string sql, IEnumerable<string> dialects, CancellationToken ct)
+    {
+        try
+        {
+            var client = _http.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+            var baseUrl = (_config["SqlGlot:BaseUrl"] ?? "").TrimEnd('/');
+            foreach (var dialect in dialects.Distinct())
+            {
+                var resp = await client.PostAsJsonAsync($"{baseUrl}/tables", new { sql, dialect }, ct);
+                if (resp.IsSuccessStatusCode) return (await resp.Content.ReadFromJsonAsync<Parsed>(cancellationToken: ct) ?? new Parsed(), null);
+            }
+            return (null, "This query couldn't be checked (the SQL didn't parse), so it wasn't run. Check the syntax and try again.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "SQL table check unavailable");
+            return (null, "The access check for queries is unavailable right now, so the query wasn't run. Try again shortly.");
+        }
+    }
+
+    /// <summary>The composable engine the query runs on, only when it belongs to the caller's company.</summary>
+    private async Task<ValuePulse.Backend.API.Services.Engines.ComposableEngineDoc?> EngineAsync(string key, long companyId)
+    {
+        try
+        {
+            return (await _arango.QueryAsync<ValuePulse.Backend.API.Services.Engines.ComposableEngineDoc>(
+                "FOR e IN @@c FILTER e._key == @k AND e.companyId == @co RETURN e",
+                new Dictionary<string, object> { { "@c", ValuePulse.Backend.API.Services.Engines.ComposableEngineService.Collection }, { "k", key }, { "co", companyId } })).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Engine lookup failed");
+            return null;
+        }
+    }
+
     public async Task<string?> DenyReasonAsync(string tableKey, string? sql, string? engine, ClaimsPrincipal user, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(sql)) return null;
@@ -100,28 +140,26 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
             new Dictionary<string, object> { { "k", tableKey } })).FirstOrDefault();
         if (here?.ConnectionId == null) return "Table not found.";
         var companyText = user.FindFirst("company_id")?.Value;
+        if (!long.TryParse(companyText, out var companyId)) return "Table not found.";
         var connectionId = long.Parse(here.ConnectionId);
-        var connection = long.TryParse(companyText, out var companyId)
-            ? await _db.Connections.FirstOrDefaultAsync(c => c.Id == connectionId && c.CompanyId == companyId, ct)
-            : null;
+        var connection = await _db.Connections.FirstOrDefaultAsync(c => c.Id == connectionId && c.CompanyId == companyId, ct);
         if (connection == null) return "Table not found.";
 
-        Parsed parsed;
-        try
+        // on a composable engine: its catalogs (this company's engine only) may name tables of other platforms
+        ValuePulse.Backend.API.Services.Engines.ComposableEngineDoc? eng = null;
+        var referenced = new List<ValuePulse.Backend.API.Services.Engines.EngineCatalog>();
+        if (!string.IsNullOrWhiteSpace(engine))
         {
-            var client = _http.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(10);
-            var baseUrl = (_config["SqlGlot:BaseUrl"] ?? "").TrimEnd('/');
-            var resp = await client.PostAsJsonAsync($"{baseUrl}/tables", new { sql, dialect = Dialect(connection.PlatformName, engine) }, ct);
-            if (!resp.IsSuccessStatusCode)
-                return "This query couldn't be checked (the SQL didn't parse), so it wasn't run. Check the syntax and try again.";
-            parsed = await resp.Content.ReadFromJsonAsync<Parsed>(cancellationToken: ct) ?? new Parsed();
+            eng = await EngineAsync(engine, companyId);
+            if (eng == null) return "Engine not found.";
+            referenced = ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.Referenced(sql, eng.Catalogs);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _log.LogWarning(ex, "SQL table check unavailable");
-            return "The access check for queries is unavailable right now, so the query wasn't run. Try again shortly.";
-        }
+        // a statement naming engine catalogs is in the engine's dialect; otherwise in the source's
+        var dialects = eng == null ? new[] { Dialect(connection.PlatformName, null) }
+            : referenced.Count > 0 ? new[] { EngineDialect(eng.Type), Dialect(connection.PlatformName, null) }
+            : new[] { Dialect(connection.PlatformName, null), EngineDialect(eng.Type) };
+        var (parsed, parseError) = await ParseAsync(sql, dialects, ct);
+        if (parsed == null) return parseError;
 
         var refused = parsed.Statements.FirstOrDefault(Refused.Contains);
         if (refused != null)
@@ -130,10 +168,7 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
                 : $"{refused.ToUpperInvariant()} isn't allowed from ValuePulse; manage source permissions in the source system.";
         if (parsed.Tables.Count == 0) return null;
 
-        var catalog = await _arango.QueryAsync<CatalogTable>(
-            "FOR d IN Database FILTER TO_STRING(d.connectionId) == @c FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable " +
-            "RETURN { key: t._key, full: t.fullName, name: t.name, schema: s.name, db: d.name }",
-            new Dictionary<string, object> { { "c", here.ConnectionId } });
+        List<CatalogTable>? catalog = null;
         var hereParts = Parts(here);
         var hereDb = hereParts.Length >= 3 ? hereParts[^3] : null;
         var hereSchema = hereParts.Length >= 2 ? hereParts[^2] : null;
@@ -142,6 +177,20 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
         {
             var schema = Clean(r.Db);
             if (schema.Length > 0 && SystemSchemas.Contains(schema)) continue;
+
+            // catalog.namespace.table on the engine: the table ValuePulse registered for that catalog's source
+            var engineCatalog = eng?.Catalogs.FirstOrDefault(c => string.Equals(c.Name, Clean(r.Catalog), StringComparison.OrdinalIgnoreCase));
+            if (engineCatalog != null)
+            {
+                var why = await EngineTableDenyAsync(engineCatalog, r, companyId, user, ct);
+                if (why != null) return why;
+                continue;
+            }
+
+            catalog ??= await _arango.QueryAsync<CatalogTable>(
+                "FOR d IN Database FILTER TO_STRING(d.connectionId) == @c FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable " +
+                "RETURN { key: t._key, full: t.fullName, name: t.name, schema: s.name, db: d.name }",
+                new Dictionary<string, object> { { "c", here.ConnectionId } });
             var want = new[] { Clean(r.Catalog), schema, Clean(r.Name) }.Where(x => x.Length > 0).ToArray();
             bool Suffix(string[] parts, string[] w) => parts.Length >= w.Length && parts[^w.Length..].SequenceEqual(w);
 
@@ -153,13 +202,13 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
                 if (matches.Count == 0) matches = catalog.Where(t => { var p = Parts(t); return p.Length > 0 && p[^1] == want[0] && (hereDb == null || p.Length < 3 || p[^3] == hereDb); }).ToList();
             }
             else
-            {
+                // a three-part name must name this connection's database: another catalog's schema.table is a different
+                // table (engine catalogs are matched above, by their own names)
                 matches = catalog.Where(t => Suffix(Parts(t), want)).ToList();
-                // an engine names the catalog its own way: fall back to schema.table
-                if (matches.Count == 0 && want.Length == 3) matches = catalog.Where(t => Suffix(Parts(t), want[1..])).ToList();
-            }
             if (matches.Count == 0)
-                return $"{r.Full} isn't in the ValuePulse catalog for this connection, so access to it can't be checked. Ask a data engineer to refresh the connection's metadata.";
+                return eng != null && want.Length == 3
+                    ? $"{r.Full} isn't a table of {eng.Name}'s catalogs ({string.Join(", ", eng.Catalogs.Select(c => c.Name))}) or of this connection, so access to it can't be checked. Name tables as catalog.namespace.table."
+                    : $"{r.Full} isn't in the ValuePulse catalog for this connection, so access to it can't be checked. Ask a data engineer to refresh the connection's metadata.";
 
             foreach (var m in matches.DistinctBy(x => x.Key))
             {
@@ -174,6 +223,50 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
                     if (why != null) return $"{r.Full}: you can't change this table. {why}";
                 }
             }
+        }
+        return null;
+    }
+
+    private sealed class RegisteredTable
+    {
+        [JsonPropertyName("key")] public string Key { get; set; } = "";
+        [JsonPropertyName("full")] public string? Full { get; set; }
+        [JsonPropertyName("connectionId")] public string? ConnectionId { get; set; }
+    }
+
+    /// <summary>
+    /// An engine table (catalog.namespace.table) checked like the ValuePulse table it is: the catalog's connection (this
+    /// company's), the table registered under the catalog's warehouse + namespace + name on that connection (or another
+    /// connection to the same workspace / account / project), and repositoryQuery on it. Engine runs are read-only.
+    /// </summary>
+    private async Task<string?> EngineTableDenyAsync(ValuePulse.Backend.API.Services.Engines.EngineCatalog cat, Ref r, long companyId, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(r.Db))
+            return $"{r.Full}: name engine tables as {cat.Name}.namespace.table.";
+        if (r.Write) return $"{r.Full}: composable engines only read; this statement would change it.";
+        var all = await _db.Connections.AsNoTracking().Where(c => c.CompanyId == companyId).ToListAsync(ct);
+        var conn = all.FirstOrDefault(c => c.Id == cat.ConnectionId);
+        if (conn == null) return $"{r.Full}: catalog {cat.Name} isn't connected to a source of your company.";
+        var key = ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.SourceKey(conn);
+        var ids = all.Where(c => c.Id == conn.Id || ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.SourceKey(c) == key).Select(c => c.Id.ToString()).ToList();
+        var name = Clean(r.Name);
+        var candidates = await _arango.QueryAsync<RegisteredTable>(
+            "FOR d IN Database FILTER TO_STRING(d.connectionId) IN @ids FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable " +
+            "FILTER LOWER(t.name) == @n RETURN { key: t._key, full: t.fullName ? t.fullName : CONCAT_SEPARATOR('.', d.name, s.name, t.name), connectionId: TO_STRING(d.connectionId) }",
+            new Dictionary<string, object> { { "ids", ids }, { "n", name } });
+        var matches = candidates.Where(t => ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.IsRegisteredAs(t.Full, cat, Clean(r.Db), name)).ToList();
+        // the catalog's own connection is the asset it serves; other connections to the same source only when it has none
+        var own = matches.Where(t => t.ConnectionId == conn.Id.ToString()).ToList();
+        if (own.Count > 0) matches = own;
+        if (matches.Count == 0)
+        {
+            var expected = string.Join(".", ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.RegisteredParts(cat, Clean(r.Db), name));
+            return $"{r.Full} isn't registered in ValuePulse (expected {expected} on {conn.Name} or another connection to that {ValuePulse.Backend.API.Services.Engines.EngineCatalogRefs.PlatformLabel(cat.Kind ?? "")} source), so access to it can't be checked and the query wasn't run.";
+        }
+        foreach (var m in matches.DistinctBy(x => x.Key))
+        {
+            var why = await _tables.DenyReasonAsync(m.Key, "repositoryQuery", user, ct);
+            if (why != null) return $"{r.Full}: {why}";
         }
         return null;
     }

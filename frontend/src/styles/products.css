@@ -1819,6 +1819,40 @@
 [data-grid-engine] {
     @apply vp:inline-flex vp:items-center vp:gap-1 vp:font-medium vp:whitespace-nowrap vp:text-primary;
 }
+[data-grid-catalogs] {
+    @apply vp:ml-1.5 vp:inline-flex vp:items-center vp:gap-1 vp:align-middle;
+    [data-grid-catalog] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-content/6 vp:px-1.5 vp:font-mono vp:text-[11px];
+        img {
+            @apply vp:h-3 vp:w-3;
+        }
+    }
+    &[data-cross] [data-grid-catalog] {
+        @apply vp:bg-primary/10;
+    }
+}
+[data-engine-catalogs] {
+    @apply vp:mt-1 vp:grid vp:gap-1 vp:border-t vp:border-base-content/10 vp:pt-2;
+    > small {
+        @apply vp:px-2 vp:text-xs vp:opacity-60;
+    }
+    ul {
+        @apply vp:grid vp:gap-0.5 vp:px-2;
+    }
+    li {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-xs;
+        img,
+        > i {
+            @apply vp:h-4 vp:w-4 vp:shrink-0 vp:rounded;
+        }
+        small {
+            @apply vp:ml-auto vp:opacity-50;
+        }
+    }
+    p {
+        @apply vp:px-2 vp:pt-1 vp:text-xs vp:text-primary;
+    }
+}
 [data-grid-status]:has([data-grid-engine]) {
     @apply vp:whitespace-nowrap;
 }

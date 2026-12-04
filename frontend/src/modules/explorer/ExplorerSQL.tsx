@@ -1217,7 +1217,59 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
      * Where the query runs: on the source (compute pushdown) or on a composable engine (Trino, Spark, DuckDB) reading the
      * table's Iceberg REST catalog. Offered only for tables an engine's catalog serves; remembered per table.
      */
-    const engines = { forId: "" as string | undefined, list: [] as Array<{ key: string; name: string; type: string; catalog: string; warehouse: string }>, chosen: "" };
+    type EngineCatalog = { name: string; kind: string; platform: string; connection?: string; servesTable: boolean };
+    const engines = {
+        forId: "" as string | undefined,
+        list: [] as Array<{ key: string; name: string; type: string; catalog: string; warehouse: string; catalogs?: Array<EngineCatalog> }>,
+        chosen: "",
+    };
+    /**
+     * Cross-platform joins: with an engine chosen, autocomplete also offers every table its catalogs serve, by engine name
+     * (catalog.namespace.table), next to the tree's own tables. Loaded once per engine.
+     */
+    let treeRepos: Array<any> = [];
+    const engineTables = new Map<string, Array<any>>();
+    const catalogLogo = (kind?: string) =>
+        kind == "unity"
+            ? "/images/platforms/databricks.png"
+            : kind == "snowflake-horizon"
+              ? "/images/platforms/snowflake.png"
+              : kind == "biglake"
+                ? "/images/platforms/google_bigquery.png"
+                : undefined;
+    const applyRepos = () => {
+        const extra = (engines.chosen && engineTables.get(engines.chosen)) || [];
+        updateSQLModelRepos(editor.model, [...treeRepos, ...extra]);
+    };
+    const loadEngineTables = () => {
+        const id = currentRepositoryID,
+            key = engines.chosen;
+        if (!id || !key) return applyRepos();
+        if (engineTables.has(key)) return applyRepos();
+        engineTables.set(key, []);
+        fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(id)}/engines/${encodeURIComponent(key)}/tables`, { credentials: "include" })
+            .then((r) => (r.ok ? r.json() : []))
+            .catch(() => [])
+            .then((list: Array<{ catalog: string; namespace: string; table: string; path: string; tableId: string; columns: Array<{ name: string; type?: string }> }>) => {
+                // catalog › namespace › table nodes, the shape the editor's autocomplete walks
+                const cats = new Map<string, any>();
+                for (const t of Array.isArray(list) ? list : []) {
+                    const cat = cats.get(t.catalog) ?? { id: `engine:${t.catalog}`, name: t.catalog, path: t.catalog, type: "catalog", items: [] };
+                    cats.set(t.catalog, cat);
+                    let ns = cat.items.find((n: any) => n.name == t.namespace);
+                    if (!ns) cat.items.push((ns = { id: `engine:${t.catalog}.${t.namespace}`, name: t.namespace, path: `${t.catalog}.${t.namespace}`, type: "schema", items: [] }));
+                    ns.items.push({
+                        id: t.tableId,
+                        name: t.table,
+                        path: t.path,
+                        type: "table",
+                        definitions: (t.columns ?? []).map((c) => ({ name: c.name, type: c.type ?? "" })),
+                    });
+                }
+                engineTables.set(key, [...cats.values()]);
+                if (engines.chosen == key) applyRepos();
+            });
+    };
     const engineMemoKey = (id?: string) => `vp.explorer.engine.${id ?? ""}`;
     const loadEngines = () => {
         const id = currentRepositoryID;
@@ -1237,6 +1289,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 engines.list = Array.isArray(list) ? list : [];
                 if (engines.chosen && !engines.list.some((e) => e.key == engines.chosen)) engines.chosen = "";
                 (query as any).engine = engines.chosen || null;
+                loadEngineTables();
                 m.redraw();
             });
     };
@@ -1249,6 +1302,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             pick = (key: string) => {
                 engines.chosen = key;
                 (query as any).engine = key || null;
+                loadEngineTables();
                 try {
                     localStorage.setItem(engineMemoKey(currentRepositoryID), key);
                 } catch {
@@ -1283,6 +1337,22 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             </span>
                         </button>
                     ))}
+                    {/* the chosen engine's catalogs: any of them can be joined in one query (catalog.namespace.table) */}
+                    {!!cur?.catalogs?.length && (
+                        <div data-engine-catalogs>
+                            <small>{$L.l5964}</small>
+                            <ul>
+                                {cur.catalogs.map((c) => (
+                                    <li title={[c.platform, c.connection].filter(Boolean).join(" · ")}>
+                                        {catalogLogo(c.kind) ? <img src={catalogLogo(c.kind)} alt="" /> : <i class={$A.icons.ui.databaseDT} />}
+                                        <code>{c.name}</code>
+                                        {c.servesTable && <small>{$L.l5967}</small>}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p>{$L.l5963}</p>
+                        </div>
+                    )}
                 </div>
             ),
         });
@@ -1405,7 +1475,10 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                     setQueryValue(selectAllFrom(item));
                                 }
                             },
-                            onRawData: (data) => updateSQLModelRepos(editor.model, data),
+                            onRawData: (data) => {
+                                treeRepos = data ?? [];
+                                applyRepos();
+                            },
                             onListItems: (list) => {
                                 for (const { item, isTabular } of list)
                                     if (isTabular && item?.id && !tables.some((t) => t.id == item.id))

@@ -5646,4 +5646,9 @@ export const $L = {
     l5960: "Runs only when you start it",
     l5962: "Open in DecisionIQ",
     l5961: "Delete schedule",
+    l5963: "Join across Databricks, Snowflake and BigQuery: use catalog names",
+    l5964: "Catalogs on this engine",
+    l5965: "Ran on catalogs",
+    l5966: "Cross-platform: the statement ran as written, in the engine's SQL dialect (not translated from the source's)",
+    l5967: "serves this table",
 };

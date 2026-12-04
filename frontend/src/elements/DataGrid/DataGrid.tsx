@@ -32,6 +32,9 @@ export interface DataGrid {
     /** the composable engine that ran the query (instead of the source), and the statement it ran */
     engine?: string;
     engineSql?: string;
+    /** the catalogs the engine attached for this run (several on a cross-platform join), and "engine" when the SQL ran as written */
+    catalogs?: Array<{ name: string; platform: string }>;
+    engineDialect?: string;
     /** changed to open the Visualization tab (the chart in a PulseIQ answer was clicked) */
     showChart?: number;
     /** the chart on the Visualization tab, each time it changes (Explorer adds it to a dashboard) */
@@ -185,6 +188,15 @@ const ROW = 26,
 
 const isNum = (t: string) =>
     /^(TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|FLOAT|DOUBLE|REAL|DECIMAL)/i.test(t);
+/** a catalog's platform (X-VP-Catalogs) → its logo */
+const catalogIcon = (platform: string) =>
+    platform == "Databricks"
+        ? "/images/platforms/databricks.png"
+        : platform == "Snowflake"
+          ? "/images/platforms/snowflake.png"
+          : platform == "BigQuery"
+            ? "/images/platforms/google_bigquery.png"
+            : undefined;
 const isDate = (t: string) => /^(DATE|TIMESTAMP)/i.test(t);
 /** DECIMAL and 128-bit integers arrive from DuckDB-WASM as Arrow big numbers (and decimals lose their scale): the
  * grid reads them as DOUBLE. Saved queries keep the source's types. */
@@ -3033,6 +3045,20 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 <span data-grid-engine title={a.engineSql ? `${$L.l3942}\n${a.engineSql}` : undefined}>
                                     <i class="vp:i-[hugeicons--cpu]" />
                                     {a.engine.replace(/ \((trino|spark|duckdb)\)$/, "")}
+                                </span>
+                            )}
+                            {a.engine && !!a.catalogs?.length && (
+                                <span
+                                    data-grid-catalogs
+                                    data-cross={a.engineDialect == "engine" ? "" : undefined}
+                                    title={`${$L.l5965}: ${a.catalogs.map((c) => `${c.name} (${c.platform})`).join(", ")}${a.engineDialect == "engine" ? `\n${$L.l5966}` : ""}`}
+                                >
+                                    {a.catalogs.map((c) => (
+                                        <span data-grid-catalog>
+                                            {catalogIcon(c.platform) && <img src={catalogIcon(c.platform)} alt="" />}
+                                            {c.name}
+                                        </span>
+                                    ))}
                                 </span>
                             )}
                             {state.countMs ? ` · ${$L.l2493} ${state.countMs} ms` : ""}

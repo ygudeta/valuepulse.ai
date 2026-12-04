@@ -18,6 +18,7 @@ const step = async (name) => {
     console.log("   controls:", ctl);
 };
 const section = async (name, fn) => {
+    if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) return;
     try { await fn(); }
     catch (e) { console.log("SKIPPED", name + ":", String(e.message || e).split("\n")[0]); await page.screenshot({ path: `${out}/skipped-${name}.png` }).catch(() => {}); await page.keyboard.press("Escape").catch(() => {}); }
 };
@@ -36,10 +37,13 @@ const newFile = async (kind) => {
     await fast(0, async () => { await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" }); await pause(7000); });
     await click(page, page.getByRole("button", { name: /^New/ }).first());
     await pause(1000);
-    await page.getByText(kind, { exact: true }).first().hover();
-    await pause(900);
-    const blank = page.getByText(new RegExp("^Blank " + kind.toLowerCase())).first();
-    if (await blank.count()) await click(page, blank); else await click(page, page.getByText(kind, { exact: true }).first());
+    // the menu item, not a folder named "Documents" or a hidden copy
+    const item = page.getByText(kind, { exact: true }).locator("visible=true").first();
+    await moveTo(page, ...(await item.boundingBox().then((r) => [r.x + r.width / 2, r.y + r.height / 2])));
+    await item.hover();
+    await pause(1200);
+    const blank = page.getByText(new RegExp("^Blank " + kind.toLowerCase())).locator("visible=true").first();
+    if (await blank.count()) await click(page, blank); else await click(page, item);
     await pause(8000);
 };
 let deckUrl = "";
@@ -151,18 +155,14 @@ try {
 
     // ---------------------------------------------------------------- 6. the wiki
     await section("wiki", async () => {
-        await fast(0, async () => { await page.goto(BASE + "/workiq/wiki", { waitUntil: "domcontentloaded", timeout: 90000 }); await pause(6000); });
-        await step("wiki-home");
+        // straight into the team's space (the wiki home also lists test spaces)
+        await fast(0, async () => {
+            await page.goto(BASE + "/workiq/wiki", { waitUntil: "domcontentloaded", timeout: 90000 });
+            await pause(6000);
+            await page.getByText("Network Operations", { exact: true }).first().click();
+            await pause(5000);
+        });
         await say("Wiki: the team's runbooks and how-tos, with PulseIQ as co-author", 300);
-        await click(page, page.getByRole("button", { name: /New space/ }).first());
-        await pause(2000);
-        await step("new-space");
-        const name = page.locator("input:visible").first();
-        await click(page, name);
-        await name.type("Network Operations", { delay: 40 });
-        await pause(600);
-        await click(page, page.getByRole("button", { name: /^(Create|Save|Create space)/ }).last());
-        await pause(5000);
         await step("space");
         await click(page, page.getByRole("button", { name: /New page/ }).first());
         await pause(2500);
@@ -180,13 +180,24 @@ try {
         await click(page, page.getByRole("button", { name: /Ask PulseIQ/ }).first());
         await pause(2500);
         await step("wiki-ai");
+        // select the template's body so the draft fills it in (instead of landing above it)
+        await click(page, page.locator("[contenteditable=true]").first());
+        await page.keyboard.press("Meta+A");
+        await pause(800);
         // co-author with the facts the page needs (Draft this page alone fills placeholders)
         const coBox = page.locator("[data-wiki-ai] textarea").first();
         await click(page, coBox);
         await coBox.type("Draft this runbook: from the next schedule change, A320 evening turns at SFO (17:00-20:00) get a 10-minute buffer, 35 to 45 minutes. Owner: Liam Patel, Network Planning. Check it weekly in the COO dashboard, on-time = arrived within 15 minutes (US Airline Operations 360). Escalate to Daniel Okafor if SFO evening on-time stays under 75% for two weeks.", { delay: 8 });
         await pause(600);
         await page.keyboard.press("Enter");
-        await fast(8, () => settle(240000));
+        // done when the draft is in the page (it names the owner), not when the panel goes quiet
+        await fast(8, async () => {
+            await page.waitForFunction(() => /Liam Patel/.test(document.querySelector("[contenteditable=true]")?.textContent || ""), null, { timeout: 300000, polling: 2000 }).catch(() => console.log("no draft in the page"));
+            await pause(3000);
+        });
+        await say("PulseIQ drafts the runbook from the facts you give it, in the team's template", 300);
+        await glide(page, 900, 450, 500);
+        await pause(3000);
         await step("wiki-drafted");
         await pause(4000);
         await click(page, page.getByRole("button", { name: /^Save/ }).first());

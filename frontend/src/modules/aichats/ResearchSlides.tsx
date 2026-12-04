@@ -55,12 +55,23 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
         coverOf = (title: string, html: string): Slide => {
             // the report's key-figure tiles go in their own row on the cover
             const tiles = /<ul data-key-figures>[\s\S]*?<\/ul>/.exec(html)?.[0];
+            // a cover holds the headline, not the whole summary: a long summary keeps its first paragraph (the rest is on the findings slides)
+            let answer = tiles ? html.replace(tiles, "") : html;
+            const box = document.createElement("div");
+            box.innerHTML = answer;
+            if ((box.textContent ?? "").length > 420) {
+                const first = Array.from(box.children).find((e) => (e.textContent ?? "").trim());
+                const lead = first?.matches("ul, ol") ? first.querySelector("li") : first;
+                if (lead) answer = `<p>${lead.innerHTML}</p>`;
+            }
+            // a question as the title: its first sentence ("Why are SFO delays so high…?"), not the instructions after it
+            const short = title.length > 90 ? (/^.{20,}?[?.!](?=\s|$)/.exec(title)?.[0] ?? title) : title;
             return {
                 kind: "cover",
-                title,
+                title: short,
                 figures: tiles,
-                answer: emphasize(tiles ? html.replace(tiles, "") : html),
-                question: meta.question,
+                answer: emphasize(answer),
+                question: meta.question && meta.question.trim() != title.trim() ? meta.question : undefined,
                 product: meta.product,
                 date,
             };
@@ -531,7 +542,9 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                     {slide.kind == "cover" ? (
                                         <>
                                             <small data-slide-kicker>PulseIQ{attrs.research === false ? "" : ` · ${$L.l1792}`}</small>
-                                            <h1>{slide.title}</h1>
+                                            <h1 oncreate={fitText} onupdate={fitText}>
+                                                {slide.title}
+                                            </h1>
                                             {slide.figures && <div data-slide-figures>{m.trust(slide.figures)}</div>}
                                             <div data-slide-answer oncreate={fitText} onupdate={fitText}>
                                                 {m.trust(slide.answer)}

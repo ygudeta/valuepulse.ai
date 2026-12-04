@@ -149,7 +149,21 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
             }
         }
     }
-    return slides.filter((sl: any) => sl.kind != "section" || sl.lead || (sl.html ?? "").trim() || sl.visual);
+    const text = (html?: string) => (html ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    // a heading alone ("Key findings · From US Airline Operations 360") is a divider: it becomes the next slide's label
+    const kept: Array<Slide> = [];
+    let label = "";
+    for (const sl of slides as Array<any>) {
+        const bare = sl.kind == "section" && !text(sl.html) && !sl.visual && text(sl.lead).length < 80;
+        if (bare) {
+            label = text(sl.lead) || sl.title || "";
+            continue;
+        }
+        if (label && sl.kind == "section") sl.title = `${sl.title ? sl.title + " · " : ""}${label}`;
+        label = "";
+        kept.push(sl);
+    }
+    return kept;
 };
 
 /** Long findings shrink to fit their slide instead of being cut off (down to a readable minimum). */
@@ -422,9 +436,12 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                         k,
                         await htmlToImage.toJpeg(node, {
                             quality: 0.8,
-                            pixelRatio: 0.25,
+                            // full-size layout, drawn onto a small canvas (a tiny pixelRatio misplaces the content)
+                            pixelRatio: 1,
                             width: W,
                             height: H,
+                            canvasWidth: 384,
+                            canvasHeight: 216,
                             backgroundColor: background,
                             style: { background: fill, transform: "none" },
                             fontEmbedCSS: FONT_CSS,

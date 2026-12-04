@@ -38,6 +38,13 @@ questions, feeds documents, powers dashboards and runs optimisations.
 
 ### PulseIQ: ask anything, then turn the answer into a document
 
+<!-- video: 07-pulseiq -->
+[![PulseIQ: web search, deep research and Work mode](docs/media/videos/07-pulseiq-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/07-pulseiq.mp4)  
+▶ **[Watch: PulseIQ: web search, deep research and Work mode](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/07-pulseiq.mp4)** (3:13)
+<!-- video: 01-pulseiq-to-workiq -->
+[![From a PulseIQ answer to a WorkIQ document](docs/media/videos/01-pulseiq-to-workiq-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/01-pulseiq-to-workiq.mp4)  
+▶ **[Watch: From a PulseIQ answer to a WorkIQ document](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/01-pulseiq-to-workiq.mp4)** (2:15)
+
 A conversational workspace with two modes, **Chat** and **Work**, grounded in your company's certified data.
 
 **Chat mode** answers from the right source automatically:
@@ -63,6 +70,10 @@ A conversational workspace with two modes, **Chat** and **Work**, grounded in yo
 
 ### WorkIQ: a modern Drive on your own storage
 
+<!-- video: 08-workiq -->
+[![WorkIQ: documents, sheets, decks and the wiki with PulseIQ](docs/media/videos/08-workiq-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/08-workiq.mp4)  
+▶ **[Watch: WorkIQ: documents, sheets, decks and the wiki with PulseIQ](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/08-workiq.mp4)** (3:24)
+
 A Google Drive / SharePoint-style file workspace with AI built in.
 
 - Documents, spreadsheets and presentations with familiar menus, downloads, smart chips and comments, plus a PDF viewer.
@@ -77,6 +88,10 @@ A Google Drive / SharePoint-style file workspace with AI built in.
 
 ### CollabIQ: mail, calendar, chat, meetings and recordings in one place
 
+<!-- video: 06-collabiq -->
+[![CollabIQ: Maya's Monday morning](docs/media/videos/06-collabiq-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/06-collabiq.mp4)  
+▶ **[Watch: CollabIQ: Maya's Monday morning](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/06-collabiq.mp4)** (2:29)
+
 - **Mail** with AI drafting, **calendar** invitations and repeating meetings, **chat** one-to-one and in groups, and
   **video meetings**.
 - **Recordings:** a browser Companion for Loom-style screen recordings shared with a link.
@@ -88,6 +103,10 @@ A Google Drive / SharePoint-style file workspace with AI built in.
   or SendGrid.
 
 ### PulseBI: dashboards built by asking, for every business user
+
+<!-- video: 05-pulsebi -->
+[![PulseBI: a dashboard built by asking](docs/media/videos/05-pulsebi-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/05-pulsebi.mp4)  
+▶ **[Watch: PulseBI: a dashboard built by asking](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/05-pulsebi.mp4)** (3:32)
 
 An agentic BI tool that needs no analyst: add a data product you have access to, ask your business question, and
 PulseBI builds the dashboard; keep asking to refine it.
@@ -117,6 +136,10 @@ PulseBI builds the dashboard; keep asking to refine it.
 
 ### Products: composable, certified data products
 
+<!-- video: 02-build-a-data-product -->
+[![Building a certified data product](docs/media/videos/02-build-a-data-product-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/02-build-a-data-product.mp4)  
+▶ **[Watch: Building a certified data product](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/02-build-a-data-product.mp4)** (4:22)
+
 Build a 360° view of the business, such as **Airline 360** or **Customer 360**, by composing data assets from any
 connected platform. Each product has an owner, a lifecycle (draft → certified → archived) and carries what makes it
 trustworthy:
@@ -141,6 +164,10 @@ trustworthy:
 
 ### Explorer: a SQL workbench with composable engines
 
+<!-- video: 04-explorer -->
+[![Explorer: SQL across composable engines](docs/media/videos/04-explorer-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/04-explorer.mp4)  
+▶ **[Watch: Explorer: SQL across composable engines](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/04-explorer.mp4)** (3:28)
+
 - **An AI agent** writes, explains and fixes queries using the product's business context.
 - **Engine composability.** Push a query down to the source (a Databricks SQL warehouse, Snowflake or BigQuery), or run it
   on an open engine (**DuckDB, Spark or Trino**) that reads the **same Iceberg tables through their REST catalogs** (Unity
@@ -150,6 +177,10 @@ trustworthy:
 - **Low-code steps** to transform and visualise results, save them, and write them back to a destination.
 
 ### DecisionIQ: optimisation on certified data
+
+<!-- video: 03-decisioniq-hurricane -->
+[![DecisionIQ: recovering a hurricane day](docs/media/videos/03-decisioniq-hurricane-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/03-decisioniq-hurricane.mp4)  
+▶ **[Watch: DecisionIQ: recovering a hurricane day](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/03-decisioniq-hurricane.mp4)** (3:15)
 
 A decision engine that runs **linear and mixed-integer optimisation** (HiGHS) directly on certified ontology objects.
 Pick the objects, define the **objective** (e.g. minimise disruption cost), add **constraints** (weather closures,

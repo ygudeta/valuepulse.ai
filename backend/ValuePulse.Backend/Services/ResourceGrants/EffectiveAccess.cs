@@ -31,6 +31,11 @@ public sealed class AccessTeamDoc : ArangoVertex
     /// included, are the team's managed members (source "entra"), kept in step at sign-in and by the directory sync.
     /// </summary>
     [JsonPropertyName("entraGroups")] public List<EntraGroupLink> EntraGroups { get; set; } = new();
+    /// <summary>Google Workspace groups linked to the team, the same way (managed members with source "google").</summary>
+    [JsonPropertyName("googleGroups")] public List<EntraGroupLink> GoogleGroups { get; set; } = new();
+
+    /// <summary>The linked groups of one directory ("entra" or "google").</summary>
+    public List<EntraGroupLink> LinksOf(string source) => source == EntraGroupLink.GoogleSource ? (GoogleGroups ??= new()) : (EntraGroups ??= new());
 
     /// <summary>A deep copy (teams from the cache are shared: change a copy, then save it).</summary>
     public AccessTeamDoc Copy() => new()
@@ -40,6 +45,7 @@ public sealed class AccessTeamDoc : ArangoVertex
         Members = Members.Select(m => m.Copy()).ToList(),
         CreatedBy = CreatedBy, CreatedAt = CreatedAt, UpdatedAt = UpdatedAt,
         EntraGroups = (EntraGroups ?? new()).Select(g => g.Copy()).ToList(),
+        GoogleGroups = (GoogleGroups ?? new()).Select(g => g.Copy()).ToList(),
     };
 }
 
@@ -55,15 +61,16 @@ public sealed class AccessTeamMember
     /// <summary>For managed members: the linked Entra group ids they are in (directly or through nested groups).</summary>
     [JsonPropertyName("groups")] public List<string>? Groups { get; set; }
 
-    [JsonIgnore] public bool Managed => Source == EntraGroupLink.Source;
+    [JsonIgnore] public bool Managed => Source is EntraGroupLink.Source or EntraGroupLink.GoogleSource;
 
     public AccessTeamMember Copy() => new() { UserId = UserId, Type = Type, By = By, At = At, Source = Source, Groups = Groups?.ToList() };
 }
 
-/// <summary>An Entra group linked to a team.</summary>
+/// <summary>A directory group (Microsoft Entra or Google Workspace) linked to a team.</summary>
 public sealed class EntraGroupLink
 {
     public const string Source = "entra";
+    public const string GoogleSource = "google";
     [JsonPropertyName("groupId")] public string GroupId { get; set; } = "";
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("linkedBy")] public string? LinkedBy { get; set; }

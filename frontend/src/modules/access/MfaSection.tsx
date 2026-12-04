@@ -5,13 +5,30 @@ import { DirectoryCard } from "@modules/access/EntraDirectory";
 
 /** Access management → Sign-in security: who must use two-step verification, the grace period, and everyone's status. */
 
-type Row = { id: string; name: string; email: string; status: string; mfa: "on" | "pending" | "off"; confirmedAt?: string; lastUsedAt?: string; recoveryLeft: number };
-type Overview = { policy: "off" | "admins" | "everyone"; graceDays: number; since?: string; updatedBy?: string; canEdit: boolean; canReset: boolean; users: Array<Row> };
+type Row = {
+    id: string;
+    name: string;
+    email: string;
+    status: string;
+    mfa: "on" | "pending" | "off";
+    confirmedAt?: string;
+    lastUsedAt?: string;
+    recoveryLeft: number;
+};
+type Overview = {
+    policy: "off" | "admins" | "everyone";
+    graceDays: number;
+    since?: string;
+    updatedBy?: string;
+    canEdit: boolean;
+    canReset: boolean;
+    users: Array<Row>;
+};
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
-const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—");
-
+const fmt = (s?: string) =>
+    s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "—";
 
 type OrgSignIn = {
     tenants: Array<string>;
@@ -50,10 +67,14 @@ const OrgSignInCard: m.ClosureComponent = () => {
                         {data?.canEdit && (
                             <button
                                 type="button"
-                                class="vp:btn vp:btn-xs vp:btn-ghost"
+                                class="vp:btn vp:btn-ghost vp:btn-xs"
                                 title={$L.l5519}
                                 disabled={busy}
-                                onclick={() => run(() => api<OrgSignIn>(`/access/signin/${kind}/${encodeURIComponent(v)}`, "DELETE"))}
+                                onclick={() =>
+                                    run(() =>
+                                        api<OrgSignIn>(`/access/signin/${kind}/${encodeURIComponent(v)}`, "DELETE"),
+                                    )
+                                }
                             >
                                 <i class="vp:i-[hugeicons--cancel-01]" />
                             </button>
@@ -83,7 +104,14 @@ const OrgSignInCard: m.ClosureComponent = () => {
                             {data.canEdit &&
                                 (data.current.tenant ? (
                                     !data.tenants.includes(data.current.tenant) && (
-                                        <button type="button" class="vp:btn vp:btn-sm" disabled={busy} onclick={() => run(() => api<OrgSignIn>("/access/signin/tenants", "POST", {}))}>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm"
+                                            disabled={busy}
+                                            onclick={() =>
+                                                run(() => api<OrgSignIn>("/access/signin/tenants", "POST", {}))
+                                            }
+                                        >
                                             {$L.l5511} <small>({data.current.tenant.slice(0, 8)}…)</small>
                                         </button>
                                     )
@@ -99,7 +127,14 @@ const OrgSignInCard: m.ClosureComponent = () => {
                             {data.canEdit &&
                                 (data.current.domain ? (
                                     !data.domains.includes(data.current.domain) && (
-                                        <button type="button" class="vp:btn vp:btn-sm" disabled={busy} onclick={() => run(() => api<OrgSignIn>("/access/signin/domains", "POST", {}))}>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm"
+                                            disabled={busy}
+                                            onclick={() =>
+                                                run(() => api<OrgSignIn>("/access/signin/domains", "POST", {}))
+                                            }
+                                        >
                                             {$L.l5512} <small>({data.current.domain})</small>
                                         </button>
                                     )
@@ -122,7 +157,13 @@ const OrgSignInCard: m.ClosureComponent = () => {
                                 disabled={busy || !manual}
                                 onclick={() =>
                                     run(() =>
-                                        api<OrgSignIn>(/^[0-9a-f-]{36}$/i.test(manual) ? "/access/signin/tenants" : "/access/signin/domains", "POST", { value: manual }),
+                                        api<OrgSignIn>(
+                                            /^[0-9a-f-]{36}$/i.test(manual)
+                                                ? "/access/signin/tenants"
+                                                : "/access/signin/domains",
+                                            "POST",
+                                            { value: manual },
+                                        ),
                                     ).then(() => (error ? undefined : (manual = "")))
                                 }
                             >
@@ -137,7 +178,11 @@ const OrgSignInCard: m.ClosureComponent = () => {
                             checked={data.autoJoin}
                             disabled={!data.canEdit || busy}
                             onchange={(e: Event) =>
-                                run(() => api<OrgSignIn>("/access/signin/autojoin", "PUT", { autoJoin: (e.target as HTMLInputElement).checked }))
+                                run(() =>
+                                    api<OrgSignIn>("/access/signin/autojoin", "PUT", {
+                                        autoJoin: (e.target as HTMLInputElement).checked,
+                                    }),
+                                )
                             }
                         />
                         <span>
@@ -200,7 +245,9 @@ export const MfaSection: m.ClosureComponent = () => {
     return {
         view: () => {
             const dirty = !!data && (policy != data.policy || grace != data.graceDays),
-                rows = (data?.users ?? []).filter((u) => !filter || `${u.name} ${u.email}`.toLowerCase().includes(filter.toLowerCase())),
+                rows = (data?.users ?? []).filter(
+                    (u) => !filter || `${u.name} ${u.email}`.toLowerCase().includes(filter.toLowerCase()),
+                ),
                 on = (data?.users ?? []).filter((u) => u.mfa == "on").length;
             return (
                 <div data-section data-mfa-section>
@@ -213,7 +260,12 @@ export const MfaSection: m.ClosureComponent = () => {
                         <legend>{$L.l5488}</legend>
                         {options.map(([k, label, text]) => (
                             <label data-mfa-option aria-checked={policy == k ? "true" : "false"}>
-                                <input type="radio" name="mfa-policy" checked={policy == k} onchange={() => (policy = k)} />
+                                <input
+                                    type="radio"
+                                    name="mfa-policy"
+                                    checked={policy == k}
+                                    onchange={() => (policy = k)}
+                                />
                                 <span>
                                     <b>{label}</b>
                                     <small>{text}</small>
@@ -232,17 +284,28 @@ export const MfaSection: m.ClosureComponent = () => {
                                 max="90"
                                 value={grace}
                                 disabled={policy == "off"}
-                                oninput={(e: Event) => (grace = Math.max(0, Math.min(90, Number((e.target as HTMLInputElement).value) || 0)))}
+                                oninput={(e: Event) =>
+                                    (grace = Math.max(
+                                        0,
+                                        Math.min(90, Number((e.target as HTMLInputElement).value) || 0),
+                                    ))
+                                }
                             />
                         </label>
                         {data?.canEdit && (
-                            <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" disabled={!dirty || busy} onclick={save}>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-primary vp:btn-sm"
+                                disabled={!dirty || busy}
+                                onclick={save}
+                            >
                                 {$L.l047}
                             </button>
                         )}
                     </fieldset>
                     {m(OrgSignInCard)}
-                    {m(DirectoryCard)}
+                    {m(DirectoryCard, { source: "entra", key: "entra" })}
+                    {m(DirectoryCard, { source: "google", key: "google" })}
                     <div data-mfa-people-head>
                         <h3>
                             {$L.l037} · {on}/{data?.users.length ?? 0} {$L.l5497.toLowerCase()}
@@ -284,7 +347,12 @@ export const MfaSection: m.ClosureComponent = () => {
                                           <td>{u.mfa == "on" ? u.recoveryLeft : "—"}</td>
                                           <td>
                                               {data!.canReset && u.mfa != "off" && (
-                                                  <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" data-mfa-reset onclick={() => reset(u)}>
+                                                  <button
+                                                      type="button"
+                                                      class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                      data-mfa-reset
+                                                      onclick={() => reset(u)}
+                                                  >
                                                       {$L.l5501}
                                                   </button>
                                               )}

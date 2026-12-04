@@ -370,7 +370,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
     const fromEntra = liveSearch<EntraPerson>((q) => entra.searchUsers(q));
     if ($U.auth.can($A.permissions.usersList, $A.scopes.users)) entra.connected().then((c) => ((directory = c), m.redraw()));
     const pickEntra = (e: EntraPerson) =>
-        (e.userId ? Promise.resolve({ id: e.userId, name: e.name }) : entra.resolve(e.id))
+        (e.userId ? Promise.resolve({ id: e.userId, name: e.name }) : entra.resolve(e.id, e.source))
             .then((u) => {
                 if (!payload.principals.some((p) => p.from == "user" && String(p.entity.id) == String(u.id)))
                     payload.principals.push({ from: "user", entity: { id: u.id, name: u.name } as any });
@@ -680,7 +680,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                                                     <b>{e.name}</b>
                                                                     <small>{e.email}{!e.userId && ` · ${$L.l5947}`}</small>
                                                                 </span>
-                                                                {m(EntraChip, e.guest ? { label: $L.l5938 } : {})}
+                                                                {m(EntraChip, e.guest ? { label: $L.l5938, source: e.source } : { source: e.source })}
                                                             </button>
                                                         </li>
                                                     )),

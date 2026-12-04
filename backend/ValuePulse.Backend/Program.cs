@@ -162,6 +162,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IDirectoryLockoutCheck, ValuePulse.Backend.API.Services.EntraId.DirectoryLockoutCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IDirectoryAudit, ValuePulse.Backend.API.Services.EntraId.DirectoryAudit>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync>();
+            // the same for Google Workspace (Admin SDK Directory API, an administrator's read-only grant)
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceDirectory>(c => c.Timeout = TimeSpan.FromSeconds(60));
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IGoogleWorkspaceDirectory>(sp => sp.GetRequiredService<ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceDirectory>());
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceSync>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IEffectivePermissionsService, ValuePulse.Backend.API.Services.ResourceGrants.EffectivePermissionsService>();
 
             builder.Services.Configure<WorkflowSampleSeedOptions>(builder.Configuration.GetSection(WorkflowSampleSeedOptions.SectionName));
@@ -962,6 +966,8 @@ namespace ValuePulse.Backend
             // Microsoft Entra directories: accounts disabled there and changes to linked groups, between sign-ins
             RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync>(
                 "entra-directory-sync", s => s.SyncAllAsync(), "*/15 * * * *");
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceSync>(
+                "google-directory-sync", s => s.SyncAllAsync(), "7,22,37,52 * * * *");
 
             // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
             RecurringJob.AddOrUpdate<JobStatusSweeperService>(

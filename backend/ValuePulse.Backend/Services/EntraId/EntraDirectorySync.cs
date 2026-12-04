@@ -27,7 +27,7 @@ public interface IDirectoryLockoutCheck
 /// <summary>The audit log, for changes the directory makes on its own (actor: system, via: entra).</summary>
 public interface IDirectoryAudit
 {
-    Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null);
+    Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null, string via = EntraGroupLink.Source);
 }
 
 public sealed class DirectoryStateStore : IDirectoryStateStore
@@ -54,8 +54,8 @@ public sealed class DirectoryAudit : IDirectoryAudit
 {
     private readonly AccessEventLog _log;
     public DirectoryAudit(AccessEventLog log) => _log = log;
-    public Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null) =>
-        _log.WriteAsync(companyId, kind, resourceId, actorUserId, action, true, EntraGroupLink.Source, detail: detail, collapse: false);
+    public Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null, string via = EntraGroupLink.Source) =>
+        _log.WriteAsync(companyId, kind, resourceId, actorUserId, action, true, via, detail: detail, collapse: false);
 }
 
 /// <summary>Membership changes of one team.</summary>
@@ -97,6 +97,7 @@ public sealed record DirectorySignInCheck(bool Blocked, string? Message = null)
 public sealed class EntraDirectorySync
 {
     public const string Actor = "Microsoft Entra";
+    public const string GoogleActor = "Google Workspace";
     private readonly AppDbContext _db;
     private readonly IEntraDirectory _dir;
     private readonly IDirectoryStateStore _store;
@@ -225,12 +226,12 @@ public sealed class EntraDirectorySync
     /// Who should be the team's managed members (user → the linked groups they are in): for groups in
     /// <paramref name="recomputed"/> the fresh member list, for the other linked groups what was last applied.
     /// </summary>
-    public static Dictionary<long, List<string>> Desired(AccessTeamDoc team, IReadOnlyDictionary<string, IReadOnlyCollection<long>> recomputed)
+    public static Dictionary<long, List<string>> Desired(AccessTeamDoc team, IReadOnlyDictionary<string, IReadOnlyCollection<long>> recomputed, string source = EntraGroupLink.Source)
     {
-        var linked = team.EntraGroups.Select(g => g.GroupId).ToHashSet();
+        var linked = team.LinksOf(source).Select(g => g.GroupId).ToHashSet();
         var desired = new Dictionary<long, List<string>>();
         void Add(long uid, string gid) { if (!desired.TryGetValue(uid, out var l)) desired[uid] = l = new(); if (!l.Contains(gid)) l.Add(gid); }
-        foreach (var m in team.Members.Where(m => m.Managed))
+        foreach (var m in team.Members.Where(m => m.Source == source))
             foreach (var g in m.Groups ?? new())
                 if (linked.Contains(g) && !recomputed.ContainsKey(g)) Add(m.UserId, g);
         foreach (var (gid, users) in recomputed)
@@ -241,13 +242,14 @@ public sealed class EntraDirectorySync
 
     /// <summary>
     /// Brings the team's managed members to <paramref name="desired"/>: adds the missing ones as managed members,
-    /// removes managed members no longer in any linked group. Members added by hand are never touched.
+    /// removes managed members no longer in any linked group. Members added by hand, or managed by the other
+    /// directory (<paramref name="source"/> is "entra" or "google"), are never touched.
     /// </summary>
-    public static TeamDiff Reconcile(AccessTeamDoc team, IReadOnlyDictionary<long, List<string>> desired, DateTime? now = null)
+    public static TeamDiff Reconcile(AccessTeamDoc team, IReadOnlyDictionary<long, List<string>> desired, DateTime? now = null, string source = EntraGroupLink.Source)
     {
         var after = team.Copy();
         var diff = new TeamDiff { After = after };
-        foreach (var m in after.Members.Where(m => m.Managed).ToList())
+        foreach (var m in after.Members.Where(m => m.Source == source).ToList())
             if (!desired.ContainsKey(m.UserId)) { after.Members.Remove(m); diff.Removed.Add(m.UserId); }
         foreach (var (uid, groups) in desired)
         {
@@ -255,10 +257,10 @@ public sealed class EntraDirectorySync
             var m = after.Members.FirstOrDefault(x => x.UserId == uid);
             if (m == null)
             {
-                after.Members.Add(new AccessTeamMember { UserId = uid, Type = "member", By = Actor, At = now ?? DateTime.UtcNow, Source = EntraGroupLink.Source, Groups = g });
+                after.Members.Add(new AccessTeamMember { UserId = uid, Type = "member", By = source == EntraGroupLink.GoogleSource ? GoogleActor : Actor, At = now ?? DateTime.UtcNow, Source = source, Groups = g });
                 diff.Added.Add(uid);
             }
-            else if (m.Managed && !(m.Groups ?? new()).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(g))
+            else if (m.Source == source && !(m.Groups ?? new()).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(g))
             {
                 m.Groups = g;
                 diff.Regrouped.Add(uid);
@@ -268,8 +270,10 @@ public sealed class EntraDirectorySync
     }
 
     /// <summary>Saves the changed teams; removals that would lock the company out of administration are held back.</summary>
-    private async Task SaveDiffsAsync(long companyId, List<TeamDiff> diffs, DirectorySyncCounts counts, string trigger, long? actor = null)
+    public async Task SaveDiffsAsync(long companyId, List<TeamDiff> diffs, DirectorySyncCounts counts, string trigger, long? actor = null, string source = EntraGroupLink.Source)
     {
+        var label = source == EntraGroupLink.GoogleSource ? "Google group" : "Entra group";
+        var labelIts = source == EntraGroupLink.GoogleSource ? "Google groups" : "Entra groups";
         var changed = diffs.Where(d => d.Changed).ToList();
         if (changed.Count == 0) return;
         if (changed.Any(d => d.Removed.Count > 0))
@@ -285,7 +289,7 @@ public sealed class EntraDirectorySync
                     counts.KeptForSafety += d.Removed.Count;
                     d.Removed.Clear();
                 }
-                _log.LogWarning("Directory sync for company {Company}: removals held back, they would leave nobody able to administer access", companyId);
+                _log.LogWarning("Directory sync ({Source}) for company {Company}: removals held back, they would leave nobody able to administer access", source, companyId);
             }
         }
         var ids = changed.SelectMany(d => d.Added.Concat(d.Removed)).Distinct().ToList();
@@ -294,16 +298,16 @@ public sealed class EntraDirectorySync
         foreach (var d in changed)
         {
             await _store.SaveTeamAsync(d.After);
-            var groups = d.After.EntraGroups.ToDictionary(g => g.GroupId, g => g.Name);
+            var groups = d.After.LinksOf(source).ToDictionary(g => g.GroupId, g => g.Name);
             foreach (var uid in d.Added)
             {
                 var via = d.After.Members.First(m => m.UserId == uid).Groups?.Select(g => groups.GetValueOrDefault(g, g)) ?? Enumerable.Empty<string>();
                 await _audit.WriteAsync(companyId, "team", d.After.Key, "team.member.add",
-                    $"{people.GetValueOrDefault(uid, $"#{uid}")} → {d.After.Name} · Entra group {string.Join(", ", via)} · {trigger}", actor);
+                    $"{people.GetValueOrDefault(uid, $"#{uid}")} → {d.After.Name} · {label} {string.Join(", ", via)} · {trigger}", actor, source);
             }
             foreach (var uid in d.Removed)
                 await _audit.WriteAsync(companyId, "team", d.After.Key, "team.member.remove",
-                    $"{people.GetValueOrDefault(uid, $"#{uid}")} ✕ {d.After.Name} · no longer in its Entra groups · {trigger}", actor);
+                    $"{people.GetValueOrDefault(uid, $"#{uid}")} ✕ {d.After.Name} · no longer in its {labelIts} · {trigger}", actor, source);
             counts.Added += d.Added.Count;
             counts.Removed += d.Removed.Count;
         }
@@ -561,7 +565,7 @@ public sealed class EntraDirectorySync
     public async Task<DirectorySyncCounts> DisconnectAsync(long companyId, string? by, long? actor)
     {
         var counts = new DirectorySyncCounts();
-        var diffs = (await _store.TeamsAsync(companyId)).Where(t => t.CompanyId == companyId && t.Members.Any(m => m.Managed))
+        var diffs = (await _store.TeamsAsync(companyId)).Where(t => t.CompanyId == companyId && t.Members.Any(m => m.Source == EntraGroupLink.Source))
             .Select(t => Reconcile(t, new Dictionary<long, List<string>>())).ToList();
         await SaveDiffsAsync(companyId, diffs, counts, "disconnected", actor);
         await _store.SaveAsync(companyId, s =>

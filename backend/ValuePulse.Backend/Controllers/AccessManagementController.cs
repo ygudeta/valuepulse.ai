@@ -391,7 +391,8 @@ public sealed partial class AccessManagementController : ControllerBase
                 permissions = t.Permissions.Sum(kv => kv.Value.Count),
                 children = teams.Count(c => c.ParentKey == t.Key),
                 mine = t.Everyone || t.Members.Any(m => m.UserId == _me.UserId),
-                linkedTo = (t.EntraGroups ?? new()).Select(g => new { id = g.GroupId, name = g.Name, source = EntraGroupLink.Source }),
+                linkedTo = (t.EntraGroups ?? new()).Select(g => new { id = g.GroupId, name = g.Name, source = EntraGroupLink.Source })
+                    .Concat((t.GoogleGroups ?? new()).Select(g => new { id = g.GroupId, name = g.Name, source = EntraGroupLink.GoogleSource })),
             }),
             canCreate = Can("roles", "roleCreate"),
         });
@@ -451,13 +452,17 @@ public sealed partial class AccessManagementController : ControllerBase
                 addedBy = team.Everyone ? null : team.Members.First(m => m.UserId == u.Id).By,
                 source = team.Everyone ? null : team.Members.First(m => m.UserId == u.Id).Source,
                 groups = team.Everyone ? null : (team.Members.First(m => m.UserId == u.Id).Groups ?? new())
-                    .Select(g => (team.EntraGroups ?? new()).FirstOrDefault(l => l.GroupId == g)?.Name ?? g).ToList(),
+                    .Select(g => (team.EntraGroups ?? new()).Concat(team.GoogleGroups ?? new()).FirstOrDefault(l => l.GroupId == g)?.Name ?? g).ToList(),
             }).OrderBy(m => m.type != "maintainer").ThenBy(m => m.name),
             entraGroups = (team.EntraGroups ?? new()).Select(g => new
             {
                 id = g.GroupId, name = g.Name, linkedBy = g.LinkedBy, linkedAt = g.LinkedAt, memberCount = g.MemberCount,
-                nested = g.NestedGroupIds.Count, lastSyncAt = g.LastSyncAt,
-            }),
+                nested = g.NestedGroupIds.Count, lastSyncAt = g.LastSyncAt, source = EntraGroupLink.Source,
+            }).Concat((team.GoogleGroups ?? new()).Select(g => new
+            {
+                id = g.GroupId, name = g.Name, linkedBy = g.LinkedBy, linkedAt = g.LinkedAt, memberCount = g.MemberCount,
+                nested = g.NestedGroupIds.Count, lastSyncAt = g.LastSyncAt, source = EntraGroupLink.GoogleSource,
+            })),
             permissions = team.Permissions,
             inherited,
             catalog = Catalog(),
@@ -558,7 +563,9 @@ public sealed partial class AccessManagementController : ControllerBase
         // members from a linked Entra group follow the directory: they leave when they leave the group there
         var droppedManaged = before.Values.Where(m => m.Managed && !ids.Contains(m.UserId)).ToList();
         if (droppedManaged.Count > 0)
-            return BadRequest(new { message = "People who come from a linked Microsoft Entra group can't be removed here. Remove them from the group in Entra, or unlink the group." });
+            return BadRequest(new { message = droppedManaged.Any(m => m.Source == EntraGroupLink.GoogleSource)
+                ? "People who come from a linked Google Workspace group can't be removed here. Remove them from the group in Google Workspace, or unlink the group."
+                : "People who come from a linked Microsoft Entra group can't be removed here. Remove them from the group in Entra, or unlink the group." });
         var copy = Clone(team);
         copy.Members = wanted.Select(w => before.TryGetValue(w.Id, out var m)
             ? (m.Type == w.Type ? m : new AccessTeamMember { UserId = w.Id, Type = w.Type, By = Me, At = DateTime.UtcNow, Source = m.Source, Groups = m.Groups?.ToList() })

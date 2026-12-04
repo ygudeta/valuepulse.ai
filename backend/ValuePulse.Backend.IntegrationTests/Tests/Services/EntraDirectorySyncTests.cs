@@ -128,7 +128,7 @@ public class EntraDirectorySyncTests
     private sealed class FakeAudit : IDirectoryAudit
     {
         public readonly List<(long Company, string Kind, string Id, string Action, string? Detail)> Events = new();
-        public Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null)
+        public Task WriteAsync(long companyId, string kind, string resourceId, string action, string? detail, long? actorUserId = null, string via = EntraGroupLink.Source)
         {
             Events.Add((companyId, kind, resourceId, action, detail));
             return Task.CompletedTask;
@@ -452,5 +452,30 @@ public class EntraDirectorySyncTests
         diff.Removed.Should().Equal(2L);
         diff.After.Members.Single(m => m.UserId == 1).Should().Match<AccessTeamMember>(m => m.Source == null && m.Type == "maintainer");
         team.Members.Should().HaveCount(2, "the original is not changed");
+    }
+
+    [Fact]
+    public void Reconcile_keeps_Entra_and_Google_memberships_apart()
+    {
+        var team = new AccessTeamDoc
+        {
+            Key = "t", CompanyId = CoA,
+            EntraGroups = { new EntraGroupLink { GroupId = Gid(1) } },
+            GoogleGroups = { new EntraGroupLink { GroupId = "03abc123" } },
+        };
+        team.Members.Add(new AccessTeamMember { UserId = 1, Source = "entra", Groups = new() { Gid(1) } });
+        team.Members.Add(new AccessTeamMember { UserId = 2, Source = "google", Groups = new() { "03abc123" } });
+
+        // a Google sync that finds nobody in its group removes only the Google member
+        var google = EntraDirectorySync.Reconcile(team, EntraDirectorySync.Desired(team, new Dictionary<string, IReadOnlyCollection<long>> { ["03abc123"] = new long[] { 1 } }, "google"), source: "google");
+        google.Removed.Should().Equal(2L);
+        google.Added.Should().BeEmpty("person 1 is already in the team through Entra");
+        google.After.Members.Single(m => m.UserId == 1).Source.Should().Be("entra");
+
+        // an Entra sync never touches Google members
+        var e = EntraDirectorySync.Reconcile(team, new Dictionary<long, List<string>>());
+        e.Removed.Should().Equal(1L);
+        e.After.Members.Single(m => m.UserId == 2).Source.Should().Be("google");
+        team.Members.All(m => m.Managed).Should().BeTrue();
     }
 }

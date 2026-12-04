@@ -11,7 +11,7 @@ certified data products, and has the same AI assistant built in.
 | **CollabIQ** | Gmail or Outlook, Google Calendar, Slack or Teams, Meet, and Loom | Mail, calendar, chat channels, video meetings and screen recordings in one place, with PulseIQ summarising threads, meetings and recordings. |
 | **PulseBI** | Power BI, Tableau or Looker, built by asking | Dashboards you describe in plain words, with maps, forecasts and what-if parameters, subscriptions and alerts, PowerPoint export, and migration of existing Power BI or Tableau dashboards. |
 | **Products** | A data catalog and semantic layer | Connect Databricks, Snowflake, BigQuery and databases; profile and classify every column; package tables into certified data products with an ontology, a glossary, KPIs, quality reports and lineage. Semantics export as open Apache Ossie YAML. |
-| **Explorer** | A SQL workbench | Query any connected source, or Iceberg tables through Trino, Spark or DuckDB, with million-row results in the browser. |
+| **Explorer** | Sigma on any warehouse: a SQL workbench plus a spreadsheet | Run a query two ways: **compute pushdown** (it runs inside Databricks, Snowflake or BigQuery) or **credential vending** (Trino, Spark or DuckDB read the same Iceberg tables through the catalog with short-lived credentials, so one query can join Databricks, Snowflake and BigQuery without copying data). Then work on up to 2 million rows in the browser like a spreadsheet: filter, group with subtotals, calculated columns and quick calcs (% of total, running total, rank, moving average). Turn those steps back into SQL, and **save the result to the source** as a view or table. |
 | **DecisionIQ** | An operations-research team in a box | Optimisation (staffing, crew recovery, supply plans) on certified data, with business rules, scenario comparison and plans published back to the source. |
 | **Access & governance** | Your identity and admin console | Users, teams and roles, access requests, two-step sign-in, audit log, and Microsoft Entra groups that keep teams in sync automatically. |
 
@@ -165,7 +165,7 @@ trustworthy:
   restriction on a product flows down to its tables, and the stricter of the two wins.
 - **Promotion.** Move products, dashboards and saved queries between environments (dev → prod).
 
-### Explorer: a SQL workbench with composable engines
+### Explorer: a SQL workbench and spreadsheet on any warehouse
 
 <!-- video: 04-explorer -->
 [![Explorer: SQL across composable engines](docs/media/videos/04-explorer-preview.webp)](https://github.com/ygudeta/valuepulse.ai/releases/download/demo-videos-2026-12/04-explorer.mp4)  
@@ -177,7 +177,12 @@ trustworthy:
   Catalog, Snowflake Horizon, BigLake) with credentials vended by the catalog. That means joins and group-bys **across
   Databricks, Snowflake and BigQuery in one query**, without copying data.
 - **Large results:** a canvas grid opens a million rows in seconds (Arrow + DuckDB in the browser).
-- **Low-code steps** to transform and visualise results, save them, and write them back to a destination.
+- **Spreadsheet-style transforms, Sigma-like:** filter, sort, group with subtotals, calculated columns with formulas
+  (`Delay hours = [dep_delay] / 60`) and quick calcs (% of total, running total, rank, change vs previous, moving
+  average), all on the loaded rows without re-running the query.
+- **From grid back to SQL and back to the source:** *Apply to query* writes the grid's steps into the SQL; *Save to
+  source* writes the result to Databricks, Snowflake, BigQuery or a database as a new view or table (with write-back
+  permission), or an open engine writes it to an Iceberg table.
 
 ### DecisionIQ: optimisation on certified data
 

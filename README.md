@@ -121,17 +121,16 @@ PulseBI builds the dashboard; keep asking to refine it.
   PowerPoint), or get an alert when a KPI crosses its threshold.
 - **Dashboard to deck:** export the whole board as a presentation.
 
-**What PulseBI adds over Databricks AI/BI today:**
+**Why PulseBI:**
 
-1. **Any platform, not one.** AI/BI dashboards and Genie run on Databricks SQL warehouses. PulseBI builds on data
-   products over Databricks, Snowflake, BigQuery, PostgreSQL, MySQL, SQL Server, Oracle, and Iceberg tables through
-   Trino, Spark or DuckDB, and can combine them.
+1. **Any platform.** PulseBI builds on data products over Databricks, Snowflake, BigQuery, PostgreSQL, MySQL, SQL
+   Server, Oracle, and Iceberg tables through Trino, Spark or DuckDB, and can combine them.
 2. **Migration built in.** Rebuild existing Power BI or Tableau dashboards, or even a screenshot, on governed product
    data, with a migration report of what was matched.
 3. **Ontology-grounded answers.** Questions follow the product's certified ontology, glossary and KPI definitions, and
    every answer shows how it was traced.
 4. **What-if and forecasting** inside the dashboard, not only descriptive charts.
-5. **Native, editable PowerPoint export** with real charts rather than screenshots.
+5. **Native, editable PowerPoint export** with real charts.
 6. **One workspace.** The same data product powers chat answers, Work documents, dashboards and DecisionIQ.
 
 ### Products: composable, certified data products

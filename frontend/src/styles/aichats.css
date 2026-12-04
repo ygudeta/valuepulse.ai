@@ -1044,16 +1044,74 @@
     [data-slide="cover"] {
         background: linear-gradient(135deg, color-mix(in oklch, var(--color-primary) 9%, var(--color-base-100)) 0%, var(--color-base-100) 60%);
     }
+    /* editing view (Google Slides): the filmstrip down the left, the slide large on a grey canvas */
+    [data-slides-body] {
+        @apply vp:grid vp:min-h-0 vp:grow vp:grid-cols-[13.5rem_1fr];
+    }
     [data-slides-thumbs] {
-        @apply vp:flex vp:gap-2 vp:overflow-x-auto vp:border-t vp:border-base-content/8 vp:px-4 vp:py-3;
+        @apply vp:flex vp:min-h-0 vp:flex-col vp:gap-3 vp:overflow-y-auto vp:border-r vp:border-base-content/8 vp:bg-base-100 vp:py-4 vp:pr-3 vp:pl-2;
+        scrollbar-width: thin;
         button {
-            @apply vp:flex vp:w-44 vp:shrink-0 vp:cursor-pointer vp:items-start vp:gap-2 vp:rounded-lg vp:border vp:border-base-content/10 vp:p-2 vp:text-left vp:text-xs vp:leading-snug vp:text-base-content/70 vp:hover:bg-base-200;
-            span {
-                @apply vp:font-semibold vp:text-base-content/50;
+            @apply vp:flex vp:w-full vp:cursor-pointer vp:items-start vp:gap-2;
+            figure {
+                @apply vp:relative vp:aspect-video vp:min-w-0 vp:grow vp:overflow-hidden vp:rounded vp:bg-base-200 vp:ring-1 vp:ring-base-content/15 vp:transition;
+                img {
+                    @apply vp:size-full vp:object-cover;
+                }
+                /* before its picture is ready: the title on the slide's background */
+                & > b {
+                    @apply vp:absolute vp:inset-0 vp:line-clamp-3 vp:p-2 vp:text-[9px] vp:leading-snug vp:font-semibold vp:text-base-content/70;
+                }
+                /* the number sits beside the picture, as in Google Slides */
+                & > span {
+                    @apply vp:hidden;
+                }
+            }
+            &::before {
+                content: attr(data-n);
+                @apply vp:w-4 vp:shrink-0 vp:pt-0.5 vp:text-right vp:text-xs vp:text-base-content/50 vp:tabular-nums;
+            }
+            &:hover figure {
+                @apply vp:ring-base-content/35;
             }
             &[aria-current="true"] {
-                @apply vp:border-primary vp:bg-primary/5 vp:text-base-content;
+                figure {
+                    @apply vp:ring-[3px] vp:ring-primary;
+                }
+                &::before {
+                    @apply vp:font-semibold vp:text-primary;
+                }
             }
+        }
+    }
+    [data-slides-count] {
+        @apply vp:min-w-12 vp:text-center vp:text-xs vp:font-medium vp:tabular-nums vp:text-base-content/60;
+    }
+    [data-slides-stage] {
+        @apply vp:relative;
+        /* the slide floats on the stage like a deck */
+        [data-slides-viewport] {
+            @apply vp:rounded-lg vp:shadow-2xl vp:ring-1 vp:ring-base-content/10;
+        }
+    }
+    [data-slides-progress] {
+        @apply vp:absolute vp:top-0 vp:left-0 vp:z-10 vp:h-0.5 vp:bg-primary vp:transition-all vp:duration-300;
+    }
+    /* Present: full screen, the slide alone on black */
+    &[data-presenting] {
+        @apply vp:bg-black;
+        & > header,
+        [data-slides-thumbs] {
+            @apply vp:hidden;
+        }
+        [data-slides-body] {
+            @apply vp:grid-cols-1;
+        }
+        [data-slides-stage] {
+            @apply vp:h-screen vp:cursor-pointer;
+        }
+        [data-slides-viewport] {
+            @apply vp:rounded-none vp:shadow-none vp:ring-0;
         }
     }
 }

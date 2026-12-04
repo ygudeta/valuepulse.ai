@@ -1,5 +1,5 @@
 import m from "mithril";
-import { describeSchedule } from "@core/schedule";
+import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -77,7 +77,7 @@ export const ProfileResult: m.ClosureComponent<ProfileResult> = ({ attrs }) => {
                                     {/** Schedule */}
                                     <tr>
                                         <th>{$L.l333}</th>
-                                        <td>{profile.schedule && describeSchedule(profile.schedule)}</td>
+                                        <td>{(profile.schedule || (profile as any).schedules) && m(ScheduleStatus, { item: profile as any })}</td>
                                     </tr>
                                 </tbody>
                             </table>

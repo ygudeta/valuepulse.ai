@@ -754,17 +754,10 @@ namespace ValuePulse.Backend.API.Service.Jobs
 
         private bool IsScheduledToRun(QualityProfileRunVertex profile)
         {
-            if (profile.Schedule == null || string.IsNullOrEmpty(profile.Schedule.Cron)) return false;
-            string cronString = profile.Schedule.Cron.StartsWith("@") ? ConvertCronAlias(profile.Schedule.Cron) : profile.Schedule.Cron;
-            try
-            {
-                var cron = Cronos.CronExpression.Parse(cronString);
-                var tz = TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(profile.Schedule.Timezone) ? "UTC" : profile.Schedule.Timezone);
-                var lastRun = new DateTimeOffset(profile.LastScheduledRunAt ?? DateTime.UtcNow.AddYears(-1), TimeSpan.Zero);
-                var nextRun = cron.GetNextOccurrence(lastRun, tz);
-                return nextRun.HasValue && nextRun.Value <= DateTimeOffset.UtcNow;
-            }
-            catch { return false; }
+            // due when any active schedule fired since the last scheduled run; paused ones (or no cron) never are
+            var lastRun = new DateTimeOffset(profile.LastScheduledRunAt ?? DateTime.UtcNow.AddYears(-1), TimeSpan.Zero);
+            var next = ScheduleRules.NextOccurrence(ScheduleRules.ReadList(profile.Schedule, profile.Schedules), lastRun);
+            return next.HasValue && next.Value <= DateTimeOffset.UtcNow;
         }
 
         private string ConvertCronAlias(string alias) => alias.ToLower() switch

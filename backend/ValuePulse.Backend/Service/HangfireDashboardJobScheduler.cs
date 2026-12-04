@@ -1,6 +1,4 @@
 ﻿using Hangfire;
-using ValuePulse.Backend.API.Service.Jobs; 
-using Hangfire;
 using ValuePulse.Backend.API.Service.Jobs;
 
 namespace ValuePulse.Backend.API.Service
@@ -8,6 +6,8 @@ namespace ValuePulse.Backend.API.Service
     public interface IDashboardJobScheduler
     {
         void UpsertDashboardSchedule(string boardId, Schedule schedule);
+        /// <summary>One recurring refresh per active schedule; paused or deleted schedules have none.</summary>
+        System.Collections.Generic.List<Schedule> UpsertDashboardSchedules(string boardId, System.Collections.Generic.IEnumerable<Schedule> schedules);
         void RemoveDashboardSchedule(string boardId);
         void TriggerNow(string boardId);
     }
@@ -25,31 +25,20 @@ namespace ValuePulse.Backend.API.Service
             _backgroundJobClient = backgroundJobClient;
         }
 
-        public void UpsertDashboardSchedule(string boardId, Schedule schedule)
-        {
-            if (schedule == null || string.IsNullOrWhiteSpace(schedule.Cron))
-            {
-                RemoveDashboardSchedule(boardId);
-                return;
-            }
+        public void UpsertDashboardSchedule(string boardId, Schedule schedule) =>
+            UpsertDashboardSchedules(boardId, ScheduleRules.ReadList(schedule, null));
 
-            // Define the recurring job ID using the Board ID
-            string recurringJobId = $"dashboard-refresh-{boardId}";
+        public System.Collections.Generic.List<Schedule> UpsertDashboardSchedules(string boardId, System.Collections.Generic.IEnumerable<Schedule> schedules) =>
+            // paused or no cron: no recurring job (the board refreshes only when someone starts it); resuming re-registers
+            RecurringSchedules.ApplyAll(_recurringJobManager, RecurringSchedules.DashboardJobId(boardId), schedules, (jobId, cron, zone) =>
+                _recurringJobManager.AddOrUpdate<DashboardJobService>(
+                    jobId,
+                    service => service.RunScheduledRefreshAsync(boardId),
+                    cron,
+                    new RecurringJobOptions { TimeZone = zone }));
 
-            // Register the job
-            // Note: Cron.Never() or specific CRON parsing can be handled here.
-            _recurringJobManager.AddOrUpdate<DashboardJobService>(
-                recurringJobId,
-                service => service.RunScheduledRefreshAsync(boardId),
-                schedule.Cron
-            );
-        }
-
-        public void RemoveDashboardSchedule(string boardId)
-        {
-            string recurringJobId = $"dashboard-refresh-{boardId}";
-            _recurringJobManager.RemoveIfExists(recurringJobId);
-        }
+        public void RemoveDashboardSchedule(string boardId) =>
+            RecurringSchedules.RemoveAll(_recurringJobManager, RecurringSchedules.DashboardJobId(boardId));
 
         public void TriggerNow(string boardId)
         {

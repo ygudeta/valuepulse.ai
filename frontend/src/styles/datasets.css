@@ -142,6 +142,48 @@
 /** Schedule picker (elements/FormSchedule.tsx): the same everywhere */
 [data-schedule] {
     @apply vp:grid vp:gap-2 vp:min-w-0;
+    [data-schedule-status] {
+        @apply vp:inline-flex vp:w-fit vp:rounded-field vp:border vp:border-base-300 vp:p-0.5 vp:text-xs;
+        button {
+            @apply vp:rounded-field vp:px-3 vp:py-1 vp:font-medium vp:text-ash vp:transition-colors;
+            &:hover {
+                @apply vp:text-base-content;
+            }
+            &[aria-checked="true"] {
+                @apply vp:bg-base-200 vp:text-base-content;
+            }
+        }
+    }
+    [data-schedule-fields] {
+        @apply vp:m-0 vp:grid vp:min-w-0 vp:gap-2 vp:border-0 vp:p-0;
+        &:disabled {
+            @apply vp:opacity-50;
+        }
+    }
+    [data-schedule-item] {
+        @apply vp:grid vp:min-w-0 vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-2.5;
+    }
+    &[data-count="1"] [data-schedule-item] {
+        @apply vp:border-0 vp:p-0;
+    }
+    [data-schedule-head] {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-2;
+    }
+    [data-schedule-delete] i {
+        @apply vp:size-4 vp:text-ash;
+    }
+    [data-schedule-confirm] {
+        @apply vp:flex vp:items-center vp:gap-1.5;
+        small {
+            @apply vp:text-xs vp:text-ash;
+        }
+    }
+    [data-schedule-add] {
+        @apply vp:-ml-2 vp:font-medium;
+    }
+    [data-schedule-item][data-paused="true"] [data-schedule-status] button[aria-checked="true"] {
+        @apply vp:bg-warning/15 vp:text-warning;
+    }
     [data-schedule-row] {
         @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-1.5 vp:gap-y-2 vp:text-sm;
         & > span {
@@ -178,7 +220,7 @@
             @apply vp:text-xs vp:text-ash;
         }
     }
-    &[data-invalid="true"] [data-schedule-cron] input {
+    [data-schedule-item][data-invalid="true"] [data-schedule-cron] input {
         @apply vp:input-error;
     }
     [data-schedule-zone] {
@@ -197,6 +239,29 @@
         }
         [data-error] {
             @apply vp:text-error;
+        }
+    }
+}
+
+/** Saved schedules shown read-only, each with Pause / Resume (elements/ScheduleStatus.tsx) */
+[data-schedule-lines] {
+    @apply vp:inline-grid vp:gap-0.5;
+    & > b {
+        @apply vp:font-medium;
+    }
+}
+[data-menu-schedules] > div {
+    @apply vp:flex vp:items-start vp:gap-2 vp:cursor-default vp:text-xs;
+}
+[data-schedule-line] {
+    @apply vp:inline-flex vp:flex-wrap vp:items-center vp:gap-x-2 vp:gap-y-1;
+    &[data-paused="true"] > span {
+        @apply vp:text-ash;
+    }
+    [data-schedule-toggle] {
+        @apply vp:h-6 vp:min-h-0 vp:gap-1 vp:px-1.5 vp:font-medium;
+        i {
+            @apply vp:size-3.5;
         }
     }
 }

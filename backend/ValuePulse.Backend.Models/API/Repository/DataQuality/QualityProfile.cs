@@ -27,6 +27,9 @@ namespace ValuePulse.Backend.Models.API.Repository.DataQuality
 
         [JsonPropertyName("schedule")]
         public Schedule? Schedule { get; set; }
+
+        [JsonPropertyName("schedules")]
+        public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
     }
 
     public class ArangoQualityProfileRunDto

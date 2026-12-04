@@ -50,6 +50,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
             note: "",
             status: "active",
             schedule: null,
+            schedules: null,
             widgets: [],
             sources: [],
             ...(attrs.entity || {}),

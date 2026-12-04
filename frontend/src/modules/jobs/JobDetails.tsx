@@ -1,5 +1,5 @@
 import m from "mithril";
-import { describeSchedule } from "@core/schedule";
+import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -72,7 +72,7 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                 isBusy = dialog._status?.busy;
             if (!state.touched) return m(SkeletonRecord);
             if (!job) return m(NoData, { state });
-            const { source, owner, runs, created, schedule } = job;
+            const { source, owner, runs, created } = job;
             return (
                 <fieldset disabled={isBusy} class="JobDetails vp:sh-record-grid">
                     <div class="vp:flex vp:justify-between vp:gap-4">
@@ -96,7 +96,22 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                                 {/** Schedule */}
                                 <tr>
                                     <th>{$L.l333}</th>
-                                    <td>{describeSchedule(schedule)}</td>
+                                    <td>
+                                        {m(ScheduleStatus, {
+                                            item: job,
+                                            // Pause / Resume saves the schedules through the job's own update
+                                            save: $U.auth.can($A.permissions.jobUpdate, $A.scopes.jobs, job)
+                                                ? (schedules) =>
+                                                      $U.http.query({
+                                                          method: "PUT",
+                                                          url: $V.api.endpoints.jobs.document,
+                                                          params: { id: job.id },
+                                                          body: { schedules },
+                                                          background: true,
+                                                      } as any)
+                                                : undefined,
+                                        })}
+                                    </td>
                                 </tr>
                             </tbody>
                         </table>

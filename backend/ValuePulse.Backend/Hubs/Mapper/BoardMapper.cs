@@ -39,10 +39,21 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
                 board.Schedule = new Schedule
                 {
                     Cron = input.Schedule.Cron,
+                    Id = input.Schedule.Id,
                     Timezone = input.Schedule.Timezone,
-                    Mode = input.Schedule.Mode
+                    Mode = input.Schedule.Mode,
+                    Paused = input.Schedule.Paused == true ? true : null
                 };
             }
+            if (input.Schedules != null)
+                board.Schedules = input.Schedules.Where(s => s != null).Select(s => new Schedule
+                {
+                    Id = s.Id,
+                    Cron = s.Cron,
+                    Timezone = s.Timezone,
+                    Mode = s.Mode,
+                    Paused = s.Paused == true ? true : null
+                }).ToList();
 
             // 3. Sources
             if (input.Sources != null)

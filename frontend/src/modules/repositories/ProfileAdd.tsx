@@ -1,6 +1,6 @@
 import m from "mithril";
 import { FormSchedule } from "@elements/FormSchedule";
-import { browserZone } from "@core/schedule";
+import { browserZone, readSchedules, type StoredSchedule } from "@core/schedule";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -226,8 +226,10 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
         name = `${entity.name} ${$L.l1700}`,
         purpose = "",
         audience = "",
-        /** when the report runs: the same picker as every other schedule */
-        schedule: { cron: string; timezone: string; mode: string } = { cron: "0 6 * * *", timezone: browserZone(), mode: "simple" },
+        /** when the report runs: { schedule, schedules } edited by the shared picker (several schedules, each pausable) */
+        scheduling: { schedule: StoredSchedule | null; schedules?: Array<StoredSchedule> | null } = {
+            schedule: { cron: "0 6 * * *", timezone: browserZone(), mode: "simple" },
+        },
         summaryDays = 395,
         detailDays = 90,
         checks: Check[] = [],
@@ -297,7 +299,8 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                         note: "",
                         purpose: purpose.trim() || null,
                         audience: audience || null,
-                        schedule,
+                        schedule: scheduling.schedule,
+                        schedules: scheduling.schedules ?? readSchedules(scheduling),
                         retention: { summaryDays, detailDays, rawDays: 30 },
                         reportColumns: plan.map((c) => ({ name: c.name, skip: !c.report, distribution: c.distribution, shape: c.shape })),
                         checks: Array.from(byColumn, ([id, list]) => ({
@@ -353,12 +356,9 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                     audience = saved.audience ?? "";
                     summaryDays = saved.retention?.summaryDays ?? summaryDays;
                     detailDays = saved.retention?.detailDays ?? detailDays;
-                    if (saved.schedule?.cron)
-                        schedule = {
-                            cron: String(saved.schedule.cron),
-                            timezone: saved.schedule.timezone || "UTC",
-                            mode: saved.schedule.mode || "simple",
-                        };
+                    // every saved schedule (an older single one is a one-item list; none: manual runs only)
+                    if (Array.isArray(saved.schedules) || saved.schedule?.cron)
+                        scheduling = { schedule: saved.schedule ?? null, schedules: readSchedules(saved) };
                     (saved.reportColumns ?? []).forEach((rc: any) => {
                         const p = plan.find((x) => x.name == rc.name);
                         p && Object.assign(p, { report: !rc.skip, distribution: rc.distribution, shape: rc.shape });
@@ -551,7 +551,7 @@ export const ProfileAdd: m.ClosureComponent<ProfileAdd> = ({ attrs }) => {
                         {/** 3. when it runs, and how long reports are kept */}
                         {step == 3 && (
                             <div data-wizard-form>
-                                {m(FormSchedule, { title: $L.l1518, target: { schedule }, field: "schedule" })}
+                                {m(FormSchedule, { title: $L.l1518, target: scheduling, field: "schedule" })}
                                 <div data-wizard-row>
                                     <label>
                                         <span>{$L.l1721}</span>

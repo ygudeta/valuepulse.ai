@@ -131,6 +131,7 @@ public class DQProfileSeedService
             Name = template.Name ?? "Hourly Run",
             Note = template.Note ?? "",
             Schedule = CloneSchedule(template.Schedule),
+            Schedules = template.Schedules?.Select(x => new Schedule { Id = x.Id, Cron = x.Cron, Timezone = x.Timezone ?? "", Mode = x.Mode ?? "simple", Paused = x.Paused }).ToList(),
             Checks = checks
         };
     }

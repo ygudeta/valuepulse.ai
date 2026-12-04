@@ -758,6 +758,16 @@ namespace ValuePulse.Backend.API.Controllers
         public async Task<IActionResult> UpdateProfile(string id, string profileId, [FromBody] QualityProfileCreatePayload payload) =>
             await _dataQualityService.UpdateQualityProfileAsync("Table/" + id, profileId, payload) ? Ok(new { profileId }) : NotFound();
 
+        /// <summary>Changes only a report's schedules (Pause / Resume / Delete from the quality tab; empty: manual runs only).</summary>
+        [HttpPut("{id}/profiles/{profileId}/schedules")]
+        [TableAccess("repositoryQualityProfileCreate")]
+        public async Task<IActionResult> UpdateProfileSchedules(string id, string profileId, [FromBody] ValuePulse.Backend.API.Service.SchedulesPayload payload)
+        {
+            var schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(null, payload?.Schedules ?? new List<Schedule>());
+            if (ValuePulse.Backend.API.Service.ScheduleRules.Problem(schedules) is { } problem) return BadRequest(new { message = problem });
+            return await _dataQualityService.UpdateQualityProfileSchedulesAsync("Table/" + id, profileId, schedules) ? Ok(new { profileId, schedules }) : NotFound();
+        }
+
         /// <summary>Tries checks on the current data and returns pass/fail per check, saving nothing.</summary>
         [HttpPost("{id}/checks/test")]
         [TableAccess("repositoryQualityProfileCreate")]

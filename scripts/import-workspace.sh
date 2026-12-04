@@ -58,6 +58,11 @@ if [ -d "$WS/local-dev/search" ]; then
   mkdir -p "$REPO/local-dev/search"
   rsync -a --delete "${COMMON[@]}" --include '*/' --include '*.py' --include '*.md' --include 'eval_set.json' --exclude '*' "$WS/local-dev/search/" "$REPO/local-dev/search/"
 fi
+# user and DevOps guide (Markdown + Mintlify docs.json)
+if [ -d "$WS/guide" ]; then
+  mkdir -p "$REPO/guide"
+  rsync -a --delete "${COMMON[@]}" --exclude node_modules/ --exclude .mintlify/ "$WS/guide/" "$REPO/guide/"
+fi
 # cloud deployment kit (generated settings, data snapshots and bundles in deploy/.out never leave the workspace)
 if [ -d "$WS/deploy" ]; then
   mkdir -p "$REPO/deploy"

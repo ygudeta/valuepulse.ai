@@ -46,6 +46,14 @@ namespace ValuePulse.Backend.Models.API.Settings
 
         [JsonPropertyName("auth")]
         public ConnectionFullAuth Auth { get; set; }
+
+        /// <summary>The metadata refresh schedule (null when unknown or not applicable)</summary>
+        [JsonPropertyName("schedule")]
+        public Schedule? Schedule { get; set; }
+
+        /// <summary>Every refresh schedule (each with its own paused flag)</summary>
+        [JsonPropertyName("schedules")]
+        public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
     }
 }
  

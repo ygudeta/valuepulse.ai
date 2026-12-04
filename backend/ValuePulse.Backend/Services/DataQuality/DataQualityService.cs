@@ -410,7 +410,9 @@ public class DataQualityService
             Name = payload.Name,
             Note = payload.Note,
             TargetTableId = tableId,
-            Schedule = payload.Schedule,
+            // every schedule as a list (a single schedule is a one-item list); the single one mirrors the first
+            Schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(payload.Schedule, payload.Schedules),
+            Schedule = ValuePulse.Backend.API.Service.ScheduleRules.Primary(ValuePulse.Backend.API.Service.ScheduleRules.ReadList(payload.Schedule, payload.Schedules))!,
             CreatedAt = DateTime.UtcNow,
             Status = "Active",
             Purpose = payload.Purpose,
@@ -474,7 +476,8 @@ public class DataQualityService
                 try { cond = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(r.ConfiguredConditionsJson ?? "{}") ?? new(); } catch { cond = new(); }
                 checks.Add(new { ruleId = r.Key, column = col.Name, columnId = col.Key ?? col.Id?.Split('/').Last(), type = r.RuleDefinitionId, conditions = cond, severity = r.Severity == "blocking" ? "blocking" : "warning", enabled = r.IsEnabled });
             }
-        return new { profileId = profile.Key, name = profile.Name, schedule = profile.Schedule, purpose = profile.Purpose, audience = profile.Audience,
+        var schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(profile.Schedule, profile.Schedules);
+        return new { profileId = profile.Key, name = profile.Name, schedule = ValuePulse.Backend.API.Service.ScheduleRules.Primary(schedules), schedules, purpose = profile.Purpose, audience = profile.Audience,
             reportColumns = profile.ReportColumns?.Select(c => new { c.Name, c.Skip, c.Distribution, c.Shape }), retention = profile.Retention ?? new ReportRetention(), checks };
     }
 
@@ -482,13 +485,30 @@ public class DataQualityService
     /// Edits a profile in place: name and schedule; checks with a ruleId are updated (conditions, severity), new ones are
     /// created and linked, and the profile's checks missing from the payload are removed. Rule ids (and run history) stay.
     /// </summary>
+    /// <summary>Pause / Resume / Delete: replaces only the report's schedules (an empty list: manual runs only).</summary>
+    public async Task<bool> UpdateQualityProfileSchedulesAsync(string tableId, string profileKey, List<Schedule> schedules)
+    {
+        var profileId = profileKey.Contains('/') ? profileKey : "QualityProfileRun/" + profileKey;
+        var profile = await _arangoService.GetVertexByIdAsync<QualityProfileRunVertex>(profileId);
+        if (profile == null || profile.TargetTableId != tableId) return false;
+        // the hourly poller skips paused schedules; a paused one keeps its cron and zone
+        profile.Schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(null, schedules);
+        profile.Schedule = ValuePulse.Backend.API.Service.ScheduleRules.Primary(profile.Schedules)!;
+        await _arangoService.UpdateVertexAsync("QualityProfileRun", profile.Key, profile);
+        return true;
+    }
+
     public async Task<bool> UpdateQualityProfileAsync(string tableId, string profileKey, QualityProfileCreatePayload payload)
     {
         var profileId = profileKey.Contains('/') ? profileKey : "QualityProfileRun/" + profileKey;
         var profile = await _arangoService.GetVertexByIdAsync<QualityProfileRunVertex>(profileId);
         if (profile == null || profile.TargetTableId != tableId) return false;
         profile.Name = string.IsNullOrWhiteSpace(payload.Name) ? profile.Name : payload.Name.Trim();
-        profile.Schedule = payload.Schedule ?? profile.Schedule;
+        if (payload.Schedules != null || payload.Schedule != null)
+        {
+            profile.Schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(payload.Schedule, payload.Schedules);
+            profile.Schedule = ValuePulse.Backend.API.Service.ScheduleRules.Primary(profile.Schedules)!;
+        }
         profile.Purpose = payload.Purpose ?? profile.Purpose;
         profile.Audience = payload.Audience ?? profile.Audience;
         profile.Retention = payload.Retention ?? profile.Retention;
@@ -702,7 +722,8 @@ public class DataQualityService
         {
             definition = new
             {
-                key = def.Key, name = def.Name, purpose = def.Purpose, audience = def.Audience, schedule = def.Schedule,
+                key = def.Key, name = def.Name, purpose = def.Purpose, audience = def.Audience,
+                schedule = ValuePulse.Backend.API.Service.ScheduleRules.Primary(ValuePulse.Backend.API.Service.ScheduleRules.ReadList(def.Schedule, def.Schedules)), schedules = ValuePulse.Backend.API.Service.ScheduleRules.ReadList(def.Schedule, def.Schedules),
                 retention = def.Retention ?? new ReportRetention(), owner = def.OwnerName,
                 nextRun = NextRun(def), lastScheduledRunAt = def.LastScheduledRunAt,
             },
@@ -781,24 +802,15 @@ public class DataQualityService
         return new { report = r, previous = previous == null ? null : new { key = previous.Key, createdAt = previous.CreatedAt, rows = previous.Volume.Rows, columns = previous.Columns } };
     }
 
-    /// <summary>When the scheduler will next run this definition (its cron in its time zone).</summary>
+    /// <summary>When the scheduler will next run this definition: the soonest of its active schedules (each in its zone).</summary>
     private static DateTime? NextRun(QualityProfileRunVertex def)
     {
-        var cron = def.Schedule?.Cron;
-        if (string.IsNullOrWhiteSpace(cron)) return null;
-        cron = cron.ToLowerInvariant() switch { "@hourly" => "0 * * * *", "@daily" => "0 0 * * *", "@weekly" => "0 0 * * 0", "@monthly" => "0 0 1 * *", _ => cron };
-        try
-        {
-            var expr = Cronos.CronExpression.Parse(cron);
-            TimeZoneInfo tz;
-            try { tz = TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(def.Schedule!.Timezone) ? "UTC" : def.Schedule.Timezone); } catch { tz = TimeZoneInfo.Utc; }
-            var from = new DateTimeOffset(DateTime.SpecifyKind(def.LastScheduledRunAt ?? DateTime.UtcNow, DateTimeKind.Utc));
-            var next = expr.GetNextOccurrence(from, tz);
-            // the scheduler polls hourly: a run that is due now happens within the hour
-            if (next != null && next < DateTimeOffset.UtcNow) next = DateTimeOffset.UtcNow.AddMinutes(60 - DateTime.UtcNow.Minute);
-            return next?.UtcDateTime;
-        }
-        catch { return null; }
+        // paused (or no cron): it runs only when someone starts it
+        var from = new DateTimeOffset(DateTime.SpecifyKind(def.LastScheduledRunAt ?? DateTime.UtcNow, DateTimeKind.Utc));
+        var next = ValuePulse.Backend.API.Service.ScheduleRules.NextOccurrence(ValuePulse.Backend.API.Service.ScheduleRules.ReadList(def.Schedule, def.Schedules), from);
+        // the scheduler polls hourly: a run that is due now happens within the hour
+        if (next != null && next < DateTimeOffset.UtcNow) next = DateTimeOffset.UtcNow.AddMinutes(60 - DateTime.UtcNow.Minute);
+        return next?.UtcDateTime;
     }
 
     public async Task<IEnumerable<QualityProfileListItem>> GetQualityProfilesAsync(string entityId)

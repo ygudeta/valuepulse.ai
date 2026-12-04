@@ -164,27 +164,25 @@ namespace ValuePulse.Backend.API.Controllers
             if (job.ConnectionId.HasValue)
             {
                 long connectionId = job.ConnectionId.Value;
-                string cron = string.IsNullOrWhiteSpace(payload.Schedule?.Cron) ? "0 2 * * *" : payload.Schedule!.Cron;
-                TimeZoneInfo timeZone = TimeZoneInfo.Utc;
-                if (!string.IsNullOrWhiteSpace(payload.Schedule?.Timezone))
-                {
-                    try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(payload.Schedule.Timezone); }
-                    catch (TimeZoneNotFoundException) { return BadRequest($"Unknown timezone '{payload.Schedule.Timezone}'."); }
-                }
-                RecurringJob.RemoveIfExists($"connection-sync-{connectionId}"); // legacy id registered by an older version
-                RecurringJob.AddOrUpdate<JobExecutionService>(
-                    $"connection-{connectionId}-metadata",
-                    s => s.RunScheduledMetadataExtraction(connectionId, CancellationToken.None),
-                    cron,
-                    new RecurringJobOptions { TimeZone = timeZone });
-
-                return Ok(new { message = $"Connection metadata refresh scheduled ({cron}, {timeZone.Id})." });
+                // nothing sent: the nightly default the connection started with
+                var schedules = payload.Schedules != null || payload.Schedule != null
+                    ? ScheduleRules.ReadList(payload.Schedule, payload.Schedules)
+                    : ScheduleRules.ReadList(new Schedule { Cron = "0 2 * * *", Timezone = "UTC", Mode = "simple" }, null);
+                if (ScheduleRules.Problem(schedules) is { } problem) return BadRequest(problem);
+                // one recurring job per active schedule; paused or deleted ones are removed (manual runs still work)
+                schedules = RecurringSchedules.ApplyConnection(new RecurringJobManager() /* JobStorage.Current, as RecurringJob.* uses */, connectionId, schedules);
+                var active = schedules.Count(s => !ScheduleRules.IsInactive(s));
+                return Ok(new { message = active > 0
+                    ? $"Connection metadata refresh: {active} of {schedules.Count} schedules active."
+                    : "Connection metadata refresh is not scheduled: it runs only when you start it.", schedules });
             }
 
             // 2. Dashboard Schedule (Dynamic CRON from payload or Board)
             if (!string.IsNullOrEmpty(job.BoardId))
             {
-                _dashboardScheduler.UpsertDashboardSchedule(job.BoardId, payload.Schedule);
+                var boardSchedules = ScheduleRules.ReadList(payload.Schedule, payload.Schedules);
+                if (ScheduleRules.Problem(boardSchedules) is { } problem) return BadRequest(problem);
+                _dashboardScheduler.UpsertDashboardSchedules(job.BoardId, boardSchedules);
                 return Ok(new { message = $"Dashboard {job.BoardId} schedule updated." });
             }
 
@@ -209,9 +207,9 @@ namespace ValuePulse.Backend.API.Controllers
                 return Forbid();
 
             // A. Optional: Update schedule first if payload contains it
-            if (payload.Schedule != null)
+            if (payload.Schedule != null || payload.Schedules != null)
             {
-                await UpdateJob(id, new JobUpdatePayload { Schedule = payload.Schedule });
+                await UpdateJob(id, new JobUpdatePayload { Schedule = payload.Schedule, Schedules = payload.Schedules });
             }
 
             // B. Trigger the logic based on entity type
@@ -552,7 +550,13 @@ namespace ValuePulse.Backend.API.Controllers
                 Finished = requestedJob.FinishedAt,
                 Duration = requestedJob.DurationMs,
                 Owner = owner,
-                Schedule = new Schedule { Cron = "0 2 * * *", Mode = "simple" },
+                // what is registered (paused schedules included), else the nightly default
+                Schedules = (sourceFrom == "connection" && root.ConnectionId.HasValue
+                        ? RecurringSchedules.Read(RecurringSchedules.ConnectionJobId(root.ConnectionId.Value))
+                        : sourceFrom == "board" && !string.IsNullOrEmpty(root.BoardId)
+                            ? RecurringSchedules.Read(RecurringSchedules.DashboardJobId(root.BoardId))
+                            : null)
+                    ?? ScheduleRules.ReadList(new Schedule { Cron = "0 2 * * *", Mode = "simple" }, null),
                 Launch = "manual",
                 Source = new JobSource { From = sourceFrom, Entity = entity },
                 Runs = runs
@@ -817,7 +821,7 @@ namespace ValuePulse.Backend.API.Controllers
                 Duration = latestRun?.Duration,
 
                 Owner = jobOwner,
-                Schedule = new Schedule { Cron = "0 2 * * *", Mode = "simple" },
+                Schedules = RecurringSchedules.Read(RecurringSchedules.ConnectionJobId(connectionId)) ?? ScheduleRules.ReadList(new Schedule { Cron = "0 2 * * *", Mode = "simple" }, null),
                 Launch = "manual",
 
                 Source = new JobSource

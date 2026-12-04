@@ -225,6 +225,8 @@ declare global {
 
         type BoardFull = VPTypeBI.BoardLight & {
             schedule?: VPTypeJobs.Schedule;
+            /** every refresh schedule, each with its own paused flag */
+            schedules?: Array<VPTypeJobs.Schedule> | null;
             widgets?: Array<VPTypeBI.WidgetCompound>; //To be attached only on board details
             sources?: Array<VPTypeApp.ExtendWithin<VPTypeEntities.Source, "from", "product" | "repository" | "query">>;
             semantics?: Array<VPTypeData.SemanticsViews>;

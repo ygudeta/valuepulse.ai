@@ -1,5 +1,6 @@
 import m from "mithril";
-import { scheduleText } from "@core/schedule";
+import { isPaused, readSchedules, scheduleText, type StoredSchedule } from "@core/schedule";
+import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -34,7 +35,8 @@ type Reports = {
         name: string;
         purpose?: string;
         audience?: string;
-        schedule?: { cron?: string; timezone?: string };
+        schedule?: StoredSchedule | null;
+        schedules?: Array<StoredSchedule & { id?: string }> | null;
         owner?: string;
         nextRun?: string;
         retention: { summaryDays: number; detailDays: number };
@@ -116,8 +118,22 @@ export const RepositoryQuality: m.ClosureComponent<RepositoryQuality> = ({ attrs
                         <div>
                             <b>{def.name}</b>
                             <small>
-                                {cadenceText(def.schedule?.cron, def.schedule?.timezone)}
-                                {def.nextRun && ` · ${$L.l1686.replace("%t%", new Date(def.nextRun).toLocaleString())}`}
+                                {m(ScheduleStatus, {
+                                    item: def,
+                                    // Pause / Resume one of this report's schedules
+                                    save: canAdd
+                                        ? (schedules) =>
+                                              $U.http.query({
+                                                  method: "PUT",
+                                                  url: $V.api.endpoints.repository.profileSchedules,
+                                                  params: { id: entity.id, profileId: def.key },
+                                                  body: { schedules },
+                                                  background: true,
+                                              } as any)
+                                        : undefined,
+                                    onSaved: () => loadReports(),
+                                })}
+                                {def.nextRun && readSchedules(def).some((s) => !isPaused(s)) && ` · ${$L.l1686.replace("%t%", new Date(def.nextRun).toLocaleString())}`}
                                 {def.owner && ` · ${$L.l1625.replace("%n%", def.owner)}`}
                                 {def.audience && ` · ${$L.l1687.replace("%a%", def.audience)}`}
                             </small>

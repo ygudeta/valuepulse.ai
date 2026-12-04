@@ -20,6 +20,8 @@ export const JobUpdate: m.ClosureComponent<JobUpdate> = ({ attrs }) => {
         payload = {
             name: "",
             schedule: null,
+            /** every schedule (the picker keeps `schedule` as the first, for older readers) */
+            schedules: null,
             note: "",
         },
         save = () =>

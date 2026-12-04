@@ -14,6 +14,8 @@ declare global {
             created: VPTypeApp.DateTime;
             owner: VPTypeUsers.UserLight;
             schedule?: VPTypeJobs.Schedule;
+            /** every refresh schedule, each with its own paused flag */
+            schedules?: Array<VPTypeJobs.Schedule> | null;
             resource: {
                 /** Keyed parameters with corresponding values */
                 [parameter: string]: string | number;

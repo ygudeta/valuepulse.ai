@@ -1032,12 +1032,52 @@ namespace ValuePulse.Backend.API.Controllers
             return await SaveOrUpdateBoardInternal(id, request);
         }
 
+        /// <summary>
+        /// Change only the refresh schedules (Pause / Resume / Delete without opening the editor): [PUT] /bi/{id}/schedules.
+        /// Paused keeps a schedule's cron and zone but removes its recurring refresh; resuming registers it again; an empty
+        /// list leaves the board unscheduled (manual refresh only).
+        /// </summary>
+        [HttpPut("{id}/schedules")]
+        public async Task<IActionResult> UpdateBoardSchedules(string id, [FromBody] SchedulesPayload payload)
+        {
+            var key = id.Contains('/') ? id.Split('/')[1] : id;
+            BoardVertex? board;
+            try { board = await _graphService.GetBoardByIdAsync($"Board/{key}"); }
+            catch { board = null; }
+            if (board == null) return NotFound();
+            if (board.CompanyId != _currentUser.CompanyId) return Forbid();
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(key, "biBoardUpdate", User))
+                return StatusCode(403, new { message = "You can't change this dashboard." });
+            var schedules = ScheduleRules.ReadList(null, payload?.Schedules ?? new List<Schedule>());
+            if (ScheduleRules.Problem(schedules) is { } problem) return BadRequest(problem);
+
+            var primary = ScheduleRules.Primary(schedules);
+            await _graphService.PatchVertexAsync("Board", key, new Dictionary<string, object?>
+            {
+                // arrays are replaced whole; the single schedule (older readers) is written out in full or cleared
+                ["schedules"] = schedules,
+                ["schedule"] = primary == null ? null : new Dictionary<string, object?>
+                {
+                    ["id"] = primary.Id,
+                    ["cron"] = primary.Cron,
+                    ["timezone"] = primary.Timezone,
+                    ["mode"] = primary.Mode,
+                    ["paused"] = primary.Paused == true,
+                },
+            });
+            return Ok(new { data = new SchedulesPayload { Schedules = _jobScheduler.UpsertDashboardSchedules(key, schedules) } });
+        }
+
         private async Task<IActionResult> SaveOrUpdateBoardInternal(string? id, BoardGenRequest request)
         {
             BoardVertex boardVertex;
             try
             {
                 boardVertex = BoardMapper.ToDomain(request);
+                // every schedule as a list (an older single schedule is a one-item list); the single one mirrors the first
+                boardVertex.Schedules = ScheduleRules.ReadList(boardVertex.Schedule, boardVertex.Schedules);
+                boardVertex.Schedule = ScheduleRules.Primary(boardVertex.Schedules);
+                if (ScheduleRules.Problem(boardVertex.Schedules) is { } scheduleProblem) return BadRequest(scheduleProblem);
             }
             catch (Exception ex)
             {
@@ -1123,8 +1163,9 @@ namespace ValuePulse.Backend.API.Controllers
                 }
 
                 // 5. Handle Scheduling
-                if (boardVertex.Schedule != null)
-                    _jobScheduler.UpsertDashboardSchedule(finalKey, boardVertex.Schedule);
+                // one recurring refresh per active schedule; paused or deleted ones have none
+                if (boardVertex.Schedules?.Count > 0)
+                    _jobScheduler.UpsertDashboardSchedules(finalKey, boardVertex.Schedules);
                 else
                     _jobScheduler.RemoveDashboardSchedule(finalKey);
 

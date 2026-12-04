@@ -1,18 +1,22 @@
-# ValuePulse
+# valuepulse
 
-Business teams want answers from data, and AI can now write the query, build the dashboard and explain the result. But an
-answer is only worth acting on if the data behind it is trusted: the right table, the agreed meaning of each metric, data
-that passed its quality checks, and access that respects who may see what. ValuePulse is a data product platform that
-builds that trust layer from your warehouse metadata and puts it in front of every AI answer, dashboard and query.
+**One workspace for working with company data and with each other, built as a fun project: a self-hosted take on
+the tools the big AI labs, Microsoft and Google sell separately.** Every module runs on your own cloud, reads the same
+certified data products, and has the same AI assistant built in.
 
-It enables data teams to:
+| Module | Think of it as | What it does |
+|---|---|---|
+| **PulseIQ** | ChatGPT or Claude, for your company | A chat assistant with two modes. **Chat** answers from the web, your documents and your data products, with sources and deep research. **Work** researches a topic and writes the finished file: a Word report, a deck, a workbook or a PDF. |
+| **WorkIQ** | Google Drive or SharePoint, plus Docs, Sheets, Slides and a wiki | Modern file storage on top of your own S3, ADLS or GCS (or an existing Google Drive / SharePoint), with editors for documents, spreadsheets and presentations, a team wiki, sharing, comments and version history. PulseIQ writes and edits alongside you, and every file shows what data it was built from and where it is stored. |
+| **CollabIQ** | Gmail or Outlook, Google Calendar, Slack or Teams, Meet, and Loom | Mail, calendar, chat channels, video meetings and screen recordings in one place, with PulseIQ summarising threads, meetings and recordings. |
+| **PulseBI** | Power BI, Tableau or Looker, built by asking | Dashboards you describe in plain words, with maps, forecasts and what-if parameters, subscriptions and alerts, PowerPoint export, and migration of existing Power BI or Tableau dashboards. |
+| **Products** | A data catalog and semantic layer | Connect Databricks, Snowflake, BigQuery and databases; profile and classify every column; package tables into certified data products with an ontology, a glossary, KPIs, quality reports and lineage. Semantics export as open Apache Ossie YAML. |
+| **Explorer** | A SQL workbench | Query any connected source, or Iceberg tables through Trino, Spark or DuckDB, with million-row results in the browser. |
+| **DecisionIQ** | An operations-research team in a box | Optimisation (staffing, crew recovery, supply plans) on certified data, with business rules, scenario comparison and plans published back to the source. |
+| **Access & governance** | Your identity and admin console | Users, teams and roles, access requests, two-step sign-in, audit log, and Microsoft Entra groups that keep teams in sync automatically. |
 
-- **Discover:** connect warehouses, extract schemas, profile columns and classify every column by kind and sensitivity.
-- **Define:** package tables into data products, generate an ontology and a business glossary, and certify them.
-- **Verify:** run quality checks and scheduled quality reports with drift detection, and route issues to an owner.
-- **Govern:** grant access where people consume data (the data product); raw tables stay with technical roles.
-- **Answer:** let business users ask questions (PulseIQ) and build AI dashboards (PulseBI) that show whether each source
-  is certified and healthy.
+**What ties it together:** every answer, file, dashboard and plan is built on a *certified data product*, so you can see
+which tables it used, what each metric means, whether the data passed its quality checks, and who is allowed to see it.
 
 > **License.** ValuePulse is distributed under the [MIT License](./LICENSE). This repository is private and is not
 > accepting external contributions.

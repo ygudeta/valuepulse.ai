@@ -50,6 +50,11 @@ namespace ValuePulse.Backend.Models.API.Settings
         [ValidateNever]
         [JsonProperty("schedule")]
         public Schedule Schedule { get; set; }
+
+        /// <summary>Every schedule of the connection (wins over the single legacy schedule when sent)</summary>
+        [ValidateNever]
+        [JsonProperty("schedules")]
+        public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
     }
 }
  

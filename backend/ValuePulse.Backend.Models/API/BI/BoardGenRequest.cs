@@ -30,6 +30,9 @@ namespace ValuePulse.Backend.Models.API.BI.Input
         [JsonPropertyName("schedule")]
         public ScheduleInput? Schedule { get; set; }
 
+        [JsonPropertyName("schedules")]
+        public System.Collections.Generic.List<ScheduleInput>? Schedules { get; set; }
+
         [JsonPropertyName("widgets")]
         public List<WidgetGenDto> Widgets { get; set; } = new();
 
@@ -193,12 +196,17 @@ namespace ValuePulse.Backend.Models.API.BI.Input
 
     public class ScheduleInput
     {
+        [JsonPropertyName("id")]
+        public string? Id { get; set; }
         [JsonPropertyName("cron")]
-        public string Cron { get; set; }
+        public string? Cron { get; set; }
         [JsonPropertyName("timezone")]
-        public string Timezone { get; set; }
+        public string? Timezone { get; set; }
         [JsonPropertyName("mode")]
-        public string Mode { get; set; }
+        public string? Mode { get; set; }
+        /// <summary>paused: keeps the schedule but nothing refreshes on its own</summary>
+        [JsonPropertyName("paused")]
+        public bool? Paused { get; set; }
     }
 
     public class SourceGenDto

@@ -5,8 +5,16 @@ import { $L } from "@core/locales";
 /**
  * One schedule model for every scheduled thing in ValuePulse (connection refresh, dashboard refresh, data-quality
  * reports, jobs). It is stored as a 5-field cron plus an IANA time zone; the picker edits it as
- * "Every [hour|day|week|month] …" and keeps cron only for what that can't say.
+ * "Every [hour|day|week|month] …" and keeps cron only for what that can't say. A paused schedule keeps its cron and
+ * zone (so Resume brings it back as it was) but nothing runs on its own until it is resumed; manual runs still work.
  */
+export type StoredSchedule = {
+    cron?: string | null;
+    timezone?: string | null;
+    /** "simple" | "syntax" ("off" from older saves reads as paused) */
+    mode?: string | null;
+    paused?: boolean | null;
+};
 export type Frequency = "hour" | "day" | "week" | "month" | "custom";
 export type SimpleSchedule = {
     freq: Exclude<Frequency, "custom">;
@@ -202,6 +210,74 @@ export const nextRun = (cron?: string | null, tz?: string | null, from = new Dat
     return null;
 };
 
-/** A stored schedule's sentence for lists and detail pages. */
-export const describeSchedule = (schedule?: { cron?: string | null; timezone?: string | null } | null) =>
-    schedule?.cron ? scheduleText(schedule.cron, schedule.timezone) : $L.l1680;
+/** Paused: kept, but nothing runs on its own (an older "off" mode counts too). */
+export const isPaused = (schedule?: StoredSchedule | null) => !!schedule?.paused || schedule?.mode == "off";
+
+/** Something will run on its own: a cron that isn't paused. */
+export const isScheduleActive = (schedule?: StoredSchedule | null) =>
+    !!schedule && !isPaused(schedule) && !!String(schedule.cron ?? "").trim();
+
+/** The same schedule paused or resumed (cron, zone and mode kept). */
+export const withPaused = <T extends StoredSchedule>(schedule: T, paused: boolean): T => {
+    const next = { ...schedule, mode: schedule.mode == "off" || !schedule.mode ? "simple" : schedule.mode } as T;
+    if (paused) next.paused = true;
+    else delete next.paused;
+    return next;
+};
+
+/** The next run of a stored schedule; null when it is paused, empty or not one the simple picker can say. */
+export const nextScheduledRun = (schedule?: StoredSchedule | null, from = new Date()) =>
+    isScheduleActive(schedule) ? nextRun(schedule!.cron, schedule!.timezone, from) : null;
+
+/** A stored schedule's sentence for lists and detail pages: "Every day at 6:00 AM", "Paused · Every day at 6:00 AM". */
+export const describeSchedule = (schedule?: StoredSchedule | null) => {
+    if (!String(schedule?.cron ?? "").trim()) return $L.l1680;
+    const text = scheduleText(schedule!.cron, schedule!.timezone);
+    return isPaused(schedule) ? `${$L.l5299} · ${text}` : text;
+};
+
+/** One of an item's schedules (an item can have several, each with its own paused flag). */
+export type ScheduleItem = StoredSchedule & { id: string };
+
+export const newScheduleId = () => `s${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * An item's schedules as a list: its `schedules` when it has them, else its single older `schedule` as a one-item
+ * list (id "main", the id its existing recurring job keeps), else none.
+ */
+export const readSchedules = (
+    item?: { schedule?: StoredSchedule | null; schedules?: Array<StoredSchedule & { id?: string }> | null } | null,
+): Array<ScheduleItem> => {
+    const ids = new Set<string>();
+    const unique = (id: string | undefined, first: boolean) => {
+        let next = id || (first ? "main" : newScheduleId());
+        while (ids.has(next)) next = newScheduleId();
+        ids.add(next);
+        return next;
+    };
+    if (Array.isArray(item?.schedules))
+        return item!.schedules.filter(Boolean).map((s, i) => Object.assign(s, { id: unique(s.id, i == 0) }) as ScheduleItem);
+    const single = item?.schedule as (StoredSchedule & { id?: string }) | null | undefined;
+    return single && String(single.cron ?? "").trim() ? [Object.assign(single, { id: unique(single.id, true) }) as ScheduleItem] : [];
+};
+
+/** The schedule older single-schedule readers see: the first active one, else the first. */
+export const primarySchedule = <T extends StoredSchedule>(list: Array<T>): T | null =>
+    list.find((s) => isScheduleActive(s)) ?? list[0] ?? null;
+
+/** "Every day at 6:00 AM", "Paused · Every day at 6:00 AM", "2 schedules · 1 paused", "Not scheduled". */
+export const summarizeSchedules = (list?: Array<StoredSchedule> | null) => {
+    const all = (list ?? []).filter((s) => String(s?.cron ?? "").trim());
+    if (!all.length) return $L.l1680;
+    if (all.length == 1) return describeSchedule(all[0]);
+    const paused = all.filter((s) => isPaused(s)).length;
+    return `${$L.l5956.replace("%n%", String(all.length))}${paused ? ` · ${$L.l5957.replace("%n%", String(paused))}` : ""}`;
+};
+
+/** The soonest next run over an item's active schedules. */
+export const nextRunOfAll = (list?: Array<StoredSchedule> | null, from = new Date()) =>
+    (list ?? [])
+        .map((s) => nextScheduledRun(s, from))
+        .filter((d): d is Date => !!d)
+        .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+

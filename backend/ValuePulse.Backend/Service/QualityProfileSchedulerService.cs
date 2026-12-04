@@ -93,7 +93,7 @@ namespace ValuePulse.Backend.API.Service
         private bool IsScheduledToRun(QualityProfileRunVertex profile)
         {
             // 1. Validate the schedule and cron expression exist.
-            if (profile.Schedule == null || string.IsNullOrEmpty(profile.Schedule.Cron))
+            if (ScheduleRules.IsInactive(ScheduleRules.Primary(ScheduleRules.ReadList(profile.Schedule, profile.Schedules))))
             {
                 return false;
             }

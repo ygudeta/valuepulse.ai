@@ -10,6 +10,8 @@ import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
 import { BIBoardRecords } from "@modules/bi/BIBoardRecords";
 import { certState, openCertify } from "@modules/bi/BICertify";
 import { WorkIq } from "@modules/workiq/workiq";
+import { readSchedules } from "@core/schedule";
+import { ScheduleStatus } from "@elements/ScheduleStatus";
 
 export interface BIBoardOptions {
     entity: VPTypeBI.BoardLight;
@@ -140,6 +142,26 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                             <i class={$A.icons.ui.reload} />
                             {$L.l554}
                         </button>
+                    </li>
+                ),
+                /** Scheduled refresh: every schedule with its own Pause / Resume (the schedules themselves are kept) */
+                !readSchedules(entity as VPTypeBI.BoardFull).length ||
+                !$U.auth.can($A.permissions.biBoardUpdate, $A.scopes.bi, entity) ? undefined : (
+                    <li data-menu-schedules>
+                        <div>
+                            <i class={$A.icons.ui.reload} />
+                            {m(ScheduleStatus, {
+                                item: entity as VPTypeBI.BoardFull,
+                                save: (schedules) =>
+                                    $U.http.query({
+                                        method: "PUT",
+                                        url: $V.api.endpoints.bi.schedules,
+                                        params: { id: entity.id },
+                                        body: { schedules },
+                                        background: true,
+                                    } as any),
+                            })}
+                        </div>
                     </li>
                 ),
                 /** Certification: request, certify, reject or withdraw, with notes and history */

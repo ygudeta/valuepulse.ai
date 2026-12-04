@@ -19,6 +19,10 @@ namespace ValuePulse.Backend.Models.Graph.DataQuality
         [JsonPropertyName("schedule")]
         public Schedule Schedule { get; set; }
 
+        /// <summary>Every schedule of the report; when missing, the single schedule above is the only one</summary>
+        [JsonPropertyName("schedules")]
+        public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
+
         // Aggregated results calculated at the end of the job
         [JsonPropertyName("passedCount")]
         public int PassedCount { get; set; }

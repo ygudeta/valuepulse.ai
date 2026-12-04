@@ -54,6 +54,8 @@ export const ConnectionUpsert: m.ClosureComponent<ConnectionUpsert> = ({ attrs }
             status: "active",
             note: "",
             schedule: null,
+            /** every refresh schedule (the picker keeps `schedule` as the first, for older readers) */
+            schedules: null,
             platform: null,
             resource: {},
             auth: {

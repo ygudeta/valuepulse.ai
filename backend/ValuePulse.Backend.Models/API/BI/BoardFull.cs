@@ -15,6 +15,10 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("schedule")]
         public Schedule? Schedule { get; set; }
 
+        /// <summary>Every refresh schedule (each with its own paused flag); the single schedule is the older shape</summary>
+        [JsonPropertyName("schedules")]
+        public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
+
         // Use the base class to allow for any type of widget.
         [JsonPropertyName("widgets")]
         public List<WidgetCommon>? Widgets { get; set; }

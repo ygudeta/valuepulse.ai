@@ -801,8 +801,12 @@ public sealed class PromotionService
             {
                 await _arango.QueryAsync<string>("UPSERT { _key: @k } INSERT @doc REPLACE @doc IN Board RETURN NEW._key",
                     new Dictionary<string, object> { { "k", key }, { "doc", desired } });
+                // every schedule (a single older schedule is a one-item list); paused ones get no recurring job
                 var schedule = desired["schedule"];
-                if (schedule is JsonObject) _schedules.UpsertDashboardSchedule(key, schedule.Deserialize<Schedule>()!);
+                var list = ScheduleRules.ReadList(
+                    schedule is JsonObject ? schedule.Deserialize<Schedule>() : null,
+                    desired["schedules"] is JsonArray arr ? arr.Deserialize<List<Schedule>>() : null);
+                if (list.Count > 0) _schedules.UpsertDashboardSchedules(key, list);
                 else _schedules.RemoveDashboardSchedule(key);
             }
         }

@@ -14,6 +14,10 @@ public class QualityProfileCreatePayload
     [JsonPropertyName("schedule")]
     public Schedule Schedule { get; set; } // You will need to create this class based on TypeJobs.Schedule
 
+    /// <summary>Every schedule of the report (wins over the single schedule when sent)</summary>
+    [JsonPropertyName("schedules")]
+    public System.Collections.Generic.List<Schedule>? Schedules { get; set; }
+
     [JsonPropertyName("checks")]
     public List<ProfileCheckPayload> Checks { get; set; } = new();
 

@@ -143,7 +143,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (!await _resourceAccess.HasConnectionPermissionAsync(id, "connectionDetailsRead", User))
                 return Forbid();
 
-            var full = MapConnectionDbToFull(connectionDb);
+            var full = WithSchedules(MapConnectionDbToFull(connectionDb), connectionDb);
             full.Grants = (await _grantEmbed.GetGrantsForViewerAsync(ResourceGrantKinds.Connection, id.ToString(), User)).ToList();
             full.Permissions = (await _effectivePermissions.GetEffectiveAsync(ResourceGrantKinds.Connection, id.ToString(), User)).ToList();
 
@@ -163,6 +163,9 @@ namespace ValuePulse.Backend.API.Controllers
 
             if (payload.Auth == null)
                 return BadRequest(new { message = "Auth is required." });
+
+            if (ScheduleRules.Problem(ScheduleRules.ReadList(payload.Schedule, payload.Schedules)) is { } scheduleProblem)
+                return BadRequest(new { message = scheduleProblem });
 
             if (string.IsNullOrWhiteSpace(payload.Auth.Method))
                 return BadRequest(new { message = "Auth.Method is required." });
@@ -223,30 +226,19 @@ namespace ValuePulse.Backend.API.Controllers
             await _context.SaveChangesAsync();
 
             // 3. Register Recurring Job (The Schedule)
+            // Default: nightly at 2 AM (first run is the full load above; nightly runs pick up changes).
+            // A paused schedule (or one with no cron) registers nothing: the connection refreshes only when someone starts it.
+            // Several schedules: one recurring job per active one. An empty list means manual runs only.
+            var schedules = payload.Schedules != null || payload.Schedule != null
+                ? ScheduleRules.ReadList(payload.Schedule, payload.Schedules)
+                : ScheduleRules.ReadList(new Schedule { Cron = "0 2 * * *", Timezone = "UTC", Mode = "simple" }, null);
+            foreach (var bad in schedules.Where(s => !string.IsNullOrWhiteSpace(s.Timezone) && !ScheduleRules.TryResolveTimeZone(s.Timezone, out _)))
+                _logger.LogWarning("Invalid timezone '{Timezone}', defaulting to UTC.", bad.Timezone);
 
-            // Default: nightly at 2 AM in the connection's timezone (first run is the full load above; nightly runs pick up changes)
-            string cronExpression = !string.IsNullOrWhiteSpace(payload.Schedule?.Cron)
-                                      ? payload.Schedule.Cron
-                                      : "0 2 * * *";
-
-            // Handle Timezone (default to UTC if invalid/missing)
-            TimeZoneInfo timeZone = TimeZoneInfo.Utc;
-            if (!string.IsNullOrWhiteSpace(payload.Schedule?.Timezone))
-            {
-                try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(payload.Schedule.Timezone); }
-                catch { _logger.LogWarning($"Invalid timezone '{payload.Schedule.Timezone}', defaulting to UTC."); }
-            }
-
-            // NOTE: We call 'RunScheduledMetadataExtraction' (Wrapper method) because 
+            // NOTE: the recurring jobs call 'RunScheduledMetadataExtraction' (wrapper method) because
             // recurring jobs must create their OWN JobExecution ID on every run.
-            _recurringJobManager.AddOrUpdate<JobExecutionService>(
-                recurringJobId: $"{MetadataRecurringJobPrefix}{connectionDb.Id}{MetadataRecurringJobSuffix}",
-                methodCall: service => service.RunScheduledMetadataExtraction(connectionDb.Id, CancellationToken.None),
-                cronExpression: cronExpression,
-                options: new RecurringJobOptions { TimeZone = timeZone }
-            );
-
-            _logger.LogInformation("Registered Recurring Job 'connection-{ConnectionId}-metadata' with Cron: {Cron}", connectionDb.Id, cronExpression);
+            schedules = RecurringSchedules.ApplyConnection(_recurringJobManager, connectionDb.Id, schedules);
+            _logger.LogInformation("Connection {ConnectionId}: {Active} active of {Count} schedules", connectionDb.Id, schedules.Count(s => !ScheduleRules.IsInactive(s)), schedules.Count);
 
             var response = new DocumentApiResponse<ConnectionFull>
             {
@@ -264,6 +256,8 @@ namespace ValuePulse.Backend.API.Controllers
             if (connectionDb == null) return NotFound();
             if (!await _resourceAccess.HasConnectionPermissionAsync(id, "connectionUpdate", User))
                 return Forbid();
+            if (ScheduleRules.Problem(ScheduleRules.ReadList(payload.Schedule, payload.Schedules)) is { } scheduleProblem)
+                return BadRequest(scheduleProblem);
 
             connectionDb.Name = payload.Name;
             connectionDb.Status = payload.Status;
@@ -290,6 +284,10 @@ namespace ValuePulse.Backend.API.Controllers
             };
 
             await _context.SaveChangesAsync();
+
+            // the schedules: one recurring job per active one, none for paused or deleted ones (storage connections have none)
+            if ((payload.Schedules != null || payload.Schedule != null) && !ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.IsStoragePlatform(connectionDb.PlatformName))
+                RecurringSchedules.ApplyConnection(_recurringJobManager, connectionDb.Id, ScheduleRules.ReadList(payload.Schedule, payload.Schedules));
 
             var response = new DocumentApiResponse<ConnectionFull>
             {
@@ -322,6 +320,7 @@ namespace ValuePulse.Backend.API.Controllers
             foreach (var c in connectionsToDelete)
             {
                 _recurringJobManager.RemoveIfExists($"{MetadataRecurringJobPrefix}{c.Id}{MetadataRecurringJobSuffix}");
+                RecurringSchedules.RemoveAll(_recurringJobManager, RecurringSchedules.ConnectionJobId(c.Id));
                 _recurringJobManager.RemoveIfExists($"connection-sync-{c.Id}");
             }
 
@@ -495,8 +494,35 @@ namespace ValuePulse.Backend.API.Controllers
                 Created = db.CreatedDate,
                 Owner = db.Owner != null ? new UserLight { Id = db.Owner.Id.ToString(), Name = db.Owner.Name } : null,
                 Resource = db.Resource,
-                Auth = MapAuthForResponse(db.Auth)
+                Auth = MapAuthForResponse(db.Auth),
             };
+        }
+
+        /// <summary>The connection's refresh schedules (none for storage connections): the list and, for older readers, the first.</summary>
+        private ConnectionFull WithSchedules(ConnectionFull full, ConnectionDB db)
+        {
+            if (ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.IsStoragePlatform(db.PlatformName)) return full;
+            full.Schedules = RecurringSchedules.Read(RecurringSchedules.ConnectionJobId(db.Id)) ?? new List<Schedule>();
+            full.Schedule = ScheduleRules.Primary(full.Schedules);
+            return full;
+        }
+
+        /// <summary>
+        /// Change only the refresh schedules (Pause / Resume / Delete in the details panel): [PUT] /connections/{id}/schedules.
+        /// An empty list leaves the connection unscheduled (manual runs only).
+        /// </summary>
+        [HttpPut("{id:long}/schedules")]
+        public async Task<ActionResult<SchedulesPayload>> UpdateSchedules(long id, [FromBody] SchedulesPayload payload)
+        {
+            var connectionDb = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id && c.CompanyId == _currentUser.CompanyId);
+            if (connectionDb == null) return NotFound();
+            if (!await _resourceAccess.HasConnectionPermissionAsync(id, "connectionUpdate", User))
+                return Forbid();
+            if (ValuePulse.Backend.API.Services.WorkIq.WorkIqStorageKeys.IsStoragePlatform(connectionDb.PlatformName))
+                return BadRequest("Storage connections have no refresh schedule.");
+            var schedules = ScheduleRules.ReadList(null, payload?.Schedules ?? new List<Schedule>());
+            if (ScheduleRules.Problem(schedules) is { } problem) return BadRequest(problem);
+            return Ok(new SchedulesPayload { Schedules = RecurringSchedules.ApplyConnection(_recurringJobManager, id, schedules) });
         }
 
         [HttpGet("{id:long}/permissions")]

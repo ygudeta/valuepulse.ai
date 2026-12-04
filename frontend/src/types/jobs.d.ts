@@ -32,6 +32,8 @@ declare global {
         type CronFormat = string;
 
         type Schedule = {
+            /** which of an item's schedules ("main" for the first) */
+            id?: string;
             cron: VPTypeJobs.CronFormat;
             timezone?: string;
             /**
@@ -39,6 +41,8 @@ declare global {
              * Use specification nicknames for "simple" mode
              */
             mode: "simple" | "advanced" | "syntax";
+            /** Paused: the schedule is kept but nothing runs on its own until it is resumed */
+            paused?: boolean;
         };
 
         type Operation = VPTypeEntities.Basic & {
@@ -107,6 +111,8 @@ declare global {
         type JobLight = VPTypeEntities.Basic & {
             created: VPTypeApp.DateTime;
             schedule: VPTypeJobs.Schedule;
+            /** every schedule, each with its own paused flag */
+            schedules?: Array<VPTypeJobs.Schedule> | null;
             owner: VPTypeUsers.UserLight;
             source: VPTypeApp.ExtendWithin<
                 VPTypeEntities.Source,

@@ -176,22 +176,18 @@ public sealed class ComposableEngineService
     /// </summary>
     public async Task<Func<long, bool>> SameSourceAsync(ConnectionDB table, CancellationToken ct)
     {
-        static string Key(ConnectionDB c) => (c.PlatformName ?? "").ToLowerInvariant() switch
-        {
-            "databricks" => "databricks:" + (c.Resource?.Host ?? "").Replace("https://", "").TrimEnd('/').ToLowerInvariant(),
-            "snowflake" => "snowflake:" + (c.Resource?.Account ?? "").ToLowerInvariant(),
-            "bigquery" or "gcs" => "google:" + (c.Resource?.Project ?? "").ToLowerInvariant(),
-            _ => "conn:" + c.Id,
-        };
-        var want = Key(table);
+        var want = EngineCatalogRefs.SourceKey(table);
         var all = await _db.Connections.Where(c => c.CompanyId == _user.CompanyId).ToListAsync(ct);
-        var ids = all.Where(c => c.Id == table.Id || Key(c) == want).Select(c => c.Id).ToHashSet();
+        var ids = all.Where(c => c.Id == table.Id || EngineCatalogRefs.SourceKey(c) == want).Select(c => c.Id).ToHashSet();
         return id => ids.Contains(id);
     }
 
     // ------------------------------------------------------------------ Explorer: run SQL on an engine
 
-    public sealed record AvailableEngine(string Key, string Name, string Type, string Catalog, string Warehouse);
+    /// <summary>A catalog of an engine as Explorer shows it: its engine name and the platform it reads.</summary>
+    public sealed record AvailableCatalog(string Name, string Kind, string Platform, string? Connection, bool ServesTable);
+
+    public sealed record AvailableEngine(string Key, string Name, string Type, string Catalog, string Warehouse, List<AvailableCatalog> Catalogs);
 
     /// <summary>Engines with a catalog that serves the connection of <paramref name="tableId"/> (Explorer's engine choice).</summary>
     public async Task<List<AvailableEngine>> AvailableForTableAsync(string tableId, CancellationToken ct)
@@ -203,19 +199,79 @@ public sealed class ComposableEngineService
         var docs = await _arango.QueryAsync<ComposableEngineDoc>("FOR e IN @@c FILTER e.companyId == @co SORT e.name RETURN e",
             new Dictionary<string, object> { { "@c", Collection }, { "co", _user.CompanyId } });
         var table = await TableFullNameAsync(tableId);
+        var ids = docs.SelectMany(e => e.Catalogs.Select(c => c.ConnectionId)).Distinct().ToList();
+        var conns = await _db.Connections.Where(c => ids.Contains(c.Id) && c.CompanyId == _user.CompanyId).ToListAsync(ct);
         var list = new List<AvailableEngine>();
         foreach (var e in docs)
         {
             var m = table == null ? null : Match(e, same, table);
-            if (m != null) list.Add(new AvailableEngine(e.Key, e.Name, e.Type, m.Value.Catalog.Name, m.Value.Catalog.Warehouse));
+            if (m == null) continue;
+            var cats = e.Catalogs
+                .Where(c => conns.Any(x => x.Id == c.ConnectionId)) // catalogs of this company's connections only
+                .Select(c =>
+                {
+                    var kind = c.Kind ?? CatalogTokenBroker.KindFor(conns.First(x => x.Id == c.ConnectionId).PlatformName);
+                    return new AvailableCatalog(c.Name, kind, EngineCatalogRefs.PlatformLabel(kind), conns.First(x => x.Id == c.ConnectionId).Name, same(c.ConnectionId));
+                }).ToList();
+            list.Add(new AvailableEngine(e.Key, e.Name, e.Type, m.Value.Catalog.Name, m.Value.Catalog.Warehouse, cats));
         }
         return list;
     }
 
+    /// <summary>A table an engine reads, by its engine name (catalog.namespace.table), for Explorer's autocomplete.</summary>
+    public sealed record EngineTable(string Catalog, string Kind, string Namespace, string Table, string Path, string TableId, List<EngineColumn> Columns);
+    public sealed record EngineColumn(string Name, string? Type);
+
+    private sealed class RegisteredTable
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("key")] public string Key { get; set; } = "";
+        [System.Text.Json.Serialization.JsonPropertyName("full")] public string? Full { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("connectionId")] public string? ConnectionId { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("columns")] public List<EngineColumn>? Columns { get; set; }
+    }
+
     /// <summary>
-    /// Runs an Explorer statement on a composable engine instead of the source: translated from the source dialect to the
-    /// engine's (sqlglot), table names mapped to the engine's catalogs (warehouse → catalog; unqualified schema.table →
-    /// catalog.schema.table), checked read-only, executed, and streamed back as Arrow.
+    /// The tables every catalog of the engine serves that ValuePulse has registered (the catalog's source: its connection
+    /// and connections to the same workspace / account / project), by engine name. Tables hidden from the caller are left out.
+    /// </summary>
+    public async Task<List<EngineTable>> EngineTablesAsync(string engineKey, ISet<string> hidden, CancellationToken ct)
+    {
+        var engine = await LoadAsync(engineKey, ct);
+        var all = await _db.Connections.Where(c => c.CompanyId == _user.CompanyId).ToListAsync(ct);
+        var result = new List<EngineTable>();
+        foreach (var c in engine.Catalogs)
+        {
+            var conn = all.FirstOrDefault(x => x.Id == c.ConnectionId);
+            if (conn == null) continue;
+            var key = EngineCatalogRefs.SourceKey(conn);
+            var ids = all.Where(x => x.Id == conn.Id || EngineCatalogRefs.SourceKey(x) == key).Select(x => x.Id.ToString()).ToList();
+            var tables = await _arango.QueryAsync<RegisteredTable>(
+                "FOR d IN Database FILTER TO_STRING(d.connectionId) IN @ids FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable " +
+                "RETURN { key: t._key, full: t.fullName, connectionId: TO_STRING(d.connectionId), columns: (FOR col IN 1..1 OUTBOUND t HasColumn RETURN { name: col.name, type: col.dataType }) }",
+                new Dictionary<string, object> { { "ids", ids } });
+            var kind = c.Kind ?? CatalogTokenBroker.KindFor(conn.PlatformName);
+            // the catalog's own connection first: its copy of a table wins over another connection's
+            foreach (var r in tables.OrderBy(r => r.ConnectionId == conn.Id.ToString() ? 0 : 1))
+            {
+                if (hidden.Contains(r.Key) || EngineCatalogRefs.EngineName(c, r.Full) is not { } n) continue;
+                if (n.Namespace.Equals("information_schema", StringComparison.OrdinalIgnoreCase)) continue;
+                var path = $"{c.Name}.{n.Namespace}.{n.Table}";
+                if (result.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+                result.Add(new EngineTable(c.Name, kind, n.Namespace, n.Table, path, r.Key, r.Columns ?? new()));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Runs an Explorer statement on a composable engine instead of the source.
+    /// <para>Single source (the statement names only the catalog serving the opened table, or source names): translated
+    /// from the source dialect to the engine's (sqlglot) and table names mapped to the engine's catalogs (warehouse →
+    /// catalog; unqualified schema.table → catalog.schema.table).</para>
+    /// <para>Cross-platform (it names several catalogs, or another platform's): written in the engine's dialect with
+    /// engine catalog names; every catalog it names is attached with its own freshly vended credentials. Access to each
+    /// table was checked beforehand (<see cref="ValuePulse.Backend.API.Services.ResourceGrants.QueryAccessGuard"/>).</para>
+    /// Then checked read-only, executed, and streamed back as Arrow.
     /// </summary>
     public async Task StreamSqlAsync(string engineKey, string tableId, string sql, int maxRows, Microsoft.AspNetCore.Http.HttpResponse response,
         ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient sqlglot, CancellationToken ct)
@@ -224,22 +280,40 @@ public sealed class ComposableEngineService
         var conn = await TableConnectionAsync(tableId, ct) ?? throw new EngineException(404, "The table's connection was not found.");
         var same = await SameSourceAsync(conn, ct);
         var serving = engine.Catalogs.Where(c => same(c.ConnectionId)).ToList();
-        if (serving.Count == 0) throw new EngineException(400, $"{engine.Name} has no Iceberg catalog for {conn.Name}.");
-        var resolved = new List<ResolvedCatalog>();
-        foreach (var c in serving) resolved.Add(await ResolveAsync(c, ct));
+        var referenced = EngineCatalogRefs.Referenced(sql, engine.Catalogs);
+        var cross = EngineCatalogRefs.IsCrossCatalog(referenced, serving);
+        if (serving.Count == 0 && !cross) throw new EngineException(400, $"{engine.Name} has no Iceberg catalog for {conn.Name}.");
 
-        var source = (conn.PlatformName ?? "").ToLowerInvariant() switch { "databricks" => "databricks", "snowflake" => "snowflake", _ => "bigquery" };
         var target = engine.Type switch { "trino" => "trino", "spark" => "spark", _ => "duckdb" };
-        var translated = (await sqlglot.TranspileSafeAsync(new ValuePulse.Backend.Connectors.SqLGlot.TranspileRequest
-            { Sql = sql, SourceDialect = source, TargetDialect = target }, ct)).TranspiledSql ?? sql;
-        var namespaces = await NamespacesAsync(conn.Id);
-        var rewritten = RewriteCatalogs(translated, serving, namespaces, conn.PlatformName);
+        string rewritten;
+        List<EngineCatalog> attach;
+        if (cross)
+        {
+            // the engine's own dialect, as written; only the opened source's warehouse names map to its catalog
+            rewritten = serving.Count > 0 ? RewriteCatalogs(sql, serving, Array.Empty<string>(), conn.PlatformName) : sql;
+            attach = EngineCatalogRefs.Referenced(rewritten, engine.Catalogs);
+        }
+        else
+        {
+            var source = (conn.PlatformName ?? "").ToLowerInvariant() switch { "databricks" => "databricks", "snowflake" => "snowflake", _ => "bigquery" };
+            var translated = (await sqlglot.TranspileSafeAsync(new ValuePulse.Backend.Connectors.SqLGlot.TranspileRequest
+                { Sql = sql, SourceDialect = source, TargetDialect = target }, ct)).TranspiledSql ?? sql;
+            var namespaces = await NamespacesAsync(conn.Id);
+            rewritten = RewriteCatalogs(translated, serving, namespaces, conn.PlatformName);
+            attach = serving;
+        }
+        if (engine.Type is "spark" or "duckdb") rewritten = EngineCatalogRefs.SnowflakeNames(rewritten, attach);
         if (!await sqlglot.QuerySafeAsync(rewritten, target, ct))
             throw new EngineException(400, "Only read-only statements (SELECT) can run on a composable engine.");
+        var resolved = new List<ResolvedCatalog>();
+        foreach (var c in attach) resolved.Add(await ResolveAsync(c, ct)); // each with its own fresh token
 
         response.Headers["X-VP-Platform"] = target;
         response.Headers["X-VP-Engine"] = Uri.EscapeDataString($"{engine.Name} ({engine.Type})");
         response.Headers["X-VP-Engine-Sql"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(rewritten));
+        // which catalogs the run attached (name:platform), and whether the statement was taken as the engine's dialect
+        response.Headers["X-VP-Catalogs"] = string.Join(",", resolved.Select(r => $"{r.Catalog.Name}:{EngineCatalogRefs.PlatformLabel(r.Kind)}"));
+        response.Headers["X-VP-Dialect"] = cross ? "engine" : "source";
         response.Headers["Cache-Control"] = "no-store";
         switch (engine.Type)
         {

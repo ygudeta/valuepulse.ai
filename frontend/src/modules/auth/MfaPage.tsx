@@ -72,30 +72,46 @@ export const downloadCodes = (codes: Array<string>) => {
 export const copy = (text: string) =>
     navigator.clipboard?.writeText(text).then(() => $U.toast.open({ type: "success", message: $L.l5506 }));
 
-/** The six-digit code box (digits only, submits on the sixth). */
-const CodeInput: m.Component<{ value: string; onInput: (v: string) => void; onDone: () => void; recovery?: boolean }> = {
-    oncreate: ({ dom }) => (dom as HTMLInputElement).focus(),
-    view: ({ attrs }) => (
-        <input
-            data-mfa-code
-            class="vp:input"
-            inputmode={attrs.recovery ? "text" : "numeric"}
-            autocomplete="one-time-code"
-            maxlength={attrs.recovery ? 11 : 6}
-            placeholder={attrs.recovery ? "xxxxx-xxxxx" : "000000"}
-            value={attrs.value}
-            oninput={(e: Event) => {
-                const raw = (e.target as HTMLInputElement).value;
-                const v = attrs.recovery ? raw.trim() : raw.replace(/\D/g, "").slice(0, 6);
-                attrs.onInput(v);
-                if (!attrs.recovery && v.length == 6) attrs.onDone();
-            }}
-            onkeydown={(e: KeyboardEvent) => {
-                // no return value: Mithril cancels the key when a handler returns false
-                if (e.key == "Enter") attrs.onDone();
-            }}
-        />
-    ),
+/** The six-digit code: one real input (typing, paste, one-time-code autofill) over six boxes; submits on the sixth. */
+const CodeInput: m.Component<{ value: string; onInput: (v: string) => void; onDone: () => void; recovery?: boolean; error?: boolean }> = {
+    oncreate: ({ dom }) => (dom.querySelector("input") as HTMLInputElement | null)?.focus(),
+    view: ({ attrs }) => {
+        const input = (
+            <input
+                data-mfa-code
+                class={attrs.recovery ? "vp:input" : ""}
+                inputmode={attrs.recovery ? "text" : "numeric"}
+                autocomplete="one-time-code"
+                aria-label={attrs.recovery ? $L.l5467 : $L.l5462}
+                maxlength={attrs.recovery ? 11 : 6}
+                placeholder={attrs.recovery ? "xxxxx-xxxxx" : ""}
+                value={attrs.value}
+                oninput={(e: Event) => {
+                    const raw = (e.target as HTMLInputElement).value;
+                    const v = attrs.recovery ? raw.trim() : raw.replace(/\D/g, "").slice(0, 6);
+                    (e.target as HTMLInputElement).value = v;
+                    attrs.onInput(v);
+                    if (!attrs.recovery && v.length == 6) attrs.onDone();
+                }}
+                onkeydown={(e: KeyboardEvent) => {
+                    // no return value: Mithril cancels the key when a handler returns false
+                    if (e.key == "Enter") attrs.onDone();
+                }}
+            />
+        );
+        if (attrs.recovery) return <div data-mfa-code-wrap>{input}</div>;
+        const at = Math.min(attrs.value.length, 5);
+        return (
+            <div data-mfa-otp data-error={attrs.error ? "" : undefined}>
+                {[0, 1, 2, 3, 4, 5].map((k) => (
+                    <span data-box data-filled={attrs.value[k] ? "" : undefined} data-active={k == at ? "" : undefined} data-gap={k == 3 ? "" : undefined}>
+                        {attrs.value[k] ?? ""}
+                    </span>
+                ))}
+                {input}
+            </div>
+        );
+    },
 };
 
 /** Recovery codes shown once, with copy / download. */
@@ -213,9 +229,10 @@ export const MfaPage: m.ClosureComponent = () => {
                         m(RecoveryCodes, { codes, onDone: leave })
                     ) : mode == "setup" ? (
                         <div>
-                            <h4>
-                                <i class="vp:i-[hugeicons--shield-key]" /> {$L.l5469}
-                            </h4>
+                            <span data-mfa-badge>
+                                <i class="vp:i-[hugeicons--qr-code]" />
+                            </span>
+                            <h4>{$L.l5469}</h4>
                             <p>{$L.l5470}</p>
                             {qr ? <img data-mfa-qr src={qr} alt="QR code for your authenticator app" /> : <p data-mfa-qr class="vp:skeleton" />}
                             {setup && (
@@ -240,35 +257,55 @@ export const MfaPage: m.ClosureComponent = () => {
                         </div>
                     ) : (
                         <div>
-                            <h4>
-                                <i class="vp:i-[hugeicons--shield-key]" /> {$L.l5461}
-                            </h4>
+                            <span data-mfa-badge>
+                                <i class={mode == "recover" ? "vp:i-[hugeicons--key-01]" : "vp:i-[hugeicons--shield-key]"} />
+                            </span>
+                            <h4>{mode == "recover" ? $L.l5467 : $L.l5461}</h4>
                             <p>{mode == "recover" ? $L.l5466 : $L.l5462}</p>
                             {m(CodeInput, {
                                 value: code,
                                 recovery: mode == "recover",
-                                onInput: (v) => (code = v),
+                                error: !!error,
+                                onInput: (v) => ((code = v), (error = "")),
                                 onDone: submit,
                             })}
-                            {error && <p data-error>{error}</p>}
-                            <button type="button" class="vp:btn vp:btn-primary" disabled={busy} onclick={submit}>
+                            {error && (
+                                <p data-error>
+                                    <i class="vp:i-[hugeicons--alert-circle]" /> {error}
+                                </p>
+                            )}
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-primary"
+                                data-mfa-submit
+                                disabled={busy || (mode != "recover" && code.length != 6)}
+                                onclick={submit}
+                            >
                                 {busy ? <i class="vp:i-[svg-spinners--ring-resize]" /> : $L.l5463}
                             </button>
                             <button
                                 type="button"
                                 class="vp:btn vp:btn-link vp:btn-sm"
+                                data-mfa-switch
                                 onclick={() => ((mode = mode == "recover" ? "verify" : "recover"), (code = ""), (error = ""))}
                             >
                                 {mode == "recover" ? $L.l5465 : $L.l5464}
                             </button>
                         </div>
                     )}
-                    {mode != "codes" && (
+                </div>
+                {mode != "codes" && (
+                    <div data-mfa-below>
+                        {mode == "verify" && (
+                            <p>
+                                <i class="vp:i-[hugeicons--smart-phone-01]" /> {$L.l5968}
+                            </p>
+                        )}
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" data-mfa-signout onclick={signOut}>
                             <i class="vp:i-[hugeicons--logout-03]" /> {$L.l5468}
                         </button>
-                    )}
-                </div>
+                    </div>
+                )}
             </div>
         ),
     };

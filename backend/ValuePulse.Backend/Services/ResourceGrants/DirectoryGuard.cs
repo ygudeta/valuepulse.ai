@@ -32,6 +32,8 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("autoJoin")] public bool AutoJoin { get; set; }
     /// <summary>The connected Microsoft Entra directory (automatic identity management), or null.</summary>
     [JsonPropertyName("directory")] public EntraDirectoryState? Directory { get; set; }
+    /// <summary>The connected Google Workspace directory, or null.</summary>
+    [JsonPropertyName("googleDirectory")] public GoogleDirectoryState? GoogleDirectory { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -66,6 +68,38 @@ public sealed class EntraDirectoryState
     [JsonPropertyName("deactivatedUserIds")] public List<long> DeactivatedUserIds { get; set; } = new();
 
     [JsonIgnore] public bool Connected => Status == "connected" && !string.IsNullOrWhiteSpace(TenantId);
+}
+
+/// <summary>
+/// A company's Google Workspace directory connection: a Workspace administrator signs in once and grants ValuePulse
+/// read-only access to users and groups (Admin SDK Directory API); ValuePulse keeps the refresh token, encrypted.
+/// </summary>
+public sealed class GoogleDirectoryState
+{
+    /// <summary>pending | connected | error | disconnected</summary>
+    [JsonPropertyName("status")] public string Status { get; set; } = "disconnected";
+    /// <summary>The Workspace account (customer) id, e.g. C01abc23d.</summary>
+    [JsonPropertyName("customerId")] public string? CustomerId { get; set; }
+    /// <summary>The primary domain of the administrator who connected it.</summary>
+    [JsonPropertyName("domain")] public string? Domain { get; set; }
+    [JsonPropertyName("adminEmail")] public string? AdminEmail { get; set; }
+    /// <summary>The OAuth refresh token, encrypted with the server's data-protection keys. Never returned by the API.</summary>
+    [JsonPropertyName("refreshTokenProtected")] public string? RefreshTokenProtected { get; set; }
+    [JsonPropertyName("consentState")] public string? ConsentState { get; set; }
+    [JsonPropertyName("consentRedirectUri")] public string? ConsentRedirectUri { get; set; }
+    [JsonPropertyName("consentReturnUrl")] public string? ConsentReturnUrl { get; set; }
+    [JsonPropertyName("consentRequestedAt")] public DateTime? ConsentRequestedAt { get; set; }
+    [JsonPropertyName("consentRequestedBy")] public long? ConsentRequestedBy { get; set; }
+    [JsonPropertyName("connectedAt")] public DateTime? ConnectedAt { get; set; }
+    [JsonPropertyName("connectedBy")] public string? ConnectedBy { get; set; }
+    [JsonPropertyName("lastError")] public string? LastError { get; set; }
+    [JsonPropertyName("lastSyncAt")] public DateTime? LastSyncAt { get; set; }
+    [JsonPropertyName("lastSyncTrigger")] public string? LastSyncTrigger { get; set; }
+    [JsonPropertyName("lastSync")] public DirectorySyncCounts? LastSync { get; set; }
+    /// <summary>People the sync deactivated (suspended or deleted in Workspace): restored there, they come back.</summary>
+    [JsonPropertyName("deactivatedUserIds")] public List<long> DeactivatedUserIds { get; set; } = new();
+
+    [JsonIgnore] public bool Connected => Status == "connected" && !string.IsNullOrWhiteSpace(CustomerId) && !string.IsNullOrWhiteSpace(RefreshTokenProtected);
 }
 
 public sealed class DirectorySyncCounts
@@ -165,6 +199,46 @@ public sealed class GovernanceSettingsService
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
         Cache[companyId] = (doc, DateTime.UtcNow);
         return doc;
+    }
+
+    /// <summary>Saves the company's Google Workspace directory connection state.</summary>
+    public async Task<GovernanceSettingsDoc> SaveGoogleDirectoryAsync(long companyId, Action<GoogleDirectoryState> change, string? by = null)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        doc.Key = $"c{companyId}";
+        doc.GoogleDirectory ??= new GoogleDirectoryState();
+        change(doc.GoogleDirectory);
+        if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>The company waiting for this Google sign-in round trip, or null.</summary>
+    public async Task<GovernanceSettingsDoc?> ByGoogleConsentStateAsync(string state)
+    {
+        if (string.IsNullOrWhiteSpace(state)) return null;
+        await EnsureAsync();
+        return (await _arango.QueryAsync<GovernanceSettingsDoc>("FOR d IN @@c FILTER d.googleDirectory.consentState == @s LIMIT 1 RETURN d",
+            new Dictionary<string, object> { { "@c", Collection }, { "s", state } })).FirstOrDefault();
+    }
+
+    /// <summary>Companies with a connected Google Workspace directory.</summary>
+    public async Task<List<long>> GoogleDirectoryCompaniesAsync()
+    {
+        await EnsureAsync();
+        return await _arango.QueryAsync<long>("FOR d IN @@c FILTER d.googleDirectory.status == 'connected' RETURN d.companyId",
+            new Dictionary<string, object> { { "@c", Collection } });
+    }
+
+    /// <summary>The company with this Google Workspace account connected, or null.</summary>
+    public async Task<GovernanceSettingsDoc?> GoogleCustomerOwnerAsync(string customerId)
+    {
+        await EnsureAsync();
+        return (await _arango.QueryAsync<GovernanceSettingsDoc>("FOR d IN @@c FILTER d.googleDirectory.customerId == @v AND d.googleDirectory.status == 'connected' LIMIT 1 RETURN d",
+            new Dictionary<string, object> { { "@c", Collection }, { "v", customerId } })).FirstOrDefault();
     }
 
     /// <summary>The company waiting for this admin-consent round trip, or null.</summary>

@@ -14,15 +14,18 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
     private readonly AuthProvisioningOptions _provisioning;
     private readonly ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? _settings;
     private readonly ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync? _directory;
+    private readonly ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceSync? _google;
 
     public ExternalAccountLinker(AppDbContext db, IOptions<AuthProvisioningOptions> provisioning,
         ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? settings = null,
-        ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync? directory = null)
+        ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync? directory = null,
+        ValuePulse.Backend.API.Services.EntraId.GoogleWorkspaceSync? google = null)
     {
         _db = db;
         _provisioning = provisioning.Value;
         _settings = settings;
         _directory = directory;
+        _google = google;
     }
 
     public async Task<LinkedUserResult> LinkOrGetUserAsync(
@@ -132,6 +135,12 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
             var check = await _directory.OnMicrosoftSignInAsync(user, tenant, key.Contains(':') ? key.Split(':', 2)[1] : providerKey, cancellationToken);
             if (check.Blocked) throw new UnauthorizedAccessException(check.Message ?? "This account is not allowed to sign in.");
         }
+        // the same for a connected Google Workspace (only sign-ins from a Workspace domain are checked)
+        if (string.Equals(provider, AuthProviders.Google, StringComparison.OrdinalIgnoreCase) && _google != null && !string.IsNullOrEmpty(facts.GoogleDomain))
+        {
+            var check = await _google.OnGoogleSignInAsync(user, providerKey, facts.GoogleDomain, cancellationToken);
+            if (check.Blocked) throw new UnauthorizedAccessException(check.Message ?? "This account is not allowed to sign in.");
+        }
 
         if (IsBlockedStatus(user.Status))
             throw new UnauthorizedAccessException("This account is not allowed to sign in.");
@@ -167,8 +176,11 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
         if (owner == null || owner.CompanyId <= 0) return null;
         // without auto-join, people in a group linked to one of the company's teams still join (just-in-time, as with
         // Databricks' automatic identity management): the directory says they belong
-        if (!owner.AutoJoin && !(_directory != null && !string.IsNullOrEmpty(tenant) && !string.IsNullOrEmpty(oid)
-                                 && await _directory.InLinkedGroupAsync(owner.CompanyId, tenant, oid, ct)))
+        var isGoogle = string.Equals(provider, AuthProviders.Google, StringComparison.OrdinalIgnoreCase);
+        if (!owner.AutoJoin
+            && !(!isGoogle && _directory != null && !string.IsNullOrEmpty(tenant) && !string.IsNullOrEmpty(oid)
+                 && await _directory.InLinkedGroupAsync(owner.CompanyId, tenant, oid, ct))
+            && !(isGoogle && _google != null && !string.IsNullOrEmpty(oid) && await _google.InLinkedGroupAsync(owner.CompanyId, oid, ct)))
             return null;
         return await CreateUserAsync(owner.CompanyId, await ResolveProvisionRoleIdAsync(owner.CompanyId, ct, forceNewMember: true), email, name, picture, ct);
     }

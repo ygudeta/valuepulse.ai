@@ -1394,11 +1394,20 @@ namespace ValuePulse.Backend.API.Controllers
         {
             if (images == null) return;
 
-            if (!string.IsNullOrEmpty(images.Light) && !images.Light.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                images.Light = _azureBlob.GetBlobUrl(images.Light, ContainerNames.maincontainer);
+            images.Light = ResolveImageUri(images.Light);
+            images.Dark = ResolveImageUri(images.Dark);
+        }
 
-            if (!string.IsNullOrEmpty(images.Dark) && !images.Dark.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-                images.Dark = _azureBlob.GetBlobUrl(images.Dark, ContainerNames.maincontainer);
+        /// <summary>A stored blob name becomes a SAS URL; full URLs and inline data: images are kept; a thumbnail never fails the board list.</summary>
+        private string? ResolveImageUri(string? value)
+        {
+            if (string.IsNullOrEmpty(value)
+                || value.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                || value.Length > 1024)
+                return value;
+            try { return _azureBlob.GetBlobUrl(value, ContainerNames.maincontainer); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Board thumbnail could not be resolved"); return null; }
         }
 
         private static void ApplyBoardWidgetCounts(BoardVertex board)
@@ -1463,6 +1472,9 @@ namespace ValuePulse.Backend.API.Controllers
                         if (!string.IsNullOrEmpty(oldValue)) _azureBlob.DeleteBlob(oldValue, ContainerName);
                         return fileName;
                     }
+                    // upload failed: never store the inline image on the board, keep the previous thumbnail
+                    _logger.LogWarning("Board {Board} thumbnail upload failed; keeping the previous one", boardKey);
+                    return oldValue;
                 }
 
                 // If the frontend sends back a full URL, we extract just the filename to avoid saving SAS tokens

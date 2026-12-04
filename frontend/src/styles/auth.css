@@ -29,28 +29,84 @@
 
 /** Two-step verification: sign-in code screen, setup, recovery codes */
 .AuthPage[data-mfa-page] {
-    @apply vp:gap-10;
+    @apply vp:gap-8;
+    /* a soft brand glow behind the card */
+    background:
+        radial-gradient(60rem 30rem at 50% -10%, color-mix(in oklch, var(--color-primary) 14%, transparent), transparent 70%),
+        var(--color-base-200);
+    [data-brand] b {
+        @apply vp:text-3xl;
+    }
 }
 [data-mfa-card] {
-    @apply vp:flex vp:w-full vp:max-w-sm vp:flex-col vp:items-stretch vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-6 vp:shadow-sm;
+    @apply vp:flex vp:w-full vp:max-w-[25rem] vp:flex-col vp:items-stretch vp:gap-4 vp:rounded-2xl vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-8 vp:pt-8 vp:pb-6 vp:shadow-xl;
     > div {
-        @apply vp:flex vp:flex-col vp:gap-3;
+        @apply vp:flex vp:flex-col vp:items-stretch vp:gap-4;
+    }
+    [data-mfa-badge] {
+        @apply vp:mx-auto vp:grid vp:size-14 vp:place-items-center vp:rounded-full vp:bg-primary/10 vp:text-primary vp:ring-8 vp:ring-primary/5;
+        i {
+            @apply vp:size-7 vp:text-[1.75rem];
+            width: 1.75rem;
+            height: 1.75rem;
+        }
     }
     h4 {
-        @apply vp:flex vp:items-center vp:gap-2 vp:text-lg vp:font-semibold;
+        @apply vp:text-center vp:text-xl vp:font-semibold vp:tracking-tight;
     }
     p {
-        @apply vp:text-sm vp:opacity-80;
+        @apply vp:text-center vp:text-sm vp:leading-relaxed vp:text-base-content/70;
     }
     [data-error] {
-        @apply vp:text-error vp:opacity-100;
+        @apply vp:flex vp:items-center vp:justify-center vp:gap-1.5 vp:text-error;
     }
-    [data-mfa-signout] {
-        @apply vp:mx-auto vp:mt-2;
+    [data-mfa-submit] {
+        @apply vp:btn-lg vp:mt-1 vp:w-full vp:rounded-xl vp:text-base;
+    }
+    [data-mfa-switch] {
+        @apply vp:mx-auto vp:text-sm vp:font-normal vp:no-underline vp:hover:underline;
     }
 }
-[data-mfa-code] {
-    @apply vp:w-full vp:text-center vp:font-mono vp:text-2xl vp:tracking-[0.4em];
+/* six boxes over one real input */
+[data-mfa-otp] {
+    @apply vp:relative vp:mx-auto vp:flex vp:items-center vp:gap-2;
+    [data-box] {
+        @apply vp:grid vp:h-14 vp:w-11 vp:place-items-center vp:rounded-xl vp:border vp:border-base-content/15 vp:bg-base-200/50 vp:font-mono vp:text-2xl vp:font-semibold vp:transition;
+        &[data-gap] {
+            @apply vp:ml-3;
+        }
+        &[data-filled] {
+            @apply vp:border-base-content/30 vp:bg-base-100;
+        }
+    }
+    &:focus-within [data-box][data-active] {
+        @apply vp:border-primary vp:ring-4 vp:ring-primary/15;
+    }
+    &[data-error] [data-box] {
+        @apply vp:border-error/60;
+        animation: vp-mfa-shake 0.35s;
+    }
+    /* the real input covers the boxes: taps, paste and autofill land in it, its text is invisible */
+    input {
+        @apply vp:absolute vp:inset-0 vp:h-full vp:w-full vp:cursor-text vp:opacity-0;
+        font-size: 16px; /* no iOS zoom */
+    }
+}
+@keyframes vp-mfa-shake {
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+}
+[data-mfa-code-wrap] input {
+    @apply vp:input-lg vp:w-full vp:rounded-xl vp:text-center vp:font-mono vp:tracking-widest;
+}
+[data-mfa-below] {
+    @apply vp:flex vp:w-full vp:max-w-[25rem] vp:flex-col vp:items-center vp:gap-3;
+    p {
+        @apply vp:flex vp:items-start vp:gap-2 vp:text-sm vp:text-base-content/60;
+        i {
+            @apply vp:mt-0.5 vp:size-4 vp:shrink-0;
+        }
+    }
 }
 [data-mfa-qr] {
     @apply vp:mx-auto vp:size-50 vp:rounded-lg vp:bg-white vp:p-2;

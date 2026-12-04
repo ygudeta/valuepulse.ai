@@ -1,9 +1,9 @@
 ---
 title: AWS
-description: Deploy and operate a ValuePulse environment on AWS with scripts/aws.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
+description: Deploy and operate a valuepulse environment on AWS with scripts/aws.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
 ---
 `deploy/scripts/aws.sh` creates one Ubuntu 24.04 EC2 instance with an Elastic IP in the region's default VPC and runs
-ValuePulse on it in Docker. Read [Environments](environments.md) first if you run more than one environment.
+valuepulse on it in Docker. Read [Environments](environments.md) first if you run more than one environment.
 
 ## Prerequisites
 

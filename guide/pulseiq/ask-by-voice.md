@@ -7,7 +7,7 @@ PulseIQ has two voice buttons at the right of the composer: a microphone to dict
 
 ## Before you start
 
-- Your browser must allow microphone access for ValuePulse. The voice buttons show only in browsers that support them.
+- Your browser must allow microphone access for valuepulse. The voice buttons show only in browsers that support them.
 
 ## Dictate a question
 

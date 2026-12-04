@@ -15,7 +15,7 @@ Two pages in the **Settings** menu help you keep the platform running: **Jobs** 
 1. Open the gear icon and choose **Jobs**.
 2. The list shows each job's **Name**, **Source** (a **Product**, **Repository**, **BI Board** or **Connection**), **Owner**, **Created** date and **Latest Runs**. Filter by **Status** (**Completed**, **Queued**, **Failed**…), **Sources** or **Owners**.
 3. Open a job to see its **Schedule**, **Tasks** and **Runs**, with each run's start time, **Duration** and whether it was **Auto** or **Manual**.
-4. On the job, select **Run now** to start it. On a task, the **Pause** and **Start** buttons (shown as tooltips on the icons) stop and resume it. [//]: # "verify: whether Pause/Start apply to the job schedule or to individual tasks"
+4. On the job, select **Run now** to start it. In **Runs**, select **Expand** on a run to see its tasks. A run that has started can't be paused or stopped from this page.
 5. From a job's options menu, select **Edit** to change its **Name** and **Schedule** in **Update job**, then **Save**. **Delete** removes the job.
 
 [//]: # "screenshot: /jobs — Jobs list with Latest Runs and the status filter"

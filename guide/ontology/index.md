@@ -3,7 +3,7 @@ title: "Ontology overview"
 description: "What a 360 product's ontology is, where to open it, and which task page to read for exploring, editing, certifying, acting and asking."
 ---
 
-The ontology describes a 360 product in business terms: the things it is about (entities such as **Flight**, **Aircraft** or **Airport**), their attributes, and how they relate (an aircraft *operates* flights, a flight *departs from* an airport). It sits on top of your warehouse tables. The data stays where it is; the ontology tells ValuePulse how to read and link it.
+The ontology describes a 360 product in business terms: the things it is about (entities such as **Flight**, **Aircraft** or **Airport**), their attributes, and how they relate (an aircraft *operates* flights, a flight *departs from* an airport). It sits on top of your warehouse tables. The data stays where it is; the ontology tells valuepulse how to read and link it.
 
 ## Where to find it
 

@@ -33,7 +33,7 @@ When you ask a question in **Chat** mode, PulseIQ works in **Auto** by default. 
 
 > **Note:** If your connection drops while an answer is being made, PulseIQ shows "The connection dropped while the answer was being made. It is still being made: it will open here when it is ready." Keep the page open; the answer opens when it is saved.
 
-[//]: # "verify: the Stop button (square icon, tooltip 'Stop') shows while PulseIQ works, but the code does not stop the answer (ChatInput.tsx 'Do stopping here'). Confirm before documenting Stop."
+> **Note:** While PulseIQ works, the send button turns into a square **Stop** button. Selecting it doesn't stop the answer yet. Wait for the answer to finish, or start a **New chat**.
 
 ## Ask from anywhere
 

@@ -1,11 +1,11 @@
 ---
 title: "About this guide"
-description: "What ValuePulse is, how this user guide is organised, and how to read or publish it."
+description: "What valuepulse is, how this user guide is organised, and how to read or publish it."
 ---
 
-# ValuePulse user guide
+# valuepulse user guide
 
-ValuePulse is a workspace for trusted company data. Data teams connect sources and publish tables as **data
+valuepulse is a workspace for trusted company data. Data teams connect sources and publish tables as **data
 products** with business meaning, lineage, certification and access rules. Everyone else uses those products to ask
 questions (**PulseIQ**), write documents and decks (**WorkIQ**), build dashboards (**PulseBI**), plan decisions
 (**DecisionIQ**) and work together (**CollabIQ**).
@@ -20,7 +20,7 @@ The guide follows the [Diátaxis](https://diataxis.fr/) framework:
 - **One section per module** — short how-to pages, one task each, with numbered steps. Most pages have
   *Before you start* (the permissions you need) and *What happens next*.
 - **Reference** — the [Glossary](glossary.md) and [Troubleshooting and FAQ](troubleshooting.md).
-- **DevOps** — installing, deploying and operating ValuePulse, in [devops/](devops/index.md).
+- **DevOps** — installing, deploying and operating valuepulse, in [devops/](devops/index.md).
 
 | Section | Folder |
 |---|---|

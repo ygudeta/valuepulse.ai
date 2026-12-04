@@ -66,7 +66,7 @@ To reopen a saved dashboard in the editor, open it, click **⋯** in the header 
 
 ## Other ways to start
 
-- From **PulseIQ** chat, when an answer offers to build a dashboard, the editor opens with the prompt and source filled in. [//]: # "verify: label of the create-dashboard action in a PulseIQ answer (chunk action create_dashboard)"
+- From **PulseIQ** chat, when an answer offers a **Create Dashboard** button, select it. The editor opens with the prompt and data product filled in and starts generating right away.
 - From **Explorer**, open the **Dashboard** menu on a saved query. Under **Build a dashboard with PulseIQ**, choose **Create new board** to open the editor with that query as its source, or **Add to existing** to add it to a dashboard you pick.
 - To build by hand, drag **Widget** from the toolbar onto the canvas. See [Add and edit widgets](add-and-edit-widgets.md).
 - To rebuild a Power BI or Tableau dashboard, attach it in the chat box. See [Rebuild a Power BI, Tableau or screenshot dashboard](migrate-a-dashboard.md).

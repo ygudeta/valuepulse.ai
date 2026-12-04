@@ -43,9 +43,9 @@ This option is on files that PulseIQ makes in a PulseIQ chat, not on files alrea
    - Under **Save** *format* **to**, **OneDrive** or **SharePoint site** (then pick the site).
 3. When it's saved, the menu item changes to **saved · open**. Select it to open the file there.
 
-If the drive isn't connected yet, PulseIQ says "Connect Google Drive to save there." or "Connect OneDrive & SharePoint to save there." Connect it from **Connectors** in PulseIQ's **+** menu (**Connect apps**). [//]: # "verify: connector entry point label in PulseIQ chat" If Google asks for new permissions, reconnect and tick every box on Google's screen.
+If the drive isn't connected yet, PulseIQ says "Connect Google Drive to save there." or "Connect OneDrive & SharePoint to save there." The connectors window then opens on that app so you can connect it. You can also connect it yourself: in PulseIQ's **+** menu, point to **Connectors** and select **Connect apps** (**Manage connectors** if you already have apps connected). If Google asks for new permissions, reconnect and tick every box on Google's screen.
 
-> **Note:** To get a WorkIQ file into another drive today, download it and upload it there. [//]: # "verify: confirm there is still no Save to Google Drive / SharePoint action in the WorkIQ editor or file menu"
+> **Note:** The WorkIQ editor and file menus have no Save to Google Drive, OneDrive or SharePoint action. To get a WorkIQ file into another drive, download it and upload it there.
 
 ## Related
 

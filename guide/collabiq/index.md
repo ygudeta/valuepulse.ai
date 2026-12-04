@@ -3,7 +3,7 @@ title: "CollabIQ overview"
 description: "What CollabIQ is, where to find it, and which task page to read for mail, calendar, chat, meetings and recordings."
 ---
 
-CollabIQ puts your mail, calendar, chat, video meetings and screen recordings inside ValuePulse, next to your company's data. PulseIQ can brief you on your inbox, prepare you for a meeting, catch you up on a channel and take notes in a call.
+CollabIQ puts your mail, calendar, chat, video meetings and screen recordings inside valuepulse, next to your company's data. PulseIQ can brief you on your inbox, prepare you for a meeting, catch you up on a channel and take notes in a call.
 
 ## Where to find it
 
@@ -20,7 +20,7 @@ The home page shows:
 
 When you open an app, a rail on the left lets you switch between **Home** and the five apps. Mail and Chat show an unread count on the rail.
 
-> **Note:** If you don't see **CollabIQ** in the top bar, your role doesn't include CollabIQ access. Ask an admin to grant it in **Settings** › **Access Management**. [//]: # "verify: name of the CollabIQ permission as shown in Access Management › Roles"
+> **Note:** If you don't see **CollabIQ** in the top bar, your role doesn't include CollabIQ access. Ask an admin to give your role the **CollabIQ Access** permission (in the **CollabIQ** area) in **Settings** › **Access Management**. Recording with the Companion extension also needs the **CollabIQ Companion** permission.
 
 ## CollabIQ and PulseIQ
 

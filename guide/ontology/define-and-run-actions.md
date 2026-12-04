@@ -5,7 +5,7 @@ description: "Set up governed changes to an ontology's data, request one on a ro
 
 Actions are governed changes to the data: requested on a row, approved by the product's owners, written to the source table, and undoable. For example, an operations analyst can request to set an aircraft's `status` to `grounded`, and the product's owner approves it.
 
-> **Note:** An applied action changes the row in your source system (warehouse or database), not just in ValuePulse. The connection's account must be allowed to update that table.
+> **Note:** An applied action changes the row in your source system (warehouse or database), not just in valuepulse. The connection's account must be allowed to update that table.
 
 ## Before you start
 

@@ -3,7 +3,7 @@ title: "Set up your mailbox and read mail"
 description: "Create your CollabIQ mailbox, read your inbox, and keep it tidy with folders, stars, archive, snooze and search."
 ---
 
-CollabIQ Mail is an email inbox on your company's domain, inside ValuePulse. This page shows how to create your mailbox the first time, read mail, and organize it.
+CollabIQ Mail is an email inbox on your company's domain, inside valuepulse. This page shows how to create your mailbox the first time, read mail, and organize it.
 
 ## Before you start
 
@@ -16,7 +16,7 @@ CollabIQ Mail is an email inbox on your company's domain, inside ValuePulse. Thi
 2. If you don't have a mailbox yet, you see **Get your CollabIQ mailbox**. Type the address you want before the `@` sign, for example `maya.chen` for `maya.chen@acmeair.example`.
 3. Click **Create my mailbox**.
 
-Your address appears at the bottom of the folder list. People in ValuePulse can now send you email and calendar invitations.
+Your address appears at the bottom of the folder list. People in valuepulse can now send you email and calendar invitations.
 
 ## Read your inbox
 
@@ -59,9 +59,9 @@ To act on several emails, tick their checkboxes (or the **Select** box at the to
 
 ### Folders
 
-The folder list on the left shows **Inbox**, **Starred**, **Snoozed** and your other mail folders (such as Sent, Drafts, Archive and Trash), with unread counts. Click a folder to open it. To end a snooze early, open **Snoozed** and click **Unsnooze**.
+The folder list on the left shows **Inbox**, **Starred** and **Snoozed**, then your mail folders in this order: drafts, sent, archive, junk and trash, followed by any other folders alphabetically. Each shows its unread count. The names of the mail folders (for example Drafts, Sent, Junk and Trash) come from your mail server. **Snoozed** appears the first time you snooze an email, and an **Archive** folder is created the first time you archive one, if the server doesn't have one already. Click a folder to open it. To end a snooze early, open **Snoozed** and click **Unsnooze**.
 
-[//]: # "verify: exact display names of the Sent/Drafts/Archive/Trash folders come from the mail server"
+[//]: # "verify: exact display names of the mail server's Drafts/Sent/Junk/Trash folders (set by the mail server, not valuepulse)"
 
 ## Search mail
 

@@ -3,7 +3,7 @@ title: "Browse and profile tables"
 description: "Find a table in a connection, read its columns and meanings, preview its rows and see the profile of each column."
 ---
 
-Every connection lists the databases, schemas, tables and views ValuePulse found in it. For each table you can read what its columns mean, preview its rows and profile each column (distribution, top values, blanks).
+Every connection lists the databases, schemas, tables and views valuepulse found in it. For each table you can read what its columns mean, preview its rows and profile each column (distribution, top values, blanks).
 
 ## Before you start
 
@@ -23,7 +23,7 @@ Hover a table in the tree and open its options menu. You see:
 | --- | --- |
 | **Details** | The table's description and every column with its description, **Classification**, **Tags**, **Rules & Props**. |
 | **Preview** | The first rows of the table in the data grid. |
-| **Semantics** | The measures, dimensions and relationships ValuePulse derived for the table. |
+| **Semantics** | The measures, dimensions and relationships valuepulse derived for the table. |
 | **Quality** | The table's quality report. See [Set up a table quality report](set-up-a-quality-report.md). |
 | **Permissions**, **Audit** | Who has access, and who changed what. |
 | **PulseIQ** | A chat about this table. |

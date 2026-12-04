@@ -25,7 +25,7 @@ Files PulseIQ makes in Work mode open in a panel beside the chat. From there you
 ## What happens next
 
 - The downloaded PowerPoint has editable text and native charts.
-- To keep the file in ValuePulse, see [Save to WorkIQ](save-to-workiq.md).
+- To keep the file in valuepulse, see [Save to WorkIQ](save-to-workiq.md).
 
 ## Related
 

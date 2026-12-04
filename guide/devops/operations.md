@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: Backups and restore, logs, health monitoring, upgrades, scaling, security, an incident checklist and cost control for a ValuePulse environment.
+description: Backups and restore, logs, health monitoring, upgrades, scaling, security, an incident checklist and cost control for a valuepulse environment.
 ---
 Commands below run either on the workstation (`scripts/<cloud>.sh …`) or on the VM after `scripts/<cloud>.sh ssh`,
 in `/opt/valuepulse/deploy` with `sudo`. Where a step is not part of the kit, it says so.
@@ -136,7 +136,7 @@ logging driver) — not configured by the kit.
 
 ## Upgrading
 
-- **ValuePulse:** deploy a new tag ([Releases](releases.md)). Third-party images are pinned in `compose.yml`
+- **valuepulse:** deploy a new tag ([Releases](releases.md)). Third-party images are pinned in `compose.yml`
   (Postgres 17, ArangoDB 3.12.4, Qdrant 1.14.1, Airflow 2.10.5, Caddy 2.8.4, …); change versions through a release,
   test in UAT, and back up first — Postgres and ArangoDB major upgrades need a dump and restore.
 - **Base images:** builds reuse cached base images on the VM. To pick up security patches, on the VM run
@@ -196,7 +196,10 @@ Horizontal scaling and high availability need the managed architecture on each c
 
 ## Cost control
 
-- Each kit VM costs ≈ $0.25–0.30 per hour **while it exists**, running or not (disk and IP keep billing).
+- Each kit VM costs ≈ $0.25–0.30 per hour while it runs. A stopped (on Azure, deallocated) VM still bills its disk and
+  public IP, about $10 a month.
+- **Let a demo VM sleep when nobody uses it** and wake it from a link. See
+  [Sleep and wake a demo VM](demo-vm-sleep.md).
 - **Tear down dev and UAT when idle:** `scripts/<cloud>.sh down`. Bring them back with `up` (≈30 minutes plus sample
   database loading) — but first back up anything you need: `down` deletes the disk.
 - Tag-based cost reports: the kit tags resources `app=valuepulse` (Azure also `purpose=test`; Google Cloud uses

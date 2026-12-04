@@ -1,8 +1,8 @@
 ---
 title: Google Cloud
-description: Deploy and operate a ValuePulse environment on Google Cloud with scripts/gcp.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
+description: Deploy and operate a valuepulse environment on Google Cloud with scripts/gcp.sh — prerequisites, commands, resources created, cost, teardown, troubleshooting and the recommended production architecture.
 ---
-`deploy/scripts/gcp.sh` creates one Ubuntu 24.04 Compute Engine VM with a static IP and runs ValuePulse on it in
+`deploy/scripts/gcp.sh` creates one Ubuntu 24.04 Compute Engine VM with a static IP and runs valuepulse on it in
 Docker. Read [Environments](environments.md) first if you run more than one environment.
 
 ## Prerequisites

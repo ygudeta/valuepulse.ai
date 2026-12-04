@@ -3,11 +3,11 @@ title: "Ask questions on the Graph tab"
 description: "Ask a question about an entity in plain language and see the answer, how it was traced, and the rows it counted drawn as a graph."
 ---
 
-On an entity's **Graph** tab you can ask a question in plain language. ValuePulse plans a path through the ontology, queries the data where it lives, and answers with a bottom line, the steps it traced, and an **Answer graph**: every node is a row the answer counted, and every line is a real link between two of them.
+On an entity's **Graph** tab you can ask a question in plain language. valuepulse plans a path through the ontology, queries the data where it lives, and answers with a bottom line, the steps it traced, and an **Answer graph**: every node is a row the answer counted, and every line is a real link between two of them.
 
 ## Before you start
 
-- You need **Ask AI** and **Query data** on the 360 product (part of the **Analyst** access level and above). [//]: # "verify: permissions checked by POST /products/{id}/ontology/investigate"
+- You need the **View ontology** permission on the 360 product (part of every access level, including **Viewer**). Asking on the **Graph** tab doesn't need **Ask AI** or **Query data**.
 - Answers are only as good as the joins. Check the relationships' join columns first. See [Edit entities and relationships](edit-entities-and-relationships.md).
 
 ## Ask a question

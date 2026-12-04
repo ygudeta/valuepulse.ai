@@ -21,7 +21,7 @@ namespace ValuePulse.Backend.API.Services.ResourceGrants;
 /// </summary>
 public sealed class SemanticAccessFilter : IAsyncActionFilter
 {
-    private static readonly Regex Changes = new(@"/(ontology|ontology/rules|ontology/template/apply|ontology/review|ontology/certify|ontology/uncertify|ontology/import|ontology/constraints/generate|ontology/rules/extract|semantics/ossie/certify|semantics/ossie/assist)$", RegexOptions.IgnoreCase);
+    private static readonly Regex Changes = new(@"/(ontology|ontology/rules|ontology/template/apply|ontology/review|ontology/certify|ontology/uncertify|ontology/import|ontology/constraints/generate|ontology/rules/extract|semantics/ossie/certify|semantics/ossie/assist|semantics/ossie/draft)$", RegexOptions.IgnoreCase);
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {

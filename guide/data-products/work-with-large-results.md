@@ -56,11 +56,9 @@ In a column's menu:
 | --- | --- |
 | **Profile** | Column profiles: distribution, top values and blanks of each column. |
 | **Apply to query** | Writes the grid's steps (formulas, filters, hidden columns, grouping) into the query's SQL, then runs it. |
-| **Save to source** | Saves the result as a new view or table in the source system. Needs write-back permission. |
+| **Save to source** | Saves the result as a new view or table in the source system. Needs the **Repository Write Back (save results to the source as a view or table)** permission on the table. |
 | **Save to WorkIQ** | Creates an Excel workbook in WorkIQ with these rows as a table. Enter a name and click **Save and open**. |
 | **CSV** | Downloads the rows as a CSV file. |
-
-[//]: # "verify: name of the write-back permission shown in Access Management for Save to source"
 
 ## Related
 

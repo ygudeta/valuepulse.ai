@@ -44,7 +44,7 @@ On the **Settings** tab you can change the **Name** and **Description**, then se
 
 **Delete role** works only when nobody holds the role. If it has members, remove them first. To confirm, type the role's name and select **Delete**.
 
-> **Note:** ValuePulse keeps at least one active person able to manage roles and users, so you can't remove the last permissions that would lock everyone out.
+> **Note:** valuepulse keeps at least one active person able to manage roles and users, so you can't remove the last permissions that would lock everyone out.
 
 ## Related
 

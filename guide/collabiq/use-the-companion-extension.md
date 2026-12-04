@@ -1,6 +1,6 @@
 ---
 title: "Record any browser meeting with the CollabIQ Companion"
-description: "Install the CollabIQ Companion Chrome extension, connect it to ValuePulse, and record a Teams, Zoom or Google Meet call with your microphone."
+description: "Install the CollabIQ Companion Chrome extension, connect it to valuepulse, and record a Teams, Zoom or Google Meet call with your microphone."
 ---
 
 The CollabIQ Companion is a Chrome extension. It records a meeting that runs in a browser tab (Teams, Zoom, Google Meet or Jitsi) together with your microphone. No bot joins the call. When you stop, the recording goes to CollabIQ, which writes the transcript and notes.
@@ -13,25 +13,27 @@ The CollabIQ Companion is a Chrome extension. It records a meeting that runs in 
 
 ## Install the extension (once)
 
-1. In ValuePulse, open **CollabIQ** › **Recordings** and click **Companion**.
+1. In valuepulse, open **CollabIQ** › **Recordings** and click **Companion**.
 2. In the **CollabIQ Companion** dialog, click **Download the extension** and unzip the file.
 3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder.
 4. Pin **CollabIQ Companion** to the Chrome toolbar so it's easy to find (click the puzzle-piece icon, then the pin).
 
 [//]: # "screenshot: /collab/recordings — CollabIQ Companion dialog with download link, address and Create a key"
 
-## Connect it to ValuePulse (once)
+## Connect it to valuepulse (once)
 
-1. In the **CollabIQ Companion** dialog in ValuePulse, click **Create a key**.
+1. In the **CollabIQ Companion** dialog in valuepulse, click **Create a key**.
 2. Click **Copy** to copy the key. The key is shown once. Keep it private: it can upload recordings as you.
 3. Note the address shown in the dialog ("paste it in the extension with this address").
 4. Click the **CollabIQ Companion** icon in Chrome.
-5. Paste the address into **ValuePulse address** and the key into **Companion key**.
+5. Paste the address into **valuepulse address** and the key into **Companion key**.
 6. Click **Connect**.
 
-If the extension says **Can't reach ValuePulse at that address.** or **That key isn't valid.**, check the address and create a new key.
+If the extension says **Can't reach valuepulse at that address.** or **That key isn't valid.**, check the address and create a new key.
 
-> **Note:** The extension is allowed to talk to ValuePulse addresses ending in `valuepulse.ai`. [//]: # "verify: whether companies on their own domain can connect the Companion (manifest host_permissions only list localhost and *.valuepulse.ai)"
+> **Note:** The extension can only connect to valuepulse addresses ending in `valuepulse.ai` (or `localhost`). If your company runs valuepulse on its own domain, the extension can't connect and shows **Can't reach ValuePulse at that address.**
+
+> **Note:** A key only works if your role has the **CollabIQ Companion** permission. Without it, the extension says **That key isn't valid.** Ask an admin to add the permission in **Settings** › **Access Management**.
 
 ## Record a meeting
 
@@ -54,7 +56,7 @@ Click **Open my recordings** in the popup to go to your recordings.
 ## Disconnect or revoke the extension
 
 - In the popup, click **Disconnect** to remove the key from this browser.
-- In ValuePulse, open **Recordings** › **Companion**. Each key shows when it was **Created** and when it was **last used**. Click **Revoke** to stop a key working, for example if you lose the computer.
+- In valuepulse, open **Recordings** › **Companion**. Each key shows when it was **Created** and when it was **last used**. Click **Revoke** to stop a key working, for example if you lose the computer.
 
 ## Related
 

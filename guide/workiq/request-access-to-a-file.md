@@ -7,7 +7,7 @@ If someone sends you a WorkIQ link you can't open, or you can open a file but no
 
 ## Before you start
 
-- You need to be signed in to ValuePulse.
+- You need to be signed in to valuepulse.
 
 ## When you can't open the file
 

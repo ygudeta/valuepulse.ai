@@ -3,7 +3,7 @@ title: "PulseIQ"
 description: "Ask questions about your data products, company knowledge and the web, and have PulseIQ make decks, reports and workbooks."
 ---
 
-PulseIQ is the AI assistant in ValuePulse. You ask a question in plain words and PulseIQ answers from your company's data products, its enterprise knowledge (dashboards, tables, saved queries and files), the web, or the apps you connected. In **Work** mode it researches a topic and writes a deck, report, workbook or PDF that you can save to WorkIQ.
+PulseIQ is the AI assistant in valuepulse. You ask a question in plain words and PulseIQ answers from your company's data products, its enterprise knowledge (dashboards, tables, saved queries and files), the web, or the apps you connected. In **Work** mode it researches a topic and writes a deck, report, workbook or PDF that you can save to WorkIQ.
 
 [//]: # "screenshot: / — PulseIQ home with the Chat | Work switch, the greeting, starter questions and 'Needs your attention'"
 
@@ -12,7 +12,7 @@ PulseIQ is the AI assistant in ValuePulse. You ask a question in plain words and
 - Select **PulseIQ** in the top bar. PulseIQ is also the start page (`/`) when you sign in.
 - From anywhere, open the search box ("Search data products, dashboards, tables…", Ctrl/⌘ K), type a question and choose **Ask PulseIQ** (or press Ctrl/⌘ ↵).
 
-> **Note:** You need a role that includes PulseIQ access. Without it, ValuePulse opens the **Products** catalog instead of PulseIQ. Ask your admin (see [Admin](../admin/index.md)).
+> **Note:** You need a role that includes PulseIQ access. Without it, valuepulse opens the **Products** catalog instead of PulseIQ. Ask your admin (see [Admin](../admin/index.md)).
 
 ## What's on the page
 

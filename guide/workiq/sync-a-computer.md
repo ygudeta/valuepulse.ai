@@ -8,7 +8,7 @@ WorkIQ for desktop (`workiq-sync`) keeps a folder on your computer in sync with 
 ## Before you start
 
 - Your role needs the **WorkIQ Computer Sync** permission.
-- Install WorkIQ for desktop (`workiq-sync`) on the computer. [//]: # "verify: where users download or install workiq-sync"
+- Install WorkIQ for desktop (`workiq-sync`) on the computer. valuepulse has no download link for it: ask your admin for the program for your system (macOS, Windows or Linux).
 
 ## Link a computer
 

@@ -7,7 +7,8 @@ description: "Save a PulseIQ answer or a Work file to your WorkIQ drive, where y
 
 ## Before you start
 
-- You need permission to create files in WorkIQ. [//]: # "verify: WorkIQ role/permission name shown in Access Management (scope workiqFileCreate)"
+- To save a Work file, your role needs the **WorkIQ File Create** permission (under **WorkIQ** in **Access Management**).
+- To save an answer from the slides window, your role needs **WorkIQ Access** and **WorkIQ File Upload**.
 
 ## Save an answer
 
@@ -28,7 +29,7 @@ description: "Save a PulseIQ answer or a Work file to your WorkIQ drive, where y
 ## Where the file goes
 
 - PowerPoint, Word and Excel files from Work mode go to **My Drive › PulseIQ**, in **Presentations**, **Documents** or **Spreadsheets**.
-- PDFs, and answers saved from the slides window, go to the top of **My Drive**. [//]: # "verify: whether WorkIQ later files answer PowerPoints into My Drive › PulseIQ › Presentations (OrganizePulseIqAsync only moves files whose Creator is 'PulseIQ')"
+- PDFs, and answers saved from the slides window (PowerPoint or PDF), go to the top of **My Drive** and stay there. Move them yourself if you want them with the rest.
 
 If saving fails, PulseIQ shows "Couldn't save to WorkIQ" with the reason.
 

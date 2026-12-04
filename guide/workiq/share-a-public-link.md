@@ -3,7 +3,7 @@ title: "Share a file with a public link"
 description: "Turn on a link that anyone can open without signing in, choose what they can do, and turn it off again."
 ---
 
-A public link lets people outside ValuePulse open a file without signing in, for example a partner airport reviewing a schedule. Public links are off by default.
+A public link lets people outside valuepulse open a file without signing in, for example a partner airport reviewing a schedule. Public links are off by default.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ The link opens a page at `/w/…` with the file name, a badge (**View only**, **
 
 - With **Viewer**, editing is blocked. Trying to type shows "This file is view only. Ask the owner for edit access."
 - With **Editor**, changes save automatically (**Saving…**, **Saved**).
-- With **Commenter**, link holders can add comments in the file. [//]: # "verify: public commenter links — WorkIqPublic.tsx treats commenter like editor for saving, but the server only accepts comment-only changes; confirm what a commenter can actually do on /w/:token"
+- With **Commenter**, link holders can add comments in Word, Excel and PowerPoint files and PDFs, and the comments save automatically. The editor doesn't block typing, but changes to the content itself are refused and not saved: the save status just goes blank. Other kinds of files can't be commented on through a link.
 
 A globe icon shows on the file's **Share** button and in **Who has access** in the details panel while the link is on.
 

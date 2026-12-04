@@ -9,7 +9,7 @@ product wherever the steps say *Airline 360*.
 
 ## Before you start
 
-- You need a ValuePulse account for your company. Your administrator invites you or lets your email domain sign in.
+- You need a valuepulse account for your company. Your administrator invites you or lets your email domain sign in.
 - Your role needs access to **PulseIQ**, **Products** and **WorkIQ**. The default *Everyone* team can find data
   products and read their documentation. To see the **data** inside a product you may need to request access
   (step 4 shows how).
@@ -17,7 +17,7 @@ product wherever the steps say *Airline 360*.
 
 ## 1. Sign in (2 minutes)
 
-1. Open your company's ValuePulse address in a browser.
+1. Open your company's valuepulse address in a browser.
 2. On the **Login or Sign up** page, choose **Continue with Microsoft** or **Continue with Google**.
 3. Sign in with your work account.
 4. If you see **Set up two-step verification**, scan the QR code with your authenticator app, enter the 6-digit code
@@ -53,14 +53,13 @@ You land on **PulseIQ**, the home page.
 If you can read the description but not the data, PulseIQ and the **Insights** tab tell you so.
 
 1. Open the product's options and choose **Request data access**.
-2. Under **Why do you need it?**, say why you need the access (at least a sentence), and choose how long you need it.
+2. Under **Why do you need it?**, say why you need the access (at least a sentence). Under **For how long?**, choose 7, 14, 30, 60 or 90 days.
    Internal products allow up to 90 days by default, Confidential products up to 30 days and Restricted products up
    to 14 days.
 3. Select **Send request**. The product owner gets an email and decides. You get an email when it's decided.
 
 You can follow or withdraw your request in **Settings › Access Management › Access requests**, on the
 **My requests** tab.
-[//]: # "verify: the request form's duration field label"
 
 ## 5. Ask PulseIQ a question (8 minutes)
 

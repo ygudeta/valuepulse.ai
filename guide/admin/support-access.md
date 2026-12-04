@@ -1,13 +1,13 @@
 ---
 title: "Allow or revoke support access"
-description: "Let the ValuePulse provider team into your organization for a limited time, see their visits, and end access."
+description: "Let the valuepulse provider team into your organization for a limited time, see their visits, and end access."
 ---
 
-Support access lets the ValuePulse provider team into your organization as an administrator for a limited time, for example to help with setup or a problem. Each visit lasts at most an hour, needs a reason, and everything done is in your audit log under "ValuePulse support".
+Support access lets the valuepulse provider team into your organization as an administrator for a limited time, for example to help with setup or a problem. Each visit lasts at most an hour, needs a reason, and everything done is in your audit log under "valuepulse support".
 
 ## Before you start
 
-- You need permission to update company settings to grant or revoke support access. [//]: # "verify: the grant controls show for everyone, but the server refuses people without company update permission"
+- You need the **Company Update** permission (under **Company** in a role's permissions) to see, grant or revoke support access. Without it, the **Support access** section still appears in the menu, but it shows only an error code (403) instead of the controls.
 - Until you grant it, the provider can't enter your organization.
 
 ## Grant support access
@@ -31,7 +31,7 @@ Select **Revoke now** on the status line. The provider can no longer enter, and 
 - **Grants** lists every grant as **active**, **expired** or **revoked**, with its period, who granted or revoked it, and the note.
 - For each action taken during a visit, open the [audit log](read-the-audit-log.md); those rows are marked **Provider support**.
 
-> **Note:** During a visit, a banner reads *Support mode: you are in* your organization *as ValuePulse support until* a time, with **Return to my organisation**. Support access can only be granted by the organization's own administrators, so the provider can't extend its own access.
+> **Note:** During a visit, a banner reads *Support mode: you are in* your organization *as valuepulse support until* a time, with **Return to my organisation**. Support access can only be granted by the organization's own administrators, so the provider can't extend its own access.
 
 ## Related
 

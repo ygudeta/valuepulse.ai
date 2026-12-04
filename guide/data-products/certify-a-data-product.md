@@ -24,7 +24,9 @@ A 360 product's ontology has its own certification. See [Certify the ontology](.
 
 [//]: # "screenshot: /products — Certify dialog with the product profile and the Description field"
 
-The product card now shows **Certified**. You can filter the **Products** page by **Status** › **Certified**. [//]: # "verify: whether the backend blocks certification when the glossary or ontology isn't certified"
+The product card now shows **Certified**. You can filter the **Products** page by **Status** › **Certified**. Certifying the product doesn't require its glossary or ontology to be certified first.
+
+> **Note:** In the current release the server doesn't accept the change sent by the **Certify**, **Archive** and **Draft** dialogs, so selecting the button shows an error and the status stays the same. Ask your valuepulse contact if you need a product's status changed.
 
 ### Archive or return to draft
 

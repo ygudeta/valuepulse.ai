@@ -1,6 +1,6 @@
 ---
 title: "Review all company threads"
-description: "For admins: list every PulseIQ thread in the company, filter them, open their details, and delete them."
+description: "For admins: list every PulseIQ thread in the company, filter them and open their details."
 ---
 
 People who may see every thread of the company get an **All company threads** link at the bottom of the PulseIQ sidebar. It opens the **Threads** page, a list of every PulseIQ chat in the company.
@@ -18,16 +18,16 @@ People who may see every thread of the company get an **All company threads** li
    - Select the filter button and filter by **Sources** (**Product**, **Repository**, **BI Board**, **BI Widget**, **Workflow**, **Query**, **Job**, **Connection**) or **Owners**.
    - Sort by **Name**, **Created**, **Owner** or **Chats**.
 4. Select a thread to open it in a side drawer. You can read it and ask further ("Ask PulseIQ").
-5. Point to a thread's ⋯ menu for more: **Details**, **Permissions**, **Audit**, **Edit** (name and description) and **Delete**.
+5. Point to a thread's ⋯ menu for more: **Details**, **Permissions**, **Audit** and **Edit** (name and description). The menu also shows **Delete**, but see the note below.
 
 [//]: # "screenshot: /threads — the Threads list with the filter menu open"
 
-## Delete several threads
+## Deleting threads
 
-1. Tick the threads, or use select all.
-2. Select the delete button (**Delete selected**) and confirm.
-
-[//]: # "verify: bulk delete on /threads posts to the products endpoint (ThreadsList.tsx ListDelete path = products.collection); confirm it deletes threads before relying on it"
+> **Note:** Deleting from the **Threads** page doesn't work at the moment. Both **Delete** in a thread's ⋯ menu and the
+> **Delete selected** button (after ticking threads) ask you to confirm, but the request fails and the threads stay.
+> Only a thread's owner can delete it: they delete their own chats from the **Chats** sidebar. See
+> [Rename, pin or delete a chat](rename-pin-or-delete-a-chat.md).
 
 ## Related
 

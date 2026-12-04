@@ -19,7 +19,7 @@ The dashboards page shows:
 - Chips that narrow the list by audience (**For** …) or by data product, when your dashboards have more than one.
 - A card per dashboard with a miniature of its layout, its headline number and change, its trust status (**Certified**, **Draft**, **Review requested** or **Changed since certified**), its owner and when it was last updated.
 
-> **Note:** If you don't see **PulseBI** in the top bar, your role doesn't include access to dashboards. Ask an admin to grant it in **Settings** › **Access Management**. [//]: # "verify: name of the PulseBI permissions as shown in Access Management › Roles"
+> **Note:** If you don't see **PulseBI** in the top bar, your role doesn't include access to dashboards. Ask an admin to grant the **BI Boards List** permission (under **BI**) in **Settings** › **Access Management**. Opening a dashboard also needs **BI Board Details Read**.
 
 ## Key ideas
 
@@ -32,7 +32,7 @@ The dashboards page shows:
 | Filter | A control in the filter bar. It applies to all pages or to one page. |
 | Live / Extract | A live board queries the source when it opens. An extract board opens with the data from its last scheduled refresh. |
 
-For the terms used across ValuePulse, see [key concepts](../get-started/key-concepts.md).
+For the terms used across valuepulse, see [key concepts](../get-started/key-concepts.md).
 
 ## Tasks
 

@@ -5644,5 +5644,6 @@ export const $L = {
     l5958: "Add schedule",
     l5959: "Delete this schedule?",
     l5960: "Runs only when you start it",
+    l5962: "Open in DecisionIQ",
     l5961: "Delete schedule",
 };

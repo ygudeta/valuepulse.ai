@@ -7,7 +7,7 @@ A query you write in Explorer lives only in its tab until you save it. Saved que
 
 ## Before you start
 
-- You need permission to save queries in Explorer. [//]: # "verify: name of the Explorer 'create query' permission in Access Management"
+- Anyone who can open Explorer can save a new query. To change a query that is already saved, you need the **Query Save** permission on it (under **Explorer** in a role's permissions). The query's owner always has it.
 - Have a query open in Explorer (see [Query data in Explorer](query-data-in-explorer.md)). An unsaved tab shows "Your query hasn't been saved yet. Please save it if you want to work on it or access it later." when you try to close it.
 
 ## Save a query
@@ -19,7 +19,7 @@ A query you write in Explorer lives only in its tab until you save it. Saved que
 
 [//]: # "screenshot: /explorer — Save query dialog with Name, Description and Pin query"
 
-Grid steps you add to the result (calculated columns, filters, hidden columns, grouping) are saved with the query and restored when you open it again. [//]: # "verify: grid steps autosave on saved queries in the current release"
+Once the query is saved, grid steps you add to the result (calculated columns, filters, hidden columns, grouping) are saved with it automatically and restored when you open it again. Steps you added before the first save are stored the next time you change the grid.
 
 ## Open a saved query
 

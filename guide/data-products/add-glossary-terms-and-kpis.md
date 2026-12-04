@@ -30,7 +30,7 @@ If the product has no glossary, you see "No glossary yet" and two buttons:
 2. Edit the text. A good glossary has:
    - **Terms**: one line per business term and what it means, for example "**Block time**: minutes from gate departure to gate arrival".
    - **Business rules**: rules people must apply, for example "Exclude cancelled flights from on-time performance".
-   - **KPIs**: a table of the KPIs the product supports, with a category, the KPI names and a description. You can add a **Formula** column so dashboards use the same calculation everywhere.
+   - **KPIs**: a table of the KPIs the product supports, with a category, the KPI names and a description. You can add a **Formula** column (also read as **Calculation**, **Expression** or **SQL**). When PulseBI builds a dashboard, or PulseIQ answers a question, it uses that formula for the KPI, unless a saved KPI or a semantic measure with the same name exists: those already-tested definitions take precedence.
 
      | Category | KPI | Description | Formula |
      | --- | --- | --- | --- |
@@ -38,8 +38,6 @@ If the product has no glossary, you see "No glossary yet" and two buttons:
      | Reliability | Cancellation rate | Share of scheduled flights that were cancelled | `cancelled / scheduled` |
 
 3. Click **Save**.
-
-[//]: # "verify: the Formula column in the KPI table is picked up by PulseBI dashboards (DashboardBusinessContext) in the current release"
 
 ## Regenerate with AI
 

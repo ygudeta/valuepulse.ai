@@ -24,7 +24,7 @@ You need a role that can list dashboards. You see only dashboards you own, dashb
 5. Optional: narrow the list further.
    - Click **Has data warnings** to see only dashboards with data warnings.
    - Click an audience chip (after **For**) or a data product chip.
-6. Switch between **Grid** and **List** with the toggle on the right. ValuePulse remembers your choice.
+6. Switch between **Grid** and **List** with the toggle on the right. valuepulse remembers your choice.
 7. Click a dashboard to open it.
 
 [//]: # "screenshot: /bi — list view with the Name, Headline, Status, Owner and Updated columns"

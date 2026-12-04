@@ -8,7 +8,7 @@ You can put an answer's visuals on a PulseBI dashboard. The widgets keep their q
 ## Before you start
 
 - The answer must come from a data product and have at least one chart or table. Otherwise **Add to dashboard** doesn't show.
-- You need permission to create or edit dashboards in PulseBI. [//]: # "verify: which PulseBI permission POST /bi/from-answer checks"
+- No PulseBI permission is checked for this action: anyone who sees **Add to dashboard** can create a new dashboard or add a page to an existing one. **Existing dashboard** lists the dashboards you can see.
 
 ## Steps
 

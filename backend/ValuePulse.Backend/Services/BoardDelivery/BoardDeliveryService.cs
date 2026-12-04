@@ -75,6 +75,11 @@ public sealed class BoardSubscriptionDoc : ArangoVertex
     [JsonPropertyName("day")] public int Day { get; set; } = 1;
     /// <summary>IANA time zone of the person who set it up (e.g. America/New_York).</summary>
     [JsonPropertyName("timeZone")] public string TimeZone { get; set; } = "UTC";
+    /// <summary>
+    /// The shared schedule model (several schedules, each with its own paused flag). When set it replaces
+    /// frequency/hour/weekday/day above, which older subscriptions still use.
+    /// </summary>
+    [JsonPropertyName("schedules")] public List<Schedule>? Schedules { get; set; }
     [JsonPropertyName("recipients")] public List<long> Recipients { get; set; } = new();
     /// <summary>Groups to email ("team:&lt;key&gt;" incl. its sub-teams, "role:&lt;id&gt;"), expanded to their members at send time.</summary>
     [JsonPropertyName("recipientGroups")] public List<string> RecipientGroups { get; set; } = new();
@@ -131,6 +136,7 @@ public sealed class BoardSubscriptionInput
     [JsonPropertyName("weekday")] public int Weekday { get; set; } = 1;
     [JsonPropertyName("day")] public int Day { get; set; } = 1;
     [JsonPropertyName("timeZone")] public string? TimeZone { get; set; }
+    [JsonPropertyName("schedules")] public List<Schedule>? Schedules { get; set; }
     [JsonPropertyName("recipients")] public List<long>? Recipients { get; set; }
     [JsonPropertyName("recipientGroups")] public List<string>? RecipientGroups { get; set; }
     [JsonPropertyName("message")] public string? Message { get; set; }
@@ -308,6 +314,13 @@ public sealed class BoardDeliveryService
         doc.Weekday = Math.Clamp(input.Weekday, 0, 6);
         doc.Day = Math.Clamp(input.Day, 1, 28);
         doc.TimeZone = Zone(input.TimeZone).Id;
+        if (input.Schedules != null)
+        {
+            // the shared schedules: paused ones (or none) send nothing on their own; Send now still works
+            var schedules = ScheduleRules.ReadList(null, input.Schedules);
+            if (ScheduleRules.Problem(schedules) is { } problem) throw new DeliveryException(400, problem);
+            doc.Schedules = schedules;
+        }
         doc.Recipients = (input.Recipients ?? new()).Distinct().Take(50).ToList();
         doc.RecipientGroups = await CheckGroupsAsync(input.RecipientGroups);
         if (doc.Recipients.Count == 0 && doc.RecipientGroups.Count == 0) doc.Recipients.Add(_user.UserId);
@@ -495,8 +508,11 @@ public sealed class BoardDeliveryService
     }
 
     /// <summary>The next send time after <paramref name="afterUtc"/>, at the chosen hour in the subscriber's time zone.</summary>
-    public static DateTime NextSend(BoardSubscriptionDoc s, DateTime afterUtc)
+    public static DateTime? NextSend(BoardSubscriptionDoc s, DateTime afterUtc)
     {
+        // the shared schedules: the soonest active one; none active (all paused or deleted): no scheduled send
+        if (s.Schedules != null)
+            return ScheduleRules.NextOccurrence(s.Schedules, new DateTimeOffset(DateTime.SpecifyKind(afterUtc, DateTimeKind.Utc)).AddMinutes(1))?.UtcDateTime;
         var tz = Zone(s.TimeZone);
         var local = TimeZoneInfo.ConvertTimeFromUtc(afterUtc, tz);
         for (var d = 0; d < 400; d++)
@@ -837,6 +853,16 @@ public sealed class BoardDeliveryService
 
     public static string Cadence(BoardSubscriptionDoc s)
     {
+        if (s.Schedules != null)
+        {
+            var active = s.Schedules.Where(x => !ScheduleRules.IsInactive(x)).ToList();
+            return active.Count switch
+            {
+                0 => "Sent on request",
+                1 => ScheduleRules.Describe(active[0]),
+                _ => $"{active.Count} schedules",
+            };
+        }
         var at = DateTime.Today.AddHours(s.Hour).ToString("h tt", CultureInfo.InvariantCulture);
         return s.Frequency switch
         {

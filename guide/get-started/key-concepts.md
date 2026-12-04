@@ -41,6 +41,21 @@ The **Glossary** tab holds the business definitions and **KPIs** (for example "O
 15 minutes of schedule"). A glossary can be certified on its own: the person who finishes it asks a named reviewer,
 and only that reviewer certifies it.
 
+### Semantics as YAML (Apache Ossie)
+
+The same semantics can be read and written as one YAML document in the **Apache Ossie** format, an open standard for
+semantic models that is incubating at the Apache Software Foundation. Use **View · YAML** on the **Semantics** tab to
+see it, download it as a `.ossie.yaml` file, or edit it.
+
+- **Live and draft** — edits are saved as a draft. PulseIQ and the table view keep using the live semantics until
+  someone with the certify permission certifies the draft.
+- **Portable** — valuepulse keeps its own details in a `VALUEPULSE` extension and preserves other vendors'
+  extensions, so the file can move between Ossie tools.
+- **Co-authored** — PulseIQ can propose changes, such as descriptions, synonyms or a new metric, which you accept or
+  reject as a diff.
+
+See [Edit semantics as YAML](../data-products/edit-semantics-as-yaml.md).
+
 ## Ontology
 
 An **ontology** describes the real-world things behind a product and how they connect: *Flight* operated by
@@ -64,7 +79,7 @@ certification can't certify their own request.
 
 | What | Who certifies | What changes after an edit |
 |---|---|---|
-| Data product | People with the product certify permission | — [//]: # "verify: whether editing a certified product resets its status" |
+| Data product | People with the product certify permission | Stays **Certified**: editing the product doesn't reset its status |
 | Glossary | The reviewer named in the request | Marked **Changed since certified** until reviewed again |
 | Ontology | Reviewers of the ontology | Certification is removed when content changes |
 | PulseBI board | The certifier named in the request, after the server runs trust checks | The badge stays but is flagged as changed |
@@ -82,7 +97,7 @@ Use lineage to answer "if this table changes, what breaks?" and "where did this 
 
 ## Access model
 
-ValuePulse separates **what you can do** from **which data you can read**.
+valuepulse separates **what you can do** from **which data you can read**.
 
 **What you can do** comes from:
 

@@ -2,7 +2,7 @@
 title: Environments
 description: Local dev, shared cloud dev, UAT and prod — purpose, data, access, sizing and cost, and how to keep a separate settings set for each with the deployment kit.
 ---
-ValuePulse is run in three environments. Code moves dev → UAT → prod as a tagged commit ([Releases](releases.md));
+valuepulse is run in three environments. Code moves dev → UAT → prod as a tagged commit ([Releases](releases.md));
 dashboards and data products move with `vpctl` ([content promotion](releases.md#promoting-content-with-vpctl)).
 
 | | Dev (local) | Dev (shared cloud) | UAT | Prod |

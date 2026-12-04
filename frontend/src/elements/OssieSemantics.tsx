@@ -778,7 +778,7 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
             model = null;
         },
         view: () => (
-            <div class="vp:flex vp:flex-col">
+            <div class="vp:flex vp:w-full vp:min-w-0 vp:flex-col" data-ossie-root>
                 <div class="vp:grid vp:gap-2 vp:px-5 vp:pt-4 vp:pb-1">
                     {toolbar()}
                     {state.mode == "yaml" && statusLine()}
@@ -786,11 +786,11 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
                 {state.mode == "view" ? (
                     attrs.table()
                 ) : (
-                    <div class="vp:flex vp:gap-3 vp:px-5 vp:pb-7" data-ossie-yaml>
+                    <div class="vp:flex vp:min-w-0 vp:gap-3 vp:px-5 vp:pb-7" data-ossie-yaml>
                         <div class="vp:flex vp:min-w-0 vp:grow vp:flex-col">
                             {proposalView()}
                             <div
-                                class={`vp:h-[calc(100vh-280px)] vp:min-h-[420px] vp:overflow-hidden vp:rounded-xl vp:border vp:border-base-content/7 vp:pt-2 ${state.proposal ? "vp:hidden" : ""}`.trim()}
+                                class={`vp:h-[calc(100vh-280px)] vp:min-h-[420px] vp:w-full vp:min-w-0 vp:overflow-hidden vp:rounded-xl vp:border vp:border-base-content/7 vp:pt-2 ${state.proposal ? "vp:hidden" : ""}`.trim()}
                                 data-ossie-editor
                                 oncreate={({ dom }) => {
                                     editor = monaco.editor.create(dom as HTMLElement, {

@@ -1,4 +1,5 @@
 import m from "mithril";
+import { ThumbnailsRefresh } from "@modules/bi/biThumbnail";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -392,7 +393,11 @@ const BoardPeek: m.Component<{ board: any }> = {
                                 <span>{n.name}</span>
                                 <strong>{headlineValue(n.value, n.format)}</strong>
                                 {n.change != null && Math.abs(n.change) >= 0.0005 && (
-                                    <em data-good={n.change > 0 == ((n.better ?? "higher") == "higher") ? "true" : "false"}>
+                                    <em
+                                        data-good={
+                                            n.change > 0 == ((n.better ?? "higher") == "higher") ? "true" : "false"
+                                        }
+                                    >
                                         {n.change > 0 ? "▲" : "▼"} {Math.abs(n.change * 100).toFixed(1)}%
                                     </em>
                                 )}
@@ -520,6 +525,11 @@ export const BIBoardsList: m.ClosureComponent = () => {
             },
         ];
     getFreshList();
+    let thumbnails = false;
+    const editable = () =>
+        (biboardsState.data ?? [])
+            .filter((b: any) => $U.auth.can($A.permissions.biBoardUpdate, $A.scopes.bi, b))
+            .map((b: any) => ({ id: String(b.id), name: String(b.name ?? b.id) }));
     return {
         view: () => {
             const selections = biboardsState.selection?.get(),
@@ -580,6 +590,22 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                     ],
                                 })}
                             </div>
+                            {/** Update all thumbnails (the boards this person may edit) */}
+                            {editable().length > 0 &&
+                                m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: (
+                                        <button
+                                            class="vp:btn vp:btn-square vp:opacity-80"
+                                            data-update-thumbnails
+                                            aria-label={$L.l5992}
+                                            onclick={() => (thumbnails = true)}
+                                        >
+                                            <i class="vp:i-[hugeicons--image-02]" />
+                                        </button>
+                                    ),
+                                    content: $L.l5992,
+                                })}
                             {/** Add */}
                             {$U.auth.can($A.permissions.biBoardCreate, $A.scopes.bi) && (
                                 <button
@@ -641,27 +667,32 @@ export const BIBoardsList: m.ClosureComponent = () => {
                             <div role="tablist">
                                 {(["recent", "mine", "shared", "favorites", "certified", "review"] as Array<Scope>)
                                     // "Needs review" only when something does (or it is the open tab)
-                                    .filter((sc) => sc != "review" || ui.scope == sc || biboardsState.data!.some((b) => inScope(b, sc)))
+                                    .filter(
+                                        (sc) =>
+                                            sc != "review" ||
+                                            ui.scope == sc ||
+                                            biboardsState.data!.some((b) => inScope(b, sc)),
+                                    )
                                     .map((sc) => (
-                                    <button
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={ui.scope == sc ? "true" : "false"}
-                                        onclick={() => (ui.scope = sc)}
-                                    >
-                                        {
+                                        <button
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={ui.scope == sc ? "true" : "false"}
+                                            onclick={() => (ui.scope = sc)}
+                                        >
                                             {
-                                                recent: $L.l1272,
-                                                mine: $L.l1273,
-                                                shared: $L.l1274,
-                                                favorites: $L.l1275,
-                                                certified: $L.l1280,
-                                                review: $L.l1344,
-                                            }[sc]
-                                        }
-                                        <small>{biboardsState.data!.filter((b) => inScope(b, sc)).length}</small>
-                                    </button>
-                                ))}
+                                                {
+                                                    recent: $L.l1272,
+                                                    mine: $L.l1273,
+                                                    shared: $L.l1274,
+                                                    favorites: $L.l1275,
+                                                    certified: $L.l1280,
+                                                    review: $L.l1344,
+                                                }[sc]
+                                            }
+                                            <small>{biboardsState.data!.filter((b) => inScope(b, sc)).length}</small>
+                                        </button>
+                                    ))}
                             </div>
                             {/** Find a board: filters the list, next to the list's other filters */}
                             {m(ListSearch, {
@@ -691,7 +722,7 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                         }}
                                     >
                                         <i class={v == "grid" ? "vp:i-[tabler--layout-grid]" : "vp:i-[tabler--list]"} />
-                                    <span data-view-label>{v == "grid" ? $L.l4029 : $L.l4030}</span>
+                                        <span data-view-label>{v == "grid" ? $L.l4029 : $L.l4030}</span>
                                     </button>
                                 ))}
                             </div>
@@ -703,7 +734,9 @@ export const BIBoardsList: m.ClosureComponent = () => {
                             const all = biboardsState.data ?? [],
                                 count = (pick: (b: any) => Array<string> | undefined) => {
                                     const n = new Map<string, number>();
-                                    all.forEach((b: any) => (pick(b) ?? []).forEach((v) => n.set(v, (n.get(v) ?? 0) + 1)));
+                                    all.forEach((b: any) =>
+                                        (pick(b) ?? []).forEach((v) => n.set(v, (n.get(v) ?? 0) + 1)),
+                                    );
                                     return [...n.entries()].sort((a, b) => b[1] - a[1]);
                                 },
                                 audiences = count((b) => b.audiences),
@@ -725,7 +758,8 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                 <div data-board-facets>
                                     {!!audiences.length && <span data-facet-label>{$L.l1347}</span>}
                                     {audiences.map((a) => chip("audience", a, "vp:i-[tabler--users]"))}
-                                    {products.length > 1 && products.map((p) => chip("product", p, "vp:i-[tabler--database]"))}
+                                    {products.length > 1 &&
+                                        products.map((p) => chip("product", p, "vp:i-[tabler--database]"))}
                                 </div>
                             );
                         })()}
@@ -806,7 +840,8 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                                         <i data-board-icon class={$A.icons.ui.chartDT} />
                                                         <b>{board.name}</b>
                                                         <small>
-                                                            {(board.tabs?.length || 1) > 1 && `${board.tabs.length} ${$L.l1271} · `}
+                                                            {(board.tabs?.length || 1) > 1 &&
+                                                                `${board.tabs.length} ${$L.l1271} · `}
                                                             {board.counts?.widgets || 0} {$L.l279}
                                                         </small>
                                                     </span>
@@ -863,6 +898,11 @@ export const BIBoardsList: m.ClosureComponent = () => {
                             })()}
                     {/** Page Footer */}
                     {m(ListPaginate, { state: biboardsState })}
+                    {thumbnails &&
+                        m(ThumbnailsRefresh, {
+                            boards: editable(),
+                            onclose: (changed: number) => ((thumbnails = false), changed && getFreshList()),
+                        })}
                 </section>,
             );
         },

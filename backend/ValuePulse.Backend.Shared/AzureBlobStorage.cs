@@ -326,14 +326,25 @@ namespace ValuePulse.Backend.Shared
             return BlockBlob.Uri + sasBlobToken;
         }
 
+        /// <summary>
+        /// Deletes a blob if it is there. Fire-and-forget (async void), so it must never throw: a missing blob, an
+        /// inline data: value or an unreachable account would otherwise take the whole process down.
+        /// </summary>
         public async void DeleteBlob(string FileName, string ContainerName)
         {
-            CloudBlobClient cloudBlobClient = storageAccount.CreateCloudBlobClient();
-            cloudBlobContainer = cloudBlobClient.GetContainerReference(ContainerName.ToString());
-
-            CloudBlockBlob BlockBlob = cloudBlobContainer.GetBlockBlobReference(FileName);
-
-            await BlockBlob.DeleteAsync();
+            try
+            {
+                if (storageAccount == null || string.IsNullOrWhiteSpace(FileName) || FileName.Length > 1024
+                    || FileName.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || FileName.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                    return;
+                CloudBlobClient cloudBlobClient = storageAccount.CreateCloudBlobClient();
+                var container = cloudBlobClient.GetContainerReference(ContainerName.ToString());
+                await container.GetBlockBlobReference(FileName).DeleteIfExistsAsync();
+            }
+            catch (Exception)
+            {
+                // best effort: a leftover blob is harmless
+            }
         }
 
         public SharedAccessBlobPolicy GenerateSASKey(ContainerNames ContainerName)

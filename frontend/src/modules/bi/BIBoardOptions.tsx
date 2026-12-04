@@ -12,6 +12,7 @@ import { certState, openCertify } from "@modules/bi/BICertify";
 import { WorkIq } from "@modules/workiq/workiq";
 import { readSchedules } from "@core/schedule";
 import { ScheduleStatus } from "@elements/ScheduleStatus";
+import { captureThumbnail } from "@modules/bi/biThumbnail";
 
 export interface BIBoardOptions {
     entity: VPTypeBI.BoardLight;
@@ -35,7 +36,9 @@ export interface BIBoardOptions {
 }
 
 export const BIBoardOptions: m.Component<BIBoardOptions> = {
-    view: ({ attrs: { entity, anchor, omit, compact, callbacks, propagate, refresh, wrapper, onExport, onDeliveries } }) => {
+    view: ({
+        attrs: { entity, anchor, omit, compact, callbacks, propagate, refresh, wrapper, onExport, onDeliveries },
+    }) => {
         const outputTitle = `dashboard_${entity.name}`,
             outputElement = wrapper?.(),
             record = [
@@ -212,6 +215,27 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                         >
                             <i class={$A.icons.ui.downloadImage} />
                             {$L.l504}
+                        </button>
+                    </li>
+                ),
+                /** Update thumbnail: recapture the preview picture shown on the dashboards list (nothing else changes) */
+                !outputElement || !$U.auth.can($A.permissions.biBoardUpdate, $A.scopes.bi, entity) ? undefined : (
+                    <li>
+                        <button
+                            data-update-thumbnail
+                            onclick={async () => {
+                                document.body.click();
+                                try {
+                                    await captureThumbnail(String(entity.id), outputElement);
+                                    $U.toast.open({ type: "success", message: $L.l5991 });
+                                    callbacks?.update?.();
+                                } catch (e: any) {
+                                    $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });
+                                }
+                            }}
+                        >
+                            <i class="vp:i-[hugeicons--image-02]" />
+                            {$L.l5990}
                         </button>
                     </li>
                 ),

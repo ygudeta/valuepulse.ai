@@ -7,6 +7,7 @@ import { NoData } from "@elements/NoData";
 import { PageWrapper } from "@elements/PageWrapper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
+import { autoCaptureThumbnail, backgroundThumbnail, capturingThumbnail } from "@modules/bi/biThumbnail";
 import { exportBoard, type ExportKind } from "@modules/bi/biExport";
 import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
@@ -106,7 +107,12 @@ export const BIBoardView: m.ClosureComponent = () => {
                 bootFilterPayload();
                 viewID = $U.random.id();
                 // extract: the board opens with the data saved at its last refresh (no query until the reader asks)
-                if ((biboardState.data as any)?.dataMode != "extract") loadLive();
+                const ready = (biboardState.data as any)?.dataMode != "extract" ? loadLive() : Promise.resolve(true);
+                // opened by "Update all thumbnails": capture the board once it has drawn
+                if (capturingThumbnail())
+                    ready.finally(() => autoCaptureThumbnail(String(biboardState.params.id), () => gridWrapper));
+                // no picture yet (or it was lost): the editor's own browser makes one in the background
+                else ready.finally(() => backgroundThumbnail(biboardState.data, () => gridWrapper));
             });
         },
         patchBoard = (board?: VPTypeBI.BoardFull) => {

@@ -15,6 +15,18 @@ namespace ValuePulse.Backend.API.Service
 
         // Added for Search Indexing
         Task<IEnumerable<SemanticViewVertex>> GetAllLatestViewsAsync();
+
+        /// <summary>Stores (replaces) the pending Ossie draft on a view; the live semantics are not touched.</summary>
+        Task SaveDraftAsync(string viewKey, SemanticViewDraft draft);
+
+        /// <summary>Removes the pending draft.</summary>
+        Task DiscardDraftAsync(string viewKey);
+
+        /// <summary>
+        /// Certifies: replaces the live semantics with the draft's, records who certified and when, and clears the
+        /// draft, in one update. Returns the updated view.
+        /// </summary>
+        Task<SemanticViewVertex> ApplyDraftAsync(string viewKey, SemanticViewDraft draft, long? certifiedBy, string? certifiedByName, System.DateTime certifiedAt);
     }
 
     public class ArangoSemanticViewRepository : ISemanticViewRepository
@@ -123,6 +135,59 @@ namespace ValuePulse.Backend.API.Service
                 NormalizeViewTableId(view);
             }
             return results;
+        }
+
+        public async Task SaveDraftAsync(string viewKey, SemanticViewDraft draft)
+        {
+            // mergeObjects:false so a new draft replaces the old one instead of merging into it
+            const string q = @"
+            UPDATE { _key: @key } WITH { draft: @draft } IN SemanticView OPTIONS { mergeObjects: false }
+            RETURN NEW._key";
+            await _client.Cursor.PostCursorAsync<string>(q, new Dictionary<string, object> { ["key"] = viewKey, ["draft"] = draft });
+        }
+
+        public async Task DiscardDraftAsync(string viewKey)
+        {
+            const string q = @"
+            UPDATE { _key: @key } WITH { draft: null } IN SemanticView OPTIONS { keepNull: false }
+            RETURN NEW._key";
+            await _client.Cursor.PostCursorAsync<string>(q, new Dictionary<string, object> { ["key"] = viewKey });
+        }
+
+        public async Task<SemanticViewVertex> ApplyDraftAsync(string viewKey, SemanticViewDraft draft, System.Nullable<long> certifiedBy, string certifiedByName, System.DateTime certifiedAt)
+        {
+            // property names as the serializer stores them (camelCase); null values are left out of the patch
+            var patch = new Dictionary<string, object>
+            {
+                ["measures"] = draft.Measures ?? new List<Measure>(),
+                ["dimensions"] = draft.Dimensions ?? new List<Dimension>(),
+                ["relationships"] = draft.Relationships ?? new List<Relationship>(),
+                ["uniqueKey"] = draft.UniqueKey ?? new List<string>(),
+                ["certifiedAt"] = certifiedAt,
+            };
+            if (draft.Description != null) patch["description"] = draft.Description;
+            if (draft.RowGranularity != null) patch["rowGranularity"] = draft.RowGranularity;
+            if (draft.Kpis != null) patch["kpis"] = draft.Kpis;
+            if (draft.SampleQueries != null) patch["sampleQueries"] = draft.SampleQueries;
+            if (certifiedBy != null) patch["certifiedBy"] = certifiedBy.Value;
+            if (!string.IsNullOrWhiteSpace(certifiedByName)) patch["certifiedByName"] = certifiedByName;
+
+            // ossie: replaced whole (or removed when the draft has none); draft: removed
+            const string q = @"
+            LET doc = DOCUMENT(CONCAT('SemanticView/', @key))
+            FILTER doc != null
+            UPDATE doc WITH MERGE(@patch, { draft: null, ossie: @hasOssie ? @ossie : null }) IN SemanticView OPTIONS { keepNull: false, mergeObjects: false }
+            RETURN NEW";
+            var cursor = await _client.Cursor.PostCursorAsync<SemanticViewVertex>(q, new Dictionary<string, object>
+            {
+                ["key"] = viewKey,
+                ["patch"] = patch,
+                ["ossie"] = (object)draft.Ossie ?? new Dictionary<string, object>(),
+                ["hasOssie"] = draft.Ossie != null,
+            });
+            var saved = cursor.Result.FirstOrDefault();
+            NormalizeViewTableId(saved);
+            return saved;
         }
 
         private static string NormalizeTableId(string tableId)

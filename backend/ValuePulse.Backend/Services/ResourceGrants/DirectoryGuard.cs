@@ -30,8 +30,55 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("googleDomains")] public List<string> GoogleDomains { get; set; } = new();
     /// <summary>People from those tenants/domains who have no account yet join automatically, as New member.</summary>
     [JsonPropertyName("autoJoin")] public bool AutoJoin { get; set; }
+    /// <summary>The connected Microsoft Entra directory (automatic identity management), or null.</summary>
+    [JsonPropertyName("directory")] public EntraDirectoryState? Directory { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// A company's Microsoft Entra directory connection: ValuePulse reads users and groups from it on demand with the
+/// app's own (application) permissions, granted once by an Entra admin (admin consent). No SCIM app.
+/// </summary>
+public sealed class EntraDirectoryState
+{
+    /// <summary>pending (waiting for the admin consent) | connected | error | disconnected</summary>
+    [JsonPropertyName("status")] public string Status { get; set; } = "disconnected";
+    [JsonPropertyName("tenantId")] public string? TenantId { get; set; }
+    /// <summary>One-time value carried through the admin-consent round trip (identifies the company on return).</summary>
+    [JsonPropertyName("consentState")] public string? ConsentState { get; set; }
+    [JsonPropertyName("consentRedirectUri")] public string? ConsentRedirectUri { get; set; }
+    [JsonPropertyName("consentReturnUrl")] public string? ConsentReturnUrl { get; set; }
+    [JsonPropertyName("consentRequestedAt")] public DateTime? ConsentRequestedAt { get; set; }
+    [JsonPropertyName("consentRequestedBy")] public long? ConsentRequestedBy { get; set; }
+    [JsonPropertyName("connectedAt")] public DateTime? ConnectedAt { get; set; }
+    [JsonPropertyName("connectedBy")] public string? ConnectedBy { get; set; }
+    [JsonPropertyName("lastError")] public string? LastError { get; set; }
+    [JsonPropertyName("lastSyncAt")] public DateTime? LastSyncAt { get; set; }
+    [JsonPropertyName("lastSyncTrigger")] public string? LastSyncTrigger { get; set; }
+    [JsonPropertyName("lastSync")] public DirectorySyncCounts? LastSync { get; set; }
+    /// <summary>Graph delta links: users (account enabled / deleted) and the watched groups.</summary>
+    [JsonPropertyName("userDeltaLink")] public string? UserDeltaLink { get; set; }
+    [JsonPropertyName("groupDeltaLink")] public string? GroupDeltaLink { get; set; }
+    /// <summary>Which groups <see cref="GroupDeltaLink"/> watches (a new set starts a new delta).</summary>
+    [JsonPropertyName("groupDeltaKey")] public string? GroupDeltaKey { get; set; }
+    /// <summary>People the directory sync deactivated (account disabled or deleted in Entra): re-enabled there, they come back.</summary>
+    [JsonPropertyName("deactivatedUserIds")] public List<long> DeactivatedUserIds { get; set; } = new();
+
+    [JsonIgnore] public bool Connected => Status == "connected" && !string.IsNullOrWhiteSpace(TenantId);
+}
+
+public sealed class DirectorySyncCounts
+{
+    [JsonPropertyName("added")] public int Added { get; set; }
+    [JsonPropertyName("removed")] public int Removed { get; set; }
+    [JsonPropertyName("deactivated")] public int Deactivated { get; set; }
+    [JsonPropertyName("reactivated")] public int Reactivated { get; set; }
+    /// <summary>Removals held back because they would leave nobody able to administer access.</summary>
+    [JsonPropertyName("keptForSafety")] public int KeptForSafety { get; set; }
+    /// <summary>People in linked groups who have no ValuePulse account yet (they join on first sign-in).</summary>
+    [JsonPropertyName("notSignedUp")] public int NotSignedUp { get; set; }
+    [JsonPropertyName("groups")] public int Groups { get; set; }
 }
 
 public sealed class GovernanceSettingsService
@@ -103,6 +150,38 @@ public sealed class GovernanceSettingsService
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
         Cache[companyId] = (doc, DateTime.UtcNow);
         return doc;
+    }
+
+    /// <summary>Saves the company's Entra directory connection state (changed by <paramref name="change"/>).</summary>
+    public async Task<GovernanceSettingsDoc> SaveDirectoryAsync(long companyId, Action<EntraDirectoryState> change, string? by = null)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        doc.Key = $"c{companyId}";
+        doc.Directory ??= new EntraDirectoryState();
+        change(doc.Directory);
+        if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>The company waiting for this admin-consent round trip, or null.</summary>
+    public async Task<GovernanceSettingsDoc?> ByConsentStateAsync(string state)
+    {
+        if (string.IsNullOrWhiteSpace(state)) return null;
+        await EnsureAsync();
+        return (await _arango.QueryAsync<GovernanceSettingsDoc>("FOR d IN @@c FILTER d.directory.consentState == @s LIMIT 1 RETURN d",
+            new Dictionary<string, object> { { "@c", Collection }, { "s", state } })).FirstOrDefault();
+    }
+
+    /// <summary>Companies with a connected Entra directory.</summary>
+    public async Task<List<long>> DirectoryCompaniesAsync()
+    {
+        await EnsureAsync();
+        return await _arango.QueryAsync<long>("FOR d IN @@c FILTER d.directory.status == 'connected' RETURN d.companyId",
+            new Dictionary<string, object> { { "@c", Collection } });
     }
 
     /// <summary>The company that registered this Entra tenant or Google domain (each belongs to one company), or null.</summary>

@@ -6,6 +6,7 @@ import { $A } from "@core/associatives";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { DialogControls } from "@elements/DialogControls";
 import { AccessDurationPicker, accessPolicies, isElevated, type AccessKind } from "@elements/AccessExpiry";
+import { entra, liveSearch, EntraChip, type EntraPerson } from "@modules/access/EntraDirectory";
 
 /**
  * Grant access to a data product (asset or 360) or a connection (Databricks, Snowflake...), designed around three questions:
@@ -364,6 +365,19 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
         newLevel = { open: false, name: "", description: "", busy: false, error: "" },
         confirmDeleteLevel: string | null = null;
     const canManageLevels = config.canManageLevels();
+    // people from the company's connected Entra directory, searched live (their account is created when picked)
+    let directory = false;
+    const fromEntra = liveSearch<EntraPerson>((q) => entra.searchUsers(q));
+    if ($U.auth.can($A.permissions.usersList, $A.scopes.users)) entra.connected().then((c) => ((directory = c), m.redraw()));
+    const pickEntra = (e: EntraPerson) =>
+        (e.userId ? Promise.resolve({ id: e.userId, name: e.name }) : entra.resolve(e.id))
+            .then((u) => {
+                if (!payload.principals.some((p) => p.from == "user" && String(p.entity.id) == String(u.id)))
+                    payload.principals.push({ from: "user", entity: { id: u.id, name: u.name } as any });
+                query = "";
+            })
+            .catch((err: any) => (error = err?.response?.message || $L.l104))
+            .finally(m.redraw);
     if (level != "custom") payload.keys = new Set(config.levels.find((l) => l.key == level)!.keys);
 
     dialog._screen.size = "large";
@@ -524,6 +538,13 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
         view: () => {
             const q = query.trim().toLowerCase(),
                 results = candidates.filter((c) => !isPicked(c) && (!q || c.search.includes(q))).slice(0, 8),
+                entraResults = directory && q.length >= 2
+                    ? fromEntra.results.filter(
+                          (e) =>
+                              !(e.userId && (results.some((c) => c.from == "user" && String(c.entity.id) == e.userId) ||
+                                  payload.principals.some((p) => p.from == "user" && String(p.entity.id) == e.userId))),
+                      )
+                    : [],
                 elevated = isElevated(payload.keys, config.kind),
                 allPerms = config.groups.flatMap((g) => g.permissions),
                 granted = config.groups
@@ -589,6 +610,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                             oninput={(e: InputEvent) => {
                                                 query = (e.target as HTMLInputElement).value;
                                                 pickerOpen = true;
+                                                if (directory) fromEntra.run(query);
                                             }}
                                             onkeydown={(e: KeyboardEvent) => {
                                                 if (e.key == "Enter") {
@@ -611,8 +633,8 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                                 <li data-empty>
                                                     <i class={$A.icons.ui.spinnerRing} /> {$L.l914}
                                                 </li>
-                                            ) : !results.length ? (
-                                                <li data-empty>{$L.l915}</li>
+                                            ) : !results.length && !entraResults.length ? (
+                                                <li data-empty>{fromEntra.loading ? $L.l5944 : $L.l915}</li>
                                             ) : (
                                                 results.map((c) => (
                                                     <li role="option">
@@ -643,7 +665,26 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                                             )}
                                                         </button>
                                                     </li>
-                                                ))
+                                                )).concat(
+                                                    entraResults.map((e) => (
+                                                        <li role="option">
+                                                            <button
+                                                                type="button"
+                                                                onmousedown={(ev: Event) => ev.preventDefault()}
+                                                                onclick={() => pickEntra(e)}
+                                                            >
+                                                                <span data-avatar data-kind="user">
+                                                                    {initials(e.name)}
+                                                                </span>
+                                                                <span>
+                                                                    <b>{e.name}</b>
+                                                                    <small>{e.email}{!e.userId && ` · ${$L.l5947}`}</small>
+                                                                </span>
+                                                                {m(EntraChip, e.guest ? { label: $L.l5938 } : {})}
+                                                            </button>
+                                                        </li>
+                                                    )),
+                                                )
                                             )}
                                         </ul>
                                     )}

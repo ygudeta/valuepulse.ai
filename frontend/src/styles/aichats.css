@@ -857,7 +857,7 @@
 
 /** PulseIQ research as slides: fixed 16:9 slides scaled to the stage, so screen and PDF match */
 .ResearchSlides {
-    @apply vp:flex vp:h-[94vh] vp:flex-col;
+    @apply vp:flex vp:h-[94vh] vp:w-full vp:min-w-0 vp:flex-col;
     & > header {
         @apply vp:flex vp:flex-nowrap! vp:items-center vp:gap-4;
         & > div:first-child {
@@ -1046,7 +1046,7 @@
     }
     /* editing view (Google Slides): the filmstrip down the left, the slide large on a grey canvas */
     [data-slides-body] {
-        @apply vp:grid vp:min-h-0 vp:grow vp:grid-cols-[13.5rem_1fr];
+        @apply vp:grid vp:min-h-0 vp:min-w-0 vp:grow vp:grid-cols-[13.5rem_minmax(0,1fr)];
     }
     [data-slides-thumbs] {
         @apply vp:flex vp:min-h-0 vp:flex-col vp:gap-3 vp:overflow-y-auto vp:border-r vp:border-base-content/8 vp:bg-base-100 vp:py-4 vp:pr-3 vp:pl-2;
@@ -1056,7 +1056,7 @@
             figure {
                 @apply vp:relative vp:aspect-video vp:min-w-0 vp:grow vp:overflow-hidden vp:rounded vp:bg-base-200 vp:ring-1 vp:ring-base-content/15 vp:transition;
                 img {
-                    @apply vp:size-full vp:object-cover;
+                    @apply vp:block vp:size-full vp:object-contain;
                 }
                 /* before its picture is ready: the title on the slide's background */
                 & > b {
@@ -1067,8 +1067,7 @@
                     @apply vp:hidden;
                 }
             }
-            &::before {
-                content: attr(data-n);
+            [data-thumb-n] {
                 @apply vp:w-4 vp:shrink-0 vp:pt-0.5 vp:text-right vp:text-xs vp:text-base-content/50 vp:tabular-nums;
             }
             &:hover figure {
@@ -1078,7 +1077,7 @@
                 figure {
                     @apply vp:ring-[3px] vp:ring-primary;
                 }
-                &::before {
+                [data-thumb-n] {
                     @apply vp:font-semibold vp:text-primary;
                 }
             }
@@ -1088,7 +1087,8 @@
         @apply vp:min-w-12 vp:text-center vp:text-xs vp:font-medium vp:tabular-nums vp:text-base-content/60;
     }
     [data-slides-stage] {
-        @apply vp:relative;
+        /* the slide is scaled to the stage, so the stage must not grow to the slide's full size */
+        @apply vp:relative vp:min-w-0 vp:overflow-hidden;
         /* the slide floats on the stage like a deck */
         [data-slides-viewport] {
             @apply vp:rounded-lg vp:shadow-2xl vp:ring-1 vp:ring-base-content/10;

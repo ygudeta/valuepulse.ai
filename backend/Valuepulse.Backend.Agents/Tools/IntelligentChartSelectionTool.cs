@@ -65,6 +65,9 @@ namespace Valuepulse.Backend.Agents.Tools
         private static readonly System.Text.RegularExpressions.Regex RateName =
             new(@"\b(rate|share|ratio|pct|percent|percentage|factor)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+        internal static readonly System.Text.RegularExpressions.Regex TimePartName =
+            new(@"(^|_)(hour|hr|month|mon|weekday|day_of_week|dow|day|week|quarter|qtr|year|yr)(_|$|s$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         private string RecommendChartType(QueryModel query)
         {
             var cols = query.Output.Columns.Data;
@@ -145,6 +148,11 @@ namespace Valuepulse.Backend.Agents.Tools
             // passengers), so no single axis or radar fits them: a comparison table reads best
             if (dims.Count >= 1 && System.Text.RegularExpressions.Regex.IsMatch(dims[0].Name ?? "", @"^(metric|measure|kpi|indicator|statistic|stat)(_name)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 return "table";
+
+            // 5d. Measures by an ordered time part (hour of day, month, weekday): a column per step, never dots on a
+            // value plane (delay vs flight count labelled with hours reads as noise)
+            if (dimCount == 1 && metricCount >= 1 && TimePartName.IsMatch(dims[0].Name ?? ""))
+                return "bar";
 
             // 6. Multi-metric radar (before scatter/bubble so it's reachable)
             if (metricCount >= 3 && dimCount <= 1 && rowCount <= 20)

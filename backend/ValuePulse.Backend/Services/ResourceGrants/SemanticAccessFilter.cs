@@ -10,7 +10,8 @@ namespace ValuePulse.Backend.API.Services.ResourceGrants;
 /// <summary>
 /// One gate for every semantics/ontology route (SemanticViewController), so a new route can't forget its check:
 /// <list type="bullet">
-/// <item>/products/{id}/… : the product must be in the caller's company and readable (semantics or ontology read);
+/// <item>/products/{id}/… : the product must be in the caller's company and readable (semantics or ontology read;
+///   /semantics/ossie/… is semantics);
 ///   routes that change the ontology need productUpdate on that product.</item>
 /// <item>/explorer/{id}/semantics : the explorer must be in the caller's company.</item>
 /// <item>tables/{key}/latest and generate?id= : the table must be on one of the company's connections.</item>
@@ -20,7 +21,7 @@ namespace ValuePulse.Backend.API.Services.ResourceGrants;
 /// </summary>
 public sealed class SemanticAccessFilter : IAsyncActionFilter
 {
-    private static readonly Regex Changes = new(@"/(ontology|ontology/rules|ontology/template/apply|ontology/review|ontology/certify|ontology/uncertify|ontology/import|ontology/constraints/generate|ontology/rules/extract)$", RegexOptions.IgnoreCase);
+    private static readonly Regex Changes = new(@"/(ontology|ontology/rules|ontology/template/apply|ontology/review|ontology/certify|ontology/uncertify|ontology/import|ontology/constraints/generate|ontology/rules/extract|semantics/ossie/certify|semantics/ossie/assist)$", RegexOptions.IgnoreCase);
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
@@ -41,7 +42,8 @@ public sealed class SemanticAccessFilter : IAsyncActionFilter
             else
             {
                 var change = !HttpMethods.IsGet(method) && (HttpMethods.IsPut(method) || HttpMethods.IsDelete(method) || Changes.IsMatch(path));
-                var permission = change ? "productUpdate" : path.EndsWith("/semantics", StringComparison.OrdinalIgnoreCase) ? "productSemanticsRead" : "productOntologyRead";
+                var semantics = path.EndsWith("/semantics", StringComparison.OrdinalIgnoreCase) || path.Contains("/semantics/ossie", StringComparison.OrdinalIgnoreCase);
+                var permission = change ? "productUpdate" : semantics ? "productSemanticsRead" : "productOntologyRead";
                 if (!await access.HasProductPermissionAsync(productId, permission, user, ct))
                 {
                     // another company's product is "not found"; one of ours without the permission is forbidden

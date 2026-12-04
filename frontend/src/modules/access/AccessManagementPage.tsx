@@ -10,6 +10,8 @@ import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
+import { entra, liveSearch, EntraChip } from "@modules/access/EntraDirectory";
+import type { EntraPerson, EntraGroupHit } from "@modules/access/EntraDirectory";
 import { UserUpsert } from "@modules/users/UserUpsert";
 import { AccessRisk } from "@modules/governance/AccessRisk";
 import { PagePlaceholder } from "@elements/PagePlaceholder";
@@ -83,6 +85,7 @@ type TeamRow = {
     permissions: number;
     children: number;
     mine: boolean;
+    linkedTo?: Array<{ id: string; name: string; source: "entra" }>;
 };
 type TeamDetail = {
     team: {
@@ -102,6 +105,18 @@ type TeamDetail = {
         status: string;
         type: "member" | "maintainer";
         addedBy?: string;
+        /** "entra" = comes from a linked Entra group (managed: not removable by hand) */
+        source?: string | null;
+        groups?: Array<string> | null;
+    }>;
+    entraGroups?: Array<{
+        id: string;
+        name: string;
+        linkedBy?: string;
+        linkedAt?: string;
+        memberCount: number;
+        nested: number;
+        lastSyncAt?: string;
     }>;
     permissions: Record<string, Array<string>>;
     inherited: Array<{ key: string; from: string; fromKey: string }>;
@@ -350,7 +365,12 @@ const PeoplePicker: m.ClosureComponent<{
         picked = new Set<string>(),
         type = "member",
         busy = false,
-        error = "";
+        error = "",
+        directory = false;
+    // people from the connected Entra directory, searched live; picking one creates their account if needed
+    const fromEntra = liveSearch<EntraPerson>((x) => entra.searchUsers(x));
+    const pickedEntra = new Map<string, EntraPerson>();
+    entra.connected().then((c) => ((directory = c), m.redraw()));
     api<Array<UserRow>>("/access/users")
         .then((r) => (people = r))
         .catch((e) => (error = errorOf(e)))
@@ -361,6 +381,11 @@ const PeoplePicker: m.ClosureComponent<{
                 (p) =>
                     !attrs.exclude.has(p.id) && (!q || `${p.name} ${p.email}`.toLowerCase().includes(q.toLowerCase())),
             );
+            const shown = new Set(list.map((p) => p.id));
+            const entraList = directory
+                ? fromEntra.results.filter((e) => !e.userId || (!shown.has(e.userId) && !attrs.exclude.has(e.userId)))
+                : [];
+            const count = picked.size + pickedEntra.size;
             return m(
                 Modal,
                 {
@@ -369,31 +394,31 @@ const PeoplePicker: m.ClosureComponent<{
                     icon: "vp:i-[hugeicons--user-add-01]",
                     onclose: attrs.onclose,
                     footer: [
-                        <span data-footer-note>{picked.size ? $L.l4449.replace("%n%", String(picked.size)) : ""}</span>,
+                        <span data-footer-note>{count ? $L.l4449.replace("%n%", String(count)) : ""}</span>,
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={attrs.onclose}>
                             {$L.l4312}
                         </button>,
                         <button
                             type="button"
                             class="vp:btn vp:btn-primary vp:btn-sm"
-                            disabled={!picked.size || busy}
+                            disabled={!count || busy}
                             onclick={() => {
                                 busy = true;
                                 error = "";
-                                attrs
-                                    .onpick([...picked], type)
+                                Promise.all([...pickedEntra.values()].map((e) => (e.userId ? Promise.resolve(e.userId) : entra.resolve(e.id).then((u) => u.id))))
+                                    .then((ids) => attrs.onpick([...new Set([...picked, ...ids])], type))
                                     .then(attrs.onclose)
                                     .catch((e) => (error = errorOf(e)))
                                     .finally(() => ((busy = false), m.redraw()));
                             }}
                         >
                             {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class={$A.icons.ui.plus} />}{" "}
-                            {$L.l4323.replace("%n%", String(picked.size || ""))}
+                            {$L.l4323.replace("%n%", String(count || ""))}
                         </button>,
                     ],
                 },
                 <div data-pick>
-                    {m(ModalSearch, { value: q, placeholder: $L.l4324, oninput: (v) => (q = v) })}
+                    {m(ModalSearch, { value: q, placeholder: $L.l4324, oninput: (v) => ((q = v), directory && fromEntra.run(v)) })}
                     {attrs.withType && (
                         <div data-segment role="radiogroup">
                             {(["member", "maintainer"] as const).map((t) => (
@@ -445,12 +470,182 @@ const PeoplePicker: m.ClosureComponent<{
                                     </button>
                                 </li>
                             ))}
-                            {list.length == 0 && <li data-none>{$L.l4325}</li>}
+                            {entraList.map((e) => (
+                                <li>
+                                    <button
+                                        type="button"
+                                        data-pick-card
+                                        aria-pressed={pickedEntra.has(e.id) ? "true" : "false"}
+                                        onclick={() => (pickedEntra.has(e.id) ? pickedEntra.delete(e.id) : pickedEntra.set(e.id, e))}
+                                    >
+                                        {m(Avatar, { name: e.name })}
+                                        <span data-pick-text>
+                                            <b>{e.name}</b>
+                                            <small>
+                                                {e.email}
+                                                {e.jobTitle && ` · ${e.jobTitle}`}
+                                                {!e.userId && ` · ${$L.l5947}`}
+                                            </small>
+                                        </span>
+                                        {m(EntraChip, e.guest ? { label: $L.l5938 } : {})}
+                                        <i
+                                            data-check
+                                            class={
+                                                pickedEntra.has(e.id)
+                                                    ? "vp:i-[hugeicons--checkmark-square-02]"
+                                                    : "vp:i-[hugeicons--square]"
+                                            }
+                                        />
+                                    </button>
+                                </li>
+                            ))}
+                            {directory && fromEntra.loading && (
+                                <li data-none>
+                                    <i class={$A.icons.ui.spinnerRing} /> {$L.l5944}
+                                </li>
+                            )}
+                            {list.length == 0 && entraList.length == 0 && !fromEntra.loading && <li data-none>{$L.l4325}</li>}
                         </ul>
                     )}
                 </div>,
             );
         },
+    };
+};
+
+/** Link a Microsoft Entra group to a team: search the directory, see what it would change, then link and apply. */
+type LinkPreview = {
+    group: { id: string; name: string; description?: string };
+    add: Array<{ id: string; name: string; email: string }>;
+    remove: Array<{ id: string; name: string; email: string }>;
+    wouldAdd: number;
+    wouldRemove: number;
+    groupMembers: number;
+    notSignedUp: number;
+    nestedGroups: number;
+};
+const EntraGroupLinker: m.ClosureComponent<{
+    teamKey: string;
+    linked: Set<string>;
+    onclose: () => void;
+    onlinked: () => void;
+}> = ({ attrs }) => {
+    const search = liveSearch<EntraGroupHit>((q) => entra.searchGroups(q));
+    let q = "",
+        picked: EntraGroupHit | null = null,
+        preview: LinkPreview | null = null,
+        loading = false,
+        busy = false,
+        error = "";
+    const pick = (g: EntraGroupHit) => {
+        picked = g;
+        preview = null;
+        loading = true;
+        error = "";
+        api<LinkPreview>(`/access/teams/${attrs.teamKey}/entra-groups/preview?groupId=${g.id}`)
+            .then((p) => (preview = p))
+            .catch((e) => (error = errorOf(e)))
+            .finally(() => ((loading = false), m.redraw()));
+    };
+    const names = (list: Array<{ name: string }>) =>
+        list.slice(0, 8).map((x) => x.name).join(", ") + (list.length > 8 ? ` +${list.length - 8}` : "");
+    return {
+        view: () =>
+            m(
+                Modal,
+                {
+                    title: $L.l5921,
+                    subtitle: $L.l5932,
+                    icon: "vp:i-[logos--microsoft-icon]",
+                    onclose: attrs.onclose,
+                    footer: [
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={attrs.onclose}>
+                            {$L.l4312}
+                        </button>,
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
+                            disabled={!preview || busy}
+                            onclick={() => {
+                                busy = true;
+                                error = "";
+                                api(`/access/teams/${attrs.teamKey}/entra-groups`, "POST", { groupId: picked!.id })
+                                    .then(() => (attrs.onlinked(), attrs.onclose()))
+                                    .catch((e) => (error = errorOf(e)))
+                                    .finally(() => ((busy = false), m.redraw()));
+                            }}
+                        >
+                            {busy ? <i class={$A.icons.ui.spinnerRing} /> : <i class="vp:i-[hugeicons--link-01]" />} {$L.l5928}
+                        </button>,
+                    ],
+                },
+                <div data-pick>
+                    {m(ModalSearch, { value: q, placeholder: $L.l5922, oninput: (v) => ((q = v), search.run(v)) })}
+                    {error && <p data-error>{error}</p>}
+                    {search.error && <p data-error>{search.error}</p>}
+                    <ul data-pick-list>
+                        {search.q.length < 2 ? (
+                            <li data-none>{$L.l5937}</li>
+                        ) : search.loading ? (
+                            <li data-none>
+                                <i class={$A.icons.ui.spinnerRing} /> {$L.l5944}
+                            </li>
+                        ) : search.results.length == 0 ? (
+                            <li data-none>{$L.l5934}</li>
+                        ) : (
+                            search.results.map((g) => (
+                                <li>
+                                    <button
+                                        type="button"
+                                        data-pick-card
+                                        disabled={attrs.linked.has(g.id)}
+                                        aria-pressed={picked?.id == g.id ? "true" : "false"}
+                                        onclick={() => pick(g)}
+                                    >
+                                        <span data-avatar>
+                                            <i class="vp:i-[hugeicons--user-group]" />
+                                        </span>
+                                        <span data-pick-text>
+                                            <b>{g.name}</b>
+                                            <small>
+                                                {g.linkedTo.length
+                                                    ? $L.l5935.replace("%name%", g.linkedTo.map((t) => t.name).join(", "))
+                                                    : g.description || g.mail || ""}
+                                            </small>
+                                        </span>
+                                        {m(EntraChip)}
+                                    </button>
+                                </li>
+                            ))
+                        )}
+                    </ul>
+                    {picked && (
+                        <div data-entra-preview>
+                            {loading ? (
+                                <p class="vp:h-12 vp:skeleton vp:rounded-box" />
+                            ) : (
+                                preview && (
+                                    <>
+                                        <p>
+                                            <b data-add>{$L.l5925.replace("%n%", String(preview.wouldAdd))}</b>
+                                            {" · "}
+                                            <b data-remove>{$L.l5926.replace("%n%", String(preview.wouldRemove))}</b>
+                                        </p>
+                                        {preview.add.length > 0 && <small>+ {names(preview.add)}</small>}
+                                        {preview.remove.length > 0 && <small>− {names(preview.remove)}</small>}
+                                        <small>
+                                            {$L.l5927
+                                                .replace("%n%", String(preview.groupMembers))
+                                                .replace("%m%", String(preview.notSignedUp))}
+                                            {preview.nestedGroups > 0 && ` ${$L.l5942.replace("%n%", String(preview.nestedGroups))}.`}
+                                        </small>
+                                    </>
+                                )
+                            )}
+                        </div>
+                    )}
+                </div>,
+            ),
     };
 };
 
@@ -1154,13 +1349,14 @@ const TeamsSection: m.ClosureComponent = () => {
                             <th>{$L.l4358}</th>
                             <th>{$L.l092}</th>
                             <th>{$L.l4359}</th>
+                            <th>{$L.l5920}</th>
                         </tr>
                     </thead>
                     <tbody>
                         {!data
                             ? [1, 2, 3].map(() => (
                                   <tr>
-                                      <td colspan="4">
+                                      <td colspan="5">
                                           <p class="vp:h-6 vp:skeleton" />
                                       </td>
                                   </tr>
@@ -1196,6 +1392,11 @@ const TeamsSection: m.ClosureComponent = () => {
                                       </td>
                                       <td>{t.permissions}</td>
                                       <td>{t.children}</td>
+                                      <td>
+                                          <span data-linked-to>
+                                              {(t.linkedTo ?? []).map((g) => m(EntraChip, { label: g.name }))}
+                                          </span>
+                                      </td>
                                   </tr>
                               ))}
                     </tbody>
@@ -1276,8 +1477,12 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         tab = "members",
         wizard = false,
         picker = false,
+        linker = false,
+        unlinking: { id: string; name: string; remove: number } | null = null,
         confirm = false,
         form = { name: "", description: "", parentKey: "" };
+    let directory = false;
+    entra.connected().then((c) => ((directory = c), m.redraw()));
     const load = () =>
         api<TeamDetail>(`/access/teams/${attrs.id}`)
             .then(
@@ -1373,16 +1578,58 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                         <div data-tab-body>
                             <div data-tools>
                                 <p data-explain>{$L.l4368}</p>
-                                {d.canManageMembers && (
-                                    <button
-                                        type="button"
-                                        class="vp:btn vp:btn-primary vp:btn-sm"
-                                        onclick={() => (picker = true)}
-                                    >
-                                        <i class={$A.icons.ui.plus} /> {$L.l4369}
-                                    </button>
-                                )}
+                                <span data-tools-actions>
+                                    {d.canEdit && !t.everyone && (directory || (d.entraGroups ?? []).length > 0) && (
+                                        <button type="button" class="vp:btn vp:btn-sm" disabled={!directory} title={directory ? "" : $L.l5933} onclick={() => (linker = true)}>
+                                            <i class="vp:i-[logos--microsoft-icon]" /> {$L.l5921}
+                                        </button>
+                                    )}
+                                    {d.canManageMembers && (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-primary vp:btn-sm"
+                                            onclick={() => (picker = true)}
+                                        >
+                                            <i class={$A.icons.ui.plus} /> {$L.l4369}
+                                        </button>
+                                    )}
+                                </span>
                             </div>
+                            {(d.entraGroups ?? []).length > 0 && (
+                                <div data-entra-links>
+                                    <h4>
+                                        <i class="vp:i-[logos--microsoft-icon]" /> {$L.l5931}
+                                    </h4>
+                                    <small>{$L.l5932}</small>
+                                    <ul>
+                                        {d.entraGroups!.map((g) => (
+                                            <li>
+                                                <b>{g.name}</b>
+                                                <small>
+                                                    {$L.l5946.replace("%n%", String(g.memberCount))}
+                                                    {g.nested > 0 && ` · ${$L.l5942.replace("%n%", String(g.nested))}`}
+                                                    {g.linkedBy && ` · ${$L.l5941.replace("%who%", g.linkedBy)}`}
+                                                </small>
+                                                {d!.canEdit && (
+                                                    <button
+                                                        type="button"
+                                                        class="vp:btn vp:btn-ghost vp:btn-xs"
+                                                        onclick={() =>
+                                                            api<{ wouldRemove: number }>(
+                                                                `/access/teams/${attrs.id}/entra-groups/preview?groupId=${g.id}&unlink=true`,
+                                                            )
+                                                                .then((p) => ((unlinking = { id: g.id, name: g.name, remove: p.wouldRemove }), m.redraw()))
+                                                                .catch((e) => ((error = errorOf(e)), m.redraw()))
+                                                        }
+                                                    >
+                                                        {$L.l5929}
+                                                    </button>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
                             <table data-am-table>
                                 <thead>
                                     <tr>
@@ -1403,6 +1650,11 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                         </a>
                                                         <small>{x.email}</small>
                                                     </span>
+                                                    {x.source == "entra" && (
+                                                        <span title={`${$L.l5924}${x.groups?.length ? ` (${x.groups.join(", ")})` : ""}`}>
+                                                            {m(EntraChip)}
+                                                        </span>
+                                                    )}
                                                 </span>
                                             </td>
                                             <td>
@@ -1434,7 +1686,7 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                                 )}
                                             </td>
                                             <td>
-                                                {d!.canManageMembers && (
+                                                {d!.canManageMembers && x.source != "entra" && (
                                                     <button
                                                         type="button"
                                                         class="vp:btn vp:btn-ghost vp:btn-xs"
@@ -1609,6 +1861,42 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                     members: [...current(), ...ids.map((id) => ({ userId: id, type }))],
                                 }).then((r) => ((d = r), m.redraw())),
                         })}
+                    {linker &&
+                        m(EntraGroupLinker, {
+                            teamKey: attrs.id,
+                            linked: new Set((d.entraGroups ?? []).map((g) => g.id)),
+                            onclose: () => (linker = false),
+                            onlinked: () => load(),
+                        })}
+                    {unlinking &&
+                        m(
+                            Modal,
+                            {
+                                title: $L.l5930.replace("%name%", unlinking.name),
+                                subtitle: unlinking.remove ? $L.l5945.replace("%n%", String(unlinking.remove)) : $L.l5936,
+                                icon: "vp:i-[logos--microsoft-icon]",
+                                onclose: () => (unlinking = null),
+                                footer: [
+                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={() => (unlinking = null)}>
+                                        {$L.l4312}
+                                    </button>,
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        onclick={() => {
+                                            const g = unlinking!;
+                                            unlinking = null;
+                                            api(`/access/teams/${attrs.id}/entra-groups/${g.id}`, "DELETE")
+                                                .then(() => load())
+                                                .catch((e) => ((error = errorOf(e)), m.redraw()));
+                                        }}
+                                    >
+                                        {$L.l5929}
+                                    </button>,
+                                ],
+                            },
+                            <div />,
+                        )}
                     {confirm &&
                         m(ConfirmDelete, {
                             what: $L.l4382,

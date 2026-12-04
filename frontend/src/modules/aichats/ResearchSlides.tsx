@@ -149,7 +149,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
             }
         }
     }
-    return slides;
+    return slides.filter((sl: any) => sl.kind != "section" || sl.lead || (sl.html ?? "").trim() || sl.visual);
 };
 
 /** Long findings shrink to fit their slide instead of being cut off (down to a readable minimum). */
@@ -517,8 +517,9 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                 <ol data-slides-thumbs oncreate={({ dom }) => (strip = dom as HTMLElement)}>
                     {slides.map((s, k) => (
                         <li data-thumb={k}>
-                            <button type="button" data-n={k + 1} aria-current={k == index ? "true" : "false"} title={s.title} onclick={() => go(k)}>
-                                <figure>
+                            <button type="button" aria-current={k == index ? "true" : "false"} title={s.title} onclick={() => go(k)}>
+                                <small data-thumb-n>{k + 1}</small>
+                                <figure style={{ aspectRatio: "16 / 9" }}>
                                     {thumbs.get(k) ? <img src={thumbs.get(k)} alt="" /> : <b>{s.title}</b>}
                                     <span>{k + 1}</span>
                                 </figure>

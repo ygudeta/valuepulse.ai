@@ -427,3 +427,44 @@
         @apply vp:mr-2 vp:text-xs;
     }
 }
+
+/** Access management → Sign-in security → Microsoft Entra directory */
+[data-directory] {
+    h3 {
+        @apply vp:flex vp:items-center vp:gap-2;
+    }
+    [data-dir-chip] {
+        @apply vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs vp:font-medium;
+        &[data-dir-chip="connected"] {
+            @apply vp:bg-success/15 vp:text-success;
+        }
+        &[data-dir-chip="pending"] {
+            @apply vp:bg-warning/15 vp:text-warning;
+        }
+        &[data-dir-chip="error"] {
+            @apply vp:bg-error/15 vp:text-error;
+        }
+    }
+    [data-dir-grid],
+    [data-dir-connect] {
+        @apply vp:flex vp:flex-col vp:items-start vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-3;
+    }
+    dl {
+        @apply vp:grid vp:w-full vp:gap-x-6 vp:gap-y-2 vp:sm:grid-cols-2;
+        dt {
+            @apply vp:text-xs vp:opacity-60;
+        }
+        dd {
+            @apply vp:flex vp:flex-col vp:text-sm;
+        }
+        small {
+            @apply vp:text-xs vp:opacity-70;
+        }
+        code {
+            @apply vp:break-all vp:font-mono vp:text-xs;
+        }
+    }
+    [data-dir-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+}

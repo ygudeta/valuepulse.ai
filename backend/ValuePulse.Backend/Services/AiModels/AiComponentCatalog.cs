@@ -163,6 +163,7 @@ public static class AiComponentCatalog
             new("collab-mail", "CollabIQ Mail Writer", "Agent", "collab", "CollabIQ", "tier3", "Drafts emails from a short description, in the sender's voice."),
             new("column-facts-agent", "Column Facts Agent", "Agent", "metadata", "Metadata", "tier2", "Drafts each column's short label and rule of use from its observed profile (people can confirm)."),
             new("value-meaning-agent", "Value Meaning Agent", "Agent", "metadata", "Metadata", "tier2", "Drafts what each stored value of a categorical column means (people can certify it)."),
+            new("semantic-model-coauthor", "Semantic Model Co-author", "Agent", "metadata", "Metadata", "tier1", "Revises a product's or table's Ossie semantic model YAML on request before it is certified."),
             new("metric-discovery-agent", "Metric Discovery Agent", "Agent", "metadata", "Metadata", "tier2", "Finds the measures and dimensions when a table's semantic view is built."),
             new("product-description-generator", "Product Description Generator", "Tool", "products", "Products", "tier2", "Suggests names and descriptions for data products and 360 products."),
             new("explorer-description-generator", "Explorer Description Generator", "Tool", "products", "Products", "tier2", "Describes a saved Explorer query."),

@@ -3002,3 +3002,52 @@
         @apply vp:flex vp:justify-end vp:gap-2;
     }
 }
+
+/** Microsoft Entra: "from Entra" chip, linked groups on a team, link preview */
+[data-entra-chip] {
+    @apply vp:inline-flex vp:shrink-0 vp:items-center vp:gap-1 vp:rounded-full vp:bg-info/12 vp:px-2 vp:py-0.5 vp:text-[11px] vp:font-medium vp:not-italic vp:text-info;
+    i {
+        @apply vp:size-3;
+    }
+}
+.AccessManagement {
+    [data-linked-to] {
+        @apply vp:flex vp:flex-wrap vp:gap-1;
+    }
+    [data-tools-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+    [data-entra-links] {
+        @apply vp:mb-3 vp:flex vp:flex-col vp:gap-1 vp:rounded-box vp:border vp:border-base-content/8 vp:p-3;
+        h4 {
+            @apply vp:flex vp:items-center vp:gap-2 vp:text-sm vp:font-semibold;
+        }
+        > small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+        ul {
+            @apply vp:mt-1 vp:flex vp:flex-col vp:gap-1;
+        }
+        li {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+            small {
+                @apply vp:flex-1 vp:text-xs vp:text-base-content/55;
+            }
+        }
+    }
+    [data-who] [data-entra-chip] {
+        @apply vp:ml-2;
+    }
+}
+[data-entra-preview] {
+    @apply vp:flex vp:flex-col vp:gap-1 vp:rounded-xl vp:border vp:border-base-content/8 vp:bg-base-200/40 vp:p-3 vp:text-sm;
+    [data-add] {
+        @apply vp:text-success;
+    }
+    [data-remove] {
+        @apply vp:text-error;
+    }
+    small {
+        @apply vp:text-xs vp:text-base-content/65;
+    }
+}

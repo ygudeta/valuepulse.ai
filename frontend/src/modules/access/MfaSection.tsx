@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { DirectoryCard } from "@modules/access/EntraDirectory";
 
 /** Access management → Sign-in security: who must use two-step verification, the grace period, and everyone's status. */
 
@@ -241,6 +242,7 @@ export const MfaSection: m.ClosureComponent = () => {
                         )}
                     </fieldset>
                     {m(OrgSignInCard)}
+                    {m(DirectoryCard)}
                     <div data-mfa-people-head>
                         <h3>
                             {$L.l037} · {on}/{data?.users.length ?? 0} {$L.l5497.toLowerCase()}

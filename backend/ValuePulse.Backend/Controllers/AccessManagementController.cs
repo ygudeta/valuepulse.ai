@@ -391,6 +391,7 @@ public sealed partial class AccessManagementController : ControllerBase
                 permissions = t.Permissions.Sum(kv => kv.Value.Count),
                 children = teams.Count(c => c.ParentKey == t.Key),
                 mine = t.Everyone || t.Members.Any(m => m.UserId == _me.UserId),
+                linkedTo = (t.EntraGroups ?? new()).Select(g => new { id = g.GroupId, name = g.Name, source = EntraGroupLink.Source }),
             }),
             canCreate = Can("roles", "roleCreate"),
         });
@@ -448,7 +449,15 @@ public sealed partial class AccessManagementController : ControllerBase
                 id = u.Id.ToString(), name = u.Name, email = u.Email, status = u.Status, image = u.Image,
                 type = team.Everyone ? "member" : team.Members.First(m => m.UserId == u.Id).Type,
                 addedBy = team.Everyone ? null : team.Members.First(m => m.UserId == u.Id).By,
+                source = team.Everyone ? null : team.Members.First(m => m.UserId == u.Id).Source,
+                groups = team.Everyone ? null : (team.Members.First(m => m.UserId == u.Id).Groups ?? new())
+                    .Select(g => (team.EntraGroups ?? new()).FirstOrDefault(l => l.GroupId == g)?.Name ?? g).ToList(),
             }).OrderBy(m => m.type != "maintainer").ThenBy(m => m.name),
+            entraGroups = (team.EntraGroups ?? new()).Select(g => new
+            {
+                id = g.GroupId, name = g.Name, linkedBy = g.LinkedBy, linkedAt = g.LinkedAt, memberCount = g.MemberCount,
+                nested = g.NestedGroupIds.Count, lastSyncAt = g.LastSyncAt,
+            }),
             permissions = team.Permissions,
             inherited,
             catalog = Catalog(),
@@ -546,8 +555,13 @@ public sealed partial class AccessManagementController : ControllerBase
         bool touchesMe = (before.ContainsKey(_me.UserId) != ids.Contains(_me.UserId))
                          || (before.TryGetValue(_me.UserId, out var mine) && wanted.Any(w => w.Id == _me.UserId && w.Type != mine.Type));
         if (touchesMe) return Deny("You can't change your own membership. Ask another administrator or maintainer.");
+        // members from a linked Entra group follow the directory: they leave when they leave the group there
+        var droppedManaged = before.Values.Where(m => m.Managed && !ids.Contains(m.UserId)).ToList();
+        if (droppedManaged.Count > 0)
+            return BadRequest(new { message = "People who come from a linked Microsoft Entra group can't be removed here. Remove them from the group in Entra, or unlink the group." });
         var copy = Clone(team);
-        copy.Members = wanted.Select(w => before.TryGetValue(w.Id, out var m) && m.Type == w.Type ? m
+        copy.Members = wanted.Select(w => before.TryGetValue(w.Id, out var m)
+            ? (m.Type == w.Type ? m : new AccessTeamMember { UserId = w.Id, Type = w.Type, By = Me, At = DateTime.UtcNow, Source = m.Source, Groups = m.Groups?.ToList() })
             : new AccessTeamMember { UserId = w.Id, Type = w.Type, By = Me, At = DateTime.UtcNow }).ToList();
         var lockout = await _guard.LockoutReasonAsync(_me.CompanyId, teams: list => list.Select(t => t.Key == key ? copy : t).ToList());
         if (lockout != null) return Deny(lockout);
@@ -557,13 +571,8 @@ public sealed partial class AccessManagementController : ControllerBase
 
     // ------------------------------------------------------------------ helpers
 
-    private static AccessTeamDoc Clone(AccessTeamDoc t) => new()
-    {
-        Key = t.Key, CompanyId = t.CompanyId, Name = t.Name, Description = t.Description, ParentKey = t.ParentKey, Everyone = t.Everyone,
-        Permissions = t.Permissions.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
-        Members = t.Members.Select(m => new AccessTeamMember { UserId = m.UserId, Type = m.Type, By = m.By, At = m.At }).ToList(),
-        CreatedBy = t.CreatedBy, CreatedAt = t.CreatedAt,
-    };
+    // a full copy: keeps the team's linked Entra groups and where each membership comes from
+    private static AccessTeamDoc Clone(AccessTeamDoc t) => t.Copy();
 
     private static (List<(string Scope, string Perm)> Keys, string? Bad) ParseKeys(IEnumerable<string> keys)
     {

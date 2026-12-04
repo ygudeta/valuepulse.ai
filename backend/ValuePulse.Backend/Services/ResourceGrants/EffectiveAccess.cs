@@ -26,6 +26,21 @@ public sealed class AccessTeamDoc : ArangoVertex
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
     [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>
+    /// Microsoft Entra groups linked to the team (automatic identity management): their members, nested groups
+    /// included, are the team's managed members (source "entra"), kept in step at sign-in and by the directory sync.
+    /// </summary>
+    [JsonPropertyName("entraGroups")] public List<EntraGroupLink> EntraGroups { get; set; } = new();
+
+    /// <summary>A deep copy (teams from the cache are shared: change a copy, then save it).</summary>
+    public AccessTeamDoc Copy() => new()
+    {
+        Key = Key, CompanyId = CompanyId, Name = Name, Description = Description, ParentKey = ParentKey, Everyone = Everyone,
+        Permissions = Permissions.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
+        Members = Members.Select(m => m.Copy()).ToList(),
+        CreatedBy = CreatedBy, CreatedAt = CreatedAt, UpdatedAt = UpdatedAt,
+        EntraGroups = (EntraGroups ?? new()).Select(g => g.Copy()).ToList(),
+    };
 }
 
 public sealed class AccessTeamMember
@@ -35,6 +50,35 @@ public sealed class AccessTeamMember
     [JsonPropertyName("type")] public string Type { get; set; } = "member";
     [JsonPropertyName("by")] public string? By { get; set; }
     [JsonPropertyName("at")] public DateTime At { get; set; } = DateTime.UtcNow;
+    /// <summary>null = added by hand; "entra" = managed: comes from a linked Entra group and can't be removed by hand.</summary>
+    [JsonPropertyName("source")] public string? Source { get; set; }
+    /// <summary>For managed members: the linked Entra group ids they are in (directly or through nested groups).</summary>
+    [JsonPropertyName("groups")] public List<string>? Groups { get; set; }
+
+    [JsonIgnore] public bool Managed => Source == EntraGroupLink.Source;
+
+    public AccessTeamMember Copy() => new() { UserId = UserId, Type = Type, By = By, At = At, Source = Source, Groups = Groups?.ToList() };
+}
+
+/// <summary>An Entra group linked to a team.</summary>
+public sealed class EntraGroupLink
+{
+    public const string Source = "entra";
+    [JsonPropertyName("groupId")] public string GroupId { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("linkedBy")] public string? LinkedBy { get; set; }
+    [JsonPropertyName("linkedAt")] public DateTime LinkedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Groups nested in it (any depth), watched for changes too.</summary>
+    [JsonPropertyName("nestedGroupIds")] public List<string> NestedGroupIds { get; set; } = new();
+    /// <summary>People in the group (nested included) at the last sync, with or without a ValuePulse account.</summary>
+    [JsonPropertyName("memberCount")] public int MemberCount { get; set; }
+    [JsonPropertyName("lastSyncAt")] public DateTime? LastSyncAt { get; set; }
+
+    public EntraGroupLink Copy() => new()
+    {
+        GroupId = GroupId, Name = Name, LinkedBy = LinkedBy, LinkedAt = LinkedAt, NestedGroupIds = NestedGroupIds.ToList(),
+        MemberCount = MemberCount, LastSyncAt = LastSyncAt,
+    };
 }
 
 public sealed class AccessTeamService

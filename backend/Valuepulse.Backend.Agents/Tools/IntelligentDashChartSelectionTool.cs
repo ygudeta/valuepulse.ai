@@ -433,6 +433,8 @@ namespace Valuepulse.Backend.Agents.Tools
                 && pc.MetricCount >= 1) chartType = "heatmap";
             // a handful of named points (cities, hub types) is compared, not correlated: bars read it at a glance
             if (chartType is "scatter" or "bubble" && pc.RowCount <= 12 && pc.FirstDimension != null) chartType = "bar";
+            // measures by hour / month / weekday are a sequence of columns, not a correlation
+            if (chartType is "scatter" or "bubble" && pc.DimCount == 1 && IntelligentChartSelectionTool.TimePartName.IsMatch(pc.FirstDimension?.Name ?? "")) chartType = "bar";
             // a funnel reads as ordered stages that narrow; categories that aren't stages (hub type, region) are a bar
             if (chartType == "funnel" && !System.Text.RegularExpressions.Regex.IsMatch(
                     $"{pc.FirstDimension?.Name} {ctx.QueryResult?.Title}", "stage|step|funnel|phase|pipeline|journey|conversion",

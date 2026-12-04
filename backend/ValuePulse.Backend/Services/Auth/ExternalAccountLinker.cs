@@ -13,13 +13,16 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
     private readonly AppDbContext _db;
     private readonly AuthProvisioningOptions _provisioning;
     private readonly ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? _settings;
+    private readonly ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync? _directory;
 
     public ExternalAccountLinker(AppDbContext db, IOptions<AuthProvisioningOptions> provisioning,
-        ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? settings = null)
+        ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsService? settings = null,
+        ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync? directory = null)
     {
         _db = db;
         _provisioning = provisioning.Value;
         _settings = settings;
+        _directory = directory;
     }
 
     public async Task<LinkedUserResult> LinkOrGetUserAsync(
@@ -86,7 +89,7 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
 
             // joining a company that registered this tenant / Workspace domain and allows people to join on their own
             if (user is null)
-                user = await AutoJoinAsync(provider, tenant, facts, email, name, picture, cancellationToken);
+                user = await AutoJoinAsync(provider, tenant, facts, email, name, picture, cancellationToken, oid: providerKey.Contains(':') ? providerKey.Split(':', 2)[1] : providerKey);
 
             if (user is null && _provisioning.AutoProvisionUsers && !isMicrosoft && facts.EmailVerified != false)
             {
@@ -122,6 +125,14 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
             await _db.SaveChangesAsync(cancellationToken);
         }
 
+        // automatic identity management: a connected Entra directory refuses disabled accounts and keeps the
+        // person's team memberships from linked groups current (this may also bring back an account it deactivated)
+        if (isMicrosoft && _directory != null && !string.IsNullOrEmpty(tenant))
+        {
+            var check = await _directory.OnMicrosoftSignInAsync(user, tenant, key.Contains(':') ? key.Split(':', 2)[1] : providerKey, cancellationToken);
+            if (check.Blocked) throw new UnauthorizedAccessException(check.Message ?? "This account is not allowed to sign in.");
+        }
+
         if (IsBlockedStatus(user.Status))
             throw new UnauthorizedAccessException("This account is not allowed to sign in.");
 
@@ -143,7 +154,7 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
         return facts.EmailVerified != false;
     }
 
-    private async Task<UserDB?> AutoJoinAsync(string provider, string? tenant, IdpFacts facts, string email, string? name, string? picture, CancellationToken ct)
+    private async Task<UserDB?> AutoJoinAsync(string provider, string? tenant, IdpFacts facts, string email, string? name, string? picture, CancellationToken ct, string? oid = null)
     {
         if (_settings == null) return null;
         ValuePulse.Backend.API.Services.ResourceGrants.GovernanceSettingsDoc? owner = null;
@@ -153,7 +164,12 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
                  && facts.EmailVerified == true && !string.IsNullOrWhiteSpace(facts.GoogleDomain)
                  && email.EndsWith("@" + facts.GoogleDomain, StringComparison.OrdinalIgnoreCase))
             owner = await _settings.OwnerOfAsync(null, facts.GoogleDomain);
-        if (owner is not { AutoJoin: true } || owner.CompanyId <= 0) return null;
+        if (owner == null || owner.CompanyId <= 0) return null;
+        // without auto-join, people in a group linked to one of the company's teams still join (just-in-time, as with
+        // Databricks' automatic identity management): the directory says they belong
+        if (!owner.AutoJoin && !(_directory != null && !string.IsNullOrEmpty(tenant) && !string.IsNullOrEmpty(oid)
+                                 && await _directory.InLinkedGroupAsync(owner.CompanyId, tenant, oid, ct)))
+            return null;
         return await CreateUserAsync(owner.CompanyId, await ResolveProvisionRoleIdAsync(owner.CompanyId, ct, forceNewMember: true), email, name, picture, ct);
     }
 
@@ -196,9 +212,17 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
             if (named != null) return named.Id;
         }
 
-        // otherwise "New member": no permissions of its own. New people start with what the company's Everyone team
-        // gives everyone (by default: browse the product catalog without reading data, and WorkIQ); the rest is granted.
-        var baseline = await _db.Roles.Where(r => r.CompanyId == companyId && r.Name == NewMemberRole).OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken);
+        return await NewMemberRoleIdAsync(_db, companyId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The company's "New member" role (created on first use): no permissions of its own. New people start with what
+    /// the company's Everyone team gives everyone (by default: browse the product catalog without reading data, and
+    /// WorkIQ); the rest is granted.
+    /// </summary>
+    public static async Task<long> NewMemberRoleIdAsync(AppDbContext db, long companyId, CancellationToken cancellationToken = default)
+    {
+        var baseline = await db.Roles.Where(r => r.CompanyId == companyId && r.Name == NewMemberRole).OrderBy(r => r.Id).FirstOrDefaultAsync(cancellationToken);
         if (baseline != null) return baseline.Id;
         baseline = new RoleDB
         {
@@ -206,8 +230,8 @@ public sealed class ExternalAccountLinker : IExternalAccountLinker
             Note = "Given to people when they first sign in. Holds no permissions itself: everyone starts with the Everyone team's baseline.",
             Scopes = new Dictionary<string, List<string>>(),
         };
-        _db.Roles.Add(baseline);
-        await _db.SaveChangesAsync(cancellationToken);
+        db.Roles.Add(baseline);
+        await db.SaveChangesAsync(cancellationToken);
         return baseline.Id;
     }
 

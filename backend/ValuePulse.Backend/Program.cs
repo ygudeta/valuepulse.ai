@@ -155,6 +155,13 @@ namespace ValuePulse.Backend
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.ResourceGrants.BoardAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.EffectiveAccessService>();
+            // automatic identity management: users and groups read from a connected Microsoft Entra directory (Graph, app-only)
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.EntraId.EntraGraphDirectory>(c => c.Timeout = TimeSpan.FromSeconds(60));
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IEntraDirectory>(sp => sp.GetRequiredService<ValuePulse.Backend.API.Services.EntraId.EntraGraphDirectory>());
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IDirectoryStateStore, ValuePulse.Backend.API.Services.EntraId.DirectoryStateStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IDirectoryLockoutCheck, ValuePulse.Backend.API.Services.EntraId.DirectoryLockoutCheck>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.IDirectoryAudit, ValuePulse.Backend.API.Services.EntraId.DirectoryAudit>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IEffectivePermissionsService, ValuePulse.Backend.API.Services.ResourceGrants.EffectivePermissionsService>();
 
             builder.Services.Configure<WorkflowSampleSeedOptions>(builder.Configuration.GetSection(WorkflowSampleSeedOptions.SectionName));
@@ -565,6 +572,7 @@ namespace ValuePulse.Backend
             builder.Services.AddHostedService<BackgroundWorker>();
             builder.Services.AddScoped<ISemanticViewService, SemanticViewService>();
             builder.Services.AddScoped<ISemanticViewRepository, ArangoSemanticViewRepository>();
+            builder.Services.AddScoped<OssieSemanticsService>();
 
             builder.Services.AddScoped<ISemanticJobScheduler, HangfireSemanticJobScheduler>();
             builder.Services.AddTransient<SemanticJobService>();
@@ -950,6 +958,10 @@ namespace ValuePulse.Backend
             // PulseBI: KPI alerts and emailed dashboards that are due, each run as the person who set it up
             RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.BoardDelivery.BoardDeliveryService>(
                 "board-deliveries", s => s.RunDueAsync(), "*/5 * * * *");
+
+            // Microsoft Entra directories: accounts disabled there and changes to linked groups, between sign-ins
+            RecurringJob.AddOrUpdate<ValuePulse.Backend.API.Services.EntraId.EntraDirectorySync>(
+                "entra-directory-sync", s => s.SyncAllAsync(), "*/15 * * * *");
 
             // Reconcile jobs stuck in Running/Queued (process restart, abandoned, or deleted Hangfire jobs).
             RecurringJob.AddOrUpdate<JobStatusSweeperService>(

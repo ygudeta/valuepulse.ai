@@ -10,6 +10,7 @@ const pause = (ms) => page.waitForTimeout(ms);
 let n = 0;
 const step = async (name) => { console.log(new Date().toISOString().slice(11, 19), "▸", name); if (REHEARSE) await page.screenshot({ path: `${out}/${String(++n).padStart(2, "0")}-${name}.png` }); };
 const section = async (name, fn) => {
+    if (process.env.ONLY_WORK && name != "work") return;
     try { await fn(); }
     catch (e) { console.log("SKIPPED", name + ":", String(e.message || e).split("\n")[0]); await page.screenshot({ path: `${out}/skipped-${name}.png` }).catch(() => {}); }
 };
@@ -111,6 +112,41 @@ try {
         await fast(8, async () => { await pause(4000); await answered(600000, 6000); await pause(4000); });
         await step("deck");
         await pause(5000);
+    });
+    // 5. Work mode: a finished file, researched and written
+    await section("work", async () => {
+        if (process.env.ONLY_WORK) await fast(0, async () => { await page.goto(BASE + "/", { waitUntil: "domcontentloaded" }); await pause(9000); });
+        else await fast(0, async () => { await page.goto(BASE + "/", { waitUntil: "domcontentloaded" }); await pause(8000); });
+        await say("Work mode: ask for a finished file instead of an answer", 300);
+        await click(page, page.locator("[data-mode-switch] [role=tab]").filter({ hasText: "Work" }).first());
+        await pause(2000);
+        await step("work-mode");
+        const box = page.locator("textarea:visible").last();
+        await click(page, box);
+        await box.type("@US Airline", { delay: 70 });
+        await pause(2200);
+        const opt = page.getByText(/^US Airline Operations 360$/).last();
+        if (await opt.isVisible().catch(() => false)) { await click(page, opt); await pause(800); } else console.log("no product picker");
+        await box.type(" A one-page Word brief for the COO on SFO departure delays: what is driving them and what to do next.", { delay: 22 });
+        await pause(600);
+        await page.keyboard.press("Enter");
+        await say("PulseIQ plans the storyline, researches the data and the web in parallel, then writes", 300);
+        await fast(14, async () => {
+            await pause(20000);
+            await step("work-planning");
+            for (let i = 0; i < 160; i++) {
+                await pause(3000);
+                const done = await page.evaluate(() => [...document.querySelectorAll("button, a")].some((b) => b.offsetParent && /^(Open in WorkIQ|Open|Download|Edit in WorkIQ)/.test(b.textContent.trim())) && ![...document.querySelectorAll("textarea")].some((t) => t.offsetParent && /^Working/i.test(t.placeholder || "")));
+                if (done) break;
+            }
+            await pause(5000);
+        });
+        await step("work-done");
+        await say("A finished Word document: KPI tiles, editable charts and a 'Based on' line under every visual", 300);
+        await pause(5000);
+        await toEnd();
+        await step("work-end");
+        await pause(3000);
     });
     await say("PulseIQ. Your company's data and the whole web, in one answer", 4500);
 } catch (e) {

@@ -42,13 +42,26 @@ const newFile = async (kind) => {
     if (await blank.count()) await click(page, blank); else await click(page, page.getByText(kind, { exact: true }).first());
     await pause(8000);
 };
-const askPanel = async (text) => {
+let deckUrl = "";
+const askPanel = async (text, product = true) => {
     const box = page.getByPlaceholder(/Ask PulseIQ/).last();
     await click(page, box);
+    if (product) {
+        await box.type("@US Airline", { delay: 70 });
+        await pause(2200);
+        const opt = page.getByText(/^US Airline Operations 360$/).last();
+        if (await opt.isVisible().catch(() => false)) { await click(page, opt); await pause(800); } else console.log("no product picker");
+        await box.type(" ", { delay: 30 });
+    }
     await box.type(text, { delay: 22 });
     await pause(500);
     await page.keyboard.press("Enter");
-    await fast(8, () => settle(300000));
+    await fast(10, async () => {
+        await pause(5000);
+        const busy = () => page.evaluate(() => /Researching your data|Writing|Planning|Thinking|Reading/i.test([...document.querySelectorAll("[data-ai-panel], aside, [class*='assistant'], [class*='Assistant']")].map((e) => e.innerText).join(" ")) || [...document.querySelectorAll("button")].some((b) => b.offsetParent && /^Stop/.test(b.textContent.trim())));
+        for (let i = 0; i < 160 && (await busy()); i++) await pause(2500);
+        await settle(120000);
+    });
 };
 
 try {
@@ -69,7 +82,7 @@ try {
         await newFile("Document");
         await step("blank-doc");
         await say("A blank page and a deadline: ask PulseIQ to write it from the data product", 300);
-        await askPanel("Write a one-page brief for the COO on SFO departure delays, using our US Airline Operations 360 data: KPI tiles, a chart, a short table and what to do next.");
+        await askPanel("Write a one-page brief for the COO on SFO departure delays: KPI tiles, a chart, a short table and what to do next.");
         await step("doc-written");
         await pause(4000);
         await glide(page, 1000, 500, 600);
@@ -80,7 +93,7 @@ try {
 
     // ---------------------------------------------------------------- 3. lineage and where it is stored
     await section("details", async () => {
-        await click(page, page.getByRole("button", { name: /^File$/ }).first());
+        await click(page, page.getByText("File", { exact: true }).locator("visible=true").first());
         await pause(1000);
         await click(page, page.getByText("Details", { exact: true }).first());
         await pause(3500);
@@ -89,7 +102,7 @@ try {
         await pause(5000);
         await page.keyboard.press("Escape");
         await pause(800);
-        await click(page, page.getByRole("button", { name: /^File$/ }).first());
+        await click(page, page.getByText("File", { exact: true }).locator("visible=true").first());
         await pause(1000);
         await page.getByText("Download", { exact: true }).first().hover();
         await pause(1500);
@@ -104,7 +117,7 @@ try {
         await newFile("Spreadsheet");
         await step("blank-sheet");
         await say("Spreadsheets: PulseIQ fills the sheet from the data and suggests formulas, a pivot and a chart", 300);
-        await askPanel("Build a sheet of flights, average departure delay and cancellation rate by airline from US Airline Operations 360, then add a chart.");
+        await askPanel("Build a sheet of flights, average departure delay and cancellation rate by airline, then add a chart.");
         await step("sheet-written");
         await pause(4000);
     });
@@ -114,20 +127,54 @@ try {
         await newFile("Presentation");
         await step("blank-deck");
         await say("Presentations: a deck for Thursday's COO review, charts native and editable", 300);
-        await askPanel("Make a 5-slide COO review deck on SFO departure delays from US Airline Operations 360, with charts.");
+        await askPanel("Make a 5-slide COO review deck on SFO departure delays, with charts.");
         await step("deck-written");
-        await pause(4000);
+        await pause(3000);
+        deckUrl = page.url();
     });
 
     // ---------------------------------------------------------------- 6. the wiki
     await section("wiki", async () => {
-        await fast(0, async () => { await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" }); await pause(6000); });
-        await click(page, page.getByText("Wiki", { exact: true }).first());
+        await fast(0, async () => { await page.goto(BASE + "/workiq/wiki", { waitUntil: "domcontentloaded" }); await pause(6000); });
+        await step("wiki-home");
+        await say("Wiki: the team's runbooks and how-tos, with PulseIQ as co-author", 300);
+        await click(page, page.getByRole("button", { name: /New space/ }).first());
+        await pause(2000);
+        await step("new-space");
+        const name = page.locator("input:visible").first();
+        await click(page, name);
+        await name.type("Network Operations", { delay: 40 });
+        await pause(600);
+        await click(page, page.getByRole("button", { name: /^(Create|Save|Create space)/ }).last());
+        await pause(5000);
+        await step("space");
+        await click(page, page.getByRole("button", { name: /New page/ }).first());
+        await pause(2500);
+        await step("new-page");
+        await say("Start from a template: Runbook", 300);
+        await click(page, page.getByText("Runbook", { exact: true }).last());
         await pause(4000);
-        await step("wiki");
-        await say("And a team wiki for how the network runs", 2500);
+        await step("runbook");
+        const title = page.locator("[data-wiki-main] input:visible, article input:visible").first();
+        await click(page, title);
+        await page.keyboard.press("Meta+A");
+        await title.type("SFO turn buffer runbook", { delay: 40 });
+        console.log("title now", await title.inputValue().catch(() => "?"));
+        await pause(800);
+        await click(page, page.getByRole("button", { name: /Ask PulseIQ/ }).first());
+        await pause(2500);
+        await step("wiki-ai");
+        await click(page, page.getByText("Draft this page", { exact: true }).first());
+        await fast(8, () => settle(240000));
+        await step("wiki-drafted");
+        await pause(4000);
+        await click(page, page.getByRole("button", { name: /^Save/ }).first());
+        await pause(3000);
+        await step("wiki-saved");
     });
 
+    // ---------------------------------------------------------------- 6b. storage, from the WorkIQ home
+    await fast(0, async () => { await page.goto(BASE + "/workiq", { waitUntil: "domcontentloaded" }); await pause(6000); });
     // ---------------------------------------------------------------- 7. storage
     await section("storage", async () => {
         await click(page, page.getByText("Manage storage", { exact: true }).first());
@@ -137,6 +184,20 @@ try {
         await pause(5000);
         await page.keyboard.press("Escape");
     });
+    // ---------------------------------------------------------------- 8. present the deck
+    await section("present", async () => {
+        if (!deckUrl) throw new Error("no deck");
+        await fast(0, async () => { await page.goto(deckUrl, { waitUntil: "domcontentloaded" }); await pause(9000); });
+        await say("And present it: the deck, full screen", 300);
+        await click(page, page.getByText("Slideshow", { exact: true }).first());
+        await pause(4000);
+        await step("present");
+        for (let i = 0; i < 4; i++) { await page.keyboard.press("ArrowRight"); await pause(3500); }
+        await step("present-end");
+        await page.keyboard.press("Escape");
+        await pause(1000);
+    });
+    await say("WorkIQ. From blank page to boardroom, on your company's data and in your company's cloud", 4500);
 } catch (e) {
     console.log("FAILED:", String(e.message || e).split("\n")[0]);
     await page.screenshot({ path: `${out}/failed.png` }).catch(() => {});

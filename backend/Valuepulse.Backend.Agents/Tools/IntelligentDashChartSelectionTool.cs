@@ -283,7 +283,7 @@ namespace Valuepulse.Backend.Agents.Tools
                 case "Composition":
                     if (pc.DimCount == 2 && pc.MetricCount >= 1)
                     {
-                        bool bothManageable = pc.Dimensions.All(d => d.CardinalityClass is "Low" or "Medium");
+                        bool bothManageable = pc.Dimensions.All(d => d.CardinalityClass is "Low" or "Medium" && d.DistinctCount >= 3); // a 2-value column is a split, not a grid axis
                         // weekday x hour (7 x 24) is the classic heatmap, whatever the hour's cardinality class
                         bool weekHour = pc.Dimensions.Any(d => System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", "hour", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                                         && pc.Dimensions.Any(d => System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", "weekday|day_of_week|dow", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
@@ -354,7 +354,7 @@ namespace Valuepulse.Backend.Agents.Tools
             // 2 dims + 1 metric -> heatmap or series bar
             if (pc.DimCount == 2 && pc.MetricCount >= 1)
             {
-                bool bothMedium = pc.Dimensions.All(d => d.CardinalityClass is "Low" or "Medium");
+                bool bothMedium = pc.Dimensions.All(d => d.CardinalityClass is "Low" or "Medium" && d.DistinctCount >= 3);
                 return bothMedium ? "heatmap" : "bar";
             }
 
@@ -426,6 +426,8 @@ namespace Valuepulse.Backend.Agents.Tools
             if (chartType is "pie" or "donut" && PieIsMisleading(ctx, pc)) chartType = "bar";
             // two categories (weekday x hour, type x severity) are a grid: never dots on a value plane
             if (chartType is "scatter" or "bubble" && pc.DimCount >= 2) chartType = "heatmap";
+            // a heatmap needs two real grid axes: with a 1-2 value "dimension" (Evening / Not evening) it drew measure values as rows
+            if (chartType == "heatmap" && pc.Dimensions.Count(d => d.DistinctCount >= 3) < 2) chartType = "bar";
             if (pc.Dimensions.Any(d => System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", "hour", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 && pc.Dimensions.Any(d => System.Text.RegularExpressions.Regex.IsMatch(d.Name ?? "", "weekday|day_of_week|dow", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 && pc.MetricCount >= 1) chartType = "heatmap";

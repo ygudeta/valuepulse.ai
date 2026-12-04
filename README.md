@@ -1,8 +1,34 @@
 # valuepulse
 
-**One workspace for working with company data and with each other, built as a fun project: a self-hosted take on
-the tools the big AI labs, Microsoft and Google sell separately.** Every module runs on your own cloud, reads the same
-certified data products, and has the same AI assistant built in.
+valuepulse is an open-source, self-hosted AI workspace. It brings together what is usually spread across separate
+products: a chat assistant like ChatGPT or Claude, documents with AI help like Google Docs with Gemini or Microsoft 365
+with Copilot, dashboards, meetings and decision planning. All of it runs on infrastructure you control.
+
+- **Chat and work in one place:** ask questions of your data, write documents, build dashboards, plan and record
+  meetings.
+- **Files in your own storage:** documents, recordings and exports are kept in your own S3, Azure Data Lake or Google
+  Cloud Storage bucket, at object-storage prices, with no per-user storage quota.
+- **One assistant across all of it:** it can work with your documents, meeting recordings, chats and data products, and
+  only sees what each person has access to.
+
+### Why it exists
+
+The project is an attempt at an open alternative to these tools that anyone can run and change. It focuses on a few
+problems with relying on hosted AI suites:
+
+- **Conversations are stored by the provider.** Chats often contain plans, know-how and decisions; with hosted AI tools
+  that history lives on the provider's side. Here, chats, generated documents, recordings and notes are stored in your
+  own database and storage. You decide how long to keep them, and can export or delete them.
+- **The model is tied to the suite.** Here you choose the model per feature, and switching does not touch your history
+  or files (see [AI models](#ai-models)). Hosted models from Anthropic, OpenAI, Google and others work, and so do
+  open-weight models such as GLM, Llama, Qwen, Mistral or gpt-oss that you run yourself.
+- **Data leaves your network.** With a hosted model, each prompt is processed by that provider while the history stays
+  with you. With an open-weight model on your own hardware, prompts, answers, files and data never leave your network,
+  including on an air-gapped setup.
+- **Storage is capped and priced per seat.** Object storage costs a few cents per gigabyte per month, and you can add
+  capacity as you need it.
+- **Every tool has its own permissions and search.** Here, chats, files, dashboards and data share one access model and
+  one audit log.
 
 | Module | Think of it as | What it does |
 |---|---|---|
@@ -30,7 +56,7 @@ flowchart LR
   API <--> Graph[(ArangoDB<br/>ontology, lineage,<br/>quality graph)]
   API <--> Vec[(Qdrant<br/>embeddings)]
   API <--> App[(Postgres<br/>users, roles, grants,<br/>products, boards)]
-  API <-->|agents| LLM[Claude models]
+  API <-->|agents| LLM[AI models<br/>hosted or self-hosted]
   API --> Jobs[Hangfire<br/>scheduled checks & reports]
   UI[Web app<br/>PulseIQ · WorkIQ · CollabIQ · PulseBI<br/>Products · Explorer · DecisionIQ] <--> API
 ```
@@ -220,21 +246,33 @@ Connectors: Databricks, Snowflake, BigQuery, PostgreSQL, Redshift, MySQL, SQL Se
 
 ### AI models
 
-Chat and agents run on Claude models through the Anthropic API; embeddings use Azure OpenAI. Models are chosen per task
-in the `Ai` section of `appsettings.json`:
+You choose which models run, for the whole company and per feature, on **Settings → AI Models** (for example meeting
+notes on a small, inexpensive model and research on a large one). Supported providers, as listed on that page:
+
+- **Hosted models** (you add your own key or connection):
+  - **Model makers:** Anthropic (Claude), OpenAI (GPT), Google Vertex (Gemini), xAI (Grok)
+  - **Clouds and platforms:** Amazon Bedrock, Azure, Azure Cognitive Services, Databricks (your own model-serving
+    endpoints), SAP AI Core, NVIDIA, Scaleway, OVHcloud, STACKIT, DigitalOcean, Nebius
+  - **Inference services and gateways:** Groq, Cerebras, Together AI, Fireworks AI, DeepInfra, Baseten, Hugging Face,
+    OpenRouter, Cloudflare Workers AI and AI Gateway, Vercel AI Gateway, Helicone, and others
+- **Open-weight models you run yourself:** GLM, Llama, Qwen, Mistral, gpt-oss and others through **Ollama** or
+  **LM Studio**, or any OpenAI-compatible server (for example vLLM) by setting its base URL.
+
+Out of the box, chat and agents use Claude models through the Anthropic API, and embeddings use OpenAI
+`text-embedding-3-small`. Server defaults live in the `Ai` section of `appsettings.json`:
 
 | Setting | Role |
 | --- | --- |
-| `Ai:Defaults` | The default model for every task (a fast Claude model). |
+| `Ai:Defaults` | The default model for every task (a fast Claude model), and `Ai:Defaults:Embeddings` for search embeddings. |
 | `Ai:Routing` | Per-task overrides, e.g. a stronger model for BI dashboards and for the ontology agent. |
-| `Ai:Providers` | Provider endpoints (Anthropic, Azure OpenAI). |
+| `Ai:Providers` | Provider endpoints, including OpenAI-compatible base URLs for self-hosted models. |
 
 The catalog of selectable models is `backend/ValuePulse.Backend/Data/ai-models-us-catalog.json`. The Anthropic key is
 read from `Anthropic:ApiKey` and falls back to the `ANTHROPIC_API_KEY` environment variable.
 
 ## Quickstart (local)
 
-You need the .NET 9 SDK (with `dotnet-ef`), Node.js 20+, an Anthropic API key, an Azure OpenAI key for embeddings, and
+You need the .NET 9 SDK (with `dotnet-ef`), Node.js 20+, an Anthropic API key, an OpenAI API key for embeddings, and
 access to an ArangoDB and a Qdrant instance.
 
 1. Clone the repository:

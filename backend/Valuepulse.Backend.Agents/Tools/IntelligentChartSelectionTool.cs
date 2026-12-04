@@ -157,7 +157,7 @@ namespace Valuepulse.Backend.Agents.Tools
             // 8. Two dimensions + metric -> heatmap or bar
             if (dimCount == 2 && metricCount >= 1)
             {
-                bool bothManageable = dims.All(d => d.CardinalityClass is "Low" or "Medium");
+                bool bothManageable = dims.All(d => d.CardinalityClass is "Low" or "Medium" && d.DistinctCount >= 3); // a 2-value column is a split, not a grid axis
                 return bothManageable ? "heatmap" : "bar";
             }
 

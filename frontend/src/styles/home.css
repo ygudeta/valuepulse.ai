@@ -178,7 +178,11 @@
 
 /** Auto mode chip and voice controls in the chat input */
 .ChatInput [data-mode-auto] {
-    @apply vp:border-primary/25 vp:bg-primary/8 vp:text-primary;
+    @apply vp:border vp:border-primary/35 vp:bg-primary/10 vp:text-primary;
+    /* the shared chip label is light and 60% opaque; "Auto" has nothing else, so it nearly vanished */
+    & > span {
+        @apply vp:font-medium vp:font-stretch-normal vp:opacity-100;
+    }
 }
 .ChatInput [data-voice-buttons] {
     @apply vp:flex vp:items-center vp:gap-1;

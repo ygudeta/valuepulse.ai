@@ -180,7 +180,12 @@ try {
         await click(page, page.getByRole("button", { name: /Ask PulseIQ/ }).first());
         await pause(2500);
         await step("wiki-ai");
-        await click(page, page.getByText("Draft this page", { exact: true }).first());
+        // co-author with the facts the page needs (Draft this page alone fills placeholders)
+        const coBox = page.locator("[data-wiki-ai] textarea").first();
+        await click(page, coBox);
+        await coBox.type("Draft this runbook: from the next schedule change, A320 evening turns at SFO (17:00-20:00) get a 10-minute buffer, 35 to 45 minutes. Owner: Liam Patel, Network Planning. Check it weekly in the COO dashboard, on-time = arrived within 15 minutes (US Airline Operations 360). Escalate to Daniel Okafor if SFO evening on-time stays under 75% for two weeks.", { delay: 8 });
+        await pause(600);
+        await page.keyboard.press("Enter");
         await fast(8, () => settle(240000));
         await step("wiki-drafted");
         await pause(4000);

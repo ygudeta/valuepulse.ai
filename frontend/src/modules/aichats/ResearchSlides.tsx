@@ -306,7 +306,12 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
         exporting = false as false | "pdf" | "pptx",
 
         saved = null as null | { id: string; kind: "pdf" | "pptx" },
-        stage: HTMLElement | undefined;
+        stage: HTMLElement | undefined,
+        root: HTMLElement | undefined,
+        strip: HTMLElement | undefined,
+        presenting = false;
+    /** filmstrip pictures of every slide (small JPEGs), made once the slides have drawn */
+    const thumbs = new Map<number, string>();
     const dialog = attrs as Required<VPTypeApp.DialogAttributes>,
         slides = slidesOf(attrs.chunks, { question: attrs.question, product: attrs.product, title: attrs.title }),
         title = slides[0]?.kind == "cover" ? slides[0].title : stepTitle((attrs.chunks.find((c: any) => c?.title) as any)?.title).title,
@@ -315,11 +320,18 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
             const next = Math.min(stage.clientWidth / W, stage.clientHeight / H);
             if (Math.abs(next - scale) > 0.001) ((scale = next), m.redraw());
         },
-        go = (to: number) => (index = Math.max(0, Math.min(slides.length - 1, to))),
+        go = (to: number) => {
+            index = Math.max(0, Math.min(slides.length - 1, to));
+            requestAnimationFrame(() =>
+                strip?.querySelector<HTMLElement>(`[data-thumb="${index}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+            );
+        },
         onkey = (e: KeyboardEvent) => {
             if ((e.target as HTMLElement)?.closest?.("input, textarea")) return;
             if (e.key == "ArrowRight" || e.key == "PageDown" || e.key == " ") (go(index + 1), e.preventDefault(), m.redraw());
             if (e.key == "ArrowLeft" || e.key == "PageUp") (go(index - 1), e.preventDefault(), m.redraw());
+            if (e.key == "Home") (go(0), m.redraw());
+            if (e.key == "End") (go(slides.length - 1), m.redraw());
         },
         /** the slide pictures: the capture only understands plain colours, so the background is painted in rgb */
         colours = () => {
@@ -387,13 +399,60 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                 m.redraw();
             }
         },
+        makeThumbs = async () => {
+            if (!stage) return;
+            const { background, tint } = colours();
+            const nodes = Array.from(stage.querySelectorAll<HTMLElement>("[data-slide]"));
+            for (let k = 0; k < nodes.length; k++) {
+                const node = nodes[k]!;
+                try {
+                    const fill = node.dataset.slide == "cover" ? `linear-gradient(135deg, ${tint} 0%, ${background} 60%)` : background;
+                    thumbs.set(
+                        k,
+                        await htmlToImage.toJpeg(node, {
+                            quality: 0.8,
+                            pixelRatio: 0.25,
+                            width: W,
+                            height: H,
+                            backgroundColor: background,
+                            style: { background: fill, transform: "none" },
+                            fontEmbedCSS: FONT_CSS,
+                            filter: (el) => !(el as HTMLElement)?.dataset || !("slideSkip" in (el as HTMLElement).dataset),
+                        }),
+                    );
+                    m.redraw();
+                } catch {
+                    /* the title card stays */
+                }
+            }
+        },
+        /** full screen: the slide alone; click, arrows or space advance, Esc leaves */
+        present = async () => {
+            if (!root) return;
+            try {
+                await root.requestFullscreen();
+            } catch {
+                /* the dialog view still works */
+            }
+            presenting = true;
+            m.redraw();
+            requestAnimationFrame(fit);
+        },
+        onfull = () => {
+            if (!document.fullscreenElement && presenting) ((presenting = false), m.redraw(), requestAnimationFrame(fit));
+        },
         observer = new ResizeObserver(() => fit());
     dialog._screen.size = "full";
     return {
-        oncreate: () => window.addEventListener("keydown", onkey),
-        onremove: () => (window.removeEventListener("keydown", onkey), observer.disconnect()),
+        oncreate: () => {
+            window.addEventListener("keydown", onkey);
+            document.addEventListener("fullscreenchange", onfull);
+            // charts and fonts draw first, then the filmstrip pictures
+            setTimeout(makeThumbs, 1800);
+        },
+        onremove: () => (window.removeEventListener("keydown", onkey), document.removeEventListener("fullscreenchange", onfull), observer.disconnect()),
         view: () => (
-            <article class="ResearchSlides">
+            <article class="ResearchSlides" data-presenting={presenting ? "" : undefined} oncreate={({ dom }) => (root = dom as HTMLElement)}>
                 <header>
                     <div>
                         <h3 class="vp:sh-text-gradient-linear vp:text-xl">{title}</h3>
@@ -405,8 +464,14 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={index == 0} onclick={() => go(index - 1)}>
                             <i class="vp:i-[hugeicons--arrow-left-01]" />
                         </button>
+                        <span data-slides-count>
+                            {index + 1} / {slides.length}
+                        </span>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={index == slides.length - 1} onclick={() => go(index + 1)}>
                             <i class="vp:i-[hugeicons--arrow-right-01]" />
+                        </button>
+                        <button type="button" class="vp:btn vp:btn-sm vp:rounded-full" data-slides-present onclick={present}>
+                            <i class="vp:i-[hugeicons--play]" /> Present
                         </button>
                         {saved && (
                             <a class="vp:btn vp:btn-sm vp:btn-ghost vp:text-success" href={`/workiq/file/${saved.id}`} onclick={(e: Event) => (e.preventDefault(), $U.dialog.close(attrs), m.route.set(`/workiq/file/${saved!.id}`))}>
@@ -437,10 +502,25 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                     </nav>
                     {m(DialogControls, { dialog: attrs })}
                 </header>
+                <div data-slides-body>
+                <ol data-slides-thumbs oncreate={({ dom }) => (strip = dom as HTMLElement)}>
+                    {slides.map((s, k) => (
+                        <li data-thumb={k}>
+                            <button type="button" data-n={k + 1} aria-current={k == index ? "true" : "false"} title={s.title} onclick={() => go(k)}>
+                                <figure>
+                                    {thumbs.get(k) ? <img src={thumbs.get(k)} alt="" /> : <b>{s.title}</b>}
+                                    <span>{k + 1}</span>
+                                </figure>
+                            </button>
+                        </li>
+                    ))}
+                </ol>
                 <div
                     data-slides-stage
                     oncreate={({ dom }) => ((stage = dom as HTMLElement), observer.observe(dom), fit())}
+                    onclick={() => presenting && go(index + 1)}
                 >
+                    <i data-slides-progress style={{ width: `${((index + 1) / slides.length) * 100}%` }} />
                     <div data-slides-viewport style={{ width: `${W * scale}px`, height: `${H * scale}px` }}>
                         <div
                             data-slides-track
@@ -545,16 +625,8 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                         </div>
                     </div>
                 </div>
-                <ol data-slides-thumbs>
-                    {slides.map((s, k) => (
-                        <li>
-                            <button type="button" aria-current={k == index ? "true" : "false"} onclick={() => go(k)}>
-                                <span>{k + 1}</span>
-                                {s.title}
-                            </button>
-                        </li>
-                    ))}
-                </ol>
+
+                </div>
             </article>
         ),
     };

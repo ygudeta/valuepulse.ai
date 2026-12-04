@@ -304,8 +304,8 @@ export const MfaSection: m.ClosureComponent = () => {
                         )}
                     </fieldset>
                     {m(OrgSignInCard)}
-                    {m(DirectoryCard, { source: "entra", key: "entra" })}
-                    {m(DirectoryCard, { source: "google", key: "google" })}
+                    {m(DirectoryCard, { source: "entra" })}
+                    {m(DirectoryCard, { source: "google" })}
                     <div data-mfa-people-head>
                         <h3>
                             {$L.l037} · {on}/{data?.users.length ?? 0} {$L.l5497.toLowerCase()}

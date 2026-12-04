@@ -109,9 +109,19 @@ try {
     await section("deck", async () => {
         await say("From answer to deliverable: one click makes it a deck, with charts from the data", 300);
         await click(page, page.getByRole("button", { name: /^Slides$/ }).last());
-        await fast(8, async () => { await pause(4000); await answered(600000, 6000); await pause(4000); });
+        // the deck preview opens at once: wait for the slide and the filmstrip pictures, then walk a few slides
+        await page.locator("[data-slides-stage]").waitFor({ timeout: 30000 });
+        await pause(3500);
         await step("deck");
-        await pause(5000);
+        const thumbs = page.locator("[data-slides-thumbs] button");
+        const count = await thumbs.count();
+        for (const k of [1, 3, 4].filter((k) => k < count)) {
+            await click(page, thumbs.nth(k));
+            await pause(3200);
+        }
+        await step("deck-walk");
+        await page.keyboard.press("Escape");
+        await pause(1200);
     });
     // 5. Work mode: a finished file, researched and written
     await section("work", async () => {

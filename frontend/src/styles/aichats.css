@@ -885,7 +885,7 @@
     [data-slide] {
         @apply vp:relative vp:flex vp:shrink-0 vp:flex-col vp:overflow-hidden vp:bg-base-100 vp:px-20 vp:pt-16 vp:pb-16 vp:text-base-content;
         h1 {
-            @apply vp:mt-6 vp:max-w-5xl vp:text-6xl vp:leading-tight vp:font-semibold vp:tracking-tight;
+            @apply vp:mt-6 vp:max-h-[13rem] vp:max-w-5xl vp:shrink-0 vp:overflow-hidden vp:text-6xl vp:leading-tight vp:font-semibold vp:tracking-tight;
         }
         h2 {
             @apply vp:mb-8 vp:flex vp:items-center vp:gap-4 vp:text-4xl vp:leading-tight vp:font-semibold vp:tracking-tight;

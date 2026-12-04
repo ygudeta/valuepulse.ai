@@ -43,6 +43,28 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         /// </summary>
         public List<GoldenQuery> SampleQueries { get; set; } = new(); 
 
+        /// <summary>
+        /// Apache Ossie interchange state ValuePulse does not model itself (other vendors' extensions, unique keys,
+        /// model-level extensions), kept so an Ossie import → export round trip loses nothing.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public OssieInterop? Ossie { get; set; }
+
+        /// <summary>
+        /// Pending edits (saved from Ossie YAML) that are not live yet. The live Measures/Dimensions/Relationships stay
+        /// what was last certified until the draft is certified.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SemanticViewDraft? Draft { get; set; }
+
+        /// <summary>Who last certified the live semantics (applied a draft), and when.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? CertifiedBy { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? CertifiedByName { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? CertifiedAt { get; set; }
+
         // Navigational Properties (Not always persisted to Graph, used in DTOs)
         public TableVertex Table { get; set; }
         public List<ColumnVertex> Columns { get; set; }
@@ -65,6 +87,10 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? BusinessSource { get; set; }
+
+        /// <summary>Ossie round-trip state (other vendors' extensions, other dialects, model scope).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public OssieInterop? Ossie { get; set; }
     }
 
     public class Dimension
@@ -99,6 +125,10 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         public bool IsValid { get; set; }
         public DataClassification Classification { get; set; }
         public List<string> Synonyms { get; set; } = new();
+
+        /// <summary>Ossie round-trip state (other vendors' extensions, other dialects).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public OssieInterop? Ossie { get; set; }
     }
 
     public class Relationship
@@ -127,6 +157,10 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
         /// Critical for determining if metrics need to be re-aggregated.
         /// </summary>
         public string Cardinality { get; set; }
+
+        /// <summary>Ossie round-trip state (other vendors' extensions).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public OssieInterop? Ossie { get; set; }
     }
 
     public class Kpi

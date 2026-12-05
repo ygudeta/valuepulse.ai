@@ -30,6 +30,12 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("color")] public string? Color { get; set; }
         [JsonPropertyName("attributes")] public List<OntologyEntityAttribute> Attributes { get; set; } = new();
         [JsonPropertyName("access")] public string? Access { get; set; }
+        /// <summary>
+        /// A new entity's table (its Table key), from "Start from" Asset or Connection. Ignored for existing entities.
+        /// It may be any scanned table of the company's connections: like a policy table, an entity's table doesn't
+        /// have to be one of the product's assets.
+        /// </summary>
+        [JsonPropertyName("table")] public string? Table { get; set; }
     }
 
     public sealed class OntologySaveEdge
@@ -271,6 +277,8 @@ namespace ValuePulse.Backend.API.Service
             {
                 var key = e.Key!;
                 existingById.TryGetValue(key, out var old);
+                // a new entity started from a table reads that table: without it the entity had no data behind it
+                var newTable = old == null ? await NewEntityTableAsync(e.Table, ct) : null;
                 var type = Clean(e.Type).Length > 0 ? Clean(e.Type) : old?.Type ?? "Object";
                 var entity = new BusinessEntity
                 {
@@ -282,7 +290,7 @@ namespace ValuePulse.Backend.API.Service
                     Symbol = !string.IsNullOrWhiteSpace(e.Symbol) ? e.Symbol : old?.Symbol ?? "",
                     Color = !string.IsNullOrWhiteSpace(e.Color) ? e.Color
                         : old?.Color ?? (typeColors.TryGetValue(type, out var tc) ? tc : "oklch(70% 0.165 254.624)"),
-                    MappedTableIds = old?.MappedTableIds ?? new(),
+                    MappedTableIds = old?.MappedTableIds ?? (newTable != null ? new List<string> { newTable } : new()),
                     KeyAttributes = (e.Attributes ?? new()).Select(a => new EntityAttribute
                     {
                         Name = Clean(a.Name),
@@ -297,6 +305,7 @@ namespace ValuePulse.Backend.API.Service
 
                 // Grounding: pin every attribute to the physical column it resolves to (null if none).
                 columnsById.TryGetValue(key, out var cols);
+                if (cols == null && newTable != null) cols = await _grounding.ColumnsForTableAsync(newTable);
                 if (cols != null)
                     foreach (var a in entity.KeyAttributes)
                         a.Column = OntologyGrounding.Resolve(a.Name, a.Column, cols);
@@ -589,6 +598,15 @@ namespace ValuePulse.Backend.API.Service
                     $"Review every entity before certifying. {pending.Count} still need review: {List(pending)}.",
                     new { pending });
 
+            // four-eyes, as for semantics and the glossary: whoever changed this version doesn't certify it, unless nobody
+            // else in the company can (reviewing an AI draft is not authoring it)
+            var mine = ontology.Content.Entities.Where(e => e.Review?.Edited == true && string.Equals(e.Review.EditedBy, who.Name, StringComparison.Ordinal))
+                .Select(e => e.Name).ToList();
+            if (mine.Count > 0 && await OssieSemanticsService.AuthorMustAskAnotherAsync(_db, _user.CompanyId, _user.UserId, true, ct))
+                throw new OntologyEditException(StatusCodes.Status403Forbidden,
+                    $"You changed this version ({List(mine)}), so someone else must certify it (four-eyes review). Ask another person who can certify products.",
+                    new { editedByYou = mine });
+
             var entityIds = ontology.Content.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
             var orphaned = (ontology.Content.Rules ?? new()).Where(r => !entityIds.Contains(r.AppliesTo)).Select(r => r.Name).ToList();
             if (orphaned.Count > 0)
@@ -754,6 +772,23 @@ namespace ValuePulse.Backend.API.Service
 
         // Columns are compared as resolved, so pinning an already-matching column isn't an "edit"
         // but pointing an attribute at a different column is.
+        /// <summary>
+        /// The Table key a new entity was started from, if it is a scanned table of one of this company's connections
+        /// (else a 400: a key from another company or a typo must not bind an entity to someone else's table).
+        /// </summary>
+        private async Task<string?> NewEntityTableAsync(string? table, CancellationToken ct)
+        {
+            var key = table?.Split('/').Last().Trim();
+            if (string.IsNullOrEmpty(key)) return null;
+            var connectionIds = await _arango.QueryAsync<string>(
+                "FOR t IN Table FILTER t._key == @k FOR d IN 2..2 INBOUND t HasTable, HasSchema FILTER IS_SAME_COLLECTION('Database', d) RETURN TO_STRING(d.connectionId)",
+                new Dictionary<string, object> { ["k"] = key });
+            var ids = connectionIds.Where(c => long.TryParse(c, out _)).Select(long.Parse).ToList();
+            if (ids.Count == 0 || !await _db.Connections.AsNoTracking().AnyAsync(c => ids.Contains(c.Id) && c.CompanyId == _user.CompanyId, ct))
+                throw new OntologyEditException(StatusCodes.Status400BadRequest, "The table this entity starts from wasn't found in your connections. Pick it again.");
+            return key;
+        }
+
         private static string Fingerprint(BusinessEntity e, IReadOnlyList<ValuePulse.Backend.Models.Graph.ColumnVertex>? cols) => JsonSerializer.Serialize(new
         {
             e.Name, e.Type, Description = e.Description ?? "", e.Access,

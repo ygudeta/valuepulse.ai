@@ -44,14 +44,16 @@ namespace ValuePulse.Backend.Models.API.Semantic
         public string Name { get; set; }
 
         [JsonPropertyName("type")]
-        public string Type { get; set; }
+        public string? Type { get; set; }
 
         [JsonPropertyName("description")]
-        public string Description { get; set; }
+        public string? Description { get; set; }
 
         /// <summary>Physical column this attribute reads. Sent by clients to pin a mapping; returned resolved.</summary>
         [JsonPropertyName("column")]
-        public string Column { get; set; }
+        // nullable: with <Nullable>enable</Nullable> a non-nullable string is implicitly [Required], so saving an
+        // attribute without a column failed with "Entities[4].Attributes[0].Column required" instead of being resolved
+        public string? Column { get; set; }
 
         /// <summary>
         /// True when the attribute matches a real column of the entity's table, false when it matches none
@@ -522,6 +524,13 @@ namespace ValuePulse.Backend.Models.API.Semantic
         /// <summary>Data-quality caveat for this step (e.g. ids reused in the source data -> upper bound).</summary>
         [JsonPropertyName("caveat")]
         public string Caveat { get; set; }
+
+        /// <summary>
+        /// The count is only the part reached through the previous step, not a total: previous rows with no match here, or rows
+        /// of this entity that meet the step's own filters but don't link back (e.g. 73 of 80 examinations have no patient record).
+        /// </summary>
+        [JsonPropertyName("coverage")]
+        public string? Coverage { get; set; }
 
         /// <summary>Column the examples / list are ordered by, when the plan ranked them.</summary>
         [JsonPropertyName("rankedBy")]

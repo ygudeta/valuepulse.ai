@@ -11,7 +11,23 @@ import { SymbolSelect } from "@elements/SymbolSelect";
  * declines with a note. "Data access" lists who holds access to every product and asset, how they got it and when it
  * ends, with Extend and Remove.
  */
-type Product = { id: number; name: string; kit: string };
+type Product = { id: number; name: string; kit: string; owner?: string; sensitivity?: string };
+/**
+ * Products the person can find but maybe not read (name, id, owner, sensitivity only): the request form must
+ * work for exactly the people who don't have access yet (GET /products/{id} and PulseIQ's list need read access).
+ */
+const discoverable = (params: string) =>
+    api<Array<any>>(`/products/discoverable?${params}`).then((r) =>
+        (r ?? []).map(
+            (x): Product => ({
+                id: Number(x.id),
+                name: x.name,
+                kit: x.kit ?? "",
+                owner: x.owner?.name ?? undefined,
+                sensitivity: x.sensitivity ?? undefined,
+            }),
+        ),
+    );
 type Request = {
     id: number;
     status: "pending" | "approved" | "rejected" | "withdrawn";
@@ -101,17 +117,17 @@ export const RequestForm: m.ClosureComponent<{ product?: Product; done: () => vo
     limits(s.product?.id);
     let timer = 0;
     const search = () =>
-        api<Array<any>>(`/workiq/data/products?q=${encodeURIComponent(s.q)}`)
-            .then(
-                (r) =>
-                    (s.hits = (r ?? [])
-                        .slice(0, 8)
-                        .map((x) => ({ id: Number(x.id), name: x.name, kit: x.kit ?? x.kind ?? "" }))),
-            )
+        discoverable(`q=${encodeURIComponent(s.q)}&limit=8`)
+            .then((r) => (s.hits = r))
             .catch(() => (s.hits = []))
             .finally(m.redraw);
     if (!s.product) search();
     const submit = async () => {
+        // the only match under the search box reads as chosen: take it (and its day limits) rather than refuse
+        if (!s.product && s.hits.length == 1) {
+            s.product = s.hits[0];
+            await limits(s.product.id).catch(() => undefined);
+        }
         if (!s.product) return (s.error = $L.l5058);
         if (s.why.trim().length < 10) return (s.error = $L.l5059);
         s.busy = true;
@@ -189,6 +205,7 @@ export const RequestForm: m.ClosureComponent<{ product?: Product; done: () => vo
                                         timer = window.setTimeout(search, 200);
                                     }}
                                 />
+                                {s.hits.length > 1 && <small data-da-note>{$L.l5058}</small>}
                                 <ul>
                                     {s.hits.map((h) => (
                                         <li>
@@ -196,6 +213,7 @@ export const RequestForm: m.ClosureComponent<{ product?: Product; done: () => vo
                                                 <i class="vp:i-[hugeicons--database]" />
                                                 {h.name}
                                                 {h.kit && m(KitChip, { kit: h.kit })}
+                                                {h.owner && <small class="vp:ml-auto vp:opacity-60">{h.owner}</small>}
                                             </button>
                                         </li>
                                     ))}
@@ -286,8 +304,8 @@ export const AccessRequestsSection: m.ClosureComponent<{ newProduct?: string }> 
     });
     // asked from a product (its menu, PulseIQ's "Request access"): the form opens on it
     if (attrs.newProduct)
-        api<any>(`/products/${attrs.newProduct}`)
-            .then((p) => ((form = { id: Number(p.id), name: p.name, kit: p.kit ?? "" }), m.redraw()))
+        discoverable(`id=${encodeURIComponent(attrs.newProduct)}&limit=1`)
+            .then((r) => ((form = r[0] ?? true), m.redraw()))
             .catch(() => ((form = true), m.redraw()));
     return {
         view: () => (

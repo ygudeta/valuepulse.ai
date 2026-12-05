@@ -31,6 +31,8 @@ Publishing turns a table into a data product that people can find, ask about and
    | **Confidential** | Everyone | Data only by request (30 days). |
    | **Restricted** | Only its domain's groups | Data by request (14 days). |
 
+   Under the levels, the form shows **Who can open it**: **Company** (everyone whose role allows reading data products) or **Restricted** (only the people you share it with). **Confidential**, **Restricted** and tables with PII columns start as **Restricted**. You can change it later on the product's **Permissions** tab. See [Grant access to a data product](grant-access-to-a-data-product.md).
+
 7. Optional: enter a **Description**.
 8. Add the data:
    - For an **Asset** product, under **Repository** click **Add table**. Pick a connection, then click each table you want in the tree, and click **Done**. If you pick several tables, each one becomes its own uncertified product.

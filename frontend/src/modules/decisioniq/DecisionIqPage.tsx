@@ -7,7 +7,7 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { DialogControls } from "@elements/DialogControls";
 import { ProductDecisions } from "@modules/products/ProductDecisions";
 import { ShareScenario } from "@modules/decisioniq/ShareScenario";
-import { RunCompare, type RunRef } from "@modules/decisioniq/RunCompare";
+import { RunCompare, properName, type RunRef } from "@modules/decisioniq/RunCompare";
 
 /**
  * DecisionIQ home: every scenario as a list or a grid (like PulseBI boards, Databricks dashboards, Drive), with search,
@@ -183,7 +183,7 @@ const Outcome: m.Component<{ s: ScenarioItem; big?: boolean }> = {
             );
         if (!r) return <span data-outcome="never">{$L.l4010}</span>;
         if (r.status == "failed" || r.status == "error" || r.status == "data_error") return <span data-outcome="failed">{$L.l4011}</span>;
-        if (r.optimized == null) return <span data-outcome="failed">{r.status == "failed" || r.status == "error" ? $L.l4011 : r.status}</span>;
+        if (r.optimized == null) return <span data-outcome="failed">{r.status == "failed" || r.status == "error" ? $L.l4011 : statusLabel(r.status)}</span>;
         const save = r.baseline != null && r.baseline !== 0 ? (r.baseline - r.optimized) / Math.abs(r.baseline) : null;
         return (
             <span data-outcome={r.status} data-big={big ? "" : undefined} title={r.label}>
@@ -241,7 +241,8 @@ const NewScenario: m.ClosureComponent<VPTypeApp.DialogAttributes & { products: A
             const certified = attrs.products.filter((p) => p.certified && match(p)),
                 other = attrs.products.filter((p) => !p.certified && match(p));
             const card = (p: DecisionProduct) => (
-                <button type="button" data-product-card disabled={!p.certified} onclick={() => p.certified && pick(p)}>
+                // a draft ontology is enough to set a scenario up (runs wait for certification); no ontology is not
+                <button type="button" data-product-card disabled={!p.certified && !p.hasOntology} onclick={() => (p.certified || p.hasOntology) && pick(p)}>
                     <i class={$A.icons.repository[360]} />
                     <span>
                         <b>{p.name}</b>
@@ -251,13 +252,14 @@ const NewScenario: m.ClosureComponent<VPTypeApp.DialogAttributes & { products: A
                             {p.scenarios > 0 && ` · ${(p.scenarios == 1 ? $L.l3821 : $L.l3819).replace("%n%", String(p.scenarios))}`}
                         </small>
                     </span>
-                    {p.certified && <i class="vp:i-[hugeicons--arrow-right-01]" />}
+                    {(p.certified || p.hasOntology) && <i class="vp:i-[hugeicons--arrow-right-01]" />}
                 </button>
             );
             return (
                 <article class="DecisionNewScenario">
-                    <header>
-                        <div>
+                    {/** no wrap: the long subtitle pushed the close button onto its own line under the title */}
+                    <header class="vp:flex-nowrap!">
+                        <div class="vp:min-w-0 vp:flex-1">
                             <h3 class="vp:sh-text-gradient-linear vp:text-xl">{$L.l4009}</h3>
                             <p class="vp:text-xs vp:opacity-70">{$L.l4013}</p>
                         </div>
@@ -270,7 +272,14 @@ const NewScenario: m.ClosureComponent<VPTypeApp.DialogAttributes & { products: A
                     <small data-heading>
                         {$L.l4014} <span>{certified.length}</span>
                     </small>
-                    <div data-product-cards>{certified.length ? certified.map(card) : <p data-empty>{$L.l4015}</p>}</div>
+                    <div data-product-cards>
+                        {certified.length ? (
+                            certified.map(card)
+                        ) : (
+                            // no 360 product at all: say what to do first, not "nothing matches"
+                            <p data-empty>{!attrs.products.length ? $L.l6156 : $L.l4015}</p>
+                        )}
+                    </div>
                     {other.length > 0 && (
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:w-max" onclick={() => (showUncertified = !showUncertified)}>
                             <i class={showUncertified ? $A.icons.ui.chevronUp : $A.icons.ui.chevronDown} />
@@ -330,6 +339,7 @@ export const DecisionIqPage: m.ClosureComponent = () => {
         if (refs.length) params.compare = refs.map((r) => `${r.productId}.${r.key}`).join(",");
         m.route.set(m.route.get().split("?")[0], params, { replace: !refs.length });
     };
+    const hasPlan = (r: RunRow) => r.status == "optimal" || r.status == "feasible";
     const isPicked = (r: RunRow) => ui.picked.some((x) => x.key == r.key);
     const togglePick = (r: RunRow) => {
         if (isPicked(r)) ui.picked = ui.picked.filter((x) => x.key != r.key);
@@ -438,12 +448,18 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                             onclick={(e: Event) => {
                                 e.preventDefault();
                                 // while picking, a click selects finished runs instead of opening them
-                                if (ui.picking) return void (r.status != "running" && r.status != "failed" && togglePick(r));
+                                if (ui.picking) {
+                                    // say why a run can't be picked instead of silently ignoring the click
+                                    // only runs with a plan compare: "error", "data_error", "infeasible" are failed runs too
+                                    if (r.status == "running" || !hasPlan(r))
+                                        return void $U.toast.open({ type: "info", message: r.status == "running" ? $L.l6159 : $L.l6158 });
+                                    return void togglePick(r);
+                                }
                                 m.route.set(runHref(r.productId, r.scenarioKey, r.key));
                             }}
                         >
-                            <span>
-                                {ui.picking && r.status != "running" && r.status != "failed" ? (
+                            <span title={ui.picking && r.status == "running" ? $L.l6159 : ui.picking && !hasPlan(r) ? $L.l6158 : undefined}>
+                                {ui.picking && hasPlan(r) ? (
                                     <input type="checkbox" class="vp:checkbox vp:checkbox-sm vp:checkbox-primary" checked={isPicked(r)} disabled={!isPicked(r) && ui.picked.length >= 4} tabindex={-1} />
                                 ) : (
                                     m(StatusIcon, { status: r.status })
@@ -486,10 +502,10 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                                 )}
                             </span>
                             <span data-solver>
-                                {r.solverUsed ?? r.solver}
+                                {properName(r.solverUsed ?? r.solver)}
                                 {r.solver == "compare" && <small>{$L.l4275}</small>}
                             </span>
-                            <span data-engine>{r.engine}</span>
+                            <span data-engine>{properName(r.engine)}</span>
                             <span data-duration>{duration(r.seconds)}</span>
                             <span data-by>
                                 {m(Owner, { name: r.by })}
@@ -522,9 +538,15 @@ export const DecisionIqPage: m.ClosureComponent = () => {
     const inScope = (s: ScenarioItem, sc: Scope) =>
         sc == "mine" ? !!s.createdBy && s.createdBy == me() : sc == "shared" ? !!s.sharedWithMe : sc == "ran" ? !!s.lastRun : sc == "never" ? !s.lastRun : true;
     const openScenario = (s: ScenarioItem) => m.route.set($V.routes.list.decisioniqscenario, { id: s.productId, scenario: s.key });
-    const newScenario = () => products && $U.dialog.open(NewScenario, { products });
+    // opened for one product (Open in DecisionIQ): start on that product; otherwise choose one
+    const newScenario = (productId?: string) =>
+        productId
+            ? m.route.set($V.routes.list.decisioniqscenario, { id: productId, scenario: "new" })
+            : products && $U.dialog.open(NewScenario, { products });
+    /** the scenario whose delete is being confirmed in place (no browser confirm()) */
+    let confirmDelete = "";
     const remove = (s: ScenarioItem) => {
-        if (!confirm($L.l3760)) return;
+        confirmDelete = "";
         $U.http
             .query({ url: $V.api.endpoints.products.decisionScenario, method: "DELETE", params: { id: s.productId, key: s.key }, background: true })
             .then(() => (scenarios = (scenarios ?? []).filter((x) => x !== s)))
@@ -532,7 +554,12 @@ export const DecisionIqPage: m.ClosureComponent = () => {
             .finally(m.redraw);
     };
     const menu = (s: ScenarioItem) => (
-        <span data-row-menu onclick={(e: Event) => (e.preventDefault(), e.stopPropagation())}>
+        <span
+            data-row-menu
+            // while a delete is being confirmed the menu stays visible (it is hover-only otherwise)
+            class={confirmDelete == `${s.productId}/${s.key}` ? "vp:relative vp:opacity-100!" : undefined}
+            onclick={(e: Event) => (e.preventDefault(), e.stopPropagation())}
+        >
             <button
                 type="button"
                 class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square"
@@ -543,11 +570,32 @@ export const DecisionIqPage: m.ClosureComponent = () => {
             >
                 <i class="vp:i-[solar--share-linear]" />
             </button>
-            {(s.myAccess ?? "owner") == "owner" && (
-                <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square" title={$L.l045} onclick={() => remove(s)}>
-                    <i class={$A.icons.ui.delete} />
-                </button>
-            )}
+            {(s.myAccess ?? "owner") == "owner" &&
+                (confirmDelete == `${s.productId}/${s.key}` ? (
+                    <span
+                        data-confirm-delete
+                        class="vp:absolute vp:top-1/2 vp:right-0 vp:z-10 vp:flex vp:-translate-y-1/2 vp:items-center vp:gap-1 vp:whitespace-nowrap vp:rounded-box vp:bg-base-100 vp:p-2 vp:text-xs vp:shadow-md"
+                        role="alert"
+                    >
+                        <span>{$L.l3760}</span>
+                        <button type="button" class="vp:btn vp:btn-error vp:btn-xs" onclick={() => remove(s)}>
+                            {$L.l045}
+                        </button>
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => (confirmDelete = "")}>
+                            {$L.l080}
+                        </button>
+                    </span>
+                ) : (
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-square"
+                        title={$L.l045}
+                        aria-label={$L.l045}
+                        onclick={() => (confirmDelete = `${s.productId}/${s.key}`)}
+                    >
+                        <i class={$A.icons.ui.delete} />
+                    </button>
+                ))}
         </span>
     );
     /** shared with me / view only / shared with N people, next to the owner */
@@ -593,13 +641,23 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                         {scenarios && <small data-count>{all.length}</small>}
                     </b>
                     <div data-pageheader-tools>
-                        <button class="vp:btn vp:btn-primary" disabled={!products} onclick={newScenario}>
+                        <button class="vp:btn vp:btn-primary" disabled={!products && !productFilter} onclick={() => newScenario(productFilter)}>
                             <i class={$A.icons.ui.plus} />
                             {$L.l4009}
                         </button>
                     </div>
                 </div>
                 <p data-intro>{$L.l4017}</p>
+                {/* opened for one product: say which, even before it has scenarios */}
+                {productFilter && !(scenarios && all.length > 0) && (
+                    <div data-facets data-product-context>
+                        <button type="button" data-chip aria-pressed="true" title={$L.l4018} onclick={() => m.route.set($V.routes.list.decisioniq)}>
+                            <i class={$A.icons.repository[360]} />
+                            {productName || productFilter}
+                            <i class={$A.icons.ui.cancelX} />
+                        </button>
+                    </div>
+                )}
                 {error && <div class="vp:alert vp:alert-error vp:text-sm">{error}</div>}
                 <div data-main-tabs class="vp:join">
                     <button type="button" class="vp:join-item vp:btn vp:btn-sm" aria-pressed={ui.tab == "scenarios" ? "true" : "false"} onclick={() => setTab("scenarios")}>
@@ -683,11 +741,19 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                     <div data-empty-state>
                         <i class="vp:i-[hugeicons--chart-relationship]" />
                         <b>{$L.l4021}</b>
-                        <p>{$L.l4022}</p>
-                        <button class="vp:btn vp:btn-primary vp:btn-sm" disabled={!products} onclick={newScenario}>
-                            <i class={$A.icons.ui.plus} />
-                            {$L.l4009}
-                        </button>
+                        {/** no 360 product in the org yet: the first step is publishing one, not a scenario */}
+                        <p>{products && !products.length && !productFilter ? $L.l6156 : $L.l4022}</p>
+                        {products && !products.length && !productFilter ? (
+                            <button class="vp:btn vp:btn-primary vp:btn-sm" onclick={() => m.route.set($V.routes.list.products)}>
+                                <i class="vp:i-[hugeicons--arrow-right-01]" />
+                                {$L.l6157}
+                            </button>
+                        ) : (
+                            <button class="vp:btn vp:btn-primary vp:btn-sm" disabled={!products && !productFilter} onclick={() => newScenario(productFilter)}>
+                                <i class={$A.icons.ui.plus} />
+                                {$L.l4009}
+                            </button>
+                        )}
                     </div>
                 ) : list.length == 0 ? (
                     <p data-none>{$L.l4023}</p>
@@ -718,7 +784,7 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                                 <span>{m(Source, { s })}</span>
                                 <span>{m(Outcome, { s })}</span>
                                 <span>{m(RecentRuns, { s })}</span>
-                                <span data-engine>{s.engine}</span>
+                                <span data-engine>{properName(s.engine)}</span>
                                 <span data-owner-cell>
                                     {m(Owner, { name: s.createdBy })}
                                     {shareBadge(s)}
@@ -747,7 +813,7 @@ export const DecisionIqPage: m.ClosureComponent = () => {
                                     {m(Outcome, { s, big: true })}
                                     {m(Source, { s })}
                                     <small data-engine>
-                                        <i class="vp:i-[hugeicons--cpu]" /> {s.engine}
+                                        <i class="vp:i-[hugeicons--cpu]" /> {properName(s.engine)}
                                     </small>
                                 </div>
                                 <footer>

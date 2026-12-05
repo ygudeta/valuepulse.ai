@@ -46,6 +46,11 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             @"^(hour|hour_of_day|.*_hour|weekday|.*_weekday|day_of_week|.*_day_of_week|dow|month_of_year|week_of_year|quarter_of_year)$",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+        /// <summary>a column that names a level, not an amount ("thrombosis_grade", "stage", "risk_tier")</summary>
+        internal static readonly System.Text.RegularExpressions.Regex LevelName = new(
+            @"(^|_)(grade|stage|level|tier|severity|class|rank|rating|category|priority|phase)(_|$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         private static readonly string[] CurrencyNames =
             { "revenue", "cost", "price", "amount", "total", "salary", "budget", "profit", "income", "expense", "payment", "fee" };
 
@@ -116,6 +121,12 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
                 // an hour of day / weekday number is a position on a clock, not an amount
                 if (OrdinalName.IsMatch(nameLower)) classification = ColumnClass.Dimension;
+
+                // a coded level held as a small whole number (thrombosis grade 0-3, stage, tier, severity) is a category:
+                // "examinations by grade" is one column per grade, not dots on a grade x count plane
+                if (classification == ColumnClass.Metric && LevelName.IsMatch(nameLower) && distinctCount is > 1 and <= 12
+                    && values.All(v => long.TryParse(v.ToString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= -1 and <= 20))
+                    classification = ColumnClass.Dimension;
 
                 // --- Priority 4: Metadata tiebreaker ---
                 if (classification == ColumnClass.Dimension && !OrdinalName.IsMatch(nameLower))

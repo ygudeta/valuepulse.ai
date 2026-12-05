@@ -227,7 +227,12 @@ export const BIBoardOptions: m.Component<BIBoardOptions> = {
                                 document.body.click();
                                 try {
                                     await captureThumbnail(String(entity.id), outputElement);
-                                    $U.toast.open({ type: "success", message: $L.l5991 });
+                                    // stored, but the list keeps the sketch for a board on restricted data: say so
+                                    $U.toast.open(
+                                        (entity as any).pictureSafe === false
+                                            ? { type: "info", message: $L.l6303 }
+                                            : { type: "success", message: $L.l5991 },
+                                    );
                                     callbacks?.update?.();
                                 } catch (e: any) {
                                     $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 });

@@ -18,6 +18,15 @@ namespace ValuePulse.Backend.API.Configuration;
 
     public static class BffAuthenticationExtensions
     {
+        /// <summary>HttpContext item set when a session is refused because its person is deactivated (the 401 then says so).</summary>
+        public const string AccountDeactivatedItem = "vp.account_deactivated";
+        /// <summary>
+        /// Short-lived marker cookie set when a deactivated person's session is ended. The session cookie is deleted on
+        /// the first refused request, which may be a background call (hub, poll) the app never reads; every later 401
+        /// (the app-start /users/me after a reload) still says "account_deactivated" while this marker lives.
+        /// </summary>
+        public const string AccountDeactivatedCookie = "vp.deactivated";
+
         public static IServiceCollection AddValuePulseBffAuthentication(this IServiceCollection services, IConfiguration configuration)
         {
             services.Configure<BffAuthenticationOptions>(configuration.GetSection(BffAuthenticationOptions.SectionName));
@@ -68,6 +77,10 @@ namespace ValuePulse.Backend.API.Configuration;
             cookie.Events.OnRedirectToLogin = context =>
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                // a session refused because the person was deactivated: say so, so the sign-in page can explain it
+                // instead of silently showing the login buttons again
+                if (context.HttpContext.Items.ContainsKey(AccountDeactivatedItem) || context.Request.Cookies.ContainsKey(AccountDeactivatedCookie))
+                    return context.Response.WriteAsJsonAsync(new { code = "account_deactivated", message = "Your account is deactivated. Ask your administrator to reactivate it." });
                 return Task.CompletedTask;
             };
             cookie.Events.OnRedirectToAccessDenied = context =>
@@ -81,18 +94,31 @@ namespace ValuePulse.Backend.API.Configuration;
             {
                 const string Key = ".vp.claims_at";
                 var now = DateTimeOffset.UtcNow;
-                if (context.Properties.Items.TryGetValue(Key, out var at) && DateTimeOffset.TryParse(at, out var last) && now - last < TimeSpan.FromSeconds(60))
-                    return;
                 var idText = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 if (!long.TryParse(idText, out var userId)) return;
+                // re-read at most once a minute, but at once when an admin changed this person since (deactivation,
+                // role or permission change): a deactivated person's open session used to keep working for ~50 s
+                if (context.Properties.Items.TryGetValue(Key, out var at) && DateTimeOffset.TryParse(at, out var last) && now - last < TimeSpan.FromSeconds(60)
+                    && !CurrentPrincipalCache.ChangedSince(userId, last))
+                    return;
                 var db = context.HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
                 var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
                 if (user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (user != null)
+                    {
+                        context.HttpContext.Items[AccountDeactivatedItem] = true;
+                        context.Response.Cookies.Append(AccountDeactivatedCookie, "1", new CookieOptions
+                        {
+                            HttpOnly = true, SameSite = SameSiteMode.Lax, Secure = context.Request.IsHttps, MaxAge = TimeSpan.FromMinutes(10),
+                        });
+                    }
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                     return;
                 }
+                // an active session again (reactivated and signed in): a later 401 must not claim deactivation
+                if (context.Request.Cookies.ContainsKey(AccountDeactivatedCookie)) context.Response.Cookies.Delete(AccountDeactivatedCookie);
                 var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId);
                 var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(context.HttpContext.RequestServices, user.Id);
                 var rebuilt = ValuePulse.Backend.API.Services.Auth.ApplicationSessionPrincipalFactory.Create(user, role, extras);
@@ -293,9 +319,27 @@ namespace ValuePulse.Backend.API.Configuration;
 public static class CurrentPrincipalCache
 {
     /// <summary>A change to the person's permissions applies on their next request, not after the cache expires.</summary>
-    public static void Invalidate(long userId) => Cache.TryRemove(userId, out _);
+    public static void Invalidate(long userId)
+    {
+        Cache.TryRemove(userId, out _);
+        Changed[userId] = DateTimeOffset.UtcNow;
+    }
     /// <summary>A team change can touch many people at once.</summary>
-    public static void InvalidateAll() => Cache.Clear();
+    public static void InvalidateAll()
+    {
+        Cache.Clear();
+        AllChangedAt = DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>
+    /// Whether this person was changed (status, role, permissions) after <paramref name="since"/>: cookie sessions
+    /// re-read the person at once instead of waiting out their one-minute refresh. In-process only, like the cache.
+    /// </summary>
+    public static bool ChangedSince(long userId, DateTimeOffset since) =>
+        AllChangedAt > since || (Changed.TryGetValue(userId, out var at) && at > since);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, DateTimeOffset> Changed = new();
+    private static DateTimeOffset AllChangedAt = DateTimeOffset.MinValue;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (System.Security.Claims.ClaimsPrincipal? Principal, DateTime At)> Cache = new();
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);

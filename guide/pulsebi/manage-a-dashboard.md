@@ -18,6 +18,15 @@ The **⋯** menu in a dashboard's header holds the actions for looking after it.
 
 Dashboards also refresh on the schedule set in the **Save** form. See [Create a dashboard with AI](create-a-dashboard-with-ai.md).
 
+## Update a dashboard's picture
+
+The PulseBI list can show a picture of a dashboard on its card instead of the layout sketch, when the dashboard's data allows it. See [Layout sketch or picture](find-a-dashboard.md#layout-sketch-or-picture). You need edit access to take a picture.
+
+- **One dashboard**: open it, wait for the charts to draw, then click **⋯** › **Update thumbnail**. You see "Thumbnail updated." If the dashboard uses restricted data, the picture is saved but you see "Picture saved, but the list shows the layout sketch: this dashboard uses restricted data."
+- **All your dashboards**: on the PulseBI page, click **Update all thumbnails** (the picture button next to **Sort**). A window opens each dashboard you can edit in turn, takes its picture and reports progress. Dashboards whose pictures would never be shown are skipped and listed under "*n* skipped", with the reason "Not shown: uses restricted data" or "Not shown: its data sources can't be checked". Dashboards that couldn't be captured are listed with the reason.
+
+You don't usually need to do this. When the data refreshes or the dashboard is edited, the picture is marked out of date. The next time an editor opens the dashboard, their browser takes a new picture in the background.
+
 ## See what the dashboard is built on
 
 Click **⋯** › **Lineage**. The lineage view of the data product or asset the dashboard is built on opens, with the dashboard drawn alongside everything else built on it. If the dashboard has several sources, you pick which one to trace first. If no source is recorded, you see "No data products are recorded for this yet: lineage appears when content is built from a product, asset or table."

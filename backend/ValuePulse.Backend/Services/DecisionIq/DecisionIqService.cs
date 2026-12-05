@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -351,6 +352,8 @@ public sealed class DecisionIqService
                 var optionalHit = ds.Fields.Count(f => !f.Required && fields.ContainsKey(f.Name));
                 var nameScore = NameScore(ds, e);
                 if (nameScore == 0 && requiredHit < requiredAll) continue; // a wrong entity that happens to share a column
+                // without a name match, identifiers alone (every table has an id) prove nothing: something else must match
+                if (nameScore == 0 && !ds.Fields.Any(f => fields.ContainsKey(f.Name) && !IdLike(f.Name))) continue;
                 var score = nameScore * 3 + (requiredAll == 0 ? 1 : (double)requiredHit / requiredAll) * 5 + optionalHit * 0.2
                             - (usedFor.ContainsKey(e.Key) ? 2 : 0);
                 if (score > bestScore)
@@ -366,6 +369,12 @@ public sealed class DecisionIqService
             }
         }
         return result;
+    }
+
+    private static bool IdLike(string field)
+    {
+        var f = field.Trim().ToLowerInvariant();
+        return f is "id" or "key" or "code" || f.EndsWith("_id") || f.EndsWith("id") && f.Length <= 4 || f.EndsWith("_key");
     }
 
     private static Dictionary<string, string> MatchFields(TemplateDatasetDto ds, DecisionEntityDto e)
@@ -401,17 +410,35 @@ public sealed class DecisionIqService
 
     private static double NameScore(TemplateDatasetDto ds, DecisionEntityDto e)
     {
-        var names = new[] { Norm(e.Name), Norm(e.Table?.Split('.').Last()), Norm(e.Type) }.Where(n => n.Length > 0).ToList();
+        var raw = new[] { e.Name, e.Table?.Split('.').Last(), e.Type }.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        var hints = ds.Hints.Concat(new[] { ds.Name, ds.Label }).Where(h => !string.IsNullOrWhiteSpace(h)).ToList();
         double score = 0;
-        foreach (var h in ds.Hints.Select(Norm).Where(h => h.Length > 0).Concat(new[] { Norm(ds.Name), Norm(ds.Label) }))
+        foreach (var h in hints)
         {
-            foreach (var n in names)
+            foreach (var n in raw)
             {
-                if (n == h || n == h + "s" || n + "s" == h) score = Math.Max(score, 1.0);
-                else if (h.Length >= 3 && (n.Contains(h) || h.Contains(n))) score = Math.Max(score, 0.6);
+                var (nn, hh) = (Norm(n), Norm(h));
+                if (nn.Length == 0 || hh.Length == 0) continue;
+                if (nn == hh || nn == hh + "s" || nn + "s" == hh) score = Math.Max(score, 1.0);
+                else if (WordsMatch(h, n)) score = Math.Max(score, 0.6);
             }
         }
         return score;
+    }
+
+    /// <summary>
+    /// Whole words only: "crew" matches "Crew Member" and "crew_roster", but "labor" no longer matches "laboratory"
+    /// (the old contains-match bound unrelated entities). Every word of the shorter name must be a word of the other
+    /// (a trailing "s" ignored).
+    /// </summary>
+    public static bool WordsMatch(string? a, string? b)
+    {
+        static List<string> Words(string? s) => Regex.Matches(Regex.Replace(s ?? "", "([a-z0-9])([A-Z])", "$1 $2"), "[A-Za-z0-9]+")
+            .Select(m => m.Value.ToLowerInvariant().TrimEnd('s')).Where(w => w.Length >= 2).ToList();
+        var (wa, wb) = (Words(a), Words(b));
+        if (wa.Count == 0 || wb.Count == 0) return false;
+        var (small, big) = wa.Count <= wb.Count ? (wa, wb) : (wb, wa);
+        return small.All(big.Contains);
     }
 
     private static bool CompatibleType(string fieldType, string? colType)
@@ -987,6 +1014,14 @@ public sealed class DecisionIqService
             var raw2 = runCols.Count(c => c.Property == null);
             if (raw2 > 0) step.Detail += $" {raw2} column(s) are not ontology properties.";
             run.Steps.Add(step);
+            // nothing to plan with: say which filter emptied it instead of the solver failing on an empty Arrow stream
+            if (engine == null && step.Rows == 0 && ds.Required)
+            {
+                step.Status = "warning";
+                throw new DecisionIqException(422, filters.Count > 0
+                    ? $"No {ds.Label} rows match your filters (0 rows where {RowFilters.Describe(filters)}). Widen or remove the filter under Which rows."
+                    : $"{entity.Name} has no rows, so there is nothing to plan for {ds.Label}.");
+            }
         }
 
         // 3. decision rules from the certified ontology, for the entity the template's rules apply to
@@ -1282,7 +1317,7 @@ public sealed class DecisionIqService
 
     private static string EngineLabel(string type) => type switch { "trino" => "Trino", "spark" => "Spark", "duckdb" => "DuckDB", _ => type };
 
-    private static string PlatformLabel(string? platform) => platform?.ToLowerInvariant() switch
+    internal static string PlatformLabel(string? platform) => platform?.ToLowerInvariant() switch
     {
         "mysql" => "MySQL",
         "oracledb" => "Oracle",

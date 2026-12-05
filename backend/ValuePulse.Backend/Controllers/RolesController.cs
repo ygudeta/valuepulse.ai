@@ -142,6 +142,7 @@ namespace ValuePulse.Backend.API.Controllers
         public async Task<ActionResult<DocumentApiResponse<RoleFull>>> Create([FromBody] RoleCreatePayload payload)
         {
             if (!Can("roleCreate")) return Deny("You don't have permission to create roles.");
+            if (DirectoryGuard.IsBuiltInRole(payload.Name)) return Deny($"\"{payload.Name!.Trim()}\" is the name of a built-in role. Choose another name.");
             var missing = DirectoryGuard.Missing(User, payload.Scopes);
             if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));
             var roleDb = new RoleDB
@@ -180,6 +181,10 @@ namespace ValuePulse.Backend.API.Controllers
             if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));
             var lockout = await _guard.LockoutReasonAsync(_currentUser.CompanyId, roleChange: (rid, sc) => rid == id ? (payload.Scopes ?? new()) : sc);
             if (lockout != null) return Deny(lockout);
+            if (DirectoryGuard.IsBuiltInRole(roleDb.Name) && !string.Equals((payload.Name ?? "").Trim(), roleDb.Name, StringComparison.Ordinal))
+                return Deny($"\"{roleDb.Name}\" is a built-in role and can't be renamed.");
+            if (!DirectoryGuard.IsBuiltInRole(roleDb.Name) && DirectoryGuard.IsBuiltInRole(payload.Name))
+                return Deny($"\"{payload.Name!.Trim()}\" is the name of a built-in role. Choose another name.");
 
             roleDb.Name = payload.Name;
             roleDb.Status = payload.Status;
@@ -208,12 +213,16 @@ namespace ValuePulse.Backend.API.Controllers
             if (rolesToDelete.Count == 0) return NotFound();
             foreach (var r in rolesToDelete)
             {
+                if (DirectoryGuard.IsBuiltInRole(r.Name)) return Deny($"\"{r.Name}\" is a built-in role and can't be deleted.");
                 if (DirectoryGuard.Missing(User, r.Scopes).Count > 0) return Deny($"You can't delete the \"{r.Name}\" role: it has permissions you don't hold.");
                 var members = await _context.Users.CountAsync(u => u.RoleId == r.Id && u.CompanyId == _currentUser.CompanyId)
                     + (await HttpContext.RequestServices.GetRequiredService<UserPermissionExtrasService>().HoldersOfRoleAsync(_currentUser.CompanyId, r.Id)).Count;
                 if (members > 0) return StatusCode(409, new { message = $"\"{r.Name}\" still has {members} member{(members == 1 ? "" : "s")}. Move them to another role first." });
             }
 
+            // name what was deleted for the audit log (the request carries only ids)
+            HttpContext.Items[AuditChangesFilter.AuditIdItem] = string.Join(",", rolesToDelete.Select(r => r.Id));
+            HttpContext.Items[AuditChangesFilter.AuditNameItem] = string.Join(", ", rolesToDelete.Select(r => r.Name));
             _context.Roles.RemoveRange(rolesToDelete);
             await _context.SaveChangesAsync();
             return NoContent();

@@ -30,6 +30,8 @@ public interface IResourceAccessEvaluator
 
 /// <summary>
 /// Requires JWT scope plus either no grants on the resource, resource ownership, or a matching grant principal.
+/// Data products differ: their General access (Company / Restricted) decides what roles open, and grants only add
+/// access (<see cref="GeneralAccess.OpenByRole"/>).
 /// The instance is scoped (per HTTP request) and memoizes the current user, loaded grants, resolved
 /// access context and computed permission flags so repeated checks within one request do not re-query.
 /// </summary>
@@ -54,9 +56,10 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         ProductDocsKeys.Concat(new[] { "productInsightsRead", "productAIChat", "productQuery" }), StringComparer.Ordinal);
 
     /// <summary>A data product's access policy for the caller (see <see cref="ProductPolicyAsync"/>).</summary>
-    public readonly record struct ProductPolicy(bool Restricted, bool Confidential, string Sensitivity, IReadOnlySet<string> DepartmentKeys, string? DepartmentLevel);
+    /// <remarks><c>GeneralAccess</c> is the product's own setting (null = never set; see <see cref="ResourceGrants.GeneralAccess"/>).</remarks>
+    public readonly record struct ProductPolicy(bool Restricted, bool Confidential, string Sensitivity, IReadOnlySet<string> DepartmentKeys, string? DepartmentLevel, string? GeneralAccess = null);
 
-    private Dictionary<string, (string? Audience, string? Sensitivity, string? Department)>? _products;
+    private Dictionary<string, (string? Audience, string? Sensitivity, string? Department, string? GeneralAccess)>? _products;
     private List<DepartmentGroupDb>? _departmentGroups;
     private (HashSet<long> Roles, HashSet<string> Teams)? _myGroups;
     private static readonly IReadOnlySet<string> NoKeys = new HashSet<string>();
@@ -69,8 +72,8 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
     public async Task<ProductPolicy> ProductPolicyAsync(string resourceId, CancellationToken ct)
     {
         _products ??= (await _db.Products.AsNoTracking().Where(p => p.CompanyId == _current.CompanyId)
-                .Select(p => new { p.Id, p.Audience, p.Sensitivity, p.Department }).ToListAsync(ct).ConfigureAwait(false))
-            .ToDictionary(p => p.Id.ToString(CultureInfo.InvariantCulture), p => (p.Audience, p.Sensitivity, p.Department));
+                .Select(p => new { p.Id, p.Audience, p.Sensitivity, p.Department, p.GeneralAccess }).ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Id.ToString(CultureInfo.InvariantCulture), p => (p.Audience, p.Sensitivity, p.Department, p.GeneralAccess));
         if (!_products.TryGetValue(resourceId, out var meta)) return new ProductPolicy(false, false, "internal", NoKeys, null);
         var sensitivity = meta.Sensitivity ?? "internal";
         var restricted = meta.Audience == "restricted" || sensitivity == "restricted";
@@ -88,7 +91,7 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             }
         }
         var keys = level == "read" && sensitivity == "internal" ? ProductDataReadKeys : level != null ? ProductDocsKeys : NoKeys;
-        return new ProductPolicy(restricted, sensitivity == "confidential", sensitivity, keys, level);
+        return new ProductPolicy(restricted, sensitivity == "confidential", sensitivity, keys, level, meta.GeneralAccess);
     }
 
     /// <summary>The caller's roles (primary and additional) and teams (with the teams they inherit from).</summary>
@@ -120,9 +123,18 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
         return _myGroups.Value;
     }
 
-    /// <summary>Closed for this key by the product's labels (or the company default).</summary>
-    private static bool ClosedFor(ProductPolicy p, string key, bool companyClosed) =>
-        companyClosed || p.Restricted || (p.Confidential && !ProductDocsKeys.Contains(key));
+    /// <summary>
+    /// Data products: whether the role alone opens this key (General access, labels, company default — see
+    /// <see cref="GeneralAccess.OpenByRole"/>). Grants never close a product: they only add access.
+    /// </summary>
+    private static bool ProductOpenByRole(ProductPolicy p, List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, bool companyClosed) =>
+        GeneralAccess.OpenByRole(p.GeneralAccess, grants.Any(g => !IsRequestGrant(g)), key, p.Restricted, p.Confidential, companyClosed,
+            ManagesAccess(ResourceGrantKinds.Product, user));
+
+    /// <summary>The caller manages access to this kind of resource (stewards, admins).</summary>
+    private static bool ManagesAccess(string kind, ClaimsPrincipal user) =>
+        ResourceGrantManageAuthorization.TryGetJwtRequirement(kind, ResourceGrantManageAuthorization.Operation.Create, out var sk, out var pk)
+        && JwtScopeClaims.HasScope(user, sk, pk);
     private static readonly TimeSpan UsageWriteThrottle = TimeSpan.FromMinutes(15);
 
     /// <summary>
@@ -201,9 +213,7 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
     /// default — then only the people who manage access for that kind of resource (stewards, admins) keep it, so they
     /// can still find it and grant it.
     /// </summary>
-    private static bool OpenWithoutGrants(string kind, ClaimsPrincipal user, bool closed) =>
-        !closed || (ResourceGrantManageAuthorization.TryGetJwtRequirement(kind, ResourceGrantManageAuthorization.Operation.Create, out var sk, out var pk)
-                    && JwtScopeClaims.HasScope(user, sk, pk));
+    private static bool OpenWithoutGrants(string kind, ClaimsPrincipal user, bool closed) => !closed || ManagesAccess(kind, user);
 
     /// <summary>Kinds whose single-resource accesses are recorded for the Audit tab.</summary>
     /// <summary>Kinds whose single-resource checks are recorded (collapsed for 5 minutes per person and action); list views aren't.</summary>
@@ -301,8 +311,9 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
                 var policy = resourceKind == ResourceGrantKinds.Product ? await ProductPolicyAsync(id, ct).ConfigureAwait(false) : (ProductPolicy?)null;
                 var flag = (resourceKind == ResourceGrantKinds.BiBoard && ctx.Exists && await CompanyWideBoardAsync(id, key).ConfigureAwait(false))
                            || (policy is { } dp && ctx.Exists && dp.DepartmentKeys.Contains(key))
-                           || ComputeFlag(resourceKind, scopeKey, ctx, grants, key, user, me,
-                               OpenWithoutGrants(resourceKind, user, policy is { } pp ? ClosedFor(pp, key, closed) : closed));
+                           || (policy is { } pp
+                               ? Decide(resourceKind, scopeKey, ctx, grants, key, user, me, ProductOpenByRole(pp, grants, key, user, closed), grantsOnlyAdd: true).Flag
+                               : ComputeFlag(resourceKind, scopeKey, ctx, grants, key, user, me, OpenWithoutGrants(resourceKind, user, closed)));
                 _flagCache[ck] = flag;
                 perKey[key] = flag;
             }
@@ -345,10 +356,11 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             }
             else
             {
-                // labels close the product (restricted) or its data (confidential), whatever the company setting
-                var closed = policy is { } pp ? ClosedFor(pp, key, companyClosed) : companyClosed;
-                (flag, via, used) = Decide(kind, scopeKey, ctx, grants, key, user, me,
-                    grants.All(IsRequestGrant) ? OpenWithoutGrants(kind, user, closed) : false);
+                // data products: General access + labels decide what roles open; grants only add (GeneralAccess.OpenByRole).
+                // Other resources: open to roles until their first grant (or closed by the company default).
+                (flag, via, used) = policy is { } pp
+                    ? Decide(kind, scopeKey, ctx, grants, key, user, me, ProductOpenByRole(pp, grants, key, user, companyClosed), grantsOnlyAdd: true)
+                    : Decide(kind, scopeKey, ctx, grants, key, user, me, grants.All(IsRequestGrant) ? OpenWithoutGrants(kind, user, companyClosed) : false);
                 viaGrant = used?.Id;
                 if (used != null) await RecordUsageAsync(used, DateTime.UtcNow, ct).ConfigureAwait(false);
             }
@@ -377,9 +389,11 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
     /// <item>a resource whose only grants are request grants stays as open as it was (<paramref name="openWithoutGrants"/>);</item>
     /// <item>otherwise a live grant for the person decides.</item>
     /// </list>
+    /// With <paramref name="grantsOnlyAdd"/> (data products) grants never restrict: <paramref name="openWithoutGrants"/> is
+    /// what the role alone opens (General access), and any live grant for the person adds to it.
     /// </summary>
-    private static (bool Flag, string Via, ResourceGrantDb? Used) Decide(string kind, string scopeKey, (bool Exists, bool IsOwner) ctx,
-        List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants)
+    internal static (bool Flag, string Via, ResourceGrantDb? Used) Decide(string kind, string scopeKey, (bool Exists, bool IsOwner) ctx,
+        List<ResourceGrantDb> grants, string key, ClaimsPrincipal user, UserDB? me, bool openWithoutGrants, bool grantsOnlyAdd = false)
     {
         if (!ctx.Exists) return (false, "missing", null);
         var now = DateTime.UtcNow;
@@ -392,6 +406,12 @@ public sealed class ResourceAccessEvaluator : IResourceAccessEvaluator
             return req != null ? (true, "request", req) : (false, "no-role-permission", null);
         }
         if (ctx.IsOwner) return (true, "owner", null);
+        if (grantsOnlyAdd)
+        {
+            if (openWithoutGrants) return (true, "open", null);
+            var any = Match(_ => true);
+            return any != null ? (true, IsRequestGrant(any) ? "request" : "grant", any) : (false, "not-granted", null);
+        }
         var restricting = grants.Where(g => !IsRequestGrant(g)).ToList();
         if (restricting.Count == 0)
         {

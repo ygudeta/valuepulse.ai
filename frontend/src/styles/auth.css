@@ -202,7 +202,8 @@
             @apply vp:bg-warning/15 vp:text-warning;
         }
         &[data-mfa-chip="off"] {
-            @apply vp:bg-base-200 vp:opacity-80;
+            /* base-200 vanished on hovered/highlighted rows: a tint of the text colour always shows */
+            @apply vp:bg-base-content/8 vp:text-base-content/70;
         }
     }
 }

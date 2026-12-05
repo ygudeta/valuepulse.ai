@@ -81,22 +81,12 @@ describe("Access tab", () => {
         expect(query).toHaveBeenCalledWith(expect.objectContaining({ method: "DELETE", url: "/products/:id/permissions/g1", params: { id: 18 } }));
     });
 
-    test("inherited role access is removed by restricting: an owner-only grant, after a confirm click", async () => {
-        const { query, rerender } = await open(who(false));
+    test("products restrict through General access, not by removing inherited role access", async () => {
+        // grants only add access to a product; "Restricted" is the explicit General access choice
+        await open(who(false));
         const roleRow = [...root!.querySelectorAll("tbody tr")].find((r) => r.textContent?.includes("Inherited from role Superadmin"))!;
-        const remove = [...roleRow.querySelectorAll("button")].find((b) => b.textContent?.includes("Remove access")) as HTMLButtonElement;
-        remove.click();
-        rerender();
-        const confirm = [...root!.querySelectorAll("tbody button")].find((b) => b.textContent?.includes("Click again to confirm")) as HTMLButtonElement;
-        expect(query.mock.calls.some(([o]: any) => o.method == "POST")).toBe(false); // nothing happens on the first click
-        confirm.click();
-        await flushRedraw();
-        const post = query.mock.calls.map(([o]: any) => o).find((o: any) => o.method == "POST");
-        expect(post.url).toBe("/products/:id/permissions");
-        expect(post.params).toEqual({ id: 18 });
-        expect(post.body.permissions).toEqual(["productDetailsRead"]);
-        expect(post.body.principals).toEqual([{ from: "user", entity: "2" }]);
-        expect(post.body.expiry).toBeNull(); // the owner may hold standing access
+        const remove = [...roleRow.querySelectorAll("button")].find((b) => b.textContent?.includes("Remove access"));
+        expect(remove).toBeUndefined();
     });
 
     test("Revoke explains itself when there is nothing revocable", async () => {

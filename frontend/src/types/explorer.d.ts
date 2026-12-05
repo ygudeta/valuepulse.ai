@@ -27,6 +27,8 @@ declare global {
             repository?: VPTypeRepositories.RepositoryCompound;
             error?: Error;
             output?: VPTypeExplorer.ResultTable;
+            /** rows the run returned (output keeps only the first rows, for a preview) */
+            rows?: number;
         }>;
 
         /**

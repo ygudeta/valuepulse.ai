@@ -13,6 +13,8 @@ page.
    report.
 3. [Key concepts](get-started/key-concepts.md) — data products, semantics, ontology, certification, lineage and
    access.
+4. [Use the built-in help](get-started/use-the-built-in-help.md) — open this guide inside valuepulse, on the page for
+   the screen you're on.
 
 ## Find what you need
 

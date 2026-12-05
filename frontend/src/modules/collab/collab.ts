@@ -71,6 +71,10 @@ export namespace Collab {
         location?: string;
         meetingId?: string | null;
         meetingStatus?: string | null;
+        /** the meeting's own title / agenda / people (organizer + attendees), when known */
+        title?: string | null;
+        agenda?: string | null;
+        people?: Array<Address>;
     };
     export type Message = {
         uid: number;

@@ -1181,7 +1181,8 @@ public sealed partial class WorkIqService
     /// <summary>People in the company to share with (active users, excluding the caller).</summary>
     public async Task<List<PersonDto>> PeopleAsync(long companyId, long userId, string? q, CancellationToken ct)
     {
-        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Id != userId && u.Status == "active");
+        // the ValuePulse support account is never offered (sharing, "@" mentions)
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Kind != "support" && u.Id != userId && u.Status == "active");
         if (!string.IsNullOrWhiteSpace(q))
             users = users.Where(u => EF.Functions.ILike(u.Name, "%" + q.Trim() + "%") || EF.Functions.ILike(u.Email, "%" + q.Trim() + "%"));
         return await users.OrderBy(u => u.Name).Take(20).Select(u => new PersonDto { Id = u.Id, Name = u.Name, Email = u.Email, Image = u.Image }).ToListAsync(ct);

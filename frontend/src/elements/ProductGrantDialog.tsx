@@ -375,6 +375,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                 if (!payload.principals.some((p) => p.from == "user" && String(p.entity.id) == String(u.id)))
                     payload.principals.push({ from: "user", entity: { id: u.id, name: u.name } as any });
                 query = "";
+                pickerOpen = false;
             })
             .catch((err: any) => (error = err?.response?.message || $L.l104))
             .finally(m.redraw);
@@ -606,6 +607,8 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                             aria-label={$L.l911}
                                             value={query}
                                             onfocus={() => (pickerOpen = true)}
+                                            // the list closes after a pick (it covered "What they can do"); a click reopens it
+                                            onclick={() => (pickerOpen = true)}
                                             onblur={() => setTimeout(() => ((pickerOpen = false), m.redraw()), 150)}
                                             oninput={(e: InputEvent) => {
                                                 query = (e.target as HTMLInputElement).value;
@@ -621,6 +624,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                                             entity: results[0].entity,
                                                         });
                                                         query = "";
+                                                        pickerOpen = false;
                                                     }
                                                 } else if (e.key == "Backspace" && !query && payload.principals.length)
                                                     payload.principals.pop();
@@ -647,6 +651,7 @@ export const ProductGrantDialog: m.ClosureComponent<ProductGrantDialog> = ({ att
                                                                     entity: c.entity,
                                                                 });
                                                                 query = "";
+                                                                pickerOpen = false;
                                                             }}
                                                         >
                                                             <span data-avatar data-kind={c.from}>

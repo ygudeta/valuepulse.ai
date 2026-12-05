@@ -65,7 +65,8 @@ namespace ValuePulse.Backend.API.Controllers
             IQueryable<UserDB> dbQuery = _context.Users
                 .Include(u => u.Role)
                 .Include(u => u.Company)
-                .Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service"); // integrations are listed under Access management → Integrations
+                // integrations are listed under Access management → Integrations; the provider's support account under Support access
+                .Where(u => u.CompanyId == _currentUser.CompanyId && u.Kind != "service" && u.Kind != "support");
 
             // 1. PRIORITY: If Specific IDs are requested, ignore all other filters
             if (filter?.Ids?.Any() == true)
@@ -353,6 +354,9 @@ namespace ValuePulse.Backend.API.Controllers
         public async Task<ActionResult<DocumentApiResponse<UserFull>>> Create([FromBody] UserCreatePayload payload)
         {
             if (!Can("userCreate")) return Deny("You don't have permission to add people.");
+            if (string.IsNullOrWhiteSpace(payload.Name)) return BadRequest(new { message = "Enter the person's name." });
+            if (!System.Net.Mail.MailAddress.TryCreate((payload.Email ?? "").Trim(), out var parsedEmail) || parsedEmail.Address != (payload.Email ?? "").Trim() || !parsedEmail.Host.Contains('.'))
+                return BadRequest(new { message = "Enter a valid email address." });
             if (!long.TryParse(payload.Role, out var newRole)) return BadRequest(new { message = "Pick a role." });
             var assign = await _guard.CanAssignRoleAsync(User, _currentUser.CompanyId, newRole);
             if (assign != null) return Deny(assign);
@@ -395,6 +399,7 @@ namespace ValuePulse.Backend.API.Controllers
             var userDb = await _context.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _currentUser.CompanyId);
             if (userDb == null) return NotFound();
             if (userDb.Kind == "service") return Deny("Change integrations under Access management → Integrations.");
+            if (userDb.Kind == "support") return Deny("The ValuePulse support account is managed under Access management → Support access.");
 
             // your own name and picture are yours; everything else (email, status, role, department) is an admin change
             var adminFields = new[] { "email", "status", "role", "department" }.Where(f => payload.TryGetProperty(f, out _)).ToList();
@@ -420,6 +425,11 @@ namespace ValuePulse.Backend.API.Controllers
                 var lockout = await _guard.LockoutReasonAsync(_currentUser.CompanyId,
                     userChange: (uid, cur) => uid == id ? (newRoleId ?? cur.RoleId, newStatus ?? cur.Status) : cur);
                 if (lockout != null) return Deny(lockout);
+                // an email is someone's sign-in: never let two accounts share one
+                if (payload.TryGetProperty("email", out var em) && em.GetString() is { } newEmail
+                    && !string.Equals(newEmail.Trim(), userDb.Email, StringComparison.OrdinalIgnoreCase)
+                    && await _context.Users.AnyAsync(u => u.Id != id && u.Email.ToLower() == newEmail.Trim().ToLower()))
+                    return Conflict(new { message = $"{newEmail.Trim()} already has an account." });
             }
 
             // Standard Updates
@@ -454,6 +464,7 @@ namespace ValuePulse.Backend.API.Controllers
             }
 
             await _context.SaveChangesAsync();
+            ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id); // a status or role change applies on their next request
             var updatedUser = await _context.Users.Include(u => u.Role).Include(u => u.Company).FirstAsync(u => u.Id == id);
             return Ok(new DocumentApiResponse<UserFull> { Data = await MapUserDbToFull(updatedUser) });
         }

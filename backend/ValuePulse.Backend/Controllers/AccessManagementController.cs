@@ -86,6 +86,9 @@ public sealed partial class AccessManagementController : ControllerBase
         ["repositories:repositoryQuery"] = "Query tables directly in Explorer (technical access).",
         ["repositories:repositoryWriteBack"] = "Write results back to source systems (save to source, publish plans).",
         ["explorer:queryExecute"] = "Run SQL in Explorer on tables they can access.",
+        // the generic "…List/…Page" wording gave these two the same text
+        ["explorer:explorerPage"] = "Open Explorer to browse tables and write SQL.",
+        ["explorer:queriesList"] = "See the saved queries in Explorer and open them.",
         ["roles:roleMemberCreate"] = "Put people in roles. Only roles whose permissions they hold themselves.",
         ["roles:roleUpdate"] = "Edit roles and teams. Only with permissions they hold themselves.",
         ["users:userUpdate"] = "Edit people: status, department, and (with role rights) their roles.",
@@ -127,7 +130,8 @@ public sealed partial class AccessManagementController : ControllerBase
             var ea = all.GetValueOrDefault(u.Id);
             return new
             {
-                id = u.Id.ToString(), name = u.Name, email = u.Email, status = u.Status, image = u.Image, you = u.Id == _me.UserId,
+                // the support account shows as "ValuePulse support" even before its next visit renames it
+                id = u.Id.ToString(), name = u.Kind == "support" ? SupportAccessService.PublicName : u.Name, email = u.Email, status = u.Status, image = u.Image, you = u.Id == _me.UserId,
                 role = u.Role == null ? null : new { id = u.Role.Id.ToString(), name = u.Role.Name },
                 roles = ea?.Roles.Select(r => new { id = r.Role.Id.ToString(), name = r.Role.Name, primary = r.Primary }) ,
                 teams = ea?.Teams.Where(t => t.Direct && !t.Team.Everyone).Select(t => new { key = t.Team.Key, name = t.Team.Name, type = t.Type }),
@@ -151,9 +155,15 @@ public sealed partial class AccessManagementController : ControllerBase
         var canRoles = !self && !aboveYou && Can("roles", "roleMemberCreate") && Can("users", "userUpdate");
         var canPerms = canRoles;
         var canTeams = !self && !aboveYou && Can("roles", "roleMemberCreate");
+        // the person's own details: a name you can fix (your own, or anyone's below you), and deactivate/reactivate
+        // (never yourself; the provider's support account and integrations are managed elsewhere)
+        var person = user.Kind is not ("support" or "service");
+        var canRename = person && (self || (Can("users", "userUpdate") && !aboveYou));
+        var canStatus = person && !self && !aboveYou && Can("users", "userUpdate");
         return Ok(new
         {
-            user = new { id = user.Id.ToString(), name = user.Name, email = user.Email, status = user.Status, image = user.Image, department = user.DepartmentId, you = self },
+            user = new { id = user.Id.ToString(), name = user.Kind == "support" ? SupportAccessService.PublicName : user.Name, email = user.Email, status = user.Status, image = user.Image, department = user.DepartmentId, you = self, kind = user.Kind },
+            canRename, canChangeStatus = canStatus,
             roles = ea.Roles.Select(r => new { id = r.Role.Id.ToString(), name = r.Role.Name, description = r.Role.Note, primary = r.Primary,
                 permissions = (r.Role.Scopes ?? new()).Sum(kv => kv.Value.Count) }),
             teams = ea.Teams.Select(t => new { key = t.Team.Key, name = t.Team.Name, type = t.Type, direct = t.Direct, everyone = t.Team.Everyone,
@@ -207,6 +217,42 @@ public sealed partial class AccessManagementController : ControllerBase
         return await UserDetail(id);
     }
 
+    public sealed record ProfilePayload(string? Name, string? Status);
+
+    /// <summary>
+    /// Change a person's name, or deactivate / reactivate them ("disabled" ↔ "active"). A deactivated person can't sign
+    /// in and their sessions end on their next request; their roles, teams and access stay for when they come back.
+    /// Email isn't editable here: it is how people sign in (and how Entra / Google link them).
+    /// </summary>
+    [HttpPut("users/{id:long}/profile")]
+    public async Task<IActionResult> SetUserProfile(long id, [FromBody] ProfilePayload body)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _me.CompanyId);
+        if (user == null) return NotFound();
+        if (user.Kind is "support" or "service") return Deny("This account is managed under Support access or Integrations.");
+        var self = id == _me.UserId;
+        var before = await _access.ForUserAsync(id);
+        var aboveYou = before != null && DirectoryGuard.Missing(User, before.Scopes()).Count > 0;
+        if (!self && (!Can("users", "userUpdate") || aboveYou)) return Deny(aboveYou ? "They hold permissions you don't, so you can't change them." : "You don't have permission to edit people.");
+
+        var name = body.Name?.Trim();
+        if (name != null && (name.Length < 1 || name.Length > 100)) return BadRequest(new { message = "Enter a name (up to 100 characters)." });
+        var status = body.Status?.Trim().ToLowerInvariant();
+        if (status != null && status != user.Status?.ToLowerInvariant())
+        {
+            if (status is not ("active" or "disabled")) return BadRequest(new { message = "Status must be active or disabled." });
+            if (self) return Deny("You can't deactivate yourself. Ask another administrator.");
+            if (!Can("users", "userUpdate")) return Deny("You don't have permission to edit people.");
+            var lockout = await _guard.LockoutReasonAsync(_me.CompanyId, userChange: (uid, cur) => uid == id ? (cur.RoleId, status) : cur);
+            if (lockout != null) return Deny(lockout);
+            user.Status = status;
+        }
+        if (name != null) user.Name = name;
+        await _db.SaveChangesAsync();
+        ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
+        return await UserDetail(id);
+    }
+
     public sealed record PermissionsPayload(List<string> Added, DateTime? ExpiresAt, string? Reason);
 
     /// <summary>Set the permissions added for this person on top of their roles and teams (optionally until a date).</summary>
@@ -251,7 +297,7 @@ public sealed partial class AccessManagementController : ControllerBase
             var extra = await _extras.HoldersOfRoleAsync(_me.CompanyId, r.Id);
             list.Add(new
             {
-                id = r.Id.ToString(), name = r.Name, description = r.Note, status = r.Status,
+                id = r.Id.ToString(), name = r.Name, description = r.Note, status = r.Status, builtIn = DirectoryGuard.IsBuiltInRole(r.Name),
                 members = primaryCounts.GetValueOrDefault(r.Id) + extra.Count,
                 permissions = (r.Scopes ?? new()).Sum(kv => kv.Value.Count),
                 technical = (r.Scopes ?? new()).Any(kv => kv.Value.Count > 0 && RoleTemplates.IsTechnical(kv.Key)),
@@ -273,13 +319,15 @@ public sealed partial class AccessManagementController : ControllerBase
         var aboveYou = DirectoryGuard.Missing(User, scopes).Count > 0;
         return Ok(new
         {
-            role = new { id = role.Id.ToString(), name = role.Name, description = role.Note, status = role.Status, technical = scopes.Any(kv => kv.Value.Count > 0 && RoleTemplates.IsTechnical(kv.Key)) },
+            role = new { id = role.Id.ToString(), name = role.Name, description = role.Note, status = role.Status, technical = scopes.Any(kv => kv.Value.Count > 0 && RoleTemplates.IsTechnical(kv.Key)),
+                builtIn = DirectoryGuard.IsBuiltInRole(role.Name) },
             members,
             permissions = scopes,
             catalog = Catalog(),
             canEdit = Can("roles", "roleUpdate") && !aboveYou,
             canManageMembers = Can("roles", "roleMemberCreate") && Can("users", "userUpdate") && !aboveYou,
-            canDelete = Can("roles", "roleDelete") && !aboveYou,
+            // built-in roles are found by name (sign-in, auto-join, support): never deleted or renamed
+            canDelete = Can("roles", "roleDelete") && !aboveYou && !DirectoryGuard.IsBuiltInRole(role.Name),
             whyNot = aboveYou ? "This role has permissions you don't hold, so you can't change it." : null,
         });
     }
@@ -318,6 +366,8 @@ public sealed partial class AccessManagementController : ControllerBase
         if (ids.Contains(_me.UserId)) return Deny("You can't add yourself to a role. Ask another administrator.");
         var users = await _db.Users.Where(u => u.CompanyId == _me.CompanyId && ids.Contains(u.Id)).ToListAsync();
         if (users.Count != ids.Count) return BadRequest(new { message = "One or more people were not found." });
+        // the provider's support account gets its role from Support access, not from the company's role lists
+        if (users.Any(u => u.Kind is "support" or "service")) return BadRequest(new { message = "The ValuePulse support account and integrations can't be added to roles here." });
         foreach (var u in users)
         {
             if (u.RoleId == id) continue;
@@ -433,7 +483,7 @@ public sealed partial class AccessManagementController : ControllerBase
         if (!CanView && !maintainer && !team.Members.Any(m => m.UserId == _me.UserId) && !team.Everyone) return Deny("You don't have access to this team.");
         var ids = team.Members.Select(m => m.UserId).ToList();
         var users = team.Everyone
-            ? await _db.Users.AsNoTracking().Where(u => u.CompanyId == _me.CompanyId && u.Kind != "service" && u.Status == "active").OrderBy(u => u.Name).ToListAsync()
+            ? await _db.Users.AsNoTracking().Where(u => u.CompanyId == _me.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active").OrderBy(u => u.Name).ToListAsync()
             : await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync();
         var lineage = AccessTeamService.Lineage(team, byKey);
         var inherited = lineage.Skip(1).SelectMany(t => t.Permissions.SelectMany(kv => kv.Value.Select(p => new { key = $"{kv.Key}:{p}", from = t.Name, fromKey = t.Key })))
@@ -514,6 +564,7 @@ public sealed partial class AccessManagementController : ControllerBase
         if (DirectoryGuard.Missing(User, Inherited(team, byKey)).Count > 0) return Deny("This team grants permissions you don't hold, so you can't delete it.");
         var lockout = await _guard.LockoutReasonAsync(_me.CompanyId, teams: list => list.Where(t => t.Key != key).ToList());
         if (lockout != null) return Deny(lockout);
+        HttpContext.Items[AuditChangesFilter.AuditNameItem] = team.Name; // the audit log names what was deleted
         await _teams.DeleteAsync(_me.CompanyId, key);
         return NoContent();
     }
@@ -557,6 +608,9 @@ public sealed partial class AccessManagementController : ControllerBase
         var ids = wanted.Select(w => w.Id).ToList();
         if (await _db.Users.CountAsync(u => u.CompanyId == _me.CompanyId && ids.Contains(u.Id)) != ids.Count) return BadRequest(new { message = "One or more people were not found." });
         var before = team.Members.ToDictionary(m => m.UserId);
+        var added = ids.Where(i => !before.ContainsKey(i)).ToList();
+        if (added.Count > 0 && await _db.Users.AnyAsync(u => u.CompanyId == _me.CompanyId && added.Contains(u.Id) && u.Kind == "support"))
+            return BadRequest(new { message = "The ValuePulse support account can't be added to teams." });
         bool touchesMe = (before.ContainsKey(_me.UserId) != ids.Contains(_me.UserId))
                          || (before.TryGetValue(_me.UserId, out var mine) && wanted.Any(w => w.Id == _me.UserId && w.Type != mine.Type));
         if (touchesMe) return Deny("You can't change your own membership. Ask another administrator or maintainer.");

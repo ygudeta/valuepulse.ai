@@ -196,6 +196,12 @@ def _solve_ortools(sid: str, problem: pulp.LpProblem, time_limit: float, gap_rel
     except Exception:
         pass
     note = {"sat": "CP-SAT", "scip": "SCIP", "glop": "GLOP (LP)"}[backend]
+    # "Not Solved" with only the backend's name read like a crash: it ran out of time without a plan
+    if name == "Not Solved" and seconds >= 0.9 * time_limit:
+        name = "Stopped at time limit"
+        note = f"{note} · no plan found within the {time_limit:g} s time limit"
+    elif name == "Feasible" and seconds >= 0.9 * time_limit:
+        note = f"{note} · time limit reached"
     return _result(sid, name, seconds, problem, gap, bound, note=note)
 
 

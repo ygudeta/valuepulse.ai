@@ -14,7 +14,7 @@ The **Ask PulseIQ** panel sits beside an open file. It can answer questions abou
 
 1. Open a file in WorkIQ.
 2. Select **Ask PulseIQ** in the editor header. A new file opens with the panel already showing.
-3. The panel is titled **PulseIQ** *about this file*.
+3. The panel is titled **PulseIQ · Co-author**. When the side panel also shows **Comments** and **History** tabs, pick the **PulseIQ** tab.
 
 You can also use the **PulseIQ** menu in the editor. It lists ready-made actions for the file type, for example:
 
@@ -30,7 +30,7 @@ You can also use the **PulseIQ** menu in the editor. It lists ready-made actions
 
 ## Ask or write
 
-1. Pick a starter in the panel (for example **Summarize this document**, **Explain this spreadsheet** or **Summarize the slides**), or type in the **Ask PulseIQ** box and press Enter.
+1. Pick a starter in the panel (for example **Summarize this document**, **Explain this spreadsheet** or **Summarize the slides**), or type (or dictate) in the **Ask PulseIQ** box and press Enter.
 2. In a document you can also pick **Continue writing from my cursor** or **Write an executive summary here**. PulseIQ writes into the document as suggestions. Select **Accept** or **Reject** when it finishes.
 3. Under an answer, use **Insert** to put it in the file, or **Copy**.
 
@@ -42,7 +42,7 @@ You can also use the **PulseIQ** menu in the editor. It lists ready-made actions
 
 ## Research a data product into the file
 
-1. In the panel, select the **+** button (**Add product or asset**), then **Product › Add product** or **Product › Add asset**. Or type `@` in the box and start typing a name (data product, asset, BI report, KPI, table or file).
+1. In the panel, select the **+** button (**Add product or asset**), then **Product › Add product** or **Product › Add asset**. Or type `@` in the box and start typing a name. The list has two groups: **Data** (data products and assets, plus BI reports, KPIs, tables and files) and **People** (colleagues and teams).
 2. Pick a source, for example **US Airline Operations 360**. It appears as a chip above the box.
 3. Ask a question, or select **Deep research on the added sources**.
 4. PulseIQ researches the data and writes the report into the file. If the file is empty, it writes a data-rich report: KPI tiles, charts and a table from the query results, each with what it is based on.
@@ -57,7 +57,24 @@ Ask PulseIQ to "polish the design" (or pick **Polish the design** after it makes
 
 ## Use your voice
 
-If voice is available, use the microphone button to dictate a question, or the voice chat button to talk to PulseIQ hands-free.
+Click the microphone to dictate a request into the box, or the voice chat button (next to it) to talk to PulseIQ hands-free: it sends each question when you pause and reads the answer aloud.
+
+## The PulseIQ panel
+
+[//]: # "Same text on every page that has an Ask PulseIQ panel: wiki, files, semantics YAML, Explorer"
+
+Every editor has the same **Ask PulseIQ** button in its toolbar. It opens the PulseIQ panel on the right, titled **PulseIQ · *what you're editing*** (for example **PulseIQ · Co-author** or **PulseIQ · SQL**). The button stays highlighted while the panel is open; click it again, click **✕** or press **Esc** to close the panel.
+
+- **Suggestions** show while you haven't asked anything yet. Click one to run it.
+- Your requests are listed in the panel with a spinner while PulseIQ works, then a tick and a short summary, or the reason it didn't work.
+- **Type** in the box at the bottom. **Enter** sends, **Shift+Enter** starts a new line.
+- **Only the selected …** appears above the box while something is selected in the editor. Leave it on to change just the selection; click it to turn it off and ask about the whole thing.
+- **Speak** instead of typing: click the microphone, talk, then click it again (or **✓**). Your words appear in the box so you can fix them before you send. The first time, your browser asks to use the microphone. Voice works in current Chrome, Edge and Safari, and in Firefox when your company has speech-to-text turned on for PulseIQ.
+- **@** opens one list with two groups. **Data** lists the 360 and asset data products you can find; picking one adds it to the request so PulseIQ uses its data. **People** lists colleagues and teams; picking one writes **@Name** into your request, so PulseIQ can name them in what it writes. Use **↑**/**↓** to move, **Enter** or **Tab** to pick, **Esc** to close the list.
+
+> **Note:** An @mention of a person in what PulseIQ writes is plain text. It doesn't notify the person. To notify someone about a file, add a comment that mentions them.
+
+When the window is narrow, the panel floats over the right edge of the editor instead of squeezing it.
 
 ## What happens next
 

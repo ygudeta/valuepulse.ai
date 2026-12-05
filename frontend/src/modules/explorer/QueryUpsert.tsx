@@ -52,7 +52,8 @@ export const QueryUpsert: m.ClosureComponent<QueryUpsert> = ({ attrs }) => {
                     const query = (response.data || response) as VPTypeExplorer.Query;
                     $U.toast.open({
                         type: "success",
-                        message: entity.name + " : " + $L.l106,
+                        // the name as saved (it may have been renamed or filled by Auto in this dialog)
+                        message: payload.name + " : " + $L.l106,
                     });
                     entity.id = query.id;
                     entity.name = payload.name;

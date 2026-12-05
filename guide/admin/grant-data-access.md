@@ -13,13 +13,18 @@ Most data access comes from approved [access requests](handle-access-requests.md
 ## Set general access on a product
 
 1. Open the data product, open its menu and choose **Permissions**.
-2. At the top, the **General access** card says who can find the product and how its data is given.
-3. In the first selector (sensitivity), pick **Internal**, **Confidential** or **Restricted**.
-4. In the second selector (who can find it), pick **Organization** (everyone can find it and read its documentation) or **Restricted** (only its owner, access managers and the people, roles and domain groups listed can find it).
+2. At the top, the **General access** card says who can open the product, who can find it and how its data is given.
+3. Under **Who can open it**, pick **Company** (everyone whose role allows reading data products) or **Restricted** (only the owner and the people, teams and roles granted). When you pick **Restricted**, confirm with **Restrict**.
+4. Under **Sensitivity**, pick **Internal**, **Confidential** or **Restricted**.
+5. Under **Who can find it**, pick **Findable by everyone** or **Hidden** (only its owner, access managers and the people, roles and domain groups listed can find it).
+
+**Company** is greyed out for **Confidential** and **Restricted** products: their data always needs a grant or an approved request.
+
+A **Restricted** product that isn't hidden still shows its name, description, owner and sensitivity in lists and search, so people can request access. Every change to **Who can open it** is written to the audit log.
 
 If the product has a domain, the card also lists the domain's groups and whether they **Can find** or **Can read data**. To change those, see [Manage domains](manage-domains.md).
 
-[//]: # "screenshot: product Permissions tab — General access card with Sensitivity and Who can find it selectors"
+[//]: # "screenshot: product Permissions tab — General access card with Who can open it, Sensitivity and Who can find it selectors"
 
 ## Give access to people or roles
 
@@ -40,9 +45,16 @@ If the product has a domain, the card also lists the domain's groups and whether
 6. Check **What will happen**, which lists what the people will and won't be able to do and when access ends.
 7. Select **Grant access**.
 
-> **Note:** While nothing is granted on a product, anyone whose role allows it can open it. The **Applied policy** card shows **Open to roles** in that case. The product owner can select **Restrict to specific people** (select it again to confirm) so only the owner, custodians and people you grant can open it.
+> **Note:** Grants only add access. Adding the first grant or removing the last one never changes **Who can open it**. To limit a product to specific people, set it to **Restricted**.
 
 [//]: # "screenshot: product Permissions tab — Grant access dialog on the What they can do step"
+
+## Set the default for new data products
+
+1. Open **Access Management** › **Data access**.
+2. At the top, under **Default access for new data products**, pick **Company** or **Restricted**.
+
+It applies to new products only. Existing products keep their setting. **Confidential**, **Restricted** and PII products always start as **Restricted**. You need governance and role administration permissions to change it, and the change is written to the audit log.
 
 ## See and change existing access
 
@@ -55,7 +67,7 @@ For all products at once, open **Access Management › Data access**:
 3. On a row, select **Extend** (or **Renew** for expired access) and pick a new **Access ends on** date, then **Save**.
 4. To take access away, select **Remove** and confirm. They lose access to its data right away and can ask again with a new request.
 
-> **Note:** Products and assets that have no access listed on **Data access** are open to everyone whose role has their data permissions.
+> **Note:** Products and assets whose **Who can open it** is **Company** are also open to everyone whose role has their data permissions, whether or not access is listed on **Data access**.
 
 ## Related
 

@@ -53,7 +53,7 @@ describe("Ontology review", () => {
         vi.spyOn($U.toast, "open").mockImplementation((() => undefined) as any);
     });
 
-    test("review bar shows AI-draft progress and only allows certifying once everything is reviewed", () => {
+    test("review bar shows AI-draft progress and only allows certifying once everything is reviewed", async () => {
         root = renderComponent(OntologyReviewBar, { ctx: ctxFor(graph()) });
         expect(root.textContent).toContain("AI draft");
         expect(root.textContent).toContain("1 of 3 entities reviewed");
@@ -63,10 +63,16 @@ describe("Ontology review", () => {
         cleanupComponent(root);
         const all = graph();
         all.entities.forEach((e) => (e.review = { status: "reviewed" }));
-        root = renderComponent(OntologyReviewBar, { ctx: ctxFor(all) });
+        const allCtx = ctxFor(all);
+        root = renderComponent(OntologyReviewBar, { ctx: allCtx });
         const enabled = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("Certify ontology")) as HTMLButtonElement;
         expect(enabled.disabled).toBe(false);
         enabled.click();
+        // certifying asks first (what it means, four-eyes), then certifies on "Yes, certify"
+        renderComponent(OntologyReviewBar, { ctx: allCtx }, root as HTMLDivElement); // m.render: draw again by hand
+        expect(calls.length).toBe(0);
+        expect(root.textContent).toContain("four-eyes review");
+        ([...root.querySelectorAll("button")].find((b) => b.textContent?.includes("Yes, certify")) as HTMLButtonElement).click();
         expect(calls[0]).toEqual({ url: $V.api.endpoints.products.ontologyCertify, method: "POST", body: { version: 4 } });
     });
 
@@ -186,10 +192,19 @@ describe("Ontology review", () => {
         await flushRedraw();
         const saved = calls.find((c) => c.method == "PUT")!.body.entities.find((e: any) => e.name == "Crew Rosters");
         expect(saved.description).toBe("Crew assignments per flight");
+        // regression (NEW-A): each attribute reads the column it was made from, and the entity is bound to the table;
+        // attributes without a column were refused ("Entities[4].Attributes[0].Column required")
+        expect(saved.table).toBe("r1");
         expect(saved.attributes).toEqual([
-            { name: "crew_id", type: "string", description: "Badge" },
-            { name: "hired_at", type: "datetime", description: "" },
-            { name: "hours", type: "decimal", description: "" },
+            { name: "crew_id", type: "string", description: "Badge", column: "crew_id" },
+            { name: "hired_at", type: "datetime", description: "", column: "hired_at" },
+            { name: "hours", type: "decimal", description: "", column: "hours" },
+        ]);
+        // the picked table's columns drive the column pickers of the new entity
+        expect(([...root.querySelectorAll("select[data-attribute-column]")] as HTMLSelectElement[]).map((s) => s.value)).toEqual([
+            "crew_id",
+            "hired_at",
+            "hours",
         ]);
     });
 

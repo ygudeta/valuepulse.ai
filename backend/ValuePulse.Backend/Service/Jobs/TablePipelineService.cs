@@ -26,6 +26,7 @@ using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Repository.Helper;
 using ValuePulse.Backend.Services;
 using Valuepulse.Backend.Agents.Tools;
+using ValuePulse.Backend.API.Utility;
 
 namespace ValuePulse.Backend.API.Service.Jobs
 {
@@ -339,8 +340,14 @@ namespace ValuePulse.Backend.API.Service.Jobs
         [JobDisplayName("Index Vectors: {1}")]
         public async Task RunVectorizationAsync(long jobExecutionId, string tableId, string tableKey, long tenantId)
         {
+            // Search indexing is the last, optional step: the table is already catalogued, described and usable.
+            // If indexing fails (e.g. the embedding service is unreachable) the step finishes with a warning
+            // carrying the real error instead of failing the whole catalog scan.
+            string? indexWarning = null;
             await TrackJobAsync(jobExecutionId, async () =>
             {
+              try
+              {
                 var docsToIndex = new List<UniversalSearchDocument>();
 
                 var tableDto = await _graphService.GetTableWithColumnsByIdAsync(tableId);
@@ -457,7 +464,24 @@ namespace ValuePulse.Backend.API.Service.Jobs
                 }
 
                 await _qdrantVectorService.UpsertUniversalDocumentsAsync("metadata_collection", docsToIndex);
+              }
+              catch (Exception ex)
+              {
+                  _logger.LogWarning(ex, "Search indexing skipped for {TableId}", tableId);
+                  indexWarning = JobDescriptionGenerator.SearchIndexSkippedPrefix + JobDescriptionGenerator.RawDetail(ex);
+              }
             });
+
+            if (indexWarning != null)
+            {
+                // Succeeded + Error = "finished with a warning" (see JobDescriptionGenerator.IsWarning).
+                var job = await _context.JobExecutions.FindAsync(jobExecutionId);
+                if (job != null)
+                {
+                    job.Error = indexWarning;
+                    await _context.SaveChangesAsync();
+                }
+            }
         }
 
         private async Task TrackJobAsync(long jobExecutionId, Func<Task> action)

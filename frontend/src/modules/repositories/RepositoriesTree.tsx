@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { figureText } from "@modules/repositories/figureText";
 import { $A } from "@core/associatives";
 import type { Placement } from "@floating-ui/dom";
 import { ScrollThumb } from "@elements/ScrollThumb";
@@ -121,7 +122,7 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                         <small data-repository-count>{items.length}</small>
                                     )}
                                     {isFoundation && figure?.value != null && (
-                                        <small data-repository-figure>{$U.number.humanized(figure.value)}</small>
+                                        <small data-repository-figure>{figureText(figure.value)}</small>
                                     )}
                                     {isFoundation &&
                                         options &&
@@ -137,7 +138,7 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                     <small>{$U.text.ellipsis(note, 220)}</small>
                                     <span>
                                         <small>{`${$A.safe.label("repository", type)}${platform?.label ? " - " + platform?.label : ""}`}</small>
-                                        <b>{$U.number.humanized(figure?.value)}</b>{" "}
+                                        <b>{figureText(figure?.value)}</b>{" "}
                                         {$A.safe.label("figure", figure?.label)}
                                     </span>
                                 </div>
@@ -151,7 +152,7 @@ const RepositoryItems: m.Component<RepositoryItems> = {
                                         title={`${c.name}${c.type ? ` · ${c.type}` : ""}${c.note ? `\n${c.note}` : ""}\n${$L.l3186}`}
                                         ondragstart={(e: DragEvent) => e.dataTransfer?.setData("text/plain", c.name)}
                                     >
-                                        <i class="vp:i-[solar--hashtag-square-linear]" />
+                                        <i class={columnIcon(c.type)} data-column-kind />
                                         <span>{c.name}</span>
                                         {c.type && <small>{String(c.type).toLowerCase()}</small>}
                                     </li>
@@ -177,6 +178,16 @@ const RepositoryItems: m.Component<RepositoryItems> = {
             })}
         </ul>
     ),
+};
+
+/** A column's icon from its type: number (#), text, date/time, true/false, anything else (B-13: every column showed "#"). */
+const columnIcon = (type?: string) => {
+    const t = String(type ?? "").toLowerCase();
+    if (/bool|bit\b/.test(t)) return "vp:i-[solar--check-square-linear]";
+    if (/date|time|interval/.test(t)) return "vp:i-[solar--calendar-minimalistic-linear]";
+    if (/\b(tiny|small|medium|big|u)?int(eger|\d*)?\b|num|dec|float|double|real|money|serial|long|short|byte/.test(t)) return "vp:i-[solar--hashtag-square-linear]";
+    if (/char|text|string|varchar|clob|uuid|enum|citext|name/.test(t)) return "vp:i-[solar--text-square-linear]";
+    return "vp:i-[solar--code-square-linear]";
 };
 
 function filterRepositoriesTree(repositories?: TypeRepositoriesList, search?: string): TypeRepositoriesList {

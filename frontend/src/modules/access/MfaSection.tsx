@@ -88,7 +88,10 @@ const OrgSignInCard: m.ClosureComponent = () => {
     );
     return {
         view: () =>
-            !data ? (
+            // a failed load shows why, not a skeleton forever
+            !data && error ? (
+                <p data-error>{error}</p>
+            ) : !data ? (
                 <p class="vp:h-24 vp:skeleton" />
             ) : (
                 <section data-org-signin>
@@ -249,6 +252,16 @@ export const MfaSection: m.ClosureComponent = () => {
                     (u) => !filter || `${u.name} ${u.email}`.toLowerCase().includes(filter.toLowerCase()),
                 ),
                 on = (data?.users ?? []).filter((u) => u.mfa == "on").length;
+            // without access the page explains itself instead of showing defaults and loaders that never finish
+            if (!data && error)
+                return (
+                    <div data-section data-mfa-section>
+                        <header data-section-head>
+                            <h2>{$L.l5460}</h2>
+                        </header>
+                        <p data-error>{error}</p>
+                    </div>
+                );
             return (
                 <div data-section data-mfa-section>
                     <header data-section-head>

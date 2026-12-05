@@ -25,12 +25,15 @@ export GIT_SSH_COMMAND="ssh -i $HOME_DIR/.ssh/repo_ro -o IdentitiesOnly=yes -o S
 if [ -n "$COMMIT" ]; then
   [ -d $APP/src/.git ] || git clone -q --no-checkout --filter=blob:none "$REPO_URL" $APP/src
   git -C $APP/src fetch -q origin "$COMMIT"
-  rm -rf $APP/backend $APP/frontend $APP/deploy
-  git -C $APP/src archive --format=tar "$COMMIT" backend frontend deploy | tar -x -C $APP
+  rm -rf $APP/backend $APP/frontend $APP/deploy $APP/guide
+  # guide/: the user guide, built into the web app's Help & docs (commits from before it existed don't have it)
+  PATHS="backend frontend deploy"; git -C $APP/src cat-file -e "$COMMIT:guide" 2>/dev/null && PATHS="$PATHS guide"
+  git -C $APP/src archive --format=tar "$COMMIT" $PATHS | tar -x -C $APP
   tar -xzf "$HOME_DIR/extras.tar.gz" -C $APP
 else
   tar -xzf "$HOME_DIR/bundle.tar.gz" -C $APP     # older kits: everything uploaded
 fi
+mkdir -p $APP/guide   # compose.yml passes it to the web build; empty = Help says the guide isn't included
 install -m 600 "$HOME_DIR/.env" $APP/deploy/.env
 mkdir -p $APP/deploy/secrets && install -m 600 "$HOME_DIR/appsettings.Production.json" $APP/deploy/secrets/appsettings.Production.json
 cd $APP/deploy

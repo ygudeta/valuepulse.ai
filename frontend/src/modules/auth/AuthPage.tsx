@@ -9,7 +9,23 @@ import { SystemPrivacy } from "@modules/system/SystemPrivacy";
 const goTo = (target: keyof typeof $V.api.auth) => () =>
     (window.location.href = $V.api.endpoints.root + $V.api.auth[target]);
 
+// why the last session ended (set by the 401 handler), shown once above the sign-in buttons
+let notice = "",
+    noticeAt = 0;
+
 export const AuthPage: m.Component = {
+    oninit: () => {
+        // several requests fail with 401 at app start; each sends the app here, so the page can start more than once.
+        // Keep a notice read moments ago instead of wiping it on the next start (the storage key is already removed).
+        try {
+            const kind = sessionStorage.getItem("vp_auth_notice");
+            sessionStorage.removeItem("vp_auth_notice");
+            if (kind == "deactivated") (notice = $L.l6421), (noticeAt = Date.now());
+            else if (Date.now() - noticeAt > 10_000) notice = "";
+        } catch {
+            notice = "";
+        }
+    },
     view: () => (
         <div class="AuthPage">
             <a data-brand href={$V.routes.public}>
@@ -22,6 +38,12 @@ export const AuthPage: m.Component = {
             </a>
             <div data-providers>
                 <h4>{$L.l685}</h4>
+                {notice && (
+                    <div role="alert" data-auth-notice class="vp:alert vp:alert-warning vp:alert-soft vp:max-w-80">
+                        <i class="vp:i-[hugeicons--user-block-01]"></i>
+                        <span>{notice}</span>
+                    </div>
+                )}
                 {/** Microsoft */}
                 <button class="vp:btn" onclick={goTo("microsoft")}>
                     <i class="vp:i-[logos--microsoft-icon]"></i>

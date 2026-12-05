@@ -1,16 +1,44 @@
 ---
 title: "Grant access to a data product"
-description: "Give people or roles time-bound access to a data product, using an access level or custom permissions."
+description: "Choose who can open a data product, then give people or roles time-bound access with an access level or custom permissions."
 ---
 
-As a product steward you decide who can see, query, edit or govern a product. Every grant names who gets access, what they can do and for how long. Access ends on its own; nothing needs cleaning up later.
+As a product steward you decide who can see, query, edit or govern a product. Two things decide it:
+
+- **General access**: whether everyone in the company can open the product, or only the people you list.
+- **Grants**: extra access for specific people or roles. Every grant names who gets access, what they can do and for how long. Access ends on its own; nothing needs cleaning up later.
+
+Grants only add access. Adding or removing a grant never changes General access.
 
 ## Before you start
 
 - You need the **Grant access** permission on the product (part of the **Steward** access level).
 - Grants go to people or to roles. To give a whole team access, grant it to their role. See [Admin overview](../admin/index.md).
 
-## Steps
+## Choose who can open the product
+
+1. Click **Products** in the top bar.
+2. Hover the product's **⋯** menu and choose **Permissions**.
+3. At the top, in the **General access** card, use **Who can open it**:
+
+   | Setting | Who can open it |
+   | --- | --- |
+   | **Company** | Everyone whose role allows reading data products. |
+   | **Restricted** | Only the owner and the people, teams and roles listed in the grants below. |
+
+4. If you pick **Restricted**, a box asks you to confirm. Click **Restrict**. People who only got in through their role lose access right away.
+
+**Company** isn't available for **Confidential** and **Restricted** products: their data always needs a grant or an approved request.
+
+When a product is **Restricted**, people can still find it: its name, description, owner and sensitivity show on the **Products** page and in search, and they can request access. Its documentation, semantics, preview and data stay closed to them. People who manage access to products can read its documentation and semantics, but not its data, unless they are granted.
+
+Each change is recorded in the audit log with who made it and the old and new setting.
+
+> **Note:** A new product starts as **Company** if it is **Internal**, and as **Restricted** if it is **Confidential** or **Restricted** or one of its tables has columns classified as PII. If your company keeps new data products closed by default, every new product starts as **Restricted**. Admins set this under **Access Management** › **Data access** › **Default access for new data products**.
+
+[//]: # "screenshot: /products — Permissions tab with the General access card and the Who can open it selector"
+
+## Give access to people or roles
 
 1. Click **Products** in the top bar.
 2. Hover the product's **⋯** menu and choose **Permissions**. The tab lists the "Grants given for this entity" with their **Principals**, **Accesses**, **Expiration** and when each was **Last used**.
@@ -45,6 +73,8 @@ If you often grant the same custom permissions, choose **Custom**, tick the perm
 - To change a grant, open its options on the **Permissions** tab and choose **Edit**, then **Save changes**.
 - To pause a grant without deleting it, turn its status off in **Edit**. The grant then shows "Paused: this grant gives no access".
 - To remove it, choose **Delete**.
+
+Removing a grant takes away only what that grant gave. If the product is **Company**, the people keep what their role allows.
 
 ## Related
 

@@ -216,7 +216,8 @@ namespace ValuePulse.Backend.API.Service
                 string? x;
                 switch (d.Type)
                 {
-                    case "Product": x = Part(d.Id, "Product/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Product, x, "productDetailsRead");
+                    // products stay findable (name, description, owner) when Restricted: the same rule as the Products list
+                    case "Product": x = Part(d.Id, "Product/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Product, x, "productsList");
                     case "Glossary": x = Part(d.Id, "Glossary/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Product, x, "productGlossaryRead");
                     case "Query": x = Part(d.Id, "Query/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.Explorer, x, "queriesList");
                     case "Dashboard": x = Part(d.Id, "Dashboard/"); return x == null ? ("?", "", "") : (ResourceGrantKinds.BiBoard, x, "biBoardDetailsRead");

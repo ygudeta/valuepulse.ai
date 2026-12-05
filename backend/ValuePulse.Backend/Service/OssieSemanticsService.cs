@@ -461,6 +461,12 @@ namespace ValuePulse.Backend.API.Service
             var withDraft = scope.Tables.Where(t => t.View.Draft != null).ToList();
             if (withDraft.Count == 0) throw new OssieSemanticsException(409, "There is no draft to certify. Save the Ossie YAML as a draft first.");
 
+            // four-eyes: whoever wrote the draft doesn't certify it, unless nobody else in the company can
+            if (await AuthorMustAskAnotherAsync(_db, _current.CompanyId, _current.UserId,
+                    withDraft.Any(t => t.View.Draft!.UpdatedBy == _current.UserId), ct))
+                throw new OssieSemanticsException(403,
+                    "You saved this draft, so someone else must certify it (four-eyes review). Ask another person who can certify products.");
+
             var stale = withDraft.Where(t => t.View.Draft!.BaseHash != null && t.View.Draft.BaseHash != LiveHash(t.View)).Select(t => t.Source).ToList();
             if (stale.Count > 0 && !force)
                 throw new OssieSemanticsException(409,
@@ -483,6 +489,28 @@ namespace ValuePulse.Backend.API.Service
                 if (saved != null) scope.Tables[i] = t with { View = saved };
             }
             return Export(scope, draft: false);
+        }
+
+        /// <summary>
+        /// The four-eyes rule for semantics and glossary certification: the author of the version being certified must
+        /// leave it to someone else, unless they are the only active person who may certify products.
+        /// </summary>
+        public static async Task<bool> AuthorMustAskAnotherAsync(AppDbContext db, long companyId, long certifierId, bool certifierIsAuthor, CancellationToken ct) =>
+            certifierIsAuthor && await AnotherCertifierExistsAsync(db, companyId, certifierId, ct);
+
+        /// <summary>
+        /// Is there another active person (not a service or support account) whose role may certify products?
+        /// When there isn't (a lone admin), the author may certify their own work.
+        /// </summary>
+        public static async Task<bool> AnotherCertifierExistsAsync(AppDbContext db, long companyId, long userId, CancellationToken ct)
+        {
+            var roles = await db.Roles.AsNoTracking().Where(r => r.CompanyId == companyId).Select(r => new { r.Id, r.Scopes }).ToListAsync(ct);
+            var certifierRoles = roles
+                .Where(r => r.Scopes != null && r.Scopes.TryGetValue("products", out var keys) && keys != null && keys.Contains("productCertify"))
+                .Select(r => r.Id).ToList();
+            if (certifierRoles.Count == 0) return false;
+            return await db.Users.AsNoTracking().AnyAsync(u => u.CompanyId == companyId && u.Id != userId && u.Status == "active"
+                                                              && u.Kind != "service" && u.Kind != "support" && certifierRoles.Contains(u.RoleId), ct);
         }
 
         private async Task<string?> UserNameAsync(CancellationToken ct)

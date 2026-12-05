@@ -1002,3 +1002,44 @@
         @apply vp:flex vp:flex-wrap vp:gap-2;
     }
 }
+/* General access: labelled selects, and the confirmation before restricting a product */
+.AccessTab [data-general-access] {
+    [data-ga-controls] label {
+        @apply vp:flex vp:flex-col vp:gap-0.5;
+        small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+    }
+    [data-ga-labels] {
+        @apply vp:mt-1 vp:text-xs vp:text-base-content/70;
+    }
+    [data-ga-confirm] {
+        grid-column: 2;
+        @apply vp:rounded-box vp:border vp:border-warning/40 vp:bg-warning/10 vp:px-3 vp:py-2 vp:text-sm;
+        p {
+            @apply vp:my-1 vp:text-xs;
+        }
+        > span {
+            @apply vp:flex vp:gap-2;
+        }
+    }
+}
+/* Access management → Data access: default General access for new data products */
+[data-access-default] {
+    @apply vp:mb-3 vp:flex vp:items-center vp:gap-3 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-4 vp:py-3;
+    > i {
+        @apply vp:size-8 vp:shrink-0 vp:rounded-full vp:bg-primary/10 vp:p-1.5 vp:text-primary;
+    }
+    > div {
+        @apply vp:min-w-0 vp:grow;
+    }
+    h4 {
+        @apply vp:text-sm vp:font-semibold;
+    }
+    p {
+        @apply vp:text-xs vp:text-base-content/70;
+    }
+    select {
+        @apply vp:w-36;
+    }
+}

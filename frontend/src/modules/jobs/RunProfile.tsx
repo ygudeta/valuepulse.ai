@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -57,14 +58,14 @@ export const RunProfile: m.Component<RunProfile> = {
                             {run.started && (
                                 <tr>
                                     <td>{$L.l647}</td>
-                                    <td>{$U.date.local(run.started)}</td>
+                                    <td>{$U.date.local(utc(run.started))}</td>
                                 </tr>
                             )}
                             {/** Finished time (if any) */}
                             {run.finished && (
                                 <tr>
                                     <td>{$L.l634}</td>
-                                    <td>{$U.date.local(run.finished)}</td>
+                                    <td>{$U.date.local(utc(run.finished))}</td>
                                 </tr>
                             )}
                             {/** Duration */}

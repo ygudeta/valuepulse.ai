@@ -32,6 +32,9 @@ public sealed class GovernanceSettingsController : ControllerBase
         if (!JwtScopeClaims.HasScope(User, "governance", "governancePage") || !JwtScopeClaims.HasScope(User, "roles", "roleUpdate"))
             return StatusCode(403, new { message = "Only governance administrators can change the access default." });
         if (payload.AccessDefault is not ("open" or "closed")) return BadRequest(new { message = "accessDefault is open or closed." });
+        // name the audit row (the route has no id, so it read "-")
+        HttpContext.Items[AuditChangesFilter.AuditIdItem] = "settings";
+        HttpContext.Items[AuditChangesFilter.AuditNameItem] = "Governance settings";
         var d = await _settings.SaveAsync(_current.CompanyId, payload.AccessDefault, User.Identity?.Name);
         return Ok(new { accessDefault = d.AccessDefault, updatedBy = d.UpdatedBy, updatedAt = d.UpdatedAt });
     }

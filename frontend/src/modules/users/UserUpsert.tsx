@@ -40,7 +40,19 @@ export const UserUpsert: m.ClosureComponent<UserUpsert> = ({ attrs }) => {
             department: null,
             role: { id: null },
         },
-        save = () =>
+        // checked here first so an empty or mistyped form says what's wrong instead of "Something went wrong"
+        errors: { name?: string; email?: string; role?: string } = {},
+        validate = () => {
+            delete errors.name;
+            delete errors.email;
+            delete errors.role;
+            if (!payload.name?.trim()) errors.name = $L.l6013;
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email?.trim() ?? "")) errors.email = $L.l6014;
+            if (!payload.role?.id) errors.role = $L.l6015;
+            return !errors.name && !errors.email && !errors.role;
+        },
+        save = () => (validate() ? send() : undefined),
+        send = () =>
             $U.http
                 .query({
                     method: entity
@@ -64,7 +76,9 @@ export const UserUpsert: m.ClosureComponent<UserUpsert> = ({ attrs }) => {
                     });
                     $U.dialog.close(attrs);
                     callback?.();
-                });
+                })
+                // the request already showed its message (e.g. "… already has an account."); don't leave it unhandled
+                .catch(() => undefined);
     dialog._screen.size = "small";
     entity && userGet();
     rolesState.get();
@@ -99,19 +113,25 @@ export const UserUpsert: m.ClosureComponent<UserUpsert> = ({ attrs }) => {
                                     positive: "active",
                                     negative: "disabled",
                                     title: $L.l485,
-                                    description: $L.l486,
+                                    description: $L.l6016,
                                     required: true,
                                 })}
                                 {/** Name */}
-                                {m(FormInput, { title: $L.l064, target: payload, field: "name", required: true })}
+                                <div class="vp:grid vp:gap-1">
+                                    {m(FormInput, { title: $L.l064, target: payload, field: "name", required: true })}
+                                    {errors.name && <small class="vp:text-xs vp:text-error">{errors.name}</small>}
+                                </div>
                                 {/** Email */}
-                                {m(FormInput, {
-                                    title: $L.l204,
-                                    target: payload,
-                                    field: "email",
-                                    required: true,
-                                    type: "email",
-                                })}
+                                <div class="vp:grid vp:gap-1">
+                                    {m(FormInput, {
+                                        title: $L.l204,
+                                        target: payload,
+                                        field: "email",
+                                        required: true,
+                                        type: "email",
+                                    })}
+                                    {errors.email && <small class="vp:text-xs vp:text-error">{errors.email}</small>}
+                                </div>
                                 {/** Department */}
                                 {m(EntityPick, {
                                     target: payload,
@@ -125,16 +145,19 @@ export const UserUpsert: m.ClosureComponent<UserUpsert> = ({ attrs }) => {
                                     profiles: { anchor: { border: true }, floating: { border: true } },
                                 })}
                                 {/** Role */}
-                                {m(FormSelect, {
-                                    title: $L.l093,
-                                    target: payload.role,
-                                    field: "id",
-                                    required: true,
-                                    options: rolesState.data,
-                                })}
+                                <div class="vp:grid vp:gap-1">
+                                    {m(FormSelect, {
+                                        title: $L.l093,
+                                        target: payload.role,
+                                        field: "id",
+                                        required: true,
+                                        options: rolesState.data,
+                                    })}
+                                    {errors.role && <small class="vp:text-xs vp:text-error">{errors.role}</small>}
+                                </div>
                                 {/** Scopes & Permissions */}
                                 <div class="vp:grid vp:gap-4">
-                                    {m(PanelToggle, { title: $L.l081, required: true, opened: panelsOpened })}
+                                    {m(PanelToggle, { title: $L.l081, opened: panelsOpened })}
                                     {role ? (
                                         <ol data-scope-permissions>
                                             {role?.scopes.map(({ label, permissions }) => (

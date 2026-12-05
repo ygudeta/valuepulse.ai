@@ -11,8 +11,9 @@ namespace ValuePulse.Backend.API.Services.Auth;
 /// <summary>
 /// Provider support access. An organisation's administrator grants the provider (back office) access for a limited
 /// time; while the grant is active a back-office administrator can enter the organisation, for at most an hour per
-/// visit, with a reason. Inside, they act as a dedicated administrator account of that organisation —
-/// "ValuePulse support (their name)" — so every action lands in that organisation's audit log under that name. The
+/// visit, with a reason. Inside, they act as a dedicated administrator account of that organisation, named just
+/// "ValuePulse support" (staff names are not shown to customers; the account's address carries the provider person's
+/// id, so the back office can still tell who it was) — every action lands in that organisation's audit log. The
 /// account can't be signed into from outside (its address is unroutable). Revoking the grant, or its expiry, ends any
 /// visit on the next request (<see cref="SupportSessionGuard"/>).
 /// </summary>
@@ -25,6 +26,22 @@ public sealed class SupportAccessService
     public const string ClaimHomeMfa = "vp_support_home_mfa";
     public static readonly TimeSpan MaxVisit = TimeSpan.FromHours(1);
     public static readonly int[] GrantHours = { 1, 24, 72, 168 };
+    /// <summary>The only name customers see for the provider's support account.</summary>
+    public const string PublicName = "ValuePulse support";
+
+    /// <summary>
+    /// A support.enter / support.exit record as a customer may read it: the provider person's name and email (kept in the
+    /// record for the back office) become "ValuePulse support". Enter details are "name (email) · until … · reason";
+    /// exit details are just the name.
+    /// </summary>
+    public static string? CustomerVisitDetail(string action, string? detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return detail;
+        if (action == "support.exit") return PublicName;
+        if (action != "support.enter") return detail;
+        var cut = detail.IndexOf(" · ", StringComparison.Ordinal);
+        return cut < 0 ? PublicName : PublicName + detail[cut..];
+    }
 
     private readonly AppDbContext _db;
     public SupportAccessService(AppDbContext db) => _db = db;
@@ -45,6 +62,9 @@ public sealed class SupportAccessService
         }
         var grant = new SupportAccessGrantDb { Id = Guid.NewGuid(), CompanyId = companyId, GrantedByUserId = userId, GrantedAt = now, ExpiresAt = now.AddHours(hours), Note = note };
         _db.SupportAccessGrants.Add(grant);
+        // support accounts made before staff names were hidden were called "ValuePulse support (name)": rename them
+        foreach (var u in await _db.Users.Where(u => u.CompanyId == companyId && u.Kind == "support" && u.Name != PublicName).ToListAsync(ct))
+            u.Name = PublicName;
         await _db.SaveChangesAsync(ct);
         return grant;
     }
@@ -71,16 +91,16 @@ public sealed class SupportAccessService
                    ?? throw new InvalidOperationException("That organisation has no roles.");
         var email = $"support+{provider.Id}@support.valuepulse.invalid";
         var user = await _db.Users.FirstOrDefaultAsync(u => u.CompanyId == companyId && u.Kind == "support" && u.Email == email, ct);
-        var name = $"ValuePulse support ({provider.Name})";
         if (user == null)
         {
-            user = new UserDB { CompanyId = companyId, Name = name.Length > 100 ? name[..100] : name, Email = email, Status = "active", RoleId = role.Id, Kind = "support", CreatedDate = DateTime.UtcNow };
+            user = new UserDB { CompanyId = companyId, Name = PublicName, Email = email, Status = "active", RoleId = role.Id, Kind = "support", CreatedDate = DateTime.UtcNow };
             _db.Users.Add(user);
         }
         else
         {
             user.RoleId = role.Id;
             user.Status = "active";
+            user.Name = PublicName; // older accounts carried the staff member's name
         }
         await _db.SaveChangesAsync(ct);
         return (user, role);

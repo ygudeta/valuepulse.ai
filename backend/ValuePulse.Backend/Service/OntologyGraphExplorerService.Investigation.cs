@@ -285,6 +285,11 @@ namespace ValuePulse.Backend.API.Service
                 var (tableTotal, caveat) = await integrityTask;
                 dto.TableTotal = tableTotal;
                 dto.Caveat = caveat;
+                if (step.Previous != null)
+                {
+                    var (prevTotal, prevMatched, ownTotal) = await Gate(() => CheckCoverageAsync(connection, dialect, step));
+                    dto.Coverage = CoverageNote(step.Entity.Name, step.Previous.Entity.Name, string.Join("; ", step.FilterTexts), prevTotal, prevMatched, ownTotal, count);
+                }
                 return dto;
             }).ToList();
 
@@ -861,6 +866,51 @@ CATALOG
             public bool PreviousIsSource { get; set; }
             /// <summary>The numeric column the step is ranked by (for sizing nodes).</summary>
             public string RankColumn { get; set; }
+            /// <summary>This step's own filters as SQL, without the link to the previous step (to see what the link left out).</summary>
+            public string OwnWhere { get; set; }
+        }
+
+        /// <summary>
+        /// How many leading steps to drop: a start step with no condition of its own (no filter, measure, breakdown or rank, and
+        /// not used by the ranking) adds nothing but the join, and the join silently shrinks the next step to the rows that
+        /// happen to link back. "Split that by thrombosis grade" planned as Patient (all 1,238) -> Special Examination
+        /// (thrombosis >= 1) counted 7 examinations instead of the 80 that exist, because most examinations have no
+        /// patient record; started on the examinations it counts all 80.
+        /// </summary>
+        public static int LeadStepsToDrop(IReadOnlyList<bool> hasOwnCondition, int? rankingStep, int? rankingBy)
+        {
+            var drop = 0;
+            while (drop < hasOwnCondition.Count - 1 && !hasOwnCondition[drop] && rankingStep != drop + 1 && rankingBy != drop + 1)
+                drop++;
+            return drop;
+        }
+
+        private static void DropUnconstrainedLead(InvestigationPlan plan)
+        {
+            if (plan?.Steps == null || plan.Steps.Count < 2) return;
+            var drop = LeadStepsToDrop(plan.Steps.Select(st =>
+                    st != null && ((st.Filters?.Count ?? 0) > 0 || (st.Measures?.Count ?? 0) > 0 || (st.Breakdown?.Count ?? 0) > 0 || st.RankBy?.Column != null)).ToList(),
+                plan.Ranking?.Step, plan.Ranking?.By);
+            if (drop == 0) return;
+            plan.Steps.RemoveRange(0, drop);
+            plan.Steps[0].Via = null;
+            if (plan.Ranking != null) { plan.Ranking.Step -= drop; plan.Ranking.By -= drop; }
+        }
+
+        /// <summary>
+        /// Plain words for a count that is only the linked part of the data, or null when nothing was left out.
+        /// <paramref name="prevTotal"/>/<paramref name="prevMatched"/>: rows of the previous step, and those with any match here.
+        /// <paramref name="ownTotal"/>/<paramref name="count"/>: rows here meeting this step's own filters, and those reached.
+        /// </summary>
+        public static string CoverageNote(string entity, string previous, string filters, long? prevTotal, long? prevMatched, long? ownTotal, long? count)
+        {
+            var parts = new List<string>();
+            if (prevTotal is long pt && prevMatched is long pm && pm < pt)
+                parts.Add($"{pt - pm:N0} of the {pt:N0} {previous} rows have no matching {entity} in the data, so they are not counted here.");
+            if (ownTotal is long ot && count is long c && c < ot)
+                parts.Add($"{ot:N0} {entity} rows{(string.IsNullOrWhiteSpace(filters) ? "" : $" with {filters}")} exist, but only {c:N0} are reached from {previous}.");
+            return parts.Count == 0 ? null
+                : $"Partial: {string.Join(" ", parts)} Read this count as the linked part, not a total.";
         }
 
         /// <summary>
@@ -910,6 +960,8 @@ CATALOG
             if (plan.Steps.Count > MaxInvestigationSteps)
                 errors.Add($"Use at most {MaxInvestigationSteps} steps.");
 
+            DropUnconstrainedLead(plan);
+            steps = plan.Steps.Take(MaxInvestigationSteps).ToList();
             var compiled = new CompiledInvestigation();
             var ctes = new List<string>();
             CatalogEntity prev = null;
@@ -947,12 +999,14 @@ CATALOG
                         $"{QuoteIdentifier(p.LeftCol, dialect)} IN (SELECT {QuoteIdentifier(p.RightCol, dialect)} FROM s{i - 1} WHERE {QuoteIdentifier(p.RightCol, dialect)} IS NOT NULL)")) + ")");
                 }
 
+                var own = new List<string>();
                 foreach (var f in ps.Filters ?? new())
                 {
                     var (sql, text, error) = CompileFilter(f, ce, dialect);
                     if (error != null) errors.Add($"Step {i + 1} ({ce.Entity.Name}): {error}");
-                    else { conditions.Add(sql); cs.FilterTexts.Add(text); }
+                    else { conditions.Add(sql); own.Add(sql); cs.FilterTexts.Add(text); }
                 }
+                cs.OwnWhere = own.Count > 0 ? string.Join(" AND ", own) : null;
 
                 foreach (var m in ps.Measures ?? new())
                 {
@@ -1668,6 +1722,33 @@ CATALOG
         ///   flight_id reused for different flights) pulls in rows that belong to other records, so
         ///   this step's count is an upper bound.
         /// </summary>
+        /// <summary>
+        /// What the link to the previous step leaves out: the previous step's rows, those with any match in this table, and this
+        /// table's rows meeting the step's own filters (null when it has none). A join through ids that are missing on one side
+        /// shrinks the set without any error, so the answer must say the count is only the linked part.
+        /// </summary>
+        private async Task<(long? PrevTotal, long? PrevMatched, long? OwnTotal)> CheckCoverageAsync(ConnectionDB connection, string dialect, CompiledStep step)
+        {
+            try
+            {
+                var p = step.Previous;
+                var table = QuoteIdentifier(step.Source.TableName, dialect);
+                var any = "(" + string.Join(" OR ", step.Pairs.Select(x =>
+                    $"{QuoteIdentifier(x.RightCol, dialect)} IN (SELECT {QuoteIdentifier(x.LeftCol, dialect)} FROM {table} WHERE {QuoteIdentifier(x.LeftCol, dialect)} IS NOT NULL)")) + ")";
+                var prevTotal = await ExecuteCountAsync(connection, dialect, $"{p.With} SELECT COUNT(*) AS cnt FROM {p.Cte}", -1);
+                var prevMatched = step.Pairs.Count == 0 ? prevTotal
+                    : await ExecuteCountAsync(connection, dialect, $"{p.With} SELECT COUNT(*) AS cnt FROM {p.Cte} WHERE {any}", -1);
+                long? own = step.OwnWhere == null ? null
+                    : await ExecuteCountAsync(connection, dialect, $"SELECT COUNT(*) AS cnt FROM {table} WHERE {step.OwnWhere}", -1);
+                return (prevTotal < 0 ? null : prevTotal, prevMatched < 0 ? null : prevMatched, own < 0 ? null : own);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Coverage check failed for investigation step {Step}", step.Index);
+                return (null, null, null);
+            }
+        }
+
         private async Task<(long? TableTotal, string Caveat)> CheckIntegrityAsync(ConnectionDB connection, string dialect, CompiledStep step)
         {
             long? total = null;
@@ -1738,6 +1819,7 @@ CATALOG
                     Count = s.Count,
                     OutOfAllInTable = s.TableTotal,
                     s.Caveat,
+                    PartialOnly = s.Coverage,
                     Measures = s.Measures.Where(m => m.Value != null).Select(m => new
                     {
                         m.Label, m.Value,
@@ -1775,6 +1857,9 @@ RULES
   upper bounds and why in plain words (e.g. ""ids are reused in the source data, so totals overstate the impact"").
   Use ""up to"" for those figures. If a step reaches nearly all of its table (Count close to OutOfAllInTable), say the
   trail is too broad to single out who was affected. Never present an upper bound as exact.
+- PARTIAL COUNTS: a step with PartialOnly counts only the part of the data that connects to the previous step. Never call that
+  count a total or a share ""of all""; say what it leaves out in plain words (e.g. ""80 examinations show thrombosis, but only 7 of
+  them belong to a patient on file""). Each count belongs to its own noun: examinations are not patients.
 - Plain business words. NEVER use: record(s), instance, node, edge, link(s), linked, entity, entities, concept, graph,
   CTE, SQL, query, JSON, step. Never show internal ids (like FLT-0000004, DIS-00021, PAX-..., BKG-...).
 - If Failure is set: headline explains what is missing; followUps suggest questions the data CAN answer.
@@ -1824,7 +1909,10 @@ FACTS
             {
                 sb.AppendLine().AppendLine("**How we traced it**");
                 foreach (var s in r.Steps)
+                {
                     sb.AppendLine($"{s.Index + 1}. {(s.Caveat != null ? "up to " : "")}**{(s.Count is long c ? c.ToString("N0", CultureInfo.InvariantCulture) : "?")}** {s.EntityName}{(s.Filters.Count > 0 ? $" ({string.Join("; ", s.Filters)})" : "")}");
+                    if (s.Coverage != null) sb.AppendLine($"   {s.Coverage}");
+                }
             }
             if (r.Highlights.Count > 0)
             {

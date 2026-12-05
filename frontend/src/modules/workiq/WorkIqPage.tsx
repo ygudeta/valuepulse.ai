@@ -605,10 +605,16 @@ export const WorkIqPage: m.ClosureComponent = () => {
                 : state.sort.by == "size"
                   ? f.size
                   : new Date(f.updatedDate).getTime();
-        return state.items
-            .filter(
-                (f) => (!state.type || f.kind == state.type) && (!since || new Date(f.updatedDate).getTime() >= since),
-            )
+        const items = state.items.filter(
+            (f) => (!state.type || f.kind == state.type) && (!since || new Date(f.updatedDate).getTime() >= since),
+        );
+        // Recent (as in Drive): what I opened or edited last comes first, whatever the column sort is
+        if (args().view == "recent") {
+            const last = (f: WorkIq.File) =>
+                Math.max(...[f.myOpenedAt, f.myEditedAt, f.updatedDate].map((d) => (d ? new Date(d).getTime() : 0)));
+            return items.sort((a, b) => last(b) - last(a));
+        }
+        return items
             .sort((a, b) =>
                 (a.kind == "folder") != (b.kind == "folder")
                     ? a.kind == "folder"
@@ -625,7 +631,9 @@ export const WorkIqPage: m.ClosureComponent = () => {
         state.sort = { by, desc: state.sort.by == by ? !state.sort.desc : by != "name" };
         remember();
     };
+    // Recent is always newest first (see visible()): no column arrow that claims "Name ↑"
     const sortArrow = (by: SortBy) =>
+        args().view != "recent" &&
         state.sort.by == by && (
             <i
                 class={`${state.sort.desc ? "vp:i-[solar--arrow-down-linear]" : "vp:i-[solar--arrow-up-linear]"} vp:text-primary`}
@@ -829,6 +837,26 @@ export const WorkIqPage: m.ClosureComponent = () => {
         );
     };
 
+    /** a file's own folder path for Details › Location (Recent, Starred, search… list files from anywhere) */
+    const folderPaths = new Map<string, string>();
+    const locationOf = (f: WorkIq.File) => {
+        const { view } = args();
+        if (view == "files" && state.path.length) return state.path.map((p) => p.name).join(" › ");
+        if (!f.parentId) return f.isOwner ? $L.l1956 : f.location || $L.l1956;
+        const known = folderPaths.get(f.parentId);
+        if (known === undefined) {
+            folderPaths.set(f.parentId, f.location || "");
+            WorkIq.api
+                .list({ view: "files", parentId: f.parentId, q: "" })
+                .then((r) => {
+                    if (r.path?.length) folderPaths.set(f.parentId!, r.path.map((p) => p.name).join(" › "));
+                })
+                .catch(() => undefined)
+                .finally(() => m.redraw());
+        }
+        return folderPaths.get(f.parentId) || f.location || $L.l1956;
+    };
+
     const loadSources = (f: WorkIq.File) => {
         if (state.builtFrom.id == f.id || f.kind == "folder") return;
         state.builtFrom = { id: f.id, list: [] };
@@ -979,12 +1007,12 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                             <span class="vp:block vp:truncate">{s.name}</span>
                                             {/** a source table: the warehouse and its full name there (catalog.schema.table) */}
                                             {s.kind == "table" && (
-                                                <span
-                                                    data-source-path
-                                                    class="vp:block vp:break-all vp:whitespace-normal"
-                                                >
+                                                <span data-source-path class="vp:block vp:whitespace-normal vp:wrap-break-word">
                                                     {s.platformLabel ? `${s.platformLabel} · ` : ""}
-                                                    {s.path}
+                                                    {/* breaks after each dot (catalog. schema. table), not in the middle of a name */}
+                                                    {String(s.path ?? "")
+                                                        .split(".")
+                                                        .flatMap((part, i, all) => (i < all.length - 1 ? [part + ".", m("wbr")] : [part]))}
                                                 </span>
                                             )}
                                         </span>
@@ -1002,7 +1030,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                 {f.kind != "folder" && row($L.l2086, WorkIq.size(f.size))}
                                 {row(
                                     $L.l2071,
-                                    state.path.length ? state.path.map((p) => p.name).join(" › ") : $L.l1956,
+                                    locationOf(f),
                                 )}
                                 {row($L.l1965, f.isOwner ? $L.l1977 : f.owner)}
                                 {row($L.l2070, new Date(f.updatedDate).toLocaleString())}

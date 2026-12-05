@@ -77,6 +77,9 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                     connection: cloned.kit == "asset" ? cloned?.connection?.id : undefined,
                     repository: cloned.kit == "asset" ? cloned?.repository?.map(({ id }) => id) : undefined,
                     assets: cloned.kit == "360" ? cloned?.assets?.map(({ id }) => id) : undefined,
+                    // Several tables at once: each keeps its own suggested level unless the person picked one
+                    // (one PII table used to make every table Restricted).
+                    sensitivityByRepository: perTableApplies() ? { ...perTable } : undefined,
                     custodians: cloned?.custodians?.map(({ id }) => id),
                     approvals: cloned?.approvals?.map((approval) => {
                         (approval.signatory as any) = approval?.signatory?.id;
@@ -151,6 +154,34 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
         assetAdding = false,
         sensTouched = !!entity,
         domainAuto = "";
+    /**
+     * Create only: who will be able to open it (General access), as the server will set it — by sensitivity, PII
+     * columns in the picked tables and the company's access default — so it isn't a surprise after publishing.
+     */
+    let openDefault: { generalAccess: "company" | "restricted"; reason: string } | null = null,
+        openDefaultKey = "";
+    const loadOpenDefault = () => {
+        if (entity) return;
+        const ids =
+            payload.kit == "360"
+                ? payload.assets.map((a: any) => `asset=${encodeURIComponent(String(a.id))}`)
+                : payload.repository.map((r: any) => `repository=${encodeURIComponent(String(r?.id))}`);
+        const key = `${payload.sensitivity}|${ids.join("&")}`;
+        if (key == openDefaultKey) return;
+        openDefaultKey = key;
+        $U.http
+            .query<any>({
+                url: `/products/general-access/default?sensitivity=${payload.sensitivity}&${ids.join("&")}`,
+                method: "GET",
+                background: true,
+            } as any)
+            .then((r: any) => key == openDefaultKey && ((openDefault = r?.data ?? r), m.redraw()))
+            .catch(() => undefined);
+    };
+    /** Suggested level per picked table (asset kit, create only) */
+    let perTable: Record<string, "internal" | "confidential" | "restricted"> = {};
+    const perTableApplies = () =>
+        !entity && payload.kit == "asset" && !sensTouched && payload.repository.length > 1 && !!Object.keys(perTable).length;
     /** After a pick: fill domain and sensitivity from the data until the person changes them (create only) */
     const picked = async () => {
         if (entity) return;
@@ -165,6 +196,9 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
         ]);
         const sug = ids.length ? suggestFrom(payload.kit as any, ids, tables, assets, domains) : null;
         if (sug && !sensTouched) payload.sensitivity = sug.sensitivity;
+        perTable = {};
+        if (payload.kit == "asset")
+            ids.forEach((id) => (perTable[id] = suggestFrom("asset", [id], tables, assets, domains).sensitivity));
         const current = (payload.department as any)?.id;
         if (sug?.domainId && (!current || current == domainAuto)) {
             const d =
@@ -297,12 +331,45 @@ export const ProductUpsert: m.ClosureComponent<ProductUpsert> = ({ attrs }) => {
                                                 name="sensitivity"
                                                 value={v}
                                                 checked={payload.sensitivity == v}
-                                                onchange={() => ((payload.sensitivity = v), (sensTouched = true))}
+                                                // click (not change) so re-picking the suggested level also counts as a choice
+                                                onclick={() => ((payload.sensitivity = v), (sensTouched = true))}
                                             />
                                             <span data-sens={v}>{label}</span>
                                             <small>{hint}</small>
                                         </label>
                                     ))}
+                                    {!entity && (loadOpenDefault(), openDefault) && (
+                                        <small class="vp:col-span-full vp:text-xs" data-open-default>
+                                            <i
+                                                class={`${openDefault.generalAccess == "restricted" ? "vp:i-[hugeicons--lock]" : "vp:i-[hugeicons--building-03]"} vp:mr-1 vp:align-middle`}
+                                            />
+                                            {openDefault.generalAccess == "company"
+                                                ? $L.l6257
+                                                : openDefault.reason == "pii"
+                                                  ? $L.l6259
+                                                  : openDefault.reason == "company"
+                                                    ? $L.l6260
+                                                    : $L.l6258}{" "}
+                                            <span class="vp:opacity-70">{$L.l6261}</span>
+                                        </small>
+                                    )}
+                                    {perTableApplies() && (
+                                        <small class="vp:col-span-full vp:text-xs vp:opacity-70">
+                                            {$L.l6050.replace(
+                                                "%list%",
+                                                payload.repository
+                                                    .map(
+                                                        (t: any) =>
+                                                            `${t?.name ?? t?.id}: ${
+                                                                { internal: $L.l1468, confidential: $L.l1469, restricted: $L.l960 }[
+                                                                    perTable[String(t?.id)] ?? "internal"
+                                                                ]
+                                                            }`,
+                                                    )
+                                                    .join(", "),
+                                            )}
+                                        </small>
+                                    )}
                                 </fieldset>
                                 {/** Note */}
                                 {m(FormTextarea, {

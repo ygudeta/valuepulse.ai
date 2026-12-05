@@ -10,6 +10,8 @@ import { ProductProfile } from "@modules/products/ProductProfile";
 interface ProductStage extends VPTypeApp.DialogAttributes {
     status: VPTypeProducts.Lifecycle;
     entity: VPTypeProducts.CompoundLight;
+    /** the ⋯ menu passes a single refresh callback */
+    callback?: () => void;
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -27,6 +29,7 @@ export const ProductStage: m.ClosureComponent<ProductStage> = ({ attrs }) => {
         callbacks = {
             update: () => {
                 attrs.callbacks?.update?.(); //Update incoming
+                attrs.callback?.(); //Refresh the list that opened it
             },
             delete: () => {
                 $U.dialog.close(attrs); //Close dialog
@@ -49,7 +52,8 @@ export const ProductStage: m.ClosureComponent<ProductStage> = ({ attrs }) => {
                     });
                     $U.dialog.close(attrs);
                     callbacks.update();
-                });
+                })
+                .catch((e: any) => $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }));
     dialog._screen.size = "tiny";
     return {
         view: () => {
@@ -80,8 +84,9 @@ export const ProductStage: m.ClosureComponent<ProductStage> = ({ attrs }) => {
                     </fieldset>
                     <footer class={isBusy ? "vp:skeleton" : undefined}>
                         {/** Submit */}
+                        {/* certify and archive need a note: the button waits for one */}
                         <button
-                            disabled={isBusy}
+                            disabled={isBusy || ((isCertify || isArchive) && !payload.note.trim())}
                             class={`vp:btn vp:ml-auto vp:text-white ${isCertify ? "vp:btn-success" : isArchive ? "vp:btn-secondary" : "vp:btn-neutral"}`}
                             onclick={save}
                         >

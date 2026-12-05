@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -33,7 +34,7 @@ export const WorkflowProfile: m.Component<WorkflowProfile> = {
     }) => {
         const { initiative, status, created, owner, justification } = entity,
             noToolip = tooltip === false,
-            requestedDate = $U.date.local(created),
+            requestedDate = $U.date.local(utc(created)),
             canLink = link && $U.auth.can($A.permissions.workflowDetailsRead, $A.scopes.workflows, entity);
         return m(FloatingPopper, {
             options: { mode: "tooltip", placement: noToolip ? undefined : tooltip },

@@ -114,7 +114,16 @@ export const WhoHasAccess: m.ClosureComponent<{ scope: string; resourceId: strin
                             {d.restricted ? $L.l960 : $L.l961}
                         </span>
                     </header>
-                    <p data-explain>{d.restricted ? $L.l962 : $L.l963.replace("%noun%", noun)}</p>
+                    {/* data products follow their General access (grants only add); other kinds close on the first grant */}
+                    <p data-explain>
+                        {whoKinds[scope]?.kind == "product"
+                            ? d.restricted
+                                ? $L.l6264
+                                : $L.l6265
+                            : d.restricted
+                              ? $L.l962
+                              : $L.l963.replace("%noun%", noun)}
+                    </p>
 
                     <ul>
                         {d.owner && (

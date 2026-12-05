@@ -240,6 +240,7 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                     <input
                         type="text"
                         value={text}
+                        aria-label={attrs.label || $L.l3567}
                         placeholder={attrs.list.length ? "" : attrs.label ? "" : $L.l3567}
                         oncreate={({ dom }) => {
                             input = dom as HTMLInputElement;
@@ -439,6 +440,7 @@ const ComposeWindow: m.ClosureComponent<{ w: Win }> = () => {
                                 <input
                                     type="text"
                                     data-subject
+                                    aria-label={$L.l3263}
                                     placeholder={$L.l3263}
                                     value={d.subject}
                                     oninput={(e: Event) => (d.subject = (e.target as HTMLInputElement).value)}
@@ -783,18 +785,47 @@ export const CollabMail: m.ClosureComponent = () => {
             .catch(() => (s.ideas[key] = []))
             .finally(() => m.redraw());
     };
+    /** mail sent by the system (invitations "via CollabIQ", bounces): never someone to invite */
+    const SYSTEM_SENDER = /^(collab|no-?reply|notifications?|mailer-daemon|postmaster)@/i;
+    /** the readable text of a message (html mail has no text part here): for the agenda */
+    const plainOf = (msg: { text?: string | null; html?: string | null }) => {
+        if (msg.text) return msg.text;
+        if (!msg.html) return "";
+        const doc = new DOMParser().parseFromString(msg.html, "text/html");
+        doc.querySelectorAll("style,script,blockquote").forEach((n) => n.remove());
+        return (doc.body.innerText ?? doc.body.textContent ?? "")
+            .split(/\n\s*On .{0,200}wrote:\s*\n/)[0]!
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+    };
     const toMeeting = (
-        msg: { subject: string; from?: Collab.Address | null; to?: Array<Collab.Address>; cc?: Array<Collab.Address> },
+        msg: {
+            subject: string;
+            from?: Collab.Address | null;
+            to?: Array<Collab.Address>;
+            cc?: Array<Collab.Address>;
+            invite?: Collab.Invite | null;
+        },
         agenda?: string,
     ) => {
         const me = s.box?.address?.toLowerCase();
-        const people = [msg.from, ...(msg.to ?? []), ...(msg.cc ?? [])]
-            .filter((a): a is Collab.Address => !!a && a.email.toLowerCase() != me)
+        const inv = msg.invite;
+        // an invitation: the meeting's own people, not the system sender it came from
+        const people = [...(inv?.people ?? []), msg.from, ...(msg.to ?? []), ...(msg.cc ?? [])]
+            .filter((a): a is Collab.Address => !!a?.email && a.email.toLowerCase() != me && !SYSTEM_SENDER.test(a.email))
+            .filter((a, i, all) => all.findIndex((b) => b.email.toLowerCase() == a.email.toLowerCase()) == i)
             .map(fmt);
+        // an invitation's subject is "Invitation: Title @ Mon 7 Dec…": use the event's title
+        const title =
+            inv?.title ||
+            inv?.summary ||
+            msg.subject
+                .replace(/^((re|fwd?):\s*)+/gi, "")
+                .replace(/^(updated invitation|invitation|cancelled|canceled):\s*(.+?)(\s+@\s+.*)?$/i, "$2");
         newMeeting(undefined, {
-            title: msg.subject.replace(/^(re|fwd?):\s*/gi, ""),
-            people: [...new Set(people)],
-            agenda,
+            title,
+            people,
+            agenda: (inv?.agenda || agenda || "").trim() || undefined,
         });
     };
     const openUid = async (uid: number) => {
@@ -1704,7 +1735,7 @@ export const CollabMail: m.ClosureComponent = () => {
                                 <button type="button" onclick={() => reply(last, "forward")}>
                                     <i class="vp:i-[solar--forward-linear]" /> {$L.l3259}
                                 </button>
-                                <button type="button" onclick={() => toMeeting(last, (last.text ?? "").slice(0, 400))}>
+                                <button type="button" onclick={() => toMeeting(last, plainOf(last).slice(0, 600))}>
                                     <i class="vp:i-[solar--calendar-add-linear]" /> {tx("Turn into a meeting")}
                                 </button>
                             </div>

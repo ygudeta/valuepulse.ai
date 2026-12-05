@@ -24,9 +24,11 @@ public sealed class SupportAccessController : ControllerBase
     private readonly SupportAccessService _support;
     private readonly AccessEventLog _audit;
     private readonly IMemoryCache _cache;
+    private readonly IAuthorizationService _auth;
 
-    public SupportAccessController(AppDbContext db, SupportAccessService support, AccessEventLog audit, IMemoryCache cache)
+    public SupportAccessController(AppDbContext db, SupportAccessService support, AccessEventLog audit, IMemoryCache cache, IAuthorizationService auth)
     {
+        _auth = auth;
         _db = db;
         _support = support;
         _audit = audit;
@@ -49,6 +51,9 @@ public sealed class SupportAccessController : ControllerBase
             .Where(e => e.CompanyId == CompanyId && (e.Action == "support.enter" || e.Action == "support.exit"))
             .OrderByDescending(e => e.AtUtc).Take(30)
             .Select(e => new { at = e.AtUtc, action = e.Action, detail = e.Detail }).ToListAsync(ct);
+        // who visited (staff name and email) is for the back office; the organisation sees "ValuePulse support"
+        if (!(await _auth.AuthorizeAsync(User, null, "BackofficeAdmin")).Succeeded)
+            visits = visits.Select(v => v with { detail = SupportAccessService.CustomerVisitDetail(v.action, v.detail) }).ToList();
         return Ok(new
         {
             active = active == null ? null : new { active.Id, active.GrantedAt, active.ExpiresAt, active.Note, grantedBy = names.GetValueOrDefault(active.GrantedByUserId) },

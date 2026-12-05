@@ -257,18 +257,29 @@ export const ConnectorsDialog: m.ClosureComponent<VPTypeApp.DialogAttributes & {
                                                             )}
                                                             <input class="vp:input vp:input-sm" required placeholder={$L.l2943} value={app.id} oninput={(e: any) => (app.id = e.target.value)} />
                                                             <input class="vp:input vp:input-sm" type="password" placeholder={$L.l2944} value={app.secret} oninput={(e: any) => (app.secret = e.target.value)} />
-                                                            <button class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy == k.key}>
-                                                                {busy == k.key ? $L.l2882 : $L.l2887}
-                                                            </button>
+                                                            {/** a way back out of the expanded set-up card */}
+                                                            <span class="vp:flex vp:gap-2">
+                                                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (appFor = null)}>
+                                                                    {$L.l080}
+                                                                </button>
+                                                                <button class="vp:btn vp:btn-sm vp:btn-primary vp:flex-1" disabled={busy == k.key}>
+                                                                    {busy == k.key ? $L.l2882 : $L.l2887}
+                                                                </button>
+                                                            </span>
                                                         </form>
                                                     )}
                                                     {tokenFor == k.key && (
                                                         <form data-conn-form onsubmit={(e: Event) => (e.preventDefault(), run(k.key, { token }))}>
                                                             <small>{k.tokenHelp}</small>
                                                             <input class="vp:input vp:input-sm" type="password" required placeholder={$L.l2886} value={token} oninput={(e: any) => (token = e.target.value)} />
-                                                            <button class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy == k.key}>
-                                                                {busy == k.key ? $L.l2882 : $L.l2887}
-                                                            </button>
+                                                            <span class="vp:flex vp:gap-2">
+                                                                <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((tokenFor = null), (token = ""))}>
+                                                                    {$L.l080}
+                                                                </button>
+                                                                <button class="vp:btn vp:btn-sm vp:btn-primary vp:flex-1" disabled={busy == k.key}>
+                                                                    {busy == k.key ? $L.l2882 : $L.l2887}
+                                                                </button>
+                                                            </span>
                                                         </form>
                                                     )}
                                                 </span>

@@ -299,6 +299,8 @@ public sealed class EffectiveAccessService
             var (roleId, status) = o?.User != null ? o.User(u.Id, (u.RoleId, u.Status)) ?? (0, "deleted") : (u.RoleId, u.Status);
             var active = string.Equals(status, "active", StringComparison.OrdinalIgnoreCase);
             if (activeOnly && !active) continue;
+            // the lock-out guard counts people: the provider's support account (and integrations) can't keep a company administrable
+            if (activeOnly && u.Kind is "support" or "service") continue;
             var ea = new EffectiveAccess { UserId = u.Id };
 
             // roles: primary + additional

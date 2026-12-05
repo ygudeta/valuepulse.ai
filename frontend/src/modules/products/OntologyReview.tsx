@@ -119,7 +119,9 @@ const loadRepository = (id: string | number) =>
 /* ------------------------------------------------------------------ header bar */
 
 export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext }> = () => {
-    let busy = false;
+    let busy = false,
+        // certifying is a sign-off: one click used to certify straight away, without saying what it means
+        confirming = false;
     const act = (ctx: OntologyReviewContext, url: string) => {
         busy = true;
         call(ctx, url, "POST", { version: ctx.data?.version ?? 1 })
@@ -177,7 +179,27 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                             {$L.l804}
                         </button>
                     )}
+                    {ctx.canCertify() && !certified && confirming && (
+                        <span data-certify-confirm class="vp:flex vp:items-center vp:gap-2 vp:text-xs">
+                            <span class="vp:max-w-96">{$L.l6459.replace("%v%", String(graph.version ?? 1))}</span>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-primary vp:btn-xs"
+                                disabled={busy}
+                                onclick={() => {
+                                    confirming = false;
+                                    act(ctx, $V.api.endpoints.products.ontologyCertify);
+                                }}
+                            >
+                                {$L.l6460}
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => (confirming = false)}>
+                                {$L.l080}
+                            </button>
+                        </span>
+                    )}
                     {ctx.canCertify() &&
+                        !(confirming && !certified) &&
                         (certified ? (
                             <button
                                 type="button"
@@ -195,7 +217,8 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                                         type="button"
                                         class="vp:btn vp:btn-primary vp:btn-xs"
                                         disabled={busy || !canCertify}
-                                        onclick={() => act(ctx, $V.api.endpoints.products.ontologyCertify)}
+                                        // the button lives in a popper anchor: redraw explicitly so the confirm shows at once
+                                        onclick={() => ((confirming = true), m.redraw())}
                                     >
                                         <i
                                             class={
@@ -334,6 +357,8 @@ type Draft = {
     links: Array<DraftLink>;
     /** "owners": only the product's owners see this entity's rows */
     access?: "owners" | null;
+    /** a new entity's table (Table key), picked under "Start from": the server binds the entity to it */
+    table?: string;
 };
 
 const makeDraft = (graph: Graph, key?: string): Draft => {
@@ -388,7 +413,9 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
         source = "blank" as "blank" | "asset" | "connection",
         sourceAssetId = "",
         sourceLoading = false,
-        sourceNote = "";
+        sourceNote = "",
+        /** the picked table's columns: a new entity has no table in the graph yet, so its column pickers use these */
+        sourceColumns = null as null | Array<{ name: string; type: string; label: string }>;
 
     /** Fills the draft's name, description and attributes from a repository's columns. */
     const fillFrom = (repository: { id: string | number; name: string }) => {
@@ -399,15 +426,17 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                 const name = full?.name || repository.name;
                 draft.name = toEntityName(name).slice(0, 80);
                 draft.description = full?.note || draft.description;
-                draft.attributes = (full?.definitions ?? [])
-                    .slice()
-                    .sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0))
-                    .map((d) => ({
-                        name: d.name,
-                        type: toAttributeType(d.type),
-                        description: d.note ?? "",
-                        column: "",
-                    }));
+                const defs = (full?.definitions ?? []).slice().sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+                // each attribute reads the column it was made from; an empty column made the save fail
+                // ("Entities[4].Attributes[0].Column required") and left the entity with no data behind it
+                draft.table = String(full?.id ?? repository.id);
+                sourceColumns = defs.map((d) => ({ name: d.name, type: d.type ?? "", label: "" }));
+                draft.attributes = defs.map((d) => ({
+                    name: d.name,
+                    type: toAttributeType(d.type),
+                    description: d.note ?? "",
+                    column: d.name,
+                }));
                 sourceNote = $L.l828.replace("%name%", full?.path || name);
             })
             .catch(() => (sourceNote = $L.l830.replace("%name%", repository.name)))
@@ -563,6 +592,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                       type: draft.type,
                       description: draft.description,
                       access: draft.access ?? null,
+                      ...(draft.isNew && draft.table ? { table: draft.table } : {}),
                       attributes: draft.attributes
                           .filter((a) => a.name.trim())
                           .map((a) => ({ ...a, column: a.column || undefined })),
@@ -622,7 +652,7 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                     .filter((e) => e.key != draft.key)
                     .sort((a, b) => a.name.localeCompare(b.name)),
                 /** Real columns of this entity's table: when present every attribute must point at one. */
-                columns = graph.entities.find((e) => e.key == draft.key)?.columns ?? null,
+                columns = graph.entities.find((e) => e.key == draft.key)?.columns ?? (draft.isNew ? sourceColumns : null),
                 columnNames = new Set((columns ?? []).map((c) => c.name)),
                 assets = ctx.assets().filter((a) => a.repository),
                 canPickConnection = $U.auth.can($A.permissions.connectionsList, $A.scopes.connections);
@@ -654,6 +684,8 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                             onclick={() => {
                                                 source = value;
                                                 sourceNote = "";
+                                                // a blank entity isn't bound to the table picked before
+                                                if (value == "blank") (draft.table = undefined), (sourceColumns = null);
                                             }}
                                         >
                                             {label}
@@ -688,6 +720,21 @@ export const OntologyEntityEditor: m.ClosureComponent<{ ctx: OntologyReviewConte
                                     ) : (
                                         <small data-source-note>{$L.l829}</small>
                                     ))}
+                                {/* a scanned table that isn't one of the product's assets yet: pick it from its connection */}
+                                {source == "asset" && canPickConnection && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:w-fit vp:btn-ghost vp:btn-xs"
+                                        data-source-other-table
+                                        onclick={() => {
+                                            source = "connection";
+                                            sourceNote = "";
+                                        }}
+                                    >
+                                        <i class={$A.icons.ui.library} />
+                                        {$L.l6503}
+                                    </button>
+                                )}
                                 {source == "connection" &&
                                     m(RepositoryPick, {
                                         anchor: (

@@ -166,7 +166,12 @@ public sealed class DataAccessRequests
         var cap = MaxDaysFor(product.Sensitivity);
         var want = days ?? Math.Min(DefaultDays, cap);
         if (want < 1 || want > cap) throw new DataAccessException(400, $"Access to {product.Name} can be asked for 1 to {cap} days.");
-        if (!await _access.HasProductPermissionAsync(productId, "productDetailsRead", user, ct))
+        // anyone who can find the product (as on the Products list) may ask for it — the people who need
+        // a request are exactly those without read access yet; restricted ones stay hidden unless listed for them
+        var findable = !(product.Audience == "restricted" || product.Sensitivity == "restricted")
+                       || await _access.HasProductPermissionAsync(productId, "productsList", user, ct)
+                       || await _access.HasProductPermissionAsync(productId, "productDetailsRead", user, ct);
+        if (!findable)
             throw new DataAccessException(404, "That data product doesn't exist.");
         if (await _access.HasProductPermissionAsync(productId, "productQuery", user, ct) && await _access.HasProductPermissionAsync(productId, "productAIChat", user, ct))
             throw new DataAccessException(409, $"You can already query and ask PulseIQ about {product.Name}.");

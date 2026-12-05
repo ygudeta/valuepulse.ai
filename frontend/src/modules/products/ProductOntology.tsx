@@ -343,7 +343,7 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
             pendingDraw = true;
         },
         getOntology = () =>
-            !isDialog && ontologyState.data ? setOntology(ontologyState.data) : ontologyState.get().then(setOntology),
+            !isDialog && ontologyState.data ? setOntology(ontologyState.data) : ontologyState.get().then(setOntology).catch(() => undefined), // 404 while drafting: shown by the caller
         /** Human review: edit / mark reviewed / certify (see OntologyReview). */
         review: OntologyReviewContext = {
             get data() {

@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { figureText } from "@modules/repositories/figureText";
 import { $A } from "@core/associatives";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { FloatingPopper } from "@elements/FloatingPopper";
@@ -126,7 +127,7 @@ export const ProductProfile: m.Component<ProductProfile> = {
                             </b>
                         </small>
                         <b>
-                            {$U.number.humanized(isKit360 ? entity?.assets?.length : entity?.repository?.figure?.value)}
+                            {isKit360 ? $U.number.humanized(entity?.assets?.length) : figureText(entity?.repository?.figure?.value)}
                         </b>{" "}
                         {$A.safe.label("figure", isKit360 ? "assets" : entity?.repository?.figure?.label)}
                     </span>

@@ -43,7 +43,9 @@ export const AuditLogSection: m.ClosureComponent = () => {
         const p = new URLSearchParams({ Skip: String(skip), Limit: "50" });
         if (f.from) p.set("From", f.from);
         if (f.to) p.set("To", day(new Date(new Date(f.to).getTime() + 864e5)));
-        if (f.user) p.set("UserId", f.user);
+        // "support" is the generic ValuePulse support entry (all support accounts), not a user id
+        if (f.user == "support") p.set("Support", "true");
+        else if (f.user) p.set("UserId", f.user);
         if (f.channel) p.set("Channel", f.channel);
         if (f.kind) p.set("Kind", f.kind);
         if (f.outcome) p.set("Outcome", f.outcome);

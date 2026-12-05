@@ -655,6 +655,48 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpPost("generate")]
         public async Task<ActionResult<DocumentApiResponse<ExplorerUpsertGenerateModel>>> Generate([FromBody] ExplorerUpsertGenerateModel payload)
         {
+            // Auto fills both fields. A placeholder name ("Untitled 1") is no name: the AI names the query from its SQL
+            // and writes the note for that name (it used to keep "Untitled 1" and even describe it in the note)
+            var placeholder = string.IsNullOrWhiteSpace(payload.Name)
+                || System.Text.RegularExpressions.Regex.IsMatch(payload.Name.Trim(), @"^(untitled|new query|query)(\s*\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (placeholder && !string.IsNullOrWhiteSpace(payload.Input))
+            {
+                try
+                {
+                    var prompt = new System.Text.StringBuilder()
+                        .AppendLine("You are a helpful data analyst writing for a shared workspace.")
+                        .AppendLine("Name this saved SQL query and describe it. Reply with JSON only: {\"name\": \"...\", \"note\": \"...\"}.")
+                        .AppendLine("name: 3-8 words in Title Case saying what the query returns (e.g. \"Patients by Diagnosis\"), no quotes or trailing period.")
+                        .AppendLine("note: 1-2 sentences on the business question it answers. Do not mention the query's name.")
+                        .AppendLine($"Data source: {payload.Source?.From} {payload.Source?.Entity}")
+                        .AppendLine("SQL:").AppendLine("```sql").AppendLine(payload.Input).AppendLine("```")
+                        .ToString();
+                    var raw = (await _openAIService.GetChatCompletionAsync(prompt, new AiModelRequestContext
+                    {
+                        ComponentId = "explorer-description-generator",
+                        ComponentName = "Explorer Description Generator",
+                        TierKey = "tier2",
+                    }))?.Trim() ?? "";
+                    var json = System.Text.RegularExpressions.Regex.Match(raw, @"\{[\s\S]*\}").Value;
+                    if (json.Length > 0)
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(json);
+                        if (doc.RootElement.TryGetProperty("name", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()))
+                        {
+                            var name = n.GetString()!.Trim().Trim('"', '.').Trim();
+                            payload.Name = name.Length > 120 ? name[..120] : name;
+                        }
+                        if (string.IsNullOrEmpty(payload.Note) && doc.RootElement.TryGetProperty("note", out var t) && t.ValueKind == System.Text.Json.JsonValueKind.String)
+                            payload.Note = t.GetString()?.Trim();
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // fall through to the note-only path below (the name stays as typed)
+                    _ = ex;
+                }
+            }
+
             // 1. Generate the note using the AI service if it is missing
             if (string.IsNullOrEmpty(payload.Note))
             {

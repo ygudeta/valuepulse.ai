@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -19,8 +20,9 @@ type TableRow = {
     id: string;
     label: string;
     table: string;
-    cells: Map<string, { task: Task; status: Status }>;
+    cells: Map<string, { task: Task; status: Status; warn?: boolean }>;
     status: Status; // overall
+    warning?: string; // a finished step that recorded a problem, e.g. search indexing skipped
     current?: string; // step label currently running
     reason?: string;
     started?: number;
@@ -85,11 +87,11 @@ const shortDuration = (ms?: number) => {
 const readyAt = (ms: number) =>
     new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-const time = (d?: VPTypeApp.DateTime | null) => (d ? new Date(d as any).getTime() : undefined);
+const time = (d?: VPTypeApp.DateTime | null) => (d ? new Date(utc(d) as any).getTime() : undefined);
 
 const formatLogs = (task: Task) =>
     (task.logs ?? [])
-        .map((log) => `[${$U.date.local(log.time)}]${log.event ? " " + log.event : ""}\n${log.message}`)
+        .map((log) => `[${$U.date.local(utc(log.time))}]${log.event ? " " + log.event : ""}\n${log.message}`)
         .join("\n\n");
 
 /** Build columns, table rows and catalog/schema groups from the run's tasks. */
@@ -107,7 +109,10 @@ const build = (tasks: Task[]) => {
             row = { id, label: label || humanize(table), table, cells: new Map(), status: "waiting", catalog, schema, work: 0 };
             rows.set(id, row);
         }
-        row.cells.set(task.step.key, { task, status: normalize(task.status) });
+        const status = normalize(task.status);
+        // Finished-with-warning: the step succeeded but the server recorded a problem (e.g. search index skipped).
+        const warn = status == "done" && (task.logs ?? []).some((l) => l.event == "WARNING");
+        row.cells.set(task.step.key, { task, status, warn });
     }
 
     const columns = [...cols.values()].sort((a, b) => a.order - b.order);
@@ -123,6 +128,7 @@ const build = (tasks: Task[]) => {
                 broken = true;
                 row.reason ??= cell.task.reason ?? undefined;
             }
+            if (cell.warn) row.warning ??= cell.task.reason ?? undefined;
             if (cell.status == "running") row.current ??= col.label;
             const s = time(cell.task.started),
                 f = time(cell.task.finished);
@@ -192,6 +198,10 @@ const matches = (row: TableRow, filter: Filter, query: string) =>
         (filter == "progress" && (row.status == "running" || row.status == "waiting")) ||
         (filter == "done" && row.status == "done")) &&
     (!query || row.label.toLowerCase().includes(query) || row.table.toLowerCase().includes(query));
+
+const WarnIcon = (title: string) => (
+    <i role="img" aria-label={title} title={title} class="vp:i-[hugeicons--alert-02]" style="color: var(--color-warning);" />
+);
 
 const StepIcon = (status: Status, title: string) => (
     <i
@@ -406,7 +416,9 @@ export const RunTablesView: m.ClosureComponent<RunTablesView> = () => {
                                                                     : "";
                                                                 return (
                                                                     <td data-step-col>
-                                                                        {StepIcon(cell.status, `${c.label}: ${STATUS[cell.status].label()}${d}`)}
+                                                                        {cell.warn
+                                                                            ? WarnIcon(`${c.label}: ${cell.task.reason ?? ""}${d}`)
+                                                                            : StepIcon(cell.status, `${c.label}: ${STATUS[cell.status].label()}${d}`)}
                                                                     </td>
                                                                 );
                                                             })}
@@ -417,6 +429,8 @@ export const RunTablesView: m.ClosureComponent<RunTablesView> = () => {
                                                                     <span data-tone="progress">
                                                                         {row.current ? $L.l762.replace("%step%", row.current) : $L.l753}
                                                                     </span>
+                                                                ) : row.status == "done" && row.warning ? (
+                                                                    <span style="color: var(--color-warning);">{row.warning}</span>
                                                                 ) : (
                                                                     <span data-tone={row.status}>{STATUS[row.status].label()}</span>
                                                                 )}
@@ -434,10 +448,13 @@ export const RunTablesView: m.ClosureComponent<RunTablesView> = () => {
                                                                             const cell = row.cells.get(c.key);
                                                                             if (!cell) return null;
                                                                             const t = cell.task,
-                                                                                failed = cell.status == "failed" || cell.status == "stopped";
+                                                                                failed =
+                                                                                    cell.status == "failed" || cell.status == "stopped" || !!cell.warn;
                                                                             return (
                                                                                 <li data-status={cell.status}>
-                                                                                    {StepIcon(cell.status, STATUS[cell.status].label())}
+                                                                                    {cell.warn
+                                                                                        ? WarnIcon(t.reason ?? "")
+                                                                                        : StepIcon(cell.status, STATUS[cell.status].label())}
                                                                                     <div>
                                                                                         <b>{c.label}</b>
                                                                                         <small>{failed ? t.reason || t.note : t.note}</small>
@@ -473,7 +490,7 @@ export const RunTablesView: m.ClosureComponent<RunTablesView> = () => {
                                                                                         )}
                                                                                     </div>
                                                                                     <span data-when>
-                                                                                        {t.started ? $U.date.local(t.started) : STATUS[cell.status].label()}
+                                                                                        {t.started ? $U.date.local(utc(t.started)) : STATUS[cell.status].label()}
                                                                                         {t.duration ? <b>{shortDuration(t.duration)}</b> : null}
                                                                                     </span>
                                                                                 </li>

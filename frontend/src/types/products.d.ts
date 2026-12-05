@@ -189,6 +189,8 @@ declare global {
             tableTotal?: number | null;
             /** Data-quality caveat, e.g. ids reused in the source -> upper bound */
             caveat?: string | null;
+            /** The count is only the linked part (rows missing on one side of the join), never a total */
+            coverage?: string | null;
             measures: Array<{ label: string; value?: number | null; recorded?: number | null }>;
             breakdowns: Array<{ attribute: string; values: Array<{ value: string; count: number }> }>;
             columns: Array<string>;

@@ -1448,9 +1448,19 @@ export const $U = {
                                     at < 0
                                         ? []
                                         : [...new Set((dataset.source as Array<Array<any>>).map((r) => r?.[at]))];
-                            return seen.length && seen.every((v) => v !== null && v !== "" && !isNaN(Number(v)))
-                                ? { data: [...seen].sort((a, b) => Number(a) - Number(b)).map(String) }
-                                : {};
+                            const numeric = seen.length && seen.every((v) => v !== null && v !== "" && !isNaN(Number(v)));
+                            return {
+                                ...(numeric ? { data: [...seen].sort((a, b) => Number(a) - Number(b)).map(String) } : {}),
+                                // every category labelled (ECharts' auto interval hid "-", "+" beside a long one), short
+                                // ones in full, long ones cut; a blank value reads "(blank)" instead of no label
+                                axisLabel: {
+                                    ...(axisOptions as any).axisLabel,
+                                    ...(seen.length <= 24 ? { interval: 0 } : {}),
+                                    width: 90,
+                                    overflow: "truncate",
+                                    formatter: (v: any) => (v === null || v === undefined || String(v).trim() === "" || v === "null" ? $L.l6208 : $U.chart.valueLabel(v)),
+                                },
+                            };
                         };
                         return {
                             ...commonOptions,
@@ -2005,6 +2015,12 @@ export const $U = {
                 .request(options)
                 .then((response) => Promise.resolve(response))
                 .catch((e) => {
+                    // a deactivated person: remember why for the sign-in page, whichever call (app start, background)
+                    // saw it first; the 401 redirect itself happens in query()
+                    if (e?.code == 401 && e?.response?.code == "account_deactivated")
+                        try {
+                            sessionStorage.setItem("vp_auth_notice", "deactivated");
+                        } catch {}
                     // the session still needs its second sign-in step: go to the code screen, no error toast
                     if (e?.code == 403 && e?.response?.code == "mfa_required") {
                         statuses.forEach((status) => (status.error = undefined));
@@ -2089,6 +2105,11 @@ export const $U = {
                             break;
                         case 401: //Unauthorized
                             console.log("Unauthorized");
+                            // a deactivated person: the sign-in page explains why instead of just showing the buttons
+                            if (e?.response?.code == "account_deactivated")
+                                try {
+                                    sessionStorage.setItem("vp_auth_notice", "deactivated");
+                                } catch {}
                             m.route.set($V.routes.list.auth);
                             break;
                         case 403: //Forbidden
@@ -2332,7 +2353,8 @@ export const $U = {
                     connection
                         .start()
                         .then(() => {
-                            if (hub.closed) return void connection.stop().catch(() => {});
+                            if (hub.closed || hub.connection !== connection)
+                                return void connection.stop().catch(() => {});
                             hub.connected = true;
                             hub.waiting = false;
                             hub.error = null;
@@ -2341,7 +2363,9 @@ export const $U = {
                             m.redraw();
                         })
                         .catch((error) => {
-                            if (hub.closed) return;
+                            // a page that disconnects and reconnects quickly (route change, remount) stops the first
+                            // connection mid-negotiation: that FailedToNegotiate belongs to a replaced connection, ignore it
+                            if (hub.closed || hub.connection !== connection) return;
                             console.error("hub_start_error", hub.url, error);
                             hub.error = error;
                             hub.connected = false;

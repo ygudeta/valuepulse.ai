@@ -147,6 +147,8 @@ type Scenario = {
 };
 type CatalogItem = { id: string; label: string; description: string; available: boolean };
 type Workspace = {
+    /** someone else can certify products: adding columns makes me the version's author, so (four-eyes) not me */
+    othersCanCertify?: boolean;
     ontology?: {
         version: number;
         certified: boolean;
@@ -306,6 +308,25 @@ const platformLabel = (p?: string) =>
         databricks: "Databricks",
     })[(p || "").toLowerCase()] ?? p;
 
+/** A run status in words: the raw "error" / "data_error" keys used to show up lowercase in badges and the timeline. */
+const runStatusLabel = (st?: string) =>
+    st == "optimal"
+        ? $L.l3785
+        : st == "feasible"
+          ? $L.l3786
+          : st == "failed" || st == "error"
+            ? $L.l3787
+            : st == "data_error"
+              ? $L.l6452
+              : st == "infeasible"
+                ? $L.l6451
+                : st == "interrupted"
+                  ? $L.l6453
+                  : st == "running"
+                    ? $L.l4256
+                    : // any other solver status ("time_limit"): words with a capital, never the raw lowercase key
+                      (st ?? "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 const api = <T,>(url: string, method: "GET" | "POST" | "PUT" | "DELETE", params: Record<string, any>, body?: object) =>
     $U.http.query<T>({ url, method, params, body, background: true }).then((r: any) => r as T);
 
@@ -317,6 +338,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         draft: Scenario | null = null,
         dirty = false,
         busy: "" | "save" | "run" | "delete" | "create" = "",
+        /** an in-place confirm (no browser confirm()): deleting the scenario, or adding columns to the ontology */
+        confirming: "" | "delete" | "promote" = "",
         runs: Array<RunItem> = [],
         run: Run | null = null,
         view: "setup" | "results" = "setup",
@@ -329,7 +352,14 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         opened = true;
         open(attrs.scenario);
     };
-    state.touched ? setTimeout(openRequested) : state.get().then(() => openRequested());
+    // background: a 403 (a shared scenario whose product I can't open) is explained on the page below, not by the
+    // generic "no permission" toast, and the rejection is handled (it surfaced as an uncaught page error)
+    state.touched
+        ? setTimeout(openRequested)
+        : state
+              .get({ options: { background: true } })
+              .then(() => openRequested())
+              .catch(() => m.redraw());
 
     const ws = () => state.data as Workspace | null,
         spec = (id?: string) => ws()?.templates.find((t) => t.spec.id == id)?.spec,
@@ -422,8 +452,13 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 // a link to one run (?run=…, from the Runs list or Recent runs) opens that run; otherwise the last one
                 const wanted = m.route.param("run");
                 routedRun = wanted ?? null;
+                // without a link: the latest run with a plan, so a failed last try doesn't hide the last good result
+                // (the failed one stays one click away in the run list)
                 const first =
-                    wanted && (d.runs ?? []).some((x) => x.key == wanted) ? wanted : d.scenario.lastRun?.runKey;
+                    wanted && (d.runs ?? []).some((x) => x.key == wanted)
+                        ? wanted
+                        : ((d.runs ?? []).find((x) => x.status == "optimal" || x.status == "feasible")?.key ??
+                          d.scenario.lastRun?.runKey);
                 if (first) loadRun(first, true).then(() => whatIf && ((view = "setup"), m.redraw()));
             })
             .catch(() => undefined)
@@ -569,7 +604,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         });
 
     const promote = () => {
-        if (!draft || !confirm($L.l3807)) return;
+        confirming = "";
+        if (!draft) return;
         const key = draft._key;
         (dirty ? save() : Promise.resolve(null))
             .then(() => {
@@ -592,7 +628,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
     };
 
     const remove = () => {
-        if (!draft || !confirm($L.l3760)) return;
+        confirming = "";
+        if (!draft) return;
         busy = "delete";
         const key = draft._key;
         api(ep().decisionScenario, "DELETE", { id: productId, key })
@@ -1358,9 +1395,9 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         <button
                                             type="button"
                                             data-hint="plan"
-                                            disabled={!!busy}
+                                            disabled={!!busy || !!running || runBlock() != null}
                                             onclick={() => execute(true)}
-                                            title={$L.l4107}
+                                            title={runBlock() ?? $L.l4107}
                                         >
                                             <i
                                                 class={
@@ -1532,7 +1569,14 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             draft!.options.timeLimit = +(ev.target as HTMLInputElement).value || 30;
                             dirty = true;
                         }}
+                        // the solver allows 1–300 s: bring an out-of-range value back where people can see it
+                        onchange={(ev: Event) => {
+                            const input = ev.target as HTMLInputElement;
+                            draft!.options.timeLimit = Math.min(300, Math.max(1, Math.round(+input.value || 30)));
+                            input.value = String(draft!.options.timeLimit);
+                        }}
                     />
+                    <small data-param-source>{$L.l5998}</small>
                 </label>
                 <label>
                     <span>
@@ -1586,10 +1630,28 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             {unpromoted().length > 0 && (
                 <div data-promote>
                     <i class="vp:i-[hugeicons--information-circle]" />
-                    <span>{$L.l3809.replace("%n%", String(unpromoted().length))}</span>
-                    <button type="button" class="vp:btn vp:btn-xs" disabled={!!busy} onclick={promote}>
-                        {$L.l3810}
-                    </button>
+                    {confirming == "promote" ? (
+                        <>
+                            <span>
+                                {$L.l3807}
+                                {/* four-eyes: whoever adds the columns can't certify that version, unless nobody else can */}
+                                {ws()?.othersCanCertify && <> {$L.l6505}</>}
+                            </span>
+                            <button type="button" class="vp:btn vp:btn-xs vp:btn-primary" disabled={!!busy} onclick={promote}>
+                                {$L.l3810}
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-xs vp:btn-ghost" onclick={() => (confirming = "")}>
+                                {$L.l080}
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <span>{$L.l3809.replace("%n%", String(unpromoted().length))}</span>
+                            <button type="button" class="vp:btn vp:btn-xs" disabled={!!busy} onclick={() => (confirming = "promote")}>
+                                {$L.l3810}
+                            </button>
+                        </>
+                    )}
                 </div>
             )}
             {s.datasets.map((d) => bindingCard(w, d))}
@@ -1658,9 +1720,23 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 `${Math.max(0.3, ((Math.min(b, end) - Math.max(a, start)) / span) * 100)}%`,
             hours: Array<number> = [];
         void times;
-        for (let h = Math.ceil(start / 3600000) * 3600000; h <= end; h += 2 * 3600000) hours.push(h);
+        // several days (or months) in one chart smeared the labels together ("SepSepSep…"): pick the smallest step
+        // that keeps about ten labels, and show dates only once a step is a day or more
+        const H = 3600000,
+            multiDay = span > 26 * H,
+            step = [2, 6, 12, 24, 48, 168, 336, 720, 2160].map((h) => h * H).find((st) => span / st <= 10) ?? 2160 * H,
+            dayTicks = step >= 24 * H;
+        // ticks on local clock hours (and local midnight for day steps), not on UTC multiples
+        const off = new Date(start).getTimezoneOffset() * 60000;
+        for (let h = Math.ceil((start - off) / step) * step + off; h <= end; h += step) hours.push(h);
         const hm = (t: number) =>
                 new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }),
+            tick = (t: number) =>
+                dayTicks
+                    ? new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+                    : multiDay
+                      ? new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+                      : hm(t),
             palette = $U.color.palette();
         return (
             <figure
@@ -1692,7 +1768,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <span />
                     <div>
                         {hours.map((h) => (
-                            <small style={`left:${pct(h)}`}>{hm(h)}</small>
+                            <small style={`left:${pct(h)}`}>{tick(h)}</small>
                         ))}
                     </div>
                 </div>
@@ -1724,7 +1800,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                             style={`left:${pct(a)};width:${width(a, b)}`}
                                             title={`${l.flight} ${l.from}→${l.to} · ${hm(a)}–${hm(b)}${l.delay ? ` · ${$L.l3777.replace("%n%", l.delay)}` : ""}${l.swapped ? ` · ${$L.l3774}` : ""}`}
                                         >
-                                            <small>{l.flight}</small>
+                                            {/* a bar too narrow for its label showed "A…": the label lives in the tooltip then */}
+                                            {((b - a) / span) * 100 >= 3 && <small>{l.flight}</small>}
                                         </span>
                                     );
                                 })}
@@ -1839,7 +1916,11 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             otherMs = Math.max(0, totalMs - readMs - (solve?.ms ?? 0)),
             out = r.result?.tables ?? [],
             outRows = out.filter((t) => t.key != "rules").reduce((a, t) => a + t.rows.length, 0),
-            via = reads[0] ? `${reads[0].connection ?? ""}${reads[0].platform ? ` · ${reads[0].platform}` : ""}` : "",
+            // "PostgreSQL · Acme Air operations · postgresql": the platform in words, and only when the name doesn't already say it
+            platform = platformLabel(reads[0]?.platform),
+            via = reads[0]
+                ? `${reads[0].connection ?? ""}${platform && !(reads[0].connection ?? "").toLowerCase().includes(platform.toLowerCase()) ? ` · ${platform}` : ""}`
+                : "",
             pct = (x: number) => `${Math.max(totalMs > 0 ? (x / totalMs) * 100 : 0, x > 0 ? 1.5 : 0)}%`;
         if (!solve && !reads.length) return null;
         return (
@@ -1871,7 +1952,8 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <b>{$L.l4185}</b>
                         <em>{ms(buildMs)}</em>
                         <small>{vars ? $L.l4186.replace("%v%", vars).replace("%c%", cons ?? "?") : ""}</small>
-                        <small>{ints ? $L.l4187.replace("%i%", ints) : $L.l4188}</small>
+                        {/* no model statistics: the run stopped before the model was built, so it is neither LP nor MIP */}
+                        <small>{ints ? $L.l4187.replace("%i%", ints) : vars ? $L.l4188 : $L.l6454}</small>
                     </li>
                     <li data-seg="solve">
                         <i class="vp:i-[hugeicons--calculator-01]" />
@@ -1883,8 +1965,10 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                       .replace(
                                           "%n%",
                                           String(
+                                              // every solver that ran (as in the comparison table), not only those with a plan
                                               r.result.stats.comparison.filter(
-                                                  (x: any) => x.objective !== null && x.objective !== undefined,
+                                                  (x: any) =>
+                                                      (x.objective !== null && x.objective !== undefined) || x.seconds > 0,
                                               ).length,
                                           ),
                                       )
@@ -1892,7 +1976,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                           "%s%",
                                           r.result.stats.comparison.find((x: any) => x.chosen)?.solver ?? "–",
                                       )
-                                : `${r.result?.stats?.solver ?? "HiGHS"} · ${r.status}${gap ? ` · gap ${gap}` : ""}`}
+                                : `${r.result?.stats?.solver ?? "HiGHS"} · ${runStatusLabel(r.status)}${gap ? ` · gap ${gap}` : ""}`}
                         </small>
                         <small>{$L.l4190}</small>
                     </li>
@@ -1939,7 +2023,6 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         rows = rows.filter((x) => !skipped.includes(x));
         if (!rows.length) return null;
         const unit = r.result?.objective?.unit,
-            ran = rows.filter((x) => x.objective !== null && x.objective !== undefined),
             best = rows.find((x) => x.chosen),
             maxSec = Math.max(...rows.map((x) => x.seconds), 0.001),
             sorted = [...rows].sort(
@@ -1952,7 +2035,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             <section data-solver-compare>
                 <header>
                     <h4>{$L.l4223}</h4>
-                    <small>{$L.l4224.replace("%n%", String(ran.length)).replace("%s%", best?.solver ?? "–")}</small>
+                    <small>{$L.l4224.replace("%n%", String(rows.length)).replace("%s%", best?.solver ?? "–")}</small>
                 </header>
                 <table>
                     <thead>
@@ -1982,7 +2065,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                         <small>{x.version}</small>
                                     </td>
                                     <td>
-                                        <span data-status={x.status}>{x.status}</span>
+                                        <span data-status={x.status}>{runStatusLabel(x.status)}</span>
                                     </td>
                                     <td data-num>
                                         {x.objective === null ? "–" : fmt.value(x.objective, undefined, unit)}
@@ -2115,13 +2198,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     <span
                         class={`vp:badge ${r.status == "optimal" ? "vp:badge-success" : r.status == "feasible" ? "vp:badge-warning" : "vp:badge-error"}`}
                     >
-                        {r.status == "optimal"
-                            ? $L.l3785
-                            : r.status == "feasible"
-                              ? $L.l3786
-                              : r.status == "failed"
-                                ? $L.l3787
-                                : r.status}
+                        {runStatusLabel(r.status)}
                     </span>
                     {(r.status == "optimal" || r.status == "feasible") && canRun() && (
                         <button
@@ -2291,6 +2368,20 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         );
     };
 
+    /** Why the scenario can't run (or measure) right now, or null when it can: the same rules as the Run button. */
+    const runBlock = (): string | null => {
+        const w = ws(),
+            s = draft ? spec(draft.template) : null;
+        if (!w || !s) return "";
+        if (!canRun()) return $L.l4174;
+        if (!w.ontology?.certified) return $L.l3726;
+        const incomplete = s.datasets.some((d) => {
+            const b = draft!.bindings.find((x) => x.dataset == d.name);
+            return d.required && (!b?.entityKey || d.fields.some((f) => f.required && !b.fields[f.name]));
+        });
+        return incomplete ? $L.l3800 : null;
+    };
+
     const editor = (w: Workspace) => {
         const s = spec(draft!.template);
         if (!s) return <div class="vp:alert vp:alert-warning">{$L.l3794}</div>;
@@ -2355,17 +2446,29 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                 )}
                             </button>
                         )}
-                        {access == "owner" && (
-                            <button
-                                type="button"
-                                class="vp:btn vp:btn-ghost vp:btn-sm"
-                                disabled={!!busy}
-                                onclick={remove}
-                                title={$L.l3798}
-                            >
-                                <i class="vp:i-[hugeicons--delete-02]" />
-                            </button>
-                        )}
+                        {access == "owner" &&
+                            (confirming == "delete" ? (
+                                <span data-confirm-delete class="vp:flex vp:items-center vp:gap-1 vp:text-xs" role="alert">
+                                    <span>{$L.l3760}</span>
+                                    <button type="button" class="vp:btn vp:btn-error vp:btn-sm" disabled={!!busy} onclick={remove}>
+                                        {$L.l045}
+                                    </button>
+                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" onclick={() => (confirming = "")}>
+                                        {$L.l080}
+                                    </button>
+                                </span>
+                            ) : (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-ghost vp:btn-sm"
+                                    disabled={!!busy}
+                                    onclick={() => (confirming = "delete")}
+                                    title={$L.l3798}
+                                    aria-label={$L.l3798}
+                                >
+                                    <i class="vp:i-[hugeicons--delete-02]" />
+                                </button>
+                            ))}
                         <button
                             type="button"
                             class="vp:btn vp:btn-sm"
@@ -2470,7 +2573,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                                     >
                                         <span>{fmt.time(x.startedAt)}</span>
                                         <span>{x.by}</span>
-                                        <span data-run={x.status}>{x.status}</span>
+                                        <span data-run={x.status}>{runStatusLabel(x.status)}</span>
                                         <b>
                                             {x.optimized !== undefined && x.optimized !== null
                                                 ? fmt.value(x.optimized, undefined, x.unit)
@@ -2507,15 +2610,29 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
     };
     const onFocus = () => checkForNewRuns();
 
+    /** closing or reloading the tab with unsaved Setup changes asks first (the browser's own prompt) */
+    const onLeaveTab = (e: BeforeUnloadEvent) => {
+        if (!dirty) return;
+        e.preventDefault();
+        e.returnValue = "";
+    };
+
     return {
         oncreate: () => {
             document.addEventListener("visibilitychange", onFocus);
             window.addEventListener("focus", onFocus);
+            window.addEventListener("beforeunload", onLeaveTab);
         },
         onremove: () => {
             stopPolling();
             document.removeEventListener("visibilitychange", onFocus);
             window.removeEventListener("focus", onFocus);
+            window.removeEventListener("beforeunload", onLeaveTab);
+            // leaving inside the app with unsaved Setup changes: keep them (saved as a draft of the scenario)
+            if (dirty && draft?._key)
+                save()
+                    .then(() => $U.toast.open({ type: "success", message: $L.l5996 }))
+                    .catch(() => {});
         },
         view: () => {
             const wanted = m.route.param("run");
@@ -2525,6 +2642,24 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             }
             if (!state.touched) return m(SkeletonRecord);
             const w = ws();
+            // a scenario shared with someone who can't open its product: say why instead of "Nothing to see here"
+            if (!w && (state.error as any)?.code == 403)
+                return (
+                    <div class="vp:alert vp:alert-warning vp:m-6 vp:text-sm" data-no-product-access>
+                        <i class="vp:i-[hugeicons--square-lock-02]" />
+                        <span>{$L.l6456}</span>
+                        {/* only people who have DecisionIQ (the top-bar link's permission) get a way back to it */}
+                        {$U.auth.can($A.permissions.productOntologyRead, $A.scopes.products) ? (
+                            <a class="vp:btn vp:btn-sm" href={$V.routes.list.decisioniq} onclick={(e: Event) => (e.preventDefault(), m.route.set($V.routes.list.decisioniq))}>
+                                {$L.l6457}
+                            </a>
+                        ) : (
+                            <a class="vp:btn vp:btn-sm" href="/" onclick={(e: Event) => (e.preventDefault(), m.route.set("/"))}>
+                                {$L.l6504}
+                            </a>
+                        )}
+                    </div>
+                );
             if (!w) return m(NoData, { state });
             if (attrs.focus) {
                 const name = draft?.name ?? (creating ? $L.l4009 : "…");

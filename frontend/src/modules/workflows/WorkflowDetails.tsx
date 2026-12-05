@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -42,8 +43,8 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                 <th>{$L.l179}</th>
                                 <td>
                                     {approval?.expiry ? (
-                                        <span class={new Date(approval.expiry) < new Date() ? "vp:text-ash vp:line-through" : ""}>
-                                            {$U.date.local(approval.expiry)}
+                                        <span class={new Date(utc(approval.expiry) as any) < new Date() ? "vp:text-ash vp:line-through" : ""}>
+                                            {$U.date.local(utc(approval.expiry))}
                                         </span>
                                     ) : (
                                         $L.l195
@@ -171,7 +172,7 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                         {/** Requested */}
                                         <li>
                                             <div>
-                                                <span>{$U.date.local(created)}</span>
+                                                <span>{$U.date.local(utc(created))}</span>
                                                 <small
                                                     class="vp:sh-status-badge"
                                                     style={`--color: var(${$A.safe.color("flag", "requested")});`}
@@ -186,7 +187,7 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                         {approval && (
                                             <li>
                                                 <div>
-                                                    <span>{$U.date.local(approval.created)}</span>
+                                                    <span>{$U.date.local(utc(approval.created))}</span>
                                                     <small
                                                         class="vp:sh-status-badge"
                                                         style={`--color: var(${$A.safe.color("flag", "approved")});`}
@@ -205,7 +206,7 @@ export const WorkflowDetails: m.ClosureComponent<WorkflowDetails> = ({ attrs }) 
                                         {rejection && (
                                             <li>
                                                 <div>
-                                                    <span>{$U.date.local(rejection.created)}</span>
+                                                    <span>{$U.date.local(utc(rejection.created))}</span>
                                                     <small
                                                         class="vp:sh-status-badge"
                                                         style={`--color: var(${$A.safe.color("flag", "rejected")});`}

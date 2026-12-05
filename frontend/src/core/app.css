@@ -5,6 +5,7 @@
 
 /* Component specific. */
 @import "../styles/aichats.css";
+@import "../styles/assistant.css";
 @import "../styles/aimodels.css";
 @import "../styles/auth.css";
 @import "../styles/bi.css";
@@ -14,6 +15,7 @@
 @import "../styles/elements.css";
 @import "../styles/explorer.css";
 @import "../styles/governance.css";
+@import "../styles/help.css";
 @import "../styles/home.css";
 @import "../styles/jobs.css";
 @import "../styles/products.css";

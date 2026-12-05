@@ -18,7 +18,99 @@ namespace ValuePulse.Backend.API.Hubs
         /// product's deep research, enterprise search, the person's apps), then write it as a deck or report that the
         /// chat previews and the person downloads or saves to WorkIQ.
         /// </summary>
+        /// <summary>
+        /// A Work run in progress or just finished, by chat session. Runs take minutes; when the connection drops (a
+        /// reconnect gets a new connection id) or the page reloads, the page asks <see cref="WorkStatus"/> to re-attach:
+        /// it joins the run's progress group again and gets the answer once it is there.
+        /// </summary>
+        private sealed class WorkJob
+        {
+            public long CompanyId { get; init; }
+            public long UserId { get; init; }
+            public DateTime Started { get; init; } = DateTime.UtcNow;
+            public string? Progress { get; set; }
+            public Conversation? Answer { get; set; }
+            public string? ThreadId { get; set; }
+            public DateTime? Finished { get; set; }
+        }
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, WorkJob> WorkJobs = new();
+        private static string WorkGroup(string? session) => "work:" + session;
+
+        /// <summary>
+        /// Re-attach to this person's Work run for a chat session: null when there is none (never started here, or
+        /// over 30 minutes old), else whether it is still running, its latest progress, and its answer once done.
+        /// </summary>
+        public async Task<object?> WorkStatus(string sessionId)
+        {
+            foreach (var old in WorkJobs.Where(x => (x.Value.Finished ?? x.Value.Started.AddMinutes(25)) < DateTime.UtcNow.AddMinutes(-30)).Select(x => x.Key).ToList())
+                WorkJobs.TryRemove(old, out _);
+            if (string.IsNullOrEmpty(sessionId) || !WorkJobs.TryGetValue(sessionId, out var job)
+                || job.CompanyId != _currentUser.CompanyId || job.UserId != _currentUser.UserId)
+                return null;
+            if (job.Finished == null) await Groups.AddToGroupAsync(Context.ConnectionId, WorkGroup(sessionId));
+            return new
+            {
+                running = job.Finished == null,
+                progress = job.Progress,
+                threadId = job.ThreadId,
+                answer = job.Answer,
+            };
+        }
+
+        /// <summary>The chat's earlier ontology-traced answers (for this product when known): question, reading, headline, facts.</summary>
+        private async Task<string?> TracedAnswersAsync(string? threadId, long? productId)
+        {
+            if (string.IsNullOrEmpty(threadId)) return null;
+            try
+            {
+                var thread = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", threadId);
+                if (thread?.Conversations == null || thread.CompanyId != _currentUser.CompanyId) return null;
+                var sb = new StringBuilder();
+                foreach (var inv in thread.Conversations.Where(c => c.Type == "response").SelectMany(c => c.Chunks ?? new()).OfType<FormatInvestigationDto>()
+                    .Where(i => productId == null || i.ProductId == productId.ToString()).TakeLast(4))
+                {
+                    var d = inv.Data;
+                    if (d == null || string.IsNullOrWhiteSpace(d.Headline)) continue;
+                    sb.AppendLine($"Q: {d.Question}");
+                    if (!string.IsNullOrWhiteSpace(d.Reading)) sb.AppendLine($"Read as: {d.Reading}");
+                    sb.AppendLine($"A: {d.Headline}");
+                    foreach (var h in d.Highlights ?? new()) sb.AppendLine("- " + h);
+                    // the counted figures per entity, with their limits, so the file uses the same numbers and nouns as the chat
+                    foreach (var st in d.Steps ?? new())
+                    {
+                        if (st.Count is not long n) continue;
+                        sb.AppendLine($"Counted: {(st.Caveat != null ? "up to " : "")}{n:N0} {st.EntityName}{(st.Filters?.Count > 0 ? $" ({string.Join("; ", st.Filters)})" : "")}"
+                                      + (st.Coverage != null ? $" [{st.Coverage}]" : ""));
+                        foreach (var b in st.Breakdowns ?? new())
+                            sb.AppendLine($"  by {b.Attribute}: {string.Join(", ", (b.Values ?? new()).Take(12).Select(v => $"{v.Value} = {v.Count:N0}"))}");
+                    }
+                    sb.AppendLine();
+                }
+                return sb.Length > 6000 ? sb.ToString()[..6000] : sb.ToString();
+            }
+            catch { return null; /* a hint only */ }
+        }
+
         private async Task<Conversation> ExecuteWorkAsync(HubSearchRequest request)
+        {
+            var job = new WorkJob { CompanyId = _currentUser.CompanyId, UserId = _currentUser.UserId };
+            if (!string.IsNullOrEmpty(request.SessionId)) WorkJobs[request.SessionId] = job;
+            try { await Groups.AddToGroupAsync(Context.ConnectionId, WorkGroup(request.SessionId)); } catch { /* progress only */ }
+            Conversation? answer = null;
+            try
+            {
+                answer = await RunWorkAsync(request, job);
+                return answer;
+            }
+            finally
+            {
+                job.Answer = answer ?? CreateErrorResponse("The work stopped before it finished. Try again in a moment.");
+                job.ThreadId = PulseSupervisor.SessionFor(request.SessionId).ThreadId ?? request.ThreadId;
+                job.Finished = DateTime.UtcNow;
+            }
+        }
+
+        private async Task<Conversation> RunWorkAsync(HubSearchRequest request, WorkJob job)
         {
             // not the connection's token: a network blip (SignalR reconnects with a new connection) used to cancel a
             // minutes-long document silently. The work finishes and is kept in the thread; it has its own deadline.
@@ -42,7 +134,9 @@ namespace ValuePulse.Backend.API.Hubs
                 {
                     change?.Invoke(progress);
                     progress.Seconds = Math.Round((DateTime.UtcNow - started).TotalSeconds);
-                    await Clients.Caller.SendAsync("ReceiveWorkProgress", System.Text.Json.JsonSerializer.Serialize(progress, WorkAgent.Json));
+                    // to the run's group, not the caller: a page that reconnected (new connection id) re-joins it via WorkStatus
+                    job.Progress = System.Text.Json.JsonSerializer.Serialize(progress, WorkAgent.Json);
+                    await Clients.Group(WorkGroup(request.SessionId)).SendAsync("ReceiveWorkProgress", job.Progress);
                 }
                 catch { /* progress is a courtesy; the work goes on */ }
                 finally { gate.Release(); }
@@ -267,6 +361,15 @@ namespace ValuePulse.Backend.API.Hubs
                 notes.AppendLine(Regex.Replace(appsAnswer.Markdown, @"\[(\d{1,2})\]", m => map.TryGetValue(int.Parse(m.Groups[1].Value), out var n) ? $"[{n}]" : ""));
                 notes.AppendLine();
             }
+            // answers this chat already traced through the ontology (e.g. "up to 7 patients", walked from examinations to
+            // patients): the file must agree with them, and say which unit it counts, instead of re-deriving a different count
+            var traced = await TracedAnswersAsync(session.ThreadId ?? request.ThreadId, route.ProductId);
+            if (!string.IsNullOrWhiteSpace(traced))
+            {
+                notes.AppendLine("## Answers already given in this chat (traced through the product's ontology; authoritative for these counts. Use the same numbers and the same unit, e.g. patients vs examinations)");
+                notes.AppendLine(traced);
+                notes.AppendLine();
+            }
             if (notes.Length == 0)
                 notes.AppendLine("(The research found nothing. Write what can be said in general terms, and say clearly that current facts could not be confirmed.)");
 
@@ -316,7 +419,7 @@ namespace ValuePulse.Backend.API.Hubs
                 : book ? $"an Excel workbook with {doc.Sheets.Count + 1 + (doc.Sources.Count > 0 ? 1 : 0)} tabs ({string.Join(", ", new[] { "Summary" }.Concat(doc.Sheets.Select(s => s.Name)).Concat(doc.Sources.Count > 0 ? new[] { "Sources" } : Array.Empty<string>()))})"
                 : $"a {Words(doc):N0}-word {(doc.Format == "pdf" ? "PDF report" : "report")}";
             var intro = new StringBuilder($"I created **{doc.Title}**, {pagesText} researched from {Join(researched)}");
-            intro.Append(doc.Sources.Count > 0 ? $" with {doc.Sources.Count} cited sources." : ".");
+            intro.Append(doc.Sources.Count > 0 ? $" with {doc.Sources.Count} cited source{(doc.Sources.Count == 1 ? "" : "s")}." : ".");
             var gist = deck ? doc.Subtitle : FirstSentences(doc.Summary, 2);
             if (!string.IsNullOrWhiteSpace(gist)) intro.Append("\n\n" + Regex.Replace(gist, @"\s*(\[\d{1,2}\])+", ""));
             var answer = new Conversation

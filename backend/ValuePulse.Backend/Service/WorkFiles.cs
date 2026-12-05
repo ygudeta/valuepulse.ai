@@ -249,7 +249,8 @@ public static partial class WorkFiles
                 var side = Bul(sl.Bullets).Take(3).ToList();
                 var cw = side.Count > 0 ? 7.6 : CW;
                 var c = sl.Chart!;
-                var label = string.Join(" ", new[] { c.Title, string.IsNullOrWhiteSpace(c.Unit) ? null : $"({c.Unit})" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                // a title that already names its unit ("Thrombosis rate by diagnosis, %") gets no "(%)" after it
+                var label = string.Join(" ", new[] { c.Title, string.IsNullOrWhiteSpace(c.Unit) || (c.Title ?? "").Contains(c.Unit, StringComparison.OrdinalIgnoreCase) ? null : $"({c.Unit})" }.Where(x => !string.IsNullOrWhiteSpace(x)));
                 if (label.Length > 0) Text(s, L, top, cw, 0.4, Para(Runs(s, label, 15, Muted, bold: true)));
                 Chart(s, c, L, top + 0.45, cw, Bottom - top - 0.45);
                 if (side.Count > 0)

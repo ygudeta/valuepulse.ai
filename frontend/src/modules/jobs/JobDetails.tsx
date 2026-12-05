@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -29,7 +30,7 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
     const openDetails = new Set<string>();
     const formatLogs = (task: VPTypeJobs.TaskCommon) =>
         (task.logs ?? [])
-            .map((log) => `[${$U.date.local(log.time)}]${log.event ? " " + log.event : ""}\n${log.message}`)
+            .map((log) => `[${$U.date.local(utc(log.time))}]${log.event ? " " + log.event : ""}\n${log.message}`)
             .join("\n\n");
     const { state, dialog } = attrs,
         stop = () => {
@@ -91,7 +92,7 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                                 {/** Created */}
                                 <tr>
                                     <th>{$L.l089}</th>
-                                    <td>{$U.date.local(created)}</td>
+                                    <td>{$U.date.local(utc(created))}</td>
                                 </tr>
                                 {/** Schedule */}
                                 <tr>
@@ -268,7 +269,7 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                                                     <b class="vp:uppercase">{run.launch == "auto" ? $L.l209 : $L.l635}</b>
                                                     {run.started && (
                                                         <span>
-                                                            {$L.l647}: {$U.date.local(run.started)}
+                                                            {$L.l647}: {$U.date.local(utc(run.started))}
                                                         </span>
                                                     )}
                                                     {run.duration ? (
@@ -313,8 +314,8 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                                                             </b>{" "}
                                                             - {$L.l628}
                                                         </td>
-                                                        <td>{run.started && $U.date.local(run.started)}</td>
-                                                        <td>{run.finished && $U.date.local(run.finished)}</td>
+                                                        <td>{run.started && $U.date.local(utc(run.started))}</td>
+                                                        <td>{run.finished && $U.date.local(utc(run.finished))}</td>
                                                         <td>{run.duration && $U.date.duration(run.duration, true)}</td>
                                                         <td>
                                                             <small
@@ -363,8 +364,8 @@ export const JobDetails: m.ClosureComponent<JobDetails> = ({ attrs }) => {
                                                                     </div>
                                                                 )}
                                                             </td>
-                                                            <td>{task.started && $U.date.local(task.started)}</td>
-                                                            <td>{task.finished && $U.date.local(task.finished)}</td>
+                                                            <td>{task.started && $U.date.local(utc(task.started))}</td>
+                                                            <td>{task.finished && $U.date.local(utc(task.finished))}</td>
                                                             <td>
                                                                 {task.duration && $U.date.duration(task.duration, true)}
                                                             </td>

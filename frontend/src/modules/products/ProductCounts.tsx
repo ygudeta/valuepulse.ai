@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { figureText } from "@modules/repositories/figureText";
 import { $A } from "@core/associatives";
 
 export const ProductCounts: m.Component<{ entity: VPTypeProducts.CompoundLight }> = {
@@ -16,7 +17,7 @@ export const ProductCounts: m.Component<{ entity: VPTypeProducts.CompoundLight }
         ) : (
             <span>
                 <i class={$A.safe.icon("repository", entity?.repository?.type)} />
-                <b>{$U.number.humanized(entity.repository?.figure?.value)}</b>
+                <b>{figureText(entity.repository?.figure?.value)}</b>
                 {$A.safe.label("figure", entity.repository?.figure?.label)}
                 <em>|</em>
                 {$U.text.ellipsis(entity.connection?.platform?.label, 15)}

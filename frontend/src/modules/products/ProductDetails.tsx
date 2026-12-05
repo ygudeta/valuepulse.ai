@@ -71,6 +71,11 @@ export const ProductDetails: m.ClosureComponent<ProductDetails> = ({ attrs }) =>
                                     <td class="vp:pb-8!">
                                         {ontology ? (
                                             <small class="vp:opacity-70">{ontology.description}</small>
+                                        ) : (ontologyState as any).error?.code == 404 ? (
+                                            <small class="vp:opacity-70">
+                                                <i class="vp:i-[svg-spinners--90-ring-with-bg] vp:mr-1 vp:align-middle" />
+                                                {$L.l6052}
+                                            </small>
                                         ) : (
                                             <p class="vp:h-5 vp:skeleton"></p>
                                         )}
@@ -110,7 +115,12 @@ export const ProductDetails: m.ClosureComponent<ProductDetails> = ({ attrs }) =>
                                 <td>
                                     <span class="vp:mb-3">
                                         <i class={$A.icons.ui.clockCircle} />
-                                        <b>{sla}</b>
+                                        {/* no product-level SLA is set by the form: the contract is the approval
+                                            chain's hours (tiers run one after another), not "0" */}
+                                        <b>
+                                            {sla ||
+                                                (approvals ?? []).reduce((n: number, a: any) => n + (Number(a?.sla) || 0), 0)}
+                                        </b>
                                         {$L.l202}
                                     </span>
                                 </td>

@@ -311,11 +311,12 @@ export const MfaPage: m.ClosureComponent = () => {
     };
 };
 
-/** Reminder during the grace period (once per browser session). */
+/** Reminder during the grace period: at most once a day per browser (it used to come back every session, over the composer). */
 export const mfaReminder = async () => {
+    const today = new Date().toISOString().slice(0, 10);
     try {
-        if (sessionStorage.getItem("vp_mfa_reminded")) return;
-        sessionStorage.setItem("vp_mfa_reminded", "1");
+        if (localStorage.getItem("vp_mfa_reminded") == today) return;
+        localStorage.setItem("vp_mfa_reminded", today);
     } catch {}
     try {
         const s = await mfaApi.status();

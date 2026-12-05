@@ -192,7 +192,7 @@ public sealed class DecisionIqPublisher
         var writable = await _engines.WritableForTableAsync(p.SourceTableId, ct);
         var all = new List<PublishDestination>
         {
-            new() { Id = "pushdown", Kind = "pushdown", Type = p.Platform, Label = "Compute pushdown", Detail = $"{p.Connection.PlatformName} runs the SQL on {p.Connection.Name}" },
+            new() { Id = "pushdown", Kind = "pushdown", Type = p.Platform, Label = "Compute pushdown", Detail = $"{DecisionIqService.PlatformLabel(p.Connection.PlatformName)} runs the SQL on {p.Connection.Name}" },
         };
         foreach (var e in writable)
             all.Add(new PublishDestination { Id = "engine:" + e.Key, Kind = "engine", Type = e.Type, Label = e.Name, Detail = $"{EngineLabel(e.Type)} writes Iceberg through catalog {e.Catalog}" });
@@ -465,7 +465,7 @@ public sealed class DecisionIqPublisher
     private static bool Replaces(Route r) => r.Engine == null || r.Engine.Type == "spark";
 
     private static string WorkbookName(Plan p) =>
-        Regex.Replace($"{p.Run.ScenarioName} plan {p.Run.StartedAt:yyyy-MM-dd HHmm}", @"[\\/:*?""<>|]", "-") + ".xlsx";
+        Regex.Replace($"{p.Run.ScenarioName} plan {p.Run.StartedAt:yyyy-MM-dd HHmm} UTC", @"[\\/:*?""<>|]", "-") + ".xlsx";
 
     /// <param name="denyReason">the caller's write-back permission on the source table (null = allowed)</param>
     public async Task<RunPublication> PublishAsync(long productId, string runKey, PublishRequest req, Func<string, Task<string?>> denyReason, CancellationToken ct)

@@ -40,7 +40,9 @@ namespace ValuePulse.Backend.Connectors.Model.Common
                 c.relname AS TableName,
                 n.nspname AS SchemaName,
                 pg_relation_size(c.oid) AS TableSizeInBytes,
-                c.reltuples::bigint AS EstimatedRowCount,
+                -- reltuples is -1 until the table is first analyzed (PG14+); fall back to the live-tuple count
+                -- instead of reporting -1 rows
+                CASE WHEN c.reltuples >= 0 THEN c.reltuples::bigint ELSE s.n_live_tup END AS EstimatedRowCount,
                 s.n_live_tup AS LiveRowCount,
                 s.n_dead_tup AS DeadRowCount,
                 GREATEST(s.last_autovacuum, s.last_autoanalyze) AS LastActivityTimestamp

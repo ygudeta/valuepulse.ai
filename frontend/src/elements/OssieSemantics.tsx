@@ -1,7 +1,9 @@
 import m from "mithril";
+import { AssistantPanel, AssistantToggle, type AssistantEntry } from "@elements/AssistantPanel";
 import * as monaco from "monaco-editor";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { utc } from "@modules/jobs/serverTime";
 import { ossieFileName, ossiePathLine, sortIssues, type OssieIssue } from "@core/ossie";
 
 /** GET …/semantics/ossie */
@@ -108,7 +110,10 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
         panel: false,
         pulse: "",
         pulsing: false,
-        aiLog: [] as Array<{ ask: string; done: boolean; summary?: string }>,
+        aiLog: [] as Array<AssistantEntry>,
+        /** something is selected in the YAML editor, and the ask is scoped to it (the composer's chip) */
+        hasSel: false,
+        onlySel: true,
         proposal: null as Proposal | null,
     };
     let editor: monaco.editor.IStandaloneCodeEditor | null = null,
@@ -355,9 +360,9 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
         if (!state.editing) await startEdit();
         if (!state.editing) return;
         const sel = editor?.getSelection();
-        const selection = sel && !sel.isEmpty() ? getModel().getValueInRange(sel) : "";
+        const selection = sel && !sel.isEmpty() && state.onlySel ? getModel().getValueInRange(sel) : "";
         state.pulsing = true;
-        state.aiLog.unshift({ ask: ask ? (STARTERS.find((s) => s[2] == ask)?.[1]() ?? prompt) : prompt, done: false });
+        state.aiLog.unshift({ ask: ask ? (STARTERS.find((s) => s[2] == ask)?.[1]() ?? prompt) : prompt, status: "busy" });
         m.redraw();
         try {
             const r = await request<Proposal>("POST", "/assist", { yaml: getModel().getValue(), prompt, selection });
@@ -365,11 +370,13 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
             closeProposal();
             m.redraw.sync();
             state.proposal = r;
-            state.aiLog[0]!.done = true;
+            state.aiLog[0]!.status = "done";
             state.aiLog[0]!.summary = r.summary;
             if (!ask) state.pulse = "";
         } catch (e) {
-            state.aiLog.shift();
+            // the log keeps the failed ask with its reason (the toast says it too)
+            state.aiLog[0]!.status = "error";
+            state.aiLog[0]!.summary = reasonOf(e);
             fail(e);
         } finally {
             state.pulsing = false;
@@ -383,7 +390,7 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
     };
 
     // ---------- view parts ----------
-    const date = (s?: string | null) => (s ? new Date(s).toLocaleDateString() : "");
+    const date = (s?: string | null) => (s ? $U.date.local(utc(s), "short") : "");
     const statusLine = () => {
         const doc = state.doc;
         if (!doc) return null;
@@ -412,7 +419,8 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
                         <i class="vp:i-[solar--pen-new-square-linear] vp:text-warning" />
                         {$L.l5738
                             .replace("%by%", latest.updatedByName || $L.l5766)
-                            .replace("%date%", new Date(latest.updatedAt).toLocaleString())}
+                            // same zone handling and format as job run times (zone-less API times are UTC)
+                            .replace("%date%", $U.date.local(utc(latest.updatedAt)))}
                     </span>
                 )}
                 {state.editing && (
@@ -547,76 +555,28 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
     };
     const aiPanel = () => {
         if (!state.panel) return null;
-        return (
-            <aside
-                data-wiki-panel
-                data-wiki-ai
-                class="vp:w-80 vp:shrink-0 vp:rounded-xl vp:border vp:border-base-content/7"
-            >
-                <header>
-                    <b class="vp:flex vp:items-center vp:gap-1.5 vp:text-sm">
-                        <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> {$L.l5751}
-                    </b>
-                    <button type="button" onclick={() => (state.panel = false)}>
-                        <i class="vp:i-[solar--close-circle-linear]" />
-                    </button>
-                </header>
-                <p data-muted class="vp:px-4 vp:text-xs vp:text-base-content/70">
-                    {$L.l5752}
-                </p>
-                <div data-template-list>
-                    {STARTERS.map(([icon, label, ask]) => (
-                        <button type="button" disabled={state.pulsing} onclick={() => askPulse(ask)}>
-                            <i class={icon} />
-                            {label()}
-                        </button>
-                    ))}
-                </div>
-                <div class="vp:px-3">
-                    <textarea
-                        class="vp:textarea vp:w-full vp:textarea-sm"
-                        rows={3}
-                        placeholder={$L.l5758}
-                        value={state.pulse}
-                        oninput={(e: Event) => (state.pulse = (e.target as HTMLTextAreaElement).value)}
-                        onkeydown={(e: KeyboardEvent) => {
-                            if (e.key == "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                askPulse();
-                            }
-                        }}
-                    />
-                    <button
-                        type="button"
-                        class="vp:btn vp:mt-2 vp:rounded-full vp:btn-primary vp:btn-sm"
-                        disabled={state.pulsing || !state.pulse.trim()}
-                        onclick={() => askPulse()}
-                    >
-                        <i
-                            class={
-                                state.pulsing ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[octicon--sparkle-fill-24]"
-                            }
-                        />
-                        {$L.l5759}
-                    </button>
-                </div>
-                {state.aiLog.length > 0 && (
-                    <ol data-wiki-ai-log class="vp:pb-3 vp:text-sm">
-                        {state.aiLog.slice(0, 6).map((x) => (
-                            <li class="vp:items-start!">
-                                <i
-                                    class={`vp:mt-0.5 vp:shrink-0 ${x.done ? "vp:i-[solar--check-circle-linear] vp:text-success" : "vp:i-[svg-spinners--ring-resize]"}`}
-                                />
-                                <span class="vp:grid">
-                                    {x.ask.length > 70 ? x.ask.slice(0, 70) + "…" : x.ask}
-                                    {x.summary && <small>{x.summary}</small>}
-                                </span>
-                            </li>
-                        ))}
-                    </ol>
-                )}
-            </aside>
-        );
+        return m(AssistantPanel, {
+            context: $L.l6353,
+            onClose: () => (state.panel = false),
+            intro: $L.l5752,
+            suggestions: STARTERS.map(([icon, label, ask]) => ({
+                icon,
+                label: label(),
+                disabled: state.pulsing,
+                onclick: () => askPulse(ask),
+            })),
+            log: state.aiLog.slice(0, 6),
+            composer: {
+                value: state.pulse,
+                onInput: (v) => (state.pulse = v),
+                onSend: () => askPulse(),
+                busy: state.pulsing,
+                placeholder: $L.l5758,
+                selection: state.hasSel
+                    ? { label: $L.l6351, on: state.onlySel, toggle: () => (state.onlySel = !state.onlySel) }
+                    : null,
+            },
+        });
     };
 
     const toolbar = () => {
@@ -676,19 +636,14 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
                     <i class="vp:i-[solar--download-minimalistic-linear]" />
                     <span class={state.editing ? "vp:hidden" : ""}>{$L.l5728}</span>
                 </button>
-                {attrs.canEdit && (
-                    <button
-                        type="button"
-                        class={`vp:btn vp:rounded-full vp:btn-sm ${state.panel ? "vp:btn-primary" : "vp:btn-soft vp:btn-primary"}`}
-                        onclick={() => {
+                {attrs.canEdit &&
+                    m(AssistantToggle, {
+                        open: state.panel,
+                        onclick: () => {
                             state.panel = !state.panel;
                             if (state.panel && state.mode != "yaml") showYaml();
-                        }}
-                    >
-                        <i class="vp:i-[octicon--sparkle-fill-24]" />
-                        {$L.l5735}
-                    </button>
-                )}
+                        },
+                    })}
                 {attrs.canEdit && !state.editing && (
                     <button
                         type="button"
@@ -786,7 +741,7 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
                 {state.mode == "view" ? (
                     attrs.table()
                 ) : (
-                    <div class="vp:flex vp:min-w-0 vp:gap-3 vp:px-5 vp:pb-7" data-ossie-yaml>
+                    <div class="vp:flex vp:min-w-0 vp:gap-3 vp:px-5 vp:pb-7" data-ossie-yaml data-assistant-host>
                         <div class="vp:flex vp:min-w-0 vp:grow vp:flex-col">
                             {proposalView()}
                             <div
@@ -800,6 +755,11 @@ export const OssieSemantics: m.ClosureComponent<OssieSemantics> = ({ attrs: firs
                                         readOnly: !state.editing,
                                     });
                                     applyMarkers();
+                                    // the composer's "Only the selected lines" chip shows while lines are selected
+                                    editor.onDidChangeCursorSelection((e) => {
+                                        const has = !e.selection.isEmpty();
+                                        if (has != state.hasSel) (state.hasSel = has), has && (state.onlySel = true), m.redraw();
+                                    });
                                 }}
                                 onremove={() => {
                                     editor?.dispose();

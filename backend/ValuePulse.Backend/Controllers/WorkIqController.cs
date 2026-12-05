@@ -51,6 +51,7 @@ public sealed class WorkIqDecidePayload { public bool Approve { get; set; } publ
 [Route("workiq")]
 [ApiController]
 [WorkIqScope("workiqAccess")]
+[WorkIqUtcDates]
 public class WorkIqController : ControllerBase
 {
     private readonly WorkIqService _svc;
@@ -486,8 +487,12 @@ public class WorkIqController : ControllerBase
         try
         {
             var all = await search.SearchEverythingAsync(query, new[] { "product", "dashboard", "kpi", "table" }, _user.CompanyId, _user.UserId, ct);
+            // a short "@" prefix ("pri") matches some word in almost any long description or glossary ("Privacy"):
+            // in the picker people type names, so short queries must start a word of the name
+            var shortQuery = query.Length < 4;
+            bool NameMatches(string? name) => !shortQuery || System.Text.RegularExpressions.Regex.IsMatch(name ?? "", @"(^|[^\p{L}\p{N}])" + System.Text.RegularExpressions.Regex.Escape(query), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             foreach (var g in all.Groups)
-                foreach (var h in g.Hits.Take(g.Key == "products" ? 6 : 4))
+                foreach (var h in g.Hits.Where(h => NameMatches(h.Name)).Take(g.Key == "products" ? 6 : 4))
                     catalog.Add(new
                     {
                         kind = h.Kind == "product" ? (h.Badge == "360" ? "product" : "asset") : h.Kind is "dashboard" or "kpi" or "table" ? h.Kind : "file",

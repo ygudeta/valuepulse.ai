@@ -1,4 +1,5 @@
 import m from "mithril";
+import { utc } from "@modules/jobs/serverTime";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -34,7 +35,7 @@ export const JobProfile: m.Component<JobProfile> = {
     }) => {
         const { name, note, created, owner, source } = entity,
             noToolip = tooltip === false,
-            createdDate = $U.date.local(created),
+            createdDate = $U.date.local(utc(created)),
             canLink = link && $U.auth.can($A.permissions.jobDetailsRead, $A.scopes.jobs, entity);
         return m(FloatingPopper, {
             options: { mode: "tooltip", placement: noToolip ? undefined : tooltip },

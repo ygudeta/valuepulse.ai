@@ -37,6 +37,25 @@ export const widgetsOnPage = (board: VPTypeBI.BoardFull, page?: string) => {
     return widgets.filter((w) => pageOf(board, w) == current);
 };
 
+/**
+ * The board analysis to show on a page. It was written about the built board, whose charts sit on the first page:
+ * that page shows all of it; another page shows only the warnings naming one of its widgets (so a page added
+ * later doesn't repeat the Overview's insight and warnings). Null when nothing applies or the page is empty.
+ */
+export const analysisOnPage = <A extends { headline?: string; warnings?: Array<{ widgets?: Array<string> }>; findings?: Array<string> }>(
+    board: VPTypeBI.BoardFull,
+    analysis: A | null | undefined,
+    page?: string,
+): A | null => {
+    const widgets = widgetsOnPage(board, page);
+    if (!analysis || !widgets.length) return null;
+    const pages = board.pages ?? [];
+    if (!pages.length || resolvePage(board, page) == pages[0].id) return analysis;
+    const names = new Set(widgets.map((w) => (w as any).name).filter(Boolean));
+    const warnings = (analysis.warnings ?? []).filter((w) => w.widgets?.some((n) => names.has(n)));
+    return warnings.length ? ({ warnings } as A) : null;
+};
+
 const uniqueId = (board: VPTypeBI.BoardFull, name: string) => {
     const base =
         name

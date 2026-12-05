@@ -20,6 +20,23 @@ namespace ValuePulse.Backend.Models.API.BI
         [JsonPropertyName("images")]
         public BoardImagesDto? Images { get; set; }
 
+        /// <summary>The data was refreshed (or the board edited) after the picture was taken: it isn't shown until a new
+        /// capture (stored with the board; cleared by PUT /bi/{id}/thumbnail).</summary>
+        [JsonPropertyName("imagesStale")]
+        public bool? ImagesStale { get; set; }
+
+        /// <summary>What the card shows for this viewer: "picture" (images sent) or "sketch" (images omitted) (list only).</summary>
+        [JsonPropertyName("thumbnail")]
+        public string? Thumbnail { get; set; }
+
+        /// <summary>The board's data may appear in a picture (no restricted / PII sources, same data for everyone) (list only).</summary>
+        [JsonPropertyName("pictureSafe")]
+        public bool? PictureSafe { get; set; }
+
+        /// <summary>Why not picture-safe: "restricted" or "unknown" (list only).</summary>
+        [JsonPropertyName("pictureWhy")]
+        public string? PictureWhy { get; set; }
+
         [JsonPropertyName("counts")]
         public BoardCountsDto? Counts { get; set; }
 

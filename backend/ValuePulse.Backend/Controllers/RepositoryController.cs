@@ -337,9 +337,30 @@ namespace ValuePulse.Backend.API.Controllers
             }
             catch (Exception ex) when (!Response.HasStarted)
             {
-                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
-                await Response.WriteAsJsonAsync(new { message = ex.Message }, ct);
+                var refused = DatabaseRefusal(ex);
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException || refused != null ? 400 : 500;
+                await Response.WriteAsJsonAsync(new { message = refused?.Message ?? ex.Message }, ct);
             }
+        }
+
+        /// <summary>
+        /// The database's own error for a statement it refused (a DbException such as Npgsql's PostgresException or
+        /// SqlException, or a driver's SQL error), found in the exception or the ones it wraps; null for anything else
+        /// (connection down, timeouts), which stays a server error.
+        /// </summary>
+        private static Exception? DatabaseRefusal(Exception ex)
+        {
+            for (var e = ex; e != null; e = e.InnerException)
+            {
+                if (e is TimeoutException or OperationCanceledException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException) return null;
+                // SQLSTATE classes that are about the statement or its data, not the connection or the server's resources
+                if (e is System.Data.Common.DbException { SqlState: { Length: 5 } state })
+                    return state[..2] is "08" or "53" or "57" or "58" or "XX" ? null : e;
+                // SQL Server: severity 11-16 is the user's statement; 17+ is the server or the connection
+                if (e.GetType().Name == "SqlException" && e.GetType().GetProperty("Class")?.GetValue(e) is byte severity)
+                    return severity is >= 11 and <= 16 ? e : null;
+            }
+            return null;
         }
 
         /// <summary>
@@ -395,8 +416,10 @@ namespace ValuePulse.Backend.API.Controllers
             }
             catch (Exception ex) when (!Response.HasStarted)
             {
-                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException ? 400 : 500;
-                var message = ex.Message;
+                // the database refused the statement (bad column, syntax): the reader's SQL, so 400 with the database's own words
+                var refused = DatabaseRefusal(ex);
+                Response.StatusCode = ex is KeyNotFoundException ? 404 : ex is InvalidOperationException || refused != null ? 400 : 500;
+                var message = refused?.Message ?? ex.Message;
                 // the read-only check refuses what it can't read: say whether it is a typo (and where) or a write
                 if (message.StartsWith("Unsafe SQL query detected", StringComparison.OrdinalIgnoreCase))
                     message = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>()

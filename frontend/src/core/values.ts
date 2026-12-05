@@ -176,6 +176,8 @@ export const $V = {
             wiki: "/workiq/wiki",
             wikipage: "/workiq/wiki/page/:id",
             test: "/test",
+            help: "/help", //Help & docs: the user guide shipped with this build
+            helppage: "/help/:page...",
         },
     },
     /** Fixed and optional bounds. */

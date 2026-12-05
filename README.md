@@ -391,3 +391,66 @@ No secret belongs in this repository. Configuration files hold placeholders; rea
 `dotnet user-secrets` or Azure Key Vault. Private keys (`*.pem`, `*.p8`), `local-dev/.env.anthropic` and `.env.local`
 files are git-ignored. To bring in new work, use `scripts/import-workspace.sh`: it strips secrets and fails if any
 secret-looking value is left.
+
+## Technical architecture
+
+How the pieces connect when you run valuepulse yourself (see [Software Components](#software-components) for versions
+and ports).
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    Browser["Web app<br/>Mithril + TSX · Vite<br/>PulseIQ · WorkIQ · CollabIQ · PulseBI<br/>Products · Explorer · DecisionIQ"]
+    Companion["Companion<br/>browser extension"]
+  end
+
+  subgraph Core["valuepulse API (.NET 9)"]
+    API["REST + SignalR hubs<br/>agents · access rules · audit"]
+    Jobs["Hangfire<br/>scans · refreshes · syncs"]
+  end
+
+  subgraph State["App state"]
+    PG[("PostgreSQL<br/>users · roles · grants<br/>products · jobs")]
+    Arango[("ArangoDB<br/>ontology · lineage<br/>quality · boards")]
+    Qdrant[("Qdrant<br/>embeddings")]
+  end
+
+  subgraph Services["Sidecar services"]
+    Sqlglot["sqlglot service<br/>SQL parse · transpile"]
+    Solver["DecisionIQ solver<br/>HiGHS · CBC · OR-Tools"]
+    Engines["Trino · Spark · DuckDB<br/>Iceberg REST catalogs"]
+    Collab["Mail · CalDAV · Jitsi<br/>CollabIQ"]
+  end
+
+  subgraph Yours["Your infrastructure"]
+    Sources[("Databricks · Snowflake · BigQuery<br/>Postgres · MySQL · SQL Server · Oracle")]
+    Storage[("S3 · Azure Data Lake · GCS<br/>WorkIQ files · recordings")]
+    IdP["Google · Microsoft Entra · GitHub<br/>sign-in · directory sync"]
+  end
+
+  Models["AI models<br/>hosted APIs or self-hosted<br/>Ollama · LM Studio · vLLM"]
+
+  Browser <-->|HTTPS · WebSocket| API
+  Companion --> API
+  API <--> PG
+  API <--> Arango
+  API <--> Qdrant
+  Jobs --> PG
+  API --> Jobs
+  API --> Sqlglot
+  API -->|Arrow| Solver
+  API -->|compute pushdown| Sources
+  API -->|credential vending| Engines
+  Engines -->|Iceberg| Sources
+  API <--> Storage
+  API <--> Collab
+  API <-->|OAuth · Graph · Admin SDK| IdP
+  API <-->|prompts · embeddings| Models
+```
+
+- **Queries** run either inside the source (compute pushdown) or through Trino, Spark or DuckDB on the same Iceberg
+  tables with short-lived, vended credentials, so data is not copied into valuepulse.
+- **Files** created in WorkIQ, PulseIQ Work mode and CollabIQ recordings are written to your own object storage.
+- **Every request** passes the same access rules (roles, teams, grants, product General access) and is written to the
+  audit log; sign-in uses cookie sessions with two-step verification.
+- **AI calls** go to the model you choose per feature; with a self-hosted model nothing leaves your network.

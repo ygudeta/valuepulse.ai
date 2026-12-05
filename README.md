@@ -47,19 +47,10 @@ which tables it used, what each metric means, whether the data passed its qualit
 > **License.** ValuePulse is distributed under the [MIT License](./LICENSE). This repository is private and is not
 > accepting external contributions.
 
-```mermaid
-flowchart LR
-  subgraph Sources
-    DBX[Databricks] & SF[Snowflake] & BQ[BigQuery] & RDB[(Postgres · MySQL ·<br/>SQL Server · Oracle)]
-  end
-  Sources -->|schemas, profiles, samples| API[ValuePulse API<br/>.NET 9]
-  API <--> Graph[(ArangoDB<br/>ontology, lineage,<br/>quality graph)]
-  API <--> Vec[(Qdrant<br/>embeddings)]
-  API <--> App[(Postgres<br/>users, roles, grants,<br/>products, boards)]
-  API <-->|agents| LLM[AI models<br/>hosted or self-hosted]
-  API --> Jobs[Hangfire<br/>scheduled checks & reports]
-  UI[Web app<br/>PulseIQ · WorkIQ · CollabIQ · PulseBI<br/>Products · Explorer · DecisionIQ] <--> API
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/valuepulse-fit-dark.svg">
+  <img alt="How valuepulse fits: the modules and AI tools on top of certified data products built from your data sources" src="docs/media/valuepulse-fit-light.svg">
+</picture>
 
 ## Key Features
 

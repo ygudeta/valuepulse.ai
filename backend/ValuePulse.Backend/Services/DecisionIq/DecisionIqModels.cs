@@ -265,6 +265,11 @@ public sealed class DecisionIqWorkspaceDto
     [JsonPropertyName("engines")] public List<CatalogItemDto> Engines { get; set; } = DecisionIqCatalog.Engines;
     [JsonPropertyName("solvers")] public List<CatalogItemDto> Solvers { get; set; } = DecisionIqCatalog.Solvers;
     [JsonPropertyName("service")] public string? ServiceError { get; set; }
+    /// <summary>
+    /// Someone else in the company can certify products. Adding bound columns to the ontology makes the caller its
+    /// author, so (four-eyes) they can't certify that version themselves unless nobody else can.
+    /// </summary>
+    [JsonPropertyName("othersCanCertify")] public bool OthersCanCertify { get; set; }
 }
 
 public sealed class DecisionProductDto

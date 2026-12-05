@@ -8,12 +8,12 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
 import { autoCaptureThumbnail, backgroundThumbnail, capturingThumbnail } from "@modules/bi/biThumbnail";
-import { exportBoard, type ExportKind } from "@modules/bi/biExport";
+import { exportBoard, filterNote, type ExportKind } from "@modules/bi/biExport";
 import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { BIFilterBar, applyBoardFilters, filterKind } from "./BIWidgetsFilter";
 import { BIBoardAnalysis } from "./BIBoardAnalysis";
-import { BIPageTabs, filtersOnPage, resolvePage } from "./BIBoardPages";
+import { analysisOnPage, BIPageTabs, filtersOnPage, resolvePage } from "./BIBoardPages";
 import type { ChartPick } from "./BIWidgetsGrid";
 import { BoardTrust } from "@modules/bi/BICertify";
 import { isLive, loadBoard } from "@modules/bi/biLive";
@@ -446,7 +446,12 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     : m.fragment({ key: "story" }, []),
                                 /** Remounted per refresh (viewID) and per page */
                                 <div key={viewID + (resolvePage(board, activePage) ?? "")}>
-                                    {m(BIBoardAnalysis, { analysis: (board as any).analysis })}
+                                    {/* not on an empty page; with filters on, say the AI text describes the unfiltered board */}
+                                    {/* only the page the analysis was written about (see analysisOnPage) */}
+                                    {m(BIBoardAnalysis, {
+                                            analysis: analysisOnPage(board, (board as any).analysis, resolvePage(board, activePage)),
+                                            filtered: !!filterNote(board, filterPayload),
+                                        })}
                                     {m(BIWidgetsGrid, {
                                         board,
                                         busy,

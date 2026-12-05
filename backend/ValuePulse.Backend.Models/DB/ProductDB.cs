@@ -47,6 +47,15 @@ namespace ValuePulse.Backend.Models.DB
         /// </summary>
         [System.ComponentModel.DataAnnotations.MaxLength(16)]
         public string? Sensitivity { get; set; }
+
+        /// <summary>
+        /// General access (Google Drive model): "company" = everyone whose role allows reading products can open it;
+        /// "restricted" = only its owner and the people, teams and roles it's granted to (others can still find it and
+        /// request access). Grants only add access. null = set before this existed: resolved lazily (≥1 grant →
+        /// restricted, none → company); see GeneralAccess in Services/ResourceGrants.
+        /// </summary>
+        [System.ComponentModel.DataAnnotations.MaxLength(16)]
+        public string? GeneralAccess { get; set; }
         public UserDB Owner { get; set; }
         public string? Department { get; set; }
 

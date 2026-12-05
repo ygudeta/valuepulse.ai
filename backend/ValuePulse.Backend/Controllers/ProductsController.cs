@@ -217,6 +217,50 @@ namespace ValuePulse.Backend.API.Controllers
             });
         }
 
+        /// <summary>
+        /// Products the caller can find (as on the Products list) — for the "Request data access" form, so someone
+        /// without read access can still pick (or be pre-picked) the product they are asking for.
+        /// Only name, id, kit, owner and sensitivity: nothing from the data, and no details-read check.
+        /// </summary>
+        [HttpGet("discoverable")]
+        public async Task<IActionResult> Discoverable([FromQuery] string? q, [FromQuery] long? id, [FromQuery] int limit = 8)
+        {
+            var dbQuery = _context.Products.AsNoTracking()
+                .Where(p => p.CompanyId == _currentUser.CompanyId && p.Status != "deleted");
+            if (id is > 0) dbQuery = dbQuery.Where(p => p.Id == id);
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                var term = q.Trim().ToLower();
+                dbQuery = dbQuery.Where(p => p.Name.ToLower().Contains(term));
+            }
+
+            var rows = await dbQuery
+                .OrderBy(p => p.Name)
+                .Select(p => new { p.Id, p.Name, p.Kit, p.Sensitivity, p.Audience, OwnerId = p.OwnerId, OwnerName = p.Owner != null ? p.Owner.Name : null })
+                .Take(Math.Clamp(limit, 1, 50) * 4) // headroom for hidden restricted ones
+                .ToListAsync();
+
+            // same visibility rule as the Products list: restricted ones only for those they're shared with
+            var restricted = rows.Where(p => p.Audience == "restricted" || p.Sensitivity == "restricted").Select(p => p.Id.ToString()).ToList();
+            var hidden = new HashSet<long>();
+            if (restricted.Count > 0)
+            {
+                var seen = await _resourceAccess.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product, restricted, new[] { "productsList" }, User);
+                foreach (var rid in restricted)
+                    if (!(seen.TryGetValue(rid, out var k) && k.TryGetValue("productsList", out var ok) && ok)) hidden.Add(long.Parse(rid));
+            }
+
+            var data = rows.Where(p => !hidden.Contains(p.Id)).Take(Math.Clamp(limit, 1, 50)).Select(p => new
+            {
+                id = p.Id.ToString(),
+                name = p.Name,
+                kit = p.Kit,
+                sensitivity = string.IsNullOrEmpty(p.Sensitivity) ? "internal" : p.Sensitivity,
+                owner = p.OwnerName == null ? null : new { id = p.OwnerId.ToString(), name = p.OwnerName }
+            }).ToList();
+            return Ok(new { data });
+        }
+
         [HttpGet("{id}")]
         public async Task<ActionResult<DocumentApiResponse<ProductBaseFull>>> Get(long id)
         {
@@ -286,12 +330,17 @@ namespace ValuePulse.Backend.API.Controllers
                             Kit = "asset",
                             ConnectionId = resolvedConnectionId,
                             RepositoryId = repoId,
-                            Name = BuildAutoAssetProductName(repoDetails),
-                            Note = aiResult.Description,
+                            // What the person typed wins; AI/table names only fill blanks. A typed name applies
+                            // when one table is published (several tables each get their own table's name).
+                            Name = assetPayload.Repository.Count == 1 ? TypedOr(assetPayload.Name, BuildAutoAssetProductName(repoDetails)) : BuildAutoAssetProductName(repoDetails),
+                            Note = TypedOr(assetPayload.Note, aiResult.Description),
                             ChatContext = aiResult.ChatContext,
                             Status = assetPayload.Status,
                             Department = assetPayload.Department,
-                            Sensitivity = SensitivityOf(payload),
+                            // several tables published at once: each keeps its own level unless the person chose one
+                            Sensitivity = SensitivityOf(payload, repoId),
+                            // who can open it, by sensitivity, PII and the company default (shown on the Publish form)
+                            GeneralAccess = (await GeneralAccessSvc.DefaultForAsync(SensitivityOf(payload, repoId), new[] { repoId }, null)).Value,
                             Approvals = assetPayload.Approvals,
                             Custodians = custodians,
                             OwnerId = _currentUser.UserId,
@@ -374,11 +423,14 @@ namespace ValuePulse.Backend.API.Controllers
                         Kit = "360",
                         Assets = threeSixtyPayload.Assets.Select(asset => Convert.ToInt64(asset)).ToList(),
                         Name = threeSixtyPayload.Name,
-                        Note = aiResult.Description,
+                        Note = TypedOr(threeSixtyPayload.Note, aiResult.Description), // typed description wins; AI fills a blank one
                         ChatContext = aiResult.ChatContext,
                         Status = threeSixtyPayload.Status,
                         Department = threeSixtyPayload.Department,
                         Sensitivity = SensitivityOf(payload),
+                        // who can open it, by sensitivity, its assets' PII and the company default (shown on the Publish form)
+                        GeneralAccess = (await GeneralAccessSvc.DefaultForAsync(SensitivityOf(payload), null,
+                            threeSixtyPayload.Assets.Select(a => long.TryParse(a, out var x) ? x : 0).Where(x => x > 0))).Value,
                         Approvals = threeSixtyPayload.Approvals,
                         Custodians = custodians,
                         OwnerId = _currentUser.UserId,
@@ -483,8 +535,8 @@ namespace ValuePulse.Backend.API.Controllers
                     productDb.Kit = "asset";
                     productDb.ConnectionId = resolvedConnectionId;
                     productDb.RepositoryId = primaryRepoId;
-                    productDb.Name = assetPayload.Name;
-                    productDb.Note = primaryAiResult.Description;
+                    productDb.Name = TypedOr(assetPayload.Name, productDb.Name);
+                    productDb.Note = TypedOr(assetPayload.Note, primaryAiResult.Description); // typed description wins; AI fills a blank one
                     productDb.ChatContext = primaryAiResult.ChatContext;
                     productDb.Status = assetPayload.Status;
                     productDb.Department = assetPayload.Department;
@@ -511,7 +563,7 @@ namespace ValuePulse.Backend.API.Controllers
                                 ConnectionId = newConnId,
                                 RepositoryId = repoId,
                                 Name = BuildAutoAssetProductName(repoDetails),
-                                Note = aiResult.Description,
+                                Note = TypedOr(assetPayload.Note, aiResult.Description),
                                 ChatContext = aiResult.ChatContext,
                                 Status = assetPayload.Status,
                                 Department = assetPayload.Department,
@@ -569,8 +621,8 @@ namespace ValuePulse.Backend.API.Controllers
 
                     productDb.Kit = "360";
                     productDb.Assets = threeSixtyPayload.Assets.Select(asset => Convert.ToInt64(asset)).ToList();
-                    productDb.Name = threeSixtyPayload.Name;
-                    productDb.Note = aiResult.Description;
+                    productDb.Name = TypedOr(threeSixtyPayload.Name, productDb.Name);
+                    productDb.Note = TypedOr(threeSixtyPayload.Note, aiResult.Description); // typed description wins; AI fills a blank one
                     productDb.ChatContext = aiResult.ChatContext;
                     productDb.Status = threeSixtyPayload.Status;
                     productDb.Department = threeSixtyPayload.Department;
@@ -737,6 +789,9 @@ namespace ValuePulse.Backend.API.Controllers
                     if (reviewerId == _currentUser.UserId) return BadRequest(new { error = "Ask someone else: you cannot review your own request." });
                     var reviewer = await _context.Users.Where(u => u.Id == reviewerId && u.CompanyId == _currentUser.CompanyId).Select(u => u.Name).FirstOrDefaultAsync();
                     if (reviewer == null) return BadRequest(new { error = "That reviewer is not in your company." });
+                    if (await OssieSemanticsService.AuthorMustAskAnotherAsync(_context, _currentUser.CompanyId, reviewerId,
+                            g.Edited && string.Equals(g.UpdatedBy, reviewer, StringComparison.Ordinal), HttpContext.RequestAborted))
+                        return BadRequest(new { error = $"{reviewer} wrote this version, so someone else must certify it (four-eyes review)." });
                     var role = string.Equals(input.ReviewerRole, "technical", StringComparison.OrdinalIgnoreCase) ? "technical" : "business";
                     if (g.Version == 0) g.Version = 1; // a glossary from before versioning: its first tracked version
                     g.Request = new GlossarySignOff { Version = g.Version, By = name, ById = _currentUser.UserId, At = now, Note = note, ReviewerId = reviewerId, Reviewer = reviewer, ReviewerRole = role };
@@ -755,6 +810,11 @@ namespace ValuePulse.Backend.API.Controllers
                         return BadRequest(new { error = $"Only {g.Request.Reviewer ?? "the assigned reviewer"} can review this request." });
                     if (input!.Action!.Trim().ToLowerInvariant() == "certify")
                     {
+                        // four-eyes: the person who wrote this version doesn't certify it, unless nobody else can
+                        if (await OssieSemanticsService.AuthorMustAskAnotherAsync(_context, _currentUser.CompanyId, _currentUser.UserId,
+                                g.Edited && !string.IsNullOrEmpty(g.UpdatedBy) && string.Equals(g.UpdatedBy, name, StringComparison.Ordinal),
+                                HttpContext.RequestAborted))
+                            return BadRequest(new { error = "You wrote this version, so someone else must certify it (four-eyes review). Reject it and ask another reviewer." });
                         g.Certified = new GlossarySignOff { Version = g.Version, By = name, ById = _currentUser.UserId, At = now, Note = note, ReviewerRole = g.Request.ReviewerRole };
                         GlossaryRules.Event(g, "certified", name, note);
                     }
@@ -911,7 +971,18 @@ namespace ValuePulse.Backend.API.Controllers
             }
 
             var workflows = await _context.Workflows.AsNoTracking().Where(w => w.ProductId == id).ToListAsync();
-            var insights = await ProductInsightsBuilder.BuildAsync(product, workflows, _repositoryQualityLoader, repositoryTableKey);
+            // real usage: allowed views/queries of this product recorded in the Audit log (people, not jobs)
+            var usageSince = DateTime.UtcNow.AddMonths(-12);
+            var productKey = id.ToString();
+            var usage = (await _context.AccessEvents.AsNoTracking()
+                    .Where(e => e.CompanyId == product.CompanyId && e.ResourceKind == ResourceGrantKinds.Product && e.ResourceId == productKey
+                                && e.Allowed && e.AtUtc >= usageSince && e.Action.StartsWith("product")
+                                && (e.ActorType == null || e.ActorType == "user"))
+                    .Select(e => new { e.AtUtc, e.Action })
+                    .ToListAsync())
+                .Select(e => new ProductInsightsBuilder.UsageEvent(e.AtUtc, e.Action))
+                .ToList();
+            var insights = await ProductInsightsBuilder.BuildAsync(product, workflows, _repositoryQualityLoader, repositoryTableKey, usage);
 
             return Ok(new DocumentApiResponse<Insights> { Data = insights });
         }
@@ -990,6 +1061,10 @@ namespace ValuePulse.Backend.API.Controllers
                 return StatusCode(500, $"An error occurred during generation: {ex.Message}");
             }
         }
+
+        /// <summary>The person's typed text when there is any; otherwise the generated fallback.</summary>
+        private static string TypedOr(string? typed, string? fallback) =>
+            !string.IsNullOrWhiteSpace(typed) ? typed.Trim() : fallback ?? string.Empty;
 
         /// <summary>Uses <see cref="RepositoryTable.FriendlyName"/> when set; otherwise physical repository name.</summary>
         private static string BuildAutoAssetProductName(RepositoryBase repoDetails)
@@ -1198,17 +1273,70 @@ namespace ValuePulse.Backend.API.Controllers
             var tags = dep == null ? new List<DepartmentGroupDb>() : await _context.DepartmentGroups.AsNoTracking().Where(d => d.CompanyId == _currentUser.CompanyId && d.DepartmentId == dep.id).ToListAsync();
             var roleNames = await _context.Roles.AsNoTracking().Where(r => r.CompanyId == _currentUser.CompanyId).ToDictionaryAsync(r => r.Id.ToString(), r => r.Name);
             var teamNames = _teams == null ? new Dictionary<string, string>() : (await _teams.ListAsync(_currentUser.CompanyId)).ToDictionary(t => t.Key, t => t.Name);
+            var ga = await GeneralAccessSvc.GetAsync(id);
             return Ok(new
             {
                 audience = p.Audience ?? "organization",
                 sensitivity = p.Sensitivity ?? "internal",
+                // who can open it: "company" or "restricted" (grants only add); explicit = set on the product, not resolved
+                generalAccess = ga?.Value ?? GeneralAccess.Company,
+                generalAccessExplicit = ga?.Explicit ?? false,
                 department = dep,
                 groups = tags.Select(t => new { kind = t.GroupKind, id = t.GroupId, level = t.Level, name = (t.GroupKind == "role" ? roleNames : teamNames).GetValueOrDefault(t.GroupId, t.GroupId) }),
                 canChange = CanChangeAudience(p),
             });
         }
 
-        public sealed class ProductAudiencePayload { public string? Audience { get; set; } public string? Sensitivity { get; set; } }
+        public sealed class ProductConditionPayload { public string? Status { get; set; } public string? Note { get; set; } }
+
+        /// <summary>
+        /// The product's lifecycle from its ⋯ menu (ProductStage): certify a draft, return it to draft, or archive a
+        /// certified product. Each needs its own permission on the product (productCertify / productDraft / productArchive).
+        /// </summary>
+        [HttpPut("{id:long}/condition")]
+        public async Task<ActionResult> SetCondition(long id, [FromBody] ProductConditionPayload payload)
+        {
+            var p = await _context.Products.FirstOrDefaultAsync(x => x.Id == id && x.CompanyId == _currentUser.CompanyId);
+            if (p == null) return NotFound();
+            var status = (payload?.Status ?? "").Trim().ToLowerInvariant();
+            var permission = status switch { "certified" => "productCertify", "draft" => "productDraft", "archived" => "productArchive", _ => null };
+            if (permission == null) return BadRequest(new { message = "Status is certified, draft or archived." });
+            if (!await _resourceAccess.HasProductPermissionAsync(id, permission, User))
+                return StatusCode(403, new { message = "You don't have permission to change this product's status." });
+            var note = string.IsNullOrWhiteSpace(payload!.Note) ? null : payload.Note.Trim();
+            if (note?.Length > 1000) note = note[..1000];
+            if (status != "draft" && note == null) return BadRequest(new { message = "Add a note explaining the change." });
+
+            var me = new UserLight { Id = _currentUser.UserId.ToString(), Name = await CurrentUserName() };
+            var cert = p.Certification;
+            var isCertified = string.Equals(cert?.Status, "certified", StringComparison.OrdinalIgnoreCase);
+            switch (status)
+            {
+                case "certified":
+                    if (p.Status == "archived") return BadRequest(new { message = "Archived products go back to draft before they are certified again." });
+                    if (isCertified) return BadRequest(new { message = "It is already certified." });
+                    p.Certification = new Certification { Status = "certified", Created = DateTime.UtcNow, Issuer = me, Note = note };
+                    break;
+                case "draft":
+                    // back to draft: uncertified and, if it was archived, active again
+                    p.Certification = new Certification { Status = "pending" };
+                    if (p.Status == "archived") p.Status = "active";
+                    break;
+                case "archived":
+                    if (p.Status == "archived") return BadRequest(new { message = "It is already archived." });
+                    cert ??= new Certification { Status = "pending" };
+                    cert.ArchivedAt = DateTime.UtcNow;
+                    cert.ArchivedBy = me;
+                    cert.ArchiveNote = note;
+                    p.Certification = cert;
+                    p.Status = "archived";
+                    break;
+            }
+            await _context.SaveChangesAsync();
+            return Ok(new { id = p.Id.ToString(), status = p.Status, certification = p.Certification, archival = p.Status == "archived" ? new ProductArchival { Created = p.Certification?.ArchivedAt, Owner = p.Certification?.ArchivedBy, Note = p.Certification?.ArchiveNote } : null });
+        }
+
+        public sealed class ProductAudiencePayload { public string? Audience { get; set; } public string? Sensitivity { get; set; } public string? GeneralAccess { get; set; } }
 
         [HttpPut("{id:long}/audience")]
         public async Task<ActionResult> SetAudience(long id, [FromBody] ProductAudiencePayload payload)
@@ -1229,8 +1357,29 @@ namespace ValuePulse.Backend.API.Controllers
                 p.Sensitivity = sv == "internal" ? null : sv;
             }
             await _context.SaveChangesAsync();
+            // General access: the same permission as managing its grants (owner or productPermissionCreate), audited
+            if (payload.GeneralAccess != null)
+            {
+                if (GeneralAccess.Normalize(payload.GeneralAccess) is not { } ga) return BadRequest(new { message = "General access is company or restricted." });
+                // Confidential and stricter products can't be Company (their data needs a grant or approved request)
+                try { await GeneralAccessSvc.SetAsync(id, ga); }
+                catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+            }
             return await GetAudience(id);
         }
+
+        /// <summary>
+        /// The General access a new product would get (Publish form: "Who can open it"): Restricted for Confidential or
+        /// Restricted sensitivity or tables classified as PII, otherwise the company's access default.
+        /// </summary>
+        [HttpGet("general-access/default")]
+        public async Task<ActionResult> GeneralAccessDefault([FromQuery] string? sensitivity, [FromQuery] List<string>? repository, [FromQuery] List<long>? asset)
+        {
+            var (value, reason) = await GeneralAccessSvc.DefaultForAsync(sensitivity, repository, asset);
+            return Ok(new { generalAccess = value, reason });
+        }
+
+        private GeneralAccessService GeneralAccessSvc => HttpContext.RequestServices.GetRequiredService<GeneralAccessService>();
 
         private AccessTeamService? _teams => HttpContext.RequestServices.GetService(typeof(AccessTeamService)) as AccessTeamService;
 
@@ -1239,6 +1388,22 @@ namespace ValuePulse.Backend.API.Controllers
         private const string CertifiedJsonLower = "{\"status\":\"certified\"}";
 
         /// <summary>The form's sensitivity: internal (stored as null, the default), confidential or restricted.</summary>
+        /// <summary>
+        /// Per-table level from "sensitivityByRepository" (sent by the Publish form when several tables are
+        /// published and the person left the level as suggested), else the form's single level.
+        /// </summary>
+        private static string? SensitivityOf(JsonElement payload, string repoId)
+        {
+            if (payload.ValueKind == JsonValueKind.Object
+                && payload.TryGetProperty("sensitivityByRepository", out var map) && map.ValueKind == JsonValueKind.Object
+                && map.TryGetProperty(repoId, out var el) && el.ValueKind == JsonValueKind.String)
+            {
+                var v = (el.GetString() ?? "").Trim().ToLowerInvariant();
+                return v is "confidential" or "restricted" ? v : null;
+            }
+            return SensitivityOf(payload);
+        }
+
         private static string? SensitivityOf(JsonElement payload)
         {
             if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("sensitivity", out var el) || el.ValueKind != JsonValueKind.String) return null;

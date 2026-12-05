@@ -301,6 +301,12 @@ export const ShareScenario: m.ClosureComponent<ShareScenario> = ({ attrs }) => {
                                     </li>
                                 ))}
                             </ul>
+                            {/* sharing never opens the product: someone without product access saw only "Nothing to see here" */}
+                            {share.people.length > 0 && (
+                                <p class="vp:text-xs vp:opacity-70 vp:mt-2" data-share-product-note>
+                                    {$L.l6458.replace("%product%", share.product || "the data product")}
+                                </p>
+                            )}
                         </section>
 
                         <section data-share-section>

@@ -29,30 +29,39 @@ public static class BoardDeck
             page == null || w.Page == page || ((string.IsNullOrEmpty(w.Page) || !pages.Any(p => p.Id == w.Page)) && page == first);
 
         var date = DateTime.UtcNow.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
-        var headline = Headline(board.Analysis);
+        // filtered: the board's AI text (headline, takeaways, chart findings) was written from the unfiltered data and
+        // would contradict the filtered numbers beside it ("82.6% female" next to Sex = M), so it is left out; the
+        // description and cautions stay unless they quote a figure
+        var filtered = filterNote != null;
+        string? Fit(string? text) => !filtered || text == null || !Regex.IsMatch(text, @"\d") ? text : null;
+        var headline = filtered ? null : Headline(board.Analysis);
+        var description = Fit(board.Description);
         var doc = new WorkDoc
         {
             Kind = "deck",
             Format = "pptx",
             Title = board.Name ?? "Dashboard",
-            Subtitle = Clip(board.Description ?? headline, 160),
+            Subtitle = Clip(description ?? headline, 160),
             Date = date,
             Summary = headline,
         };
-        doc.Slides.Add(new WorkSlide { Layout = "cover", Title = board.Name ?? "Dashboard", Lead = Clip(board.Description ?? headline, 160) });
+        doc.Slides.Add(new WorkSlide { Layout = "cover", Title = board.Name ?? "Dashboard", Lead = Clip(description ?? headline, 160) });
 
         // the analyst's verdict and cautions, when the board has them
-        var cautions = Cautions(board.Analysis);
+        // filtered: only cautions about how the data was collected (a feed change) hold for any slice; one about what
+        // the unfiltered data shows ("SLE concentrates diagnosis counts") may not be true of the filtered rows
+        var cautions = Cautions(board.Analysis, feedOnly: filtered).Select(Fit).Where(c => c != null).Cast<string>().ToList();
         if (headline != null || cautions.Count > 0 || filterNote != null)
         {
             var bullets = new List<string>();
-            if (filterNote != null) bullets.Add($"Filtered to {filterNote}.");
+            // the title already says "Filtered to …" when there is no headline (filtered decks have none)
+            if (filterNote != null && headline != null) bullets.Add($"Filtered to {filterNote}.");
             bullets.AddRange(cautions.Take(3));
             doc.Slides.Add(new WorkSlide
             {
                 Layout = "bullets",
                 Kicker = "Summary",
-                Title = Clip(headline ?? "What this dashboard shows", 150),
+                Title = Clip(headline ?? (filtered ? $"Filtered to {filterNote}" : "What this dashboard shows"), 150),
                 Bullets = bullets.Count > 0 ? bullets : null,
             });
         }
@@ -64,7 +73,7 @@ public static class BoardDeck
             var header = onPage.FirstOrDefault(w => w.LayoutRole == "StoryHeader");
             var footer = onPage.FirstOrDefault(w => w.LayoutRole == "StoryFooter");
             // the board's headline is already on the summary slide
-            var takeaways = Items(HtmlOf(header)).Where(t => headline == null || !Same(t, headline)).ToList();
+            var takeaways = filtered ? new List<string>() : Items(HtmlOf(header)).Where(t => headline == null || !Same(t, headline)).ToList();
             // a takeaway that is also a chart's finding titles that chart's slide, not the KPI slide too
             var findings = onPage.Select(w => Finding(w.Insight)).Where(f => f != null).Cast<string>().ToList();
             takeaways = takeaways.Where(t => !findings.Any(f => Same(Finding(t) ?? t, f))).ToList();
@@ -99,9 +108,9 @@ public static class BoardDeck
             {
                 var slide = w switch
                 {
-                    WidgetChart c => ChartSlide(c, kicker, period, source),
-                    WidgetTable t => TableSlide(t, kicker, period, source),
-                    WidgetMap mp => MapSlide(mp, kicker, period, source),
+                    WidgetChart c => ChartSlide(c, kicker, period, source, filtered),
+                    WidgetTable t => TableSlide(t, kicker, period, source, filtered),
+                    WidgetMap mp => MapSlide(mp, kicker, period, source, filtered),
                     _ => null,
                 };
                 if (slide != null) doc.Slides.Add(slide);
@@ -115,20 +124,21 @@ public static class BoardDeck
         {
             Layout = "closing",
             Title = board.Name ?? "Dashboard",
-            Lead = $"Numbers from the dashboard's saved queries, run {date}.",
+            Lead = filtered ? $"Numbers from the dashboard's saved queries, run {date}, filtered to {filterNote}." : $"Numbers from the dashboard's saved queries, run {date}.",
         });
         return doc;
     }
 
     // ---------------------------------------------------------------- slides
 
-    private static WorkSlide? ChartSlide(WidgetChart w, string? kicker, string period, string source)
+    private static WorkSlide? ChartSlide(WidgetChart w, string? kicker, string period, string source, bool filtered = false)
     {
         var view = Element(w.View);
         if (view is not { ValueKind: JsonValueKind.Object } || !view.Value.TryGetProperty("dataset", out var ds) || ds.ValueKind != JsonValueKind.Object) return null;
         var dims = ds.TryGetProperty("dimensions", out var d) && d.ValueKind == JsonValueKind.Array ? d.EnumerateArray().ToList() : new();
         var rows = ds.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.Array ? s.EnumerateArray().Select(r => r.ValueKind == JsonValueKind.Array ? r.EnumerateArray().ToList() : new()).ToList() : new();
-        if (dims.Count < 2 || rows.Count < 2) return null;
+        // one row is still a chart: a filter can leave a single category (a pie by sex, filtered to one sex)
+        if (dims.Count < 2 || rows.Count < 1) return null;
         var viewType = view.Value.TryGetProperty("type", out var vt) ? vt.ToString().ToLowerInvariant() : "";
         string Name(JsonElement x) => Pretty(Str(x, "displayName") ?? Str(x, "name") ?? "");
         // a rate stored 0-1 without a format (on_time, load_factor, share) reads as a percent
@@ -146,7 +156,7 @@ public static class BoardDeck
             .Where(i => (Str(dims[i], "type") ?? "number") == "number" && rows.Any(r => i < r.Count && Number(r[i]) != null))
             .ToList();
         if (measures.Count == 0 || viewType is "sankey" or "graph" or "scatter" or "heatmap" or "sunburst" or "tree")
-            return TableOf(w, kicker, dims.Select(Name).ToList(), rows.Select(r => r.Select(Cell).ToList()).ToList(), period, source);
+            return TableOf(w, kicker, dims.Select(Name).ToList(), rows.Select(r => r.Select(Cell).ToList()).ToList(), period, source, filtered);
         var time = viewType is "line" or "area" || IsTime(rows.Select(r => r.Count > 0 ? Cell(r[0]) : "").ToList());
         var lead = measures[0];
         var leadMax = rows.Max(r => Math.Abs(Number(lead < r.Count ? r[lead] : default) ?? 0));
@@ -171,7 +181,7 @@ public static class BoardDeck
             }).ToList(),
         };
 
-        var finding = Finding(w.Insight);
+        var finding = filtered ? null : Finding(w.Insight);
         var notes = new List<string>();
         if (finding != null && Clip(finding, 150) != Title(w, finding)) notes.Add(finding);
         foreach (var i in apart.Take(1))
@@ -184,20 +194,20 @@ public static class BoardDeck
         return new WorkSlide { Layout = "chart", Kicker = kicker, Title = Title(w, finding), Chart = chart, Bullets = notes };
     }
 
-    private static WorkSlide? TableSlide(WidgetTable w, string? kicker, string period, string source)
+    private static WorkSlide? TableSlide(WidgetTable w, string? kicker, string period, string source, bool filtered = false)
     {
         var o = Element(w.Option);
         if (o is not { ValueKind: JsonValueKind.Object }) return null;
         var cols = o.Value.TryGetProperty("columns", out var c) && c.ValueKind == JsonValueKind.Array ? c.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "displayName") ?? Str(x, "name") ?? "" : x.ToString()).ToList() : new();
         var rows = o.Value.TryGetProperty("rows", out var r) && r.ValueKind == JsonValueKind.Array ? r.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Array).Select(x => x.EnumerateArray().Select(Cell).ToList()).ToList() : new();
         if (cols.Count == 0 || rows.Count == 0) return null;
-        return TableOf(w, kicker, cols, rows, period, source);
+        return TableOf(w, kicker, cols, rows, period, source, filtered);
     }
 
-    private static WorkSlide TableOf(WidgetCommon w, string? kicker, List<string> cols, List<List<string>> rows, string period, string source)
+    private static WorkSlide TableOf(WidgetCommon w, string? kicker, List<string> cols, List<List<string>> rows, string period, string source, bool filtered = false)
     {
         var keep = Math.Min(cols.Count, 6);
-        var finding = Finding(w.Insight);
+        var finding = filtered ? null : Finding(w.Insight);
         return new WorkSlide
         {
             Layout = "table",
@@ -213,7 +223,7 @@ public static class BoardDeck
     }
 
     /// <summary>A map as its top places by size (the number in each point's note), as a bar chart.</summary>
-    private static WorkSlide? MapSlide(WidgetMap w, string? kicker, string period, string source)
+    private static WorkSlide? MapSlide(WidgetMap w, string? kicker, string period, string source, bool filtered = false)
     {
         var o = Element(w.Option);
         if (o is not { ValueKind: JsonValueKind.Object } || !o.Value.TryGetProperty("static", out var st) || st.ValueKind != JsonValueKind.Array) return null;
@@ -225,7 +235,7 @@ public static class BoardDeck
                 Value: m.Success && double.TryParse(m.Groups[2].Value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : (double?)null);
         }).Where(p => p.Value != null && p.Name.Length > 0).OrderByDescending(p => p.Value).Take(MaxBars).ToList();
         if (points.Count < 2) return null;
-        var finding = Finding(w.Insight);
+        var finding = filtered ? null : Finding(w.Insight);
         return new WorkSlide
         {
             Layout = "chart",
@@ -271,11 +281,13 @@ public static class BoardDeck
         return a is { ValueKind: JsonValueKind.Object } && a.Value.TryGetProperty("headline", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
     }
 
-    private static List<string> Cautions(object? analysis)
+    private static List<string> Cautions(object? analysis, bool feedOnly = false)
     {
         var a = Element(analysis);
         if (a is not { ValueKind: JsonValueKind.Object } || !a.Value.TryGetProperty("warnings", out var ws) || ws.ValueKind != JsonValueKind.Array) return new();
-        return ws.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "title") ?? Str(x, "text") : x.ValueKind == JsonValueKind.String ? x.GetString() : null)
+        return ws.EnumerateArray()
+            .Where(x => !feedOnly || (x.ValueKind == JsonValueKind.Object && Str(x, "likelyCause") == "data feed"))
+            .Select(x => x.ValueKind == JsonValueKind.Object ? Str(x, "title") ?? Str(x, "text") : x.ValueKind == JsonValueKind.String ? x.GetString() : null)
             .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => $"Caution: {x}").Cast<string>().ToList();
     }
 

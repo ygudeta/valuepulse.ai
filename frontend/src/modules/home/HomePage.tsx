@@ -40,6 +40,17 @@ const readSidebar = () => {
 
 /** Chat answers questions; Work makes a deck or a report (researched, then saved to WorkIQ) */
 type Mode = "chat" | "work";
+
+/** A chat message that asks for a file: the Work format it wants, or null ("build a deck on …" → slides). */
+const fileFormatAsked = (html?: string | null): WorkFormat | null => {
+    const t = (html || "").replace(/<[^>]+>/g, " ").toLowerCase();
+    if (!/\b(make|build|create|write|draft|prepare|generate|turn|put|give me|export)\b/.test(t)) return null;
+    if (/\b(deck|slides?|presentation|powerpoint|pptx)\b/.test(t)) return "slides";
+    if (/\b(workbook|spreadsheet|excel|xlsx)\b/.test(t)) return "sheet";
+    if (/\bpdf\b/.test(t)) return "pdf";
+    if (/\b(report|document|docx|word doc|brief|memo)\b/.test(t)) return "document";
+    return null;
+};
 type WorkFormat = "auto" | "slides" | "document" | "sheet" | "pdf";
 const MODE_KEY = "vp.pulseiq.mode";
 const readMode = (): Mode => {
@@ -48,6 +59,42 @@ const readMode = (): Mode => {
     } catch {
         return "chat";
     }
+};
+
+/** a Work run that was sent and not answered yet: kept for this tab so a reload (or a dropped connection) re-attaches to it */
+const PENDING_WORK_KEY = "vp.pulseiq.work";
+type PendingWork = { session: string; question: string; askedAt: number; threadId: string | null; format: string };
+const readPendingWork = (): PendingWork | null => {
+    try {
+        const p = JSON.parse(sessionStorage.getItem(PENDING_WORK_KEY) || "null") as PendingWork | null;
+        // a run has a 20-minute deadline on the server
+        return p && Date.now() - p.askedAt < 25 * 60000 ? p : null;
+    } catch {
+        return null;
+    }
+};
+const writePendingWork = (p: PendingWork | null) => {
+    try {
+        p ? sessionStorage.setItem(PENDING_WORK_KEY, JSON.stringify(p)) : sessionStorage.removeItem(PENDING_WORK_KEY);
+    } catch {}
+};
+
+/** the product a chat was pinned to with "@Name": the newest answer from a product whose name a question @-mentions */
+const pinnedProduct = (conversations: Array<any>): { id: string; name: string } | null => {
+    const asked = conversations.filter((c) => c?.type == "prompt").map((c) => String(c.html ?? ""));
+    for (const c of [...conversations].reverse())
+        for (const k of c?.type == "response" ? (c.chunks ?? []) : []) {
+            // an answer names its product on the chunk; a Work file in its lineage
+            const found: Array<{ id?: unknown; name?: unknown }> = [{ id: k?.productId ?? k?.data?.productId, name: k?.productName ?? k?.data?.productName }];
+            if (k?.type == "document")
+                try {
+                    const d = typeof k.data == "string" ? JSON.parse(k.data) : k.data;
+                    found.push(...((d?.lineage ?? []) as Array<any>).filter((l) => l?.kind == "product"));
+                } catch {}
+            for (const { id, name } of found)
+                if (id && name && asked.some((q) => q.includes(`@${name}`))) return { id: String(id), name: String(name) };
+        }
+    return null;
 };
 
 const greeting = () => {
@@ -86,6 +133,10 @@ export const HomePage: m.ClosureComponent = () => {
         starters: Array<Starter> = [],
         mode: Mode = readMode(),
         format: WorkFormat = "auto",
+        /** a file request typed into an existing chat ("build a 3-slide deck…"): held back and offered to Work, not answered as a data question */
+        workOffer: string | null = null,
+        /** the same request after "Answer in Chat" was chosen: sent as a chat question once */
+        chatAnyway: string | null = null,
         workStarters: Array<{ text: string; icon: string }> = [],
         /** "Needs your attention": emails to answer, meetings, quality issues, chats shared with me */
         attention = { items: [] as Array<any>, loading: true, all: false };
@@ -94,7 +145,23 @@ export const HomePage: m.ClosureComponent = () => {
         transient = {} as VPTypeAIChats.Transient,
         annex = { auto: true, omit: ["biwidget", "repository"] } as VPTypeAIChats.ChatAnnex,
         ask = (chunkAction?: VPTypeAIChats.ChunkAction) => {
+            // a chat thread asked for a file: answering it as a data question gave a new, different count ("70")
+            // with no file. Hold it, keep the text in the composer and offer Work (which makes the file) instead.
+            const typed = (transient.html || "").trim();
+            if (mode == "chat" && !chunkAction?.type && conversations.length && typed && typed != chatAnyway && fileFormatAsked(typed)) {
+                workOffer = typed;
+                requestAnimationFrame(() => {
+                    const ta = wrapper?.querySelector("textarea") as HTMLTextAreaElement | null;
+                    if (ta && !ta.value) (ta.value = typed), ta.dispatchEvent(new Event("input"));
+                    m.redraw();
+                });
+                return;
+            }
+            workOffer = null;
+            chatAnyway = null;
             // Work: the panel opens now and shows the work as it happens
+            if (mode == "work" && !chunkAction?.type && (transient.html || "").trim())
+                writePendingWork({ session, question: (transient.html || "").trim(), askedAt: Date.now(), threadId, format });
             if (mode == "work" && !chunkAction?.type)
                 workPanel.startBuild({
                     session,
@@ -135,8 +202,9 @@ export const HomePage: m.ClosureComponent = () => {
                         work: mode == "work" && !chunkAction?.type ? format : null,
                     },
                 ],
-                onLost: (question: string, askedAt: number) => recover(question, askedAt),
+                onLost: (question: string, askedAt: number) => (readPendingWork()?.session == session ? reattachWork() : recover(question, askedAt)),
                 onResponse: (response: any) => {
+                    writePendingWork(null);
                     if (response?.thread && response.thread != threadId) {
                         // a new chat, or my own copy of a chat shared with me
                         threadId = response.thread;
@@ -165,7 +233,8 @@ export const HomePage: m.ClosureComponent = () => {
                 hub.connection?.on("ReceiveWorkProgress", (raw: any) => {
                     try {
                         const p = typeof raw == "string" ? JSON.parse(raw) : raw;
-                        if (p?.session == session && transient.asking) workPanel.progress(p);
+                        // also while re-attaching to a run whose call was cut off (reconnect, reload)
+                        if (p?.session == session && (transient.asking || transient.recovering)) workPanel.progress(p);
                     } catch {
                         /* ignore */
                     }
@@ -186,6 +255,8 @@ export const HomePage: m.ClosureComponent = () => {
             threadId = null;
             meta = null;
             setUrl(null);
+            transient.recovering = false;
+            writePendingWork(null);
             conversations.length = 0;
             transient.html = undefined;
             workPanel.close();
@@ -213,6 +284,10 @@ export const HomePage: m.ClosureComponent = () => {
                 workPanel.close();
                 delete annex.source;
                 delete annex.mode;
+                // follow-ups stay on the product the chat was asked about with "@" (the router would otherwise pick
+                // whichever product it guesses, and the answer could come from another data product)
+                const pinned = pinnedProduct(full?.conversations ?? []);
+                if (pinned) annex.source = { from: "product", entity: { id: pinned.id, name: pinned.name } as any };
                 // the newest answer in view from its start (question, headline, traced card and graph), not its
                 // last line: a long research report would otherwise open with its top scrolled under the title bar.
                 // Charts above settle their height a moment later, so place it again once they have.
@@ -271,6 +346,73 @@ export const HomePage: m.ClosureComponent = () => {
                 else ((transient.recovering = false), (transient.error = new Error("connection")), m.redraw());
             };
             setTimeout(look, 5000);
+        },
+        /**
+         * A Work run outlives its call: a reconnect gets a new connection (the call is cancelled, the run goes on) and a
+         * reload gets a new page. Ask the server for the run of this chat session (WorkStatus re-joins its progress)
+         * until it has the answer, then show it as if it had just arrived. When the server doesn't know the run (it
+         * restarted), look for the answer in the saved chat instead.
+         */
+        reattachWork = () => {
+            const pending = readPendingWork();
+            if (!pending) return;
+            transient.recovering = true;
+            workPanel.building || workPanel.startBuild({ session });
+            let tries = 0,
+                failed = 0;
+            const look = async () => {
+                if (!transient.recovering || readPendingWork()?.session != pending.session) return;
+                tries++;
+                try {
+                    if (hub.connected && hub.connection) {
+                        const st: any = await hub.connection.invoke("WorkStatus", pending.session).catch((e: unknown) => {
+                            // a server without WorkStatus (or that keeps failing): look for the answer in the saved chat
+                            if (++failed >= 3) return null;
+                            throw e;
+                        });
+                        if (!st) {
+                            writePendingWork(null);
+                            transient.recovering = false;
+                            return recover(pending.question, pending.askedAt);
+                        }
+                        if (st.progress) workPanel.progress(typeof st.progress == "string" ? JSON.parse(st.progress) : st.progress);
+                        if (!st.running && st.answer) {
+                            writePendingWork(null);
+                            transient.recovering = false;
+                            conversations.push(st.answer);
+                            if (st.threadId && st.threadId != threadId) {
+                                threadId = String(st.threadId);
+                                meta = { name: meta?.name || questionOf(), mine: true };
+                                setUrl(threadId);
+                            }
+                            listVersion++;
+                            const made = (st.answer?.chunks ?? []).find((c: any) => c?.type == "document");
+                            const doc = made && parseDoc(made.data);
+                            doc ? workPanel.show(doc) : workPanel.close();
+                            m.redraw();
+                            return;
+                        }
+                        m.redraw();
+                    }
+                } catch {
+                    /* keep looking */
+                }
+                if (tries < 200) setTimeout(look, 6000);
+                else ((transient.recovering = false), writePendingWork(null), (transient.error = new Error("connection")), m.redraw());
+            };
+            setTimeout(look, 1500);
+        },
+        /** a reload while a Work run was going: show its question and the panel again, and re-attach to it */
+        resumeWork = (pending: PendingWork) => {
+            session = pending.session;
+            mode = "work";
+            const plain = (h: string) => (h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const last: any = [...conversations].reverse().find((c: any) => c?.type == "prompt");
+            // already answered and saved (it finished while the page was away): nothing to wait for
+            if (last && plain(last.html) == plain(pending.question) && conversations.at(-1)?.type != "prompt") return writePendingWork(null);
+            conversations.push({ type: "prompt", html: pending.question } as any, { type: "thought", steps: [] } as any);
+            workPanel.startBuild({ session });
+            reattachWork();
         },
         /** the newest reasoning step of the question being answered (any agent's) */
         liveStep = () => {
@@ -371,7 +513,11 @@ export const HomePage: m.ClosureComponent = () => {
             }
             // a shared link: /?thread=<id>
             const linked = new URLSearchParams(location.search).get("thread");
-            linked && openThread({ id: linked } as VPTypeAIChats.ThreadLight);
+            const pending = readPendingWork();
+            const opened = linked ? openThread({ id: linked } as VPTypeAIChats.ThreadLight) : Promise.resolve();
+            // a Work run of this chat (or of a new chat) was still going when the page reloaded
+            if (pending && (pending.threadId ?? null) == (linked ?? null)) opened.then(() => resumeWork(pending));
+            else if (pending) writePendingWork(null);
             // from the ⌘K palette: /?ask=<question> asks PulseIQ right away
             const asked = new URLSearchParams(location.search).get("ask");
             if (asked && !linked) {
@@ -387,6 +533,7 @@ export const HomePage: m.ClosureComponent = () => {
         },
         view: () => {
             awayIfNoPulseIq();
+            workPanel.threadId = threadId;
             const lastConversation = conversations.at(-1),
                 empty = !conversations.length;
             return m(
@@ -463,7 +610,7 @@ export const HomePage: m.ClosureComponent = () => {
                         )}
                         {/** Conversation list */}
                         {// keyed by the chat: opening another chat builds its answers afresh (a chart or SQL tab never shows the previous chat's data)
-                        <div data-chat-history>{[m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking })]}</div>}
+                        <div data-chat-history>{[m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking || transient.recovering })]}</div>}
                         {/** Chat input */}
                         <div data-chat-input data-input-sticky={!empty}>
                             {m(ChatInput, {
@@ -499,6 +646,57 @@ export const HomePage: m.ClosureComponent = () => {
                                     }
                                 },
                             })}
+                            {/* an existing chat asked for a file ("make a deck…"): offer Work instead of a chat answer */}
+                            {mode == "chat" &&
+                                !empty &&
+                                (() => {
+                                    const wanted = fileFormatAsked(transient.html);
+                                    const held = !!workOffer && workOffer == (transient.html || "").trim();
+                                    return (
+                                        wanted && (
+                                            <div data-work-formats data-work-offer>
+                                                {held && <small>{$L.l6500}</small>}
+                                                <button
+                                                    type="button"
+                                                    data-format={wanted}
+                                                    title={$L.l6464}
+                                                    onclick={() => {
+                                                        setMode("work");
+                                                        format = wanted;
+                                                        // a held request goes straight to Work: the file is made from the same data
+                                                        if (held) {
+                                                            workOffer = null;
+                                                            const ta = wrapper?.querySelector("textarea") as HTMLTextAreaElement | null;
+                                                            ta && (ta.value = "");
+                                                            ask();
+                                                        }
+                                                    }}
+                                                >
+                                                    <i class="vp:i-[hugeicons--briefcase-01]" />
+                                                    {$L.l6463}
+                                                </button>
+                                                {held && (
+                                                    <button
+                                                        type="button"
+                                                        data-back-to-chat
+                                                        title={$L.l6502}
+                                                        onclick={() => {
+                                                            // they really meant a question about the data
+                                                            chatAnyway = workOffer;
+                                                            workOffer = null;
+                                                            const ta = wrapper?.querySelector("textarea") as HTMLTextAreaElement | null;
+                                                            ta && (ta.value = "");
+                                                            ask();
+                                                        }}
+                                                    >
+                                                        <i class="vp:i-[hugeicons--bubble-chat]" />
+                                                        {$L.l6501}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )
+                                    );
+                                })()}
                             {mode == "work" && (
                                 <div data-work-formats>
                                     <small>

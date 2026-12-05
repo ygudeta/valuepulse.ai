@@ -54,13 +54,30 @@ Each query opens in its own tab at the top of the editor. The **Schema** panel o
 
 ## Get help from PulseIQ
 
-The **PulseIQ** panel on the right writes SQL for you ("Ask in plain words; get SQL you can run").
+The **PulseIQ · SQL** panel on the right writes SQL for you. **Ask PulseIQ** in the toolbar shows or hides it.
 
 1. Click one of the starters, such as "Show the 10 most recent rows of flight" or "Which columns of flight have missing values?", or type your own question in the box ("Ask to generate or correct SQL queries..."). You can also dictate it with the microphone.
 2. PulseIQ writes the SQL into the editor. Review it, then click **Run**.
-3. If a query fails, the error shows below the editor with the statement, line and column. Click **Fix with PulseIQ** (or the **Fix** button) to have PulseIQ correct it. Use **Copy error** to share the error.
+3. If a query fails, the error shows below the editor with the statement, line and column. Click **Fix with PulseIQ** (or the **Fix** button) to have PulseIQ correct it; the panel opens if it was closed. Use **Copy error** to share the error.
 
 > **Note:** PulseIQ uses certified column and value meanings when it writes SQL, so the better the business context, the better the SQL. See [Browse and profile tables](browse-and-profile-tables.md) and [Add glossary terms and KPIs](add-glossary-terms-and-kpis.md).
+
+## The PulseIQ panel
+
+[//]: # "Same text on every page that has an Ask PulseIQ panel: wiki, files, semantics YAML, Explorer"
+
+Every editor has the same **Ask PulseIQ** button in its toolbar. It opens the PulseIQ panel on the right, titled **PulseIQ · *what you're editing*** (for example **PulseIQ · Co-author** or **PulseIQ · SQL**). The button stays highlighted while the panel is open; click it again, click **✕** or press **Esc** to close the panel.
+
+- **Suggestions** show while you haven't asked anything yet. Click one to run it.
+- Your requests are listed in the panel with a spinner while PulseIQ works, then a tick and a short summary, or the reason it didn't work.
+- **Type** in the box at the bottom. **Enter** sends, **Shift+Enter** starts a new line.
+- **Only the selected …** appears above the box while something is selected in the editor. Leave it on to change just the selection; click it to turn it off and ask about the whole thing.
+- **Speak** instead of typing: click the microphone, talk, then click it again (or **✓**). Your words appear in the box so you can fix them before you send. The first time, your browser asks to use the microphone. Voice works in current Chrome, Edge and Safari, and in Firefox when your company has speech-to-text turned on for PulseIQ.
+- **@** opens one list with two groups. **Data** lists the 360 and asset data products you can find; picking one adds it to the request so PulseIQ uses its data. **People** lists colleagues and teams; picking one writes **@Name** into your request, so PulseIQ can name them in what it writes. Use **↑**/**↓** to move, **Enter** or **Tab** to pick, **Esc** to close the list.
+
+> **Note:** An @mention of a person in what PulseIQ writes is plain text. It doesn't notify the person. To notify someone about a file, add a comment that mentions them.
+
+When the window is narrow, the panel floats over the right edge of the editor instead of squeezing it.
 
 ## Related
 

@@ -40,8 +40,14 @@ public sealed class DecisionIqController : ControllerBase
 
     /// <summary>Templates (with bindings suggested from the ontology), the ontology's entities and columns, saved scenarios.</summary>
     [HttpGet("/products/{id:long}/decisioniq")]
-    public Task<IActionResult> Workspace(long id, CancellationToken ct) =>
-        Guard(id, "productOntologyRead", async () => Ok(await _service.GetWorkspaceAsync(id, ct, await ManagerAsync(id, ct))));
+    public Task<IActionResult> Workspace(long id, [FromServices] ValuePulse.Backend.Repository.AppDbContext db,
+        [FromServices] ValuePulse.Backend.API.Services.Auth.ICurrentUserContext me, CancellationToken ct) =>
+        Guard(id, "productOntologyRead", async () =>
+        {
+            var ws = await _service.GetWorkspaceAsync(id, ct, await ManagerAsync(id, ct));
+            ws.OthersCanCertify = await ValuePulse.Backend.API.Service.OssieSemanticsService.AnotherCertifierExistsAsync(db, me.CompanyId, me.UserId, ct);
+            return Ok(ws);
+        });
 
     [HttpGet("/products/{id:long}/decisioniq/scenarios/{key}")]
     public Task<IActionResult> Scenario(long id, string key, CancellationToken ct) =>

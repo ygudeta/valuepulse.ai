@@ -279,11 +279,14 @@ const fixTextResponse = (text?: string) =>
                             { onExpand: (isExpanded) => (expanded = isExpanded) },
                             m(ChartBoard, {
                                 animateOnResize: !expanded,
-                                option: $U.chart.buildOption({
-                                    colorStore: attrs.colorStore,
-                                    view: data.view,
-                                    option: data.option,
-                                }),
+                                option: clearOfExpand(
+                                    $U.chart.buildOption({
+                                        colorStore: attrs.colorStore,
+                                        view: data.view,
+                                        option: data.option,
+                                    }),
+                                    expanded,
+                                ),
                             }),
                         )}
                         {!!chunks?.length &&
@@ -797,6 +800,16 @@ const ChunkSqlInsight: m.Component<{ chunk: VPTypeAIChats.ChunkSqlInsight }> = {
             </li>
         );
     },
+};
+
+
+/** the panel's expand button sits in the chart's top-right corner, where the legend is: keep the legend clear of it */
+const clearOfExpand = <T,>(option: T, expanded: boolean): T => {
+    if (expanded) return option;
+    const o: any = option;
+    for (const l of Array.isArray(o?.legend) ? o.legend : o?.legend ? [o.legend] : [])
+        if (l && (l.left == null || l.left == "right") && (l.right == null || Number(l.right) < 44)) l.right = 44;
+    return option;
 };
 
 export const ResponseChunks: m.Component<ResponseChunks> = {

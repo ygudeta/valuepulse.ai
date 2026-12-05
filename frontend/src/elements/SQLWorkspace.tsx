@@ -294,7 +294,7 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = ({ attrs: first })
                                                                                         }
                                                                                     />
                                                                                     <span>
-                                                                                        {output?.rows.length || 0}{" "}
+                                                                                        {(historyItem.rows ?? output?.rows.length ?? 0).toLocaleString()}{" "}
                                                                                         {$L.l146}
                                                                                     </span>
                                                                                 </li>
@@ -379,7 +379,9 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = ({ attrs: first })
                                         class="vp:join-item vp:btn vp:text-smx vp:font-normal vp:btn-sm"
                                         title={$L.l3167}
                                     >
-                                        <span class="vp:opacity-60">{$L.l3168}</span>
+                                        <span class="vp:opacity-60" data-narrow-label>
+                                            {$L.l3168}
+                                        </span>
                                         {$U.number.humanized(limits.current ?? 0)}
                                         <i class={$A.icons.ui.chevronDown} />
                                     </button>
@@ -433,7 +435,7 @@ export const SQLWorkspace: m.ClosureComponent<SQLWorkspace> = ({ attrs: first })
                                     onclick={actions.executeAll}
                                 >
                                     <i class="vp:i-[solar--playlist-minimalistic-2-linear]" />
-                                    {$L.l3131}
+                                    <span data-narrow-label>{$L.l3131}</span>
                                 </button>
                             )}
                             {/** Fix Query */}

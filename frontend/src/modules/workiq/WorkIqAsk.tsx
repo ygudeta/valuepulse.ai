@@ -5,12 +5,12 @@ import { $V } from "@core/values";
 import { WorkIq } from "@modules/workiq/workiq";
 import { BuildSteps, BuildPage, workPanel, parseDoc, type WorkDoc, type WorkProgress } from "@modules/home/WorkPreview";
 import { marked } from "marked";
+import { AssistantComposer } from "@elements/AssistantPanel";
+import { catalogQuery, type MentionHit } from "@elements/Mentions";
 import { WorkIqSourcesButton, WorkIqSourcesPill, type SourcesState } from "@modules/workiq/WorkIqSources";
 import {
     voice,
-    canVoice,
     start as voiceStart,
-    finish as voiceFinish,
     stop as voiceStop,
     speak,
     speakStop,
@@ -33,6 +33,17 @@ export const REF_LABEL: Record<string, string> = {
     kpi: $L.l3014,
     table: $L.l2165,
     file: $L.l3015,
+};
+
+/** WorkIQ's "@" search for the shared mention list: data products and assets, dashboards, KPIs, tables and files */
+export const workiqMentionSearch = async (q: string): Promise<Array<MentionHit>> => {
+    const c = catalogQuery(q);
+    const hits: any = await $U.http
+        .query({ method: "GET", url: "/workiq/mentions", params: { q: c.q }, background: true } as any)
+        .catch(() => []);
+    return (Array.isArray(hits) ? hits : (hits?.data ?? []))
+        .filter((h: Ref) => h?.name && h?.id && c.keep(h.name))
+        .map((h: Ref) => ({ group: "data" as const, kind: h.kind, id: String(h.id), name: h.name, subtitle: h.subtitle, route: h.route }));
 };
 
 type Created = { id: string; name: string; kind: "deck" | "document" | "workbook" };
@@ -177,7 +188,6 @@ export const WorkIqAsk: m.ClosureComponent<{
         /** the "@" being typed: where it starts, and what matches */
         mention: null as null | { at: number; q: string; hits: Array<Ref>; index: number; loading: boolean },
     };
-    let mentionTimer: number | undefined;
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
         conversations = [] as VPTypeAIChats.Conversations,
         transient = {} as VPTypeAIChats.Transient;
@@ -320,72 +330,10 @@ export const WorkIqAsk: m.ClosureComponent<{
         });
 
     /** "@" typed: what's after it, up to the caret, is the name being looked up */
-    const onType = (el: HTMLTextAreaElement) => {
-        state.input = el.value;
-        const before = el.value.slice(0, el.selectionStart ?? el.value.length);
-        const mt = before.match(/(^|\s)@([^@\n]{0,40})$/);
-        if (!mt) return void (state.mention = null);
-        const q = mt[2],
-            at = before.length - q.length - 1;
-        state.mention = {
-            at,
-            q,
-            hits: state.mention?.q == q ? state.mention.hits : (state.mention?.hits ?? []),
-            index: 0,
-            loading: true,
-        };
-        clearTimeout(mentionTimer);
-        mentionTimer = window.setTimeout(async () => {
-            const hits = q.trim().length
-                ? await $U.http
-                      .query<Array<Ref>>({
-                          method: "GET",
-                          url: "/workiq/mentions",
-                          params: { q: q.trim() },
-                          background: true,
-                      } as any)
-                      .catch(() => [])
-                : [];
-            if (state.mention?.q != q) return;
-            state.mention.hits = (Array.isArray(hits) ? hits : ((hits as any)?.data ?? [])).filter(
-                (h: Ref) => h?.name && h?.id,
-            );
-            state.mention.loading = false;
-            m.redraw();
-        }, 180);
-    };
-    const pick = (hit: Ref) => {
-        const mn = state.mention;
-        if (!mn || !input) return;
-        const after = state.input.slice(mn.at + 1 + mn.q.length);
-        state.input = `${state.input.slice(0, mn.at)}@${hit.name} ${after.replace(/^\s+/, "")}`;
+    /** a pick from the "@" list: what it names goes with the request (people stay a mention in the text) */
+    const onMention = (hit: MentionHit) => {
+        if (hit.group == "people") return;
         if (!state.refs.some((r) => r.kind == hit.kind && r.id == hit.id)) state.refs.push(hit);
-        state.mention = null;
-        input.value = state.input;
-        requestAnimationFrame(() => {
-            input!.focus();
-            const caret = mn.at + hit.name.length + 2;
-            input!.setSelectionRange(caret, caret);
-        });
-    };
-    const onKey = (e: KeyboardEvent) => {
-        const mn = state.mention;
-        if (mn && mn.hits.length) {
-            if (e.key == "ArrowDown" || e.key == "ArrowUp") {
-                e.preventDefault();
-                mn.index = (mn.index + (e.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
-                return;
-            }
-            if (e.key == "Enter" || e.key == "Tab") {
-                e.preventDefault();
-                return pick(mn.hits[mn.index]);
-            }
-        }
-        if (e.key == "Escape" && mn) return void (state.mention = null);
-        if (e.key == "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            ask(state.input);
-        }
     };
 
     /** a question about a data product: PulseIQ asks that product (its data), the answer comes back here */
@@ -467,14 +415,6 @@ export const WorkIqAsk: m.ClosureComponent<{
                 if (voice.talking && said) speak(said.slice(0, 1200), () => voice.talking && talkTurn());
             });
         });
-    const dictate = () =>
-        voice.phase == "listening"
-            ? voiceFinish()
-            : voiceStart("dictate", (text) => {
-                  state.input = [state.input.trim(), text].filter(Boolean).join(" ");
-                  if (input) ((input.value = state.input), input.focus());
-                  m.redraw();
-              });
 
     const ask = async (raw: string, forceCreate = false) => {
         const text = raw.trim();
@@ -703,34 +643,20 @@ export const WorkIqAsk: m.ClosureComponent<{
                     )}
                 </div>
                 <footer data-ask-input>
-                    {state.mention && (
-                        <div data-mention-list>
-                            {state.mention.loading && !state.mention.hits.length ? (
-                                <small>{state.mention.q.trim() ? $L.l3018 : $L.l3019}</small>
-                            ) : !state.mention.hits.length ? (
-                                <small>
-                                    {$L.l3020} “{state.mention.q}”
-                                </small>
-                            ) : (
-                                state.mention.hits.map((h, i) => (
-                                    <button
-                                        type="button"
-                                        data-active={i == state.mention!.index}
-                                        onmousedown={(e: Event) => (e.preventDefault(), pick(h))}
-                                    >
-                                        <i class={REF_ICON[h.kind] ?? REF_ICON.file} />
-                                        <span>
-                                            <b>{h.name}</b>
-                                            <small>
-                                                {REF_LABEL[h.kind] ?? h.kind}
-                                                {h.subtitle && h.subtitle != h.name ? ` · ${h.subtitle}` : ""}
-                                            </small>
-                                        </span>
-                                    </button>
-                                ))
-                            )}
-                        </div>
-                    )}
+                    {/* the same composer as every PulseIQ panel (elements/AssistantPanel): dictation, voice chat, send */}
+                    {m(AssistantComposer, {
+                        value: state.input,
+                        onInput: (v) => (state.input = v),
+                        onSend: () => ask(state.input),
+                        busy: state.busy,
+                        placeholder: $L.l2976,
+                        onTextarea: (el) => (input = el),
+                        // "@": the shared Data · People list (elements/Mentions); WorkIQ's search also finds dashboards, KPIs, tables and files
+                        mentions: { search: workiqMentionSearch, onPick: (h) => onMention(h) },
+                        onEscape: () => ((workiqAsk.open = false), m.redraw()),
+                        onTalk: () => talkTurn(),
+                        above: (
+                            <>
                     {state.refs.length > 0 && (
                         <div data-ask-refs>
                             {state.refs.map((r) => (
@@ -742,40 +668,6 @@ export const WorkIqAsk: m.ClosureComponent<{
                                     </button>
                                 </span>
                             ))}
-                        </div>
-                    )}
-                    {voice.phase != "idle" && (
-                        <div data-ask-voice data-phase={voice.phase}>
-                            <span data-voice-meter aria-hidden="true">
-                                {[0.55, 0.85, 1, 0.75, 0.5].map((k) => (
-                                    <i style={`--h:${Math.max(0.14, Math.min(1, voice.level * k * 1.6)).toFixed(2)}`} />
-                                ))}
-                            </span>
-                            <span>
-                                {voice.phase == "transcribing"
-                                    ? $L.l2814
-                                    : voice.phase == "speaking"
-                                      ? $L.l3021
-                                      : voice.interim || (voice.mode == "talk" ? $L.l3022 : $L.l3023)}
-                            </span>
-                            {voice.phase == "listening" && voice.mode == "dictate" && (
-                                <button
-                                    type="button"
-                                    class="vp:btn vp:btn-circle vp:btn-primary vp:btn-xs"
-                                    title={$L.l2049}
-                                    onclick={() => voiceFinish()}
-                                >
-                                    <i class="vp:i-[solar--check-read-linear]" />
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-xs"
-                                title={$L.l2776}
-                                onclick={() => (voiceStop(), speakStop())}
-                            >
-                                <i class="vp:i-[hugeicons--cancel-01]" />
-                            </button>
                         </div>
                     )}
                     <div data-ask-create>
@@ -798,82 +690,30 @@ export const WorkIqAsk: m.ClosureComponent<{
                             </button>
                         ))}
                     </div>
-                    <textarea
-                        rows={2}
-                        placeholder={$L.l2976}
-                        value={state.input}
-                        disabled={state.busy}
-                        oncreate={({ dom }) => (input = dom as HTMLTextAreaElement)}
-                        oninput={(e: Event) => onType(e.target as HTMLTextAreaElement)}
-                        onclick={(e: Event) => onType(e.target as HTMLTextAreaElement)}
-                        onkeydown={onKey}
-                        onblur={() => setTimeout(() => ((state.mention = null), m.redraw()), 150)}
-                    />
-                    <div data-ask-actions>
-                        {m(WorkIqSourcesButton, {
-                            state: state.scope,
-                            disabled: state.busy,
-                            // Product ›: the "@" list, to pick it by name
-                            product: () => {
-                                state.input = `${state.input.trimEnd()}${state.input.trim() ? " " : ""}@`;
-                                if (input) {
-                                    input.value = state.input;
-                                    input.focus();
-                                    input.setSelectionRange(state.input.length, state.input.length);
-                                    onType(input);
-                                }
-                            },
-                        })}
-                        {m(WorkIqSourcesPill, { state: state.scope })}
-                        <span class="vp:grow" />
-                        {canVoice() && (
-                            <>
-                                <button
-                                    type="button"
-                                    data-ask-mic
-                                    data-active={voice.phase == "listening" && voice.mode == "dictate"}
-                                    disabled={state.busy || voice.talking}
-                                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
-                                    title={$L.l3024}
-                                    onclick={dictate}
-                                >
-                                    <i class="vp:i-[solar--microphone-3-linear] vp:text-base" />
-                                </button>
-                                <button
-                                    type="button"
-                                    data-ask-talk
-                                    data-active={voice.talking}
-                                    disabled={state.busy && !voice.talking}
-                                    class="vp:btn vp:btn-circle vp:btn-sm"
-                                    title={voice.talking ? $L.l2818 : $L.l3025}
-                                    onclick={() => (voice.talking ? (voiceStop(), speakStop()) : talkTurn())}
-                                >
-                                    <i
-                                        class={
-                                            voice.talking
-                                                ? "vp:i-[solar--stop-circle-linear] vp:text-base"
-                                                : "vp:i-[solar--soundwave-linear] vp:text-base"
-                                        }
-                                    />
-                                </button>
                             </>
-                        )}
-                        <button
-                            type="button"
-                            class="vp:btn vp:btn-circle vp:btn-primary vp:btn-sm"
-                            disabled={state.busy || !state.input.trim()}
-                            onclick={() => ask(state.input)}
-                        >
-                            <i
-                                class={
-                                    state.busy ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[solar--arrow-up-linear]"
-                                }
-                            />
-                        </button>
-                    </div>
-                    <small data-ask-note>
-                        {state.format == "auto" ? $L.l2978 : `${$L.l2979} ${attrs.folderName()}`}
-                    </small>
+                        ),
+                        tools: (
+                            <>
+                                {m(WorkIqSourcesButton, {
+                                    state: state.scope,
+                                    disabled: state.busy,
+                                    // Product ›: the "@" list, to pick it by name
+                                    product: () => {
+                                        state.input = `${state.input.trimEnd()}${state.input.trim() ? " " : ""}@`;
+                                        if (input) {
+                                            input.value = state.input;
+                                            input.focus();
+                                            input.setSelectionRange(state.input.length, state.input.length);
+                                            // opens the shared "@" list, as if typed
+                                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                                        }
+                                    },
+                                })}
+                                {m(WorkIqSourcesPill, { state: state.scope })}
+                            </>
+                        ),
+                        note: state.format == "auto" ? $L.l2978 : `${$L.l2979} ${attrs.folderName()}`,
+                    })}
                 </footer>
             </aside>
         ),

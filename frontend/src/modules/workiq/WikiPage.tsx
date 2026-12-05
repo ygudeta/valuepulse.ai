@@ -4,6 +4,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
+import { AssistantPanel, AssistantToggle, type AssistantEntry } from "@elements/AssistantPanel";
 import { EditorText } from "@elements/EditorText";
 import { marked } from "marked";
 import { FloatingPopper } from "@elements/FloatingPopper";
@@ -180,7 +181,10 @@ export const WikiPage: m.ClosureComponent = () => {
         pulse: "",
         pulsing: false,
         /** what PulseIQ wrote on this page in this session (newest first) */
-        aiLog: [] as Array<{ ask: string; done: boolean }>,
+        aiLog: [] as Array<AssistantEntry>,
+        /** text is selected in the page editor, and PulseIQ rewrites only it (the composer's chip) */
+        hasSel: false,
+        onlySel: true,
         /** Link data: catalog hits (data products / assets / tables) to link from the page — its lineage */
         dataHits: [] as Array<{ type: string; name: string; route: string; description?: string }>,
         key: "",
@@ -337,6 +341,26 @@ export const WikiPage: m.ClosureComponent = () => {
         id ? await openSpace(id) : m.route.set("/workiq/wiki", { space: s.id });
         m.redraw();
     };
+    /** Space settings → Archive (owners and admins): hidden from every list, search and PulseIQ (DELETE archives it). */
+    const archiveSpace = async () => {
+        const sp = state.space;
+        if (!sp) return;
+        const ok = await WorkIqDialog.confirm({
+            title: $L.l6400,
+            message: $L.l6401.replace("%name%", sp.name),
+            ok: $L.l6400,
+            danger: true,
+        });
+        if (!ok) return;
+        await q("DELETE", "/wiki/spaces/:id", { id: sp.id });
+        state.panel = "";
+        state.space = null;
+        state.page = null;
+        state.tree = [];
+        await loadSpaces();
+        $U.toast.open({ type: "success", message: $L.l6402 });
+        m.route.set("/workiq/wiki");
+    };
     /** PulseIQ's reply as page HTML: replies that slipped into markdown ("- item", "## Heading") become real lists and headings */
     const toWikiHtml = (reply: string) => {
         const t = (reply ?? "").trim().replace(/^```(?:html|markdown|md)?\s*|```$/g, "");
@@ -358,9 +382,10 @@ export const WikiPage: m.ClosureComponent = () => {
         const ed = editor;
         if (!ed) return;
         const { from, to } = ed.state.selection;
-        const selection = from < to ? ed.state.doc.textBetween(from, to, "\n") : "";
+        const scoped = from < to && state.onlySel;
+        const selection = scoped ? ed.state.doc.textBetween(from, to, "\n") : "";
         state.pulsing = true;
-        state.aiLog.unshift({ ask: prompt, done: false });
+        state.aiLog.unshift({ ask: prompt, status: "busy" });
         m.redraw();
         try {
             const r = await q<{ html: string }>(
@@ -374,9 +399,16 @@ export const WikiPage: m.ClosureComponent = () => {
                     html: ed.getHTML(),
                 },
             );
-            ed.chain().focus().insertContent(toWikiHtml(r.html)).run();
-            state.aiLog[0]!.done = true;
+            // not scoped to the selection: write after it instead of replacing it
+            (scoped || from == to ? ed.chain().focus() : ed.chain().focus().setTextSelection(to))
+                .insertContent(toWikiHtml(r.html))
+                .run();
+            state.aiLog[0]!.status = "done";
             if (!ask) state.pulse = "";
+        } catch (e: any) {
+            // it used to spin forever on a failed request
+            state.aiLog[0]!.status = "error";
+            state.aiLog[0]!.summary = e?.response?.message ?? e?.message ?? "";
         } finally {
             state.pulsing = false;
             m.redraw();
@@ -499,61 +531,28 @@ export const WikiPage: m.ClosureComponent = () => {
                 ["solar--notes-linear", "Summarize at the top", "Write a two-sentence summary of this page: what it is for and who it helps."],
                 ["solar--list-check-linear", "Suggest an outline", "Suggest the headings this page should have, as a short outline with one line under each."],
             ];
-            return (
-                <aside data-wiki-panel data-wiki-ai>
-                    <header>
-                        <b>
-                            <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> PulseIQ · co-author
-                        </b>
-                        <button type="button" onclick={() => (state.panel = "")}>
-                            <i class="vp:i-[solar--close-circle-linear]" />
-                        </button>
-                    </header>
-                    <p data-muted class="vp:text-sm">
-                        Writes where your cursor is, or rewrites the text you select. You review every change before saving.
-                    </p>
-                    <div data-template-list>
-                        {starts.map(([icon, label, ask]) => (
-                            <button type="button" disabled={state.pulsing} onclick={() => askPulse(ask)}>
-                                <i class={`vp:i-[${icon}]`} />
-                                {label}
-                            </button>
-                        ))}
-                    </div>
-                    <textarea
-                        class="vp:textarea vp:textarea-sm vp:w-full vp:mt-3"
-                        rows={3}
-                        placeholder={$L.l2283}
-                        value={state.pulse}
-                        oninput={(e: Event) => (state.pulse = (e.target as HTMLTextAreaElement).value)}
-                        onkeydown={(e: KeyboardEvent) => {
-                            if (e.key == "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                askPulse();
-                            }
-                        }}
-                    />
-                    <button
-                        type="button"
-                        class="vp:btn vp:btn-primary vp:rounded-full vp:btn-sm vp:mt-2"
-                        disabled={state.pulsing || !state.pulse.trim()}
-                        onclick={() => askPulse()}
-                    >
-                        <i class={state.pulsing ? "vp:i-[svg-spinners--ring-resize]" : "vp:i-[octicon--sparkle-fill-24]"} />
-                        {$L.l2335}
-                    </button>
-                    {state.aiLog.length > 0 && (
-                        <ol data-wiki-ai-log class="vp:mt-3 vp:text-sm">
-                            {state.aiLog.slice(0, 6).map((x) => (
-                                <li>
-                                    <i class={x.done ? "vp:i-[solar--check-circle-linear] vp:text-success" : "vp:i-[svg-spinners--ring-resize]"} />{" "}
-                                    {x.ask.length > 70 ? x.ask.slice(0, 70) + "…" : x.ask}
-                                </li>
-                            ))}
-                        </ol>
-                    )}
-                </aside>
-            );
+            return m(AssistantPanel, {
+                context: $L.l6354,
+                onClose: () => (state.panel = ""),
+                intro: $L.l6359,
+                suggestions: starts.map(([icon, label, ask]) => ({
+                    icon: `vp:i-[${icon}]`,
+                    label,
+                    disabled: state.pulsing,
+                    onclick: () => askPulse(ask),
+                })),
+                log: state.aiLog.slice(0, 6),
+                composer: {
+                    value: state.pulse,
+                    onInput: (v) => (state.pulse = v),
+                    onSend: () => askPulse(),
+                    busy: state.pulsing,
+                    placeholder: $L.l6358,
+                    selection: state.hasSel
+                        ? { label: $L.l6352, on: state.onlySel, toggle: () => (state.onlySel = !state.onlySel) }
+                        : null,
+                },
+            });
         }
         if (state.panel == "templates")
             return (
@@ -773,6 +772,17 @@ export const WikiPage: m.ClosureComponent = () => {
                         >
                             {$L.l047}
                         </button>
+                        {state.editingSpace && state.space && canManage() && (
+                            <button
+                                type="button"
+                                data-wiki-archive-space
+                                class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm vp:text-error"
+                                onclick={archiveSpace}
+                            >
+                                <i class="vp:i-[solar--archive-linear]" />
+                                {$L.l6400}
+                            </button>
+                        )}
                     </div>
                 </aside>
             );
@@ -904,7 +914,14 @@ export const WikiPage: m.ClosureComponent = () => {
                     <div data-wiki-editing>
                         {m(EditorText, {
                             content: p.contentHtml,
-                            onMount: (e: Editor) => (editor = e),
+                            onMount: (e: Editor) => {
+                                editor = e;
+                                // the PulseIQ composer's "Only the selected text" chip shows while text is selected
+                                e.on("selectionUpdate", () => {
+                                    const has = !e.state.selection.empty;
+                                    if (has != state.hasSel) (state.hasSel = has), has && (state.onlySel = true), m.redraw();
+                                });
+                            },
                             onUnmount: () => (editor = null),
                             className: "WikiEditor",
                             controls: () => (
@@ -965,31 +982,15 @@ export const WikiPage: m.ClosureComponent = () => {
                                     }
                                 />
                             </label>
-                            <b class="vp:mt-2">
-                                <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> PulseIQ
-                            </b>
-                            <textarea
-                                class="vp:textarea vp:textarea-sm"
-                                rows={3}
-                                placeholder={$L.l2334}
-                                value={state.pulse}
-                                oninput={(e: Event) => (state.pulse = (e.target as HTMLTextAreaElement).value)}
-                            />
-                            <button
-                                type="button"
-                                class="vp:btn vp:rounded-full vp:btn-sm"
-                                disabled={state.pulsing || !state.pulse.trim()}
-                                onclick={() => askPulse()}
-                            >
-                                <i
-                                    class={
-                                        state.pulsing
-                                            ? "vp:i-[svg-spinners--ring-resize]"
-                                            : "vp:i-[octicon--sparkle-fill-24]"
-                                    }
-                                />
-                                {$L.l2335}
-                            </button>
+                            {/* PulseIQ lives in one place: the side panel (a second box here asked the same thing differently) */}
+                            {WorkIq.can("workiqAIAssist") && (
+                                <div class="vp:mt-2">
+                                    {m(AssistantToggle, {
+                                        open: state.panel == "ai",
+                                        onclick: () => (state.panel = state.panel == "ai" ? "" : "ai"),
+                                    })}
+                                </div>
+                            )}
                             <b class="vp:mt-2">
                                 <i class="vp:i-[solar--database-bold-duotone] vp:text-primary" /> {$L.l2458}
                             </b>
@@ -1254,19 +1255,16 @@ export const WikiPage: m.ClosureComponent = () => {
                     <div data-wiki-main>
                         {state.page && (
                             <div data-wiki-actions>
-                                {canEdit() && WorkIq.can("workiqAIAssist") && (
-                                    <button
-                                        type="button"
-                                        data-ask-pulseiq
-                                        class="vp:btn vp:rounded-full vp:btn-sm"
-                                        onclick={() => {
+                                {canEdit() &&
+                                    WorkIq.can("workiqAIAssist") &&
+                                    m(AssistantToggle, {
+                                        open: state.panel == "ai",
+                                        marks: { "data-ask-pulseiq": "" },
+                                        onclick: () => {
                                             state.panel = state.panel == "ai" ? "" : "ai";
                                             if (state.panel == "ai" && !state.editing) startEdit();
-                                        }}
-                                    >
-                                        <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" /> {$L.l2283}
-                                    </button>
-                                )}
+                                        },
+                                    })}
                                 {!state.editing && canEdit() && (
                                     <button
                                         type="button"

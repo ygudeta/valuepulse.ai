@@ -96,7 +96,13 @@ export const ConnectionUpsert: m.ClosureComponent<ConnectionUpsert> = ({ attrs }
                     method: "POST",
                     url: $V.api.endpoints.connections.test,
                     status: status.test,
-                    error: () => $L.l168,
+                    // show why it failed (server "detail", e.g. "password authentication failed"), not only "failed"
+                    error: (e: any) => {
+                        const r = e?.response,
+                            detail = typeof r?.detail == "string" ? r.detail.trim() : "",
+                            message = typeof r?.message == "string" ? r.message.trim() : "";
+                        return detail ? $L.l6051.replace("%detail%", detail) : message || $L.l168;
+                    },
                 })
                 .then(() => {
                     test = "pass";

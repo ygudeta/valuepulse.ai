@@ -42,14 +42,26 @@ export interface ProductOptions {
 
 export const ProductOptions: m.Component<ProductOptions> = {
     view: ({ attrs: { entity, anchor, omit, compact, callbacks, propagate } }) => {
-        const isCertified = isProductCertified(entity.certification),
-            isArchived = !!entity.archival,
+        /**
+         * The server sends this person's effective permissions on the product (role + grants + general access).
+         * Trust them when present: role-wide keys alone made Edit/Certify/Delete show on products the person
+         * can't even open. Rows without the list (other endpoints) keep the role-based check.
+         */
+        const entityKeys = (entity as any)?.permissions as Array<{ key: string }> | undefined,
+            can = (key: string) =>
+                entityKeys?.length
+                    ? entityKeys.some((p) => p.key == key)
+                    : $U.auth.can(key, $A.scopes.products, entity);
+        // an archived product keeps its certification record, so check archival first: otherwise an
+        // archived product still offered Archive (status "archived" counts as archived too)
+        const isArchived = !!entity.archival || String((entity as any).status ?? "").toLowerCase() == "archived",
+            isCertified = !isArchived && isProductCertified(entity.certification),
             isDraft = !(isCertified || isArchived),
             isKit360 = entity.kit == "360",
             record = [
                 /** Details */
                 omit?.includes("details") ||
-                !$U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productDetailsRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -67,7 +79,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Glossary */
                 omit?.includes("glossary") ||
-                !$U.auth.can($A.permissions.productGlossaryRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productGlossaryRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -85,7 +97,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Insights */
                 omit?.includes("insights") ||
-                !$U.auth.can($A.permissions.productInsightsRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productInsightsRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -103,7 +115,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Semantics */
                 omit?.includes("semantics") ||
-                !$U.auth.can($A.permissions.productSemanticsRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productSemanticsRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -121,7 +133,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Permissions */
                 omit?.includes("permissions") ||
-                !$U.auth.can($A.permissions.productPermissionsList, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productPermissionsList) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -139,7 +151,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Audit */
                 omit?.includes("audit") ||
-                !$U.auth.can($A.permissions.productAuditRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productAuditRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -159,7 +171,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
             workflow = [
                 /** DecisionIQ lives in its own module: open this product there */
                 entity?.kit != "360" ||
-                !$U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productOntologyRead) ? undefined : (
                     <li>
                         <button onclick={() => m.route.set(`/decisioniq/${entity.id}`)}>
                             <i class="vp:i-[hugeicons--chart-relationship]" />
@@ -170,8 +182,8 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 /** Request data access: can see the product, not query it */
                 omit?.includes("request") ||
                 !entity?.id ||
-                $U.auth.can($A.permissions.productQuery, $A.scopes.products, entity) ||
-                !$U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity) ? undefined : (
+                // anyone who can find the product but not query it may ask (no need to open it first)
+                can($A.permissions.productQuery) ? undefined : (
                     <li>
                         <button onclick={() => m.route.set(`/access/requests?new=${entity.id}`)}>
                             <i class="vp:i-[hugeicons--key-01]" />
@@ -181,7 +193,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Request */
                 omit?.includes("request") ||
-                !$U.auth.can($A.permissions.productRequest, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productRequest) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -217,7 +229,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
             ],
             operations = [
                 /** AI Chat */
-                !$U.auth.can($A.permissions.productAIChat, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productAIChat) ? undefined : (
                     <li>
                         <button
                             data-ai-chat
@@ -249,7 +261,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Explorer */
                 omit?.includes("explorer") ||
-                !$U.auth.can($A.permissions.productQuery, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productQuery) ? undefined : (
                     <li>
                         {m(
                             m.route.Link,
@@ -269,7 +281,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                     </li>
                 ),
                 /** Lineage */
-                !$U.auth.can($A.permissions.productLineageRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productLineageRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -286,7 +298,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 ),
                 /** Ontology (360) */
                 !isKit360 ||
-                !$U.auth.can($A.permissions.productOntologyRead, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productOntologyRead) ? undefined : (
                     <li>
                         <button
                             onclick={() =>
@@ -305,7 +317,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 /** Certify */
                 !isDraft ||
                 omit?.includes("certify") ||
-                !$U.auth.can($A.permissions.productCertify, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productCertify) ? undefined : (
                     <li>
                         <button
                             class="vp:text-success"
@@ -325,7 +337,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 /** Draft */
                 isDraft ||
                 omit?.includes("draft") ||
-                !$U.auth.can($A.permissions.productDraft, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productDraft) ? undefined : (
                     <li>
                         <button
                             class="vp:text-base-content/82"
@@ -345,7 +357,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                 /** Archive */
                 !isCertified ||
                 omit?.includes("archive") ||
-                !$U.auth.can($A.permissions.productArchive, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productArchive) ? undefined : (
                     <li>
                         <button
                             class="vp:text-tertiary"
@@ -363,7 +375,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                     </li>
                 ),
                 /** Edit */
-                !$U.auth.can($A.permissions.productUpdate, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productUpdate) ? undefined : (
                     <li>
                         <button
                             class="vp:text-primary"
@@ -380,7 +392,7 @@ export const ProductOptions: m.Component<ProductOptions> = {
                     </li>
                 ),
                 /** Delete */
-                !$U.auth.can($A.permissions.productDelete, $A.scopes.products, entity) ? undefined : (
+                !can($A.permissions.productDelete) ? undefined : (
                     <li>
                         <button
                             class="vp:text-error"

@@ -16,6 +16,7 @@ import { WorkIqShare } from "@modules/workiq/WorkIqShare";
 import { Modal } from "@modules/access/AccessManagementPage";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
 import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
+import { AssistantToggle } from "@elements/AssistantPanel";
 import { WorkIqAssistant } from "@modules/workiq/WorkIqAssistant";
 import { WorkIqVersions } from "@modules/workiq/WorkIqVersions";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
@@ -457,7 +458,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                 background: true,
             } as any);
             const title = String(r?.title ?? r?.data?.title ?? "").trim();
-            if (!title || !/^Untitled\b/i.test(state.file?.name ?? "")) return;
+            // a suggestion that is itself "Untitled …" keeps the default name (Untitled document / spreadsheet / presentation)
+            if (!title || /^Untitled\b/i.test(title) || !/^Untitled\b/i.test(state.file?.name ?? "")) return;
             await WorkIq.api.patch(f.id, { name: title });
             await reload();
             $U.toast.open({ type: "success", message: `${$L.l3031} “${title}” · ${$L.l3032}` });
@@ -2021,16 +2023,11 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 </button>
                             )}
                             {f && app && WorkIq.can("workiqAIAssist") && (
-                                <button
-                                    type="button"
-                                    data-active={state.panel == "ai"}
-                                    data-ask-pulseiq
-                                    title={$L.l2118}
-                                    onclick={() => setPanel("ai")}
-                                >
-                                    <i class="vp:i-[octicon--sparkle-fill-24] vp:text-primary" />
-                                    <span>{$L.l2118}</span>
-                                </button>
+                                m(AssistantToggle, {
+                                    open: state.panel == "ai",
+                                    marks: { "data-ask-pulseiq": "" },
+                                    onclick: () => setPanel("ai"),
+                                })
                             )}
                             {f && rank == 2 && app && (
                                 <button

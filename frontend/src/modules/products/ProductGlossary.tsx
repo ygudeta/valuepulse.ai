@@ -15,6 +15,9 @@ interface ProductGlossary {
     dialog: VPTypeApp.DialogAttributes;
 }
 
+/** Speed-dial labels act like their button (people click the word, not only the round icon). */
+const clickNext = (e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLElement | null)?.click();
+
 /** Who wrote the current version, whether it is certified, and what the AI held back for a person to accept. */
 const GlossaryGovernanceStrip: m.Component<{ entity: VPTypeProducts.CompoundLight; state: ProductGlossary["state"] }> = {
     view: ({ attrs: { entity, state } }) => {
@@ -272,7 +275,7 @@ export const ProductGlossary: m.ClosureComponent<ProductGlossary> = ({ attrs }) 
                                 </div>
                                 {/** Print */}
                                 <div>
-                                    <span class="vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash">{$L.l503}</span>
+                                    <span class="vp:cursor-pointer vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash" onclick={clickNext}>{$L.l503}</span>
                                     <button
                                         class="vp:btn vp:btn-circle vp:btn-lg"
                                         onclick={(event: Event) =>
@@ -290,7 +293,7 @@ export const ProductGlossary: m.ClosureComponent<ProductGlossary> = ({ attrs }) 
                                 {/** Compose */}
                                 {$U.auth.can($A.permissions.productGlossaryUpdate, $A.scopes.products) && (
                                     <div>
-                                        <span class="vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash">
+                                        <span class="vp:cursor-pointer vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash" onclick={clickNext}>
                                             {$L.l319}
                                         </span>
                                         <button
@@ -304,7 +307,7 @@ export const ProductGlossary: m.ClosureComponent<ProductGlossary> = ({ attrs }) 
                                 {/** Generate */}
                                 {$U.auth.can($A.permissions.productGlossaryGenerate, $A.scopes.products) && (
                                     <div>
-                                        <span class="vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash">
+                                        <span class="vp:cursor-pointer vp:rounded-md vp:bg-base-100 vp:px-1.5 vp:text-ash" onclick={clickNext}>
                                             {$L.l318}
                                         </span>
                                         <button

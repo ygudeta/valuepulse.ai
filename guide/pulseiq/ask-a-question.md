@@ -16,6 +16,8 @@ When you ask a question in **Chat** mode, PulseIQ works in **Auto** by default. 
 2. If the **Chat** / **Work** switch shows **Work**, select **Chat**.
 3. Type your question in the box ("Ask PulseIQ anything"). For example, Maya Chen at Acme Air asks: *What are the top KPIs for Airline Operations 360 this month?*
    - Or select one of the starter questions under the box. They are built from your company's data products.
+   - Type **@** to pick a data product or a person. The list has two groups: **Data** (data products you can find; picking one points the question at that product) and **People** (colleagues and teams; picking one writes **@Name** into the question). Use **↑**/**↓**, then **Enter** or **Tab**; **Esc** closes the list. The same **@** list works in every **Ask PulseIQ** panel.
+   - Or click the microphone and speak; your words appear in the box to check before you send.
 4. Check that the **Auto** chip shows next to the **+** button. If another mode chip shows (**Enterprise** or **Web Search**), select its close button to return to Auto.
 5. Press Enter or select **Send prompt** (the arrow button).
 

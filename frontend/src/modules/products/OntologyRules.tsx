@@ -294,7 +294,8 @@ export const OntologyRules: m.ClosureComponent<OntologyRules> = ({ attrs }) => {
                         params: { unit: g.unit, ...(g.windowHours ? { windowHours: g.windowHours } : {}), limitFrom: { entity: pe.key, attribute: a.name } },
                     } as Rule);
                 }
-        if (!fresh.length) return $U.toast.open({ type: "info", message: $L.l4069 });
+        // nothing new: say whether the rules are already here or no rule pack fits these entities at all
+        if (!fresh.length) return $U.toast.open({ type: "info", message: rules.length ? $L.l4069 : $L.l5997 });
         fresh.forEach((r) => suggested.add(r.id));
         rules = [...rules, ...fresh];
         touch();

@@ -96,9 +96,11 @@ public sealed class AccessRiskService
     private readonly AppDbContext _db;
     private readonly ICurrentUserContext _current;
     private readonly TimeBoundAccessPolicy _policy;
+    private readonly UserPermissionExtrasService _extras;
 
-    public AccessRiskService(AppDbContext db, ICurrentUserContext current, TimeBoundAccessPolicy policy)
+    public AccessRiskService(AppDbContext db, ICurrentUserContext current, TimeBoundAccessPolicy policy, UserPermissionExtrasService extras)
     {
+        _extras = extras;
         _db = db;
         _current = current;
         _policy = policy;
@@ -136,8 +138,16 @@ public sealed class AccessRiskService
             .Select(r => new { r.Id, r.Name }).ToDictionaryAsync(r => r.Id, ct).ConfigureAwait(false);
         var depts = await _db.Departments.AsNoTracking().Where(d => d.CompanyId == company && deptIds.Contains(d.Id))
             .Select(d => new { d.Id, d.Name }).ToDictionaryAsync(d => d.Id, ct).ConfigureAwait(false);
-        var roleMembers = await _db.Users.AsNoTracking().Where(u => u.CompanyId == company && roleIds.Contains(u.RoleId))
-            .GroupBy(u => u.RoleId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct).ConfigureAwait(false);
+        // members = people holding the role as their primary role or as an additional one (as the Roles list counts them)
+        var primaryHolders = await _db.Users.AsNoTracking().Where(u => u.CompanyId == company && roleIds.Contains(u.RoleId))
+            .Select(u => new { u.Id, u.RoleId }).ToListAsync(ct).ConfigureAwait(false);
+        var roleMembers = new Dictionary<long, int>();
+        foreach (var rid in roleIds)
+        {
+            var holders = primaryHolders.Where(u => u.RoleId == rid).Select(u => u.Id).ToHashSet();
+            try { holders.UnionWith(await _extras.HoldersOfRoleAsync(company, rid).ConfigureAwait(false)); } catch { /* additional roles are a refinement */ }
+            roleMembers[rid] = holders.Count;
+        }
 
         var rows = new List<AccessGrantRowDto>();
         foreach (var g in grants)

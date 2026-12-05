@@ -237,16 +237,39 @@ namespace ValuePulse.Backend.API.Utility
                 return "The AI declined to process this content.";
             if (Has("Invalid access token", "PERMISSION_DENIED", "401", "403", "Unauthorized", "Forbidden"))
                 return "Couldn't sign in to the data source or service. Check the connection's credentials.";
+            // Unreachable services are checked before timeouts: SDK retries against a missing host often end in a
+            // cancellation, which used to be reported as "took too long". Both now carry the real error text.
+            if (Has("No such host", "Connection refused", "SocketException", "HttpRequestException", "Name or service not known", "nodename nor servname"))
+                return $"Couldn't reach a required service: {RawDetail(error)}";
             if (Has("TaskCanceledException", "timed out", "timeout"))
-                return "This step took too long and was stopped. Try running the job again.";
-            if (Has("No such host", "Connection refused", "SocketException", "HttpRequestException", "Name or service not known"))
-                return "Couldn't reach a required service. Try again later, or contact your administrator.";
+                return $"This step was stopped before it finished: {RawDetail(error)}";
             if (Has("JsonException", "deserializ", "is an invalid start of a value"))
                 return "The AI's answer couldn't be read. Running the job again usually fixes this.";
             if (Has("warehouse", "WAREHOUSE") && Has("stopped", "not running", "does not exist"))
                 return "The Databricks SQL warehouse isn't available. Check that it's running and the ID is correct.";
 
-            return "Something went wrong during this step. An administrator can see the technical details.";
+            return $"Something went wrong during this step: {RawDetail(error)}";
+        }
+
+        /// <summary>Prefix of the Error stored on a search-index step that finished with a warning.</summary>
+        public const string SearchIndexSkippedPrefix = "Search indexing skipped: ";
+
+        /// <summary>A step that finished but recorded a problem (Succeeded with an Error), e.g. search indexing skipped.</summary>
+        public static bool IsWarning(JobExecution job) =>
+            job.Status == JobStatus.Succeeded && !string.IsNullOrWhiteSpace(job.Error);
+
+        /// <summary>First line of an error (inner-most message for exceptions), trimmed for display.</summary>
+        public static string RawDetail(Exception ex)
+        {
+            var e = ex;
+            while (e.InnerException != null) e = e.InnerException;
+            return RawDetail(e == ex ? ex.Message : $"{ex.Message} ({e.Message})");
+        }
+
+        public static string RawDetail(string? error)
+        {
+            var line = (error ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+            return line.Length > 300 ? line[..300] + "…" : line;
         }
 
         // ---------------------------------------------------------------- helpers

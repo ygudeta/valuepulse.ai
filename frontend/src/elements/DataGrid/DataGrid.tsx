@@ -1690,17 +1690,29 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
      * The grid's steps as one SELECT over __vp_source__ (sort is left out: views and tables have no order). A grouped
      * grid saves its groups (one row per group, no subtotal rows).
      */
-    const transformSql = () => {
+    const transformSql = (withOrder = false) => {
         const g = grouped();
+        // Apply to query (withOrder): the grid's sort goes into the SQL too, by the output names (a query has an order)
+        const order = (names: Map<string, string>) => {
+            const by = state.sorts.filter((x) => names.has(x.col)).map((x) => `${ident(names.get(x.col)!)} ${x.dir}`);
+            return withOrder && by.length ? ` ORDER BY ${by.join(", ")}` : "";
+        };
         if (g.length)
             return `SELECT ${[
                 ...g.map((x) => `${ident(x)} AS ${ident(state.labels[x] ?? x)}`),
                 ...measures().map((c) => `${AGG_SQL[aggOf(c.name)](ident(c.name))} AS ${ident(labelOf(c.name))}`),
                 `COUNT(*) AS ${ident("row_count")}`,
-            ].join(", ")} FROM ${detail("save")} AS t${where(true)} GROUP BY ${g.map(ident).join(", ")}`;
+            ].join(", ")} FROM ${detail("save")} AS t${where(true)} GROUP BY ${g.map(ident).join(", ")}${order(
+                new Map([
+                    ...g.map((x) => [x, state.labels[x] ?? x] as [string, string]),
+                    ...measures().map((c) => [c.name, labelOf(c.name)] as [string, string]),
+                ]),
+            )}`;
         return `SELECT ${visibleCols()
             .map((c) => `${ident(c.name)}${state.labels[c.name] ? ` AS ${ident(state.labels[c.name]!)}` : ""}`)
-            .join(", ")} FROM ${detail("save")} AS t${where(true)}`;
+            .join(", ")} FROM ${detail("save")} AS t${where(true)}${order(
+            new Map(visibleCols().map((c) => [c.name, state.labels[c.name] ?? c.name] as [string, string])),
+        )}`;
     };
     const stepsSummary = () => {
         const nf = Object.values(state.filters).filter(hasFilter).length;
@@ -1708,7 +1720,7 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
             state.computed.length ? `${state.computed.length} ${$L.l2507}` : "",
             state.lookups.length ? `${state.lookups.length} ${$L.l2742}` : "",
             state.aiCols.length ? `${state.aiCols.length} ${$L.l2743}` : "",
-            nf ? `${nf} ${$L.l2508}` : "",
+            nf ? `${nf} ${nf == 1 ? $L.l6209 : $L.l2508}` : "",
             state.search.trim() ? `${$L.l2490.toLowerCase()} "${state.search.trim()}"` : "",
             state.hidden.size ? `${state.hidden.size} ${$L.l2491}` : "",
             grouped().length ? `${$L.l2669} ${grouped().join(", ")}` : "",
@@ -1767,6 +1779,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
         draw();
     };
 
+    /** formats handed over by Apply to query to the run it starts (that run's new columns reset the grid) */
+    let carryFormats: Record<string, Fmt> | null = null;
     const reset = () => {
         state.remote = false;
         state.computed = [];
@@ -2874,6 +2888,8 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                     next.columns.every((c, i) => c.name == a.columns[i]?.name && c.type == a.columns[i]?.type);
                 a = next;
                 if (!same) reset();
+                // the run Apply to query started: its columns keep the formats they had in the grid
+                if (carryFormats) ((state.formats = { ...carryFormats }), (carryFormats = null));
                 state.count = next.loaded;
                 refresh();
             } else if (next.loaded != a.loaded || next.loading != a.loading) {
@@ -3118,8 +3134,19 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 disabled={a.loading || state.remote || !stepsSummary()}
                                 title={$L.l3126}
                                 onclick={async () => {
-                                    if (await a.onToSql!(transformSql(), stepsSummary())) {
+                                    // number formats (24.9 %) follow their columns into the new query, under the
+                                    // names it gives them; the rest of the steps are in the SQL now
+                                    const g = grouped(),
+                                        formats = Object.fromEntries(
+                                            Object.entries(state.formats).map(([k, f]) => [
+                                                g.length ? labelOf(k) : (state.labels[k] ?? k),
+                                                f,
+                                            ]),
+                                        );
+                                    if (await a.onToSql!(transformSql(true), stepsSummary())) {
                                         reset();
+                                        state.formats = { ...formats };
+                                        carryFormats = formats;
                                         m.redraw();
                                     }
                                 }}

@@ -1496,6 +1496,10 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<string>("Department")
                         .HasColumnType("text");
 
+                    b.Property<string>("GeneralAccess")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Glossary")
                         .HasColumnType("text");
 

@@ -50,7 +50,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
 
         /// <summary>Column-level lineage of a CREATE … AS SELECT / INSERT … SELECT / SELECT: each output column's source table columns.</summary>
         public Task<ColumnLineageResponse> ColumnLineageAsync(string sql, string dialect, CancellationToken cancellationToken = default) =>
-            PostAsync<ColumnLineageResponse>("/column-lineage", new ColumnLineageRequest { Sql = sql, Dialect = dialect }, cancellationToken);
+            PostAsync<ColumnLineageResponse>("/column-lineage", new ColumnLineageRequest { Sql = sql, Dialect = SqlGlotDialect.Of(dialect) }, cancellationToken);
 
         public Task<LineageResponse> ExtractLineageAsync(LineageRequest request, CancellationToken cancellationToken = default) =>
             PostAsync<LineageResponse>("/lineage", request, cancellationToken);
@@ -285,7 +285,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         try
         {
             // the service needs a schema object (an empty one checks syntax only)
-            var v = await ValidateAsync(new ValidateRequest { Sql = sql, Dialect = dialect, Schema = new() }, cancellationToken);
+            var v = await ValidateAsync(new ValidateRequest { Sql = sql, Dialect = SqlGlotDialect.Of(dialect), Schema = new() }, cancellationToken);
             var first = v?.Errors?.FirstOrDefault(e => e?.Contains("Syntax error", StringComparison.OrdinalIgnoreCase) == true);
             if (v == null || v.Valid || first == null) return writeMessage;
             var at = Regex.Match(first, @"Line (\d+), Col: (\d+)");
@@ -370,8 +370,23 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
     #region C# Models
     public class SQLRequest
     {
+        private string _dialect = "mysql";
         [JsonPropertyName("sql")] public string Sql { get; set; }
-        [JsonPropertyName("dialect")] public string Dialect { get; set; } = "mysql";
+        /// <summary>sqlglot's dialect name: platform names that differ from it ("postgresql", "sqlserver", "googlesql") are mapped.</summary>
+        [JsonPropertyName("dialect")] public string Dialect { get => _dialect; set => _dialect = SqlGlotDialect.Of(value); }
+    }
+
+    public static class SqlGlotDialect
+    {
+        public static string Of(string? dialect) => (dialect ?? "").Trim().ToLowerInvariant() switch
+        {
+            "" => "mysql",
+            "postgresql" or "pg" or "postgre" => "postgres",
+            "sqlserver" or "mssql" or "sql server" or "azuresql" => "tsql",
+            "googlesql" or "bq" => "bigquery",
+            "spark" or "sparksql" => "spark",
+            var d => d,
+        };
     }
 
     public class TranspileRequest

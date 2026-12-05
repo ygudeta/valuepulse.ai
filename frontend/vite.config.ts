@@ -3,6 +3,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfig from "./tsconfig.json";
+import { guidePlugin } from "./guide.plugin";
 
 function tailwindcssWithViteCssHmr() {
     return tailwindcss().map((plugin) => {
@@ -15,7 +16,7 @@ function tailwindcssWithViteCssHmr() {
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), "");
     return {
-        plugins: [basicSsl(), ...tailwindcssWithViteCssHmr()],
+        plugins: [basicSsl(), ...tailwindcssWithViteCssHmr(), guidePlugin()],
         server: {
             port: Number(env.VITE_SERVER_PORT),
             host: env.VITE_SERVER_HOST,

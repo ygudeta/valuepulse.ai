@@ -36,6 +36,8 @@ export type WorkDoc = {
     sheets?: Array<unknown>;
     researched?: Array<string>;
     seconds?: number;
+    /** the WorkIQ copies saved from the chat, kept on the chat's turn by the server (so a reload still offers "Open") */
+    saved?: Partial<Record<Format, { id: string; name: string }>>;
 };
 type WorkSlide = {
     layout: string;
@@ -105,6 +107,8 @@ export const workPanel = {
     downloading: null as Format | null,
     /** saved copies in WorkIQ, per document and format */
     saved: {} as Record<string, Partial<Record<Format, { id: string; name: string }>>>,
+    /** the chat the open document belongs to: a save is remembered on its turn */
+    threadId: null as string | null,
     /** a Work request was sent: open the panel now, with what we know of the format */
     startBuild(start: Partial<WorkProgress>) {
         this.doc = null;
@@ -118,6 +122,8 @@ export const workPanel = {
     },
     show(doc: WorkDoc) {
         this.building = null;
+        // copies saved before (this session or an earlier one) keep showing as saved
+        if (doc.saved) this.saved[keyOf(doc)] = { ...doc.saved, ...this.saved[keyOf(doc)] };
         if (this.doc && keyOf(this.doc) == keyOf(doc)) return;
         this.doc = doc;
         this.index = 0;
@@ -148,9 +154,15 @@ const fileName = (d: WorkDoc, f: Format) => `${(d.title || "PulseIQ").replace(/[
 const iconOf = (f: Format) =>
     f == "pdf" ? "vp:i-[hugeicons--pdf-02]" : f == "pptx" ? "vp:i-[hugeicons--ppt-02]" : f == "xlsx" ? "vp:i-[hugeicons--xls-02]" : "vp:i-[hugeicons--doc-02]";
 const nativeOf = (d: WorkDoc): Format => (d.kind == "deck" ? "pptx" : d.kind == "workbook" ? "xlsx" : "docx");
+/** "1 source", "3 sources" */
+const nOf = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n == 1 ? one : many}`;
 /** what the file holds, in a few words: "12 slides", "1,800 words", "4 tabs" */
 const sizeOf = (d: WorkDoc) =>
-    d.kind == "deck" ? `${slidesOf(d).length} ${$L.l2908}` : d.kind == "workbook" ? `${d.grid?.length ?? 0} ${$L.l1271}` : `${words(d).toLocaleString()} ${$L.l2909}`;
+    d.kind == "deck"
+        ? nOf(slidesOf(d).length, $L.l6101, $L.l2908)
+        : d.kind == "workbook"
+          ? nOf(d.grid?.length ?? 0, $L.l6103, $L.l1271)
+          : nOf(words(d), $L.l6102, $L.l2909);
 const words = (d: WorkDoc) => `${d.summary ?? ""} ${d.sections.map((s) => `${s.heading} ${s.markdown}`).join(" ")}`.split(/\s+/).filter(Boolean).length;
 
 /* ---------------------------------------------------------------- text */
@@ -414,7 +426,9 @@ const SlideView: m.Component<{ slide: WorkSlide; doc: WorkDoc; n: number }> = {
                         <div data-chart-box>
                             {(s.chart?.title || s.chart?.unit) && (
                                 <p data-chart-title>
-                                    {s.chart?.title} {s.chart?.unit ? `(${s.chart.unit})` : ""}
+                                    {s.chart?.title}{" "}
+                                    {/* "Thrombosis rate by diagnosis, %" already names its unit: no "(%)" after it */}
+                                    {s.chart?.unit && !(s.chart.title ?? "").toLowerCase().includes(s.chart.unit.toLowerCase()) ? `(${s.chart.unit})` : ""}
                                 </p>
                             )}
                             {s.chart && m(ChartView, { chart: s.chart })}
@@ -638,7 +652,22 @@ const DocPages: m.ClosureComponent<{ doc: WorkDoc }> = () => {
         pages = out.filter((p) => p.length).map((p) => p.join(""));
         m.redraw();
     };
+    // the letter page (816 px) is scaled to the panel's width, at most 85 %: at 1440 px with the chat beside it the panel
+    // is narrower than the page, which used to overflow and clip the page's right side
+    let fit: ResizeObserver | undefined;
     return {
+        oncreate: ({ dom }) => {
+            const box = (dom.parentElement ?? dom) as HTMLElement;
+            const apply = () => {
+                const cs = getComputedStyle(box),
+                    room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                if (room > 0) (dom as HTMLElement).style.setProperty("--doc-zoom", String(Math.max(0.3, Math.min(0.85, room / PAGE_W))));
+            };
+            fit = new ResizeObserver(apply);
+            fit.observe(box);
+            apply();
+        },
+        onremove: () => fit?.disconnect(),
         view: ({ attrs: { doc } }) => {
             const html = docHtml(doc);
             return (
@@ -772,9 +801,14 @@ const PHASES: Array<[WorkProgress["phase"], string]> = [
     ["write", $L.l2929],
     ["build", $L.l2930],
 ];
-const favicon = (url?: string) => {
+export const favicon = (url?: string) => {
     try {
-        return `https://www.google.com/s2/favicons?domain=${new URL(url!).hostname}&sz=32`;
+        const host = new URL(url!).hostname;
+        // our own sources (the 360 product, the catalog) link to this app: Google has no icon for localhost or a
+        // private host, so every Work run logged a 404; those get no picture
+        if (host == location.hostname || host == "localhost" || !host.includes(".") || /^(127\.|10\.|192\.168\.)/.test(host))
+            return undefined;
+        return `https://www.google.com/s2/favicons?domain=${host}&sz=32`;
     } catch {
         return undefined;
     }
@@ -959,8 +993,8 @@ export const BuildSteps: m.Component<{ b: WorkProgress; live?: string }> = {
                                 <div data-build-research>
                                     <small>
                                         {done} / {b.questions.length} {$L.l2933}
-                                        {b.sources.length > 0 && ` · ${b.sources.length} ${$L.l2934}`}
-                                        {b.tables.length > 0 && ` · ${b.tables.length} ${$L.l2935}`}
+                                        {b.sources.length > 0 && ` · ${nOf(b.sources.length, $L.l6104, $L.l2934)}`}
+                                        {b.tables.length > 0 && ` · ${nOf(b.tables.length, $L.l6105, $L.l2935)}`}
                                     </small>
                                     <ul>
                                         {b.questions.map((q) => (
@@ -1288,12 +1322,18 @@ const save = async (panel: HTMLElement | null, d: WorkDoc, f: Format) => {
             const [up] = await WorkIq.api.upload([new File([blob], fileName(d, f), { type: "application/pdf" })]);
             file = up ? { id: String(up.id), name: up.name } : undefined;
         } else {
-            const res: any = await $U.http.query({ method: "POST", url: "/pulseiq/work/save", body: { doc: d, format: f } } as any);
+            const res: any = await $U.http.query({ method: "POST", url: "/pulseiq/work/save", body: { doc: d, format: f, threadId: workPanel.threadId } } as any);
             const up = res?.data ?? res;
             file = up?.id ? { id: String(up.id), name: up.name } : undefined;
         }
         if (!file) throw new Error($L.l2906);
         (workPanel.saved[keyOf(d)] ??= {})[f] = file;
+        d.saved = { ...d.saved, [f]: file };
+        // the PDF is uploaded from here, so tell the chat's turn about it too (the Office formats are recorded by /save)
+        if (f == "pdf" && workPanel.threadId)
+            $U.http
+                .query({ method: "POST", url: "/pulseiq/work/saved", body: { doc: d, format: f, threadId: workPanel.threadId, id: file.id, name: file.name }, background: true } as any)
+                .catch(() => undefined);
         $U.toast.open({ type: "success", message: `${$L.l2907}: ${file.name}` });
     } catch (e) {
         console.error(e);
@@ -1311,7 +1351,8 @@ export const WorkFileCard: m.Component<{ doc: WorkDoc }> = {
         const f = doc.format,
             count = sizeOf(doc),
             open = workPanel.doc && keyOf(workPanel.doc) == keyOf(doc),
-            saved = workPanel.saved[keyOf(doc)]?.[f];
+            // saved this session, or before (the chat's turn remembers it)
+            saved = workPanel.saved[keyOf(doc)]?.[f] ?? doc.saved?.[f];
         return (
             <div data-work-card data-format={f} data-open={open}>
                 <button type="button" data-work-card-main onclick={() => workPanel.show(doc)}>
@@ -1320,7 +1361,7 @@ export const WorkFileCard: m.Component<{ doc: WorkDoc }> = {
                         <b>{fileName(doc, f)}</b>
                         <small>
                             {kindLabel(doc)} · {count}
-                            {doc.sources.length ? ` · ${doc.sources.length} ${$L.l2910}` : ""}
+                            {doc.sources.length ? ` · ${nOf(doc.sources.length, $L.l6100, $L.l2910)}` : ""}
                         </small>
                     </span>
                     <em>{open ? $L.l1968 : $L.l1445}</em>

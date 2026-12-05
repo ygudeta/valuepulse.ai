@@ -362,7 +362,9 @@ const Trust: m.Component<{ board: any }> = {
                 </span>
             )}
             {board.products?.map((p: string) => (
-                <span data-product>{p}</span>
+                <span data-product title={p}>
+                    {p}
+                </span>
             ))}
         </div>
     ),
@@ -525,11 +527,19 @@ export const BIBoardsList: m.ClosureComponent = () => {
             },
         ];
     getFreshList();
-    let thumbnails = false;
+    let thumbnails = false,
+        // the boards as last listed without a search: a search narrows the list on the server, and "Update all
+        // thumbnails" is about every board (it vanished when a search matched nothing)
+        unsearched: Array<any> = [];
     const editable = () =>
-        (biboardsState.data ?? [])
+        (biboardsState.params?.search ? unsearched : (unsearched = biboardsState.data ?? []))
             .filter((b: any) => $U.auth.can($A.permissions.biBoardUpdate, $A.scopes.bi, b))
-            .map((b: any) => ({ id: String(b.id), name: String(b.name ?? b.id) }));
+            .map((b: any) => ({
+                id: String(b.id),
+                name: String(b.name ?? b.id),
+                // a picture that would never be shown isn't worth capturing (the window says why)
+                skip: b.pictureSafe === false ? (b.pictureWhy == "unknown" ? $L.l6301 : $L.l6300) : undefined,
+            }));
     return {
         view: () => {
             const selections = biboardsState.selection?.get(),
@@ -767,14 +777,30 @@ export const BIBoardsList: m.ClosureComponent = () => {
                         ? /** Skeleton List */
                           m(SkeletonBIBoards)
                         : !biboardsState.data?.length
-                          ? /** No Data */
-                            m(NoData, { state: biboardsState })
+                          ? /** No Data (a search with no match says so; the generic "Nothing to see here" read as broken) */
+                            biboardsState.params?.search
+                            ? <p data-board-none>{$L.l6430.replace("%s%", String(biboardsState.params.search))}</p>
+                            : m(NoData, { state: biboardsState })
                           : (() => {
                                 const boards = biboardsState
                                     .data!.filter((b) => inScope(b, ui.scope))
                                     .filter((b) => !ui.warningsOnly || !!(b as any).warnings?.length)
                                     .filter((b: any) => !ui.audience || !!b.audiences?.includes(ui.audience))
                                     .filter((b: any) => !ui.product || !!b.products?.includes(ui.product))
+                                    // "Find a dashboard": the server filters too; this keeps the cards honest while a
+                                    // search is in flight (and against a server that ignores the term)
+                                    .filter((b: any) => {
+                                        const words = String(biboardsState.params?.search ?? "")
+                                            .toLowerCase()
+                                            .split(/\s+/)
+                                            .filter(Boolean);
+                                        if (!words.length) return true;
+                                        const text = [b.name, b.description, ...(b.tabs ?? [])]
+                                            .filter(Boolean)
+                                            .join(" ")
+                                            .toLowerCase();
+                                        return words.every((w) => text.includes(w));
+                                    })
                                     .sort((a: any, b: any) =>
                                         String(b.updated ?? b.created).localeCompare(String(a.updated ?? a.created)),
                                     );
@@ -799,17 +825,22 @@ export const BIBoardsList: m.ClosureComponent = () => {
                                         content,
                                     );
                                 };
-                                const preview = (board: any) =>
-                                    board.outline?.length ? (
+                                // the layout sketch by default; the stored picture only when the server says this viewer
+                                // may see it (picture-safe data, fresh picture); one theme's picture serves both
+                                const preview = (board: any) => {
+                                    const shot =
+                                        board.thumbnail == "picture" &&
+                                        ($V.storage.theme_dark
+                                            ? board.images?.dark || board.images?.light
+                                            : board.images?.light || board.images?.dark);
+                                    return shot ? (
+                                        <div data-board-shot style={`background-image:url(${shot})`} />
+                                    ) : board.outline?.length ? (
                                         m(BIBoardMiniature, { outline: board.outline, palette: board.palette })
-                                    ) : board.images?.light || board.images?.dark ? (
-                                        <div
-                                            data-board-shot
-                                            style={`background-image:url(${$V.storage.theme_dark ? board.images?.dark : board.images?.light})`}
-                                        />
                                     ) : (
                                         <i data-board-empty class={$A.icons.ui.chartDT} />
                                     );
+                                };
                                 const menu = (board: any) => (
                                     <div data-board-actions onclick={(e: Event) => e.preventDefault()}>
                                         {m(BIBoardOptions, {

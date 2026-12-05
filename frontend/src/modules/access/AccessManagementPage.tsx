@@ -2,6 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
+import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
 import { AddPermissions, permKey, scopesToKeys, keysToScopes } from "@modules/access/AddPermissions";
 import type { PermissionArea } from "@modules/access/AddPermissions";
@@ -10,6 +11,7 @@ import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
+import { AccessDefaultSetting } from "@modules/access/AccessDefaultSetting";
 import { entra, liveSearch, EntraChip, directoryIcon } from "@modules/access/EntraDirectory";
 import type { EntraPerson, EntraGroupHit, DirectorySource } from "@modules/access/EntraDirectory";
 import { UserUpsert } from "@modules/users/UserUpsert";
@@ -45,8 +47,12 @@ type UserRow = {
     added: number;
 };
 type UserDetail = {
-    user: { id: string; name: string; email: string; status: string; image?: string; you?: boolean };
+    user: { id: string; name: string; email: string; status: string; image?: string; you?: boolean; kind?: string };
     roles: Array<{ id: string; name: string; description?: string; primary: boolean; permissions: number }>;
+    /** their name can be changed by you (yours, or someone below you) */
+    canRename?: boolean;
+    /** you can deactivate / reactivate them (never yourself; the last administrator stays, checked by the server) */
+    canChangeStatus?: boolean;
     teams: Array<{ key: string; name: string; type: string; direct: boolean; everyone: boolean; permissions: number }>;
     areas: Array<{
         key: string;
@@ -134,9 +140,10 @@ type RoleRow = {
     members: number;
     permissions: number;
     technical: boolean;
+    builtIn?: boolean;
 };
 type RoleDetail = {
-    role: { id: string; name: string; description?: string; status: string; technical: boolean };
+    role: { id: string; name: string; description?: string; status: string; technical: boolean; builtIn?: boolean };
     members: Array<{ id: string; name: string; email: string; status: string; primary: boolean }>;
     permissions: Record<string, Array<string>>;
     catalog: Array<PermissionArea>;
@@ -180,8 +187,9 @@ export const Modal: m.Component<{
         (dom.querySelector("input:not([type=checkbox]):not([type=radio]), textarea") as HTMLElement | null)?.focus();
     },
     onremove: ({ dom }) => document.removeEventListener("keydown", (dom as any)._esc),
+    // the backdrop handler must not return false: Mithril would preventDefault every click inside (checkboxes never tick)
     view: ({ attrs, children }) => (
-        <div data-am-modal onclick={(e: Event) => e.target == e.currentTarget && attrs.onclose()}>
+        <div data-am-modal onclick={(e: Event) => { if (e.target == e.currentTarget) attrs.onclose(); }}>
             <section data-wide={attrs.wide ? "" : undefined} data-tone={attrs.tone} role="dialog" aria-modal="true">
                 <header>
                     {attrs.icon && (
@@ -373,7 +381,8 @@ const PeoplePicker: m.ClosureComponent<{
     const pickedEntra = new Map<string, EntraPerson>();
     entra.connected().then((c) => ((directory = c), m.redraw()));
     api<Array<UserRow>>("/access/users")
-        .then((r) => (people = r))
+        // the provider's support account is never offered as a teammate (it is managed under Support access)
+        .then((r) => (people = r.filter((p) => !/@support\.valuepulse\.invalid$/i.test(p.email ?? ""))))
         .catch((e) => (error = errorOf(e)))
         .finally(m.redraw);
     return {
@@ -713,7 +722,6 @@ const ConfirmDelete: m.ClosureComponent<{
                 Modal,
                 {
                     title: $L.l4326.replace("%what%", attrs.what),
-                    subtitle: $L.l4452,
                     icon: "vp:i-[hugeicons--delete-02]",
                     tone: "danger",
                     onclose: attrs.onclose,
@@ -968,7 +976,20 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         q = "",
         open = new Set<string>(),
         wizard = false,
-        rolePicker = false;
+        rolePicker = false,
+        // account changes: the name being edited, and the deactivate / reactivate confirmation
+        nameDraft: string | null = null,
+        statusAsk = false,
+        accountBusy = false,
+        accountError = "";
+    const setProfile = (body: { name?: string; status?: string }) => {
+        accountBusy = true;
+        accountError = "";
+        return api<UserDetail>(`/access/users/${attrs.id}/profile`, "PUT", body)
+            .then((r) => ((d = r), (nameDraft = null), (statusAsk = false)))
+            .catch((e) => (accountError = errorOf(e)))
+            .finally(() => ((accountBusy = false), m.redraw()));
+    };
     const load = () =>
         api<UserDetail>(`/access/users/${attrs.id}`)
             .then((r) => (d = r))
@@ -1042,7 +1063,114 @@ const UserPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 <dd>{d.total}</dd>
                             </div>
                         </dl>
+                        {(d.canRename || d.canChangeStatus) && (
+                            <span data-head-actions>
+                                {d.canRename && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-sm"
+                                        onclick={() => ((nameDraft = u.name), (accountError = ""))}
+                                    >
+                                        <i class="vp:i-[hugeicons--edit-02]" /> {$L.l6000}
+                                    </button>
+                                )}
+                                {d.canChangeStatus && (
+                                    <button
+                                        type="button"
+                                        class={`vp:btn vp:btn-sm ${u.status == "active" ? "vp:btn-outline vp:btn-error" : ""}`}
+                                        onclick={() => ((statusAsk = true), (accountError = ""))}
+                                    >
+                                        <i
+                                            class={
+                                                u.status == "active"
+                                                    ? "vp:i-[hugeicons--user-block-01]"
+                                                    : "vp:i-[hugeicons--user-check-01]"
+                                            }
+                                        />{" "}
+                                        {u.status == "active" ? $L.l6001 : $L.l6002}
+                                    </button>
+                                )}
+                            </span>
+                        )}
                     </header>
+                    {nameDraft != null &&
+                        m(
+                            Modal,
+                            {
+                                title: $L.l6017.replace("%name%", u.name),
+                                icon: "vp:i-[hugeicons--edit-02]",
+                                onclose: () => (nameDraft = null),
+                                footer: [
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-sm"
+                                        onclick={() => (nameDraft = null)}
+                                    >
+                                        {$L.l4312}
+                                    </button>,
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-primary vp:btn-sm"
+                                        disabled={accountBusy || !nameDraft.trim() || nameDraft.trim() == u.name}
+                                        onclick={() => setProfile({ name: nameDraft!.trim() })}
+                                    >
+                                        {accountBusy && <i class={$A.icons.ui.spinnerRing} />} {$L.l047}
+                                    </button>,
+                                ],
+                            },
+                            <div data-form>
+                                <label>
+                                    <span>{$L.l064}</span>
+                                    <input
+                                        class="vp:input vp:w-full vp:input-sm"
+                                        maxlength={100}
+                                        value={nameDraft}
+                                        oninput={(e: Event) => (nameDraft = (e.target as HTMLInputElement).value)}
+                                    />
+                                    {!nameDraft.trim() && <small data-field-error>{$L.l6013}</small>}
+                                </label>
+                                <label>
+                                    <span>{$L.l204}</span>
+                                    <input class="vp:input vp:w-full vp:input-sm" value={u.email} disabled />
+                                    {/* email is the sign-in identity (and the Entra / Google link): not editable here */}
+                                    <small>{$L.l6007}</small>
+                                </label>
+                                {accountError && <p data-error>{accountError}</p>}
+                            </div>,
+                        )}
+                    {statusAsk &&
+                        m(
+                            Modal,
+                            {
+                                title: (u.status == "active" ? $L.l6003 : $L.l6005).replace("%name%", u.name),
+                                subtitle: u.status == "active" ? $L.l6004 : $L.l6006,
+                                icon:
+                                    u.status == "active"
+                                        ? "vp:i-[hugeicons--user-block-01]"
+                                        : "vp:i-[hugeicons--user-check-01]",
+                                tone: u.status == "active" ? "danger" : undefined,
+                                onclose: () => (statusAsk = false),
+                                footer: [
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-sm"
+                                        onclick={() => (statusAsk = false)}
+                                    >
+                                        {$L.l4312}
+                                    </button>,
+                                    <button
+                                        type="button"
+                                        class={`vp:btn vp:btn-sm ${u.status == "active" ? "vp:btn-error" : "vp:btn-primary"}`}
+                                        disabled={accountBusy}
+                                        onclick={() => setProfile({ status: u.status == "active" ? "disabled" : "active" })}
+                                    >
+                                        {accountBusy && <i class={$A.icons.ui.spinnerRing} />}{" "}
+                                        {u.status == "active" ? $L.l6001 : $L.l6002}
+                                    </button>,
+                                ],
+                            },
+                            accountError ? <p data-error>{accountError}</p> : null,
+                        )}
                     <nav data-tabs>
                         {[
                             ["permissions", $L.l092],
@@ -1431,10 +1559,11 @@ const TeamsSection: m.ClosureComponent = () => {
                                       </td>
                                       <td>
                                           {t.members}
+                                          {/* cell captions are their own line, so no leading "·"; singular for one */}
                                           {t.maintainers > 0 && (
                                               <small>
-                                                  {" "}
-                                                  · {t.maintainers} {$L.l4360}
+                                                  {t.maintainers}{" "}
+                                                  {t.maintainers == 1 ? $L.l4322.toLowerCase() : $L.l4360}
                                               </small>
                                           )}
                                       </td>
@@ -1630,15 +1759,15 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                             <div data-tools>
                                 <p data-explain>{$L.l4368}</p>
                                 <span data-tools-actions>
-                                    {d.canEdit && !t.everyone && (directory || (d.entraGroups ?? []).length > 0) && (
+                                    {d.canEdit && !t.everyone && (
                                         <button
                                             type="button"
                                             class="vp:btn vp:btn-sm"
                                             disabled={!directory}
-                                            title={directory ? "" : `${$L.l5933} ${$L.l5985}`}
+                                            title={directory ? "" : $L.l6012}
                                             onclick={() => (linker = true)}
                                         >
-                                            {sources.entra && sources.google ? (
+                                            {sources.entra == sources.google ? (
                                                 <>
                                                     <i class={directoryIcon("entra")} />
                                                     <i class={directoryIcon("google")} /> {$L.l5988}
@@ -1665,6 +1794,7 @@ const TeamPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                     )}
                                 </span>
                             </div>
+                            {d.canEdit && !t.everyone && !directory && <small data-link-hint>{$L.l6012}</small>}
                             {(["entra", "google"] as const).map((src) => {
                                 const links = (d!.entraGroups ?? []).filter((g) => (g.source ?? "entra") == src);
                                 return (
@@ -2063,6 +2193,11 @@ const RolesSection: m.ClosureComponent = () => {
                                               <em data-kind={r.technical ? "technical" : "business"}>
                                                   {r.technical ? $L.l4385 : $L.l4386}
                                               </em>
+                                              {r.builtIn && (
+                                                  <em data-kind="builtin" title={$L.l6009}>
+                                                      {$L.l6008}
+                                                  </em>
+                                              )}
                                           </span>
                                       </td>
                                       <td>{r.members}</td>
@@ -2175,6 +2310,11 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 <em data-kind={r.technical ? "technical" : "business"}>
                                     {r.technical ? $L.l4385 : $L.l4386}
                                 </em>
+                                {r.builtIn && (
+                                    <em data-kind="builtin" title={$L.l6009}>
+                                        {$L.l6008}
+                                    </em>
+                                )}
                             </h2>
                             <small>{r.description}</small>
                         </div>
@@ -2309,7 +2449,7 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                     <span>{$L.l064}</span>
                                     <input
                                         class="vp:input vp:w-full vp:input-sm"
-                                        disabled={!d.canEdit}
+                                        disabled={!d.canEdit || !!r.builtIn}
                                         value={form.name}
                                         oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
                                     />
@@ -2325,6 +2465,11 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                         }
                                     />
                                 </label>
+                                {r.builtIn && (
+                                    <p data-hint>
+                                        <i class="vp:i-[hugeicons--lock]" /> {$L.l6009}
+                                    </p>
+                                )}
                                 {d.canEdit && (
                                     <div>
                                         <button
@@ -2403,24 +2548,42 @@ const RolePage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
 
 export const AccessManagementPage: m.Component = {
     view: () => {
-        const section = (m.route.param("section") as string) || "users",
-            id = m.route.param("id") as string | undefined;
-        const nav: Array<[string, string, string]> = [
-            ["users", $L.l037, "vp:i-[hugeicons--user-multiple]"],
-            ["teams", $L.l4334, "vp:i-[hugeicons--user-group]"],
-            ["roles", $L.l036, "vp:i-[hugeicons--user-shield-01]"],
-            ["domains", $L.l5125, "vp:i-[hugeicons--building-03]"],
-            ["requests", $L.l4398, "vp:i-[hugeicons--key-01]"],
-            ["data", $L.l4306, "vp:i-[hugeicons--database-locked]"],
+        // only the sections the person can open (the same checks the server makes), so nobody lands on 403s
+        const can = (p: string, sc: string) => $U.auth.can(p, sc),
+            people =
+                can($A.permissions.usersList, $A.scopes.users) ||
+                can($A.permissions.rolesList, $A.scopes.roles) ||
+                can($A.permissions.governancePage, $A.scopes.governance),
+            directory = can($A.permissions.usersList, $A.scopes.users) || can($A.permissions.rolesList, $A.scopes.roles),
+            company = can($A.permissions.companyUpdate, $A.scopes.company);
+        const all: Array<[string, string, string, boolean]> = [
+            ["users", $L.l037, "vp:i-[hugeicons--user-multiple]", people],
+            ["teams", $L.l4334, "vp:i-[hugeicons--user-group]", true],
+            ["roles", $L.l036, "vp:i-[hugeicons--user-shield-01]", people],
+            ["domains", $L.l5125, "vp:i-[hugeicons--building-03]", true],
+            ["requests", $L.l4398, "vp:i-[hugeicons--key-01]", true],
+            ["data", $L.l4306, "vp:i-[hugeicons--database-locked]", true],
             // who holds access to products and connections, for how long, and whether they use it (was Settings → Governance)
-            ...($U.auth.can($A.permissions.governancePage, $A.scopes.governance)
-                ? [["risk", $L.l854, "vp:i-[hugeicons--security-lock]"] as [string, string, string]]
-                : []),
-            ["security", $L.l5460, "vp:i-[hugeicons--shield-key]"],
-            ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]"],
-            ["support", $L.l5664, "vp:i-[hugeicons--customer-support]"],
-            ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]"],
+            [
+                "risk",
+                $L.l854,
+                "vp:i-[hugeicons--security-lock]",
+                can($A.permissions.governancePage, $A.scopes.governance),
+            ],
+            ["security", $L.l5460, "vp:i-[hugeicons--shield-key]", directory],
+            ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]", directory],
+            ["support", $L.l5664, "vp:i-[hugeicons--customer-support]", company],
+            ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]", can($A.permissions.roleUpdate, $A.scopes.roles) || company],
         ];
+        const nav = all.filter((x) => x[3]),
+            asked = m.route.param("section") as string | undefined,
+            section = asked || nav[0]?.[0] || "teams",
+            id = m.route.param("id") as string | undefined,
+            // everyone may open their own user page; other closed sections say so instead of loading forever
+            allowed =
+                section == "departments" ||
+                nav.some((x) => x[0] == section) ||
+                (section == "users" && !!id && id == String($V.user.me?.id ?? ""));
         return m(
             PageWrapper,
             { className: "AccessManagementPage" },
@@ -2448,7 +2611,14 @@ export const AccessManagementPage: m.Component = {
                     </ul>
                 </aside>
                 <main>
-                    {section == "risk"
+                    {!allowed
+                        ? m(PagePlaceholder, {
+                              theme: "info",
+                              icon: "vp:i-[hugeicons--lock]",
+                              title: $L.l6010,
+                              description: $L.l6011,
+                          })
+                        : section == "risk"
                         ? $U.auth.can($A.permissions.productPermissionsList, $A.scopes.products)
                             ? m(AccessRisk, { key: "risk" })
                             : m(PagePlaceholder, {
@@ -2473,7 +2643,11 @@ export const AccessManagementPage: m.Component = {
                                           newProduct: m.route.param("new") as string | undefined,
                                       })
                                     : section == "data"
-                                      ? m(DataAccessSection, { key: "data" })
+                                      ? [
+                                            // the company's default General access for new products (governance setting)
+                                            m(AccessDefaultSetting, { key: "access-default" }),
+                                            m(DataAccessSection, { key: "data" }),
+                                        ]
                                       : section == "users"
                                         ? id
                                             ? m(UserPage, { id, key: `u${id}` })

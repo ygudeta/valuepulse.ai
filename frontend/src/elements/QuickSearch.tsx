@@ -4,6 +4,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { DialogControls } from "@elements/DialogControls";
+import { helpHref, searchDocs } from "@modules/help/helpDocs";
 
 /**
  * ⌘K / Ctrl K: one search box for everything a person can open, on the same engine as enterprise search (stemming,
@@ -42,6 +43,7 @@ const GROUPS: Array<[string, string, string]> = [
     ["people", "People", "vp:i-[hugeicons--user]"],
     ["chats", $L.l5574, "vp:i-[hugeicons--bubble-chat]"],
     ["workflows", $L.l5575, "vp:i-[hugeicons--workflow-square-01]"],
+    ["docs", $L.l6559, "vp:i-[solar--book-2-linear]"],
 ];
 const KIND_ICON: Record<string, string> = {
     recording: "vp:i-[hugeicons--video-01]",
@@ -153,10 +155,12 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
         loading = true;
         m.redraw();
         const get = (url: string, params?: any) => $U.http.query<any>({ url, params, background: true } as any).catch(() => null);
-        const [everything, chats, flows] = await Promise.all([
+        const [everything, chats, flows, docs] = await Promise.all([
             get(`/search/everything?q=${encodeURIComponent(q)}&rerank=off`),
             canChats() ? get($V.api.endpoints.threads.collection, { search: q, limit: 5 }) : null,
             canFlows() ? get($V.api.endpoints.workflows.collection, { search: q, limit: 5 }) : null,
+            // the user guide shipped with the app (searched in the browser, no API call)
+            searchDocs(q, 5).catch(() => []),
         ]);
         if (mine != seq) return; // a newer search is on its way
         const next: Array<Group> = [];
@@ -170,6 +174,8 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
         if (chatItems.length) next.push({ key: "chats", title: $L.l5574, items: chatItems });
         const flowItems = listOf(flows).slice(0, 5).map((w: any) => ({ kind: "workflow", id: String(w.id), name: w.initiative || w.name || "Workflow", subtitle: ["Workflow", w.type == "access" ? "access request" : w.type, w.status, w.product?.name].filter(Boolean).join(" · "), group: "workflows" }));
         if (flowItems.length) next.push({ key: "workflows", title: $L.l5575, items: flowItems });
+        const docItems = docs.map((d) => ({ kind: "doc", id: d.id, name: d.title, subtitle: [$L.l6559, d.group].filter(Boolean).join(" · "), snippet: d.snippet, route: helpHref(d.id), group: "docs" }));
+        if (docItems.length) next.push({ key: "docs", title: $L.l6559, items: docItems });
         groups = next;
         corrected = everything?.correctedFrom ? { shown: everything.display, typed: everything.correctedFrom } : null;
         if (filter != "all" && !groups.some((g) => g.key == filter)) filter = "all";

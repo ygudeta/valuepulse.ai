@@ -3,11 +3,11 @@ title: "Request access to a data product"
 description: "Ask for read-only, time-bound access to a product or asset you can see but not query."
 ---
 
-Some products are visible to you but their data isn't, for example **Confidential** and **Restricted** products. You can ask for read-only access for a set time. The product's owner or an access approver decides, and approved access ends on its own.
+Some products are visible to you but their data isn't, for example products whose General access is **Restricted**, and **Confidential** products. You can ask for read-only access for a set time. The product's owner or an access approver decides, and approved access ends on its own.
 
 ## Before you start
 
-- You must be able to see the product (it appears on the **Products** page or in search).
+- You must be able to see the product (it appears on the **Products** page or in search). A **Restricted** product still shows its name, description, owner and sensitivity there, even before you have access.
 - If you can already query the product, there's nothing to request.
 
 ## Steps

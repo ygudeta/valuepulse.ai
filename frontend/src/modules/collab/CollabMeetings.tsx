@@ -83,8 +83,8 @@ const NewMeetingDialog: m.ClosureComponent<NewAttrs> = ({ attrs }) => {
     return {
         onremove: () => answered || ((answered = true), attrs.done(null)),
         view: () => (
-            <article data-collab-new>
-                <h3>{$L.l3189}</h3>
+            <article data-collab-new role="dialog" aria-modal="true" aria-labelledby="collab-new-meeting-title">
+                <h3 id="collab-new-meeting-title">{$L.l3189}</h3>
                 <label>
                     <span>{$L.l3190}</span>
                     <input
@@ -193,12 +193,29 @@ const NewMeetingDialog: m.ClosureComponent<NewAttrs> = ({ attrs }) => {
     };
 };
 
+/**
+ * The invite delivery log ("Email sent to 2. 2 address(es) outside collab.local weren't emailed (no outbound relay).
+ * Added to 3 calendar(s).") is for the server log, not people: a short status, and only when something needs a look
+ * (someone wasn't emailed, or delivery failed). Null when everything went out.
+ */
+export const inviteStatus = (log?: string | null): string | null => {
+    if (!log) return null;
+    const parts: Array<string> = [];
+    const outside = Number(/(\d+) address\(es\) (?:are )?outside/.exec(log)?.[1] ?? 0);
+    if (/Email not sent/i.test(log)) parts.push($L.l6152);
+    else if (/Email sent to \d+/i.test(log)) parts.push($L.l6150);
+    if (outside > 0) parts.push(`${outside} ${$L.l6151}`);
+    if (/Calendars not updated/i.test(log)) parts.push($L.l6153);
+    // all sent and filed: nothing worth saying on the card
+    return outside > 0 || /not (sent|updated)/i.test(log) ? parts.join(" · ") : null;
+};
+
 /** Schedule a meeting; resolves with it (toast shown), or null when cancelled. */
 export const newMeeting = (start?: Date, prefill?: NewAttrs["prefill"]) =>
     new Promise<Collab.Meeting | null>((done) =>
         $U.dialog.open(NewMeetingDialog, { done, start, prefill } as NewAttrs),
     ).then((mt) => {
-        if (mt) $U.toast.open({ type: "success", message: `${$L.l3199}: ${mt.title}. ${mt.inviteLog ?? ""}`.trim() });
+        if (mt) $U.toast.open({ type: "success", message: `${$L.l3199}: ${mt.title}. ${inviteStatus(mt.inviteLog) ?? ""}`.trim() });
         return mt;
     });
 
@@ -220,7 +237,12 @@ export const meetNow = async () => {
 // ---- Meetings app ----
 
 export const CollabMeetings: m.ClosureComponent = () => {
-    const state = { view: "upcoming" as "upcoming" | "past", meetings: null as Array<Collab.Meeting> | null };
+    const state = {
+        view: "upcoming" as "upcoming" | "past",
+        meetings: null as Array<Collab.Meeting> | null,
+        /** the meeting whose cancel is being confirmed in place (no browser confirm()) */
+        confirming: "" as string,
+    };
     const load = async () => {
         try {
             state.meetings = await collabApi.meetings(state.view);
@@ -236,11 +258,10 @@ export const CollabMeetings: m.ClosureComponent = () => {
         load();
     };
     const cancel = async (mt: Collab.Meeting) => {
-        const n = mt.attendees.length;
-        if (!confirm(n ? `${$L.l2733} "${mt.title}"? ${n} ${$L.l3201}` : `${$L.l2733} "${mt.title}"?`)) return;
+        state.confirming = "";
         try {
             const out = await collabApi.cancelMeeting(mt.id);
-            $U.toast.open({ type: "success", message: `${$L.l3202}. ${out.inviteLog ?? ""}`.trim() });
+            $U.toast.open({ type: "success", message: `${$L.l3202}. ${inviteStatus(out.inviteLog) ?? ""}`.trim() });
             load();
         } catch {
             /* shown by the request */
@@ -285,7 +306,25 @@ export const CollabMeetings: m.ClosureComponent = () => {
                         )}
                     </p>
                     {mt.agenda && <p data-collab-agenda>{mt.agenda}</p>}
-                    {mt.inviteLog && mt.isOrganizer && <small data-collab-log>{mt.inviteLog}</small>}
+                    {mt.isOrganizer && !cancelled && inviteStatus(mt.inviteLog) && (
+                        <small data-collab-log title={mt.inviteLog ?? ""}>
+                            {inviteStatus(mt.inviteLog)}
+                        </small>
+                    )}
+                    {state.confirming == mt.id && (
+                        <div data-collab-confirm class="vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm" role="alert">
+                            <span>
+                                {$L.l6154}
+                                {mt.attendees.length > 0 && ` ${mt.attendees.length} ${$L.l3201}`}
+                            </span>
+                            <button type="button" class="vp:btn vp:btn-error vp:btn-xs" onclick={() => cancel(mt)}>
+                                {$L.l3212}
+                            </button>
+                            <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => (state.confirming = "")}>
+                                {$L.l6155}
+                            </button>
+                        </div>
+                    )}
                 </div>
                 <div data-collab-actions>
                     {!cancelled && state.view == "upcoming" && (
@@ -303,7 +342,7 @@ export const CollabMeetings: m.ClosureComponent = () => {
                         </button>
                     )}
                     {!cancelled && mt.isOrganizer && state.view == "upcoming" && (
-                        <button type="button" title={$L.l3212} onclick={() => cancel(mt)}>
+                        <button type="button" title={$L.l3212} aria-label={$L.l3212} onclick={() => (state.confirming = mt.id)}>
                             <i class="vp:i-[solar--trash-bin-minimalistic-linear]" />
                         </button>
                     )}

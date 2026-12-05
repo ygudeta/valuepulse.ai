@@ -631,7 +631,7 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"AI provider request failed with {(int)response.StatusCode}: {body}");
+            throw new InvalidOperationException($"AI provider request failed with {(int)response.StatusCode}: {ProviderMessage(body)}");
         }
 
         return response;
@@ -688,10 +688,39 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         if (!response.IsSuccessStatusCode)
         {
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"AI provider request failed with {(int)response.StatusCode}: {responseBody}");
+            throw new InvalidOperationException($"AI provider request failed with {(int)response.StatusCode}: {ProviderMessage(responseBody)}");
         }
 
         return response;
+    }
+
+    /// <summary>
+    /// The provider's own error text from a failed response. Bodies are usually pretty-printed JSON
+    /// ({"error":{"message":"Incorrect API key…"}}), so the raw body's first line was just "{" in job warnings.
+    /// </summary>
+    internal static string ProviderMessage(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return "(no details)";
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            static string? Text(JsonElement e) => e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                if (root.TryGetProperty("error", out var err))
+                {
+                    if (Text(err) is { Length: > 0 } s1) return s1;
+                    if (err.ValueKind == JsonValueKind.Object && err.TryGetProperty("message", out var em) && Text(em) is { Length: > 0 } s2) return s2;
+                }
+                foreach (var key in new[] { "message", "Message", "detail", "error_description" })
+                    if (root.TryGetProperty(key, out var m) && Text(m) is { Length: > 0 } s3) return s3;
+            }
+        }
+        catch (JsonException) { }
+        // not JSON (or no message field): one line, so the first-line display keeps the detail
+        var flat = string.Join(' ', body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()));
+        return flat.Length > 300 ? flat[..300] + "…" : flat;
     }
 
     private static async Task<JsonDocument> ReadJsonAsync(HttpResponseMessage response, CancellationToken cancellationToken)

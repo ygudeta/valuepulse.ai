@@ -213,6 +213,7 @@ public sealed class PromotionService
                 ["chatContext"] = p.ChatContext,
                 ["audience"] = p.Audience,
                 ["sensitivity"] = p.Sensitivity,
+                ["generalAccess"] = p.GeneralAccess,
                 ["sla"] = p.Sla,
                 ["glossary"] = p.Glossary,
                 ["department"] = departments.FirstOrDefault(d => d.Id == p.Department)?.Name,
@@ -522,6 +523,8 @@ public sealed class PromotionService
                 x.ChatContext = p["chatContext"]?.GetValue<string>();
                 x.Audience = p["audience"]?.GetValue<string>();
                 x.Sensitivity = p["sensitivity"]?.GetValue<string>();
+                // who can open it travels with it (an unset one keeps the target's value: grants aren't promoted)
+                x.GeneralAccess = GeneralAccess.Normalize(p["generalAccess"]?.GetValue<string>()) ?? x.GeneralAccess;
                 x.Sla = p["sla"]?.GetValue<double>() ?? 0;
                 x.Glossary = p["glossary"]?.GetValue<string>();
                 x.Department = dept;

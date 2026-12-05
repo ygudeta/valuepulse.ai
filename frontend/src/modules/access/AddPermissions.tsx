@@ -56,8 +56,9 @@ export const AddPermissions: m.ClosureComponent<AddPermissions> = () => {
                     .filter((x) => x.perms.length),
                 selectable = (k: string) => !held.has(k) && own.has(k);
             const close = () => !busy && attrs.onclose();
+            // the backdrop handler must not return false: Mithril would preventDefault every click inside (checkboxes never tick)
             return (
-                <div data-am-modal onclick={(e: Event) => e.target == e.currentTarget && close()}>
+                <div data-am-modal onclick={(e: Event) => { if (e.target == e.currentTarget) close(); }}>
                     <section data-wide data-wizard>
                         <header>
                             <span data-modal-icon>
@@ -65,7 +66,7 @@ export const AddPermissions: m.ClosureComponent<AddPermissions> = () => {
                             </span>
                             <div>
                                 <h3>{attrs.title}</h3>
-                                <p>{step == 1 ? $L.l4403 : $L.l4408.replace("%n%", String(picked.size))}</p>
+                                <p>{step == 1 ? $L.l4403 : picked.size == 1 ? $L.l6420 : $L.l4408.replace("%n%", String(picked.size))}</p>
                             </div>
                             <button type="button" data-modal-close title={$L.l4312} onclick={close}>
                                 <i class={$A.icons.ui.cancelX} />
@@ -150,7 +151,7 @@ export const AddPermissions: m.ClosureComponent<AddPermissions> = () => {
                                 </div>
                             ) : (
                                 <div data-step-body>
-                                    <p>{$L.l4408.replace("%n%", String(picked.size))}</p>
+                                    {/* the count is already in the header subtitle */}
                                     <ul data-review>
                                         {attrs.catalog
                                             .map((a) => ({ a, ps: a.permissions.filter((p) => picked.has(permKey(a.key, p.key))) }))

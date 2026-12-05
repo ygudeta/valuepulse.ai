@@ -132,7 +132,8 @@ public sealed class MfaController : ControllerBase
         var rows = await _db.UserMfa.AsNoTracking().Where(r => r.CompanyId == Company).ToListAsync();
         var byUser = rows.ToDictionary(r => r.UserId);
         var users = await _db.Users.AsNoTracking().Where(u => u.CompanyId == Company && u.Kind != "service")
-            .Select(u => new { u.Id, u.Name, u.Email, u.Status, u.CreatedDate }).ToListAsync();
+            // staff names are never shown to the organisation: the support account is "ValuePulse support" (as in the Users list)
+            .Select(u => new { u.Id, Name = u.Kind == "support" ? SupportAccessService.PublicName : u.Name, u.Email, u.Status, u.CreatedDate }).ToListAsync();
         return Ok(new
         {
             policy = s.MfaPolicy,

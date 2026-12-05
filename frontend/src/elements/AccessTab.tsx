@@ -159,7 +159,13 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
     const openGrant = (grant?: VPTypeAuth.Grant) => {
         const dialog =
             target.kind == "product" ? ProductGrantDialog : target.kind == "connection" ? ConnectionGrantDialog : null;
-        if (dialog) $U.dialog.open(dialog, { state, entity: grant, source: entity as any, callback: refresh });
+        if (dialog)
+            $U.dialog.open(dialog, {
+                state,
+                entity: grant,
+                source: entity as any,
+                callback: refresh,
+            } as any);
         else
             $U.dialog.open(PermissionUpsert, {
                 state,
@@ -196,9 +202,8 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
 
     /** Grant names created by "Restrict" (one owner-only grant switches the resource to restricted). */
     const RESTRICT_NAME = "Restricted (owner only)";
-    /** Minimal read key per kind for the owner-only grant that marks a resource restricted. */
+    /** Minimal read key per kind for the owner-only grant that marks a resource restricted (not products: they use General access). */
     const restrictKey: Record<string, string> = {
-        product: "productDetailsRead",
         connection: "connectionDetailsRead",
         workflow: "workflowDetailsRead",
     };
@@ -261,10 +266,15 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
 
     load();
 
-    /** Products: who can find it and read its docs (organization, or restricted to those it's shared with) */
+    /**
+     * Products: General access (who can open it: company or restricted — grants only add), sensitivity, and who can
+     * find it (organization, or hidden to all but those it's shared with)
+     */
     let audience: {
         audience: string;
         sensitivity: string;
+        generalAccess?: "company" | "restricted";
+        generalAccessExplicit?: boolean;
         department?: { id: string; name: string } | null;
         groups?: Array<{ kind: string; id: string; name: string; level: string }>;
         canChange: boolean;
@@ -275,7 +285,7 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
             .query<any>({ url: `/products/${entity.id}/audience`, background: true } as any)
             .then((r: any) => ((audience = r?.data ?? r), m.redraw()))
             .catch(() => undefined);
-    const setAudience = (value: string, field: "audience" | "sensitivity" = "audience") =>
+    const setAudience = (value: string, field: "audience" | "sensitivity" | "generalAccess" = "audience") =>
         $U.http
             .query<any>({
                 url: `/products/${entity.id}/audience`,
@@ -283,8 +293,30 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
                 body: { [field]: value },
                 background: true,
             } as any)
-            .then((r: any) => ((audience = r?.data ?? r), m.redraw()))
+            .then((r: any) => {
+                audience = r?.data ?? r;
+                if (field == "generalAccess") {
+                    $U.toast.open({
+                        type: "success",
+                        message: $L.l6266.replace("%v%", value == "restricted" ? $L.l960 : $L.l6251),
+                    });
+                    load(); // the table below: roles count again (or not)
+                }
+                m.redraw();
+            })
             .catch((e: any) => $U.toast.open({ type: "warning", message: e?.response?.message || $L.l104 }));
+    /** Restricting takes access away from people who only had it through their role: confirm first */
+    let confirmGeneral = false;
+    const pickGeneral = (value: string, select?: HTMLSelectElement) => {
+        if (value == "restricted" && audience?.generalAccess != "restricted") {
+            confirmGeneral = true;
+            // keep showing the current value until confirmed
+            select && (select.value = audience?.generalAccess ?? "company");
+            return;
+        }
+        confirmGeneral = false;
+        setAudience(value, "generalAccess");
+    };
     loadAudience();
 
     return {
@@ -332,7 +364,11 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
                         principal: g.principal,
                         source: "direct",
                         sourceLabel: $L.l978,
-                        note: g.grantName == RESTRICT_NAME ? $L.l1035 : g.grantName || undefined,
+                        // an old owner-only "Restrict" grant no longer keeps a product restricted (General access does)
+                        note:
+                            g.grantName == RESTRICT_NAME && target.kind != "product"
+                                ? $L.l1035
+                                : g.grantName || undefined,
                         level: levelOf(g.permissions),
                         tone: g.access == "elevated" ? "elevated" : "read",
                         permissions: g.permissions,
@@ -385,30 +421,36 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
 
             return (
                 <div class="AccessTab" data-busy={busy ? "" : undefined}>
-                    {/* General access (products): organization or restricted */}
+                    {/* General access (products): who can open it (company or restricted; grants only add),
+                        sensitivity, and who can find it */}
                     {audience && (
                         <section
                             data-general-access
-                            data-restricted={audience.audience == "restricted" ? "" : undefined}
+                            data-restricted={audience.generalAccess == "restricted" ? "" : undefined}
                         >
                             <i
                                 class={
-                                    audience.audience == "restricted"
+                                    audience.generalAccess == "restricted"
                                         ? "vp:i-[hugeicons--lock]"
                                         : "vp:i-[hugeicons--building-03]"
                                 }
                             />
                             <div>
                                 <h4>{$L.l1994}</h4>
-                                <p>
-                                    {audience.sensitivity == "restricted"
-                                        ? $L.l5146
-                                        : audience.sensitivity == "confidential"
-                                          ? $L.l5145
-                                          : audience.audience == "restricted"
-                                            ? $L.l5121
-                                            : $L.l5120}
+                                <p data-ga-open>
+                                    <b>{audience.generalAccess == "restricted" ? $L.l960 : $L.l6251}:</b>{" "}
+                                    {audience.generalAccess == "restricted" ? $L.l6253 : $L.l6252}
                                 </p>
+                                {/* what the labels add on top (an Internal, findable product needs no extra line) */}
+                                {(audience.sensitivity != "internal" || audience.audience == "restricted") && (
+                                    <p data-ga-labels>
+                                        {audience.sensitivity == "restricted"
+                                            ? $L.l5146
+                                            : audience.sensitivity == "confidential"
+                                              ? $L.l5145
+                                              : $L.l5121}
+                                    </p>
+                                )}
                                 {audience.department && (
                                     <p data-dept-groups>
                                         <b>
@@ -424,34 +466,88 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
                                 )}
                             </div>
                             <span data-ga-controls>
-                                <select
-                                    class="vp:select vp:select-sm"
-                                    aria-label={$L.l1475}
-                                    disabled={!audience.canChange}
-                                    onchange={(e: Event) =>
-                                        setAudience((e.target as HTMLSelectElement).value, "sensitivity")
-                                    }
-                                >
-                                    {(["internal", "confidential", "restricted"] as const).map((v) => (
-                                        <option value={v} selected={audience!.sensitivity == v}>
-                                            {v == "internal" ? $L.l1468 : v == "confidential" ? $L.l1469 : $L.l960}
+                                <label>
+                                    <small>{$L.l6250}</small>
+                                    <select
+                                        class="vp:select vp:select-sm"
+                                        data-ga-select
+                                        disabled={!audience.canChange || busy}
+                                        onchange={(e: Event) =>
+                                            pickGeneral(
+                                                (e.target as HTMLSelectElement).value,
+                                                e.target as HTMLSelectElement,
+                                            )
+                                        }
+                                    >
+                                        {/* Confidential and stricter data needs a grant or request: Company would mislead */}
+                                        <option
+                                            value="company"
+                                            selected={audience.generalAccess != "restricted"}
+                                            disabled={audience.sensitivity != "internal"}
+                                        >
+                                            {$L.l6251}
                                         </option>
-                                    ))}
-                                </select>
-                                <select
-                                    class="vp:select vp:select-sm"
-                                    aria-label={$L.l5122}
-                                    disabled={!audience.canChange}
-                                    onchange={(e: Event) => setAudience((e.target as HTMLSelectElement).value)}
-                                >
-                                    <option value="organization" selected={audience.audience != "restricted"}>
-                                        {$L.l5119}
-                                    </option>
-                                    <option value="restricted" selected={audience.audience == "restricted"}>
-                                        {$L.l960}
-                                    </option>
-                                </select>
+                                        <option value="restricted" selected={audience.generalAccess == "restricted"}>
+                                            {$L.l960}
+                                        </option>
+                                    </select>
+                                    {audience.sensitivity != "internal" && <small data-ga-why>{$L.l6267}</small>}
+                                </label>
+                                <label>
+                                    <small>{$L.l1475}</small>
+                                    <select
+                                        class="vp:select vp:select-sm"
+                                        disabled={!audience.canChange}
+                                        onchange={(e: Event) =>
+                                            setAudience((e.target as HTMLSelectElement).value, "sensitivity")
+                                        }
+                                    >
+                                        {(["internal", "confidential", "restricted"] as const).map((v) => (
+                                            <option value={v} selected={audience!.sensitivity == v}>
+                                                {v == "internal" ? $L.l1468 : v == "confidential" ? $L.l1469 : $L.l960}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label>
+                                    <small>{$L.l5122}</small>
+                                    <select
+                                        class="vp:select vp:select-sm"
+                                        disabled={!audience.canChange}
+                                        onchange={(e: Event) => setAudience((e.target as HTMLSelectElement).value)}
+                                    >
+                                        <option value="organization" selected={audience.audience != "restricted"}>
+                                            {$L.l6262}
+                                        </option>
+                                        <option value="restricted" selected={audience.audience == "restricted"}>
+                                            {$L.l6263}
+                                        </option>
+                                    </select>
+                                </label>
                             </span>
+                            {confirmGeneral && (
+                                <div data-ga-confirm role="alertdialog" aria-label={$L.l6254}>
+                                    <b>{$L.l6254}</b>
+                                    <p>{$L.l6255}</p>
+                                    <span>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-warning vp:btn-sm"
+                                            onclick={() => ((confirmGeneral = false), setAudience("restricted", "generalAccess"))}
+                                        >
+                                            <i class="vp:i-[hugeicons--square-lock-02]" />
+                                            {$L.l6256}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-ghost vp:btn-sm"
+                                            onclick={() => (confirmGeneral = false)}
+                                        >
+                                            {$L.l080}
+                                        </button>
+                                    </span>
+                                </div>
+                            )}
                         </section>
                     )}
                     {/* Applied policy */}
@@ -492,8 +588,17 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
                                                 : "vp:i-[hugeicons--alert-02]"
                                         }
                                     />
-                                    <span>{who.restricted ? $L.l962 : $L.l963.replace("%noun%", target.noun)}</span>
-                                    {!who.restricted && canCreate && who.owner && restrictKey[target.kind] && (
+                                    <span>
+                                        {target.kind == "product"
+                                            ? who.restricted
+                                                ? $L.l6264
+                                                : $L.l6265
+                                            : who.restricted
+                                              ? $L.l962
+                                              : $L.l963.replace("%noun%", target.noun)}
+                                    </span>
+                                    {/* products restrict through General access above; grants only add access there */}
+                                    {!who.restricted && canCreate && who.owner && restrictKey[target.kind] && target.kind != "product" && (
                                         <button
                                             type="button"
                                             data-restrict
@@ -709,6 +814,7 @@ export const AccessTab: m.ClosureComponent<AccessTab> = ({ attrs }) => {
                                                 <td>
                                                     {r.source == "inherited" &&
                                                         !who?.restricted &&
+                                                        target.kind != "product" &&
                                                         canCreate &&
                                                         who?.owner &&
                                                         restrictKey[target.kind] && (

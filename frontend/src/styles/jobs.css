@@ -1,6 +1,16 @@
 /** JobDetails */
 .JobDetails {
     @apply vp:pt-6;
+    /* A <fieldset> defaults to min-inline-size: min-content and grid tracks to the widest item, so the wide
+       run grid pushed the whole drawer past the right edge. Pin both to the drawer width; the grid scrolls inside. */
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    .vp\:sh-list-data {
+        grid-template-columns: minmax(0, 1fr);
+        > li {
+            @apply vp:min-w-0;
+        }
+    }
     [data-job-chart] {
         @apply vp:ml-auto vp:flex vp:flex-col vp:items-center vp:rounded-3xl vp:border vp:border-dashed vp:border-base-content/13 vp:px-2 vp:pt-1 vp:pb-2;
         [data-job-chart-body] {

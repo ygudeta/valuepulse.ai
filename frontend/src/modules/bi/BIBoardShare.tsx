@@ -57,6 +57,8 @@ export const BIBoardShare: m.ClosureComponent<BIBoardShare> = ({ attrs }) => {
     let copied = false,
         grants: Array<Grant> | null = null,
         people: Array<Who> = [],
+        /** the owner's name: the board record carries only the owner's id */
+        ownerName: string = (entity as any).owner?.name ?? (isOwner ? ($V.user.me as any)?.name ?? "" : ""),
         q = "",
         picked: Array<Who> = [],
         level: string = "view",
@@ -94,6 +96,7 @@ export const BIBoardShare: m.ClosureComponent<BIBoardShare> = ({ attrs }) => {
         ]).then(([u, r]: any) => {
             const users = (u?.data ?? u ?? []) as Array<any>,
                 roles = (r?.data ?? r ?? []) as Array<any>;
+            ownerName ||= users.find((x) => String(x.id) == String((entity as any).owner?.id ?? ""))?.name ?? "";
             people = [
                 ...users.filter((x) => String(x.id) != me && x.status != "inactive").map((x) => ({ kind: "user" as const, id: String(x.id), name: x.name, sub: x.email })),
                 ...roles.map((x) => ({ kind: "role" as const, id: String(x.id), name: x.name, sub: $L.l4428 })),
@@ -238,7 +241,7 @@ export const BIBoardShare: m.ClosureComponent<BIBoardShare> = ({ attrs }) => {
                                         <i class="vp:i-[hugeicons--crown]" />
                                     </span>
                                     <span>
-                                        <b>{(entity as any).owner?.name ?? $L.l4434}</b>
+                                        <b>{ownerName || $L.l4434}</b>
                                         <small>{$L.l4434}</small>
                                     </span>
                                     <em>{$L.l4435}</em>
@@ -282,8 +285,8 @@ export const BIBoardShare: m.ClosureComponent<BIBoardShare> = ({ attrs }) => {
                             </ul>
                         </section>
 
-                        <section data-share-general data-org={general && general.level != "restricted" ? "" : undefined}>
-                            <i class={general && general.level != "restricted" ? "vp:i-[hugeicons--building-03]" : "vp:i-[hugeicons--lock]"} />
+                        <section data-share-general data-org={general && (general.level != "restricted" || !grants?.length) ? "" : undefined}>
+                            <i class={general && (general.level != "restricted" || !grants?.length) ? "vp:i-[hugeicons--building-03]" : "vp:i-[hugeicons--lock]"} />
                             <div>
                                 <b>{$L.l4437}</b>
                                 <small>
@@ -298,7 +301,9 @@ export const BIBoardShare: m.ClosureComponent<BIBoardShare> = ({ attrs }) => {
                             </div>
                             {general?.canChange && (
                                 <select class="vp:select vp:select-sm vp:w-auto" value={general.level} onchange={(e: Event) => setGeneral((e.target as HTMLSelectElement).value)}>
-                                    <option value="restricted">{$L.l4459}</option>
+                                    {/* not shared with anyone yet, "restricted" still lets everyone with dashboard access
+                                        open it (the text below says so): name the option for what it does */}
+                                    <option value="restricted">{grants?.length ? $L.l4459 : $L.l6205}</option>
                                     <option value="view">{$L.l4460}</option>
                                     <option value="ai">{$L.l4461}</option>
                                 </select>

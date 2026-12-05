@@ -2,6 +2,14 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 
+/** Solver / engine ids as people write them ("highs" → "HiGHS"); unknown ids pass through */
+const PROPER: Record<string, string> = {
+    highs: "HiGHS", cbc: "CBC", gurobi: "Gurobi", glpk: "GLPK", scip: "SCIP", ortools: "OR-Tools", "or-tools": "OR-Tools",
+    pulp: "PuLP", cplex: "CPLEX", duckdb: "DuckDB", trino: "Trino", spark: "Spark", databricks: "Databricks",
+    snowflake: "Snowflake", bigquery: "BigQuery", postgres: "PostgreSQL", postgresql: "PostgreSQL",
+};
+export const properName = (id?: string | null) => (id ? (PROPER[id.toLowerCase()] ?? id) : "–");
+
 /** A run picked for comparison: its product and key (names come from the run itself). */
 export type RunRef = { productId: string; key: string };
 
@@ -18,6 +26,7 @@ type Run = {
     status: string;
     engine?: string;
     solver?: string;
+    bindings?: Array<{ dataset: string; entityName?: string; filters?: Array<{ column: string; op: string; values: Array<string> }> }>;
     result?: {
         kpis?: Array<Kpi>;
         params?: Array<Param>;
@@ -43,8 +52,26 @@ const value = (v: any, format?: string, unit?: string) =>
 const paramValue = (p?: Param) => (p ? (typeof p.value == "boolean" ? (p.value ? $L.l5716 : $L.l5717) : `${p.value ?? "–"}${p.unit && p.unit != "$" ? " " + p.unit : ""}`) : "–");
 const same = (a: any, b: any) => JSON.stringify(a ?? null) == JSON.stringify(b ?? null);
 
+/** The run's Which-rows filters in words ("Flights: flight_date = 2026-09-01"); two runs on different days differ here. */
+const rowsOf = (r: Run) =>
+    (r.bindings ?? [])
+        .filter((b) => b.filters?.length)
+        .map(
+            (b) =>
+                `${b.entityName ?? b.dataset}: ${b
+                    .filters!.map((f) =>
+                        f.op == "between"
+                            ? `${f.column} ${f.values[0]}–${f.values[1]}`
+                            : f.op == "in" || f.op == "not_in"
+                              ? `${f.column} ${f.op == "in" ? "in" : "not in"} (${f.values.join(", ")})`
+                              : `${f.column} ${f.op} ${f.values[0]}`,
+                    )
+                    .join(" · ")}`,
+        )
+        .join("; ") || $L.l6455;
+
 /** The solver whose plan was kept (Compare all solvers), or the one the run used. */
-const solverOf = (r: Run) => r.result?.stats?.comparison?.find((c) => c.chosen)?.solver ?? r.solver ?? "–";
+const solverOf = (r: Run) => properName(r.result?.stats?.comparison?.find((c) => c.chosen)?.solver ?? r.solver);
 const seconds = (r: Run) => (r.finishedAt && r.startedAt ? (new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) / 1000 : null);
 
 /**
@@ -105,6 +132,7 @@ export const RunCompare: m.ClosureComponent<{ refs: Array<RunRef>; onBack: () =>
             const setup: Array<[string, (r: Run) => string]> = [
                 [$L.l5703, (r) => r.engine ?? "–"],
                 [$L.l5704, (r) => (r.solver == "compare" ? $L.l5722 : solverOf(r))],
+                [$L.l5282, rowsOf],
             ];
             const setupDiff = setup.filter(([, f]) => ready.some((r) => f(r) != f(ready[0])));
 

@@ -15,6 +15,10 @@ import { mfaReminder } from "@modules/auth/MfaPage";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
 import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
+import { helpHref, helpPageFor } from "@modules/help/helpDocs";
+
+/** The Efficiency page is still an empty placeholder: keep it out of the settings menu until it has content */
+const EFFICIENCY_READY = false;
 
 interface PageWrapper {
     scroll?: boolean;
@@ -62,8 +66,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                         </li>
                     ),
                     /** Threads moved to the PulseIQ page's left menu (with "All company threads" for admins) */
-                    /** Efficiency */
-                    !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
+                    /** Efficiency: hidden until the page has content (it is an empty placeholder today); the route stays */
+                    !EFFICIENCY_READY || !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
                         <li>
                             {m(
                                 m.route.Link,
@@ -332,6 +336,9 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     options: { placement: "bottom-end", trigger: "hover" },
                                     anchor: (
                                         <button
+                                            type="button"
+                                            aria-label={$L.l024}
+                                            title={$L.l024}
                                             class={
                                                 $V.storage.theme_dark
                                                     ? `${$A.icons.ui.moon} vp:text-info`
@@ -383,6 +390,9 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                         options: { placement: "bottom-end", trigger: "hover" },
                                         anchor: (
                                             <button
+                                                type="button"
+                                                aria-label={$L.l022}
+                                                title={$L.l022}
                                                 class={$A.icons.ui.settings}
                                                 data-option-active={isLinkActive([
                                                     "workflows",
@@ -412,7 +422,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 {m(FloatingPopper, {
                                     options: { placement: "bottom-end", trigger: "hover" },
                                     anchor: (
-                                        <button>
+                                        <button type="button" aria-label={$L.l072} title={$L.l072}>
                                             {m(EntityAvatar, {
                                                 symbol: $A.icons.ui.userDT,
                                                 src: me.image,
@@ -443,6 +453,20 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     <i class="vp:i-[hugeicons--shield-key]" />
                                                     {$L.l5460}
                                                 </button>
+                                            </li>
+                                            {/** Help & docs: opens the guide page for where you are (PulseIQ → PulseIQ, …) */}
+                                            <li>
+                                                {m(
+                                                    m.route.Link,
+                                                    {
+                                                        href: helpHref(helpPageFor(m.route.get() ?? "/")),
+                                                        title: $L.l6560,
+                                                        "data-help-menu": true,
+                                                        "data-menu-active": isLinkActive(["help", "helppage"]),
+                                                    },
+                                                    <i class="vp:i-[solar--book-2-linear]" />,
+                                                    $L.l6550,
+                                                )}
                                             </li>
                                             {/** Logout */}
                                             <li class={$V.user.loggingOut ? "vp:menu-disabled" : undefined}>

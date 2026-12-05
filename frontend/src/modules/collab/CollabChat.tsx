@@ -776,8 +776,8 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
             );
             const valid = attrs.mode == "channel" ? f.name.trim().length > 0 : f.picked.size > 0;
             return (
-                <article data-collab-new>
-                    <h3>{attrs.mode == "channel" ? $L.l3297 : $L.l3261}</h3>
+                <article data-collab-new role="dialog" aria-modal="true" aria-labelledby="collab-new-conv-title">
+                    <h3 id="collab-new-conv-title">{attrs.mode == "channel" ? $L.l3297 : $L.l3261}</h3>
                     {attrs.mode == "channel" && (
                         <>
                             <label>

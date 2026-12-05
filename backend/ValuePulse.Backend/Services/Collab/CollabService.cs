@@ -99,14 +99,15 @@ public sealed class CollabService
             _ => rows.Where(m => m.EndsAt >= now && m.Status != "cancelled").ToList(),
         };
         var names = await OrganizerNamesAsync(rows.Select(m => m.OrganizerUserId), ct);
-        return rows.Select(m => Dto(m, names, userId)).ToList();
+        var own = await OrganizerEmailsAsync(companyId, rows.Select(m => m.OrganizerUserId), ct);
+        return rows.Select(m => Dto(m, names, userId, own)).ToList();
     }
 
     public async Task<object> GetAsync(long companyId, long userId, Guid id, CancellationToken ct)
     {
         var m = await FindAsync(companyId, id, ct);
         var names = await OrganizerNamesAsync(new[] { m.OrganizerUserId }, ct);
-        return Dto(m, names, userId);
+        return Dto(m, names, userId, await OrganizerEmailsAsync(companyId, new[] { m.OrganizerUserId }, ct));
     }
 
     /// <summary>The addresses that are "me": the ValuePulse login email and the CollabIQ mailbox.</summary>
@@ -132,6 +133,7 @@ public sealed class CollabService
         var rows = await _db.CollabMeetings.Where(m => m.CompanyId == companyId && m.EndsAt > from && m.StartsAt < to).ToListAsync(ct);
         rows = rows.Where(m => m.OrganizerUserId == userId || m.Attendees.Any(a => emails.Contains(a.Email))).ToList();
         var names = await OrganizerNamesAsync(rows.Select(m => m.OrganizerUserId), ct);
+        var organizers = await OrganizerEmailsAsync(companyId, rows.Select(m => m.OrganizerUserId), ct);
         var events = rows.Select(m =>
         {
             var me = m.Attendees.FirstOrDefault(a => emails.Contains(a.Email));
@@ -140,7 +142,7 @@ public sealed class CollabService
                 id = m.Id.ToString(), meetingId = (Guid?)m.Id, seriesId = m.SeriesId, repeat = RepeatLabel(m), title = m.Title, start = Utc0(m.StartsAt), end = Utc0(m.EndsAt),
                 status = m.Status, joinUrl = JoinUrl(m), organizer = names.GetValueOrDefault(m.OrganizerUserId),
                 isOrganizer = m.OrganizerUserId == userId, response = m.OrganizerUserId == userId ? "accepted" : me?.Status ?? "needs-action",
-                attendees = m.Attendees, agenda = m.Agenda, source = "collabiq",
+                attendees = Guests(m, organizers), agenda = m.Agenda, source = "collabiq",
             };
         }).ToList();
         var known = rows.Select(m => m.Uid).ToHashSet();
@@ -243,10 +245,13 @@ public sealed class CollabService
         if (!instant && start < DateTime.UtcNow.AddMinutes(-5)) throw new CollabException(400, "The start time has already passed.");
 
         var attendees = new List<CollabAttendee>();
+        // the organizer is already on the meeting: adding yourself as a guest would list you twice
+        var own = await EmailsAsync(companyId, userId, ct);
         foreach (var raw in input.Attendees ?? new())
         {
             var (name, email) = ParseAddress(raw);
             if (email == null) throw new CollabException(400, $"\"{raw}\" isn't an email address.");
+            if (own.Contains(email)) continue;
             if (attendees.All(a => a.Email != email)) attendees.Add(new CollabAttendee { Email = email, Name = name });
         }
         if (attendees.Count > 100) throw new CollabException(400, "Invite 100 people at most.");
@@ -391,13 +396,15 @@ public sealed class CollabService
         if (input.Attendees is { Count: > 0 } || input.ReplaceAttendees)
         {
             var next = new List<CollabAttendee>();
+            var own = await EmailsAsync(companyId, userId, ct);
             foreach (var raw in input.Attendees ?? new())
             {
                 var (name, email) = ParseAddress(raw);
                 if (email == null) throw new CollabException(400, $"\"{raw}\" isn't an email address.");
+                if (own.Contains(email)) continue; // the organizer isn't their own guest
                 if (next.All(a => a.Email != email)) next.Add(m.Attendees.FirstOrDefault(a => a.Email == email) ?? new CollabAttendee { Email = email, Name = name });
             }
-            removed = m.Attendees.Where(a => next.All(n => n.Email != a.Email)).ToList();
+            removed = m.Attendees.Where(a => next.All(n => n.Email != a.Email) && !own.Contains(a.Email)).ToList();
             m.Attendees = next;
         }
         m.Sequence++;
@@ -775,13 +782,30 @@ public sealed class CollabService
         return await _db.Users.Where(u => set.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name ?? u.Email, ct);
     }
 
-    private object Dto(CollabMeetingDb m, Dictionary<long, string> names, long userId) => new
+    /// <summary>The addresses of each organizer (login and CollabIQ mailbox), to tell them apart from guests.</summary>
+    private async Task<Dictionary<long, HashSet<string>>> OrganizerEmailsAsync(long companyId, IEnumerable<long> ids, CancellationToken ct)
+    {
+        var map = new Dictionary<long, HashSet<string>>();
+        foreach (var id in ids.Distinct()) map[id] = await EmailsAsync(companyId, id, ct);
+        return map;
+    }
+
+    /// <summary>
+    /// The guests without the organizer: meetings saved before self-invites were dropped at create time still list
+    /// the organizer as a guest, which showed them twice ("You · Organizer" and again as "Awaiting").
+    /// </summary>
+    private static List<CollabAttendee> Guests(CollabMeetingDb m, Dictionary<long, HashSet<string>>? organizers) =>
+        organizers != null && organizers.TryGetValue(m.OrganizerUserId, out var own) && own.Count > 0
+            ? m.Attendees.Where(a => a.Email == null || !own.Contains(a.Email)).ToList()
+            : m.Attendees;
+
+    private object Dto(CollabMeetingDb m, Dictionary<long, string> names, long userId, Dictionary<long, HashSet<string>>? organizers = null) => new
     {
         // stored as UTC in "timestamp without time zone" (legacy Npgsql timestamps): say so, or browsers read local time
         id = m.Id, title = m.Title, agenda = m.Agenda, startsAt = Utc0(m.StartsAt), endsAt = Utc0(m.EndsAt), timeZone = m.TimeZone,
         status = m.Status, joinUrl = JoinUrl(m), room = m.Room,
         organizer = names.GetValueOrDefault(m.OrganizerUserId), isOrganizer = m.OrganizerUserId == userId,
-        attendees = m.Attendees, inviteLog = m.InviteLog, createdDate = Utc0(m.CreatedDate),
+        attendees = Guests(m, organizers), inviteLog = m.InviteLog, createdDate = Utc0(m.CreatedDate),
         seriesId = m.SeriesId, repeat = RepeatLabel(m),
         autoNotes = m.AutoNotes, notesTo = m.NotesTo ?? "me", notesLanguage = m.NotesLanguage ?? "",
     };

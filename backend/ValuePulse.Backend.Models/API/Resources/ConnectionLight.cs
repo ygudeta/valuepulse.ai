@@ -29,6 +29,10 @@ namespace ValuePulse.Backend.Models.API.Settings
         [JsonProperty("scope", NullValueHandling = NullValueHandling.Ignore)]
         public string? Scope { get; set; }
 
+        /// <summary>How the connection signs in (method key only, never credentials): the list's Authentication column.</summary>
+        [JsonProperty("authMethod", NullValueHandling = NullValueHandling.Ignore)]
+        public string? AuthMethod { get; set; }
+
         [JsonProperty("permissions")]
         public List<GovernancePermissionItemDto> Permissions { get; set; } = new();
     }

@@ -26,11 +26,9 @@ A 360 product's ontology has its own certification. See [Certify the ontology](.
 
 The product card now shows **Certified**. You can filter the **Products** page by **Status** › **Certified**. Certifying the product doesn't require its glossary or ontology to be certified first.
 
-> **Note:** In the current release the server doesn't accept the change sent by the **Certify**, **Archive** and **Draft** dialogs, so selecting the button shows an error and the status stays the same. Ask your valuepulse contact if you need a product's status changed.
-
 ### Archive or return to draft
 
-- To retire a certified product, choose **Archive** in its **⋯** menu, enter a **Description** and click **Archive**.
+- To retire a certified product, choose **Archive** in its **⋯** menu, enter a **Description** and click **Archive**. The card shows **Archived**, and **Archive** is no longer offered.
 - To take a certified or archived product back to draft, choose **Draft** in its **⋯** menu and click **Draft**.
 
 ## Certify the glossary

@@ -11,10 +11,12 @@ public sealed class WhoHasAccessDto
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("resourceId")] public string ResourceId { get; set; } = "";
     /// <summary>
-    /// True when at least one grant exists: only the owner, stewards and grantees get in.
-    /// False means the resource is open to everyone whose role allows this kind of resource.
+    /// True when only the owner, stewards and grantees get in; false = open to everyone whose role allows this kind.
+    /// Data products: their General access is Restricted. Other resources: at least one grant exists.
     /// </summary>
     [JsonPropertyName("restricted")] public bool Restricted { get; set; }
+    /// <summary>Data products only: "company" | "restricted" (grants only add access on top).</summary>
+    [JsonPropertyName("generalAccess")] public string? GeneralAccess { get; set; }
     [JsonPropertyName("owner")] public AccessPersonDto? Owner { get; set; }
     [JsonPropertyName("custodians")] public List<AccessPersonDto> Custodians { get; set; } = new();
     [JsonPropertyName("grants")] public List<WhoGrantDto> Grants { get; set; } = new();
@@ -82,9 +84,11 @@ public sealed class WhoHasAccessService
     private readonly ICurrentUserContext _current;
     private readonly IResourceGrantService _grants;
     private readonly TimeBoundAccessPolicy _policy;
+    private readonly GeneralAccessService? _general;
 
-    public WhoHasAccessService(AppDbContext db, ICurrentUserContext current, IResourceGrantService grants, TimeBoundAccessPolicy policy)
+    public WhoHasAccessService(AppDbContext db, ICurrentUserContext current, IResourceGrantService grants, TimeBoundAccessPolicy policy, GeneralAccessService? general = null)
     {
+        _general = general;
         _policy = policy;
         _db = db;
         _current = current;
@@ -134,6 +138,12 @@ public sealed class WhoHasAccessService
             .Where(g => g.CompanyId == company && g.ResourceKind == kind && g.ResourceId == resourceId)
             .ToListAsync(ct);
         dto.Restricted = grants.Count > 0;
+        if (kind == ResourceGrantKinds.Product && _general != null && await _general.GetAsync(id, ct) is { } ga)
+        {
+            // grants only add access to a data product: its General access says whether roles open it
+            dto.GeneralAccess = ga.Value;
+            dto.Restricted = ga.Value == ResourceGrants.GeneralAccess.Restricted;
+        }
 
         var userIds = grants.SelectMany(g => g.Principals).Where(x => x.PrincipalKind == "user").Select(x => x.PrincipalId)
             .Concat(custodianIds).Concat(ownerId is long o ? new[] { o } : Array.Empty<long>()).Distinct().ToList();

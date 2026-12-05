@@ -202,6 +202,8 @@ Request: {{q}}
             Suggest the file name for this {kind}: a clear, specific title of 3 to 8 words in title case, the way a person
             would name it (e.g. "Q1 Fuel Hedging Review", "Airline Loyalty Trends 2027"). Use its own heading if that is a
             good title. No quotes, no file extension, no date unless it is the point of the file. Reply with the title only.
+            If the content is only placeholder text (for example "Click to add title") or too thin to say what the file is
+            about, reply with the single word NONE.
 
             Content:
             {body}
@@ -212,6 +214,10 @@ Request: {{q}}
         var title = System.Text.RegularExpressions.Regex.Replace((raw ?? "").Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "", @"[\\/:*?""<>|#%\u0000-\u001f]+", " ");
         title = System.Text.RegularExpressions.Regex.Replace(title.Trim().Trim('"', '\'', '“', '”', '*', '#', '.', ' '), @"\s+", " ");
         if (title.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) title = title[6..].Trim();
+        // nothing to name it from: keep the default ("Untitled presentation"), never "Untitled Presentation Draft"
+        if (title.Equals("NONE", StringComparison.OrdinalIgnoreCase) || title.StartsWith("Untitled", StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(title, @"^(new|blank|empty)?\s*(document|spreadsheet|presentation|deck|draft|file)(\s+draft)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            return "";
         return title.Length > 80 ? title[..80].TrimEnd() : title;
     }
 

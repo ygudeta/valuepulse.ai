@@ -31,6 +31,9 @@ namespace ValuePulse.Backend.API.Controllers
     [ApiController]
     [ValuePulse.Backend.API.Services.ResourceGrants.AuditChanges("Job")]
     [Route("jobs")] // Standardized route
+    // job/run/task times are stored as UTC (DateTime.UtcNow) but come back from Postgres as Unspecified:
+    // send them with "Z" so Jobs/Timeline show local time like the Audit tab does
+    [WorkIqUtcDates]
     public class JobsController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -1239,7 +1242,9 @@ namespace ValuePulse.Backend.API.Controllers
                     Name = JobDescriptionGenerator.GenerateTaskName(t, t.TableId),
                     Target = JobDescriptionGenerator.Target(t),
                     Step = JobDescriptionGenerator.Step(t.JobType),
-                    Reason = t.Status == JobStatus.Failed ? JobDescriptionGenerator.ExplainError(t.Error) : null,
+                    Reason = t.Status == JobStatus.Failed ? JobDescriptionGenerator.ExplainError(t.Error)
+                        : JobDescriptionGenerator.IsWarning(t) ? t.Error // finished with a warning: show the real text
+                        : null,
                     Note = JobDescriptionGenerator.GenerateTaskNote(t),
                     Status = JobDescriptionGenerator.MapStatus(t.Status),
                     Created = t.CreatedAt,
@@ -1251,7 +1256,7 @@ namespace ValuePulse.Backend.API.Controllers
                     Flag = contextFlag,
 
                     Logs = !string.IsNullOrEmpty(t.Error)
-                        ? new List<TaskLog> { new TaskLog { Time = t.FinishedAt ?? DateTime.UtcNow, Message = t.Error, Event = "ERROR" } }
+                        ? new List<TaskLog> { new TaskLog { Time = t.FinishedAt ?? DateTime.UtcNow, Message = t.Error, Event = JobDescriptionGenerator.IsWarning(t) ? "WARNING" : "ERROR" } }
                         : new List<TaskLog>()
                 }).ToList()
             };

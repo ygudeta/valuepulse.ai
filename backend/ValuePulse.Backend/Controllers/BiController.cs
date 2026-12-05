@@ -26,7 +26,7 @@ namespace ValuePulse.Backend.API.Controllers
 {
     [ApiController]
     [Route("bi")]
-    public class BiController : ControllerBase
+    public partial class BiController : ControllerBase
     {
         private readonly ArangoGraphService _graphService;
         private readonly ILogger<BiController> _logger;
@@ -82,7 +82,7 @@ namespace ValuePulse.Backend.API.Controllers
 
         #region Standard CRUD
         [HttpGet]
-        public async Task<IActionResult> GetBoards([FromQuery] bool widgets = false)
+        public async Task<IActionResult> GetBoards([FromQuery] bool widgets = false, [FromQuery] string? search = null)
         {
             // PulseBI needs "BI Boards List"; and a board private to others (shared with named people) isn't listed
             if (!ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(User, "bi", "biBoardsList"))
@@ -95,6 +95,19 @@ namespace ValuePulse.Backend.API.Controllers
                 fullBoards = fullBoards.Where(b => b.Key != null && flags.TryGetValue(b.Key, out var f) && f.GetValueOrDefault("biBoardDetailsRead")).ToList();
             }
 
+            // "Find a dashboard": every word must appear in the name, the description or a page (tab) name (the list filters the same way)
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var words = search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                fullBoards = fullBoards.Where(b =>
+                {
+                    var text = string.Join(" ", new[] { b.Name, b.Description }
+                        .Concat(b.Pages?.Select(p => p?.Name) ?? Enumerable.Empty<string?>())
+                        .Where(t => !string.IsNullOrEmpty(t)));
+                    return words.All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase));
+                }).ToList();
+            }
+
             if (widgets)
             {
                 foreach (var b in fullBoards) PrepareBoardForResponse(b);
@@ -104,10 +117,12 @@ namespace ValuePulse.Backend.API.Controllers
                 var permsById = await _effectivePermissions.GetEffectiveForManyAsync(ResourceGrantKinds.BiBoard, keys, User);
 
                 var data = new List<Dictionary<string, object>>();
+                var fullSafety = await PictureSafetyAsync(fullBoards);
                 foreach (var b in fullBoards)
                 {
                     var boardDict = JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(b))!;
                     boardDict["id"] = b.Key;
+                    ApplyPicture(boardDict, b, fullSafety.GetValueOrDefault(b.Key ?? ""));
                     grantsById.TryGetValue(b.Key ?? "", out var preloaded);
                     permsById.TryGetValue(b.Key ?? "", out var preloadedPerms);
                     await ApplyBoardGovernancePayloadAsync(boardDict, b.Key, preloaded, preloadedPerms).ConfigureAwait(false);
@@ -121,7 +136,9 @@ namespace ValuePulse.Backend.API.Controllers
                 });
             }
 
-            // Project to BoardLight and include Images
+            // Project to BoardLight. The stored picture only for a picture-safe board with a fresh one (else the sketch):
+            // a picture contains data, so a viewer who shouldn't see it never gets its URL
+            var safety = await PictureSafetyAsync(fullBoards);
             var boardLights = fullBoards.Select(b => {
                 var light = new BoardLight
                 {
@@ -130,8 +147,9 @@ namespace ValuePulse.Backend.API.Controllers
                     Description = b.Description,
                     Status = b.Status,
                     Created = b.Created,
-                    // Ensure images are carried over to the light model
-                    Images = b.Images,
+                    ImagesStale = b.ImagesStale == true,
+                    PictureSafe = safety.GetValueOrDefault(b.Key ?? "")?.Safe == true,
+                    PictureWhy = safety.GetValueOrDefault(b.Key ?? "")?.Why,
                     Counts = new BoardCountsDto
                     {
                         Widgets = b.Widgets?.Count ?? 0
@@ -161,6 +179,8 @@ namespace ValuePulse.Backend.API.Controllers
                         X = w.Grid.X, Y = w.Grid.Y, W = w.Grid.W, H = w.Grid.H,
                     }).ToList();
 
+                light.Thumbnail = ApplyPicture(b.Images, safety.GetValueOrDefault(b.Key ?? ""), b.ImagesStale == true, out var shown);
+                light.Images = shown == null ? null : new BoardImagesDto { Light = shown.Light, Dark = shown.Dark };
                 // Convert filenames to full URIs for the list view
                 ResolveImageUris(light.Images);
                 return light;
@@ -473,11 +493,15 @@ namespace ValuePulse.Backend.API.Controllers
             var age = DateTime.UtcNow - asOf;
             // what this measures: when the board's queries last ran (its saved numbers), not when the source tables loaded
             var ago = age.TotalHours < 1 ? "within the hour" : age.TotalHours < 48 ? $"{(int)age.TotalHours} hours ago" : $"{(int)age.TotalDays} days ago";
+            // a Live board (anything but "extract") queries the database each time it opens: its numbers are current,
+            // whatever the age of the copy saved with it (the check said "4 days ago" beside a board that had just run)
+            var live = !string.Equals(b.DataMode, "extract", StringComparison.OrdinalIgnoreCase);
             checks.Add(new TrustCheck
             {
                 Id = "fresh", Label = "Numbers are recent",
-                Status = age <= TimeSpan.FromHours(24) ? "pass" : age <= TimeSpan.FromDays(7) ? "warn" : "fail",
-                Detail = $"The board's queries last ran {ago} (within 24 hours passes)",
+                Status = live || age <= TimeSpan.FromHours(24) ? "pass" : age <= TimeSpan.FromDays(7) ? "warn" : "fail",
+                Detail = live ? "Live: the board's queries run each time it opens"
+                    : $"The board's queries last ran {ago} (within 24 hours passes)",
             });
             // 4. the analyst's data warnings; a board built in the editor never had an analyst review, which is not a pass
             var warnings = BoardWarningsOf(b) ?? new();
@@ -499,14 +523,16 @@ namespace ValuePulse.Backend.API.Controllers
                     : $"{flagged[0].product}: “{(flagged[0].hit!.Length > 160 ? flagged[0].hit![..160] + "…" : flagged[0].hit)}”",
             });
             // 6. every widget shows data (an empty widget reads as "zero")
-            var empty = widgets.Where(w => w != null && w.Type != "html" && w.Type != "image" && !HasData(w)).Select(w => w.Name).ToList();
+            // on a Live board a widget with a query loads its rows when the board opens, so an empty saved copy isn't empty
+            var empty = widgets.Where(w => w != null && w.Type != "html" && w.Type != "image" && !HasData(w)
+                    && !(live && (!string.IsNullOrWhiteSpace(w.Query) || !string.IsNullOrWhiteSpace(w.QueryTemplate)))).Select(w => w.Name).ToList();
             var dataWidgets = widgets.Count(w => w != null && w.Type != "html" && w.Type != "image");
             checks.Add(new TrustCheck
             {
                 Id = "data", Label = "Every widget shows data",
                 Status = empty.Count == 0 ? "pass" : "warn",
                 Detail = empty.Count == 0
-                    ? $"All {dataWidgets} chart, KPI and map widgets have saved results" + (widgets.Count > dataWidgets ? $" ({widgets.Count - dataWidgets} text widgets not counted)" : "")
+                    ? (live ? $"All {dataWidgets} chart, KPI and map widgets have a query or saved results" : $"All {dataWidgets} chart, KPI and map widgets have saved results") + (widgets.Count > dataWidgets ? $" ({widgets.Count - dataWidgets} text widgets not counted)" : "")
                     : $"Empty: " + string.Join(", ", empty.Take(4)) + (empty.Count > 4 ? "…" : ""),
             });
             return checks;
@@ -833,6 +859,7 @@ namespace ValuePulse.Backend.API.Controllers
 
                 boardDict["id"] = board.Key;
                 await ApplyBoardGovernancePayloadAsync(boardDict, board.Key).ConfigureAwait(false);
+                await ApplyPictureAsync(boardDict, board).ConfigureAwait(false);
 
                 return Ok(new
                 {
@@ -1091,9 +1118,16 @@ namespace ValuePulse.Backend.API.Controllers
             // an upload that failed keeps the previous picture (never the inline data)
             if (stored == null || (stored.Light == board.Images?.Light && stored.Dark == board.Images?.Dark))
                 return StatusCode(502, new { message = "The picture couldn't be stored." });
+            // a stale picture recaptured in one theme only: drop the other theme's old one (the fresh one serves both)
+            if (board.ImagesStale == true)
+            {
+                if (string.IsNullOrEmpty(images.Light) && !string.IsNullOrEmpty(stored.Light)) { TryDeleteBlob(stored.Light); stored.Light = null; }
+                if (string.IsNullOrEmpty(images.Dark) && !string.IsNullOrEmpty(stored.Dark)) { TryDeleteBlob(stored.Dark); stored.Dark = null; }
+            }
             await _graphService.PatchVertexAsync("Board", key, new Dictionary<string, object?>
             {
                 ["images"] = new Dictionary<string, object?> { ["light"] = stored.Light, ["dark"] = stored.Dark },
+                ["imagesStale"] = false,
             });
             ResolveImageUris(stored);
             return Ok(new { data = stored });
@@ -1159,6 +1193,10 @@ namespace ValuePulse.Backend.API.Controllers
                     boardVertex.Certified = existingBoard.Certified;
                     boardVertex.CertRequest = existingBoard.CertRequest;
                     boardVertex.CertHistory = existingBoard.CertHistory;
+                    // an edit changes what the board looks like: the old picture is stale until recaptured (a save that
+                    // brings new pictures is fresh)
+                    var newPictures = boardVertex.Images?.Light != existingBoard.Images?.Light || boardVertex.Images?.Dark != existingBoard.Images?.Dark;
+                    boardVertex.ImagesStale = boardVertex.Images == null ? null : newPictures ? false : true;
                     // an edit after sign-off: still certified, but flagged until someone certifies the new version
                     if (boardVertex.Certified != null)
                     {
@@ -1245,6 +1283,7 @@ namespace ValuePulse.Backend.API.Controllers
 
                 boardDict["id"] = finalKey;
                 await ApplyBoardGovernancePayloadAsync(boardDict, finalKey).ConfigureAwait(false);
+                await ApplyPictureAsync(boardDict, boardVertex).ConfigureAwait(false);
 
                 return Ok(new
                 {
@@ -1378,7 +1417,16 @@ namespace ValuePulse.Backend.API.Controllers
 
 
             boardDict["id"] = board.Key;
+            // the owner in the shape the list uses ({ id, name }): UserLight carries Newtonsoft names only, so the
+            // System.Text.Json round trip above wrote "Id" with no name and the Share dialog fell back to "Owner"
+            if (long.TryParse(board.Owner?.Id, out var ownerId))
+            {
+                var ownerName = await _context.Users.Where(u => u.Id == ownerId).Select(u => u.Name).FirstOrDefaultAsync();
+                boardDict["owner"] = new { id = board.Owner!.Id, name = ownerName };
+            }
             await ApplyBoardGovernancePayloadAsync(boardDict, board.Key ?? id).ConfigureAwait(false);
+            // the picture only when it may be shown (the view also learns whether to recapture a stale one)
+            await ApplyPictureAsync(boardDict, board).ConfigureAwait(false);
             return Ok(new { meta = new { type = "document" }, data = boardDict });
         }
 
@@ -1410,6 +1458,7 @@ namespace ValuePulse.Backend.API.Controllers
 
                 boardDict["id"] = updatedBoard.Key;
                 await ApplyBoardGovernancePayloadAsync(boardDict, updatedBoard.Key).ConfigureAwait(false);
+                await ApplyPictureAsync(boardDict, updatedBoard).ConfigureAwait(false);
                 return Ok(new { meta = new { type = "document" }, data = boardDict });
             }
             catch (Exception ex)

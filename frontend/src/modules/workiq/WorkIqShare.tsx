@@ -276,7 +276,7 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
                                                             <b>{p.name}</b>
                                                             <small class="vp:opacity-60">
                                                                 {p.teamKey
-                                                                    ? $L.l4501.replace("%n%", String(p.members ?? 0))
+                                                                    ? (p.members == 1 ? $L.l6461 : $L.l4501.replace("%n%", String(p.members ?? 0)))
                                                                     : p.email}
                                                             </small>
                                                         </span>
@@ -390,7 +390,7 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
                                     <span class="vp:grid vp:min-w-0 vp:grow">
                                         <b class="vp:truncate">{e.name}</b>
                                         <small class="vp:truncate vp:opacity-60">
-                                            {e.teamKey ? $L.l4501.replace("%n%", String(e.members ?? 0)) : e.email}
+                                            {e.teamKey ? (e.members == 1 ? $L.l6461 : $L.l4501.replace("%n%", String(e.members ?? 0))) : e.email}
                                             {e.via != "owner" && e.via != "direct" ? ` · ${$L.l2045} "${e.via}"` : ""}
                                         </small>
                                     </span>
@@ -455,7 +455,8 @@ export const WorkIqShare: m.ClosureComponent<WorkIqShare> = ({ attrs }) => {
                                             }
                                         >
                                             <option value="off" selected={!isPublic}>
-                                                {$L.l1995}
+                                                {/* shared with people or a team: not "only you" any more */}
+                                                {state.access.length > 1 ? $L.l2048 : $L.l1995}
                                             </option>
                                             <option
                                                 value="on"

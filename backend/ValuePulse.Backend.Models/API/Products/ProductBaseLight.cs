@@ -17,6 +17,12 @@ namespace ValuePulse.Backend.Models.API.Products
         public string Status { get; set; } // TypeEnums.FlagsEntityStatus
         public string Kit { get; set; } // TypeEnums.FlagsProductKit
         public Certification Certification { get; set; }
+
+        /// <summary>Set when the product is archived (cards and menus show Archived / Draft from it).</summary>
+        [JsonPropertyName("archival")]
+        public ProductArchival? Archival => string.Equals(Status, "archived", StringComparison.OrdinalIgnoreCase)
+            ? new ProductArchival { Created = Certification?.ArchivedAt, Owner = Certification?.ArchivedBy, Note = Certification?.ArchiveNote }
+            : null;
         /// <summary>internal (default), confidential or restricted</summary>
         public string Sensitivity { get; set; } = "internal";
         public Department Department { get; set; }

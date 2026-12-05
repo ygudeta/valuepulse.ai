@@ -11,12 +11,12 @@ export type BoardAnalysis = { headline?: string; warnings?: Array<Warning>; find
 
 const causeLabel = (cause?: string) => (cause == "data feed" ? $L.l1092 : cause == "real change" ? $L.l1093 : $L.l1094);
 
-export const BIBoardAnalysis: m.ClosureComponent<{ analysis?: BoardAnalysis | null }> = () => {
+export const BIBoardAnalysis: m.ClosureComponent<{ analysis?: BoardAnalysis | null; filtered?: boolean }> = () => {
     let showFindings = false;
     // the first warning is open; the rest show their title until clicked (keeps the charts in view)
     const open = new Set<number>([0]);
     return {
-        view: ({ attrs: { analysis } }) => {
+        view: ({ attrs: { analysis, filtered } }) => {
             if (!analysis || (!analysis.headline && !analysis.warnings?.length)) return null;
             const warnings = analysis.warnings ?? [],
                 findings = analysis.findings ?? [];
@@ -26,6 +26,8 @@ export const BIBoardAnalysis: m.ClosureComponent<{ analysis?: BoardAnalysis | nu
                         <p data-headline>
                             <i class="vp:i-[hugeicons--ai-idea]" />
                             <span>{analysis.headline}</span>
+                            {/* written from the whole data when the board was built: the filters don't change it */}
+                            {filtered && <small data-unfiltered>{$L.l6206}</small>}
                         </p>
                     )}
                     {warnings.map((w, i) => (

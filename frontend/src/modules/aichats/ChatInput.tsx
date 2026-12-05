@@ -9,6 +9,7 @@ import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+import { createMentions, MentionList, type MentionHit } from "@elements/Mentions";
 import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
 import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Connectors";
 
@@ -65,42 +66,20 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
     attrs: { action, onMount, onAnnex, onTalk, transient: attrsTransient },
 }) => {
     let textarea: HTMLInputElement,
-        maxHeight = 0,
-        /** "@" typed: the data products whose name matches what follows it */
-        mention = null as null | { at: number; q: string; hits: Array<{ id: string; name: string; subtitle?: string }>; index: number; loading: boolean },
-        mentionTimer: number | undefined;
-    /** the text up to the caret ends with "@name…": look the name up among data products */
-    const findMention = () => {
-        const before = textarea.value.slice(0, textarea.selectionStart ?? textarea.value.length);
-        const mt = before.match(/(^|\s)@([^@\n]{0,40})$/);
-        if (!mt) return void (mention = null);
-        const q = mt[2];
-        mention = { at: before.length - q.length - 1, q, hits: mention?.hits ?? [], index: 0, loading: true };
-        clearTimeout(mentionTimer);
-        mentionTimer = window.setTimeout(async () => {
-            const hits: any = await $U.http
-                .query({ method: "GET", url: "/workiq/mentions", params: { q: q.trim() || "360" }, background: true } as any)
-                .catch(() => []);
-            if (mention?.q != q) return;
-            mention.hits = (Array.isArray(hits) ? hits : (hits?.data ?? [])).filter((h: any) => h?.kind == "product" && h?.id && h?.name).slice(0, 8);
-            mention.loading = false;
-            m.redraw();
-        }, 160);
-    };
-    /** a product picked after "@": its name goes in the question and the chat is pinned to it */
-    const pickMention = (annex: VPTypeAIChats.ChatAnnex | undefined, hit: { id: string; name: string }) => {
-        const mn = mention;
-        if (!mn) return;
-        const after = textarea.value.slice(mn.at + 1 + mn.q.length).replace(/^\s+/, "");
-        textarea.value = `${textarea.value.slice(0, mn.at)}@${hit.name} ${after}`;
+        maxHeight = 0;
+    /** "@": the shared Data · People list (elements/Mentions), the same in every PulseIQ composer */
+    const mentions = createMentions();
+    const findMention = () => mentions.find(textarea as unknown as HTMLTextAreaElement);
+    /** a pick: "@Name" goes in the question; a data product also pins the chat to it (people stay a mention) */
+    const pickMention = (annex: VPTypeAIChats.ChatAnnex | undefined, hit: MentionHit) => {
+        const { value, caret } = mentions.apply(textarea.value, hit);
+        textarea.value = value;
         transient.html = textarea.value.trim();
-        if (annex) {
+        if (annex && hit.group == "data") {
             annex.source = { from: "product", entity: { id: String(hit.id), name: hit.name } as any };
             // no onAnnex: the + menu's product introduction would keep the composer busy mid-question
             annex.mode == "enterprise" && delete annex.mode;
         }
-        mention = null;
-        const caret = mn.at + hit.name.length + 2;
         requestAnimationFrame(() => (textarea.focus(), textarea.setSelectionRange(caret, caret)));
     };
     const stores = { products: {}, connections: {}, biboards: {} },
@@ -194,51 +173,17 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                             setHeight();
                             findMention();
                         }}
-                        onblur={() => setTimeout(() => ((mention = null), m.redraw()), 150)}
+                        onblur={() => setTimeout(() => (mentions.close(), m.redraw()), 150)}
                         onkeydown={(event: KeyboardEvent) => {
                             // "@" suggestions: arrows move, Enter or Tab picks, Escape closes
-                            const mn = mention;
-                            if (mn?.hits.length && (event.key == "ArrowDown" || event.key == "ArrowUp")) {
-                                event.preventDefault();
-                                mn.index = (mn.index + (event.key == "ArrowDown" ? 1 : mn.hits.length - 1)) % mn.hits.length;
-                                return;
-                            }
-                            if (mn?.hits.length && (event.key == "Enter" || event.key == "Tab")) {
-                                event.preventDefault();
-                                return pickMention(annex, mn.hits[mn.index]);
-                            }
-                            if (mn && event.key == "Escape") return void (mention = null);
+                            if (mentions.key(event, (h) => pickMention(annex, h))) return;
                             // Enter sends, Shift+Enter adds a line (as in ChatGPT and Claude)
                             if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
                             event.preventDefault();
                             !isAsking && transient.html && ask();
                         }}
                     ></textarea>
-                    {mention && (
-                        <div data-mention-list data-chat-mentions>
-                            {mention.loading && !mention.hits.length ? (
-                                <small>{$L.l3018}</small>
-                            ) : !mention.hits.length ? (
-                                <small>
-                                    {$L.l3020} “{mention.q}”
-                                </small>
-                            ) : (
-                                mention.hits.map((h, i) => (
-                                    <button
-                                        type="button"
-                                        data-active={i == mention!.index}
-                                        onmousedown={(e: Event) => (e.preventDefault(), pickMention(annex, h))}
-                                    >
-                                        <i class="vp:i-[solar--widget-6-bold-duotone] vp:text-primary" />
-                                        <span>
-                                            <b>{h.name}</b>
-                                            <small>{h.subtitle && h.subtitle != h.name ? h.subtitle : "Data product"}</small>
-                                        </span>
-                                    </button>
-                                ))
-                            )}
-                        </div>
-                    )}
+                    {m(MentionList, { state: mentions.state, onPick: (h) => pickMention(annex, h) })}
                     {/** listening: the level meter and the words heard so far */}
                     {withVoice && voice.phase != "idle" && (
                         <div data-voice-bar data-phase={voice.phase}>
@@ -281,6 +226,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                 type="button"
                                 data-voice-mic
                                 data-active={listening && voice.mode == "dictate"}
+                                aria-pressed={listening && voice.mode == "dictate" ? "true" : "false"}
                                 disabled={isAsking}
                                 class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
                                 title={listening && voice.mode == "dictate" ? $L.l2820 : $L.l2821}
@@ -713,7 +659,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                                 {annex.source ? ": " : ""}
                                             </span>
                                             {annex.source &&
-                                                m(EntityProfile, { source: annex.source, profile: { mini: true } })}
+                                                m(EntityProfile, { source: annex.source, profile: { mini: true, truncate: true } })}
                                         </div>
                                     )}
                                     {/** Deep research: a visible on/off switch in product chats */}
@@ -763,6 +709,7 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                         type="button"
                                         data-voice-mic
                                         data-active={listening && voice.mode == "dictate"}
+                                aria-pressed={listening && voice.mode == "dictate" ? "true" : "false"}
                                         disabled={isAsking || voice.talking}
                                         class="vp:btn vp:btn-circle vp:btn-ghost vp:text-lg"
                                         title={listening && voice.mode == "dictate" ? $L.l2820 : $L.l2821}

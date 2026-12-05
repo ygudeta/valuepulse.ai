@@ -268,6 +268,8 @@ namespace ValuePulse.Backend.API.Service.Jobs
 
                 // 5. Update Graph
                 board.Refreshed = DateTime.UtcNow;
+                // new numbers: the list stops showing the old picture (sketch) until someone's browser recaptures it
+                if (!string.IsNullOrEmpty(board.Images?.Light) || !string.IsNullOrEmpty(board.Images?.Dark)) board.ImagesStale = true;
 
                 // Hydrate semantics for the updated object (ensuring schema is fresh)
                 try

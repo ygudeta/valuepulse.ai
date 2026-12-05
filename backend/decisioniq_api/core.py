@@ -256,7 +256,13 @@ class Workspace:
         import pyarrow as pa
 
         raw = base64.b64decode(data["arrow"])
-        tbl = pa.ipc.open_stream(raw).read_all()
+        # an empty read (a filter that matches nothing) arrives as an empty stream: say so instead of "ArrowInvalid"
+        if not raw:
+            raise DataError(f"No {ds.label} rows match your filters (0 rows). Widen or remove the filter under Which rows.")
+        try:
+            tbl = pa.ipc.open_stream(raw).read_all()
+        except pa.ArrowInvalid as e:
+            raise DataError(f"{ds.label}: the source returned no readable rows ({e}).") from e
         src = {name.lower(): name for name in tbl.column_names}
         mapping = {k.lower(): v for k, v in (data.get("mapping") or {}).items() if v}
         fields = {f.name: f for f in ds.fields}
@@ -467,6 +473,21 @@ def describe_model(problem: pulp.LpProblem) -> dict:
 
 
 # ------------------------------------------------------------------ solve
+
+def _check_plan(problem: pulp.LpProblem, r: dict) -> None:
+    """A solver stopped by its time limit can report "Feasible" with values that are missing or break the model
+    (seen: HiGHS returning objective 0 and every flight cancelled). Such a result is not a plan: it must never be
+    kept, compared as the best or published. Proven optima are trusted as reported."""
+    if r.get("status") != "Feasible" or r.get("objective") is None:
+        return
+    values = [v.varValue for v in problem.variables()]
+    usable = values and all(x is not None for x in values) and problem.valid(1e-4)
+    if not usable:
+        r["status"] = "Not Solved"
+        r["objective"] = None
+        r["optimal"] = False
+        r["note"] = f"Stopped at the time limit without a usable plan ({r.get('note') or 'the values it returned break the model'}). Give it more time or a larger gap."
+
 def solve(problem: pulp.LpProblem, time_limit: float, gap_rel: float, mip: bool) -> dict:
     """Solves with the run's solver (HiGHS by default) or, for "compare", with every available solver on the same
     model, keeping the best plan. Returns run statistics; raises nothing: the status says what happened."""
@@ -488,6 +509,7 @@ def solve(problem: pulp.LpProblem, time_limit: float, gap_rel: float, mip: bool)
                              "seconds": 0.0, "gap": None, "bound": None, "note": c["reason"], "optimal": False})
                 continue
             r = S.run_one(c["id"], problem, time_limit, gap_rel, mip, config)
+            _check_plan(problem, r)
             rows.append(r)
             if r["objective"] is not None:
                 snapshots[c["id"]] = {v.name: v.varValue for v in problem.variables()}
@@ -501,6 +523,7 @@ def solve(problem: pulp.LpProblem, time_limit: float, gap_rel: float, mip: bool)
         comparison = rows
     else:
         main = S.run_one(sid, problem, time_limit, gap_rel, mip, config)
+        _check_plan(problem, main)
     stats = {
         "solver": main["solver"],
         "solverId": main["solverId"],
@@ -604,7 +627,7 @@ def optimize(prob: pulp.LpProblem, spec: TemplateSpec, terms: dict[str, Any], cf
         step_stats = solve(prob, max(1.0, share), gap_rel if last else min(gap_rel, 0.001), mip)
         total_secs += step_stats["seconds"]
         val = pulp.value(prob.objective)
-        has_plan = val is not None and step_stats["status"] not in ("Infeasible", "Not Solved", "Undefined", "Unbounded")
+        has_plan = val is not None and step_stats["status"] not in ("Infeasible", "Not Solved", "Stopped at time limit", "Undefined", "Unbounded")
         if not has_plan and saved is not None:
             # a later step found nothing in its time slice: keep the plan the previous step proved
             for v in prob.variables():
@@ -618,6 +641,24 @@ def optimize(prob: pulp.LpProblem, spec: TemplateSpec, terms: dict[str, Any], cf
                           "tolerance": st["tolerance"], "tieBreak": bool(st.get("tieBreak")), "status": stats["status"]})
         if not has_plan:
             stats["failedStep"] = o.label
+            # "stopped at Total disruption cost" named the objective although a target made the model infeasible:
+            # drop one target at a time to find the one(s) that can't be met, and name them instead
+            if saved is None and targets_out and step_stats["status"] == "Infeasible":
+                culprits = []
+                for ti, t in enumerate(targets_out):
+                    name = f"target_{ti}"
+                    con = prob.constraints.pop(name, None)
+                    if con is None:
+                        continue
+                    try:
+                        probe = solve(prob, max(1.0, min(5.0, share)), 0.05, mip)
+                        if pulp.value(prob.objective) is not None and probe["status"] in ("Optimal", "Feasible"):
+                            culprits.append(f"{t['label']} {'≤' if t['op'] == '<=' else '≥'} {t['value']:g}")
+                    finally:
+                        prob.constraints[name] = con
+                if culprits:
+                    stats["failedStep"] = "the target " + " / ".join(culprits)
+                    stats["failingTargets"] = culprits
             break
         saved = {v.name: v.varValue for v in prob.variables()}
         if not last:

@@ -211,7 +211,17 @@ export const ConnectionsList: m.ClosureComponent = () => {
                                                 </td>
                                                 <td>
                                                     <div class="vp:sh-row-info">
-                                                        <p>{auth?.label}</p>
+                                                        {/* the stored label is often empty or the raw method key: name the method from the enum */}
+                                                        <p>
+                                                            {/* the list payload carries only authMethod (no credentials) */}
+                                                            {authenticationsList.find(
+                                                                ({ id }) => id == (auth?.method || connection.authMethod),
+                                                            )?.name ||
+                                                                auth?.label ||
+                                                                auth?.method ||
+                                                                connection.authMethod ||
+                                                                "—"}
+                                                        </p>
                                                         <small>{$A.safe.label("repository", platform.type)}</small>
                                                     </div>
                                                 </td>
@@ -234,7 +244,8 @@ export const ConnectionsList: m.ClosureComponent = () => {
                     {/** Composable engines (Trino, Spark, DuckDB) reading Iceberg REST catalogs of these connections */}
                     {m(ComposableEngines)}
                     {/** The servers the platform itself runs on, by module (solver service, mail, video, storage, AI) */}
-                    {m(PlatformServices)}
+                    {/* platform services are the provider's, not the company's: back-office admins only */}
+                    {$V.user.me.isBO && m(PlatformServices)}
                 </section>,
             );
         },

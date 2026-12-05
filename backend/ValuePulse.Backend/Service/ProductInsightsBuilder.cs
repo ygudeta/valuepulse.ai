@@ -22,14 +22,27 @@ namespace ValuePulse.Backend.Services
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
         };
 
+        /// <summary>One recorded access to the product (from the Audit log): when, and the permission used.</summary>
+        public readonly record struct UsageEvent(DateTime AtUtc, string Action);
+
+        /// <summary>Permissions that mean someone queried or asked about the data (the rest are views).</summary>
+        private static bool IsQuery(string action) =>
+            action is "productQuery" or "productAIChat";
+
         /// <param name="repositoryTableKey">Table repository id (without Table/ prefix), or null to skip DQ metrics.</param>
+        /// <param name="usage">Allowed accesses to the product in the last 12 months (Audit log; repeats within 5 min are collapsed).</param>
+        /// <remarks>
+        /// Only real records are shown. Where nothing has been recorded yet the value says so ("No data yet")
+        /// instead of a made-up number (this used to fill gaps with random values).
+        /// </remarks>
         public static async Task<Insights> BuildAsync(
             ProductDB product,
             IReadOnlyList<WorkflowDB> workflows,
             RepositoryQualityLoader qualityLoader,
-            string? repositoryTableKey)
+            string? repositoryTableKey,
+            IReadOnlyList<UsageEvent>? usage = null)
         {
-            var rnd = new Random((int)(product.Id % int.MaxValue) ^ DateTime.UtcNow.DayOfYear);
+            usage ??= Array.Empty<UsageEvent>();
 
             RepositoryQuality? quality = null;
             if (!string.IsNullOrEmpty(repositoryTableKey))
@@ -46,9 +59,14 @@ namespace ValuePulse.Backend.Services
                 if (idx >= 0) demandByMonth[idx]++;
             }
 
-            // Usage: we only store workflow requests (Demand), not a time-series of product "usage" (queries, seats, etc.).
-            // There is no historical usage data to plot — random per month until usage events are persisted.
-            var usageByMonth = Enumerable.Range(0, 12).Select(_ => rnd.Next(3, 36)).ToArray();
+            // Usage: views and queries recorded in the Audit log, per month.
+            var usageByMonth = new int[12];
+            foreach (var u in usage)
+            {
+                var at = u.AtUtc;
+                var idx = monthBuckets.FindIndex(b => b.Year == at.Year && b.Month == at.Month);
+                if (idx >= 0) usageByMonth[idx]++;
+            }
 
             var monthLabels = monthBuckets.Select(b => b.ToString("MMM", CultureInfo.InvariantCulture)).ToList();
 
@@ -64,9 +82,9 @@ namespace ValuePulse.Backend.Services
 
             return new Insights
             {
-                Sla = product.Sla > 0 ? product.Sla : Math.Round(99.0 + rnd.NextDouble() * 0.99, 2),
+                Sla = product.Sla > 0 ? product.Sla : 0,
                 Kpis = BuildKpis(workflows),
-                Metrics = BuildMetrics(quality, rnd),
+                Metrics = BuildMetrics(quality, usage),
                 Charts = new List<Chart>
                 {
                     new Chart
@@ -156,7 +174,9 @@ namespace ValuePulse.Backend.Services
             return $"${amount:0.#}";
         }
 
-        private static List<Metric> BuildMetrics(RepositoryQuality? quality, Random rnd)
+        private const string NoDataYet = "No data yet";
+
+        private static List<Metric> BuildMetrics(RepositoryQuality? quality, IReadOnlyList<UsageEvent> usage)
         {
             var list = new List<Metric>();
 
@@ -169,11 +189,16 @@ namespace ValuePulse.Backend.Services
             }
             else
             {
-                list.Add(new Metric { Label = "Data Freshness", Value = $"{rnd.Next(1, 48)} hours ago" });
+                list.Add(new Metric { Label = "Data Freshness", Value = "Not checked yet" });
             }
 
-            list.Add(new Metric { Label = "Popularity Score", Value = quality != null ? $"{rnd.Next(6, 10)}.{rnd.Next(0, 10)}/10" : "N/A" });
-            list.Add(new Metric { Label = "Net Promoter Score", Value = "N/A" });
+            // Real activity from the Audit log instead of an invented "popularity score".
+            var since = DateTime.UtcNow.AddDays(-30);
+            var recent = usage.Where(u => u.AtUtc >= since).ToList();
+            var queries = recent.Count(u => IsQuery(u.Action));
+            var views = recent.Count - queries;
+            list.Add(new Metric { Label = "Views (last 30 days)", Value = views > 0 ? views.ToString("N0", CultureInfo.InvariantCulture) : "None yet" });
+            list.Add(new Metric { Label = "Queries (last 30 days)", Value = queries > 0 ? queries.ToString("N0", CultureInfo.InvariantCulture) : "None yet" });
 
             if (quality?.Rules != null && quality.Rules.Count > 0)
             {
@@ -191,7 +216,7 @@ namespace ValuePulse.Backend.Services
             }
             else
             {
-                list.Add(new Metric { Label = "Data Accuracy", Value = $"{85 + rnd.NextDouble() * 10:F1}%" });
+                list.Add(new Metric { Label = "Data Accuracy", Value = "No quality checks run yet" });
             }
 
             if (quality?.Integrity?.Stability != null && quality.Integrity.Stability.Count > 0)
@@ -202,10 +227,9 @@ namespace ValuePulse.Backend.Services
             }
             else
             {
-                list.Add(new Metric { Label = "Stability (Error Rate)", Value = $"{rnd.Next(1, 15) / 100.0:0.##}" });
+                list.Add(new Metric { Label = "Stability (Error Rate)", Value = NoDataYet });
             }
 
-            list.Add(new Metric { Label = "Retention Rate", Value = "N/A" });
             return list;
         }
 
@@ -236,19 +260,18 @@ namespace ValuePulse.Backend.Services
                     result.Add(new Dictionary<string, object> { ["value"] = kv.Value, ["name"] = LabelFor(kv.Key) });
             }
 
-            if (result.Count == 0)
-            {
-                result.Add(new Dictionary<string, object> { ["value"] = 0, ["name"] = "No workflows" });
-            }
-
+            // No requests: leave the ring empty (the centre says so) rather than drawing a full fake slice.
             return result;
         }
 
         private static object BuildDemandUsageOption(List<string> monthLabels, int[] demand, int[] usage)
         {
+            var empty = demand.All(v => v == 0) && usage.All(v => v == 0);
             return new
             {
                 backgroundColor = "transparent",
+                // honest empty state when nothing has been recorded yet
+                title = empty ? new { text = "No requests or usage recorded yet", left = "center", top = "middle", textStyle = new { fontSize = 13, fontWeight = "normal", color = "#888" } } : null,
                 tooltip = new { trigger = "axis" },
                 legend = new { bottom = 0, data = new[] { "Demand", "Usage" } },
                 xAxis = new
@@ -293,6 +316,7 @@ namespace ValuePulse.Backend.Services
                 title = new
                 {
                     text = total.ToString(CultureInfo.InvariantCulture),
+                    subtext = total == 0 ? "No requests yet" : null,
                     left = "center",
                     top = "center",
                     textVerticalAlign = "middle"

@@ -17,7 +17,7 @@ The dashboards page shows:
 - Scope tabs with counts: **Recent**, **Mine**, **Shared with me**, **Favorites**, **Certified**, and **Needs review** (only when a dashboard is waiting for review or changed after it was certified).
 - A **Find a dashboard** search box, a **Has data warnings** chip, and a **Grid** / **List** toggle.
 - Chips that narrow the list by audience (**For** …) or by data product, when your dashboards have more than one.
-- A card per dashboard with a miniature of its layout, its headline number and change, its trust status (**Certified**, **Draft**, **Review requested** or **Changed since certified**), its owner and when it was last updated.
+- A card per dashboard with a sketch of its layout (or a picture of the dashboard, when its data allows it), its headline number and change, its trust status (**Certified**, **Draft**, **Review requested** or **Changed since certified**), its owner and when it was last updated.
 
 > **Note:** If you don't see **PulseBI** in the top bar, your role doesn't include access to dashboards. Ask an admin to grant the **BI Boards List** permission (under **BI**) in **Settings** › **Access Management**. Opening a dashboard also needs **BI Board Details Read**.
 

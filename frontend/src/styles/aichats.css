@@ -63,7 +63,10 @@
 /** ConversationList */
 .ConversationList {
     @apply vp:grid vp:w-full vp:max-w-3xl vp:gap-10;
+    /* one column that never grows past the chat: a narrow column (Work preview open at 1440 px) clipped the question */
+    grid-template-columns: minmax(0, 1fr);
     & > li {
+        min-width: 0;
         &[data-prompt] {
             @apply vp:chat-end vp:-mb-2 vp:chat;
             .vp\:sh-row-profile {
@@ -103,6 +106,11 @@
 /** ResponseChunks */
 .ResponseChunks {
     @apply vp:relative vp:grid vp:w-full vp:gap-7;
+    /* chunks keep to the chat's width (long answers overflowed a narrow chat beside the Work preview) */
+    grid-template-columns: minmax(0, 1fr);
+    & > li {
+        min-width: 0;
+    }
     [data-chunk-title] {
         @apply vp:flex vp:w-full vp:flex-wrap vp:items-center vp:gap-2 vp:text-ash;
         font-size: 0.875em;
@@ -448,6 +456,14 @@
         & > *:last-child {
             @apply vp:min-w-0 vp:truncate;
         }
+        /* the name sits two levels down (popper anchor > profile link > text): each level must be allowed to
+           shrink, or the name was cut mid-letter ("Thrombosis Prediction 36") instead of ending in "…" */
+        & > *:last-child:not(span) {
+            @apply vp:flex;
+        }
+        .vp\:sh-row-profile {
+            @apply vp:max-w-full vp:min-w-0;
+        }
         & > span {
             @apply vp:font-extralight vp:font-stretch-ultra-condensed vp:opacity-60;
         }
@@ -455,6 +471,26 @@
         & > em {
             @apply vp:cursor-pointer vp:text-error vp:opacity-50 vp:hover:opacity-100;
         }
+    }
+    /* never wrap "Deep research" onto two lines */
+    [data-research-toggle] {
+        @apply vp:shrink-0 vp:whitespace-nowrap;
+    }
+}
+/* a narrow input (Work preview open at 1440): the product chip was squeezed to "Thı" and "Deep research" wrapped.
+   Drop the "Product:" word and the switches' words (icons keep their titles) so the product name has room. */
+.ChatInput {
+    container-type: inline-size;
+}
+@container (max-width: 40rem) {
+    .ChatInput [data-mode-source] {
+        min-width: 7rem;
+        & > span:not(:last-child) {
+            @apply vp:hidden;
+        }
+    }
+    .ChatInput [data-research-toggle] > span {
+        @apply vp:hidden;
     }
 }
 

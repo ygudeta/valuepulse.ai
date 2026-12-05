@@ -957,7 +957,7 @@
             }
         }
         [data-param-source] {
-            @apply vp:text-[11px] vp:break-all vp:opacity-60;
+            @apply vp:text-[11px] vp:break-words vp:opacity-60;
         }
         label {
             @apply vp:min-w-0;
@@ -1138,7 +1138,8 @@
         [data-axis] > div {
             @apply vp:relative vp:h-4;
             small {
-                @apply vp:absolute vp:-translate-x-1/2 vp:text-[10.5px] vp:opacity-60 vp:tabular-nums;
+                /* one line per tick ("Sep 5 06:00" wrapped onto the rows below) */
+                @apply vp:absolute vp:-translate-x-1/2 vp:text-[10.5px] vp:whitespace-nowrap vp:opacity-60 vp:tabular-nums;
             }
         }
         [data-rows] {
@@ -3372,24 +3373,8 @@
     }
 }
 
-/* Ossie semantics editor: fits a half-width drawer. Below ~900px the co-author panel floats over the
-   editor's right edge (close it with ✕) instead of pushing the editor and toolbar off screen. */
-[data-ossie-root] {
-    container-type: inline-size;
-}
-@container (max-width: 900px) {
-    [data-ossie-yaml] {
-        position: relative;
-    }
-    [data-ossie-yaml] > [data-wiki-ai] {
-        position: absolute;
-        top: 0;
-        right: 1.25rem;
-        bottom: 1.75rem;
-        z-index: 5;
-        width: min(20rem, calc(100% - 2.5rem));
-        overflow-y: auto;
-        background: var(--color-base-100);
-        box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
-    }
+/* Ossie semantics editor: fits a half-width drawer. The PulseIQ panel (elements/AssistantPanel, assistant.css) is a card
+   beside the YAML, as tall as the editor; below ~900px it floats over the editor's right edge (generic host rule). */
+[data-ossie-yaml] > [data-assistant] {
+    @apply vp:h-[calc(100vh-280px)] vp:min-h-[420px] vp:self-start vp:rounded-xl vp:border vp:border-base-content/7;
 }

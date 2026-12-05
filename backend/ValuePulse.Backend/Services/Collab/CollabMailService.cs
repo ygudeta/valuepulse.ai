@@ -225,8 +225,10 @@ public sealed class CollabMailService
         var slice = uids.Skip(Math.Max(0, page) * size).Take(size).ToList();
         var items = slice.Count == 0 ? new List<IMessageSummary>()
             : (await f.FetchAsync(slice, MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.Flags
-                | MessageSummaryItems.InternalDate | MessageSummaryItems.PreviewText | MessageSummaryItems.BodyStructure, ct)).ToList();
-        var rows = items.OrderByDescending(m => m.UniqueId.Id).Select(m => new
+                | MessageSummaryItems.InternalDate | MessageSummaryItems.PreviewText | MessageSummaryItems.BodyStructure | MessageSummaryItems.References, ct)).ToList();
+        items = items.OrderByDescending(m => m.UniqueId.Id).ToList();
+        var threads = ThreadKeys(items.Select(RefOf).ToList());
+        var rows = items.Select((m, i) => new
         {
             uid = m.UniqueId.Id,
             from = Addr(m.Envelope.From.Mailboxes.FirstOrDefault()),
@@ -238,8 +240,9 @@ public sealed class CollabMailService
             flagged = m.Flags?.HasFlag(MessageFlags.Flagged) == true,
             attachments = m.Attachments?.Count() ?? 0,
             messageId = m.Envelope.MessageId,
-            // conversation key: the subject without Re:/Fwd: (rows with the same key are one conversation)
-            thread = ThreadKey(m.Envelope.Subject),
+            // conversation key (rows with the same key are one conversation): reply headers first, subject only as
+            // a fallback for header-less mail between the same people
+            thread = threads[i],
             invite = m.BodyParts?.Any(p => p.ContentType.IsMimeType("text", "calendar")) == true,
         }).ToList();
         await c.DisconnectAsync(true, ct);
@@ -264,12 +267,29 @@ public sealed class CollabMailService
             var ics = cal.Text ?? "";
             var uidLine = IcsValue(ics, "UID");
             var meeting = uidLine == null ? null : await _db.CollabMeetings.Where(m => m.Uid == uidLine && m.CompanyId == companyId)
-                .Select(m => new { m.Id, m.Status }).FirstOrDefaultAsync(ct);
+                .Select(m => new { m.Id, m.Status, m.Title, m.Agenda, m.Attendees, m.OrganizerUserId }).FirstOrDefaultAsync(ct);
+            // the real people of the meeting ("Turn into a meeting" on an invitation): the invite itself comes from the
+            // system sender, so take the organizer and attendees from the meeting (or the ATTENDEE lines of the .ics)
+            var people = new List<object>();
+            if (meeting != null)
+            {
+                var org = await _db.Users.Where(u => u.Id == meeting.OrganizerUserId).Select(u => new { u.Name, u.Email }).FirstOrDefaultAsync(ct);
+                var orgBox = await _db.CollabMailboxes.Where(x => x.UserId == meeting.OrganizerUserId && x.CompanyId == companyId).Select(x => x.Address).FirstOrDefaultAsync(ct);
+                if ((orgBox ?? org?.Email) is { } oe) people.Add(new { name = org?.Name, email = oe });
+                people.AddRange(meeting.Attendees.Select(a => (object)new { name = a.Name, email = a.Email }));
+            }
+            else
+                foreach (Match a in Regex.Matches(Regex.Replace(ics, @"\r?\n[ \t]", ""), @"^ATTENDEE(;[^:\r\n]*)?:mailto:([^\r\n]+)\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
+                {
+                    var cn = Regex.Match(a.Groups[1].Value, @";CN=(""[^""]*""|[^;]*)", RegexOptions.IgnoreCase);
+                    people.Add(new { name = cn.Success ? cn.Groups[1].Value.Trim('"') : null, email = a.Groups[2].Value.Trim() });
+                }
             invite = new
             {
                 method = cal.ContentType.Parameters["method"] ?? IcsValue(ics, "METHOD"),
                 uid = uidLine, summary = IcsValue(ics, "SUMMARY"), start = IcsDate(IcsValue(ics, "DTSTART")), end = IcsDate(IcsValue(ics, "DTEND")),
                 location = IcsValue(ics, "LOCATION"), meetingId = meeting?.Id, meetingStatus = meeting?.Status,
+                title = meeting?.Title, agenda = meeting?.Agenda, people,
             };
         }
         var attachments = msg.Attachments.Select((a, i) => new
@@ -413,37 +433,61 @@ public sealed class CollabMailService
         (await _db.CollabSnoozes.Where(z => z.CompanyId == companyId && z.UserId == userId && z.DoneAt == null).ToListAsync(ct))
         .Select(z => (object)new { messageId = z.MessageId, until = DateTime.SpecifyKind(z.Until, DateTimeKind.Utc) }).ToList();
 
-    /// <summary>A conversation: this message and the others with the same subject (Re:/Fwd: aside) in the inbox, sent
-    /// mail and this folder, oldest first.</summary>
+    /// <summary>A conversation: this message and the others linked to it by reply headers (or, for header-less mail,
+    /// with the same subject and people) in the inbox, sent mail and this folder, oldest first. A message that sits in
+    /// two folders (mail to yourself: inbox + sent) is shown once.</summary>
     public async Task<object> ConversationAsync(long companyId, long userId, string? folder, uint uid, CancellationToken ct)
     {
         var address = await RequireAddressAsync(companyId, userId, ct);
         var key = "";
-        var found = new List<(string Folder, uint Uid, DateTimeOffset Date)>();
+        var found = new List<(string Folder, uint Uid, DateTimeOffset Date, ThreadRef Ref)>();
+        string? myThread;
+        var reading = "";
         using (var c = await ImapAsync(address, ct))
         {
             var f = await FolderAsync(c, folder, ct);
             await f.OpenAsync(FolderAccess.ReadOnly, ct);
-            var me = (await f.FetchAsync(new[] { new UniqueId(uid) }, MessageSummaryItems.Envelope, ct)).FirstOrDefault() ?? throw new CollabException(404, "Message not found.");
+            reading = f.FullName;
+            const MessageSummaryItems what = MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.References;
+            var me = (await f.FetchAsync(new[] { new UniqueId(uid) }, what, ct)).FirstOrDefault() ?? throw new CollabException(404, "Message not found.");
             key = ThreadKey(me.Envelope.Subject);
+            var mine = RefOf(me);
+            // candidates: same subject words, or anything that is / refers to this message or the ids it refers to
+            var ids = new[] { mine.MessageId }.Concat(mine.Refs).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim('<', '>')).Distinct().Take(10).ToList();
+            SearchQuery? byId = null;
+            foreach (var id in ids)
+            {
+                var q = SearchQuery.HeaderContains("Message-ID", id).Or(SearchQuery.HeaderContains("References", id)).Or(SearchQuery.HeaderContains("In-Reply-To", id));
+                byId = byId == null ? q : byId.Or(q);
+            }
             var folders = new List<IMailFolder> { f };
             if (!f.FullName.Equals("INBOX", StringComparison.OrdinalIgnoreCase)) folders.Add(c.Inbox);
             if (await RoleFolderAsync(c, "sent", ct) is { } sent && sent.FullName != f.FullName) folders.Add(sent);
             foreach (var x in folders)
             {
                 await x.OpenAsync(FolderAccess.ReadOnly, ct);
-                var words = key.Length > 0 ? key : null;
-                var hits = words == null ? new List<UniqueId>() : (await x.SearchAsync(SearchQuery.SubjectContains(words), ct)).ToList();
-                if (x == f && !hits.Contains(new UniqueId(uid))) hits.Add(new UniqueId(uid));
+                var hits = new HashSet<UniqueId>();
+                if (key.Length > 0) hits.UnionWith(await x.SearchAsync(SearchQuery.SubjectContains(key), ct));
+                if (byId != null)
+                    try { hits.UnionWith(await x.SearchAsync(byId, ct)); }
+                    catch (Exception ex) { _log.LogDebug("CollabIQ header search failed: {Message}", ex.Message); }
+                if (x == f) hits.Add(new UniqueId(uid));
                 if (hits.Count == 0) continue;
-                foreach (var s in await x.FetchAsync(hits.TakeLast(30).ToList(), MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope, ct))
-                    if (ThreadKey(s.Envelope.Subject) == key || (x == f && s.UniqueId.Id == uid))
-                        found.Add((x.FullName, s.UniqueId.Id, s.Envelope.Date ?? DateTimeOffset.MinValue));
+                foreach (var s in await x.FetchAsync(hits.OrderBy(h => h.Id).TakeLast(40).ToList(), what, ct))
+                    found.Add((x.FullName, s.UniqueId.Id, s.Envelope.Date ?? DateTimeOffset.MinValue, RefOf(s)));
             }
             await c.DisconnectAsync(true, ct);
+            var start = found.FindIndex(x => x.Folder == f.FullName && x.Uid == uid);
+            var keys = ThreadKeys(found.Select(x => x.Ref).ToList());
+            myThread = start < 0 ? null : keys[start];
+            found = found.Where((x, i) => keys[i] == myThread || (x.Folder == f.FullName && x.Uid == uid)).ToList();
         }
+        // the same Message-ID in the inbox and in sent mail is one email: keep the copy in the folder being read
+        var picked = found.DistinctBy(x => (x.Folder, x.Uid))
+            .GroupBy(x => string.IsNullOrWhiteSpace(x.Ref.MessageId) ? $"{x.Folder}/{x.Uid}" : x.Ref.MessageId.Trim('<', '>').ToLowerInvariant())
+            .Select(g => g.OrderBy(x => x.Folder == reading && x.Uid == uid ? 0 : x.Folder.Equals("INBOX", StringComparison.OrdinalIgnoreCase) ? 1 : 2).First());
         var items = new List<object>();
-        foreach (var x in found.DistinctBy(x => (x.Folder, x.Uid)).OrderBy(x => x.Date).TakeLast(25))
+        foreach (var x in picked.OrderBy(x => x.Date).TakeLast(25))
             items.Add(await MessageAsync(companyId, userId, x.Folder, x.Uid, ct));
         return new { subject = key, items };
     }
@@ -458,6 +502,64 @@ public sealed class CollabMailService
         var invite = Regex.Match(s, @"^(updated invitation|invitation|cancelled|canceled|accepted|declined|tentative|tentatively accepted|maybe)\s*:\s*(.+?)(\s+@\s+.*)?$", RegexOptions.IgnoreCase);
         if (invite.Success) s = invite.Groups[2].Value;
         return Regex.Replace(s, @"\s+", " ").Trim().ToLowerInvariant();
+    }
+
+    /// <summary>One message as seen by the conversation grouping: its id, the ids it replies to, subject and people.</summary>
+    internal sealed record ThreadRef(string? MessageId, IReadOnlyList<string> Refs, string? Subject, IEnumerable<string> People);
+
+    internal static ThreadRef RefOf(IMessageSummary m)
+    {
+        var refs = (m.References ?? new MessageIdList()).ToList();
+        if (!string.IsNullOrEmpty(m.Envelope?.InReplyTo) && !refs.Contains(m.Envelope.InReplyTo)) refs.Add(m.Envelope.InReplyTo);
+        var env = m.Envelope;
+        var people = env == null ? Enumerable.Empty<string>()
+            : env.From.Mailboxes.Concat(env.To.Mailboxes).Concat(env.Cc.Mailboxes).Select(a => a.Address ?? "");
+        return new ThreadRef(env?.MessageId, refs, env?.Subject, people);
+    }
+
+    /// <summary>
+    /// Conversation keys, Gmail-style: messages are one conversation when they are linked by Message-ID /
+    /// In-Reply-To / References. Only messages that carry no reply headers at all (invitations and their updates,
+    /// mail from clients that drop the headers) fall back to the subject — and then only with the same people, so
+    /// two unrelated "Quick question" emails from different senders stay apart.
+    /// </summary>
+    internal static string[] ThreadKeys(IReadOnlyList<ThreadRef> rows)
+    {
+        var parent = new Dictionary<string, string>();
+        string Find(string x)
+        {
+            if (!parent.TryGetValue(x, out var p)) { parent[x] = x; return x; }
+            if (p == x) return x;
+            var r = Find(p);
+            parent[x] = r;
+            return r;
+        }
+        void Union(string a, string b)
+        {
+            var (ra, rb) = (Find(a), Find(b));
+            if (ra != rb) parent[rb] = ra;
+        }
+        static string Id(string id) => "id:" + id.Trim().Trim('<', '>').ToLowerInvariant();
+        var nodes = new string[rows.Count];
+        var bySubject = new Dictionary<string, string>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            nodes[i] = string.IsNullOrWhiteSpace(r.MessageId) ? $"row:{i}" : Id(r.MessageId);
+            Find(nodes[i]);
+            foreach (var x in r.Refs.Where(x => !string.IsNullOrWhiteSpace(x))) Union(Id(x), nodes[i]);
+            if (r.Refs.Count == 0)
+            {
+                var subject = ThreadKey(r.Subject);
+                if (subject.Length == 0) continue;
+                var people = string.Join(",", r.People.Select(p => p.Trim().ToLowerInvariant()).Where(p => p.Length > 0).Distinct().Order());
+                var k = subject + "|" + people;
+                if (bySubject.TryGetValue(k, out var first)) Union(first, nodes[i]);
+                else bySubject[k] = nodes[i];
+            }
+        }
+        // a short stable key: the hash of the conversation's root node
+        return nodes.Select(n => Convert.ToHexString(SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(Find(n))))[..16].ToLowerInvariant()).ToArray();
     }
 
     private static async Task<IMailFolder> EnsureFolderAsync(ImapClient c, string name, CancellationToken ct)
@@ -590,26 +692,50 @@ public sealed class CollabMailService
     {
         var address = await RequireAddressAsync(companyId, userId, ct);
         var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "";
-        var rows = new List<(uint Uid, string From, string Subject, string Preview, DateTimeOffset Date, bool Seen)>();
+        var rows = new List<(uint Uid, string From, string Subject, string Preview, DateTimeOffset Date, bool Seen, string Thread)>();
         using (var c = await ImapAsync(address, ct))
         {
             await c.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
             var ids = (await c.Inbox.SearchAsync(SearchQuery.NotSeen, ct)).ToList();
             var unread = ids.Count;
             if (ids.Count == 0) ids = (await c.Inbox.SearchAsync(SearchQuery.DeliveredAfter(DateTime.Now.AddDays(-2)), ct)).ToList();
-            foreach (var m in await c.Inbox.FetchAsync(ids.TakeLast(15).ToList(), MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.PreviewText | MessageSummaryItems.Flags, ct))
-                rows.Add((m.UniqueId.Id, m.Envelope.From?.ToString() ?? "", m.Envelope.Subject ?? "", System.Net.WebUtility.HtmlDecode(m.PreviewText ?? ""), m.Envelope.Date ?? DateTimeOffset.Now, m.Flags?.HasFlag(MessageFlags.Seen) == true));
+            var got = (await c.Inbox.FetchAsync(ids.TakeLast(15).ToList(), MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.PreviewText | MessageSummaryItems.Flags | MessageSummaryItems.References, ct)).ToList();
+            var threads = ThreadKeys(got.Select(RefOf).ToList());
+            for (var i = 0; i < got.Count; i++)
+            {
+                var m = got[i];
+                // the brief reads the email itself, not the ~200-character preview (which cuts the ask off); bounded per
+                // email so 15 long threads can't blow the prompt
+                var text = System.Net.WebUtility.HtmlDecode(m.PreviewText ?? "");
+                try
+                {
+                    var full = await c.Inbox.GetMessageAsync(m.UniqueId, ct);
+                    var body = full.TextBody ?? (full.HtmlBody == null ? null : Regex.Replace(Regex.Replace(full.HtmlBody, @"<(style|script)[^>]*>.*?</\1>", " ", RegexOptions.Singleline | RegexOptions.IgnoreCase), "<[^>]+>", " "));
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        body = System.Net.WebUtility.HtmlDecode(body);
+                        // drop the quoted earlier messages ("On … wrote:" and "> " lines): the newest message is what's new
+                        var cut = Regex.Match(body, @"\n\s*On .{0,200}wrote:\s*\n", RegexOptions.Singleline);
+                        if (cut.Success) body = body[..cut.Index];
+                        body = string.Join("\n", body.Split('\n').Where(l => !l.TrimStart().StartsWith('>')));
+                        text = Regex.Replace(body, @"[ \t\r]+", " ").Replace("\n \n", "\n").Trim();
+                        text = Regex.Replace(text, @"\n{3,}", "\n\n");
+                    }
+                }
+                catch (Exception ex) { _log.LogDebug("Catch-up body read failed: {Message}", ex.Message); }
+                rows.Add((m.UniqueId.Id, m.Envelope.From?.ToString() ?? "", m.Envelope.Subject ?? "", text, m.Envelope.Date ?? DateTimeOffset.Now, m.Flags?.HasFlag(MessageFlags.Seen) == true, threads[i]));
+            }
             await c.DisconnectAsync(true, ct);
         }
         if (rows.Count == 0) return new { headline = "Inbox zero. Nothing new in the last two days.", summary = "", items = Array.Empty<object>(), count = 0 };
         // one entry per conversation: the newest message (an updated invite replaces the original, a reply its thread)
-        rows = rows.GroupBy(r => ThreadKey(r.Subject)).Select(g => g.OrderByDescending(r => r.Date).First() with { Preview = g.Count() > 1 ? $"[{g.Count()} messages in this conversation; earlier ones are superseded] " + g.OrderByDescending(r => r.Date).First().Preview : g.First().Preview }).ToList();
+        rows = rows.GroupBy(r => r.Thread).Select(g => g.OrderByDescending(r => r.Date).First() with { Preview = g.Count() > 1 ? $"[{g.Count()} messages in this conversation; earlier ones are superseded] " + g.OrderByDescending(r => r.Date).First().Preview : g.First().Preview }).ToList();
         var sb = new System.Text.StringBuilder(CollabAi.Voice);
         sb.AppendLine($"\n{name}'s inbox — {(rows.All(r => r.Seen) ? "nothing unread; these are the last two days" : "unread emails")}. Brief them.");
         sb.AppendLine("Shape: {\"headline\": \"one line, what matters most\", \"summary\": \"2-3 sentences\", \"items\": [{\"uid\": number, \"gist\": \"what it says, one sentence\", \"action\": \"reply|schedule|read|fyi\", \"why\": \"why that action, a few words\", \"urgency\": \"high|normal|low\"}]}");
         sb.AppendLine("Order items by urgency. \"schedule\" when the email asks to meet or walk through something; invitations are \"fyi\" unless they need an answer.");
         foreach (var r in rows.OrderByDescending(r => r.Date))
-            sb.AppendLine($"\n[uid {r.Uid}] From: {r.From} · {r.Date:ddd MMM d HH:mm}\nSubject: {r.Subject}\n{CollabAi.Clip(r.Preview, 600)}");
+            sb.AppendLine($"\n[uid {r.Uid}] From: {r.From} · {r.Date:ddd MMM d HH:mm}\nSubject: {r.Subject}\n{CollabAi.Clip(r.Preview, 1500)}");
         var json = await CollabAi.JsonAsync(_services, companyId, userId, sb.ToString(), 1500, ct);
         return new { brief = json, count = rows.Count, unread = rows.Count(r => !r.Seen) };
     }
@@ -623,17 +749,23 @@ public sealed class CollabMailService
         using var c = await ImapAsync(address, ct);
         await c.Inbox.OpenAsync(FolderAccess.ReadOnly, ct);
         var ids = (await c.Inbox.SearchAsync(SearchQuery.NotSeen, ct)).TakeLast(30).ToList();
-        var rows = new List<(uint, string, string, string, DateTime)>();
+        var rows = new List<(uint, string, string, string, DateTime, string Thread)>();
         if (ids.Count > 0)
-            foreach (var m in await c.Inbox.FetchAsync(ids, MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.PreviewText | MessageSummaryItems.Headers, ct))
+        {
+            var got = (await c.Inbox.FetchAsync(ids, MessageSummaryItems.UniqueId | MessageSummaryItems.Envelope | MessageSummaryItems.PreviewText | MessageSummaryItems.Headers | MessageSummaryItems.References, ct)).ToList();
+            var threads = ThreadKeys(got.Select(RefOf).ToList());
+            for (var i = 0; i < got.Count; i++)
             {
+                var m = got[i];
                 var from = m.Envelope.From.Mailboxes.FirstOrDefault();
                 if (from == null || Regex.IsMatch(from.Address, @"^(collab|no-?reply|notifications?|mailer-daemon|postmaster)@", RegexOptions.IgnoreCase)) continue;
                 if (m.Headers?["Content-Type"]?.Contains("calendar", StringComparison.OrdinalIgnoreCase) == true || Regex.IsMatch(m.Envelope.Subject ?? "", @"^(updated invitation|invitation|cancelled|accepted|declined)\s*:", RegexOptions.IgnoreCase)) continue;
-                rows.Add((m.UniqueId.Id, string.IsNullOrEmpty(from.Name) ? from.Address : from.Name, m.Envelope.Subject ?? "", System.Net.WebUtility.HtmlDecode(m.PreviewText ?? ""), (m.Envelope.Date ?? DateTimeOffset.UtcNow).UtcDateTime));
+                rows.Add((m.UniqueId.Id, string.IsNullOrEmpty(from.Name) ? from.Address : from.Name, m.Envelope.Subject ?? "", System.Net.WebUtility.HtmlDecode(m.PreviewText ?? ""), (m.Envelope.Date ?? DateTimeOffset.UtcNow).UtcDateTime, threads[i]));
             }
+        }
         await c.DisconnectAsync(true, ct);
-        return rows.GroupBy(r => ThreadKey(r.Item3)).Select(g => g.OrderByDescending(r => r.Item5).First()).OrderByDescending(r => r.Item5).ToList();
+        return rows.GroupBy(r => r.Thread).Select(g => g.OrderByDescending(r => r.Item5).First()).OrderByDescending(r => r.Item5)
+            .Select(r => (r.Item1, r.Item2, r.Item3, r.Item4, r.Item5)).ToList();
     }
 
     /// <summary>Three reply ideas for an email ("Sounds good", "Propose Tuesday"…): a label and what to write.</summary>

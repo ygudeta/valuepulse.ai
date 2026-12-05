@@ -138,6 +138,9 @@ public static partial class WorkFiles
             : new DateTime(int.Parse(d.Groups[1].Value), int.Parse(d.Groups[2].Value), 1).ToString("MMM yyyy", CultureInfo.InvariantCulture)).ToList();
     }
 
+    /// <summary>a column holding an amount (avg_pt, total_revenue, thrombosis_rate), not a category to plot along</summary>
+    private static readonly Regex MeasureName = new(@"(^|[_\s])(avg|average|mean|median|sum|total|count|cnt|num|rate|ratio|share|pct|percent|min|max|stddev|std)([_\s]|$)", RegexOptions.IgnoreCase);
+
     private static bool FillChart(WorkChart c, List<WorkDataTable> tables)
     {
         var t = TableOf(c.FromTable, tables);
@@ -149,7 +152,15 @@ public static partial class WorkFiles
             Console.Error.WriteLine($"Work visuals: chart \"{c.Title}\" asks {t.Id} for x={c.X} y=[{string.Join(", ", c.Y)}]; the table has [{string.Join(", ", t.Columns)}]");
             return false;
         }
-        var rows = t.Rows.Where(r => r.Count > Math.Max(x, ys.Max(y => y.I)) && ys.Any(y => Number(r[y.I]) != null)).ToList();
+        // the x axis is a category, a period or a level; never another measure ("Avg PT by avg TAT2" plotted one average
+        // against another as if it were a category, which says nothing)
+        if (MeasureName.IsMatch(t.Columns[x]) && t.Rows.All(r => r.Count <= x || string.IsNullOrWhiteSpace(r[x]) || Number(r[x]) != null))
+        {
+            Console.Error.WriteLine($"Work visuals: chart \"{c.Title}\" puts the measure {t.Columns[x]} on the x axis; dropped");
+            return false;
+        }
+        // a row without a category label draws an unnamed bar
+        var rows = t.Rows.Where(r => r.Count > Math.Max(x, ys.Max(y => y.I)) && !string.IsNullOrWhiteSpace(r[x]) && ys.Any(y => Number(r[y.I]) != null)).ToList();
         if (c.Top is int top && top > 0) rows = rows.OrderByDescending(r => Number(r[ys[0].I]) ?? double.MinValue).Take(Math.Min(top, 20)).ToList();
         else if (rows.Count > 24) rows = rows.TakeLast(24).ToList();
         if (rows.Count < 2) return false;

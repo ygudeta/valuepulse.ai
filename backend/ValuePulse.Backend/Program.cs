@@ -146,6 +146,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceGrantEmbedService, ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantEmbedService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator, ValuePulse.Backend.API.Services.ResourceGrants.ResourceAccessEvaluator>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.TableAccessGuard>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.GeneralAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TenantScope>();
             // Phase 0 governance: every table a query touches; directory rules (no escalation / lock-out); company access default
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.IQueryAccessGuard, ValuePulse.Backend.API.Services.ResourceGrants.QueryAccessGuard>();

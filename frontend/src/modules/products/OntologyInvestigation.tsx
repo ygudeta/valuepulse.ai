@@ -48,7 +48,8 @@ const compact = (n?: number | null) =>
 
 /** share of the whole table; hidden when it rounds to 0% (2 of 2.7M flights says nothing) */
 const share = (step: Step) => {
-    if (step.count == null || !step.tableTotal) return null;
+    // a partial (linked-only) count is not a share of the table: "7 of 806" when 80 match reads as a total
+    if (step.count == null || !step.tableTotal || step.coverage) return null;
     const pct = Math.min(100, Math.round((step.count / step.tableTotal) * 100));
     return pct >= 1 ? pct : null;
 };
@@ -156,6 +157,12 @@ const StepDetail: m.ClosureComponent<{ productId: string | number; result: Resul
                             {step.caveat}
                         </p>
                     )}
+                    {step.coverage && (
+                        <p data-callout="warning">
+                            <i class="vp:i-[hugeicons--alert-02]" />
+                            {step.coverage}
+                        </p>
+                    )}
                     {step.breakdowns.map((b) => {
                         const total = b.values.reduce((n, v) => n + v.count, 0) || 1;
                         return (
@@ -260,7 +267,8 @@ export const InvestigationAnswer: m.ClosureComponent<{
     return {
         view: ({ attrs: { productId, result, onAsk, onStep, onHover } }) => {
             const step = result.steps.find((s) => s.index == selected) ?? result.steps.at(-1),
-                upperBound = result.steps.some((s) => s.caveat) || result.warnings.length > 0;
+                upperBound = result.steps.some((s) => s.caveat) || result.warnings.length > 0,
+                partial = result.steps.find((s) => s.coverage)?.coverage;
             return (
                 <div data-answer data-failed={result.error ? "" : undefined}>
                     {/* Bottom line */}
@@ -277,6 +285,12 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                             {result.warnings[0] || result.steps.find((s) => s.caveat)?.caveat}
                                         </div>
                                     ),
+                                })}
+                            {partial &&
+                                m(FloatingPopper, {
+                                    options: { mode: "tooltip" },
+                                    anchor: <span data-pill="warning">{$L.l6450}</span>,
+                                    content: <div class="vp:max-w-72">{partial}</div>,
                                 })}
                         </span>
                         <p>{result.headline || result.summary || result.error}</p>

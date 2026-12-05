@@ -7,7 +7,6 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { EntityPick } from "@elements/EntityPick";
-import { ScrollThumb } from "@elements/ScrollThumb";
 import { ResizePanels } from "@elements/ResizePanels";
 import { SQLWorkspace } from "@elements/SQLWorkspace";
 import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
@@ -24,6 +23,7 @@ const saveToSource =
     (repositoryId: string, sourceSql: string, path: string) => async (transform: string, summary: string) =>
         $U.dialog.open(SaveToSource, { repositoryId, sourceSql, transform, summary, path });
 import { ChatInput } from "@modules/aichats/ChatInput";
+import { AssistantPanel, AssistantToggle } from "@elements/AssistantPanel";
 import { SaveToSource } from "@elements/SaveToSource";
 import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
@@ -219,6 +219,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
     /** the page's chrome (save dialog for a new query), kept from the last view */
     let chromeRef: ExplorerSQL["chrome"] | undefined;
     let wrapper = null as null | Element, //Assistant wrapper
+        /** the PulseIQ panel on the right (Ask PulseIQ in the toolbar); focus goes to it only when opened by hand */
+        assistant = { open: true, focus: false },
         editorState = null as null | monaco.editor.ICodeEditorViewState,
         currentRepositoryID = query.repository?.id;
 
@@ -596,6 +598,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             if (chunkAction?.type == "run") return runAnswer(chunkAction.value);
             const message = transient.html?.trim() || chunkAction?.prompt;
             if (!message) return;
+            // Fix with PulseIQ (or a starter) while the panel is closed: open it first, so the answer has somewhere to go
+            if (!assistant.open) (assistant.open = true), m.redraw.sync();
             $U.socket.chat({
                 hub,
                 chunkAction,
@@ -927,9 +931,17 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             instance.setPosition({ lineNumber: f.editorLine, column: f.editorColumn ?? 1 });
             instance.focus();
         },
+        /**
+         * Opens the PulseIQ panel before a prompt is handed to it: its input copies a pending prompt when it mounts,
+         * so opening it after setting one left "Fix this query:<br>SELECT…" in the box after it was sent
+         */
+        openAssistant = () => {
+            if (!assistant.open) (assistant.open = true), m.redraw.sync();
+        },
         fixFailure = () => {
             const f = result.failure;
             if (!f) return;
+            openAssistant();
             transient.html = `Fix this query:<br>${f.sql}`;
             ask(undefined, `<br>This is the error for this query:<br>${f.raw}`);
         },
@@ -1048,7 +1060,22 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             );
             /** Apply to query: the grid's steps written into this query (the source's SQL), shown in the editor and run */
             const sourceSql = withoutLeadingComments(runSql);
-            const toSql = async (transform: string, summary: string) => {
+            /**
+             * The query's own final ORDER BY: the grid's steps wrap the query, which loses its order, so a plain
+             * ORDER BY on column names (no expressions, no positions) is put back on the outside when the grid has none.
+             */
+            const outerOrder = (transform: string) => {
+                if (/\border\s+by\b/i.test(transform) || /\bgroup\s+by\b/i.test(transform)) return transform;
+                const m = /\border\s+by\s+([^()]+?)\s*(?:\blimit\s+\d+\s*)?;?\s*$/i.exec(sourceSql);
+                if (!m) return transform;
+                const items = m[1]!.split(",").map((x) => x.trim());
+                const simple = /^("[^"]+"|`[^`]+`|\[[^\]]+\]|[A-Za-z_][\w$]*)(\s+(asc|desc))?(\s+nulls\s+(first|last))?$/i;
+                return items.length && items.every((x) => simple.test(x))
+                    ? `${transform} ORDER BY ${items.map((x) => x.replace(/^`([^`]+)`|^\[([^\]]+)\]/, (_, b, c) => `"${b ?? c}"`)).join(", ")}`
+                    : transform;
+            };
+            const toSql = async (transform0: string, summary: string) => {
+                const transform = outerOrder(transform0);
                 try {
                     const res = await fetch(
                         `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid/sql`,
@@ -1156,6 +1183,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                     // the Run button passes its click event here: only a real callback is called
                     typeof onDone == "function" && onDone(grid);
                     result.table = historyItem.output = plain;
+                    // the run's whole count (plain holds only the first rows)
+                    historyItem.rows = (plain as any)?.total ?? grid.loaded;
                     shown.sql = historyItem.input;
                     return true;
                 })
@@ -1592,7 +1621,13 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                             /** cost before you run */
                             estimate: [engineChip(), estimateChip()],
                             /** AI BI */
-                            controls: !$U.auth.can($A.permissions.biBoardCreate, $A.scopes.bi)
+                            controls: [
+                                // Ask PulseIQ: shows or hides the assistant on the right (same toggle as every editor)
+                                m(AssistantToggle, {
+                                    open: assistant.open,
+                                    onclick: () => ((assistant.open = !assistant.open), (assistant.focus = assistant.open)),
+                                }),
+                                !$U.auth.can($A.permissions.biBoardCreate, $A.scopes.bi)
                                 ? undefined
                                 : m(FloatingPopper, {
                                       options: { arrow: true },
@@ -1670,6 +1705,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                           </ul>
                                       ),
                                   }),
+                            ],
                             /** Fix Query */
                             fix:
                                 queryError &&
@@ -1682,6 +1718,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                                 // the failing statement (not the whole editor) and its error
                                                 if (result.failure) fixFailure();
                                                 else {
+                                                    openAssistant();
                                                     transient.html = `Fix this query:<br>${query.input}`;
                                                     ask(
                                                         undefined,
@@ -1699,46 +1736,37 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                 }),
                         },
                     })}
-                    {m(ResizePanels, { orientation: "horizontal", target: "next", minimum: 200 })}
-                    {/** Right - Assistant */}
-                    <div data-sql-assistant onbeforeupdate={() => isActive}>
-                        <header data-panel-head data-assistant-head>
-                            <span data-assistant-mark>
-                                <i class={$A.icons.ui.aiGenerate} />
-                            </span>
-                            <span>
-                                <b>{$L.l467}</b>
-                                <small>{$L.l3144}</small>
-                            </span>
-                        </header>
-                        <div data-chat-wrapper oncreate={({ dom }) => (wrapper = dom)}>
-                            <div data-scroll-content class="vp:flex vp:min-h-full vp:flex-col">
-                                {conversations.length ? (
-                                    m(ConversationList, {
-                                        list: conversations,
-                                        action: ask,
-                                        size: "small",
-                                        asking: transient.asking,
-                                    })
-                                ) : (
-                                    <div data-assistant-start>
-                                        <p>
-                                            {$L.l3145} <b>{query.repository?.name ?? $L.l3146}</b>
-                                            {$L.l3147}
-                                        </p>
-                                        {assistantStarters().map((s) => (
-                                            <button type="button" onclick={() => usePrompt(s.text)}>
-                                                <i class={s.icon} />
-                                                <span>{s.text}</span>
-                                            </button>
-                                        ))}
-                                        <small>{$L.l3148}</small>
-                                    </div>
-                                )}
-                            </div>
-                            {m(ScrollThumb, { padding: -10 })}
-                        </div>
-                        {m(ChatInput, {
+                    {assistant.open && m(ResizePanels, { orientation: "horizontal", target: "next", minimum: 200 })}
+                    {/** Right - Assistant: the shared PulseIQ panel, with the main PulseIQ composer (dictation included) */}
+                    {assistant.open &&
+                        m(AssistantPanel, {
+                            context: $L.l6355,
+                            onClose: () => (assistant.open = false),
+                            autofocus: assistant.focus,
+                            marks: { "data-sql-assistant": "", onbeforeupdate: (() => isActive) as any },
+                            scroller: (dom) => (wrapper = dom),
+                            empty: !conversations.length,
+                            intro: (
+                                <>
+                                    {$L.l3145} <b>{query.repository?.name ?? $L.l3146}</b>
+                                    {$L.l3147}
+                                </>
+                            ),
+                            suggestions: assistantStarters().map((st) => ({
+                                icon: st.icon,
+                                label: st.text,
+                                onclick: () => usePrompt(st.text),
+                            })),
+                            tip: $L.l3148,
+                            body: conversations.length
+                                ? m(ConversationList, {
+                                      list: conversations,
+                                      action: ask,
+                                      size: "small",
+                                      asking: transient.asking,
+                                  })
+                                : null,
+                            composerSlot: m(ChatInput, {
                             hub,
                             transient,
                             action: ask,
@@ -1756,8 +1784,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                                     : transient.asking
                                       ? $L.l595 //Working
                                       : $L.l584, //Ask to generate or correct
+                            }),
                         })}
-                    </div>
                 </div>
             );
         },

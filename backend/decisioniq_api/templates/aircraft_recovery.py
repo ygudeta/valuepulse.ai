@@ -132,6 +132,7 @@ def run(ws: Workspace, p: dict, opts: dict) -> dict:
     disruptions = [d for d in disruptions if (d.get("status") or "active").lower() not in ("resolved", "closed", "cancelled", "inactive")]
     if not flights:
         raise DataError("No flights to plan.")
+    _schedule_checks(ws, flights)
     for f in flights:
         f["passengers"] = int(f.get("passengers") or 0)
         f["number"] = f.get("number") or str(f["id"])
@@ -323,6 +324,37 @@ def run(ws: Workspace, p: dict, opts: dict) -> dict:
     return result
 
 
+def _schedule_checks(ws: Workspace, flights: list[dict]) -> None:
+    """Schedule sanity the generic checks can't see: they passed unusable input (arrivals before departures, the same leg
+    twice, rotations that jump between airports, 90 days fed to a one-day template) and the plan was then nonsense."""
+    def add(check: str, bad: int, detail_bad: str, detail_ok: str):
+        ws.checks.append({"dataset": "flights", "label": "Flights", "check": check,
+                          "status": "warning" if bad else "ok", "detail": detail_bad if bad else detail_ok})
+
+    n = sum(1 for f in flights if f["arrival"] <= f["departure"])
+    add("arrival after departure", n, f"{n:,} flights arrive at or before they depart; their block times are wrong",
+        "every flight arrives after it departs")
+    legs = defaultdict(int)
+    for f in flights:
+        legs[(f.get("number"), f["origin"], f["destination"], f["departure"])] += 1
+    n = sum(c - 1 for c in legs.values() if c > 1)
+    add("no duplicate legs", n, f"{n:,} flights repeat another leg (same number, route and departure)", "no leg appears twice")
+    by_tail = defaultdict(list)
+    for f in flights:
+        if f.get("aircraft"):
+            by_tail[f["aircraft"]].append(f)
+    n = 0
+    for tail_legs in by_tail.values():
+        tail_legs.sort(key=lambda x: x["departure"])
+        n += sum(1 for a, b in zip(tail_legs, tail_legs[1:]) if b["origin"] != a["destination"])
+    add("rotations connect", n, f"{n:,} flights leave from an airport their aircraft did not fly to; "
+        "if nothing changes they are cancelled", "each aircraft's next flight leaves where its last one landed")
+    days = len({f["departure"].date() for f in flights})
+    add("one operating day", 1 if days > 2 else 0,
+        f"The flights span {days} days, but this template plans one operating day; filter Which rows to one day",
+        "the flights fit one operating day")
+
+
 def baseline(flights, by_tail, aircraft, avail, excluded, aog, closed, hold_needed, turn, p, steps):
     """No recovery action: each tail flies its own rotation; delays propagate; cancel beyond max delay."""
     out = {}
@@ -350,6 +382,10 @@ def baseline(flights, by_tail, aircraft, avail, excluded, aog, closed, hold_need
                 # the aircraft goes AOG during this flight window: it waits until maintenance ends
                 dep = max(dep, a[1])
             delay = int((dep - f["departure"]).total_seconds() // 60)
+            # the plan can only delay in the model's steps (0, 5, 10, 15, 20, 30…): price "nothing changes" on the same
+            # steps, or a 7-minute knock-on delay made the baseline cheaper than any plan and "Optimal" cost more
+            delay = next((s for s in steps if s >= delay), delay)
+            dep = f["departure"] + timedelta(minutes=delay)
             if delay > p["max_delay"]:
                 out[f["id"]] = {"status": "cancelled", "delay": 0, "tail": None}
                 continue
@@ -400,6 +436,10 @@ def summarize(flights, chosen, plan, base, aircraft, planned_type, seats, p, exc
             tot["base"]["cancelled"] += 1
             tot["base"]["pax_disrupted"] += pax
         else:
+            # the planned aircraft's seats, as the plan is priced (spill was missing from the baseline)
+            bspill = max(0, pax - seats.get(planned_type.get(f["id"]), pax))
+            tot["base"]["spill_cost"] += bspill * p["spill_cost"]
+            tot["base"]["spilled"] += bspill
             tot["base"]["delay_cost"] += pax * b["delay"] * p["delay_cost"]
             tot["base"]["delay_minutes"] += b["delay"]
             tot["base"]["pax_delay_minutes"] += pax * b["delay"]
@@ -487,6 +527,12 @@ def summarize(flights, chosen, plan, base, aircraft, planned_type, seats, p, exc
     saved = B["total"] - O["total"]
     if saved > 0:
         insights.append(f"The recovery plan costs ${O['total']:,.0f} against ${B['total']:,.0f} if nothing is changed: ${saved:,.0f} ({saved / max(B['total'], 1):.0%}) less.")
+    elif saved < -0.5:
+        # the no-change schedule isn't a plan the model may choose (a leg leaves from where its aircraft isn't, or the
+        # schedule breaks a rule or target): say so instead of an unexplained "Optimal" that costs more
+        insights.append(f"The plan costs ${-saved:,.0f} more than leaving the schedule as it is (${B['total']:,.0f}). Leaving it as it is "
+                        "is not allowed in the model: the schedule breaks a rule, a target or the aircraft rotations (see the data checks), "
+                        "so the cheapest plan that keeps every rule costs more.")
     if B["cancelled"] != O["cancelled"]:
         insights.append(f"It cancels {int(O['cancelled'])} flights instead of {int(B['cancelled'])}, protecting {int(B['pax_disrupted'] - O['pax_disrupted']):,} passengers from disruption.")
     if O["tail_swaps"]:

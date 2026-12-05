@@ -61,7 +61,11 @@ Data analysis rules (the company's data product was queried; its tables are belo
 - The document analyses the data, it does not just mention it. Lead with what the data says: the headline numbers, the trend, the biggest differences, what changed and when.
 - Show it: 3-4 key figures as KPI tiles near the start, then 2-4 charts and one compact table where the text discusses them. Every chart answers one question in its title ("Thrombosis rate by year, %") and has a "Based on:" line saying what was measured, from which records and which period.
 - Pick the chart for the question: line or column for change over time, bar (horizontal, largest first, top 10) for rankings and categories, column with 2-3 series for comparisons. Never a chart of one number.
+- A chart's x axis is a category, a period or a level (grade, stage, region, month), and its bars or lines are measures. Never plot one measure against another (an average by another average) and never chart a table of 1-2 rows; use a KPI tile or a sentence instead.
 - Every figure comes from the tables or the notes. Say what the data cannot show (small samples, missing years, old records) once, where it matters, and keep company data apart from outside sources.
+- Name what each number counts and keep it the same everywhere: "examinations" and "patients" are different counts. When the research notes include a traced answer (the ontology path from one entity to another, e.g. examinations to patients), use its count and say which unit it counts; never turn a count of records into a count of people.
+- A people count taken from an id column on other records (distinct patient IDs on examinations) is a definition, not a head count: say so once, next to the number (a KPI tile note, the "Based on:" line or one sentence), e.g. "Patients = distinct patient IDs on examination records; most of these IDs have no Patient record." When the notes give a traced answer's coverage (rows with no matching record), use its figures in that note.
+- Counts agree with their nouns ("1 patient", "2 patients", "1 source"). A title that already ends in its unit ("Thrombosis rate by grade, %") needs no unit again.
 """;
 
     public const string Workbook = """

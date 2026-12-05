@@ -310,6 +310,13 @@ public sealed class DirectoryGuard
 
     public static bool Has(ClaimsPrincipal user, string scope, string perm) => JwtScopeClaims.HasScope(user, scope, perm);
 
+    /// <summary>
+    /// The roles every company is set up with. Sign-in, auto-join, support access and the back office find them by
+    /// name, so they can't be renamed or deleted (their permissions and members can still change).
+    /// </summary>
+    public static readonly string[] BuiltInRoles = { "Superadmin", "Member", Auth.ExternalAccountLinker.NewMemberRole };
+    public static bool IsBuiltInRole(string? name) => name != null && BuiltInRoles.Any(b => string.Equals(b, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The permissions in <paramref name="scopes"/> the caller doesn't hold (empty = fine).</summary>
     public static List<string> Missing(ClaimsPrincipal user, IDictionary<string, List<string>>? scopes) =>
         (scopes ?? new Dictionary<string, List<string>>())

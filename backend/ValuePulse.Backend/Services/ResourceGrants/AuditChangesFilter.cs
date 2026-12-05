@@ -46,12 +46,56 @@ public sealed class AuditChangesFilter : IAsyncActionFilter
         {
             var name = (context.ActionDescriptor as ControllerActionDescriptor)?.ActionName ?? context.ActionDescriptor.DisplayName ?? "change";
             var route = context.RouteData.Values;
-            var id = new[] { "id", "key", "userId", "roleId", "teamKey" }.Select(k => route.TryGetValue(k, out var v) ? v?.ToString() : null).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "-";
+            var id = new[] { "id", "key", "userId", "roleId", "teamKey" }.Select(k => route.TryGetValue(k, out var v) ? v?.ToString() : null).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+            // the resource's name, so the audit log reads "Finance analyst" rather than "role 24": set by the action
+            // (deletes, where nothing is returned), or read from the returned object (creates get their new id there too)
+            var items = context.HttpContext.Items;
+            id ??= items.TryGetValue(AuditIdItem, out var iid) ? iid?.ToString() : null;
+            var (rid, rname) = FromResult((executed.Result as ObjectResult)?.Value, id);
+            id ??= rid;
+            var resourceName = items.TryGetValue(AuditNameItem, out var nm) ? nm?.ToString() : rname;
+            if (!string.IsNullOrWhiteSpace(resourceName)) args = new[] { new KeyValuePair<string, object?>(NameKey, resourceName) }.Concat(args).ToDictionary(a => a.Key, a => a.Value);
+            id = string.IsNullOrEmpty(id) ? "-" : id;
             string detail;
             try { detail = JsonSerializer.Serialize(args, Compact); } catch { detail = string.Join(",", args.Keys); }
             if (detail.Length > 480) detail = detail[..480] + "…";
             await _audit.WriteAsync(_me.CompanyId, _area, id, _me.UserId, $"{_area.ToLowerInvariant()}.{name}", true, method.ToLowerInvariant(), detail: detail, collapse: false);
         }
         catch { /* auditing never fails the change it records */ }
+    }
+
+    /// <summary>HttpContext.Items keys an action can set to name what it changed (e.g. before deleting it).</summary>
+    public const string AuditIdItem = "audit.id", AuditNameItem = "audit.name";
+    /// <summary>The detail JSON's first key: the resource's name at the time (the audit log falls back to it).</summary>
+    public const string NameKey = "_name";
+
+    /// <summary>An (id, name) from a returned object: itself or one of its properties (e.g. RoleDetail.role), matching the route id when there is one.</summary>
+    private static (string? Id, string? Name) FromResult(object? value, string? wantId)
+    {
+        if (value == null) return (null, null);
+        static (string? Id, string? Name) Pair(object o)
+        {
+            if (o is string || o is System.Collections.IEnumerable) return (null, null);
+            var t = o.GetType();
+            object? Get(params string[] names) => names.Select(n => t.GetProperty(n)).FirstOrDefault(p => p != null && p.GetIndexParameters().Length == 0)?.GetValue(o);
+            var id = Get("Id", "id", "Key", "key")?.ToString();
+            var name = Get("Name", "name") as string;
+            return (id, name);
+        }
+        try
+        {
+            var candidates = new List<object> { value };
+            if (value is not string && value is not System.Collections.IEnumerable)
+                candidates.AddRange(value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0 && !p.PropertyType.IsPrimitive && p.PropertyType != typeof(string))
+                    .Select(p => { try { return p.GetValue(value); } catch { return null; } }).Where(v => v != null)!);
+            foreach (var c in candidates)
+            {
+                var (id, name) = Pair(c);
+                if (id == null || string.IsNullOrWhiteSpace(name)) continue;
+                if (wantId == null || id == wantId) return (id, name);
+            }
+        }
+        catch { /* best effort */ }
+        return (null, null);
     }
 }

@@ -71,9 +71,12 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                 }),
                 extras: {
                     ontology: $U.http.document({
-                        status,
+                        // no shared dialog status: a 404 while drafting must not mark the dialog as failed
                         path: $V.api.endpoints.products.ontology,
                         params: { id: entity.id },
+                        // a new 360's ontology is still being drafted (404 "no active ontology"): not an error,
+                        // so no toast; ProductDetails says it is being drafted
+                        options: { background: true },
                     }),
                 },
                 allowed: $U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity),

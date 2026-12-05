@@ -1317,9 +1317,10 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                             <label>
                                 <span>{$L.l2546}</span>
                                 <button type="button" data-chart-type-current onclick={() => (showTypes = !showTypes)}>
-                                    <i class={$A.safe.icon("dashboards", spec?.type)} />
-                                    {$A.safe.label("dashboards", spec?.type)}
-                                    {auto?.type == spec?.type && <small>auto</small>}
+                                    {/* no chart yet (nothing to chart, or SQL not run since a fix): a prompt, not "NO LABEL" */}
+                                    {spec ? <i class={$A.safe.icon("dashboards", spec.type)} /> : <i class="vp:i-[solar--chart-2-linear]" />}
+                                    {spec ? $A.safe.label("dashboards", spec.type) : $L.l6207}
+                                    {spec && auto?.type == spec.type && <small>auto</small>}
                                     <i class="vp:ml-auto vp:i-[solar--alt-arrow-down-linear]" />
                                 </button>
                             </label>

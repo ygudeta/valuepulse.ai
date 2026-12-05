@@ -17,7 +17,7 @@ import { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
 import { SkeletonBIBoard } from "@modules/bi/BIBoardView";
 import { BIWidgetQuery } from "@modules/bi/BIWidgetQuery";
 import { BIPalettePicker } from "@modules/bi/BIPalettePicker";
-import { BIFilterScopes, BIPageTabs, resolvePage, widgetsOnPage } from "@modules/bi/BIBoardPages";
+import { analysisOnPage, BIFilterScopes, BIPageTabs, resolvePage, widgetsOnPage } from "@modules/bi/BIBoardPages";
 import { BIBoardSources } from "@modules/bi/BIBoardSources";
 import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
@@ -55,11 +55,38 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
             sources: [],
             ...(attrs.entity || {}),
         } as unknown as VPTypeBI.BoardFull;
+    /**
+     * Unsaved work: what the board holds that a reload would lose (name, pages, widgets and their queries and
+     * options; not grid positions, which GridStack settles on its own). Compared with the last save on tab close.
+     */
+    const boardPrint = () => {
+        try {
+            return JSON.stringify([
+                board.name,
+                (board as any).note,
+                (board.pages ?? []).map((p: any) => [p.id, p.name]),
+                (board.widgets ?? []).map((w: any) => [w.id, w.type, w.name, w.page, w.query, w.option, w.display]),
+                (board as any).filters,
+                board.palette,
+            ]);
+        } catch {
+            return "";
+        }
+    };
+    let savedPrint = "";
+    /** the browser asks before a tab with unsaved dashboard work closes or reloads (an AI build is minutes of work) */
+    const warnUnsaved = (e: BeforeUnloadEvent) => {
+        if (status.save.busy || !(board.widgets ?? []).length || boardPrint() == savedPrint) return;
+        e.preventDefault();
+        e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnUnsaved);
     const { entity, callback } = attrs,
         { resizeObserver, codeEditorInstance, codeEditorContainer } = $U.editor.code(),
         initializeData = async () => {
             entity && (await biboardState.get().then(setBoard));
             board.sources?.push(...(attrs.sources || []));
+            savedPrint = boardPrint();
             getAndSetSemantics();
             attrs.auto && generateBoard();
         },
@@ -124,6 +151,9 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         upsertWidget = (updateQuery?: boolean) => {
             const currentWidget = current.widget;
             if (!currentWidget) return;
+            // a widget is dropped at tile size (3×2); as a chart that is too small and the plot spilled out of the
+            // card, so a new chart or table gets a chart's room (6×4) where it was dropped
+            const grown = !!currentWidget._temp?.new && growDropped(currentWidget);
             const payload = getWidgetPayload(currentWidget);
             updateQuery && (payload.update = { query: true });
             status.apply.busy = currentWidget._temp.updating = true;
@@ -140,14 +170,19 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 )
                 .then((response) => {
                     // keep the user's display choices if the response omits them; the AI instruction is one-off
-                    const display = currentWidget.display;
+                    const display = currentWidget.display,
+                        semantic = currentWidget.semantic;
                     Object.assign(currentWidget, response);
+                    // the dataset picked in the Model tab stays picked: the response may name the table another way
+                    // (or not at all), which left the Semantic field on "Select option"
+                    if (semantic && !board.semantics?.some(({ id }) => id == currentWidget.semantic))
+                        currentWidget.semantic = semantic;
                     restoreCalcFields(board, currentWidget);
                     currentWidget.display = response.display ?? display;
                     currentWidget.instruction = undefined;
                     currentWidget._temp.type = response.type;
                     // charts draw from their view: an empty option ({}) would wipe the canvas, so redraw from the view instead
-                    if ((response.option as any)?.series) currentWidget._temp.chart?.setOption(response.option, true);
+                    if ((response.option as any)?.series && !grown) currentWidget._temp.chart?.setOption(response.option, true);
                     else reloadWidgetsGrid();
                     console.log(`response: ${currentWidget._temp.new ? "create" : "update"}: widget`, response);
                 })
@@ -179,6 +214,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 })
                 .then((response) => {
                     setBoard(response.data || response, false);
+                    savedPrint = boardPrint();
                     $U.toast.open({
                         type: "success",
                         message: board.name + " : " + $L.l106,
@@ -382,6 +418,17 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 cloned.images = images;
             });
         },
+        /** Grows a dropped widget that became a chart/table to at least 6×4 (inside the 12 columns); true if it changed. */
+        growDropped = (widget: VPTypeBI.WidgetCompound) => {
+            const type = String(widget.type || (widget as any)._temp?.type || ""),
+                grid = widget.grid;
+            if (!grid || !type || type == "kpi" || type == "html") return false;
+            const w = Math.max(grid.w ?? 0, 6),
+                h = Math.max(grid.h ?? 0, 4);
+            if (w == grid.w && h == grid.h) return false;
+            Object.assign(grid, { w, h, x: Math.min(grid.x ?? 0, 12 - w) });
+            return true;
+        },
         reloadWidgetsGrid = () => {
             gridID = $U.random.id();
             m.redraw();
@@ -527,6 +574,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
     };
     return {
         onremove: () => {
+            window.removeEventListener("beforeunload", warnUnsaved);
             $U.socket.disconnect(hub);
             resizeObserver?.disconnect();
             codeEditorInstance.dispose();
@@ -911,7 +959,12 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                         {m(BIFilterScopes, { board, page: current.page, onChange: () => m.redraw() })}
                         <section class="vp:relative">
                             <div data-scroll-content class="vp:grid vp:min-h-full vp:px-5 vp:py-2">
-                                {!skeleton && m(BIBoardAnalysis, { analysis: (board as any).analysis })}
+                                {/* the board's analysis belongs to its charts: not on an empty page (it covered the empty state) */}
+                                {/* and only the page it was written about (a page added later starts clean) */}
+                                {!skeleton &&
+                                    m(BIBoardAnalysis, {
+                                        analysis: analysisOnPage(board, (board as any).analysis, current.page),
+                                    })}
                                 {/** keyed by gridID to remount the grid; wrapped so its unkeyed sibling is allowed */}
                                 {[
                                     <div class="vp:grid" key={gridID + (current.page ?? "")}>

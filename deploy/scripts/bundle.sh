@@ -6,7 +6,7 @@
 # No secrets in either: those travel separately (make-env.sh) and only to the VM.
 . "$(dirname "$0")/common.sh"
 B="$OUT/bundle"; rm -rf "$B"; mkdir -p "$B/deploy/remote"
-git -C "$REPO" diff --quiet HEAD -- backend frontend deploy || warn "the repository has uncommitted changes in backend/frontend/deploy; the VM builds the last commit"
+git -C "$REPO" diff --quiet HEAD -- backend frontend deploy guide || warn "the repository has uncommitted changes in backend/frontend/deploy/guide; the VM builds the last commit"
 sha="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" fetch -q origin 2>/dev/null || true
 git -C "$REPO" branch -r --contains "$sha" 2>/dev/null | grep -q . || die "commit ${sha:0:7} isn't on GitHub yet: push it first (the VM fetches it from there)"

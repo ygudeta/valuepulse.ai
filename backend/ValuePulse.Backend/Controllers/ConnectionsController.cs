@@ -471,6 +471,7 @@ namespace ValuePulse.Backend.API.Controllers
                 Status = db.Status,
                 Note = db.Note,
                 Platform = GetPlatformProfile(db.PlatformName),
+                AuthMethod = db.Auth?.Method,
                 Scope = (db.PlatformName ?? "").ToLowerInvariant() switch
                 {
                     "databricks" => db.Resource?.Catalog,

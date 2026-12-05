@@ -386,7 +386,7 @@
         [data-row-head],
         & > a {
             @apply vp:grid vp:items-center vp:gap-4 vp:px-4;
-            grid-template-columns: minmax(260px, 2.2fr) minmax(180px, 1.4fr) minmax(200px, 1.4fr) 140px 120px 110px;
+            grid-template-columns: minmax(260px, 2.2fr) minmax(180px, 1.4fr) minmax(240px, 1.6fr) 140px 120px 110px;
         }
         [data-row-head] {
             @apply vp:border-b vp:border-base-content/8 vp:py-2.5 vp:text-[12px] vp:font-medium vp:tracking-wide vp:text-base-content/70 vp:uppercase;
@@ -411,6 +411,10 @@
                 mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
                 > * {
                     @apply vp:shrink-0 vp:whitespace-nowrap;
+                }
+                /* the product name gives way first, with an ellipsis (it was cut mid-word: "Thrombo") */
+                > [data-product] {
+                    @apply vp:block vp:min-w-12 vp:shrink vp:truncate;
                 }
             }
             [data-board-headline] {
@@ -1101,6 +1105,9 @@
     @apply vp:mx-1 vp:mb-3 vp:grid vp:gap-2 vp:text-sm;
     [data-headline] {
         @apply vp:flex vp:items-start vp:gap-2 vp:rounded-box vp:bg-base-100 vp:px-4 vp:py-3 vp:font-medium vp:shadow-xs;
+        [data-unfiltered] {
+            @apply vp:ml-auto vp:shrink-0 vp:self-center vp:text-xs vp:font-normal vp:opacity-60;
+        }
         i {
             @apply vp:mt-0.5 vp:size-5 vp:shrink-0 vp:text-primary;
         }
@@ -1183,6 +1190,10 @@
     /* the old symbol-slot rule ([data-widget-header] > span: squircle mask, fixed size) must not crop the label */
     [data-widget-header] > [data-kpi-label] {
         @apply vp:block vp:size-auto vp:grow vp:place-items-start vp:pt-1 vp:text-left vp:text-[12px] vp:font-semibold vp:tracking-[0.05em] vp:text-base-content/84 vp:uppercase;
+        /* a long label wraps instead of pushing the symbol out of the card */
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
         mask: none;
         -webkit-mask: none;
     }

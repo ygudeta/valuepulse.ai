@@ -1,5 +1,6 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
+import { figureText } from "@modules/repositories/figureText";
 import { $A } from "@core/associatives";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { FloatingPopper } from "@elements/FloatingPopper";
@@ -42,7 +43,7 @@ export const RepositoryProfile: m.Component<RepositoryProfile> = {
             repositoryTypeLabel = $A.safe.label("repository", type),
             repositoryFigure = (
                 <>
-                    <b>{$U.number.humanized(figure?.value)}</b> {$A.safe.label("figure", figure?.label)}
+                    <b>{figureText(figure?.value)}</b> {$A.safe.label("figure", figure?.label)}
                 </>
             ),
             alternateLabel = alternate ? repositoryTypeLabel : platform?.label,

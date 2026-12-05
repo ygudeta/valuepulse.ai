@@ -4,7 +4,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, clock, dayKey, hue, initials, zone } from "./collab";
-import { joinMeeting, meetNow, openThread } from "./CollabMeetings";
+import { inviteStatus, joinMeeting, meetNow, openThread } from "./CollabMeetings";
 import { Recipients } from "./CollabMail";
 import { RepeatField } from "./CollabRepeat";
 
@@ -294,7 +294,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
             const out = e.id ? await collabApi.updateMeeting(e.id, body) : await collabApi.createMeeting(body);
             $U.toast.open({
                 type: "success",
-                message: `${e.id ? $L.l2329 : $L.l3199}: ${out.title}. ${out.inviteLog ?? ""}`.trim(),
+                message: `${e.id ? $L.l2329 : $L.l3199}: ${out.title}. ${inviteStatus(out.inviteLog) ?? ""}`.trim(),
             });
             s.edit = null;
             load();
@@ -311,9 +311,9 @@ export const CollabCalendar: m.ClosureComponent = () => {
     };
     const cancel = async (e: Collab.CalEvent, scope?: "one" | "all") => {
         if (!e.meetingId) return;
-        if (e.seriesId && !scope) return void (s.cancelAsk = { e, scope: "one" });
-        if (!e.seriesId && !confirm(`${$L.l2733} "${e.title}"? ${$L.l3507}`)) return;
-        await collabApi.cancelMeeting(e.meetingId, scope);
+        // ask in the page (the same dialog a repeating event uses), not with the browser's confirm()
+        if (!scope) return void (s.cancelAsk = { e, scope: "one" });
+        await collabApi.cancelMeeting(e.meetingId, e.seriesId ? scope : undefined);
         s.cancelAsk = null;
         s.open = null;
         load();
@@ -326,8 +326,14 @@ export const CollabCalendar: m.ClosureComponent = () => {
                 data-center
                 onclick={(ev: MouseEvent) => ev.target == ev.currentTarget && (s.cancelAsk = null)}
             >
-                <section data-cancel-ask>
-                    <h3>{$L.l3597}</h3>
+                <section data-cancel-ask role="dialog" aria-modal="true">
+                    <h3>{a.e.seriesId ? $L.l3597 : `${$L.l3293}?`}</h3>
+                    {!a.e.seriesId && (
+                        <small>
+                            "{a.e.title}" {$L.l3507}
+                        </small>
+                    )}
+                    {!!a.e.seriesId && (<>
                     <label>
                         <input
                             type="radio"
@@ -347,12 +353,13 @@ export const CollabCalendar: m.ClosureComponent = () => {
                         {$L.l3599}
                     </label>
                     <small>{$L.l3600}</small>
+                    </>)}
                     <footer>
                         <button type="button" data-plain onclick={() => (s.cancelAsk = null)}>
-                            {$L.l2733}
+                            {a.e.seriesId ? $L.l2733 : $L.l6155}
                         </button>
                         <button type="button" data-primary onclick={() => cancel(a.e, a.scope)}>
-                            {$L.l3601}
+                            {a.e.seriesId ? $L.l3601 : $L.l3212}
                         </button>
                     </footer>
                 </section>

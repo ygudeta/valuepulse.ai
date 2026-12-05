@@ -1969,6 +1969,10 @@
         &[data-kind="business"] {
             @apply vp:bg-info/12 vp:text-info;
         }
+        /* Superadmin, Member, New member: locked against rename and delete */
+        &[data-kind="builtin"] {
+            @apply vp:bg-base-content/8 vp:text-base-content/70;
+        }
     }
     [data-entity-head] {
         @apply vp:flex vp:flex-wrap vp:items-center vp:gap-4 vp:rounded-box vp:border vp:border-base-content/8 vp:bg-base-100 vp:px-5 vp:py-4;
@@ -2572,6 +2576,21 @@
     }
     td small {
         @apply vp:block;
+    }
+    /* the "you" pill sits inline next to the name, not as a full-width block like other cell captions */
+    td small[data-you] {
+        @apply vp:inline-block;
+    }
+    /* user page: Edit name / Deactivate next to the counts */
+    [data-head-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+    [data-field-error] {
+        @apply vp:text-xs vp:text-error;
+    }
+    /* why "Link directory group" is disabled, visible (not only a tooltip) */
+    [data-link-hint] {
+        @apply vp:-mt-1 vp:text-xs vp:text-base-content/55;
     }
     [data-da-actions] {
         @apply vp:whitespace-nowrap vp:text-right;

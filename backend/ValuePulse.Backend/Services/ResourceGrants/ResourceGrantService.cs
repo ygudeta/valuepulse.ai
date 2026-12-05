@@ -115,6 +115,7 @@ public sealed class ResourceGrantService : IResourceGrantService
         EnsureShareable(resourceKind, payload.Permissions, null);
         await EnsureResourceExistsAsync(resourceKind, resourceId, ct).ConfigureAwait(false);
         ResourceGrantGovernanceRules.ValidatePayloadKeys(resourceKind, payload.Permissions);
+        await PinGeneralAccessAsync(resourceKind, resourceId, ct).ConfigureAwait(false);
 
         var grant = new ResourceGrantDb
         {
@@ -163,6 +164,7 @@ public sealed class ResourceGrantService : IResourceGrantService
             .ConfigureAwait(false);
         if (grant == null) return null;
         EnsureShareable(resourceKind, payload.Permissions, grant);
+        await PinGeneralAccessAsync(resourceKind, resourceId, ct).ConfigureAwait(false);
 
         grant.Name = payload.Name;
         grant.Note = payload.Note;
@@ -201,6 +203,7 @@ public sealed class ResourceGrantService : IResourceGrantService
             .ConfigureAwait(false);
         if (grant == null) return false;
         EnsureShareable(resourceKind, Array.Empty<string>(), grant);
+        await PinGeneralAccessAsync(resourceKind, resourceId, ct).ConfigureAwait(false);
         var name = grant.Name;
         _db.ResourceGrants.Remove(grant);
         await _db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -434,6 +437,19 @@ public sealed class ResourceGrantService : IResourceGrantService
         await LogChangeAsync(resourceKind, resourceId, "grant.expire", grantId,
             $"{grant.Name}: now ends {grant.Expiry:yyyy-MM-dd}", ct);
         return await GetAsync(resourceKind, resourceId, grantId, user, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Data products: grants only add access, so before one is added, changed or removed, a product that predates
+    /// General access gets its current value written down (≥1 grant → Restricted, none → Company) — otherwise the
+    /// lazy rule would flip it when its first grant is added or its last one removed.
+    /// </summary>
+    private async Task PinGeneralAccessAsync(string resourceKind, string resourceId, CancellationToken ct)
+    {
+        if (resourceKind != ResourceGrantKinds.Product || !long.TryParse(resourceId, out var pid)) return;
+        var svc = _services.GetService<GeneralAccessService>()
+                  ?? new GeneralAccessService(_db, _current, _services.GetService<GovernanceSettingsService>(), _events, _services);
+        await svc.PinAsync(pid, ct).ConfigureAwait(false);
     }
 
     private Task LogChangeAsync(string kind, string resourceId, string action, Guid grantId, string? detail, CancellationToken ct) =>

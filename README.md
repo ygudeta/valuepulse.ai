@@ -45,8 +45,7 @@ problems with relying on hosted AI suites:
 **What ties it together:** every answer, file, dashboard and plan is built on a *certified data product*, so you can see
 which tables it used, what each metric means, whether the data passed its quality checks, and who is allowed to see it.
 
-> **License.** ValuePulse is distributed under the [MIT License](./LICENSE). This repository is private and is not
-> accepting external contributions. The optional sample data (the [BIRD](https://bird-bench.github.io/) dev set and the
+> **License.** ValuePulse is open source under the [MIT License](./LICENSE). The optional sample data (the [BIRD](https://bird-bench.github.io/) dev set and the
 > sample data products in `seed/` built from it) is under CC BY-NC 4.0, non-commercial use with attribution: see
 > [seed/LICENSE-DATA.md](seed/LICENSE-DATA.md).
 

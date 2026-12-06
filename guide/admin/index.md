@@ -19,7 +19,7 @@ Open the gear icon in the top bar to see the **Settings** menu. The admin items 
 
 You see only the items your role allows. If something below is missing for you, ask an administrator to give your role the permission.
 
-[//]: # "screenshot: /access/users — Access Management page with the left navigation and the Users table"
+![Access Management with the Users table](../images/admin/index-1.webp)
 
 ## How access works in valuepulse
 

@@ -5,7 +5,7 @@ description: "Switch between the chart, table, SQL, ontology and lineage views o
 
 A data product answer shows its result on a card. The card's tabs show the same result in different ways. Which tabs show depends on the answer.
 
-[//]: # "screenshot: / — an answer card with the Chart, Table, SQL, Ontology and Lineage tabs in its header"
+![Answer card with the Chart, Table, SQL, Ontology and Lineage tabs, here on the Table tab](../images/pulseiq/read-an-answer-1.webp)
 
 ## Steps
 

@@ -21,7 +21,7 @@ When you ask a question in **Chat** mode, PulseIQ works in **Auto** by default. 
 4. Check that the **Auto** chip shows next to the **+** button. If another mode chip shows (**Enterprise** or **Web Search**), select its close button to return to Auto.
 5. Press Enter or select **Send prompt** (the arrow button).
 
-[//]: # "screenshot: / — composer with the Auto chip, the Deep research button and the voice buttons"
+![Composer with the + button, the Auto chip, Deep research and the voice buttons](../images/pulseiq/ask-a-question-1.webp)
 
 ## What happens next
 

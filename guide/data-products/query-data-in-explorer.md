@@ -24,7 +24,7 @@ You can start a query in three ways:
 
 Each query opens in its own tab at the top of the editor. The **Schema** panel on the left lists the tables of the source. Drag a table or column into the editor to insert its name.
 
-[//]: # "screenshot: /explorer — Explorer with the Schema panel, the SQL editor, a result grid and the PulseIQ panel on the right"
+![Explorer with the Schema panel, the SQL editor, a result grid and the PulseIQ panel on the right](../images/data-products/query-data-in-explorer-1.webp)
 
 ## Write and run SQL
 

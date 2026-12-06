@@ -21,6 +21,16 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public string? MaxLabel { get; set; }
         /// <summary>Share of the total held by the 5 largest rows (0..1).</summary>
         public double? Top5Share { get; set; }
+        /// <summary>What the measure counts when the metric defines it ("cancelled + diverted flights"), for the tile label.</summary>
+        public string? Definition { get; set; }
+        /// <summary>The query's own row limit was reached ("top 20"): the figures describe those rows only (no total).</summary>
+        public long? TopN { get; set; }
+        /// <summary>What one row is when it is finer than the answer's entity ("flight date and route").</summary>
+        public string? RowsLabel { get; set; }
+        /// <summary>The result columns the measure is (one column, or the columns a ranking sums): the chart plots the same measure.</summary>
+        public List<string>? Columns { get; set; }
+        /// <summary>The "N rows" tile says nothing new (just how many dates or routes the grouping has): not shown.</summary>
+        public bool HideRows { get; set; }
     }
 
     public class AnswerBasis
@@ -38,6 +48,8 @@ namespace Valuepulse.Backend.Agents.Pipeline
         [JsonPropertyName("total")] public long? Total { get; set; }
         /// <summary>Key figures of the main measure over the FULL result, computed in the warehouse (tiles above the answer).</summary>
         [JsonIgnore] public AnswerFigures? Figures { get; set; }
+        /// <summary>The same figures for each of the result's main measures (best first): the tiles take the one the summary quotes.</summary>
+        [JsonIgnore] public List<AnswerFigures> FigureCandidates { get; set; } = new();
         /// <summary>Totals / ranges of the numeric columns over ALL result rows (for the summary of a long result).</summary>
         [JsonIgnore] public string? ResultStats { get; set; }
         /// <summary>True when the row limit cut the result.</summary>

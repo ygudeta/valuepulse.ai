@@ -17,7 +17,7 @@ Bar, line, area and combo charts have analytics options in the **Display** secti
 2. Scroll to **Display** and set the options you need (see the sections below). The chart redraws as you change them.
 3. Click **Save** in the toolbar, then **Save** in the form.
 
-[//]: # "screenshot: /bi — Display section with Trend line set to Linear and Forecast set to 3 periods ahead, and the chart with the dashed forecast"
+![Display section with Trend line set to Linear and Forecast set to 3 periods ahead, and the chart with the dashed forecast](../images/pulsebi/add-quick-calculations-and-analytics-1.webp)
 
 ## Quick calculation
 

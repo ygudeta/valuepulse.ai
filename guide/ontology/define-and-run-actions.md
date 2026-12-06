@@ -28,7 +28,7 @@ Actions are governed changes to the data: requested on a row, approved by the pr
 
 Each action type in the list shows its entity, column and whether it **needs approval** or **applies at once**. Click the bin icon to remove it.
 
-[//]: # "screenshot: /products — Actions panel on the Action types tab with the new action type form"
+![Actions dialog on the Action types tab with a new action type for Flight that changes the cancelled column](../images/ontology/define-and-run-actions-1.webp)
 
 ## Request an action on a row
 

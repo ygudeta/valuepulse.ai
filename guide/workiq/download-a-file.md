@@ -30,7 +30,7 @@ To download several files, select them and use **Download** in the selection bar
 
 To print, select **File › Print** (⌘P / Ctrl+P).
 
-[//]: # "screenshot: /workiq/file/:id — File › Download submenu for a document"
+![File menu with the Download submenu for a document](../images/workiq/download-a-file-1.webp)
 
 ## Save to Google Drive, OneDrive or SharePoint
 

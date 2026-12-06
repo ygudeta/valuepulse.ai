@@ -15,7 +15,7 @@ Every save of a WorkIQ file is kept as a version, including changes PulseIQ make
 2. Select the history icon in the editor header (**Version history**), or select **File › Version history › See version history**.
 3. The panel lists the **Current version** and earlier versions, each with its number, who saved it, when, and its name if it has one.
 
-[//]: # "screenshot: /workiq/file/:id — Version history panel with the current version and earlier versions"
+![Version history panel with the current version and earlier versions with Restore](../images/workiq/restore-a-version-1.webp)
 
 ## Name the current version
 

@@ -24,7 +24,7 @@ Two-step verification asks people for a 6-digit code from an authenticator app a
 3. Set **Grace period (days)** (0–90). People who haven't set it up yet can keep working for this many days, with a reminder.
 4. Select **Save**.
 
-[//]: # "screenshot: /access/security — Who must use two-step verification options and Grace period"
+![Who must use two-step verification and Grace period](../images/admin/require-two-step-verification-1.webp)
 
 ## Check who has set it up
 

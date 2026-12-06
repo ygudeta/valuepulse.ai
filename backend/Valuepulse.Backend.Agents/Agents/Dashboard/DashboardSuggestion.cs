@@ -163,6 +163,13 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         [System.Text.Json.Serialization.JsonIgnore]
         public List<string>? PlotOnly { get; set; }
 
+        /// <summary>
+        /// The chart plots this sum of value columns as one measure ("Flight disruptions" = cancelled + delayed arrivals)
+        /// when the answer's headline and tiles are about that sum; the table keeps the columns themselves.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public (string Name, List<string> Columns)? PlotSum { get; set; }
+
         /// <summary>Emphasis: how many leading rows (the ones the question asks about) are drawn in colour, the rest grey.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public int? Emphasis { get; set; }

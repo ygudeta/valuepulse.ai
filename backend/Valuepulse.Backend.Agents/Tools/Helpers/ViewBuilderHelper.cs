@@ -697,7 +697,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     break;
 
                 default:
-                    view.Dataset = ShapeForChart(PlotOnly(BuildStandardDataset(cols, rows, metrics), ctx.Directive?.PlotOnly), chartType.ToString());
+                    view.Dataset = ShapeForChart(PlotOnly(WithSum(BuildStandardDataset(cols, rows, metrics), ctx.Directive?.PlotSum), ctx.Directive?.PlotOnly), chartType.ToString());
                     break;
             }
 
@@ -808,16 +808,22 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 }
             }
 
-            if (type == "bar" && ds.Dimensions[0].Type != "time" && ds.Source.Count > 20 && ds.Dimensions.Count > 1)
+            // a ranking of categories reads largest first (top 15 of a long one); ordered categories (hour, month,
+            // age band, grade) keep their own order
+            if (type == "bar" && ds.Dimensions[0].Type != "time" && ds.Dimensions.Count > 1 && ds.Source.Count > 1
+                && (ds.Source.Count > 20 || !OrderedCategory.IsMatch(ds.Dimensions[0].Name ?? "")))
             {
                 var first = 1;
-                ds.Source = ds.Source
-                    .OrderByDescending(r => r.Count > first && r[first] != null ? VizDataHelper.ExtractDouble(r[first]) : double.MinValue)
-                    .Take(15)
-                    .ToList();
+                var sorted = ds.Source
+                    .OrderByDescending(r => r.Count > first && r[first] != null ? VizDataHelper.ExtractDouble(r[first]) : double.MinValue);
+                ds.Source = (ds.Source.Count > 20 ? sorted.Take(15) : sorted).ToList();
             }
             return ds;
         }
+
+        private static readonly System.Text.RegularExpressions.Regex OrderedCategory = new(
+            @"(^|_|\s)(hour|hr|month|mon|weekday|day|dow|week|quarter|qtr|year|yr|band|bucket|range|bin|tier|grade|level|stage|step|age|decile|quartile|percentile|rank)(_|\s|$|s$)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         private static ChartDataset Pivot(ChartDataset ds, int catIdx, int valIdx)
         {
@@ -925,6 +931,29 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
         }
 
         // --- Data Builders ---
+
+        /// <summary>
+        /// Adds the sum of value columns as one more measure ("Flight disruptions" = cancelled + delayed arrivals per row),
+        /// so the chart can plot what the headline and tiles count. Unchanged when a column is missing.
+        /// </summary>
+        public static ChartDataset WithSum(ChartDataset dataset, (string Name, List<string> Columns)? sum)
+        {
+            if (sum is not { } s || s.Columns == null || s.Columns.Count < 2 || string.IsNullOrWhiteSpace(s.Name)) return dataset;
+            var idx = s.Columns.Select(c => dataset.Dimensions.FindIndex(d => string.Equals(d.Name, c, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (idx.Any(i => i < 0) || dataset.Dimensions.Any(d => string.Equals(d.Name, s.Name, StringComparison.OrdinalIgnoreCase))) return dataset;
+            dataset.Dimensions.Add(new ChartDimension { Name = s.Name, DisplayName = s.Name, Type = "number", Format = dataset.Dimensions[idx[0]].Format });
+            foreach (var row in dataset.Source)
+            {
+                double total = 0;
+                foreach (var i in idx)
+                {
+                    if (i >= row.Count || row[i] == null) continue;
+                    try { total += Convert.ToDouble(row[i], CultureInfo.InvariantCulture); } catch { /* not a number: adds nothing */ }
+                }
+                row.Add(total);
+            }
+            return dataset;
+        }
 
         /// <summary>Keep the category columns and only the listed value columns (a rate without its own counts).</summary>
         private static ChartDataset PlotOnly(ChartDataset dataset, List<string>? keep)

@@ -389,6 +389,25 @@ public class AgentOrchestrator
         return new Trace(productId.Value, task);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex RateWords = new(
+        @"\b(rate|rates|ratio|share|percent|percentage|pct|%|proportion|on[- ]?time|otp|load factor|utili[sz]ation|average|avg|per (flight|passenger|day|seat))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static readonly System.Text.RegularExpressions.Regex ProxyWords = new(
+        @"\b(proxy|derive[ds]?|no (explicit )?(flag|column|field)|not (recorded|stored)|would need a (rule|definition)|isn'?t (recorded|stored))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The question asks for a rate, share or average and the trace answered with a proxy or "not in the data" for it:
+    /// the SQL agent (which computes standard metrics from columns with the company's definitions) answers instead.
+    /// </summary>
+    public static bool NeedsComputedMetric(string? question, ValuePulse.Backend.Models.API.Semantic.InvestigationResult r)
+    {
+        if (string.IsNullOrWhiteSpace(question) || !RateWords.IsMatch(question)) return false;
+        var said = string.Join(" ", (r.NotInData ?? new()).Concat(new[] { r.Reading, r.Headline }).Where(x => !string.IsNullOrWhiteSpace(x)));
+        return ProxyWords.IsMatch(said) || System.Text.RegularExpressions.Regex.IsMatch(r.Headline ?? "", @"\b(can'?t|cannot) (say|tell|compute|calculate)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
     /// <summary>Thinking panel: the entities and relationships of the planned ontology path, as a small graph.</summary>
     private static async Task ReportOntologyPathAsync(OrchestrationContext context, ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview preview)
     {
@@ -425,6 +444,14 @@ public class AgentOrchestrator
         // any traced answer that found rows (single-table ones too: the SQL agent is the fallback when it can't plan)
         var multi = r != null && r.Error == null && r.Steps.Count > 0 && (r.Steps.Any(s => s.Count > 0) || r.Ranking?.Rows?.Count > 0);
         if (!multi) return null;
+        // a rate or share the trace couldn't compute (it counts and sums along a path; "on-time rate" needs a condition
+        // over a column, e.g. arrival delay <= 15 among operated flights): the SQL answer computes it instead of a
+        // "can't say" with a proxy, so chat and Work agree on the same definition
+        if (NeedsComputedMetric(context.Message, r!))
+        {
+            _logger.LogInformation("Ontology trace for product {Product} couldn't compute the asked metric; using the SQL answer.", trace.ProductId);
+            return null;
+        }
         string? name = null;
         try
         {

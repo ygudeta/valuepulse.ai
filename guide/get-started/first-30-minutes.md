@@ -26,7 +26,7 @@ product wherever the steps say *Airline 360*.
 
 You land on **PulseIQ**, the home page.
 
-[//]: # "screenshot: /auth — the Login or Sign up page with Continue with Microsoft and Continue with Google"
+![Login or Sign up page with Continue with Microsoft and Continue with Google](../images/get-started/first-30-minutes-1.webp)
 
 ## 2. Look around (3 minutes)
 
@@ -46,7 +46,7 @@ You land on **PulseIQ**, the home page.
 5. Check the status. **Certified** means a named reviewer has checked the product. **Draft** means it is still being
    worked on.
 
-[//]: # "screenshot: /products — Airline 360 product open on the Details tab with its Certified status"
+![Acme Air Operations 360 product open on the Details tab, with its ontology, Status and Assets](../images/get-started/first-30-minutes-2.webp)
 
 ## 4. Get access to the data, if you need it (2 minutes)
 
@@ -75,7 +75,7 @@ You can follow or withdraw your request in **Settings › Access Management › 
 > **Note:** To have PulseIQ plan several queries and write a cited report, turn on **Deep research**. It takes a few
 > minutes.
 
-[//]: # "screenshot: / — a chat answer about Airline 360 with a bar chart and the answer tabs visible"
+![PulseIQ answer about delayed Acme Air flights, traced through the ontology, with bars by origin and destination airport](../images/get-started/first-30-minutes-3.webp)
 
 ## 6. Keep the answer (5 minutes)
 
@@ -94,7 +94,7 @@ Choose one or both:
 6. Select **Save to WorkIQ**.
 7. Select **WorkIQ** in the top bar. Your file is there. Open it to edit, share or download it.
 
-[//]: # "screenshot: / — Work mode with a document preview and the Save to WorkIQ button"
+![Work mode with a document preview next to the chat and the Save to WorkIQ button](../images/get-started/first-30-minutes-4.webp)
 
 ## What happens next
 

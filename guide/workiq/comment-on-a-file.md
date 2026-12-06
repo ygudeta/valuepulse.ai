@@ -20,7 +20,7 @@ Comments in WorkIQ sit in a **Comments** panel beside the file. A comment can po
 6. To assign it, tick **Assign to** *name* (the first person you mentioned). The button changes to **Assign**.
 7. Select **Comment** (or **Assign**).
 
-[//]: # "screenshot: /workiq/file/:id — Comments panel with a thread anchored to a selection and the Assign checkbox"
+![Comments panel with a new comment anchored to a selection, an @mention and Assign to ticked](../images/workiq/comment-on-a-file-1.webp)
 
 ## What happens next
 

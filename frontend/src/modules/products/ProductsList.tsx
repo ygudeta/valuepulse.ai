@@ -59,10 +59,26 @@ export const ProductsList: m.ClosureComponent = () => {
                 })
                 .catch(() => undefined);
     }
+    // a direct link, /products/304: the list with that product's panel open. Someone who can't see the product gets the
+    // panel's no-access view (named from the 403 when the server allows it), not a silent trip home.
+    const linked = m.route.param("id");
+    if (linked && /^\d+$/.test(String(linked)) && !$V.api.isProto)
+        $U.http
+            .query<any>({ url: `/products/${linked}`, background: true } as any)
+            .then((r: any) => r?.data ?? r)
+            .catch(async (e: any) => {
+                // no access: the list's own card (when listed) gives the panel its icon and domain
+                await Promise.resolve((productsState as any).response).catch(() => undefined);
+                const listed = productsState.data?.find((p) => String(p.id) == String(linked));
+                return listed ?? { id: String(linked), name: typeof e?.response?.name == "string" ? e.response.name : "" };
+            })
+            .then((product: any) => void (product?.id != null && $U.dialog.open(ProductRecords, { entity: { ...product, id: String(product.id) }, tab: "details", callbacks: { update: () => productsState.get({ drop: true }), delete: () => productsState.get({ drop: true }) } })));
+    const { id: _linkedId, ...listArgs } = ($V.routes.resolved.args ?? {}) as Record<string, any>;
     const productsState = $U.http.collection<VPTypeProducts.CompoundLight>({
             path: $V.api.endpoints.products.collection,
             route: $V.routes.list.products,
-            params: $V.routes.resolved.args,
+            // the link's :id is not a list filter
+            params: linked ? listArgs : $V.routes.resolved.args,
         }),
         getFreshList = () => productsState.get({ drop: true }),
         callbacks = {

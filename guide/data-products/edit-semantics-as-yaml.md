@@ -36,7 +36,7 @@ The status line above the document shows:
 - The Ossie spec version, for example **Ossie 0.3.0.dev0**.
 - **Some tables have no semantics yet:** followed by their names, when part of the product isn't modelled.
 
-[//]: # "screenshot: /products — Semantics tab in YAML mode with the status line and the read-only document"
+![Semantics tab in YAML mode with the status line and the read-only document](../images/data-products/edit-semantics-as-yaml-1.webp)
 
 ## Download the document
 
@@ -66,7 +66,7 @@ can round-trip a file through another Ossie tool without losing its settings.
 To throw a draft away, click the bin icon (**Discard draft**) and confirm "Discard the draft? The live semantics stay
 as they are."
 
-[//]: # "screenshot: /products — Semantics YAML editor with validation issues listed under it"
+![Semantics YAML editor with a YAML syntax error listed under it](../images/data-products/edit-semantics-as-yaml-2.webp)
 
 ## Certify the draft
 

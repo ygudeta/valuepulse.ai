@@ -27,7 +27,7 @@ An automation watches the data and tells people, or proposes an action, when a c
 11. Click **Preview** to check it now. You see, for example, "Right now: 37 from 37 rows, so the condition is not met."
 12. Click **Save changes**. You see "Automation saved".
 
-[//]: # "screenshot: /products — New automation form with Flight, two filters, Number of rows > 100 and an email recipient"
+![New automation watching Flight with two filters, Number of rows greater than 100 and one email recipient](../images/ontology/set-up-automations-1.webp)
 
 ## Manage automations
 

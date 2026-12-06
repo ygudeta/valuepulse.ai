@@ -22,7 +22,7 @@ You need a CollabIQ mailbox. See [Set up your mailbox and read mail](read-and-or
 6. To let PulseIQ write the text, use the box below the message: type what the email should say, for example "ask Sofia for the Q4 fuel forecast by Friday", and click **Write**. You can also click the microphone in that box and say it. PulseIQ replaces the body with a draft; edit it as you like.
 7. Click **Send**, or press ⌘ Enter (Ctrl Enter on Windows).
 
-[//]: # "screenshot: /collab/mail — compose window with recipients chips, subject, a PulseIQ draft and the Help me write box"
+![Compose window with recipient chips, subject, a PulseIQ draft and the Help me write box](../images/collabiq/send-an-email-1.webp)
 
 Your signature (your name and mail address) is added at the end of each new message automatically.
 

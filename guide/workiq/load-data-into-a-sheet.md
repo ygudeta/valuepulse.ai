@@ -22,7 +22,7 @@ A WorkIQ spreadsheet can load rows straight from your data. Each table goes into
 4. Choose how many rows to load from the row list (or **All rows (up to the sheet limit)**).
 5. Select **Load**.
 
-[//]: # "screenshot: /workiq/file/:id — Load from data source dialog with the Data products tab and a product's tables"
+![Load from data source dialog on the Data products tab with a product's tables ticked](../images/workiq/load-data-into-a-sheet-1.webp)
 
 ## What happens next
 

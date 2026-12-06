@@ -161,7 +161,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             return chartType switch
             {
                 "heatmap"  => shape.HasMediumCardDims && shape.MetricCount >= 1,
-                "radar"    => shape.MetricCount >= 3 && shape.RowCount <= 20,
+                "radar"    => shape.MetricCount >= 3 && shape.RowCount >= 3 && shape.RowCount <= ChartShapeHeuristics.MaxRadarCategories,
                 "donut"    => shape.HasLowCardDim && shape.MetricCount >= 1,
                 "funnel"   => shape.DimCount >= 1 && shape.MetricCount >= 1 && shape.MaxDimCardinality <= 10,
                 "treemap"  => shape.DimCount >= 1 && shape.MetricCount >= 1,

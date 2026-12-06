@@ -40,7 +40,7 @@ What-if levers change the situation, not the prices. Examples:
 
 If PulseIQ suggested a what-if in chat, its link opens the scenario with a **What-if from PulseIQ** banner. The values are filled in but not saved. Review them, then select **Run**.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — What-if levers section with one lever set by you"
+![Costs and What-if levers sections with Extend every ground stop by set to 120 minutes by you](../images/decisioniq/set-costs-levers-and-solver-1.webp)
 
 ## Choose the engine and solver
 

@@ -31,7 +31,7 @@ If your role can edit the data product:
   - **Monitor**: how people rated the product's answers, newest first. Review the 👎 ones and select **Mark reviewed**, or **Add to benchmark** for good ones.
   - **Benchmark**: the accepted questions. Select **Run benchmark** to ask them again and see how many still give the accepted answer. Select **Remove from benchmark** to drop one.
 
-[//]: # "screenshot: / — the PulseIQ quality window on the Monitor tab"
+![PulseIQ quality window on the Monitor tab](../images/pulseiq/rate-an-answer-1.webp)
 
 ## Related
 

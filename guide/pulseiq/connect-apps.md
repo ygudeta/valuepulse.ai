@@ -18,7 +18,7 @@ Use any of these:
 
 The **Connectors** window lists apps in groups: **Google Workspace**, **Microsoft 365**, **Work tools**, **Design**, **Customers**, **Communication**, **Automation**, **Developer** and **Custom**. Type in **Search apps** to filter.
 
-[//]: # "screenshot: / — the Connectors window with Google Workspace and Microsoft 365 groups"
+![Connectors window with the Google Workspace and Microsoft 365 groups](../images/pulseiq/connect-apps-1.webp)
 
 ## Connect an app
 

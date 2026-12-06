@@ -14,7 +14,7 @@ Data products are the governed, business-ready view of your company's data. You 
 | Source systems | Click the gear icon, then **Settings** › **Connections** (`/connections`). |
 | Search | The search box "Search data products, dashboards, tables…" in the top bar, or press Ctrl K (⌘ K on a Mac). |
 
-[//]: # "screenshot: /products — Products page with the card grid, search, filter, sort and Add button"
+![Products page with the card grid, search, filter, sort and Add button](../images/data-products/index-1.webp)
 
 The **Products** page shows one card per product. Each card shows the product's domain, its type (**Asset** or **360**), its status (**Certified**, **Draft** or **Archived**) and its sensitivity. Use the search box, the filter (by **Type**, **Status**, **Sensitivity**, **Domains**, **Repository** and **Owners**) and the sort menu to narrow the list. Click a card, or **Details** on it, to open the product. Hover the **⋯** button on a card to see everything you can do with it.
 

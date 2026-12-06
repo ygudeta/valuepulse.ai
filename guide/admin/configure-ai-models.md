@@ -20,7 +20,7 @@ The **AI Models** page shows which model each AI feature runs on. You can overri
 3. Below, AI features ("components") are grouped in sections, each with a count of how many are **in use**. Expand a section with its arrow. Each row shows the **Component**, the **Model** it runs on and where that choice comes from (hover to see **Last call ran on**), **Max output** (**Auto** when not capped) and its **Last 30 days** usage, or **Not used yet**.
 4. Use search, the filter (by **Types**, **Sections**, **Tiers** or **Providers**) and sort (**Name**, **Tier**, **Type**) in the header to find a component.
 
-[//]: # "screenshot: /aimodels — summary cards and one expanded section of components"
+![AI Models summary cards and components](../images/admin/configure-ai-models-1.webp)
 
 > **Note:** Costs are estimates from catalog prices, not from your provider's bill.
 

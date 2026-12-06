@@ -231,18 +231,24 @@ export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> =
             entity = bare.length > 16 ? bare.split(/\s+/).slice(-2).join(" ") : bare;
         const tile = (label: string, value: string, note?: string, accent?: boolean) => (
             <li data-accent={accent ? "true" : undefined}>
-                <small>{label}</small>
+                <small title={label}>{label}</small>
                 <b>{value}</b>
                 {note && <span title={note}>{note}</span>}
             </li>
         );
         return (
             <ul data-key-figures>
-                {tile(entity ? plural2(entity, f.rows) : "Rows", f.rows.toLocaleString(), undefined)}
-                {f.total != null && tile(`${$L.l1798} ${f.measure.toLowerCase()}`, formatFigure(f.total, f.format), undefined, true)}
-                {f.average != null && tile($L.l1799, formatFigure(f.average, f.format), entity ? `per ${entity}` : undefined)}
-                {f.max != null && tile($L.l1800, formatFigure(f.max, f.format), labelOf(f.maxLabel))}
-                {f.min != null && tile($L.l1801, formatFigure(f.min, f.format), labelOf(f.minLabel))}
+                {/* a top-N answer says so ("Top 10"); the server may name the rows itself ("Routes shown"), or leave the tile out */}
+                {!f.hideRows && tile(
+                    f.rowsLabel || (entity ? plural2(entity, f.rows) : "Rows"),
+                    f.topN ? $L.l6715.replace("%n%", String(f.topN)) : f.rows.toLocaleString(),
+                    undefined,
+                )}
+                {/* every tile names its measure (cancelled flights vs disruptions), so it reads the same as the text */}
+                {f.total != null && tile(`${$L.l1798} ${f.measure.toLowerCase()}`, formatFigure(f.total, f.format), f.definition, true)}
+                {f.average != null && tile(`${$L.l1799} ${f.measure.toLowerCase()}`, formatFigure(f.average, f.format), entity ? `per ${entity}` : undefined)}
+                {f.max != null && tile(`${$L.l1800} ${f.measure.toLowerCase()}`, formatFigure(f.max, f.format), labelOf(f.maxLabel))}
+                {f.min != null && tile(`${$L.l1801} ${f.measure.toLowerCase()}`, formatFigure(f.min, f.format), labelOf(f.minLabel))}
                 {f.top5Share != null && tile($L.l1802, `${(f.top5Share * 100).toFixed(1)}%`, "of the total")}
             </ul>
         );
@@ -257,6 +263,11 @@ export const KeyFigures: m.Component<{ context: VPTypeAIChats.AnswerContext }> =
 const FIGURE = /(?<![A-Za-z0-9_])\$?-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?(?:%|[KMB]\b|million\b|billion\b|pts?\b)|x\b)?(?![A-Za-z0-9_])/g;
 const CODE = /\b([A-Z]{3}(?:[-–][A-Z]{3})?)\b/g;
 const emphasized = new Map<string, string>();
+/**
+ * A bare number right after a capitalised word is part of a name ("Acme Air Operations 360", "Boeing 737", "Terminal
+ * 4"), not a figure: it stays plain. Amounts, percentages and numbers with separators are still figures.
+ */
+const inName = (m: string, at: number, all: string) => /^\d+$/.test(m) && /(?:^|[\s(])[A-Z][\w&'’-]*\s$/.test(all.slice(Math.max(0, at - 40), at)) && !/^\s*(?:%|[KMB]\b)/.test(all.slice(at + m.length));
 /**
  * Figures stand out in report text (chat and slides): amounts, percentages and counts in bold, years and small numbers
  * plain, and airport / route codes as tags. Works on HTML (only text outside tags changes); results are memoized.
@@ -279,7 +290,7 @@ export const emphasize = (html: string) => {
         span.innerHTML = text
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
-            .replace(FIGURE, (m) => (/^-?(\d{1,2}|(19|20)\d{2})$/.test(m) ? m : `<strong data-figure>${m}</strong>`))
+            .replace(FIGURE, (m, at: number, all: string) => (/^-?(\d{1,2}|(19|20)\d{2})$/.test(m) || inName(m, at, all) ? m : `<strong data-figure>${m}</strong>`))
             .replace(CODE, `<span data-code>$1</span>`);
         node.replaceWith(...Array.from(span.childNodes));
     });
@@ -299,6 +310,6 @@ export const highlightFigures = (text: string) =>
               .replace(
                   /\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?(?:%|[KMB]\b|million\b|billion\b)|x\b)?/g,
                   // small counts and years ("2025") stay plain
-                  (m) => (/^(\d{1,2}|(19|20)\d{2})$/.test(m) ? m : `<strong data-figure>${m}</strong>`),
+                  (m, at: number, all: string) => (/^(\d{1,2}|(19|20)\d{2})$/.test(m) || inName(m, at, all) ? m : `<strong data-figure>${m}</strong>`),
               )
               .replace(/\b([A-Z]{3}(?:[-–][A-Z]{3})?)\b/g, `<span data-code>$1</span>`);

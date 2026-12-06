@@ -50,7 +50,7 @@ Click **⋯** › **Edit**. The dashboard editor opens full screen. See [Add and
 
 > **Note:** Deleting a dashboard can't be undone. Its email subscriptions and KPI alerts stop: each is paused the next time it's due, because the dashboard can no longer be opened. Tell the people who subscribe to it first.
 
-[//]: # "screenshot: /bi/:id — the dashboard ⋯ menu with Permissions, Audit, Lineage, Refresh, Share, downloads, Edit and Delete"
+![Dashboard ⋯ menu with Permissions, Audit, Lineage, Refresh, Share, downloads, Edit and Delete](../images/pulsebi/manage-a-dashboard-1.webp)
 
 ## Related
 

@@ -23,7 +23,7 @@ A what-if parameter is a slider at the top of the dashboard. A chart tied to it 
 
 To tie another chart to the same parameter, select that chart and pick the parameter by name in its **What-if** list.
 
-[//]: # "screenshot: /bi/:id — the what-if slider above the board and a chart with the dashed what-if series"
+![What-if parameter Growth % set on a line chart in the editor, with the dashed what-if series](../images/pulsebi/add-a-what-if-parameter-1.webp)
 
 ## Use the slider
 

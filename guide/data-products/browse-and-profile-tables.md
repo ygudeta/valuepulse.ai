@@ -31,7 +31,7 @@ Hover a table in the tree and open its options menu. You see:
 | **Lineage** | Where the table's data comes from and goes. See [Trace lineage](trace-lineage.md). |
 | **Links**, **Products** | Related items and the data products built on the table. |
 
-[//]: # "screenshot: /explorer — Schema panel with a table's options menu open (Details, Preview, Semantics, Quality…)"
+![Schema panel with a table's options menu open: Details, Preview, Semantics, Quality and more](../images/data-products/browse-and-profile-tables-1.webp)
 
 ## Read and improve column meanings
 
@@ -50,7 +50,7 @@ Hover a table in the tree and open its options menu. You see:
 2. Click **Profile** in the grid toolbar to see each column's distribution, top values and blanks.
 3. To look at one column in depth, open the column's menu and choose **Details**. You see a **Summary** (empty values, distinct values, **Mean**, **Std dev**, **Percentiles** or text **Length**), the **Distribution** or **Top values**, the column's **Meaning**, and its **Data quality rules** with how many rows pass.
 
-[//]: # "screenshot: /explorer — table Preview with the Profile view open"
+![Table Preview with the profile row showing each column's distribution](../images/data-products/browse-and-profile-tables-2.webp)
 
 > **Note:** The preview profiles only the rows it loaded. To profile more rows, open the table in **Explorer** and raise the row **Limit** (see [Work with large results in the grid](work-with-large-results.md)).
 

@@ -40,6 +40,22 @@ namespace ValuePulse.Backend.API.Service
                 : "claude-opus-5-5";
         }
 
+        /// <summary>
+        /// Models that support web_search_20260209 (dynamic filtering): Fable / Mythos, Opus 4.6 and later, Sonnet 4.6 and
+        /// later. Haiku and older models take the basic web_search_20250305.
+        /// </summary>
+        public static bool SupportsDynamicFiltering(string? model)
+        {
+            var m = (model ?? "").Trim().ToLowerInvariant();
+            if (m.StartsWith("anthropic.")) m = m["anthropic.".Length..];
+            if (m.StartsWith("claude-fable") || m.StartsWith("claude-mythos")) return true;
+            var v = System.Text.RegularExpressions.Regex.Match(m, @"^claude-(opus|sonnet)-(\d+)(?:-(\d{1,2}))?(?:$|[-@])");
+            if (!v.Success) return false;
+            var major = int.Parse(v.Groups[2].Value);
+            var minor = v.Groups[3].Success ? int.Parse(v.Groups[3].Value) : 0;
+            return major > 4 || (major == 4 && minor >= 6);
+        }
+
         /// <param name="basic">the plain web search tool (a query string only), used as the retry when the newer tool rejects the model's calls</param>
         public Task<List<SourceReference>> SearchAsync(string query) => SearchAsync(query, basic: false);
 
@@ -62,6 +78,9 @@ namespace ValuePulse.Backend.API.Service
                 if (context.ProviderId == Program.AnthropicProviderId && !string.IsNullOrWhiteSpace(context.ModelId)) model = context.ModelId!;
                 maxTokens = context.MaxTokens ?? maxTokens;
             }
+            // the dynamic-filtering tool (web_search_20260209) works only on the larger models; on others (Haiku, the
+            // usual default) the model's calls come back as invalid_tool_input, so the plain tool is used from the start
+            if (!basic && !SupportsDynamicFiltering(model)) basic = true;
             var watch = System.Diagnostics.Stopwatch.StartNew();
 
             Beta.BetaMessage response;

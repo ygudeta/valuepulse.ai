@@ -17,7 +17,7 @@ Decision rules are operating limits a plan must never break (or may break at a c
 
 The **Decision rules** panel shows whether the rules are **Certified · v`version`** or **Draft**, and how many are **enabled**.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Decision rules panel with the four add cards and a rule list"
+![Decision rules panel with the four ways to add rules and a list of suggested FAA Part 117 rules](../images/decisioniq/add-decision-rules-1.webp)
 
 ## Add rules
 

@@ -18,7 +18,7 @@ You need permission to view the dashboard.
    - **Download slides as images (PNG)**: one `.png` file per slide, in a `.zip` file when there is more than one slide.
 3. The header shows "Reading the latest numbers…", then "Making the file…". When the file is ready, it downloads and you see "Downloaded: *n* slides".
 
-[//]: # "screenshot: /bi/:id — ⋯ menu open with Download PowerPoint, Download PDF and Download slides as images (PNG)"
+![Dashboard ⋯ menu with Download PowerPoint, Download PDF and Download slides as images (PNG)](../images/pulsebi/export-a-dashboard-1.webp)
 
 ## What's in the deck
 

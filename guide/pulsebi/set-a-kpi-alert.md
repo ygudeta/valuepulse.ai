@@ -25,7 +25,7 @@ A KPI alert watches one KPI card. On the schedule you choose, PulseBI runs the c
 9. Check the summary line, for example "Email when On-Time Rate is below 75%, checked every 1 h."
 10. Click **Save**.
 
-[//]: # "screenshot: /bi/:id — KPI alerts tab with a new alert form and its summary line"
+![KPI alerts tab with a new alert on On-Time Performance below 75% and its summary line](../images/pulsebi/set-a-kpi-alert-1.webp)
 
 ## Manage alerts
 

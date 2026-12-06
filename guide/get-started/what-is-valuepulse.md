@@ -36,7 +36,7 @@ Each data product can also have an **ontology**: a graph of business objects (fo
   **Workflows** and **Efficiency**. See [Admin](../admin/index.md).
 - **Your account.** Your avatar opens **Profile**, **Sign-in security** (two-step verification) and **Logout**.
 
-[//]: # "screenshot: / — top bar with all modules visible, search box and the gear and avatar menus"
+![Top bar with PulseIQ, WorkIQ, CollabIQ, PulseBI, Products, Explorer and DecisionIQ, the search box, theme, gear and avatar](../images/get-started/what-is-valuepulse-1.webp)
 
 ## Who this guide is for
 

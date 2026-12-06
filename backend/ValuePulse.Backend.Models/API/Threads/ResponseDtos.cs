@@ -559,6 +559,14 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("minLabel")] public string? MinLabel { get; set; }
         [JsonPropertyName("maxLabel")] public string? MaxLabel { get; set; }
         [JsonPropertyName("top5Share")] public double? Top5Share { get; set; }
+        /// <summary>What the measure counts ("cancelled + diverted flights") when the answer's metric defines it.</summary>
+        [JsonPropertyName("definition")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Definition { get; set; }
+        /// <summary>The query kept only its top N rows: the figures describe those rows (no total; label the rows tile "Top N").</summary>
+        [JsonPropertyName("topN")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? TopN { get; set; }
+        /// <summary>What one row is when finer than the answer's entity ("flight date and route"): the rows tile's label.</summary>
+        [JsonPropertyName("rowsLabel")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? RowsLabel { get; set; }
+        /// <summary>Don't show the rows tile ("Flight dates 7" is only the grouping's size); at most four tiles show.</summary>
+        [JsonPropertyName("hideRows")][JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool HideRows { get; set; }
     }
 
     public class AnswerAsset

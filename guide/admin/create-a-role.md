@@ -19,7 +19,7 @@ A role is a named set of permissions, such as *Finance analyst*. People hold one
 
 In the Roles list, each role shows a **Technical** or **Business** badge, its number of **Members** and **Permissions**, and its **Description**.
 
-[//]: # "screenshot: /access/roles — Roles list with Technical and Business badges"
+![Roles list with Technical, Business and Built-in badges](../images/admin/create-a-role-1.webp)
 
 ## Set its permissions
 
@@ -29,7 +29,7 @@ In the Roles list, each role shows a **Technical** or **Business** badge, its nu
 
 To take a permission away, use the remove button in its row.
 
-[//]: # "screenshot: /access/roles/:id — Add permissions wizard on the Select permissions step"
+![Add permissions wizard on Select permissions](../images/admin/create-a-role-2.webp)
 
 ## Add people to the role
 

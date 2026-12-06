@@ -27,7 +27,7 @@ You need a role that can list dashboards. You see only dashboards you own, dashb
 6. Switch between **Grid** and **List** with the toggle on the right. valuepulse remembers your choice.
 7. Click a dashboard to open it.
 
-[//]: # "screenshot: /bi — list view with the Name, Headline, Status, Owner and Updated columns"
+![PulseBI list view with the Name, Headline, Status, Owner and Updated columns](../images/pulsebi/find-a-dashboard-1.webp)
 
 ## Star a dashboard
 

@@ -529,6 +529,12 @@ Never mix these up. Latitude is always Y, Longitude is always X.
                 directive.ChartType = SanitizeChartType(preSelectedChart);
             }
 
+            // the model may still pick a radar on its own: only a few items on one scale; a ranking is a sorted bar
+            if (string.Equals(directive.ChartType, "radar", StringComparison.OrdinalIgnoreCase)
+                && query.Output?.Columns?.Data != null && query.Output.Rows?.Data != null
+                && !Helpers.ChartShapeHeuristics.RadarFits(Helpers.ColumnClassifier.Classify(query.Output.Columns.Data, query.Output.Rows.Data), query.Output.Rows.Data))
+                directive.ChartType = "bar";
+
             if (string.IsNullOrEmpty(directive.AxisMapping.XAxisColumn))
             {
                 var firstDim = profile.Columns.FirstOrDefault(s => s.IsDimension || s.IsTime);
@@ -763,7 +769,7 @@ Never mix these up. Latitude is always Y, Longitude is always X.
        - IF 1 Dimension (low cardinality < 6) -> 'pie' or 'donut'.
 
     5. **DISTRIBUTION & MULTIVARIATE**
-       - IF Comparing 3+ metrics for a single dimension -> 'radar' or 'combo'.
+       - IF Comparing 3+ metrics of the SAME scale for at most 8 items -> 'radar'. A ranking of more items, or counts of different sizes -> 'bar' (sorted, largest first).
        - IF Statistical distribution -> 'boxplot'.
        - IF High Cardinality (> 15 rows) -> 'bar' with `featureFlags`: [""dataZoom""].
        - IF Matrix (2 Dims + 1 Metric) -> 'heatmap'.
@@ -1322,7 +1328,7 @@ Write the definitive business narrative now:
                 2. **TIME-SERIES / FINANCIAL:** IF Date/Time -> **'line'**, **'area'**. IF Open/Close/High/Low -> **'candle'**.
                 3. **FLOW & STAGES:** IF Source/Target -> **'sankey'** or **'chord'**. IF Pipeline stages -> **'funnel'**.
                 4. **HIERARCHY:** IF 2+ Dimensions -> **'sunburst'** or **'treemap'**.
-                5. **MULTIVARIATE:** IF 3+ Metrics -> **'radar'** or **'combo'**.
+                5. **MULTIVARIATE:** IF 3+ Metrics of the same scale for at most 8 items -> **'radar'**; a ranking of more items -> **'bar'** (largest first).
                 6. **DENSITY & PHYSICS:** 
                    - Ranking (>20 Rows) -> **'bar'** with `featureFlags`:[""dataZoom""].
                    - Matrix (2 Dims + 1 Metric) -> **'heatmap'**.

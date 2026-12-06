@@ -23,7 +23,7 @@ Every data product answer tells you what it rests on: the measure, how much of t
    - **Data products**: "*u* of *n* used to answer", with the tables that weren't read greyed out.
 5. To see the steps, expand **Reasoning** above the answer.
 
-[//]: # "screenshot: / — the 'Based on' line with Assumptions expanded, under an answer chart"
+![Based on line with its assumptions expanded under an answer](../images/pulseiq/check-what-an-answer-is-based-on-1.webp)
 
 ## What happens next
 

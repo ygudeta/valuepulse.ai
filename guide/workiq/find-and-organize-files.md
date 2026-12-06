@@ -45,7 +45,7 @@ Right-click a file (or use its hover actions) to open the file menu:
 
 To create a folder, select **New › New folder**. To act on several files, select them (Ctrl/⌘‑click or Shift‑click) and use the selection bar: **Share**, **Download**, **Move**, **Move to trash** or **Copy link**.
 
-[//]: # "screenshot: /workiq?view=files — file list with two files selected and the selection bar showing"
+![File list with two files selected and the selection bar](../images/workiq/find-and-organize-files-1.webp)
 
 ## Related
 

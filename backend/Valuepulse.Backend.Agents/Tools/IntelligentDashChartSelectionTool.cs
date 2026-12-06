@@ -347,9 +347,11 @@ namespace Valuepulse.Backend.Agents.Tools
             if (pc.TimeCount >= 1 && pc.MetricCount >= 1)
                 return pc.MetricCount >= 4 ? "combo" : pc.MetricCount >= 2 ? "area" : "line";
 
-            // 3+ metrics with 0-1 dims -> radar
-            if (pc.MetricCount >= 3 && pc.DimCount <= 1 && pc.RowCount <= 20)
+            // 3+ metrics with 0-1 dims -> radar only for a few items (a ranking of many categories is a sorted bar)
+            if (pc.MetricCount >= 3 && pc.DimCount <= 1 && pc.RowCount >= 3 && pc.RowCount <= ChartShapeHeuristics.MaxRadarCategories)
                 return "radar";
+            if (pc.MetricCount >= 3 && pc.DimCount == 1)
+                return "bar";
 
             // 2 dims + 1 metric -> heatmap or series bar
             if (pc.DimCount == 2 && pc.MetricCount >= 1)

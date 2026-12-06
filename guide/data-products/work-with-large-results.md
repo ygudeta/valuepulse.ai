@@ -18,7 +18,7 @@ Explorer's result grid loads query results into your browser, so you can sort, f
 
 > **Note:** When the result was capped, a **Use all rows (warehouse)** button appears. Turn it on to run every grid step in the warehouse, on all rows, not only the loaded ones. Click **Warehouse · all rows** to go back to the rows in the browser.
 
-[//]: # "screenshot: /explorer — data grid with one million rows loaded, a column menu open and the toolbar visible"
+![Explorer data grid with a column menu open showing sort, filter, calculate and format options](../images/data-products/work-with-large-results-1.webp)
 
 ## Sort, search and filter
 

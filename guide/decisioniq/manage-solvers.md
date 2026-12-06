@@ -20,7 +20,7 @@ DecisionIQ comes with open-source solvers. Company admins can add commercial or 
    - **NVIDIA cuOpt server**: enter the address of a cuOpt server running on an NVIDIA GPU machine.
 6. For the cuOpt server address, select **Save**. Then select **Done**.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Solvers dialog with Ready / Not set up badges and the Gurobi licence row"
+![Solvers dialog with Ready and Not set up badges and the Gurobi licence section](../images/decisioniq/manage-solvers-1.webp)
 
 ## What happens next
 

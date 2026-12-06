@@ -26,7 +26,7 @@ Shortcuts: `r` replies and `f` forwards the open email.
 
 You can also write your own instruction in the box below the reply, for example "agree, propose Tuesday 2pm", and click **Write**.
 
-[//]: # "screenshot: /collab/mail?uid=… — open conversation with reply-idea buttons and the Reply / Reply all / Forward / Turn into a meeting bar"
+![Open conversation with the Reply, Reply all, Forward and Turn into a meeting bar](../images/collabiq/reply-to-an-email-1.webp)
 
 ## Turn the conversation into a meeting
 

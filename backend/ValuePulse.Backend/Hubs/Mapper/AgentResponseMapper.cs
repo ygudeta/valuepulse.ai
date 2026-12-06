@@ -303,7 +303,8 @@ public class AgentResponseMapper : IAgentResponseMapper
                         new FormatKpiDto.KpiItemDto
                         {
                             Name = displayName,
-                            Value = FormatCell(vizOptions?["value"]?.ToString()),
+                            // a rate reads as a rate: 0.805 with format "percent" is "80.5%", never "0.8"
+                            Value = KpiValue(vizOptions?["value"]?.ToString(), vizOptions?["format"]?.ToString()) ?? FormatCell(vizOptions?["value"]?.ToString()),
                             Note = insight,
                             Trend = vizOptions?["trend"]?.ToString(),
                             Color = vizOptions?["color"]?.ToString(),
@@ -437,6 +438,21 @@ public class AgentResponseMapper : IAgentResponseMapper
     /// </summary>
     /// <param name="cell">The cell data object, which can be a number, date, or string.</param>
     /// <returns>A formatted string ready for display.</returns>
+    /// <summary>
+    /// A KPI value by its detected format: "percent" (a 0..1 share) → "80.5%", "percent100" (0..100) → "80.5%".
+    /// Null for other formats (the plain number formatting applies).
+    /// </summary>
+    public static string? KpiValue(string? value, string? format)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) || double.IsNaN(v)) return null;
+        return format switch
+        {
+            "percent" => (v * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%",
+            "percent100" => v.ToString("0.#", CultureInfo.InvariantCulture) + "%",
+            _ => null,
+        };
+    }
+
     private string FormatCell(object cell)
     {
         if (cell == null) return string.Empty;
@@ -556,7 +572,7 @@ public class AgentResponseMapper : IAgentResponseMapper
                         new FormatKpiDto.KpiItemDto
                         {
                             Name = kpiDisplayName,
-                            Value = jsonNode["option"]?["value"]?.ToString() ?? jsonNode["value"]?.ToString(),
+                            Value = KpiValue(jsonNode["option"]?["value"]?.ToString(), jsonNode["option"]?["format"]?.ToString()) ?? jsonNode["option"]?["value"]?.ToString() ?? jsonNode["value"]?.ToString(),
                             Trend = jsonNode["option"]?["trend"]?.ToString(),
                             Color = jsonNode["option"]?["color"]?.ToString(),
                             Symbol = jsonNode["option"]?["symbol"]?.ToString(),

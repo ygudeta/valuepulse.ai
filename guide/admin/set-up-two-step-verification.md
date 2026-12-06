@@ -19,7 +19,7 @@ Two-step verification protects your account with a 6-digit code from an authenti
 5. On **Save your recovery codes**, select **Copy codes** or **Download .txt** and store them. Each code lets you sign in once if you lose your phone. They won't be shown again.
 6. Select **I've saved them, continue**.
 
-[//]: # "screenshot: /mfa — Set up two-step verification with the QR code and code input"
+![Set up two-step verification with QR code and code box](../images/admin/set-up-two-step-verification-1.webp)
 
 ## Sign in with a code
 

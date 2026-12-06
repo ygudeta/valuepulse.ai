@@ -24,7 +24,7 @@ You need at least **Can view** access to the scenarios whose runs you want to se
 
 The **Scenarios** tab also has a **Recent runs** column with the status of the last five runs.
 
-[//]: # "screenshot: /decisioniq?tab=runs — run list with status tabs and the Compare button"
+![Runs tab with status tabs, the run list and the Compare button](../images/decisioniq/find-and-compare-runs-1.webp)
 
 ## Compare runs
 
@@ -41,7 +41,7 @@ The **Scenarios** tab also has a **Recent runs** column with the status of the l
 
 Select **Runs** at the top left to go back to the list. The comparison has its own link, so you can send it to a colleague who has access to the scenarios.
 
-[//]: # "screenshot: /decisioniq?tab=runs&compare=… — Compare runs with the objective chart and What was different"
+![Compare runs with two run cards, the objective chart and the measures table](../images/decisioniq/find-and-compare-runs-2.webp)
 
 ## Example
 

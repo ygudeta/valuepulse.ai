@@ -27,7 +27,7 @@ For other options, select the arrow next to **Slideshow** (**More ways to presen
 
 You can also start the show from **View › Slideshow**.
 
-[//]: # "screenshot: /workiq/file/:id — presentation header with the Slideshow split button and its menu open"
+![Presentation header with the Slideshow split button and its menu open](../images/workiq/present-slides-1.webp)
 
 ## Use presenter view
 

@@ -22,7 +22,7 @@ The header of an open dashboard shows:
 - When the dashboard was last refreshed.
 - The **⋯** menu with **Share**, **Alerts & subscriptions**, the downloads and more.
 
-[//]: # "screenshot: /bi/:id — dashboard header with the trust badge, Present, the Live chip and the ⋯ menu"
+![Dashboard header with the trust badge, Present, the widget count, the Live chip and the ⋯ menu, above the filter bar](../images/pulsebi/explore-a-dashboard-1.webp)
 
 ## Switch pages
 

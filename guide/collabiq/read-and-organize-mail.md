@@ -28,7 +28,7 @@ Your address appears at the bottom of the folder list. People in valuepulse can 
 3. Click a row to open it. Emails on the same subject open together as one conversation. Long runs of older messages fold into an **older messages** line; click it to expand them.
 4. Click **Back to the list (u)** (the arrow at the top) to return to the list.
 
-[//]: # "screenshot: /collab/mail — inbox with the Primary, Invitations and Updates tabs and the Catch me up card"
+![Inbox with the Primary, Invitations and Updates tabs and the Catch me up brief open](../images/collabiq/read-and-organize-mail-1.webp)
 
 To get a quick summary of new mail, click **Catch me up** at the top of the inbox. PulseIQ reads your inbox and lists what's new, with one suggested action per email: **Reply**, **Schedule** or **Open**. For emails that are only for your information, an archive button is shown too. Click the refresh icon to brief again, or the close icon to hide the card.
 
@@ -59,9 +59,7 @@ To act on several emails, tick their checkboxes (or the **Select** box at the to
 
 ### Folders
 
-The folder list on the left shows **Inbox**, **Starred** and **Snoozed**, then your mail folders in this order: drafts, sent, archive, junk and trash, followed by any other folders alphabetically. Each shows its unread count. The names of the mail folders (for example Drafts, Sent, Junk and Trash) come from your mail server. **Snoozed** appears the first time you snooze an email, and an **Archive** folder is created the first time you archive one, if the server doesn't have one already. Click a folder to open it. To end a snooze early, open **Snoozed** and click **Unsnooze**.
-
-[//]: # "verify: exact display names of the mail server's Drafts/Sent/Junk/Trash folders (set by the mail server, not valuepulse)"
+The folder list on the left shows **Inbox**, **Starred** and **Snoozed**, then your mail folders in this order: drafts, sent, archive, junk and trash, followed by any other folders alphabetically. Each shows its unread count. The names of the mail folders come from your mail server; on the built-in CollabIQ mail server they are **Drafts**, **Sent**, **Junk** and **Trash**. **Snoozed** appears the first time you snooze an email, and an **Archive** folder is created the first time you archive one, if the server doesn't have one already. Click a folder to open it. To end a snooze early, open **Snoozed** and click **Unsnooze**.
 
 ## Search mail
 

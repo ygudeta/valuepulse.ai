@@ -403,6 +403,9 @@ export const buildEvidenceGraph = (
                             color: isDark ? (n.step == last ? "white" : "#cbd5e1") : n.step == last ? "black" : "#374151",
                             width: 190,
                             overflow: "truncate",
+                            // a halo in the page colour: lines and dots passing under a name don't run through it
+                            textBorderColor: isDark ? "#1d232a" : "#ffffff",
+                            textBorderWidth: 3,
                             formatter:
                                 top && n.measure != null
                                     ? `${name} · ${measureText(n.measure)}${unit ? ` ${unit}` : ""}`

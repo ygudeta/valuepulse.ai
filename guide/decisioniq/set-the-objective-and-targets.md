@@ -44,7 +44,7 @@ Targets apply in every mode.
 
 > **Note:** Strict targets can make a scenario impossible. If a run reports it as infeasible, loosen a target (for example on-time ≥ 80% instead of ≥ 85%) and run again.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Objective section with Priorities mode and two targets"
+![Objective section in Priorities mode with two priorities and two targets](../images/decisioniq/set-the-objective-and-targets-1.webp)
 
 ## What happens next
 

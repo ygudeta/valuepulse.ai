@@ -22,7 +22,7 @@ The **Company** page holds your company's contact and payment details and its in
 5. A message says how many domains were added, or that your domains already cover the industry. Select **Undo** if you don't want them.
 6. Select **Save** in the page header.
 
-[//]: # "screenshot: /company — Information, Payment and Industry sections"
+![Company page with Information, Payment and Industry](../images/admin/company-settings-1.webp)
 
 ## What happens next
 

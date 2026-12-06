@@ -27,7 +27,7 @@ In **Work** mode you describe a file and PulseIQ makes it. It researches your da
 4. Describe the file in the box ("Describe the deck or report you need"). Say the audience, the length and the data product. For example: *Build a 10-slide board deck on @Airline Operations 360 performance this quarter*. Or select one of the suggestions under the box.
 5. Send it.
 
-[//]: # "screenshot: / — Work mode with the format buttons (Auto, Slides, Document, Excel, PDF) and suggestions"
+![Work mode with the Auto, Slides, Document, Excel and PDF buttons and suggested decks and reports](../images/pulseiq/make-a-file-in-work-mode-1.webp)
 
 ## What happens next
 

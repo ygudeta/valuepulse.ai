@@ -20,7 +20,7 @@ description: "Turn a PulseIQ answer or deep research report into a deck, present
    - Under **Save to WorkIQ**, select **PowerPoint** or **PDF** to save it to your WorkIQ drive.
    - Select **.pptx** ("Download as PowerPoint") or **.pdf** ("Download PDF") to download it.
 
-[//]: # "screenshot: / — the Slides window with the thumbnail strip and the Save to WorkIQ buttons"
+![Slides window with the thumbnail strip, Present, the Save to WorkIQ PowerPoint and PDF buttons and the download buttons](../images/pulseiq/present-an-answer-as-slides-1.webp)
 
 ## What the deck contains
 

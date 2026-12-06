@@ -488,6 +488,13 @@
                 }
             }
         }
+        /* an airport's code as a small tag in front of its name (rows without one line up the same) */
+        [data-rank-code] {
+            @apply vp:mr-1.5 vp:inline-block vp:min-w-9 vp:rounded vp:bg-base-content/6 vp:px-1 vp:text-center vp:font-mono vp:text-[11px] vp:font-semibold vp:text-base-content/70;
+            &[data-blank] {
+                @apply vp:invisible;
+            }
+        }
         [data-ranking-map] > .ExpanderPanel > .MapBoard {
             @apply vp:min-h-[26rem] vp:rounded-xl vp:border vp:border-base-content/7;
         }
@@ -3377,4 +3384,18 @@
    beside the YAML, as tall as the editor; below ~900px it floats over the editor's right edge (generic host rule). */
 [data-ossie-yaml] > [data-assistant] {
     @apply vp:h-[calc(100vh-280px)] vp:min-h-[420px] vp:self-start vp:rounded-xl vp:border vp:border-base-content/7;
+}
+
+/* a product the person can't open: what's wrong in one line, then how to ask for access */
+[data-product-no-access] {
+    @apply vp:mx-auto vp:grid vp:max-w-xl vp:gap-3 vp:px-5 vp:py-8;
+    & > h3 {
+        @apply vp:flex vp:items-center vp:gap-2 vp:text-lg vp:font-semibold;
+        i {
+            @apply vp:text-xl vp:text-warning;
+        }
+    }
+    & > p {
+        @apply vp:text-sm vp:text-base-content/70;
+    }
 }

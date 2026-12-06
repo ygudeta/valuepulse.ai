@@ -213,6 +213,8 @@ public static class AiComponentCatalog
             new("pulseiq-work-writer", "PulseIQ Work Writer", "Agent", "search", "Search", "tier1", "Writes a researched deck or report (slides or sections, figures, citations) from the research notes."),
             new("pulseiq-answer-composer", "PulseIQ Answer Composer", "Service", "search", "Search", "tier2", "Writes one cited answer (title, lead, stories) from web findings."),
             new("pulseiq-synthesis", "PulseIQ Answer Synthesis", "Service", "search", "Search", "tier2", "Merges the answers of several agents into one answer with sources."),
+            new("pulseiq-general", "PulseIQ General Answer", "Agent", "search", "Search", "tier2", "Answers creative and general requests (names, ideas, drafts) from general knowledge, without sources."),
+            new("pulseiq-knowledge-answer", "PulseIQ Knowledge Answer", "Service", "search", "Search", "tier2", "Answers from the full text of the wiki pages and WorkIQ files the person can open, with quotes and links."),
             new("ai-orchestrator-routing", "AI Orchestrator Routing", "Service", "search", "Search", "tier2", "Routes search queries and classifies search intent."),
             new("ai-orchestrator-summarization", "AI Orchestrator Summarization", "Service", "search", "Search", "tier2", "Summarizes search results into an at-a-glance section."),
             new("external-search-synthesizer", "External Search Synthesizer", "Service", "search", "Search", "tier2", "Turns external search results into documents the search page can show."),

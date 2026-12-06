@@ -261,6 +261,25 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(new { data });
         }
 
+        /// <summary>
+        /// The body of a 403 on a product page the person can't open: a clear "You don't have access" the page shows, with
+        /// the product's name and Request data access only when they may find it in the catalog (productsList); otherwise
+        /// nothing that names it.
+        /// </summary>
+        private async Task<object> NoAccessBodyAsync(ProductDB productDb)
+        {
+            var findable = await _resourceAccess.HasProductPermissionAsync(productDb.Id, "productsList", User);
+            return new
+            {
+                error = "no_access",
+                message = findable ? $"You don't have access to {productDb.Name}." : "You don't have access to this data product.",
+                productId = findable ? productDb.Id.ToString() : null,
+                name = findable ? productDb.Name : null,
+                canRequest = findable,
+                requestUrl = findable ? $"/access/requests?new={productDb.Id}" : null,
+            };
+        }
+
         [HttpGet("{id}")]
         public async Task<ActionResult<DocumentApiResponse<ProductBaseFull>>> Get(long id)
         {
@@ -273,7 +292,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (productDb == null) return NotFound();
 
             if (!await _resourceAccess.HasProductPermissionAsync(id, "productDetailsRead", User))
-                return Forbid();
+                return StatusCode(StatusCodes.Status403Forbidden, await NoAccessBodyAsync(productDb));
 
             var productFull = await MapProductDbToFull(productDb);
             productFull.Grants = (await _grantEmbed.GetGrantsForViewerAsync(ResourceGrantKinds.Product, id.ToString(), User)).ToList();

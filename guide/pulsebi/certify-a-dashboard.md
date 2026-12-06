@@ -25,7 +25,7 @@ The dashboard now shows **Review requested** in the PulseBI list, and the dialog
 
 > **Note:** If no one else is in your company yet, the dialog says "No one else is in your company yet: invite a colleague, then ask them to review." Click **Invite in Users** to invite someone.
 
-[//]: # "screenshot: /bi/:id — Certification dialog with the checks, the Reviewer list and Review type"
+![Certification dialog with the checks, a reviewer picked and Review type Business](../images/pulsebi/certify-a-dashboard-1.webp)
 
 ## Review and certify a dashboard
 

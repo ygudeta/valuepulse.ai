@@ -17,7 +17,7 @@ A verified page shows readers it has been checked. Verified pages rank higher wh
 
 Verifying sets the next review date six months ahead.
 
-[//]: # "screenshot: /workiq/wiki/page/:id — page header with the Verified badge, type, owner and Updated line"
+![Wiki page header with the Verified badge, the Guide type, the owner and the Updated line](../images/workiq/verify-a-wiki-page-1.webp)
 
 ## Set the review date
 

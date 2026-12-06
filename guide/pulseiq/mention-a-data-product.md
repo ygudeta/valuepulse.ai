@@ -25,7 +25,7 @@ The data product's name is placed in your question, and a **Product:** chip with
 3. PulseIQ starts a new chat on that data product and introduces it, with suggested questions.
 4. Ask your question.
 
-[//]: # "screenshot: / — the @ mention list open under the composer"
+![The @ list open above the composer with Data and People groups](../images/pulseiq/mention-a-data-product-1.webp)
 
 ## What happens next
 

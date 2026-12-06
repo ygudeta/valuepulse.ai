@@ -23,7 +23,7 @@ CollabIQ video meetings run in your browser. Before you join, a lobby lets you c
 3. Optionally, turn on PulseIQ notes (see below).
 4. Click **Join now**.
 
-[//]: # "screenshot: /collab/meet?room=… — lobby with camera preview, device lists, the PulseIQ notes card and Join now"
+![Meeting lobby with the camera preview, device lists, the PulseIQ notes card and Join now](../images/collabiq/join-a-video-meeting-1.webp)
 
 To share the meeting with someone, open **Other ways to join** and click **Copy the link for guests**. **Open in the video app directly** opens the room outside valuepulse.
 
@@ -48,7 +48,7 @@ The buttons on the right open side panels:
 - **Take notes with PulseIQ**: notes settings (see below).
 - **Meeting brief by PulseIQ**: a brief built from emails, chat and past notes for this meeting, with **To cover**, **Open items**, **Worth asking** and the **Agenda**.
 
-[//]: # "screenshot: /collab/meet?room=… — in-call view with the control bar and the People panel open"
+![In-call view with the control bar and the People panel open](../images/collabiq/join-a-video-meeting-2.webp)
 
 ## Let PulseIQ take notes
 

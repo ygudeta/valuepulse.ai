@@ -98,6 +98,53 @@ namespace ValuePulse.Backend.Models.API.Threads
         [JsonPropertyName("reason")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string Reason { get; set; }
+
+        /// <summary>Sources not asked (the fan-out's gate), each with why and the follow-up that asks it; also the audit of what was used.</summary>
+        [JsonPropertyName("skipped")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<RouteSkipped> Skipped { get; set; }
+
+        /// <summary>Sources asked that found nothing (no section shown for them).</summary>
+        [JsonPropertyName("empty")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string> Empty { get; set; }
+
+        /// <summary>
+        /// The headline of a combined (multi-source) answer, from the question and the synthesis: the page title. A data
+        /// product's own headline and key-figure tiles belong inside its "Your data" section, never at the top.
+        /// </summary>
+        [JsonPropertyName("headline")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Headline { get; set; }
+
+        /// <summary>
+        /// The follow-up as the standalone question the web and search were given ("flight disruptions today in Denver"),
+        /// when it differs from what was typed: shown in the saved reasoning as "Searching for: …".
+        /// </summary>
+        [JsonPropertyName("searchedFor")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string SearchedFor { get; set; }
+
+        /// <summary>The public question the web was given for a company question ("U.S. airline on-time arrival rate, latest month (BTS)").</summary>
+        [JsonPropertyName("webQuestion")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string WebQuestion { get; set; }
+
+        /// <summary>The routing steps streamed while answering (choosing sources, searching for, each source answering), kept with the saved answer.</summary>
+        [JsonPropertyName("steps")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public List<string> Steps { get; set; }
+    }
+
+    public class RouteSkipped
+    {
+        [JsonPropertyName("target")]
+        public string Target { get; set; }
+        [JsonPropertyName("reason")]
+        public string Reason { get; set; }
+        /// <summary>the follow-up question that asks just this source</summary>
+        [JsonPropertyName("prompt")]
+        public string Prompt { get; set; }
     }
 
     public class RouteProduct

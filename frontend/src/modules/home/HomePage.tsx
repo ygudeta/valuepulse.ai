@@ -30,7 +30,10 @@ const modeEnums = {
 };
 
 const SIDEBAR_KEY = "vp.pulseiq.sidebar";
+/** a narrow window (tablet, phone): the chat list opens over the chat as a drawer, closed to start */
+const narrow = () => window.matchMedia?.("(max-width: 768px)").matches ?? false;
 const readSidebar = () => {
+    if (narrow()) return false;
     try {
         return localStorage.getItem(SIDEBAR_KEY) != "closed";
     } catch {
@@ -138,6 +141,8 @@ export const HomePage: m.ClosureComponent = () => {
         /** the same request after "Answer in Chat" was chosen: sent as a chat question once */
         chatAnyway: string | null = null,
         workStarters: Array<{ text: string; icon: string }> = [],
+        /** the last question sent: how long the chat was, on which connection, what and when */
+        asked = null as null | { length: number; connection: string | null; question: string; at: number },
         /** "Needs your attention": emails to answer, meetings, quality issues, chats shared with me */
         attention = { items: [] as Array<any>, loading: true, all: false };
     const hub = { url: $V.api.hub.endpoints.search } as VPTypeApp.HubInstance,
@@ -174,6 +179,8 @@ export const HomePage: m.ClosureComponent = () => {
                     prompt: chunkAction.value?.prompt,
                     sources: [chunkAction.value?.source],
                 });
+            // what the box's busy state is checked against (see the view and the hub's reconnect)
+            asked = { length: conversations.length, connection: hub.connection?.connectionId ?? null, question: (chunkAction?.prompt || transient.html || "").trim(), at: Date.now() };
             $U.socket.chat({
                 hub,
                 transient,
@@ -229,6 +236,13 @@ export const HomePage: m.ClosureComponent = () => {
             const base = hub.listen;
             hub.listen = () => {
                 base?.();
+                // a reconnect is a new connection: a question asked on the old one has no call left to answer it,
+                // so the box stops "Working…" and the answer is fetched from the saved chat when it is ready
+                const id = hub.connection?.connectionId ?? null;
+                if (transient.asking && asked && asked.connection && id != asked.connection) {
+                    transient.asking = false;
+                    recover(asked.question, asked.at);
+                }
                 hub.connection?.off("ReceiveWorkProgress");
                 hub.connection?.on("ReceiveWorkProgress", (raw: any) => {
                     try {
@@ -264,6 +278,16 @@ export const HomePage: m.ClosureComponent = () => {
             delete annex.mode;
             delete annex.research;
             (wrapper?.querySelector("textarea") as HTMLTextAreaElement | null)?.focus();
+        },
+        /** ask the last question again after the connection dropped (its unanswered question and thought are replaced) */
+        retry = () => {
+            const question = asked?.question;
+            if (!question) return;
+            transient.recovering = false;
+            transient.error = null;
+            while (conversations.length && ["thought", "prompt"].includes(conversations.at(-1)?.type as string)) conversations.pop();
+            transient.html = question;
+            ask();
         },
         openThread = async (thread: VPTypeAIChats.ThreadLight) => {
             if (transient.asking || opening || thread.id == threadId) return;
@@ -308,6 +332,8 @@ export const HomePage: m.ClosureComponent = () => {
          * whose last question is this one) and open it when it is there.
          */
         recover = (question: string, askedAt: number) => {
+            // already waiting for it (the reconnect and the cancelled call both report the same drop)
+            if (transient.recovering) return;
             const known = threadId;
             const plain = (h: string) => (h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
             const q = plain(question);
@@ -432,6 +458,8 @@ export const HomePage: m.ClosureComponent = () => {
         },
         toggleSidebar = () => {
             sidebarOpen = !sidebarOpen;
+            // the drawer on a narrow window doesn't change the remembered choice for wide ones
+            if (narrow()) return;
             try {
                 localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? "open" : "closed");
             } catch {}
@@ -536,6 +564,10 @@ export const HomePage: m.ClosureComponent = () => {
             workPanel.threadId = threadId;
             const lastConversation = conversations.at(-1),
                 empty = !conversations.length;
+            // the answer is in but its call hasn't settled (a dropped socket can leave it hanging): the box is free again
+            if (transient.asking && asked && conversations.length > asked.length + 1 && ["response", "error"].includes(lastConversation?.type as string))
+                transient.asking = false;
+            const dropped = !transient.asking && (transient.recovering || (transient.error as any)?.message == "connection") && !!asked?.question;
             return m(
                 PageWrapper,
                 { className: "HomePage", scroll: false },
@@ -545,10 +577,13 @@ export const HomePage: m.ClosureComponent = () => {
                         open: sidebarOpen,
                         version: listVersion,
                         onToggle: toggleSidebar,
-                        onNew: newChat,
-                        onOpen: openThread,
+                        // on a narrow window the drawer closes once a chat is chosen, so the chat shows
+                        onNew: () => (newChat(), narrow() && (sidebarOpen = false)),
+                        onOpen: (t: VPTypeAIChats.ThreadLight) => (narrow() && (sidebarOpen = false), openThread(t)),
                         onDeleted: (id) => id == threadId && newChat(),
                     })}
+                    {/** narrow window: a scrim behind the open drawer; a click on it closes the drawer */}
+                    {sidebarOpen && <div data-sidebar-scrim onclick={toggleSidebar} />}
                     <section
                         oncreate={({ dom }) => {
                             wrapper = dom;
@@ -611,6 +646,17 @@ export const HomePage: m.ClosureComponent = () => {
                         {/** Conversation list */}
                         {// keyed by the chat: opening another chat builds its answers afresh (a chart or SQL tab never shows the previous chat's data)
                         <div data-chat-history>{[m(ConversationList, { key: session, list: conversations, action: ask, asking: transient.asking || transient.recovering })]}</div>}
+                        {/** the connection dropped before the answer came: it may still arrive, or ask again */}
+                        {dropped && (
+                            <div data-chat-dropped role="status">
+                                <i class="vp:i-[hugeicons--wifi-disconnected-02]" />
+                                <span>{$L.l6705}</span>
+                                <button type="button" class="vp:btn vp:btn-sm" disabled={!hub.connected} onclick={retry}>
+                                    <i class="vp:i-[hugeicons--reload]" />
+                                    {$L.l6706}
+                                </button>
+                            </div>
+                        )}
                         {/** Chat input */}
                         <div data-chat-input data-input-sticky={!empty}>
                             {m(ChatInput, {

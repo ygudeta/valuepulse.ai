@@ -93,7 +93,7 @@ public sealed class ChatAnswerContextService
                     Figures = b.Figures is { } f ? new AnswerFiguresDto
                     {
                         Measure = f.Measure, Format = f.Format, Rows = f.Rows, Total = f.Total, Average = f.Average,
-                        Min = f.Min, Max = f.Max, MinLabel = f.MinLabel, MaxLabel = f.MaxLabel, Top5Share = f.Top5Share,
+                        Min = f.Min, Max = f.Max, MinLabel = f.MinLabel, MaxLabel = f.MaxLabel, Top5Share = f.Top5Share, Definition = f.Definition, TopN = f.TopN, RowsLabel = f.RowsLabel, HideRows = f.HideRows,
                     } : null,
                     Shown = b.Shown,
                     Total = b.Total,

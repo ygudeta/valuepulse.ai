@@ -68,6 +68,8 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                             : $V.api.endpoints.products.document
                         : $V.api.endpoints.products.document,
                     params: { id: entity.id },
+                    // no toast: a refused product (403) shows the "no access" panel in the tab instead
+                    options: { background: true },
                 }),
                 extras: {
                     ontology: $U.http.document({

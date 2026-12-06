@@ -20,7 +20,7 @@ You need permission to edit the dashboard. Open it in the editor (**⋯** › **
 
 You can also ask the AI in the **Vibe** tab for "a page per area"; the **A page per area** starter does this.
 
-[//]: # "screenshot: /bi — editor page tabs with the Page options menu open"
+![Editor page tabs with the Page options menu open: Rename, Move left, Move right, Delete page](../images/pulsebi/organize-pages-and-filters-1.webp)
 
 ## Set where a filter applies
 

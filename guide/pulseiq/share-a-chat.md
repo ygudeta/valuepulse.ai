@@ -18,7 +18,7 @@ Share a chat so colleagues see the same answers, charts and sources. Viewers see
 5. Select **Copy link** to copy the chat's link, and send it.
 6. Select **Done**.
 
-[//]: # "screenshot: / — the Share chat window with People with access and General access"
+![Share chat window with Add people, People with access and General access](../images/pulseiq/share-a-chat-1.webp)
 
 Changes save as you make them ("Saving…", then "Saved").
 

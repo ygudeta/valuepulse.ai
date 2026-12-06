@@ -18,7 +18,7 @@ An ontology starts as an **AI draft**. Before it can be certified, a person must
 4. If it is right, click **Mark reviewed**. If not, click **Edit**, fix it and **Save changes**; an edited entity counts as reviewed ("Edited by …").
 5. When every entity is reviewed and no attribute is missing a column, click **Certify ontology** in the header.
 
-[//]: # "screenshot: /products — Ontology header showing 'AI draft · 6 of 8 entities reviewed' and the Certify ontology button"
+![Ontology header showing AI draft, 4 of 4 entities reviewed, and the Certify ontology button](../images/ontology/certify-the-ontology-1.webp)
 
 If **Certify ontology** is greyed out, hover it to see why: "Review every entity before certifying" or "Fix the attributes that match no source column first."
 

@@ -101,6 +101,46 @@ public sealed class AttentionService
     /// <summary>Drop the person's cached list (an app was connected, reconnected or removed).</summary>
     public static void Forget(long userId) => Cache.TryRemove(userId, out _);
 
+    /// <summary>The subject of the email a requester gets when their data access request is approved.</summary>
+    public const string AccessApprovedPrefix = "Access approved:";
+
+    /// <summary>
+    /// An "Access approved: X" email whose access is no longer live (the grant was revoked or ran out): it would point
+    /// the person at data they can't open any more, so "Needs your attention" leaves it out (the email stays in Mail).
+    /// </summary>
+    public static bool IsOutdatedApproval(string? subject, IReadOnlySet<string> liveProductNames)
+    {
+        var s = (subject ?? "").Trim();
+        if (!s.StartsWith(AccessApprovedPrefix, StringComparison.OrdinalIgnoreCase)) return false;
+        var product = s[AccessApprovedPrefix.Length..].Trim();
+        return !liveProductNames.Contains(product);
+    }
+
+    /// <summary>Names of the products this person holds a live approved-request grant on.</summary>
+    private async Task<HashSet<string>> LiveRequestedProductNamesAsync(long companyId, long userId, CancellationToken ct)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var now = DateTime.UtcNow;
+            var approved = await _db.Workflows.AsNoTracking()
+                .Where(w => w.CompanyId == companyId && w.Type == "access" && w.OwnerId == userId && w.Status == "approved" && w.GrantId != null)
+                .Select(w => new { w.ProductId, w.GrantId }).ToListAsync(ct);
+            if (approved.Count == 0) return names;
+            var grantIds = approved.Select(a => a.GrantId!.Value).ToList();
+            var grants = await _db.ResourceGrants.AsNoTracking().Where(g => grantIds.Contains(g.Id)).ToListAsync(ct);
+            var live = approved.Where(a => grants.Any(g => g.Id == a.GrantId && ValuePulse.Backend.API.Services.ResourceGrants.ResourceAccessEvaluator.IsLive(g, now)))
+                .Select(a => a.ProductId).Distinct().ToList();
+            foreach (var n in await _db.Products.AsNoTracking().Where(p => p.CompanyId == companyId && live.Contains(p.Id)).Select(p => p.Name).ToListAsync(ct))
+                names.Add(n);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogInformation("Attention: access grants not read ({Message})", ex.Message);
+        }
+        return names;
+    }
+
     private static List<AttentionItem> Merge(List<AttentionItem> apps, List<AttentionItem> collab) =>
         apps.Concat(collab).OrderByDescending(i => i.Priority).ThenBy(i => i.When ?? DateTime.MaxValue).Take(8).ToList();
 
@@ -440,7 +480,11 @@ public sealed class AttentionService
         try
         {
             var mail = _services.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
-            foreach (var e in (await mail.UnreadFromPeopleAsync(companyId, userId, ct)).Take(3))
+            var unread = await mail.UnreadFromPeopleAsync(companyId, userId, ct);
+            // "Access approved: <product>" is outdated once that access ended (revoked or expired): not worth attention
+            var approvals = unread.Where(e => e.Subject.StartsWith(AccessApprovedPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
+            var liveAccess = approvals.Count > 0 ? await LiveRequestedProductNamesAsync(companyId, userId, ct) : new HashSet<string>();
+            foreach (var e in unread.Where(e => !IsOutdatedApproval(e.Subject, liveAccess)).Take(3))
             {
                 var urgent = System.Text.RegularExpressions.Regex.IsMatch(e.Subject + " " + e.Preview, @"\b(today|asap|urgent|by (monday|tuesday|wednesday|thursday|friday|eod|tomorrow|noon))\b|\?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 items.Add(new AttentionItem

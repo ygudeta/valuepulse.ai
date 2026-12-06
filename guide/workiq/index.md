@@ -17,7 +17,7 @@ Files stay private to you until you share them.
 
 > **Note:** You see WorkIQ only if your role includes the **WorkIQ Access** permission. Other WorkIQ permissions (such as **WorkIQ File Create**, **WorkIQ File Share** or **WorkIQ Public Link**) decide which buttons you see. An admin sets them under **Settings › Access Management**. See the [admin guide](../admin/index.md).
 
-[//]: # "screenshot: /workiq — WorkIQ home with the left rail, Suggested files and the Ask PulseIQ button"
+![WorkIQ home with the left rail, Suggested folders, Suggested files and the Ask PulseIQ button](../images/workiq/index-1.webp)
 
 ## Files
 

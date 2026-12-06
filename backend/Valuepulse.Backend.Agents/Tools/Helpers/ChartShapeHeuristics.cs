@@ -9,6 +9,37 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
     /// </summary>
     public static class ChartShapeHeuristics
     {
+        /// <summary>Most categories a radar can show before its spokes stop being readable.</summary>
+        public const int MaxRadarCategories = 8;
+
+        /// <summary>
+        /// A radar compares a few items on several measures of the SAME scale (scores, shares). A ranking of many
+        /// categories, or counts of very different sizes (cancelled vs diverted flights), reads as a sorted bar instead:
+        /// at most <see cref="MaxRadarCategories"/> rows, at least 3 measures, and every measure's largest value within
+        /// 3x of the others.
+        /// </summary>
+        public static bool RadarFits(IReadOnlyList<ClassifiedColumn> classified, IReadOnlyList<List<object>> rows)
+        {
+            if (classified == null || rows == null) return false;
+            if (rows.Count < 3 || rows.Count > MaxRadarCategories) return false;
+            var metricIdx = classified.Select((c, i) => (c, i)).Where(x => x.c.Classification == ColumnClass.Metric).Select(x => x.i).ToList();
+            if (metricIdx.Count < 3) return false;
+            // a mix of percentages and plain numbers is never one scale
+            var percents = metricIdx.Count(i => classified[i].IsPercent);
+            if (percents != 0 && percents != metricIdx.Count) return false;
+            var peaks = metricIdx.Select(i => rows.Select(r => i < r.Count ? Num(r[i]) : double.NaN).Where(v => !double.IsNaN(v)).Select(Math.Abs).DefaultIfEmpty(0).Max()).ToList();
+            var lo = peaks.Min();
+            if (lo <= 0) return false;
+            return peaks.Max() / lo <= 3;
+        }
+
+        private static double Num(object? v)
+        {
+            if (v == null) return double.NaN;
+            return double.TryParse(v.ToString()!.Replace(",", "").Replace("%", ""), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : double.NaN;
+        }
+
         /// <summary>Minimum rows sharing the same category value to justify a meaningful box plot.</summary>
         public const int MinObservationsPerCategoryForBoxplot = 5;
 

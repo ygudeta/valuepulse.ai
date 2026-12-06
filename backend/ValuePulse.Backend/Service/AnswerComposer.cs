@@ -269,6 +269,8 @@ namespace ValuePulse.Backend.API.Service
             prompt.AppendLine("- Cite every fact right after its sentence with the source numbers, like [3] or [2][7]. Match each fact to the source whose title it comes from. Use only those numbers. Never invent facts, numbers or dates.");
             prompt.AppendLine("- Present current news as current. Do NOT add a date caveat to each item. Only if the newest sources are clearly older than the question asks (e.g. days old for 'today'), say so once in the opening sentence.");
             prompt.AppendLine("- If sources disagree on a fact, say so in one short clause.");
+            // PulseIQ's readers are the company's staff at work, not travellers or shoppers
+            prompt.AppendLine("- The reader works at a company and asks for work: no consumer advice (never \"check your airline app\", \"before you travel\", \"contact your provider\"). For a benchmark, lead with the latest figure, its period and the authoritative source.");
             prompt.AppendLine();
             prompt.AppendLine($"Question: {question}");
             prompt.AppendLine();

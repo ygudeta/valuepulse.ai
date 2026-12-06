@@ -21,7 +21,7 @@ To point PulseIQ at something specific, type `@` and start typing a name: a data
 
 > **Note:** A quick way to ask is to type a question in **Search in WorkIQ** and press Enter. The answer appears above the file list.
 
-[//]: # "screenshot: /workiq — Ask PulseIQ panel beside the file list with an answer and its Sources"
+![Ask PulseIQ panel beside the file list with an answer and its Sources](../images/workiq/ask-pulseiq-about-your-files-1.webp)
 
 ## Create a file
 

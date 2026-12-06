@@ -22,7 +22,7 @@ Each file opens in a browser editor with Google-style menus (**File**, **Edit**,
 - **Undo and redo**: **Edit › Undo** (⌘Z / Ctrl+Z) and **Edit › Redo** (⌘Y / Ctrl+Y).
 - **Saving**: changes save automatically. The status next to the name shows **Saving…**, **Saved**, **Unsaved changes** or **Could not save**.
 
-[//]: # "screenshot: /workiq/file/:id — document editor header with menus, toolbar, mode switch and Share button"
+![Document editor header with the menus, toolbar, Editing mode switch and Share button](../images/workiq/edit-a-file-1.webp)
 
 ## Switch mode
 

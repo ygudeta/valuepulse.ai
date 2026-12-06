@@ -20,7 +20,7 @@ People who may see every thread of the company get an **All company threads** li
 4. Select a thread to open it in a side drawer. You can read it and ask further ("Ask PulseIQ").
 5. Point to a thread's ⋯ menu for more: **Details**, **Permissions**, **Audit** and **Edit** (name and description). The menu also shows **Delete**, but see the note below.
 
-[//]: # "screenshot: /threads — the Threads list with the filter menu open"
+![Threads list with the filter menu open, showing Sources and Owners](../images/pulseiq/review-all-company-threads-1.webp)
 
 ## Deleting threads
 

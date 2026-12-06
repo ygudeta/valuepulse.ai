@@ -34,7 +34,7 @@ The fastest way to build a dashboard is to describe it. The AI picks the metrics
 8. Click **Save** in the form. You see "*name* : Submitted successfully!" and the dashboard appears in the PulseBI list.
 9. Close the editor with the close button in the top-right corner.
 
-[//]: # "screenshot: /bi — dashboard editor with the Vibe tab, Airline 360 as a source, the build trace and the finished dashboard on the canvas"
+![Dashboard editor with the Vibe tab, Acme Air Operations 360 as the source, the build trace and the finished dashboard](../images/pulsebi/create-a-dashboard-with-ai-1.webp)
 
 > **Note:** If you click **Generate Agentic BI** without a source, you see "Add a data source first (e.g. Airline 360) with "+ Add source", then generate." Add a source and try again.
 

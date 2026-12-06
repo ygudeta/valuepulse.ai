@@ -24,7 +24,7 @@ An email subscription sends a dashboard on a schedule. Each email has today's nu
 6. Optional: type a **Note to include (optional)**.
 7. Click **Save**. You see "Saved".
 
-[//]: # "screenshot: /bi/:id — Alerts & subscriptions dialog with the subscription form filled in"
+![Email subscription form: weekly on Monday at 8:00, a role and two people, PowerPoint attached and a note](../images/pulsebi/subscribe-to-a-dashboard-1.webp)
 
 ## Manage subscriptions
 

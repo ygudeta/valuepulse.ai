@@ -33,4 +33,4 @@ page.
 
 Running valuepulse yourself? See the [DevOps guide](devops/index.md).
 
-[//]: # "screenshot: / — PulseIQ home page with the greeting and the Ask PulseIQ anything box"
+![PulseIQ home page with the greeting, the Ask PulseIQ anything box and Needs your attention](images/home/index-1.webp)

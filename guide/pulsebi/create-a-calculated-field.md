@@ -23,7 +23,7 @@ A calculated field is a formula saved on the dashboard, such as a cancellation r
 7. Click **Save field**. The field is added to the slot.
 8. Click **Apply**, then **Save** the dashboard.
 
-[//]: # "screenshot: /bi — New calculated field dialog with a described field, the written formula and the Check result"
+![New calculated field dialog with a described field, the written formula and the Check result](../images/pulsebi/create-a-calculated-field-1.webp)
 
 ## Formula syntax
 

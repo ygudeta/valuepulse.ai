@@ -17,7 +17,7 @@ PulseIQ saves every chat. The **Chats** sidebar on the left lists them so you ca
 4. To search, type in **Search chats**. The list filters as you type ("No chats match." if nothing does).
 5. Select a chat to open it.
 
-[//]: # "screenshot: / — the Chats sidebar with Pinned, Work folders, Chats and Shared with me"
+![Chats sidebar with Pinned, Work folders and Chats](../images/pulseiq/find-a-chat-1.webp)
 
 ## What happens next
 

@@ -31,7 +31,7 @@ A quality report tells you, every day or week, whether a table can be used and w
    - Leave **Produce the first report now** on to get a report straight away.
 6. Click **Save report**.
 
-[//]: # "screenshot: /explorer — Create quality report dialog on the Columns step with suggested checks"
+![Create quality report dialog on the Columns step with suggested checks](../images/data-products/set-up-a-quality-report-1.webp)
 
 ## What happens next
 

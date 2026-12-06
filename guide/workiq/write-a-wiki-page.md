@@ -28,7 +28,7 @@ Wiki pages are rich-text pages in a space. Each page has a type, an owner, a ver
 
 4. The page opens in edit mode with the template's headings.
 
-[//]: # "screenshot: /workiq/wiki/page/:id — page in edit mode with the Page settings side panel"
+![Wiki page in edit mode with the Page settings side panel](../images/workiq/write-a-wiki-page-1.webp)
 
 ## Edit a page
 

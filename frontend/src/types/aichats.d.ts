@@ -280,6 +280,14 @@ declare global {
                     minLabel?: string;
                     maxLabel?: string;
                     top5Share?: number;
+                    /** a "top N" answer: the tile says "Top N" instead of the row count */
+                    topN?: number;
+                    /** the server's own name for the rows tile */
+                    rowsLabel?: string;
+                    /** the rows tile adds nothing (one row per day of a short range, etc.): leave it out */
+                    hideRows?: boolean;
+                    /** what the measure counts ("cancelled + diverted flights") */
+                    definition?: string;
                 };
             };
         };
@@ -390,9 +398,20 @@ declare global {
             created?: VPTypeApp.DateTime;
             /** where PulseIQ's supervisor sent the question (Auto mode) */
             route?: {
-                targets: Array<"product" | "enterprise" | "web" | "connectors">;
+                targets: Array<"product" | "enterprise" | "web" | "connectors" | "decisions" | "general">;
+                /** a combined answer's one headline */
+                headline?: string;
                 product?: { id: string; name: string };
                 reason?: string;
+                /** sources the fan-out didn't ask: why, and the follow-up that asks just that one */
+                skipped?: Array<{ target: string; reason: string; prompt: string }>;
+                /** sources asked that found nothing */
+                empty?: Array<string>;
+                /** what the catalog / documents search looked for, and the question sent to the web (saved answers) */
+                searchedFor?: string;
+                webQuestion?: string;
+                /** the hub's reasoning steps of this answer, kept with the saved route */
+                steps?: Array<string>;
             };
             /** the saved thread the answer belongs to */
             thread?: string;

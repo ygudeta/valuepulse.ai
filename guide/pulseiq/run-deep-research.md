@@ -17,7 +17,7 @@ description: "Have PulseIQ plan several queries on a data product, cross-check t
 3. Ask a broad question, for example: *Why did on-time performance drop on our busiest routes this quarter?*
 4. Wait. A research run usually takes two to three minutes. You can watch the reasoning steps while it works.
 
-[//]: # "screenshot: / — a deep research report with key figures, a numbered step card and the Show evidence button"
+![Deep research report with key figures, the summary and how the answer runs through the data](../images/pulseiq/run-deep-research-1.webp)
 
 ## What the report contains
 

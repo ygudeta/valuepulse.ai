@@ -19,7 +19,7 @@ Some products are visible to you but their data isn't, for example products whos
 5. Under **For how long?**, choose 7, 14, 30, 60 or 90 days. The form shows the end date. Shorter limits apply to stricter products.
 6. Click **Send request**. You see "Request sent. You'll get an email when it's decided."
 
-[//]: # "screenshot: /access/requests — Request data access form with a product picked, a reason and 30 days selected"
+![Request data access form with a product, a reason and 30 days selected](../images/data-products/request-access-to-a-data-product-1.webp)
 
 > **Note:** You can also open the form from **Settings** › **Access Management** › **Access requests**, and click **Request data access**. If you open a product in Explorer without access, Explorer offers the same request.
 

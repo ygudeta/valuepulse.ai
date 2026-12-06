@@ -18,7 +18,7 @@ WorkIQ for desktop (`workiq-sync`) keeps a folder on your computer in sync with 
 4. On the computer, open a terminal and paste the command. It links the computer and sets the local folder (by default `~/WorkIQ`).
 5. Start syncing with `workiq-sync run`.
 
-[//]: # "screenshot: /workiq?view=computers — Add a computer panel with the pairing code and command"
+![Add a computer panel with the pairing command and code](../images/workiq/sync-a-computer-1.webp)
 
 ## What happens next
 

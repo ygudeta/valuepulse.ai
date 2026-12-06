@@ -26,7 +26,7 @@ When someone can see a data product but not query its data, they can ask for rea
 
 You get an email when the request is decided. Your requests are on the **My requests** tab, where you can **Withdraw** one that is still **Waiting**.
 
-[//]: # "screenshot: /access/requests — Request data access form with product, reason and duration"
+![Request data access form](../images/admin/handle-access-requests-1.webp)
 
 ## Approve or decline a request
 
@@ -36,7 +36,7 @@ You get an email when the request is decided. Your requests are on the **My requ
 4. To approve: in **Approve read access**, check **Access ends on** (it starts at the period they asked for; you can shorten or extend it within the product's limit), add an optional note, and select **Approve**.
 5. To decline: in **Decline the request**, write **Why it's declined**. The requester sees it. Select **Decline**.
 
-[//]: # "screenshot: /access/requests — To review tab with a waiting request and the Approve and Decline buttons"
+![To review tab with Approve and Decline](../images/admin/handle-access-requests-2.webp)
 
 ## What happens next
 

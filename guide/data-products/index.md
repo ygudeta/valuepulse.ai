@@ -35,19 +35,20 @@ The **Products** page shows one card per product. Each card shows the product's 
 ## Tasks
 
 1. [Connect a data source](connect-a-data-source.md)
-2. [Browse and profile tables](browse-and-profile-tables.md)
-3. [Set up a table quality report](set-up-a-quality-report.md)
-4. [Query data in Explorer](query-data-in-explorer.md)
-5. [Save and reuse queries](save-and-reuse-queries.md)
-6. [Work with large results in the grid](work-with-large-results.md)
-7. [Publish a data product](publish-a-data-product.md)
-8. [Add glossary terms and KPIs](add-glossary-terms-and-kpis.md)
-9. [Edit semantics as YAML](edit-semantics-as-yaml.md)
-10. [Certify a data product](certify-a-data-product.md)
-11. [Trace lineage](trace-lineage.md)
-12. [Find things with search](find-things-with-search.md)
-13. [Grant access to a data product](grant-access-to-a-data-product.md)
-14. [Request access to a data product](request-access-to-a-data-product.md)
+2. [Iceberg on Snowflake, Databricks and BigQuery: permissions and external access](iceberg-warehouse-permissions.md)
+3. [Browse and profile tables](browse-and-profile-tables.md)
+4. [Set up a table quality report](set-up-a-quality-report.md)
+5. [Query data in Explorer](query-data-in-explorer.md)
+6. [Save and reuse queries](save-and-reuse-queries.md)
+7. [Work with large results in the grid](work-with-large-results.md)
+8. [Publish a data product](publish-a-data-product.md)
+9. [Add glossary terms and KPIs](add-glossary-terms-and-kpis.md)
+10. [Edit semantics as YAML](edit-semantics-as-yaml.md)
+11. [Certify a data product](certify-a-data-product.md)
+12. [Trace lineage](trace-lineage.md)
+13. [Find things with search](find-things-with-search.md)
+14. [Grant access to a data product](grant-access-to-a-data-product.md)
+15. [Request access to a data product](request-access-to-a-data-product.md)
 
 ## Related
 

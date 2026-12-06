@@ -1,0 +1,49 @@
+# ValuePulse edge without a domain (compose.local.yml): plain HTTP, published on 127.0.0.1 only.
+#   :80  the app (the API under /api, sign-in callbacks at the root)    :81  CollabIQ video    :82  CollabIQ webmail
+{
+	auto_https off
+	admin off
+}
+
+(api) {
+	reverse_proxy vp-api:8080 {
+		header_up X-Forwarded-Host {host}
+		# long-running chat / dashboard hub connections and Arrow streams
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}
+
+:80 {
+	encode zstd gzip
+	handle_path /api/* {
+		import api
+	}
+	@root_api path /signin-* /signout-* /.well-known/* /oauth/* /mcp /mcp/* /openapi/* /hangfire /hangfire/*
+	handle @root_api {
+		import api
+	}
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# CollabIQ (profile "collab"); answer 502 while it isn't running
+:81 {
+	reverse_proxy vp-collab-jitsi-web:80
+}
+:82 {
+	reverse_proxy vp-collab-webmail:80
+}

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# Runs ON the VM (as root): installs Docker, unpacks the bundle into /opt/valuepulse, builds the images, restores the
-# local-development data on first install, applies database migrations, starts everything.
+# Runs ON the VM (as root). Two ways, chosen by the cloud scripts (scripts/lib-cloud.sh):
+#   sudo bash setup.sh --fresh [--samples]
+#       a new install with empty databases: installs Docker, clones the repository (REPO_URL @ REPO_REF from
+#       ~/.vp-install.env) into /opt/valuepulse/app and runs ./setup.sh --domain there (again on every redeploy;
+#       data and generated passwords are kept). --samples also loads the sample databases and runs seed/seed.sh.
 #   sudo bash setup.sh --commit <sha> [--fresh-data] [--databases]
-#   --fresh-data replaces the data with the snapshot again; --databases (re)builds the sample source databases
+#       DATA=snapshot (maintainers): unpacks the bundle into /opt/valuepulse, builds, restores the local-development
+#       data on first install, applies database migrations, starts everything. --fresh-data replaces the data with the
+#       snapshot again; --databases (re)builds the sample source databases
 set -euo pipefail
 APP=/opt/valuepulse; HOME_DIR="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 log() { printf '\n\033[1;34m▸ %s\033[0m\n' "$*"; }
-FRESH=0; DBS=0
-COMMIT=""; REPO_URL="${REPO_URL:-git@github.com:ygudeta/valuepulse.ai.git}"
-while [ $# -gt 0 ]; do case "$1" in --fresh-data) FRESH=1;; --databases) DBS=1;; --commit) COMMIT="$2"; shift;; esac; shift; done
+FRESH=0; DBS=0; INSTALL=0; SAMPLES=0
+COMMIT=""; REPO_URL="${REPO_URL:-https://github.com/ygudeta/valuepulse.ai.git}"
+while [ $# -gt 0 ]; do case "$1" in --fresh) INSTALL=1;; --samples) SAMPLES=1;; --fresh-data) FRESH=1;; --databases) DBS=1;; --commit) COMMIT="$2"; shift;; esac; shift; done
 
 log "Packages (Docker, swap)"
 if ! command -v docker >/dev/null; then
@@ -18,16 +23,40 @@ fi
 if ! swapon --show | grep -q swapfile; then fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 sysctl -qw vm.max_map_count=262144 && echo 'vm.max_map_count=262144' > /etc/sysctl.d/90-valuepulse.conf
 
-log "Code: GitHub ${COMMIT:0:7}, plus migrations and CollabIQ configuration"
 command -v git >/dev/null || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git >/dev/null; }
 mkdir -p $APP
-export GIT_SSH_COMMAND="ssh -i $HOME_DIR/.ssh/repo_ro -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+# a deploy key only matters for a private repository over SSH
+[ -f "$HOME_DIR/.ssh/repo_ro" ] && export GIT_SSH_COMMAND="ssh -i $HOME_DIR/.ssh/repo_ro -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+
+if [ "$INSTALL" = 1 ]; then
+  set -a; . "$HOME_DIR/.vp-install.env"; set +a
+  log "Code: $REPO_URL @ ${REPO_REF:0:12}"
+  [ -d $APP/app/.git ] || git clone -q "$REPO_URL" $APP/app
+  git -C $APP/app remote set-url origin "$REPO_URL"
+  git -C $APP/app fetch -q origin "$REPO_REF" 2>/dev/null || git -C $APP/app fetch -q origin
+  git -C $APP/app checkout -q --force FETCH_HEAD
+  # WorkIQ editors (document, sheet, deck, PDF): built bundles aren't in git; WORKIQ_EDITORS_URL is a .tar.gz of
+  # frontend/public/workiq when you have one
+  if [ -n "${WORKIQ_EDITORS_URL:-}" ] && [ ! -d $APP/app/frontend/public/workiq ]; then
+    log "WorkIQ editors"; mkdir -p $APP/app/frontend/public && curl -fsSL "$WORKIQ_EDITORS_URL" | tar -xz -C $APP/app/frontend/public
+  fi
+  cd $APP/app
+  args=(--domain "$DOMAIN" --email "$ADMIN_EMAIL" --yes)
+  [ -n "${WITH:-}" ] && args+=(--with "$WITH")
+  [ "$SAMPLES" = 1 ] || [ "${WITH_SAMPLES:-0}" = 1 ] && args+=(--with-samples)
+  bash ./setup.sh up "${args[@]}"
+  exit 0
+fi
+
+log "Code: GitHub ${COMMIT:0:7}, plus migrations and CollabIQ configuration"
 if [ -n "$COMMIT" ]; then
   [ -d $APP/src/.git ] || git clone -q --no-checkout --filter=blob:none "$REPO_URL" $APP/src
   git -C $APP/src fetch -q origin "$COMMIT"
   rm -rf $APP/backend $APP/frontend $APP/deploy $APP/guide
   # guide/: the user guide, built into the web app's Help & docs (commits from before it existed don't have it)
   PATHS="backend frontend deploy"; git -C $APP/src cat-file -e "$COMMIT:guide" 2>/dev/null && PATHS="$PATHS guide"
+  # the web image's build context is the repository root; .dockerignore keeps it to frontend/ and guide/
+  git -C $APP/src cat-file -e "$COMMIT:.dockerignore" 2>/dev/null && PATHS="$PATHS .dockerignore"
   git -C $APP/src archive --format=tar "$COMMIT" $PATHS | tar -x -C $APP
   tar -xzf "$HOME_DIR/extras.tar.gz" -C $APP
 else
@@ -37,6 +66,8 @@ mkdir -p $APP/guide   # compose.yml passes it to the web build; empty = Help say
 install -m 600 "$HOME_DIR/.env" $APP/deploy/.env
 mkdir -p $APP/deploy/secrets && install -m 600 "$HOME_DIR/appsettings.Production.json" $APP/deploy/secrets/appsettings.Production.json
 cd $APP/deploy
+# the server compose file and every optional part (older .env files predate these settings)
+grep -q '^COMPOSE_FILE=' .env || printf 'COMPOSE_FILE=compose.yml:compose.domain.yml\nCOMPOSE_PROFILES=engines,airflow,collab,samples\n' >> .env
 # Caddy needs the consoles' password as a bcrypt hash ($ doubled for compose)
 if ! grep -q '^TOOLS_PASSWORD_HASH=' .env; then
   pw="$(grep '^TOOLS_PASSWORD=' .env | cut -d= -f2-)"

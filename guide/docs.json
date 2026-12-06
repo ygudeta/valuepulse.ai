@@ -139,6 +139,7 @@
             "pages": [
               "data-products/index",
               "data-products/connect-a-data-source",
+              "data-products/iceberg-warehouse-permissions",
               "data-products/browse-and-profile-tables",
               "data-products/set-up-a-quality-report",
               "data-products/query-data-in-explorer",

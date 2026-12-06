@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# ValuePulse test environment on Google Cloud: https://gcp.valuepulse.ai (one Ubuntu 24.04 VM, everything in Docker).
-#   gcp.sh up | redeploy | fresh-data | databases | status | ssh | logs [service] | down
+# ValuePulse on Google Cloud: one Ubuntu 24.04 VM, everything in Docker, at https://$DOMAIN (settings: see common.sh).
+#   gcp.sh up | redeploy | databases | signin-link | status | ssh | logs [service] | down   (fresh-data: DATA=snapshot only)
 # Cost while it exists: n2-highmem-4 (4 vCPU, 32 GB) ≈ $0.26/h + 128 GB balanced disk + static IP.
-# Sign in first: gcloud auth login. Project: GCP_PROJECT (default braided-haiku-462121-i1, which has billing).
+# Sign in first: gcloud auth login. Project: GCP_PROJECT (default: gcloud's configured project; it needs billing).
 . "$(dirname "$0")/lib-cloud.sh"
 CLOUD=gcp
-PROJECT="${GCP_PROJECT:-braided-haiku-462121-i1}"; REGION="${GCP_REGION:-us-central1}"; ZONE="${GCP_ZONE:-us-central1-a}"
+PROJECT="${GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null || true)}"; REGION="${GCP_REGION:-us-central1}"; ZONE="${GCP_ZONE:-us-central1-a}"
 TYPE="${GCP_TYPE:-n2-highmem-4}"; NAME="vp-gcp-test"
-command -v gcloud >/dev/null || die "gcloud not found"
 G() { gcloud --project "$PROJECT" --quiet "$@"; }
-G auth print-access-token >/dev/null 2>&1 || die "Sign in first: gcloud auth login"
+if [ "$DRY_RUN" != 1 ]; then
+  command -v gcloud >/dev/null || die "gcloud not found"
+  [ -n "$PROJECT" ] || die "set GCP_PROJECT (or gcloud config set project …)"
+  G auth print-access-token >/dev/null 2>&1 || die "Sign in first: gcloud auth login"
+fi
 
 vm_ip() { G compute addresses describe "$NAME-ip" --region "$REGION" --format='value(address)' 2>/dev/null || true; }
 describe() { G compute instances describe "$NAME" --zone "$ZONE" --format='table(name,machineType.basename(),status,networkInterfaces[0].accessConfigs[0].natIP)'; }

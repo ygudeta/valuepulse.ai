@@ -17,6 +17,12 @@ def scrub_json_settings(path):
         return m.group(0)
     t = re.sub(r'("([A-Za-z0-9_]+)"\s*:\s*)(")([^"]*)(")', lambda m: m.group(1) + m.group(3) + (PH if (SECRET_KEY.search(m.group(2)) and m.group(4) and not m.group(4).startswith("__") and "ChangeMe" not in m.group(4) and not m.group(4).startswith("YOUR")) else m.group(4)) + m.group(5), t)
     t = re.sub(r"(?i)((?:password|pwd)=)[^;\"]*", r"\1" + PH, t)
+    # the owner's sign-in apps and hosts stay out of the public repo: each install registers its own Google /
+    # Microsoft / GitHub OAuth clients (setup.sh or env vars) and serves its own domain
+    t = re.sub(r'("ClientId"\s*:\s*")[^"]+(")', r"\1\2", t)
+    t = re.sub(r'("(?:AllowedReturnUrlHosts|PlatformOrigins|EmailOrigins)"\s*:\s*)\[[^\]]*\]', r"\1[]", t)
+    t = re.sub(r'("DefaultReturnUrl"\s*:\s*")[^"]*(")', r"\1/\2", t)
+    t = "\n".join(l for l in t.split("\n") if not (l.lstrip().startswith("//") and "valuepulse.ai" in l))
     open(path, "w", encoding="utf-8").write(t)
 
 # Only these files hold real secrets as literals; everything else is copied untouched.

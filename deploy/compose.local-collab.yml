@@ -1,0 +1,9 @@
+# CollabIQ without a domain (setup.sh --with collab): video and webmail on their own local ports. A browser treats
+# http://localhost as secure, so camera and microphone work without certificates.
+services:
+  web:
+    ports:
+      - "127.0.0.1:${VP_MEET_PORT:-8443}:81"
+      - "127.0.0.1:${VP_WEBMAIL_PORT:-8090}:82"
+  jitsi-jvb:
+    ports: ["127.0.0.1:${JVB_PORT:-10000}:${JVB_PORT:-10000}/udp"]

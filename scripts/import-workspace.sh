@@ -63,11 +63,24 @@ if [ -d "$WS/guide" ]; then
   mkdir -p "$REPO/guide"
   rsync -a --delete "${COMMON[@]}" --exclude node_modules/ --exclude .mintlify/ "$WS/guide/" "$REPO/guide/"
 fi
-# cloud deployment kit (generated settings, data snapshots and bundles in deploy/.out never leave the workspace)
+# Docker setup and cloud deployment kit (generated settings, data snapshots and bundles in deploy/.out, and what
+# setup.sh generates: .env, api.env, secrets/, collab/, never leave the workspace)
 if [ -d "$WS/deploy" ]; then
   mkdir -p "$REPO/deploy"
-  rsync -a --delete "${COMMON[@]}" --exclude '.out' --exclude '.out/**' "$WS/deploy/" "$REPO/deploy/"
+  rsync -a --delete "${COMMON[@]}" --exclude '.out' --exclude '.out/**' --exclude '/.env' --exclude '/api.env' \
+    --exclude '/secrets/' --exclude '/collab/' "$WS/deploy/" "$REPO/deploy/"
 fi
+# sample data products for a fresh install (seed/seed.sh, run by setup.sh --with-samples); generated warehouse output
+# (seed/warehouses/out, .venv) stays out
+if [ -d "$WS/seed" ]; then
+  mkdir -p "$REPO/seed"
+  rsync -a --delete "${COMMON[@]}" --exclude 'warehouses/out/' --exclude 'warehouses/.venv/' --exclude '__pycache__/' --exclude '*.tmp' \
+    "$WS/seed/" "$REPO/seed/"
+fi
+# one-command setup at the repository root (a wrapper around deploy/setup.sh)
+[ -f "$WS/setup.sh" ] && cp "$WS/setup.sh" "$REPO/setup.sh"
+# build context of the web image is the repository root: this keeps it to frontend/ and guide/
+[ -f "$WS/.dockerignore" ] && cp "$WS/.dockerignore" "$REPO/.dockerignore"
 # provider support access test
 if [ -d "$WS/local-dev/support" ]; then
   mkdir -p "$REPO/local-dev/support"

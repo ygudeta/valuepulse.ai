@@ -523,7 +523,7 @@ public sealed class DataAccessRequests
             var assets = await _db.Products.AsNoTracking().Where(p => p.CompanyId == co && p.RepositoryId == key).ToListAsync(ct);
             // the asset the caller can find, preferring one they could request
             foreach (var a in assets)
-                if (await _access.HasProductPermissionAsync(a.Id, "productDetailsRead", user, ct)) { product = a; break; }
+                if (await _access.HasProductPermissionAsync(a.Id, "productDetailsRead", user, ct) || await _access.HasProductPermissionAsync(a.Id, "productsList", user, ct)) { product = a; break; }
             if (product == null && assets.Count == 0)
             {
                 // a table no data product is built on: only technical access applies
@@ -531,7 +531,10 @@ public sealed class DataAccessRequests
                 return new AccessStateDto { State = tech ? "ok" : "technical", CanRead = tech };
             }
         }
-        if (product == null || !await _access.HasProductPermissionAsync(product.Id, "productDetailsRead", user, ct))
+        // findable = listed for them (General access Restricted keeps "productsList" open) or its page opens: the same
+        // rule as creating a request, so a product the 403 body offers to request is requestable here too
+        if (product == null || !(await _access.HasProductPermissionAsync(product.Id, "productsList", user, ct)
+                                 || await _access.HasProductPermissionAsync(product.Id, "productDetailsRead", user, ct)))
             return new AccessStateDto { State = "not-found" };
 
         var canRead = await _access.HasProductPermissionAsync(product.Id, "productQuery", user, ct);
@@ -697,6 +700,9 @@ public sealed class DataAccessRequests
     {
         var g = await GrantAsync(grantId, ct);
         if (!await _grants.DeleteAsync(g.ResourceKind, g.ResourceId, g.Id, user, ct)) throw new DataAccessException(404, "That access doesn't exist.");
+        // the requester's "Access approved" email is outdated now: "Needs your attention" looks again (it leaves it out)
+        foreach (var owner in await _db.Workflows.AsNoTracking().Where(w => w.GrantId == grantId).Select(w => w.OwnerId).Distinct().ToListAsync(ct))
+            ValuePulse.Backend.API.Services.Connectors.AttentionService.Forget(owner);
     }
 
     // ------------------------------------------------------------------ email (CollabIQ mail, best effort)

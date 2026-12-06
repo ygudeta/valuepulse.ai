@@ -348,7 +348,11 @@ public sealed class WikiService
         return await GetPageAsync(companyId, userId, admin, p.Id, ct);
     }
 
-    /// <summary>Saves a page (any field left null stays). Content changes add a version; editing a verified page's content clears verification.</summary>
+    /// <summary>
+    /// Saves a page (any field left null stays). Content changes add a version; editing a verified page's content (by
+    /// anyone, its verifier too) clears verification and marks it due for review, so a reader never sees "Verified" on
+    /// text nobody has checked. The verified version stays in the history.
+    /// </summary>
     public async Task<WikiPageDto> SavePageAsync(long companyId, long userId, bool admin, long pageId, string? title, string? html, string? type,
         string? category, string? summary, DateTime? reviewBy, bool clearReview, CancellationToken ct)
     {
@@ -369,12 +373,19 @@ public sealed class WikiService
         {
             p.Version++;
             _db.WikiPageVersions.Add(new WikiPageVersionDb { PageId = p.Id, Version = p.Version, Title = p.Title, ContentHtml = p.ContentHtml, CreatedBy = userId, Note = "saved" });
-            if (p.Verified && html != null && p.VerifiedBy != userId) { p.Verified = false; p.VerifiedBy = null; p.VerifiedAt = null; }
+            if (p.Verified) VerificationResetOnEdit(p);
         }
         p.UpdatedBy = userId; p.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         QueueIndex(p.Id);
         return await GetPageAsync(companyId, userId, admin, p.Id, ct);
+    }
+
+    /// <summary>A content edit of a verified page: no longer verified, and due for review now ("Due for review").</summary>
+    public static void VerificationResetOnEdit(WikiPageDb p)
+    {
+        p.Verified = false; p.VerifiedBy = null; p.VerifiedAt = null;
+        p.ReviewBy = DateTime.UtcNow.AddSeconds(-1);
     }
 
     /// <summary>Verify (or un-verify) a page: the page's owner or the space's owners. Verifying also sets the next review in 6 months.</summary>

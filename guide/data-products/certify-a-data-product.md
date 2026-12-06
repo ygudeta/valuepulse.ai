@@ -22,7 +22,7 @@ A 360 product's ontology has its own certification. See [Certify the ontology](.
 3. In the **Certify** dialog, enter a **Description** of what you checked, for example "Checked row counts and delay columns against the BTS on-time report for October 2026."
 4. Click **Certify**.
 
-[//]: # "screenshot: /products — Certify dialog with the product profile and the Description field"
+![Certify dialog with the product profile and the Description field](../images/data-products/certify-a-data-product-1.webp)
 
 The product card now shows **Certified**. You can filter the **Products** page by **Status** › **Certified**. Certifying the product doesn't require its glossary or ontology to be certified first.
 

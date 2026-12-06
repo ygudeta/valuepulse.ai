@@ -5,7 +5,7 @@ description: "Ask questions about your data products, company knowledge and the 
 
 PulseIQ is the AI assistant in valuepulse. You ask a question in plain words and PulseIQ answers from your company's data products, its enterprise knowledge (dashboards, tables, saved queries and files), the web, or the apps you connected. In **Work** mode it researches a topic and writes a deck, report, workbook or PDF that you can save to WorkIQ.
 
-[//]: # "screenshot: / — PulseIQ home with the Chat | Work switch, the greeting, starter questions and 'Needs your attention'"
+![PulseIQ home with the Chat and Work switch, the greeting, Needs your attention and starter questions](../images/pulseiq/index-1.webp)
 
 ## Where to find it
 

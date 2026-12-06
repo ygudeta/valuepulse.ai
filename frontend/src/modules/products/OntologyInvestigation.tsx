@@ -20,6 +20,10 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 type Result = VPTypeProducts.InvestigationResult;
 type Step = VPTypeProducts.InvestigationStep;
 
+/** "airport" → "airports", "city" → "cities" (a ranking names what it lists in the plural) */
+const pluralName = (word: string, n: number) =>
+    !word || n == 1 || /s$/i.test(word) ? word : /[^aeiou]y$/i.test(word) ? word.slice(0, -1) + "ies" : /(x|ch|sh)$/i.test(word) ? word + "es" : word + "s";
+
 export const investigate = (
     productId: string | number,
     question: string,
@@ -310,7 +314,8 @@ export const InvestigationAnswer: m.ClosureComponent<{
                             <div data-ranking-head>
                                 <span data-eyebrow>
                                     {$L.l5243
-                                        .replace("%what%", result.ranking.entityName)
+                                        // a ranking lists several: "Top airports by…", not "Top airport by…"
+                                        .replace("%what%", pluralName(result.ranking.entityName, result.ranking.rows.length))
                                         .replace("%by%", result.ranking.label)}
                                 </span>
                                 {/* places with coordinates: the same ranking as a list or on a map */}
@@ -341,7 +346,19 @@ export const InvestigationAnswer: m.ClosureComponent<{
                                             onmouseleave={() => onHover?.(null)}
                                         >
                                             <b>{i + 1}</b>
-                                            <span title={row.name}>{row.name}</span>
+                                            {/* "LAX · Los Angeles International": the code as a tag, so rows with and without one align */}
+                                            {(() => {
+                                                const [, code, rest] = /^([A-Z0-9]{2,4})\s+·\s+(.+)$/.exec(row.name ?? "") ?? [];
+                                                return (
+                                                    <span title={row.name}>
+                                                        {code
+                                                            ? [<small data-rank-code>{code}</small>, rest]
+                                                            : all.some((x) => /^[A-Z0-9]{2,4}\s+·\s/.test(x.name ?? ""))
+                                                              ? [<small data-rank-code data-blank aria-hidden="true" />, row.name]
+                                                              : row.name}
+                                                    </span>
+                                                );
+                                            })()}
                                             <span data-track>
                                                 <span style={`width:${((row.value ?? 0) / max) * 100}%`} />
                                             </span>

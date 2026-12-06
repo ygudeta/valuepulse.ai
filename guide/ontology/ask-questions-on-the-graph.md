@@ -17,7 +17,7 @@ On an entity's **Graph** tab you can ask a question in plain language. valuepuls
 3. In the chat box ("Ask AI to get any items or build your graph..."), type a question, for example "Which airports had the most weather cancellations last week?", and click **Ask**.
 4. While it works, the canvas shows "Building the answer graph" (planning the path, querying the data and linking the rows it finds).
 
-[//]: # "screenshot: /products — Graph tab showing an answer graph, the path ribbon and the answer panel"
+![Graph tab with an answer graph of airports and flights, the path ribbon and the answer panel ranking airports by cancelled flights](../images/ontology/ask-questions-on-the-graph-1.webp)
 
 ## Read the answer
 

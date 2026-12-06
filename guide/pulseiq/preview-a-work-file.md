@@ -20,7 +20,7 @@ Files PulseIQ makes in Work mode open in a panel beside the chat. From there you
    - Workbook: **Excel** (.xlsx).
 6. Select **Close** (×) to close the panel.
 
-[//]: # "screenshot: / — the Work panel showing a deck with thumbnails, the Present button and the Download as menu"
+![Work panel showing a deck with slide thumbnails, Present, and the Download as menu open](../images/pulseiq/preview-a-work-file-1.webp)
 
 ## What happens next
 

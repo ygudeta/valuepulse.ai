@@ -24,7 +24,7 @@ The audit log records every access and change in the company: who did it (a pers
 4. Select a row to see more: the **Detail**, the person's email, the IP address and the **Request** id.
 5. Select **Load more** at the bottom to see older events.
 
-[//]: # "screenshot: /access/audit — Audit log filters and a row expanded with Detail"
+![Audit log with a row expanded](../images/admin/read-the-audit-log-1.webp)
 
 ## Download the log
 

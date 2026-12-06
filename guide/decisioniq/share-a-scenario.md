@@ -32,7 +32,7 @@ New scenarios are open to **Anyone with product access** at **Can view**.
 
 Under **People with access**, each person shows **Opened** or **Not opened yet**. Use **Remove access** to take someone off. **Copy link** copies the scenario's link.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Share scenario dialog with People with access and General access"
+![Share scenario dialog with People with access and General access](../images/decisioniq/share-a-scenario-1.webp)
 
 ## What the other person sees
 

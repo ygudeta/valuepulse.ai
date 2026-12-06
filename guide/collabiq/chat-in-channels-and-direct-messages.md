@@ -40,7 +40,7 @@ Every public channel in your company is listed under **Channels**, including one
 
 Links to data products, PulseBI dashboards, WorkIQ files and recordings open as cards in the conversation. If you can't open the item, the card says so, for example **Recording (not shared with you)**.
 
-[//]: # "screenshot: /collab/chat?c=… — a channel with a data product card, a thread reply count and the message box with the @ mention picker open"
+![A channel with a thread reply count and the @ mention picker open in the message box](../images/collabiq/chat-in-channels-and-direct-messages-1.webp)
 
 ## Work with a message
 

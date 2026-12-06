@@ -18,7 +18,7 @@ Open a scenario and select **Results**, or open a run from **Run history**. You 
 - **Solve**: the solver time. With **Compare all solvers** it shows "n solvers compared · kept `solver`".
 - **Output rows**, and **Published to `table`** or **Not published yet**.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Run timeline bar with Read inputs, Build model and Solve"
+![Run timeline bar with Read inputs, Build model, Solve and Output rows](../images/decisioniq/check-how-a-plan-was-computed-1.webp)
 
 ## Compare solvers
 

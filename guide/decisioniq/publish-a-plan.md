@@ -28,7 +28,7 @@ Publishing puts an approved plan where people and systems use it: schedulers, ER
 7. Review **Statement that runs** if you want. Use **Copy** to copy it.
 8. Select **Publish n rows** (or **Save n rows as Excel** for WorkIQ).
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Publish plan dialog with How to publish, What to publish, Where and What it writes"
+![Publish plan dialog with How to publish, What to publish, Where and What it writes](../images/decisioniq/publish-a-plan-1.webp)
 
 ## What happens next
 

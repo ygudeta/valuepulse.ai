@@ -144,8 +144,24 @@ const initials = (n: string) =>
         .slice(0, 2)
         .map((w) => w[0]!.toUpperCase())
         .join("") || "?";
+/** The server's timestamps are UTC without a zone ("2026-12-06T03:10:25"); read as local they showed UTC dates/times. */
+const utc = (iso: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z");
 const when = (iso?: string | null) =>
-    iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+    iso ? utc(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+/** A review date is a calendar day (stored as that day's UTC midnight): shown as that day, wherever you are. */
+const reviewDay = (iso: string) => {
+    const [y, mo, d] = iso.slice(0, 10).split("-").map(Number);
+    return new Date(y!, mo! - 1, d!);
+};
+const reviewWhen = (iso?: string | null) =>
+    iso ? reviewDay(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+/** Past due ("was due for review on") or due today / later ("is due for review on"). */
+const reviewPast = (iso?: string | null) => {
+    if (!iso) return true;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return reviewDay(iso) < today;
+};
 
 /**
  * WorkIQ Wiki: a company knowledge base. Its own left menu (space switcher, page tree with nesting, order and drag and
@@ -590,7 +606,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                         {$L.l2087} {v.version} {v.current && <em>{$L.l2236}</em>}
                                     </b>
                                     <small>
-                                        {new Date(v.createdDate).toLocaleString()} · {v.by || "—"}{" "}
+                                        {utc(v.createdDate).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {v.by || "—"}{" "}
                                         {v.note && v.note != "saved" ? `· ${v.note}` : ""}
                                     </small>
                                 </span>
@@ -862,7 +878,7 @@ export const WikiPage: m.ClosureComponent = () => {
                 </nav>
                 {p.stale && !state.editing && (
                     <div data-wiki-stale>
-                        <i class="vp:i-[solar--danger-triangle-linear]" /> {$L.l2326} {when(p.reviewBy)}.
+                        <i class="vp:i-[solar--danger-triangle-linear]" /> {reviewPast(p.reviewBy) ? $L.l2326 : $L.l6780} {reviewWhen(p.reviewBy)}.
                         {p.ownerUserId != null && canEdit() && (
                             <button type="button" class="vp:btn vp:rounded-full vp:btn-xs" onclick={() => verify(true)}>
                                 {$L.l2327}

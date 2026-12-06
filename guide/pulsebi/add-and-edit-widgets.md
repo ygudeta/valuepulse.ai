@@ -28,7 +28,7 @@ Every KPI card, chart, map, table and text block on a dashboard is a widget. You
 6. Click **Apply** at the bottom of the panel. The widget runs its query and draws.
 7. Click **Save** in the toolbar, then **Save** in the form, to keep your changes.
 
-[//]: # "screenshot: /bi — editor Model tab with the Visualization tiles and the Data section for a bar chart"
+![Editor Model tab with the Visualization tiles and the Data section for a bar chart](../images/pulsebi/add-and-edit-widgets-1.webp)
 
 > **Note:** Changes under **Data** (chart type, dataset and fields) re-run the query and need **Apply**. Changes under **Display**, **Marks** and **Colors** redraw at once.
 

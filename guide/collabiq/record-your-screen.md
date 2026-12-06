@@ -25,7 +25,7 @@ Use a recording to walk through a dashboard, explain a decision, or share an upd
    - **Finish** to stop and save.
    - **Discard** to throw the recording away (you are asked to confirm).
 
-[//]: # "screenshot: /collab/recordings — New recording dialog with camera bubble, microphone and title"
+![New recording dialog with the camera bubble, microphone and title](../images/collabiq/record-your-screen-1.webp)
 In Chrome and Edge, the controls also open in a small floating window that stays on top of your other windows, so you can reach them while you present another tab or app. It shows the countdown, your camera bubble (if it is on), the elapsed time, **Pause** (or **Resume**), **Stop** and a **Discard** button (✕). **Stop** saves the recording, like **Finish**. If you choose to discard, the confirmation appears in the valuepulse tab. Closing the floating window doesn't stop the recording; use the bar on the valuepulse page instead.
 
 ## What happens next

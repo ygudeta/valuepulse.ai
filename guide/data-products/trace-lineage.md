@@ -18,7 +18,7 @@ Choose **Lineage** in the options menu of:
 - **A product** (its **⋯** menu on the **Products** page). For a 360 product, click **Choose asset** to pick which asset's table to center on.
 - **A connection** (its options menu on **Settings** › **Connections**). Click **Choose repository** and pick a table.
 
-[//]: # "screenshot: /products — Lineage dialog for a product with column lineage turned on"
+![Lineage dialog for a product centered on the flights table with column lineage turned on](../images/data-products/trace-lineage-1.webp)
 
 ## Read the graph
 

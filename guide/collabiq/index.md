@@ -9,7 +9,7 @@ CollabIQ puts your mail, calendar, chat, video meetings and screen recordings in
 
 Click **CollabIQ** in the top bar. The CollabIQ home page opens at `/collab`.
 
-[//]: # "screenshot: /collab — CollabIQ home with the greeting, the five app tiles and the Today and tomorrow panel"
+![CollabIQ home with the greeting, the five app tiles and the Today and tomorrow panel](../images/collabiq/index-1.webp)
 
 The home page shows:
 

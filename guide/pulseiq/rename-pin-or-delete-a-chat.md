@@ -28,7 +28,7 @@ Each of your chats in the sidebar has an **Options** menu (⋯). Use it to renam
 
 > **Note:** The chat is deleted right away, without a confirmation step. "Chat deleted" confirms it. If the chat was open, PulseIQ starts a new chat.
 
-[//]: # "screenshot: / — a chat's Options menu in the sidebar with Share, Rename, Pin and Delete"
+![A chat's Options menu in the sidebar with Share, Rename, Pin and Delete](../images/pulseiq/rename-pin-or-delete-a-chat-1.webp)
 
 ## Related
 

@@ -12,7 +12,7 @@ description: "Use Enterprise mode to find data products, tables, dashboards, sav
 3. Check that the **Enterprise** chip shows next to the **+** button.
 4. Ask your question, for example: *Which dashboards and tables cover on-time performance?*
 
-[//]: # "screenshot: / — an Enterprise answer with the overview counts and grouped result cards"
+![Enterprise answer with At a glance, result counts by kind and grouped result cards](../images/pulseiq/search-company-knowledge-1.webp)
 
 ## What happens next
 

@@ -26,7 +26,7 @@ You can create four kinds of file in WorkIQ: a document (Word, .docx), a spreads
 5. The new file opens in the editor, named "Untitled …", with the **Ask PulseIQ** panel open beside it.
 6. To name the file, select its name at the top of the editor and type a new one.
 
-[//]: # "screenshot: /workiq — New menu open with the Document submenu showing Blank document and From a template"
+![New menu open with the Document submenu showing Blank document and From a template](../images/workiq/create-a-file-1.webp)
 
 ## What happens next
 

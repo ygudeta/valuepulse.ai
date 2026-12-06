@@ -26,7 +26,7 @@ Share a dashboard with named people or roles, or open it to everyone at your com
 
 4. Click **Share**. You see "Shared with *n*".
 
-[//]: # "screenshot: /bi/:id — Share dialog with a role added, the access level list and General access"
+![Share dialog with the Finance analyst role added, Can view & ask AI selected and General access](../images/pulsebi/share-a-dashboard-1.webp)
 
 ## Change or remove access
 

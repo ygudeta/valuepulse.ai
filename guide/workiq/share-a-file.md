@@ -30,7 +30,7 @@ Files in WorkIQ are private until you share them. You can share with people in y
 4. Leave **Notify people** on to send an email through CollabIQ, and add a **Message** if you like.
 5. Select **Send** (or **Share** when **Notify people** is off).
 
-[//]: # "screenshot: /workiq/file/:id — Share dialog with a person picked, role list, Notify people and People with access"
+![Share dialog with a person picked, the role list, Notify people and People with access](../images/workiq/share-a-file-1.webp)
 
 ## Change or remove access
 

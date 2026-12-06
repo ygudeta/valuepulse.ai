@@ -19,7 +19,7 @@ A team gives the same permissions to everyone in it. Teams are usually easier to
 4. Pick a **Parent team**. The new team inherits the parent's permissions.
 5. Select **Create**. The team's page opens.
 
-[//]: # "screenshot: /access/teams — Create team dialog with Name, Description and Parent team"
+![Create team dialog](../images/admin/create-a-team-1.webp)
 
 ## Add members
 

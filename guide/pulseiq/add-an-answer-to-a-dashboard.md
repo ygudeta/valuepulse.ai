@@ -19,7 +19,7 @@ You can put an answer's visuals on a PulseBI dashboard. The widgets keep their q
    - **Existing dashboard**: search with **Search dashboards**, select a dashboard, and set the **Page name**. The visuals are added as a new page so the dashboard's current layout stays as it is.
 4. Select **Add widgets (n)**.
 
-[//]: # "screenshot: / — the Add to dashboard window with visuals ticked and the New dashboard tab"
+![Add to dashboard window with one visual ticked, the New dashboard tab and the Dashboard name](../images/pulseiq/add-an-answer-to-a-dashboard-1.webp)
 
 ## What happens next
 

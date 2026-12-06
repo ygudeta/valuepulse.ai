@@ -20,7 +20,7 @@ The **Wiki** is your company's knowledge base: guides, references, runbooks and 
    - **Restricted**: only the members can open the space.
 5. Select **Save**.
 
-[//]: # "screenshot: /workiq/wiki — Wiki home with space cards and the New space button"
+![Wiki home with a space card and the New space button](../images/workiq/create-a-wiki-space-1.webp)
 
 ## Add members
 

@@ -161,6 +161,8 @@ export const $V = {
             home: "/",
             jobs: "/jobs",
             products: "/products",
+            // a direct link to one product (opens its panel over the list)
+            productsitem: "/products/:id",
             repositories: "/repositories",
             roles: "/roles",
             users: "/users",

@@ -24,7 +24,7 @@ You need access to CollabIQ. See [CollabIQ overview](index.md). People you invit
 
 The form shows your time zone below **Repeat**. The meeting is created in that time zone.
 
-[//]: # "screenshot: /collab/meetings — New meeting dialog filled in with title, time, guests and agenda"
+![New meeting dialog filled in with title, time, guests and agenda](../images/collabiq/schedule-a-meeting-1.webp)
 
 ## What happens next
 

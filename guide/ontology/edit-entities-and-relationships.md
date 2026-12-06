@@ -25,7 +25,7 @@ The AI drafts the ontology from the product's tables, but you know the business.
 5. To hide all rows of this entity from everyone except the product's owners, tick **Only the product's owners see its rows**.
 6. Click **Save changes**.
 
-[//]: # "screenshot: /products — Ontology entity editor for Flight with attributes, columns and a relationship joined on columns"
+![Entity editor for Flight with attributes, their columns and a relationship joined on tail_number](../images/ontology/edit-entities-and-relationships-1.webp)
 
 ## Add a relationship and its join columns
 

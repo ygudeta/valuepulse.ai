@@ -31,7 +31,7 @@ PulseIQ can act as a co-author on a wiki page. It writes where your cursor is, o
 
 While you edit, **Page settings** also has an **Ask PulseIQ** button that opens the same panel.
 
-[//]: # "screenshot: /workiq/wiki/page/:id — page in edit mode with the PulseIQ · co-author panel and starters"
+![Wiki page in edit mode with the PulseIQ co-author panel and its starters](../images/workiq/co-author-a-wiki-page-1.webp)
 
 > **Note:** "Co-author" here means PulseIQ writing with you. Two people can't edit the same wiki page live at the same time.
 

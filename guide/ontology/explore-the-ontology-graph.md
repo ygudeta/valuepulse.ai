@@ -17,7 +17,7 @@ The ontology graph shows a 360 product's entities and how they relate. From any 
 
 Each circle is an entity; each line is a relationship. Colors group entities by type.
 
-[//]: # "screenshot: /products — Ontology graph with the Flight entity selected and its preview panel on the Entity tab"
+![Ontology graph with the Flight entity selected and its attributes on the Entity tab](../images/ontology/explore-the-ontology-graph-1.webp)
 
 ## Find your way around
 

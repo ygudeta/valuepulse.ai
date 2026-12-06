@@ -22,7 +22,7 @@ You can add a person by hand before they sign in for the first time. They then s
 7. Pick a **Role**. The **Scopes & Permissions** panel lists every permission the role gives, grouped by area.
 8. Select **Save**.
 
-[//]: # "screenshot: /access/users — Add User dialog with Name, E-Mail, Domain and Role filled in for Daniel Okafor"
+![Add User dialog filled in for Daniel Okafor](../images/admin/add-a-user-1.webp)
 
 ## Give more than the role
 

@@ -45,7 +45,7 @@ For **Databricks**:
 9. Click **Test**. When the test passes you see "Testing succeeded. You can save!". If it fails, check the form and try again.
 10. Click **Save**.
 
-[//]: # "screenshot: /connections — Add Connection form with Snowflake selected and the Resource and Credentials sections filled in"
+![Add Connection form with Snowflake selected and the Resource and Credentials sections filled in](../images/data-products/connect-a-data-source-1.webp)
 
 ## What happens next
 

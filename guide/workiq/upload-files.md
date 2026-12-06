@@ -18,7 +18,7 @@ Upload files you already have so you can edit, share and search them in WorkIQ. 
    - **Folder upload** to pick a folder. WorkIQ recreates its subfolders and uploads each file into the right one.
 3. Or drag files from your computer and drop them on the file list ("Drop files here").
 
-[//]: # "screenshot: /workiq?view=files — New menu with File upload and Folder upload"
+![New menu with File upload and Folder upload](../images/workiq/upload-files-1.webp)
 
 ## Which files open in WorkIQ
 

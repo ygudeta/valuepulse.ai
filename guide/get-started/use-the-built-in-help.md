@@ -6,7 +6,7 @@ description: "Open this guide inside valuepulse, jump to the page for the screen
 This guide is built into valuepulse as **Help & docs**. It always matches the version your company runs, and it works
 without an internet connection.
 
-[//]: # "screenshot: /help/pulseiq/index — Help & docs with the guide's sections on the left, the page in the middle and On this page on the right"
+![Help & docs with the guide sections on the left, the PulseIQ page in the middle and On this page on the right](../images/get-started/use-the-built-in-help-1.webp)
 
 ## Open Help & docs
 

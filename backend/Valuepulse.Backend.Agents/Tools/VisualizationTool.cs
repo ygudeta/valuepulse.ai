@@ -299,7 +299,9 @@ namespace Valuepulse.Backend.Agents.Tools
                     { "value",val },
                     { "trend", ctx.Directive?.ColorSentiment ?? "neutral" },
                     { "symbol", ctx.Directive?.Icon },
-                    { "color", randomColor }
+                    { "color", randomColor },
+                    // how the value reads (a 0..1 rate is a percentage), like the view builder's KPI
+                    { "format", ViewBuilderHelper.ValueFormat(selectedCol, ctx.QueryResult.Output.Rows.Data, idx, displayTitle) }
                 }
             };
         }

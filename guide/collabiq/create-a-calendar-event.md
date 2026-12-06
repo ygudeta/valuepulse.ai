@@ -24,7 +24,7 @@ CollabIQ Calendar shows your meetings and invitations by day, week or month. Eve
 8. Optionally, add an agenda in **Add agenda or notes**.
 9. Click **Save**.
 
-[//]: # "screenshot: /collab/calendar — event editor with title, time, repeat, guests and the find-a-time panel"
+![Event editor with title, time, repeat, a guest and the find-a-time suggestion](../images/collabiq/create-a-calendar-event-1.webp)
 
 The editor shows **CollabIQ video room added**: every event gets a video link. The footer says **Guests get an email invite** when you have guests, or **Only on your calendar** when you don't.
 

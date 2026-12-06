@@ -77,6 +77,7 @@ m.route(document.body, routes.home, {
     [routes.decisioniqproduct]: resolve(DecisionIqPage, $L.l3723),
     [routes.decisioniqscenario]: resolve(DecisionIqPage, $L.l3723),
     [routes.products]: resolve(ProductsList, $L.l006),
+    [routes.productsitem]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
     [routes.efficiency]: resolve(EfficiencyPage, $L.l611),

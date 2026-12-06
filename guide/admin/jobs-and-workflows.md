@@ -18,7 +18,7 @@ Two pages in the **Settings** menu help you keep the platform running: **Jobs** 
 4. On the job, select **Run now** to start it. In **Runs**, select **Expand** on a run to see its tasks. A run that has started can't be paused or stopped from this page.
 5. From a job's options menu, select **Edit** to change its **Name** and **Schedule** in **Update job**, then **Save**. **Delete** removes the job.
 
-[//]: # "screenshot: /jobs — Jobs list with Latest Runs and the status filter"
+![Jobs list with Latest Runs](../images/admin/jobs-and-workflows-1.webp)
 
 ## Approve or reject a workflow
 
@@ -29,7 +29,7 @@ Two pages in the **Settings** menu help you keep the platform running: **Jobs** 
 5. In the dialog, write a **Description** of your decision (required). When approving, you can set an **Expiry** date.
 6. Select **Approve** or **Reject** at the bottom of the dialog.
 
-[//]: # "screenshot: /workflows — Approve dialog with Description and Expiry"
+![Approve dialog with Expiry and Description](../images/admin/jobs-and-workflows-2.webp)
 
 > **Note:** For data access requests, the [Access requests](handle-access-requests.md) page is simpler: it shows only those requests and lets you set the end date directly.
 

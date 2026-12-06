@@ -376,6 +376,22 @@
     [data-audit-footer] {
         @apply vp:flex vp:items-center vp:justify-between vp:pt-3;
     }
+    /* an id without a name: kept short (its full value in the tooltip) */
+    [data-resource-id] {
+        @apply vp:inline-block vp:max-w-44 vp:truncate vp:align-bottom vp:font-mono vp:text-xs vp:text-base-content/60;
+    }
+    /* chat.sources: which sources were asked, skipped, found nothing */
+    [data-audit-sources] {
+        @apply vp:mt-1 vp:grid vp:gap-0.5 vp:text-xs vp:text-base-content/80;
+        b {
+            @apply vp:font-semibold;
+        }
+        [data-audit-source="skipped"],
+        [data-audit-source="foundNothing"],
+        [data-audit-source="why"] {
+            @apply vp:text-base-content/55;
+        }
+    }
 }
 
 /** Access management → Support access */

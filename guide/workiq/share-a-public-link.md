@@ -18,7 +18,7 @@ A public link lets people outside valuepulse open a file without signing in, for
 3. In the list on the right, choose what link holders can do: **Viewer**, **Commenter** or **Editor**.
 4. Select **Copy link** and send it.
 
-[//]: # "screenshot: /workiq/file/:id — Share dialog with General access set to Anyone with the link and the role list"
+![Share dialog with General access set to Anyone with the link, no sign-in needed, and the link role](../images/workiq/share-a-public-link-1.webp)
 
 ## What link holders see
 

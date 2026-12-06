@@ -42,7 +42,7 @@ Publishing turns a table into a data product that people can find, ask about and
 11. Optional: click **Auto** to let the AI draft the name and description from the data.
 12. Click **Save**. If something is missing, the form tells you next to **Save**, for example "Add a domain and an approver to publish".
 
-[//]: # "screenshot: /products — Publish product form with 360 selected, two assets added, an approver and an owner"
+![Publish product form with 360 selected, name, domain, sensitivity, description and assets](../images/data-products/publish-a-data-product-1.webp)
 
 ## What happens next
 

@@ -167,13 +167,50 @@
         @apply vp:flex vp:items-center vp:gap-2 vp:rounded-field vp:border-t vp:border-base-content/8 vp:px-2 vp:pt-2 vp:pb-1 vp:text-[13px] vp:text-base-content/65 vp:hover:text-primary;
     }
 }
+.HomePage [data-sidebar-scrim] {
+    @apply vp:hidden;
+}
+/* narrow window: the chat list is a drawer over the chat (with a scrim), and the chat keeps the full width */
 @media (max-width: 768px) {
     [data-pulse-sidebar][data-open] {
-        @apply vp:absolute vp:inset-y-0 vp:left-0 vp:z-30 vp:bg-base-100 vp:shadow-xl;
+        @apply vp:absolute vp:inset-y-0 vp:left-0 vp:z-30 vp:w-72 vp:max-w-[85vw] vp:bg-base-100 vp:shadow-xl;
     }
     .HomePage [data-pulse-layout] {
-        @apply vp:relative;
+        @apply vp:relative vp:overflow-x-hidden;
     }
+    .HomePage [data-sidebar-scrim] {
+        @apply vp:absolute vp:inset-0 vp:z-20 vp:block vp:bg-base-content/25;
+    }
+    /* the closed list is a thin rail */
+    [data-pulse-sidebar]:not([data-open]) {
+        @apply vp:w-12 vp:px-1.5;
+    }
+    .HomePage [data-chat-board] {
+        @apply vp:px-3;
+    }
+    /* key figure tiles: two per row instead of one wide column */
+    .HomePage [data-key-figures] {
+        grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    }
+    /* the sources pill sits under the title instead of beside it */
+    .HomePage .ConversationList [data-answer-head] {
+        @apply vp:pr-0;
+        [data-sources] {
+            @apply vp:static vp:w-fit;
+            & > ol {
+                @apply vp:right-auto vp:left-0 vp:w-[min(24rem,85vw)];
+            }
+        }
+    }
+    .HomePage .ConversationList img[data-thumb] {
+        width: 6rem !important;
+        height: 4.5rem !important;
+    }
+}
+
+/* toasts (the two-step verification reminder, warnings) sit above the chat box, not over it */
+body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul {
+    bottom: 9.5rem;
 }
 
 /** Auto mode chip and voice controls in the chat input */
@@ -247,9 +284,30 @@ fieldset:has(> .ChatInput) {
         &[data-route-target="web"] i {
             @apply vp:text-secondary;
         }
+        &[data-route-target="connectors"] i,
+        &[data-route-target="decisions"] i {
+            @apply vp:text-accent;
+        }
     }
     em {
         @apply vp:not-italic vp:text-base-content/55;
+    }
+    /* a source asked that found nothing: dimmed, and says so */
+    [data-route-empty] {
+        @apply vp:border-dashed vp:bg-transparent vp:text-base-content/50;
+        i {
+            @apply vp:opacity-60;
+        }
+        small {
+            @apply vp:font-normal vp:text-base-content/45;
+        }
+    }
+    /* sources not asked: a click asks just that one */
+    [data-route-skip] {
+        @apply vp:ml-1.5;
+    }
+    [data-route-skipped] {
+        @apply vp:inline-flex vp:cursor-pointer vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-dashed vp:border-base-content/20 vp:px-2 vp:py-0.5 vp:text-base-content/60 vp:transition-colors vp:hover:border-primary/50 vp:hover:text-primary;
     }
 }
 
@@ -2462,4 +2520,33 @@ fieldset:has(> .ChatInput) {
 /* answers scrolled into view keep a little air above them */
 .HomePage [data-chat-board] .ConversationList > * {
     scroll-margin-top: 1rem;
+}
+
+/* the connection dropped before the answer came: a quiet line with Try again, above the chat box */
+.HomePage [data-chat-dropped] {
+    @apply vp:mx-auto vp:flex vp:w-full vp:max-w-3xl vp:items-center vp:gap-2 vp:rounded-box vp:border vp:border-warning/30 vp:bg-warning/8 vp:px-3 vp:py-2 vp:text-[13px] vp:text-base-content/80;
+    & > i {
+        @apply vp:shrink-0 vp:text-base vp:text-warning;
+    }
+    & > span {
+        @apply vp:min-w-0 vp:flex-1;
+    }
+}
+
+/* the sticky chat box stays above an answer's own layers (the sources pill floated over it while scrolling) */
+.HomePage [data-chat-input][data-input-sticky] {
+    @apply vp:z-[3];
+}
+/* a phone: a toast (the two-step verification reminder) covered the answer above the chat box. It slides in at the
+   top over the app bar instead, compact, where it hides navigation for a few seconds rather than what you're reading */
+@media (max-width: 640px) {
+    body:has(.HomePage) .PageCommons > ul,
+    body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul {
+        top: 0.25rem;
+        bottom: auto;
+        @apply vp:w-[calc(100vw-1rem)] vp:pt-0;
+        & > li {
+            @apply vp:animate-none vp:gap-1.5 vp:px-3 vp:py-2 vp:text-xs;
+        }
+    }
 }

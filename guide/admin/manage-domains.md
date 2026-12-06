@@ -30,7 +30,7 @@ A group tagged **Can find** finds the domain's data products and reads their doc
 3. Pick a **Symbol**, enter a **Name** (for example *Crew Management*) and an optional **Acronym** (up to 8 characters).
 4. Select **Save**.
 
-[//]: # "screenshot: /access/domains — Domains table with Data products, People and Groups with access columns"
+![Domains table](../images/admin/manage-domains-1.webp)
 
 ## Choose who finds or reads a domain's products
 

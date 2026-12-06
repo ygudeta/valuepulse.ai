@@ -18,7 +18,7 @@ The CollabIQ Companion is a Chrome extension. It records a meeting that runs in 
 3. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder.
 4. Pin **CollabIQ Companion** to the Chrome toolbar so it's easy to find (click the puzzle-piece icon, then the pin).
 
-[//]: # "screenshot: /collab/recordings — CollabIQ Companion dialog with download link, address and Create a key"
+![CollabIQ Companion dialog with the download link, the address and Create a key](../images/collabiq/use-the-companion-extension-1.webp)
 
 ## Connect it to valuepulse (once)
 

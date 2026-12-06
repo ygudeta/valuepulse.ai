@@ -17,7 +17,7 @@ The details panel shows facts about a file: who can open it, which data products
 
 The panel stays open as you select other files. Select one file to see its details; with nothing selected it shows the current folder.
 
-[//]: # "screenshot: /workiq?view=files — details panel with Who has access, Built from, Details and Storage sections"
+![Details panel with Who has access, Built from, Details and Storage](../images/workiq/view-file-details-and-lineage-1.webp)
 
 ## What the panel shows
 

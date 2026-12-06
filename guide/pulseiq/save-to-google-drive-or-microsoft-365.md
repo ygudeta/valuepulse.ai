@@ -20,7 +20,7 @@ Besides WorkIQ, you can save a Work file to your Google Drive or to Microsoft 36
    - Under **Save PowerPoint to** (or **Save Word to**, **Save Excel to**): **OneDrive**, or **SharePoint site** and then pick a site under **Save to a SharePoint site**.
 4. Wait for the confirmation, for example "Saved to Google Drive".
 
-[//]: # "screenshot: / — the 'Save in another format' menu with the Google Drive and OneDrive sections"
+![Save menu with Save to WorkIQ as, Save to Google Drive as and Save PowerPoint to OneDrive or SharePoint](../images/pulseiq/save-to-google-drive-or-microsoft-365-1.webp)
 
 ## What happens next
 

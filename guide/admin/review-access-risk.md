@@ -28,7 +28,7 @@ description: "Find access to data products and connections that is permanent, un
 5. In the grants table, filter by **Resource** (**All resources**, **Data products**, **Connections**) or search with **Search people or products**. Columns: **Identity**, **Resource**, **Access**, **Expiration**, **First granted**, **Last used** and **Risks**.
 6. Tick rows and use **Expire in N days** or **Revoke** to change them together. Each row also has its own buttons.
 
-[//]: # "screenshot: /access/risk — risk cards, Suggestions and the grants table"
+![Access risk cards, Suggestions and grants table](../images/admin/review-access-risk-1.webp)
 
 ## What happens next
 

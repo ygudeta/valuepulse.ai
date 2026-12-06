@@ -988,6 +988,31 @@
         }
     }
 }
+/* Narrower still (tablet, phone): the menu shows its icons (names in their tooltips) and scrolls rather than
+   pushing the page wider than the window */
+@container (width < 56rem) {
+    .PageWrapper > main > header {
+        @apply vp:gap-3 vp:px-3;
+        & > nav {
+            @apply vp:min-w-0 vp:shrink vp:overflow-x-auto vp:pl-2;
+            scrollbar-width: none;
+            a {
+                @apply vp:shrink-0 vp:gap-0 vp:px-2 vp:text-[0px];
+                i {
+                    @apply vp:text-lg;
+                }
+            }
+        }
+        & > div {
+            @apply vp:gap-2.5;
+        }
+    }
+}
+@container (width < 30rem) {
+    .PageWrapper > main > header > a b {
+        @apply vp:hidden;
+    }
+}
 /* Drill-down breadcrumb: where the map is zoomed to, and the way back */
 .MapBoard [data-map-drill] {
     @apply vp:absolute vp:top-2 vp:left-2 vp:z-[600] vp:flex vp:max-w-[70%] vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-100/92 vp:py-0.5 vp:pr-1 vp:pl-2 vp:text-xs vp:shadow-sm vp:ring-1 vp:ring-base-content/10 vp:backdrop-blur;

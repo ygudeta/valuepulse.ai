@@ -123,7 +123,7 @@ namespace ValuePulse.Backend.API.Hubs
                         return await KeepAsync(request, await ExecuteEnterpriseSearch(request), PulseSupervisor.Enterprise);
 
                     case SearchMode.Source:
-                        return await ExecuteSourceAgent(request);
+                        return await ExecutePinnedSourceAsync(request);
 
                     default:
                         return CreateErrorResponse("Invalid Search Mode selected.");
@@ -191,21 +191,29 @@ namespace ValuePulse.Backend.API.Hubs
             return new Conversation { Type = "response", Chunks = responseBuilder.Build() };
         }
 
-        private async Task<Conversation> ExecuteEnterpriseSearch(HubSearchRequest request)
+        private async Task<Conversation> ExecuteEnterpriseSearch(HubSearchRequest request, string? notes = null)
         {
             await SendReasoningStep("Searching data products, dashboards, KPIs, tables and documents...");
-            var b = await EnterpriseAsync(_aiRouter, _internalSearch, request.Query, _currentUser.CompanyId, _currentUser.UserId, Context.ConnectionAborted);
+            using var scope = _scopes.CreateScope();
+            var b = await EnterpriseAsync(scope.ServiceProvider, _aiRouter, _internalSearch, request.Query, _currentUser.CompanyId, _currentUser.UserId, Context.User, Context.ConnectionAborted, notes);
             var builder = new AgentResponseBuilder();
+            // the "no access" note (a product the question is about) reads first, above the answer
+            var chunks = b.Chunks;
+            if (b.LockedNote && chunks.Count > 0) { builder.AddChunks(chunks.Take(1).ToList()); chunks = chunks.Skip(1).ToList(); }
             if (!string.IsNullOrWhiteSpace(b.Summary)) builder.WithMarkdown(b.Summary, title: "At a glance");
-            builder.AddChunks(b.Chunks);
+            builder.AddChunks(chunks);
             return new Conversation { Type = "response", Chunks = builder.Build() };
         }
 
         /// <summary>
         /// Enterprise search: the topic words from the question, matched in every kind of source (products, dashboards,
-        /// KPIs, tables and columns, concepts, saved queries, documents), summarized, and shown grouped by kind.
+        /// KPIs, tables and columns, concepts, saved queries, documents), answered, and shown grouped by kind. The answer
+        /// is written from the full text of the top wiki pages and WorkIQ files the person can open (quotes and links),
+        /// not from the result snippets; without readable documents it is the usual summary of what was found.
         /// </summary>
-        private static async Task<SearchBranch> EnterpriseAsync(AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId, CancellationToken ct)
+        /// <param name="notes">what the answer must respect (data that doesn't reach today, ...)</param>
+        private static async Task<SearchBranch> EnterpriseAsync(IServiceProvider sp, AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId,
+            System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct, string? notes = null)
         {
             var decision = await router.RouteQueryAsync(query);
             // the question's own words are always searched (the router may move one of them into a context field);
@@ -216,16 +224,100 @@ namespace ValuePulse.Backend.API.Hubs
             // the router's words found nothing: try the question's own words
             if (everything.Total == 0 && !string.Equals(topic, query, StringComparison.OrdinalIgnoreCase))
                 everything = await search.SearchEverythingAsync(query, decision.FocusEntities, companyId, userId, ct);
-            if (everything.Total == 0)
+            SearchBranch Nothing()
             {
                 var words = string.Join(" ", InternalSearchService.SearchTerms(topic).Concat(InternalSearchService.TypeHints(topic)));
                 return new SearchBranch
                 {
+                    // inside a combined answer this section is left out (the chip says it found nothing)
+                    Empty = true,
                     Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = $"<p data-search-empty>Nothing in the data products, dashboards, KPIs, tables or documents matches <b>{System.Net.WebUtility.HtmlEncode(words)}</b>. Try other words, or ask with Auto so a data product can answer from the data.</p>" } },
                 };
             }
-            var summary = await router.SummarizeSearchResultsAsync(query, isWebSearch: false, decision, EverythingRenderer.ForSummary(everything), ct);
-            return new SearchBranch { Summary = summary, Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = EverythingRenderer.Render(everything) } } };
+            if (everything.Total == 0) return Nothing();
+            // products the person can find in the catalog but can't ask about: their cards (and their concepts' cards)
+            // never appear in the answer; when one of them is what the question is about, one note says so instead
+            var allNotes = new List<string>();
+            if (!string.IsNullOrWhiteSpace(notes)) allNotes.Add(notes!);
+            var locked = await HideLockedProductsAsync(sp, everything, query, user, ct);
+            string? lockedNote = null;
+            if (locked is { } lk)
+            {
+                lockedNote = NoAccessHtml(lk.Findable ? lk.Id : null, lk.Findable ? lk.Name : null);
+                allNotes.Add(lk.Findable
+                    ? $"The data product {lk.Name} covers this question but the person can't use its data. Never suggest querying, exploring or asking about it, its datasets or concepts, and give no example questions for it; a note above your answer already offers Request data access."
+                    : "Some company data that covers this question isn't available to the person. Never name it or suggest querying a data product for it.");
+            }
+            var noteText = allNotes.Count > 0 ? string.Join("\n", allNotes) : null;
+            if (everything.Total == 0)
+                return lockedNote != null
+                    ? new SearchBranch { Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = lockedNote } }, LockedNote = true }
+                    : Nothing();
+            string? summary = null;
+            List<KnowledgeDoc>? read = null;
+            try
+            {
+                var knowledge = await KnowledgeReader.ReadTopAsync(sp, everything, query, companyId, userId, user, 4, 6000, ct);
+                if (knowledge.Count > 0)
+                {
+                    var others = EverythingRenderer.ForSummary(everything).Where(d => !knowledge.Any(k => string.Equals(k.Title, d.Name, StringComparison.OrdinalIgnoreCase))).ToList();
+                    summary = await router.AnswerFromDocumentsAsync(query, knowledge, others, noteText, ct);
+                    if (summary != null) read = knowledge;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: reading documents for the answer failed: {ex.Message}");
+            }
+            summary ??= await router.SummarizeSearchResultsAsync(query, isWebSearch: false, decision, EverythingRenderer.ForSummary(everything), ct, noteText);
+            var chunks = new List<FormatCompoundBaseDto>();
+            if (lockedNote != null) chunks.Add(new FormatHtmlDto { Data = lockedNote });
+            // an answer written from documents shows only the documents it used (compact linked cards), not every match
+            chunks.Add(new FormatHtmlDto { Data = read != null ? EverythingRenderer.RenderSources(read, summary) : EverythingRenderer.Render(everything) });
+            return new SearchBranch { Summary = summary, Chunks = chunks, FromDocuments = read != null, LockedNote = lockedNote != null };
+        }
+
+        /// <summary>
+        /// Removes from the results every data product the person can't ask PulseIQ about (its card and its business
+        /// concepts' cards) and returns the one the question is most about (its words match the removed cards' text,
+        /// at least two of the question's words), with whether the person may find it in the catalog. Null when none fits.
+        /// </summary>
+        private static async Task<(long Id, string Name, bool Findable)?> HideLockedProductsAsync(IServiceProvider sp, EverythingResults everything, string query,
+            System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct)
+        {
+            if (user == null) return null;
+            try
+            {
+                using var quiet = ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog.Quiet(); // checking isn't an access
+                var access = sp.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+                var tied = everything.Groups.SelectMany(g => g.Hits).Where(h => h.Kind is "product" or "concept").ToList();
+                var lockedIds = new HashSet<string>();
+                foreach (var id in tied.Select(h => h.Id).Distinct().Take(20))
+                    if (long.TryParse(id, out var pid) && !await access.HasProductPermissionAsync(pid, "productAIChat", user, ct))
+                        lockedIds.Add(id);
+                if (lockedIds.Count == 0) return null;
+                var removed = tied.Where(h => lockedIds.Contains(h.Id)).ToList();
+                for (var i = everything.Groups.Count - 1; i >= 0; i--)
+                {
+                    var g = everything.Groups[i];
+                    g.Hits.RemoveAll(h => (h.Kind is "product" or "concept") && lockedIds.Contains(h.Id));
+                    if (g.Hits.Count == 0) everything.Groups.RemoveAt(i);
+                }
+                var db = sp.GetRequiredService<AppDbContext>();
+                var ids = lockedIds.Select(long.Parse).ToList();
+                var names = await db.Products.AsNoTracking().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.Name }).ToListAsync(ct);
+                var best = names
+                    .Select(p => (p.Id, p.Name, Score: PulseFanOut.MatchScore(query, p.Name + " " + string.Join(" ", removed.Where(h => h.Id == p.Id.ToString()).Select(h => $"{h.Name} {h.Subtitle} {h.Snippet}")))))
+                    .OrderByDescending(x => x.Score).FirstOrDefault();
+                if (best.Name == null || best.Score < PulseFanOut.MinMatch(query)) return null;
+                var findable = await access.HasProductPermissionAsync(best.Id, "productsList", user, ct) || await access.HasProductPermissionAsync(best.Id, "productDetailsRead", user, ct);
+                return (best.Id, best.Name, findable);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: product access check skipped: {ex.Message}");
+                return null;
+            }
         }
 
         /// <param name="persist">false when the answer is one part of a broadcast (the merged answer is saved instead)</param>
@@ -242,7 +334,18 @@ namespace ValuePulse.Backend.API.Hubs
                 using var guardScope = _scopes.CreateScope();
                 var guardAccess = guardScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
                 if (!await guardAccess.HasProductPermissionAsync(guardedProduct, "productAIChat", Context.User!))
-                    return CreateErrorResponse("You don't have access to PulseIQ on this data product. Ask its owner for access.");
+                {
+                    // a clear "no access" state, never figures: the product's name and a request link only when the
+                    // person may find it in the catalog; otherwise a generic note that names nothing
+                    var findable = await guardAccess.HasProductPermissionAsync(guardedProduct, "productDetailsRead", Context.User!)
+                                   || await guardAccess.HasProductPermissionAsync(guardedProduct, "productsList", Context.User!);
+                    var name = findable ? await _context.Products.AsNoTracking().Where(p => p.Id == guardedProduct && p.CompanyId == _currentUser.CompanyId).Select(p => p.Name).FirstOrDefaultAsync() : null;
+                    return new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = NoAccessHtml(findable && name != null ? guardedProduct : null, name) } },
+                    };
+                }
             }
             else if (string.Equals(request.Source.From, "repository", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(request.Source.Entity))
             {
@@ -445,6 +548,17 @@ namespace ValuePulse.Backend.API.Hubs
             await SendReasoningStep("Choosing where to look...");
             // the person's connected apps; picking apps in the chat sends the question straight to them
             var apps = Can("pulseiqConnectors") ? await _connectorAgent.ConnectedAsync(request.Connectors, ct) : new List<UserConnectorDB>();
+            // a skipped-source chip ("Also search the web: <question>"): just that source, with the original question.
+            // The chat shows (and saves) what was clicked; every agent, the web above all, gets only the question.
+            var shown = request.Query;
+            var rerun = PulseFanOut.ParseRerun(request.Query);
+            if (rerun != null) request.Query = rerun.Value.Question;
+            var signals = PulseFanOut.Read(request.Query);
+            PulseFanOut.Decision? fan = null;
+            string? coverageNote = null;
+            var followUp = rerun == null && PulseFanOut.LooksLikeFollowUp(request.Query, session.Turns.Count);
+            // the data product the question is about when the person can't use it (no figures, a plain note instead)
+            (long Id, string? Name)? lockedBest = null;
             PulseSupervisor.Plan plan;
             if (request.Connectors?.Count > 0 && apps.Count > 0)
                 plan = new PulseSupervisor.Plan { Targets = new() { PulseSupervisor.Connectors }, Reason = "you chose " + string.Join(", ", apps.Select(a => a.Name)), Title = PulseSupervisor.Clip(request.Query, 60) };
@@ -455,14 +569,100 @@ namespace ValuePulse.Backend.API.Hubs
                 var access = accessScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
                 var user = Context.User!;
                 plan = await _supervisor.PlanAsync(request.Query, session, ct, apps.Select(a => a.Account != null ? $"{a.Name} ({a.Account})" : a.Name).ToList(),
-                    await DecisionCatalogAsync(ct), id => access.HasProductPermissionAsync(id, "productAIChat", user, ct));
+                    await DecisionCatalogAsync(ct), id => access.HasProductPermissionAsync(id, "productAIChat", user, ct), allowGeneral: true);
+                // DecisionIQ only for an optimised plan, a scenario or a what-if ("the Q4 fuel savings plan" is a document)
+                if (rerun == null && !followUp && plan.Targets.Contains(PulseSupervisor.Decisions) && !PulseFanOut.WantsDecisions(request.Query, plan.Targets.Count == 1))
+                {
+                    plan.Targets.Remove(PulseSupervisor.Decisions);
+                    if (plan.Targets.Count == 0) plan.Targets.Add(PulseSupervisor.Enterprise);
+                }
+                // a data question whose best product is one this person can't use
+                if (rerun == null && plan.ProductId == null && !PulseFanOut.IsGeneral(request.Query) && !signals.SmallTalk && !plan.Targets.Contains(PulseSupervisor.General))
+                    lockedBest = await LockedBestProductAsync(request.Query, access, user, ct);
+                if (rerun is { } r)
+                {
+                    plan.Targets = r.Target == PulseSupervisor.Product && plan.ProductId == null ? new() : new() { r.Target };
+                    if (r.Target != PulseSupervisor.Product) { plan.ProductId = null; plan.ProductName = null; }
+                    plan.Reason = "you asked for this source too";
+                }
+                else
+                {
+                    // time-aware fan-out: a question about now is checked against how far the product's data reaches
+                    PulseFanOut.Coverage? coverage = null;
+                    if (signals.TimeBound && plan.ProductId is long cp)
+                    {
+                        await SendReasoningStep($"Checking how recent {plan.ProductName}'s data is...");
+                        using var covScope = _scopes.CreateScope();
+                        coverage = await covScope.ServiceProvider.GetRequiredService<ProductCoverageService>().GetAsync(cp, ct);
+                    }
+                    fan = PulseFanOut.Decide(request.Query, plan.Targets, plan.ProductId != null, coverage, DateTime.UtcNow,
+                        Can("pulseiqWeb"), apps.Count > 0, followUp, usableProducts: plan.UsableProducts);
+                    // the only product that fits can't be used: no "Also check company data" chip (it would find nothing)
+                    if (lockedBest != null) fan.Skipped.RemoveAll(sk => sk.Target == PulseSupervisor.Product);
+                    foreach (var sk in fan.Skipped) Console.WriteLine($"PulseIQ fan-out skipped {sk.Target}: {sk.Reason}");
+                    plan.Targets = fan.Targets;
+                    if (!plan.Targets.Contains(PulseSupervisor.Product)) { plan.ProductId = null; plan.ProductName = null; }
+                    if (plan.ProductId != null) coverageNote = PulseFanOut.CoverageNote(plan.ProductName, coverage, DateTime.UtcNow, signals.TimeBound);
+                    if (fan.OutOfCoverage && plan.Targets.Contains(PulseSupervisor.Web))
+                        plan.Reason = "your data doesn't reach today, so the web answers what's happening now";
+                }
             }
             // no web search permission: the web never answers (company search instead)
             if (!Can("pulseiqWeb") && plan.Targets.Contains(PulseSupervisor.Web))
             {
                 plan.Targets.Remove(PulseSupervisor.Web);
-                if (plan.Targets.Count == 0) plan.Targets.Add(PulseSupervisor.Enterprise);
+                if (plan.Targets.Count == 0 && rerun == null) plan.Targets.Add(PulseSupervisor.Enterprise);
             }
+
+            if (plan.Targets.Count == 0)
+            {
+                // a chip asked for a source this person can't use or that has nothing for the question
+                var none = new Conversation
+                {
+                    Type = "response",
+                    Chunks = new AgentResponseBuilder().WithMarkdown(rerun?.Target == PulseSupervisor.Product
+                        ? "No data product you can use covers this question."
+                        : "That source isn't available to you for this question.").Build(),
+                };
+                session.Turns.Add((shown, "none"));
+                await SaveTurnAsync(session, shown, none, plan.Title);
+                return none;
+            }
+
+            // the web and search get a follow-up as a standalone question ("and what about Denver?" → "flight disruptions
+            // today in Denver"), written from the earlier questions only: never a company figure
+            var searchQuery = request.Query;
+            string? searchedFor = null, webQuestion = null;
+            if (followUp && plan.Targets.Any(t => t is PulseSupervisor.Web or PulseSupervisor.Enterprise))
+            {
+                searchQuery = await _supervisor.StandaloneAsync(request.Query, session.Turns.Select(t => t.Question).ToList(), ct);
+                if (!string.Equals(searchQuery, request.Query, StringComparison.Ordinal))
+                {
+                    searchedFor = searchQuery;
+                    await SendReasoningStep($"Searching for: {searchQuery}");
+                }
+            }
+            // the web gets a public question: "Is our on-time rate better than the U.S. average?" means nothing to the
+            // web ("which company is 'our'?"), so it is asked for the outside benchmark only, never a company figure
+            var webQuery = searchQuery;
+            if (plan.Targets.Contains(PulseSupervisor.Web) && PulseFanOut.NeedsWebRewrite(searchQuery))
+            {
+                webQuery = await _supervisor.WebQuestionAsync(searchQuery, plan.ProductName, ct);
+                if (!string.Equals(webQuery, searchQuery, StringComparison.Ordinal))
+                {
+                    webQuestion = webQuery;
+                    await SendReasoningStep($"Searching the web for: {webQuery}");
+                }
+            }
+            // what every company source must respect: data that doesn't reach today, a product the person can't use
+            var notes = new List<string>();
+            if (coverageNote != null)
+                notes.Add($"{coverageNote} Every company source (dashboards, KPIs, reports, files) reads the same recorded data: never suggest one of them for live, current or up-to-date figures.");
+            if (lockedBest != null)
+                notes.Add("A data product covers this question but this person can't use its data: never tell them to query or explore a data product for it; say some company data isn't available to them.");
+            var searchNotes = notes.Count > 0 ? string.Join("\n", notes) : null;
+            var searchRequest = new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Mode = request.Mode, ThreadId = request.ThreadId, Research = request.Research, Connectors = request.Connectors };
+
             var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
             await SendReasoningStep(plan.Broadcast
                 ? $"Asking {string.Join(" + ", labels)} at the same time{(string.IsNullOrWhiteSpace(plan.Reason) ? "" : $": {plan.Reason}")}"
@@ -473,7 +673,13 @@ namespace ValuePulse.Backend.API.Hubs
                 Targets = plan.Targets.ToList(),
                 Reason = plan.Reason,
                 Product = plan.ProductId is long pid ? new RouteProduct { Id = pid.ToString(), Name = plan.ProductName } : null,
+                Skipped = fan?.Skipped.Count > 0
+                    ? fan.Skipped.Where(sk => sk.Target != PulseSupervisor.Web || Can("pulseiqWeb"))
+                        .Select(sk => new RouteSkipped { Target = sk.Target, Reason = sk.Reason, Prompt = PulseFanOut.RerunPrompt(sk.Target, request.Query) }).ToList()
+                    : null,
             };
+            route.SearchedFor = searchedFor;
+            route.WebQuestion = webQuestion;
             var routeText = PulseSupervisor.HistoryRoute(plan.Targets, plan.ProductId?.ToString(), plan.ProductName);
 
             Conversation answer;
@@ -481,28 +687,58 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 // the product's own analyst; it saves the turn to the chat's thread itself
                 answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId)) ?? CreateErrorResponse("The data product did not answer.");
+                lock (_steps) route.Steps = _steps.ToList();
                 answer.Route = route;
+                // its data doesn't reach the asked day: say so above its figures
+                var extra = coverageNote != null ? new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = CoverageHtml(coverageNote) } } : null;
+                if (extra != null) { answer.Chunks ??= new(); answer.Chunks.InsertRange(0, extra); }
                 if (!string.IsNullOrEmpty(answer.ThreadId))
                 {
                     session.ThreadId = answer.ThreadId;
-                    await StampRouteAsync(answer.ThreadId, route);
+                    await StampRouteAsync(answer.ThreadId, route, extra);
                 }
-                session.Turns.Add((request.Query, routeText));
+                session.Turns.Add((shown, routeText));
+                await AuditSourcesAsync(request, route, session.ThreadId, plan.Title ?? shown, fan);
                 return answer;
             }
 
-            if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Connectors)
+            if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.General)
+                answer = await ExecuteGeneralAsync(request.Query, session, ct);
+            else if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Connectors)
                 answer = await ExecuteConnectorsAsync(request.Query, session, apps, ct);
             else if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Decisions)
                 answer = new Conversation { Type = "response", Chunks = (await DecisionsAnswerAsync(request.Query, session.Turns.Select(t => t.Question).ToList(), ct)).Chunks };
             else if (!plan.Broadcast)
-                answer = plan.Targets[0] == PulseSupervisor.Web ? await ExecuteWebSearch(request) : await ExecuteEnterpriseSearch(request);
+                answer = plan.Targets[0] == PulseSupervisor.Web
+                    ? await ExecuteWebSearch(new HubSearchRequest { SessionId = searchRequest.SessionId, Query = webQuery, Mode = searchRequest.Mode, ThreadId = searchRequest.ThreadId, Research = searchRequest.Research, Connectors = searchRequest.Connectors })
+                    : await ExecuteEnterpriseSearch(searchRequest, searchNotes);
             else
-                answer = await BroadcastAsync(request, plan, ct);
+            {
+                var b = await BroadcastAsync(request, plan, fan?.WebFirst == true, coverageNote, ct, searchQuery, searchNotes, webQuery);
+                answer = b.Answer;
+                if (b.Empty.Count > 0) route.Empty = b.Empty;
+                // one headline for the whole combined answer (the product's chart title stays in "Your data")
+                route.Headline = b.Headline ?? plan.Title;
+                // a source that ran out of time can be asked again on its own
+                foreach (var late in b.TimedOut)
+                {
+                    route.Skipped ??= new();
+                    route.Skipped.Add(new RouteSkipped { Target = late, Reason = "took too long this time", Prompt = PulseFanOut.RerunPrompt(late, request.Query) });
+                }
+            }
 
             // a product the person can see in the catalog but whose data they can't use yet: say so, and how to get it
             var locked = await LockedProductsNamedAsync(request.Query, ct);
-            if (locked.Count > 0)
+            // (enterprise search may already have put the note above its part: never twice)
+            var hasNote = answer.Chunks?.Any(c => c is FormatHtmlDto h && (h.Data ?? "").Contains("data-access-needed") && !(h.Data ?? "").Contains("data-coverage-note")) == true;
+            if (lockedBest is { } lb && locked.All(l => l.Id != lb.Id) && !hasNote)
+            {
+                // the question is about a product they can't use: its name and Request data access only when they may
+                // find it in the catalog; otherwise the generic note that names nothing
+                answer.Chunks ??= new List<FormatCompoundBaseDto>();
+                answer.Chunks.Insert(0, new FormatHtmlDto { Data = NoAccessHtml(lb.Name != null ? lb.Id : null, lb.Name) });
+            }
+            if (locked.Count > 0 && !hasNote)
             {
                 answer.Chunks ??= new List<FormatCompoundBaseDto>();
                 var html = string.Join("", locked.Select(p =>
@@ -512,10 +748,158 @@ namespace ValuePulse.Backend.API.Hubs
                 answer.Chunks.Insert(Math.Min(1, answer.Chunks.Count), new FormatHtmlDto { Data = html });
             }
 
+            lock (_steps) route.Steps = _steps.ToList();
             answer.Route = route;
-            session.Turns.Add((request.Query, routeText));
-            await SaveTurnAsync(session, request.Query, answer, plan.Title);
+            session.Turns.Add((shown, routeText));
+            await SaveTurnAsync(session, shown, answer, plan.Title);
+            await AuditSourcesAsync(request, route, session.ThreadId, plan.Title ?? shown, fan);
             return answer;
+        }
+
+        /// <summary>A creative / general request: the model's own answer, no sources.</summary>
+        private async Task<Conversation> ExecuteGeneralAsync(string query, PulseSupervisor.AutoSession session, CancellationToken ct)
+        {
+            await SendReasoningStep("Answering from general knowledge (no company data or web needed)...");
+            var text = await _supervisor.GeneralAnswerAsync(query, session.Turns.Select(t => t.Question).ToList(), ct);
+            return new Conversation
+            {
+                Type = "response",
+                Chunks = new AgentResponseBuilder().WithMarkdown(text ?? "I couldn't come up with an answer this time. Try asking again.").Build(),
+            };
+        }
+
+        /// <summary>
+        /// The product a data question is really about, when this person can't ask PulseIQ about it (best word match among
+        /// the company's products, and better than any product they can use). Name only when they may find it in the catalog.
+        /// </summary>
+        private async Task<(long Id, string? Name)?> LockedBestProductAsync(string query, ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator access,
+            System.Security.Claims.ClaimsPrincipal user, CancellationToken ct)
+        {
+            try
+            {
+                using var quiet = ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog.Quiet(); // checking isn't an access
+                var all = await _context.Products.AsNoTracking()
+                    .Where(p => p.CompanyId == _currentUser.CompanyId && (p.Status == null || p.Status.ToLower() != "archived"))
+                    .Select(p => new { p.Id, p.Name, p.Note, p.ChatContext }).Take(200).ToListAsync(ct);
+                // what each product covers includes its business concepts (a "cancellations" question matches the
+                // Flight and Disruptions concepts of a product whose description never says "cancellation")
+                var concepts = await ConceptTextAsync(all.Select(p => p.Id).ToList());
+                var usable = new List<(long, string)>();
+                var locked = new List<(long, string)>();
+                foreach (var p in all)
+                {
+                    var text = $"{p.Name} {p.ChatContext} {p.Note} {concepts.GetValueOrDefault(p.Id.ToString())}";
+                    if (await access.HasProductPermissionAsync(p.Id, "productAIChat", user, ct)) usable.Add((p.Id, text));
+                    else locked.Add((p.Id, text));
+                }
+                if (PulseFanOut.BestLockedProduct(query, usable, locked) is not long id) return null;
+                var findable = await access.HasProductPermissionAsync(id, "productDetailsRead", user, ct) || await access.HasProductPermissionAsync(id, "productsList", user, ct);
+                return (id, findable ? all.First(p => p.Id == id).Name : null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: locked-product check skipped: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Per product id: its ontology concepts' labels, keywords and synonyms (one text; empty when unavailable).</summary>
+        private async Task<Dictionary<string, string>> ConceptTextAsync(List<long> productIds)
+        {
+            try
+            {
+                if (productIds.Count == 0) return new();
+                var rows = await _arangoGraphService.QueryAsync<ConceptText>(
+                    @"FOR o IN OntologyConcept FILTER TO_STRING(o.productId) IN @ids
+                        COLLECT p = TO_STRING(o.productId) INTO g = CONCAT_SEPARATOR(' ', o.label, o.keywords, o.synonyms, LEFT(o.description, 300))
+                        RETURN { P: p, T: LEFT(CONCAT_SEPARATOR(' ', g), 6000) }",
+                    new Dictionary<string, object> { ["ids"] = productIds.Select(i => i.ToString()).ToList() });
+                return rows.Where(r => r.P != null).GroupBy(r => r.P!).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(r => r.T)));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: product concepts unavailable for the access check: {ex.Message}");
+                return new();
+            }
+        }
+
+        private sealed class ConceptText
+        {
+            public string? P { get; set; }
+            public string? T { get; set; }
+        }
+
+        /// <summary>
+        /// The "you don't have access" state: for a product the person can find, its name and Request data access; for
+        /// one they can't, only "Some company data isn't available to you" (no name, title, snippet or number).
+        /// </summary>
+        public static string NoAccessHtml(long? productId, string? productName) => productId is long id && !string.IsNullOrWhiteSpace(productName)
+            ? $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You don't have access to {System.Net.WebUtility.HtmlEncode(productName)}'s data</b>"
+              + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
+              + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={id}\">Request data access</a></div>"
+            : "<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>Some company data isn't available to you</b>"
+              + "<small>PulseIQ answers only from the data you have access to. Ask your admin if you need more.</small></div></div>";
+
+        /// <summary>An @product question about now: the product answers alone, with a plain note when its data doesn't reach today.</summary>
+        private async Task<Conversation> ExecutePinnedSourceAsync(HubSearchRequest request)
+        {
+            var answer = await ExecuteSourceAgent(request);
+            try
+            {
+                if (answer == null || answer.Type != "response" || request.Source?.From?.ToLowerInvariant() != "product"
+                    || !long.TryParse(request.Source.Entity, out var productId) || IsSilentProductIntroductionRequest(request)
+                    || !PulseFanOut.Read(request.Query).TimeBound || answer.Chunks?.Any(c => c is FormatHtmlDto h && (h.Data ?? "").Contains("data-access-needed")) == true)
+                    return answer!;
+                using var scope = _scopes.CreateScope();
+                var coverage = await scope.ServiceProvider.GetRequiredService<ProductCoverageService>().GetAsync(productId, Context.ConnectionAborted);
+                var name = await _context.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => p.Name).FirstOrDefaultAsync();
+                if (PulseFanOut.CoverageNote(name, coverage, DateTime.UtcNow, true) is not { } note) return answer;
+                var lead = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = CoverageHtml(note) } };
+                answer.Chunks ??= new();
+                answer.Chunks.InsertRange(0, lead);
+                if (!string.IsNullOrEmpty(answer.ThreadId)) await StampRouteAsync(answer.ThreadId, null, lead);
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"PulseIQ coverage note failed: {ex.Message}"); }
+            return answer!;
+        }
+
+        /// <summary>The note that the product's data doesn't reach the asked period (above its figures).</summary>
+        public static string CoverageHtml(string note) =>
+            $"<div data-access-needed data-coverage-note><i class=\"vp:i-[hugeicons--calendar-03]\"></i><div><b>Not today's data</b><small>{System.Net.WebUtility.HtmlEncode(note)}</small></div></div>";
+
+        /// <summary>
+        /// The audit log records which sources answered, which were skipped (and why) and which found nothing, on the
+        /// chat's thread, named by its title (the audit page shows the name, not an id).
+        /// </summary>
+        private async Task AuditSourcesAsync(HubSearchRequest request, ConversationRoute route, string? threadId = null, string? threadName = null, PulseFanOut.Decision? fan = null)
+        {
+            try
+            {
+                var detail = SourcesAuditDetail(route, threadName);
+                await Context.GetHttpContext()!.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+                    .WriteAsync(_currentUser.CompanyId, "Chat", threadId ?? request.ThreadId ?? request.SessionId ?? "-", _currentUser.UserId, "chat.sources", true, "auto",
+                        detail: detail, collapse: false);
+            }
+            catch { /* auditing never blocks an answer */ }
+        }
+
+        /// <summary>
+        /// The chat.sources detail: {"_name": thread title, "asked": "...", "skipped": "...", "foundNothing": "..."}. The
+        /// leading _name is what the audit page shows as the resource.
+        /// </summary>
+        public static string SourcesAuditDetail(ConversationRoute route, string? threadName)
+        {
+            // a skipped product has no id or name (none was chosen): just "Data product", never "(product )"
+            static string L(string t, ConversationRoute r) => t == PulseSupervisor.Product && !string.IsNullOrWhiteSpace(r.Product?.Id)
+                ? $"{PulseSupervisor.Label(t, r.Product?.Name)} (product {r.Product?.Id})"
+                : PulseSupervisor.Label(t);
+            var d = new Dictionary<string, string>();
+            if (!string.IsNullOrWhiteSpace(threadName)) d["_name"] = PulseSupervisor.Clip(threadName, 120);
+            d["asked"] = string.Join(", ", route.Targets.Select(t => L(t, route)));
+            if (route.Skipped?.Count > 0) d["skipped"] = string.Join("; ", route.Skipped.Select(s => $"{L(s.Target, route)}: {s.Reason}"));
+            if (route.Empty?.Count > 0) d["foundNothing"] = string.Join(", ", route.Empty.Select(t => L(t, route)));
+            if (!string.IsNullOrWhiteSpace(route.Reason)) d["why"] = PulseSupervisor.Clip(route.Reason, 160);
+            return System.Text.Json.JsonSerializer.Serialize(d, new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         }
 
         /// <summary>Products named in the question that the person can see (catalog) but can't ask about (no AI chat on their data).</summary>
@@ -639,23 +1023,41 @@ namespace ValuePulse.Backend.API.Hubs
             return chunks;
         }
 
-        private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId) => new()
+        /// <param name="note">what the analyst must know about the other sources (appended to its question; broadcasts only)</param>
+        private static HubSearchRequest ProductRequest(HubSearchRequest request, PulseSupervisor.Plan plan, string? threadId, string? note = null) => new()
         {
             // one analyst context per product inside this chat (its own SQL history and follow-ups)
             SessionId = $"{request.SessionId}~p{plan.ProductId}",
-            Query = request.Query,
+            Query = string.IsNullOrWhiteSpace(note) ? request.Query : $"{request.Query}\n\n({note})",
             Mode = SearchMode.Source,
             Source = new SourceRequest { From = "product", Entity = plan.ProductId.ToString() },
             Research = request.Research,
             ThreadId = threadId,
         };
 
-        /// <summary>The agents run in parallel (search agents in their own scopes); their answers are merged into one.</summary>
-        private async Task<Conversation> BroadcastAsync(HubSearchRequest request, PulseSupervisor.Plan plan, CancellationToken ct)
+        /// <summary>
+        /// The sources run in parallel (search agents in their own scopes); each one's finish is streamed as a step, so
+        /// nobody waits in silence for the slowest. The answer reads in sections: your data, your files and knowledge,
+        /// the web (the web first for a question about the world now), then "Putting it together". Empty sections are
+        /// left out; a source that runs past its time limit is reported so it can be asked again on its own.
+        /// </summary>
+        /// <param name="searchQuery">what the web and enterprise search get: a follow-up as a standalone question</param>
+        /// <param name="searchNotes">what enterprise search's answer must respect (coverage, a product the person can't use)</param>
+        private async Task<(Conversation Answer, List<string> Empty, List<string> TimedOut, string? Headline)> BroadcastAsync(HubSearchRequest request, PulseSupervisor.Plan plan, bool webFirst, string? coverageNote,
+            CancellationToken ct, string? searchQuery = null, string? searchNotes = null, string? webQuery = null)
         {
+            searchQuery ??= request.Query;
+            webQuery ??= searchQuery;
+            // the web answers the outside part (benchmarks, industry figures): the product's analyst answers only with
+            // the company's own figures and never says "the data has no U.S. benchmark"
+            var productNote = plan.Targets.Contains(PulseSupervisor.Web) ? PulseFanOut.ProductNoteWithWeb : null;
+            // a question about now whose data stops earlier: the analyst answers for the whole period the data covers
+            // (never filters to today's date, which has no rows, and never calls a recorded day "today")
+            if (coverageNote != null)
+                productNote = $"{PulseFanOut.ProductNoteOutOfCoverage} {productNote}".Trim();
             var companyId = _currentUser.CompanyId;
             var userId = _currentUser.UserId;
-            var branches = plan.Targets.Select(async target =>
+            async Task<(string Target, string Label, string Summary, List<FormatCompoundBaseDto> Chunks, string? Note, bool TimedOut)> Run(string target)
             {
                 var label = PulseSupervisor.Label(target, plan.ProductName);
                 try
@@ -667,44 +1069,105 @@ namespace ValuePulse.Backend.API.Hubs
                         var apps = await agent.ConnectedAsync(request.Connectors, ct);
                         var startedApps = DateTime.UtcNow;
                         var a = await agent.AnswerAsync(request.Query, new List<string>(), apps, s => SendReasoningStep(s), ct);
-                        return (Target: target, Label: label, Summary: a.Markdown, Chunks: ConnectorChunks(a, startedApps), Note: (string?)null);
+                        return (target, label, a.Markdown, ConnectorChunks(a, startedApps), null, false);
                     }
                     if (target == PulseSupervisor.Decisions)
                     {
                         var d = await DecisionsAnswerAsync(request.Query, new List<string>(), ct);
-                        return (Target: target, Label: label, Summary: d.Summary, Chunks: d.Chunks, Note: (string?)null);
+                        return (target, label, d.Summary, d.Chunks, null, false);
                     }
                     if (target == PulseSupervisor.Product)
                     {
-                        var c = await ExecuteSourceAgent(ProductRequest(request, plan, null), persist: false);
+                        // a follow-up ("and what about Denver?") reaches the analyst as the standalone question too
+                        var asked = string.Equals(searchQuery, request.Query, StringComparison.Ordinal) ? request : new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Research = request.Research, Connectors = request.Connectors };
+                        var c = await ExecuteSourceAgent(ProductRequest(asked, plan, null, productNote), persist: false);
                         var chunks = c?.Chunks ?? new List<FormatCompoundBaseDto>();
-                        return (Target: target, Label: label, Summary: PulseSupervisor.TextOf(chunks), Chunks: chunks, Note: (string?)null);
+                        return (target, label, PulseSupervisor.TextOf(chunks), chunks, null, false);
                     }
-                    var b = await SearchBranchAsync(target == PulseSupervisor.Web, request.Query, companyId, userId, ct);
-                    return (Target: target, Label: label, Summary: b.Summary ?? PulseSupervisor.TextOf(b.Chunks), Chunks: b.Chunks,
-                        Note: b.Chunks.Count == 0 ? $"{label} found nothing for this question." : null);
+                    // the web gets the person's question only: never company data from the other sources
+                    var b = await SearchBranchAsync(target == PulseSupervisor.Web, target == PulseSupervisor.Web ? webQuery : searchQuery, companyId, userId, ct, target == PulseSupervisor.Web ? null : searchNotes);
+                    // nothing matched: no "Nothing ... matches" section inside the combined answer, the chip says it instead
+                    if (b.Empty) return (target, label, "", new List<FormatCompoundBaseDto>(), $"{label} found nothing for this question.", false);
+                    // an answer written from documents reads as that answer (quotes, then the documents it used), not as
+                    // bare result cards: the section shows the text, then the compact sources
+                    if (b.FromDocuments && !string.IsNullOrWhiteSpace(b.Summary))
+                    {
+                        var withText = new List<FormatCompoundBaseDto>(b.Chunks);
+                        withText.Insert(b.LockedNote ? 1 : 0, new FormatMarkdownDto { Data = b.Summary });
+                        return (target, label, b.Summary, withText, null, false);
+                    }
+                    return (target, label, b.Summary ?? PulseSupervisor.TextOf(b.Chunks), b.Chunks,
+                        b.Chunks.Count == 0 ? $"{label} found nothing for this question." : null, false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Console.Error.WriteLine($"PulseIQ broadcast: {target} failed: {ex.Message}");
-                    return (Target: target, Label: label, Summary: "", Chunks: new List<FormatCompoundBaseDto>(), Note: (string?)$"{label} could not answer ({ex.Message}).");
+                    return (target, label, "", new List<FormatCompoundBaseDto>(), $"{label} could not answer.", false);
                 }
-            }).ToList();
-            var results = await Task.WhenAll(branches);
+            }
+            async Task<(string Target, string Label, string Summary, List<FormatCompoundBaseDto> Chunks, string? Note, bool TimedOut)> WithLimit(string target)
+            {
+                // the data product may run a long analysis (deep research); searches answer in seconds
+                var limit = target == PulseSupervisor.Product ? TimeSpan.FromSeconds(request.Research ? 420 : 240) : TimeSpan.FromSeconds(100);
+                var work = Run(target);
+                var finished = await Task.WhenAny(work, Task.Delay(limit, ct));
+                if (finished == work) return await work;
+                var label = PulseSupervisor.Label(target, plan.ProductName);
+                return (target, label, "", new List<FormatCompoundBaseDto>(), $"{label} took too long.", true);
+            }
 
-            await SendReasoningStep("Combining the answers...");
-            var merged = await _supervisor.SynthesizeAsync(request.Query,
-                results.Select(r => (r.Label, string.IsNullOrWhiteSpace(r.Summary) ? (r.Note ?? "") : r.Summary)).ToList(), ct);
+            var pending = plan.Targets.Select(WithLimit).ToList();
+            var results = new List<(string Target, string Label, string Summary, List<FormatCompoundBaseDto> Chunks, string? Note, bool TimedOut)>();
+            while (pending.Count > 0)
+            {
+                var done = await Task.WhenAny(pending);
+                pending.Remove(done);
+                var r = await done;
+                results.Add(r);
+                await SendReasoningStep(r.Chunks.Count > 0
+                    ? $"{PulseFanOut.SectionTitle(PulseFanOut.Section(r.Target))}: {r.Label} answered" + (pending.Count > 0 ? $" ({pending.Count} still working)" : "")
+                    : r.TimedOut ? $"{r.Label} took too long; you can ask it again on its own" : $"{r.Label} found nothing");
+            }
+
+            await SendReasoningStep("Putting it together...");
+            var answered = results.Where(r => r.Chunks.Count > 0).ToList();
+            var synthesis = answered.Count > 1 || coverageNote != null
+                ? await _supervisor.SynthesizeWithTitleAsync(request.Query,
+                    PulseFanOut.Order(answered.Select(r => r.Target), webFirst)
+                        .Select(t => answered.First(r => r.Target == t))
+                        .Select(r => (PulseFanOut.SectionTitle(PulseFanOut.Section(r.Target)) + " · " + r.Label, r.Summary)).ToList(),
+                    ct, coverageNote, webFirst)
+                : (null, null);
+            // "[Web]" / "[Acme Air Operations 360]" become source pills that link to their section
+            var merged = PulseFanOut.SourcePills(synthesis.Body,
+                answered.GroupBy(r => r.Label).ToDictionary(g => g.Key, g => g.First().Target));
 
             var builder = new AgentResponseBuilder();
-            if (!string.IsNullOrWhiteSpace(merged)) builder.WithMarkdown(merged, title: "At a glance");
-            foreach (var r in results)
+            if (coverageNote != null) builder.WithHtml(CoverageHtml(coverageNote));
+            foreach (var section in PulseFanOut.Sections(results.Select(r => (r.Target, r.Chunks.Count > 0)), webFirst))
             {
-                builder.WithHtml($"<h4 data-answer-part data-target=\"{r.Target}\">From {System.Net.WebUtility.HtmlEncode(r.Label)}</h4>"
-                    + (r.Note != null ? $"<p data-search-empty>{System.Net.WebUtility.HtmlEncode(r.Note)}</p>" : ""));
-                if (r.Chunks.Count > 0) builder.AddChunks(r.Chunks);
+                var inSection = PulseFanOut.Order(answered.Where(r => PulseFanOut.Section(r.Target) == section).Select(r => r.Target), webFirst)
+                    .Select(t => answered.First(r => r.Target == t)).ToList();
+                var headTarget = section == PulseFanOut.DataSection ? PulseSupervisor.Product : section == PulseFanOut.KnowledgeSection ? PulseSupervisor.Enterprise : PulseSupervisor.Web;
+                var title = PulseFanOut.SectionTitle(section) + (inSection.Count == 1 && section == PulseFanOut.DataSection ? $" · {inSection[0].Label}" : "");
+                builder.WithHtml($"<h4 data-answer-part data-target=\"{headTarget}\" data-section=\"{section}\">{System.Net.WebUtility.HtmlEncode(title)}</h4>");
+                foreach (var r in inSection)
+                {
+                    if (inSection.Count > 1) builder.WithHtml($"<p data-answer-from><b>From {System.Net.WebUtility.HtmlEncode(r.Label)}</b></p>");
+                    builder.AddChunks(r.Chunks);
+                }
             }
-            return new Conversation { Type = "response", Chunks = builder.Build() };
+            if (!string.IsNullOrWhiteSpace(merged))
+            {
+                builder.WithHtml("<h4 data-answer-part data-target=\"synthesis\" data-section=\"together\">Putting it together</h4>");
+                builder.WithMarkdown(merged);
+            }
+            if (answered.Count == 0)
+                builder.WithHtml($"<p data-search-empty>{System.Net.WebUtility.HtmlEncode("None of the sources found anything for this question.")}</p>");
+            return (new Conversation { Type = "response", Chunks = builder.Build() },
+                results.Where(r => r.Chunks.Count == 0 && !r.TimedOut).Select(r => r.Target).ToList(),
+                results.Where(r => r.TimedOut).Select(r => r.Target).ToList(),
+                synthesis.Title);
         }
 
         /// <summary>The web findings as one composed answer: title, date and sources, citations, story thumbnails.</summary>
@@ -723,11 +1186,17 @@ namespace ValuePulse.Backend.API.Hubs
 
         private sealed class SearchBranch
         {
+            /// <summary>nothing matched: the chunks are only the "Nothing ... matches" note</summary>
+            public bool Empty { get; set; }
+            /// <summary>the answer was written from documents (its chunks are the compact sources it used)</summary>
+            public bool FromDocuments { get; set; }
+            /// <summary>its chunks start with the "no access" note for a data product the question is about</summary>
+            public bool LockedNote { get; set; }
             public string? Summary { get; set; }
             public List<FormatCompoundBaseDto> Chunks { get; set; } = new();
         }
 
-        private async Task<SearchBranch> SearchBranchAsync(bool web, string query, long companyId, long userId, CancellationToken ct)
+        private async Task<SearchBranch> SearchBranchAsync(bool web, string query, long companyId, long userId, CancellationToken ct, string? notes = null)
         {
             using var scope = _scopes.CreateScope();
             var sp = scope.ServiceProvider;
@@ -761,7 +1230,7 @@ namespace ValuePulse.Backend.API.Hubs
                     };
             }
             else
-                return await EnterpriseAsync(router, sp.GetRequiredService<InternalSearchService>(), query, companyId, userId, ct);
+                return await EnterpriseAsync(sp, router, sp.GetRequiredService<InternalSearchService>(), query, companyId, userId, Context.User, ct, notes);
             if (docs == null || docs.Count == 0) return new SearchBranch();
             var summary = await router.SummarizeSearchResultsAsync(query, web, decision, docs, ct);
             var chunks = await sp.GetRequiredService<SearchResultsHydrator>().HydrateAndFormatAsync(docs, decision?.SearchQuery ?? query);
@@ -834,14 +1303,16 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         /// <summary>The product's analyst saved its answer before the route was known: add it, so a reopened chat keeps its route.</summary>
-        private async Task StampRouteAsync(string threadId, ConversationRoute route)
+        private async Task StampRouteAsync(string threadId, ConversationRoute? route, List<FormatCompoundBaseDto>? leading = null)
         {
             try
             {
                 var thread = await _arangoGraphService.GetVertexByKeyAsync<ThreadVertex>("Threads", threadId);
                 var last = thread?.Conversations?.LastOrDefault(c => c.Type == "response");
                 if (thread == null || last == null || thread.CompanyId != _currentUser.CompanyId) return;
-                last.Route = route;
+                if (route != null) last.Route = route;
+                // notes shown above the answer (the data doesn't reach the asked day) are kept with it
+                if (leading?.Count > 0) { last.Chunks ??= new(); last.Chunks.InsertRange(0, leading); }
                 await _arangoGraphService.UpdateVertexAsync("Threads", threadId, thread);
             }
             catch (Exception ex)
@@ -1221,8 +1692,12 @@ namespace ValuePulse.Backend.API.Hubs
         /// <summary>Work mode: each reasoning step also updates the panel's progress (the data product's analysis steps)</summary>
         private Func<string, Task>? _onStep;
 
+        // the hub's own steps of this answer (kept with the saved route, so a reopened chat shows "Searching for: …")
+        private readonly List<string> _steps = new();
+
         private async Task SendReasoningStep(string message)
         {
+            lock (_steps) { if (_steps.Count < 24 && !_steps.Contains(message)) _steps.Add(message); }
             if (_onStep != null) { try { await _onStep(message); } catch { /* progress only */ } }
             var thought = new ReasoningEvent
             {

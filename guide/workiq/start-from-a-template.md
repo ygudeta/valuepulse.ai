@@ -19,7 +19,7 @@ Templates give a new file a ready-made layout. WorkIQ has built-in **valuepulse 
 
 Inside an editor, **File › New › From a template** opens the same picker for the current file type.
 
-[//]: # "screenshot: /workiq — Choose a template dialog with Your organization and valuepulse templates sections"
+![Choose a template dialog with the Your organization and ValuePulse templates sections](../images/workiq/start-from-a-template-1.webp)
 
 ## Add an organization template
 

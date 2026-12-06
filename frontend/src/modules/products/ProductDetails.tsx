@@ -4,6 +4,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
+import { AccessNeeded, accessState } from "@modules/access/AccessNeeded";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { UserProfile } from "@modules/users/UserProfile";
@@ -29,12 +30,59 @@ export const ProductDetails: m.ClosureComponent<ProductDetails> = ({ attrs }) =>
         };
     const { entity, state, extras } = attrs,
         ontologyState = extras.ontology;
-    state.touched || state.get();
+    // the no-access view below says it plainly: no generic "no access" toast as well, and no uncaught rejection
+    // (it surfaced as "pageerror: [object Object]")
+    state.touched || state.get({ options: { background: true } }).catch(() => undefined);
+    // can this person ask for access? The 403 and /access/data/state can disagree; the panel shows the Request button
+    // only when the state allows it, so the sentence follows the same answer
+    let access: { canRequest: boolean; state: string } | null | undefined;
+    const checkAccess = () => {
+        if (access !== undefined) return;
+        access = null;
+        accessState({ productId: entity.id })
+            .then((r) => (access = { canRequest: !!r?.canRequest, state: r?.state ?? "" }))
+            .catch(() => (access = { canRequest: false, state: "not-found" }))
+            .finally(() => m.redraw());
+    };
     return {
         view: () => {
             const product = state.data,
                 ontology = ontologyState.data;
             if (!state.touched) return m(SkeletonRecord);
+            // no access to the product: say so plainly, with the way to ask for it (not "Nothing to see here")
+            if (!product && (state as any).error?.code == 403) {
+                // the server's 403 says whether the product may be named and asked for ({error:"no_access", message, canRequest})
+                const body = (state as any).error?.response ?? {};
+                checkAccess();
+                if (!access) return m(SkeletonRecord);
+                // a request already sent (or access that ended) has its own panel; only a fresh ask says "below"
+                const followUp = ["pending", "ended"].includes(access.state),
+                    bodySays = body.error == "no_access" ? !!body.canRequest : undefined,
+                    canRequest = bodySays !== false && (access.canRequest || followUp),
+                    // the 403 allows a request the state endpoint doesn't know about: its own link to the request form
+                    viaLink = !canRequest && bodySays === true && typeof body.requestUrl == "string" && body.requestUrl.startsWith("/"),
+                    hint = !canRequest && !viaLink ? $L.l6781 : followUp ? $L.l6782 : $L.l6708;
+                return (
+                    <div data-product-no-access>
+                        <h3>
+                            <i class="vp:i-[hugeicons--square-lock-02]" />
+                            {$L.l6707}
+                        </h3>
+                        <p>{typeof body.message == "string" && body.message ? `${body.message} ${hint}` : hint}</p>
+                        {viaLink ? (
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary vp:w-fit" onclick={() => m.route.set(body.requestUrl)}>
+                                {$L.l5061}
+                            </button>
+                        ) : canRequest
+                            ? m(AccessNeeded, { productId: body.productId ?? entity.id, inProduct: true, onok: () => state.get({ drop: true, options: { background: true } }).catch(() => undefined) })
+                            : (
+                                  <button type="button" class="vp:btn vp:btn-sm vp:w-fit" onclick={() => m.route.set("/products")}>
+                                      {$L.l5216}
+                                  </button>
+                              )}
+                    </div>
+                );
+            }
             if (!product) return m(NoData, { state });
             const { sla, kit, note, owner, status, approvals, certification, created, custodians, archival } = product;
             return (

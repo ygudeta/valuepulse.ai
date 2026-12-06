@@ -17,7 +17,7 @@ You can open your own recordings, recordings from meetings you were in, and reco
 
 Each card shows the length and labels such as **With camera**, **From a meeting**, **Shared with the company**, and counts of **Views** and **Comments**.
 
-[//]: # "screenshot: /collab/recordings — library with All / Mine / Shared with me tabs and recording cards"
+![Recordings library with the All, Mine and Shared with me tabs](../images/collabiq/watch-a-recording-1.webp)
 
 ## Play it
 

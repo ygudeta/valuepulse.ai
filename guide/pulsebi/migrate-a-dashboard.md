@@ -30,7 +30,7 @@ You can move a dashboard from Power BI or Tableau to PulseBI by attaching the fi
 7. Review the migration report in the build trace (see below), then check each page against the original.
 8. Click **Save**, fill in the form, and click **Save**.
 
-[//]: # "screenshot: /bi — editor chat box with a Tableau workbook attached and its summary chip"
+![Editor chat box with a Tableau workbook attached and its summary chip: 2 pages, 7 visuals, 3 formulas](../images/pulsebi/migrate-a-dashboard-1.webp)
 
 ## Read the migration report
 
@@ -40,7 +40,7 @@ The migration step in **How this dashboard was built** shows:
 - One card per original visual, with its title, type and page, and the widget that rebuilds it. A visual that wasn't rebuilt shows **Not rebuilt** and the reason.
 - How each original field maps to your data (original field → column). A note appears when the match isn't exact.
 
-[//]: # "screenshot: /bi — build trace migration step with the visual cards and field mappings"
+![Build trace migration step: 7 / 7 visuals rebuilt from airline-ops.twb, with one card per visual and its field mappings](../images/pulsebi/migrate-a-dashboard-2.webp)
 
 ## Tips
 

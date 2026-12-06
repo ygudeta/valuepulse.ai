@@ -494,6 +494,19 @@
     }
 }
 
+/* a phone: the chat box's buttons keep inside the box (the send button was pushed past its edge) */
+@container (max-width: 24rem) {
+    .ChatInput > div {
+        @apply vp:gap-1;
+    }
+    .ChatInput [data-mode-source] {
+        min-width: 0;
+    }
+    .ChatInput .vp\:btn-circle {
+        @apply vp:size-9 vp:min-h-0;
+    }
+}
+
 /** Answer context tab: product asked against, ontology used, data products read (the rest greyed) */
 [data-chunk-context] {
     @apply vp:grid vp:gap-5 vp:p-1;
@@ -1416,12 +1429,12 @@
             @apply vp:grid vp:size-5 vp:place-items-center vp:rounded-full vp:bg-base-content/8 vp:text-[10px] vp:font-semibold;
         }
     }
-    /* a broadcast answer: each source's part */
+    /* a combined answer: each source's section opens with a clear label over a divider */
     [data-answer-part] {
-        @apply vp:mt-6 vp:flex vp:items-center vp:gap-2 vp:border-t vp:border-base-content/8 vp:pt-5 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/70 vp:uppercase;
+        @apply vp:mt-6! vp:mb-0! vp:flex vp:items-center vp:gap-2.5 vp:border-t vp:border-base-content/15 vp:pt-5 vp:text-[13px] vp:font-bold vp:tracking-[0.08em] vp:text-base-content/85 vp:uppercase;
         &::before {
             content: "";
-            @apply vp:i-[hugeicons--database-01] vp:text-base vp:text-success;
+            @apply vp:i-[hugeicons--database-01] vp:shrink-0 vp:text-lg vp:text-success;
         }
         &[data-target="enterprise"]::before {
             @apply vp:i-[hugeicons--building-06] vp:text-info;
@@ -1429,6 +1442,92 @@
         &[data-target="web"]::before {
             @apply vp:i-[hugeicons--globe-02] vp:text-secondary;
         }
+        &[data-target="connectors"]::before {
+            @apply vp:i-[hugeicons--plug-socket] vp:text-accent;
+        }
+        /* the closing synthesis of a broadcast answer */
+        &[data-target="synthesis"]::before {
+            @apply vp:i-[hugeicons--ai-magic] vp:text-primary;
+        }
+    }
+    /* "From DecisionIQ" / "From <product>" inside a section */
+    [data-answer-from] {
+        @apply vp:mt-4 vp:text-[13px] vp:font-semibold vp:text-base-content/60;
+    }
+}
+
+/* combined answer: one page headline; each source's own title a level smaller */
+.ConversationList li[data-response]:has([data-answer-part]) {
+    [data-combined-title] {
+        @apply vp:mb-3;
+    }
+    [data-answer-figures][data-in-section] {
+        @apply vp:mt-3;
+        [data-answer-title] {
+            @apply vp:text-xl! vp:font-semibold!;
+        }
+    }
+    [data-answer-head] h2,
+    [data-chunk-markdown] h2 {
+        @apply vp:text-xl! vp:font-semibold!;
+    }
+    [data-answer-head] {
+        @apply vp:mt-1;
+    }
+    /* a section's label, "From …" and a source's title sit close to what they introduce */
+    .ResponseChunks > li:has([data-answer-part]) + li,
+    .ResponseChunks > li:has([data-answer-from]) + li,
+    .ResponseChunks > li:has([data-answer-head]) + li {
+        @apply vp:-mt-3;
+    }
+    [data-answer-from] {
+        @apply vp:my-0!;
+    }
+}
+/* the first section right under the chips and coverage note needs no divider gap above it */
+.ConversationList li[data-response] > .ResponseChunks:first-of-type > li:first-child [data-answer-part] {
+    @apply vp:mt-2!;
+}
+
+/* a picture that failed to load is left out */
+.ConversationList img[data-broken],
+.ConversationList li img[data-thumb][data-broken] {
+    display: none !important;
+}
+
+/* combined answer: the catalog search as a short list of linked hits */
+/* also a documents answer's own "Sources" list (data-answer-sources): the same short linked list, no overview bar */
+.ConversationList [data-search-results]:is([data-compact], [data-answer-sources]) {
+    @apply vp:gap-2;
+    [data-result-cards] {
+        @apply vp:max-w-3xl vp:gap-0 vp:overflow-hidden vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:md:grid-cols-1;
+        & > li + li {
+            @apply vp:border-t vp:border-base-content/8;
+        }
+        & > li[hidden] {
+            display: none;
+        }
+        a {
+            @apply vp:items-center vp:gap-2.5 vp:rounded-none vp:border-0 vp:bg-transparent vp:px-3 vp:py-2 vp:shadow-none vp:hover:translate-y-0 vp:hover:bg-base-content/4 vp:hover:shadow-none;
+        }
+        [data-result-icon] {
+            @apply vp:size-7 vp:rounded-md vp:text-base;
+        }
+        [data-result-body] {
+            @apply vp:flex vp:min-w-0 vp:flex-1 vp:items-baseline vp:gap-2;
+            b {
+                @apply vp:text-[14px] vp:font-medium;
+            }
+        }
+        [data-result-title] {
+            @apply vp:min-w-0 vp:shrink;
+        }
+        [data-result-meta] {
+            @apply vp:min-w-0 vp:shrink-[2] vp:truncate;
+        }
+    }
+    [data-show-more] {
+        @apply vp:w-fit vp:cursor-pointer vp:rounded-full vp:px-2 vp:py-0.5 vp:text-[13px] vp:font-medium vp:text-primary vp:hover:bg-primary/8;
     }
 }
 
@@ -1639,7 +1738,7 @@
         @apply vp:flow-root vp:border-b vp:border-base-content/8 vp:py-3;
     }
     /* the header already says where the answer came from (a broadcast keeps its line) */
-    li[data-response]:has([data-answer-head]):not(:has([data-answer-part])) [data-answer-route] {
+    li[data-response]:has([data-answer-head]):not(:has([data-answer-part])):not(:has([data-route-skipped])) [data-answer-route] {
         @apply vp:hidden;
     }
 }
@@ -1874,4 +1973,76 @@
 }
 .ChatInput [data-chat-mentions] {
     @apply vp:bottom-[calc(100%+0.4rem)];
+}
+
+/* ---------------------------------------------------------------- combined answers: one column, even rhythm (round 3) */
+/* one content width: the text column was 56rem while tiles, charts and cards ran the full chat width */
+.ConversationList li[data-response]:has([data-answer-part]) {
+    & > .ResponseChunks > li,
+    & > [data-answer-figures],
+    & > [data-answer-actions],
+    & > [data-next-steps] {
+        @apply vp:max-w-4xl;
+    }
+    & > .ResponseChunks > li > .vp\:sh-prose {
+        @apply vp:max-w-none;
+    }
+    /* a section rule sits one gap below what came before, its label close under it (was 52px above, 20px below) */
+    [data-answer-part] {
+        @apply vp:mt-1! vp:pt-4;
+    }
+}
+/* the "Not today's data" note leads straight into the first section */
+.ConversationList li[data-response] > .ResponseChunks > li:has([data-coverage-note]) + li [data-answer-part] {
+    @apply vp:mt-0!;
+}
+
+/* key figures: at most four tiles a row; labels and notes wrap to two lines instead of "TOTAL FLIGHT DISRUP…" */
+.ConversationList [data-key-figures] {
+    grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, calc((100% - 2.25rem) / 4)), 1fr));
+    li small,
+    li span {
+        @apply vp:line-clamp-2 vp:break-words vp:whitespace-normal;
+    }
+    li small {
+        @apply vp:leading-snug;
+    }
+}
+
+/* next-step cards inside an answer: the kind label and the title on their own lines ("Drill downBreak down…"),
+   and a card never narrower than ~13rem (three crushed columns on a phone): they stack instead */
+.ConversationList [data-chunk-cards] > div > button {
+    flex: 1 1 13rem;
+    min-width: 0;
+    [data-step-kind] {
+        @apply vp:mb-0.5 vp:block vp:text-[11px] vp:font-semibold vp:tracking-wide vp:text-primary vp:uppercase;
+    }
+    b {
+        @apply vp:block;
+    }
+}
+
+/* the sources pill opens over the answer, but stays under the sticky chat box (it floated over it while scrolling) */
+.ConversationList [data-sources] {
+    @apply vp:z-[2];
+}
+
+/* saved answers: what PulseIQ searched for (the live thinking steps are gone once the chat is reopened) */
+.ConversationList [data-route-steps] {
+    @apply vp:-mt-3 vp:mb-4 vp:grid vp:gap-0.5 vp:text-[12.5px] vp:text-base-content/60;
+    & > p {
+        @apply vp:flex vp:items-start vp:gap-1.5;
+        i {
+            @apply vp:mt-0.5 vp:shrink-0 vp:text-base-content/45;
+        }
+        b {
+            @apply vp:font-medium vp:text-base-content/75;
+        }
+    }
+    & > details > summary {
+        @apply vp:w-fit vp:cursor-pointer vp:text-base-content/50 vp:hover:text-primary;
+    }
+    & > details > ol {
+        @apply vp:mt-1 vp:ml-5 vp:list-decimal vp:space-y-0.5;
+    }
 }

@@ -32,10 +32,15 @@ export const ChunkInvestigation: m.ClosureComponent<{
             g.zoom = big ? 1 : n > 30 ? 0.7 : 0.85;
             g.force = {
                 ...(g.force ?? {}),
-                repulsion: big ? 520 : n > 30 ? 240 : 320,
-                edgeLength: big ? [70, 150] : [40, 100],
-                gravity: big ? 0.12 : 0.3,
+                // a small graph spreads out: its names (up to 190px, to the right) overlapped when pulled tight
+                repulsion: big ? 520 : n > 30 ? 240 : n > 16 ? 360 : 440,
+                edgeLength: big ? [70, 150] : n > 16 ? [40, 100] : [50, 110],
+                gravity: big ? 0.12 : n > 16 ? 0.3 : 0.24,
+                // laid out before it is drawn, so names that would land on each other are hidden (hover shows them);
+                // while animating, the overlap check ran on the first positions and names ended up on top of each other
+                layoutAnimation: false,
             };
+            g.labelLayout = { hideOverlap: true };
         }
         return o;
     };

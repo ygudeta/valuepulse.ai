@@ -17,7 +17,7 @@ Nothing to set up. Results depend on your access: you only see items you are all
 4. To see one group only, click its chip under the box (for example **Products** or **Tables**) or press Tab to cycle through the chips (Shift Tab to go back). **All** shows every group again.
 5. Use ↑ and ↓ to move, and Enter to open the highlighted item. Esc closes the palette.
 
-[//]: # "screenshot: / — search palette with 'on-time' typed and the Products, KPIs and Tables groups showing"
+![Search palette with on-time typed and the Products, Tables and Concepts groups](../images/data-products/find-things-with-search-1.webp)
 
 ## What you can find
 

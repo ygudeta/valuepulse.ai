@@ -430,8 +430,9 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 // result is long or cut
                 if (context.AnswerBasis != null && all.Count > 1)
                 {
-                    var stats = await WarehouseStatsAsync(context, queryModel);
-                    if (all.Count > 40 || context.AnswerBasis.Truncated) context.AnswerBasis.ResultStats = stats;
+                    // always: the text quotes the same warehouse figures the tiles show (a model adding up 20 rows
+                    // wrote 68 where the tile, over the same result, said 66)
+                    context.AnswerBasis.ResultStats = await WarehouseStatsAsync(context, queryModel);
                 }
             }
 
@@ -440,6 +441,19 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 { "user_request", emptyNote == null ? context.Message : $"{context.Message}\n\n(Note for the summary: {emptyNote} Say this first, then describe the closest results.)" },
                 { "sample_data", sampleDataJson }
             }, context) as StructuredSuggestionResult;
+
+            // the tiles agree with the text: the measure it quotes, and no tile it contradicts
+            if (context.AnswerBasis?.FigureCandidates.Count > 0 && !string.IsNullOrWhiteSpace(suggestionResult?.Summary))
+            {
+                var before = context.AnswerBasis.Figures;
+                context.AnswerBasis.Figures = AnswerFiguresCheck.Reconcile(context.AnswerBasis.FigureCandidates, suggestionResult!.Summary);
+                if (!ReferenceEquals(before, context.AnswerBasis.Figures) || before?.Total == null || before?.Max == null)
+                    _logger.LogInformation("Answer tiles matched to the text: {Measure} (total {Total}, highest {Max})",
+                        context.AnswerBasis.Figures?.Measure, context.AnswerBasis.Figures?.Total, context.AnswerBasis.Figures?.Max);
+            }
+
+            // only tiles that say something, at most four
+            if (context.AnswerBasis?.Figures != null) context.AnswerBasis.Figures = AnswerFiguresCheck.Trim(context.AnswerBasis.Figures);
 
             var finalPayload = await VisualizeAsync(queryModel, context, context.Message, title);
             finalPayload.ComplexSuggestions = suggestionResult?.SuggestionComponents ?? new List<FormatCompoundBaseDto>();
@@ -474,6 +488,10 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
 
             // C. Visual Intelligence (uses RecommendedChartType as a constraint)
             var vizContext = await _visualIntelligenceTool.AnalyzeAndMapDataForSqlExecutionAsync(queryModelWithChart, question);
+            // the chart plots the measure the headline and tiles are about (the disruptions sum, not flight_count)
+            if (vizContext?.Directive != null && context.AnswerBasis?.Figures != null
+                && AnswerFiguresCheck.AlignChart(vizContext.Directive, context.AnswerBasis.Figures, queryModel.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new List<string>()))
+                _logger.LogInformation("Answer chart aligned to the tiles' measure: {Measure}", context.AnswerBasis.Figures.Measure);
 
             // D. Visualization
             await context.ReportProgressAsync("Building visualizations...", "working", null);
@@ -651,10 +669,9 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
             var measures = cols.Select((c, i) => (c.Name, i))
                 .Where(c => !string.IsNullOrWhiteSpace(c.Name) && !SkipStat.IsMatch(c.Name) && rows.Take(50).All(r => c.i < r.Count && (r[c.i] == null || Num(r[c.i]))))
                 .Select(c => c.Name).ToList();
-            // the answer's own metric first ("Flight cancellation rate" -> cancellation_rate), then the rest
-            var metricWords = System.Text.RegularExpressions.Regex.Split((context.AnswerBasis?.Metric ?? "").ToLowerInvariant(), "[^a-z0-9]+").Where(w => w.Length > 2).ToHashSet();
-            int Overlap(string n) => System.Text.RegularExpressions.Regex.Split(n.ToLowerInvariant(), "[^a-z0-9]+").Count(metricWords.Contains);
-            measures = measures.OrderByDescending(Overlap).Take(2).ToList();
+            // the measure the result is ranked by (what the text will talk about), then the answer's own metric
+            // ("Flight disruptions" -> disrupted_flights, word stems), then the rest
+            measures = AnswerFiguresCheck.OrderMeasures(measures, context.AnswerBasis?.Metric, sql).Take(3).ToList();
 
             var platform = (context.Connection?.PlatformName ?? "").ToLowerInvariant();
             string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("spark")
@@ -686,8 +703,44 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
                 var count = V("vp_rows");
                 if (context.AnswerBasis != null && count != null && context.AnswerBasis.Truncated)
                     context.AnswerBasis.Total ??= (long)count.Value;
-                if (context.AnswerBasis != null && first != null)
+                if (context.AnswerBasis != null) context.AnswerBasis.FigureCandidates = new List<AnswerFigures>();
+                // a ranking by the SUM of two result columns ("cancelled + delayed arrivals"): the text talks about that
+                // sum (90 disruptions, Sep 2 highest with 16), which no column holds, so it gets its own candidate below
+                var sumCols = AnswerFiguresCheck.RankedBySum(sql);
+                if (sumCols != null && !sumCols.All(c => cols.Any(x => string.Equals(x.Name, c, StringComparison.OrdinalIgnoreCase)))) sumCols = null;
+                var metricHead = AnswerFiguresCheck.MetricHead(context.AnswerBasis?.Metric);
+                var compositeName = sumCols == null ? null
+                    : metricHead.Length > 0 ? metricHead
+                    : string.Join(" + ", sumCols.Select(c => c.Replace('_', ' ')));
+                // only the measure the metric is about says what the metric counts (a "delayed arrival count" tile must
+                // never read "cancelled plus delayed arrivals")
+                var definitionOwner = AnswerFiguresCheck.DefinitionOwner(measures, context.AnswerBasis?.Metric, compositeName);
+                // the query's own row limit was reached ("top 20"): its sums describe those rows only, so no total tile
+                var own = ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient.OuterRowLimit(sql);
+                long? topN = own.HasLimit && own.Limit is long lim && lim < PageCap && rows.Count >= lim ? lim : null;
+                // rows of a finer grain than the entity named ("flight date" while each row is a date AND a route)
+                var labelColsAll = cols.Select((c, i) => i).Where(i => rows.Take(20).All(r => i < r.Count && r[i] != null && !Num(r[i]))).ToList();
+                string? rowsLabel = null;
+                if (labelColsAll.Count >= 2 && context.AnswerBasis != null)
                 {
+                    var entityStems = AnswerFiguresCheck.Stems(context.AnswerBasis.Entity ?? "");
+                    var uncovered = labelColsAll.Where(i => !AnswerFiguresCheck.Stems((cols[i].Name ?? "").Replace('_', ' ')).Any(entityStems.Contains)).ToList();
+                    if (uncovered.Count > 0)
+                        rowsLabel = string.Join(" and ", labelColsAll.Take(3).Select(i => (cols[i].Name ?? "").Replace('_', ' ').Trim()));
+                }
+                else if (labelColsAll.Count == 1 && context.AnswerBasis != null
+                         && AnswerFiguresCheck.GroupingEntity(context.AnswerBasis.Entity, cols[labelColsAll[0]].Name) is { } grouping)
+                {
+                    // the result is grouped by something else than the entity the basis names (a follow-up "and Denver?"
+                    // grouped by route while the basis still said "flight date"): the tiles and coverage say what the rows are
+                    context.AnswerBasis.Entity = grouping;
+                    context.AnswerBasis.Total = null;
+                    context.AnswerBasis.AppearsWhen = null;
+                }
+                foreach (var measure in context.AnswerBasis != null ? measures : new List<string>())
+                {
+                    var first0 = first;
+                    first = measure;
                     // the measure's own name and format, and which rows hold its highest and lowest value
                     var fi = cols.FindIndex(c => c.Name == first);
                     var labelCols = cols.Select((c, i) => i).Where(i => i != fi && rows.Take(20).All(r => i < r.Count && r[i] != null && !Num(r[i]))).Take(2).ToList();
@@ -706,8 +759,12 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
                     var isRate = System.Text.RegularExpressions.Regex.IsMatch(first.Replace('_', ' '), @"\b(rate|share|ratio|pct|percent|percentage|factor)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                     var isMoney = System.Text.RegularExpressions.Regex.IsMatch(first.Replace('_', ' '), @"\b(revenue|sales|cost|price|fare|spend|profit|income|amount)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                     var max = V(first + "__max");
-                    context.AnswerBasis.Figures = new AnswerFigures
+                    var metricStems = AnswerFiguresCheck.Stems(context.AnswerBasis!.Metric ?? "");
+                    var isMetric = metricStems.Count > 0 && AnswerFiguresCheck.Stems(first.Replace('_', ' ')).Any(metricStems.Contains);
+                    var figures = new AnswerFigures
                     {
+                        // the tile says what it counts when the metric defines it ("cancelled + diverted flights")
+                        Definition = isMetric && string.Equals(first, definitionOwner, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(context.AnswerBasis.Measure) ? context.AnswerBasis.Measure : null,
                         Measure = name.Length == 0 ? first : char.ToUpperInvariant(name[0]) + name[1..],
                         Format = isRate ? (max is <= 1.0001 ? "percent" : "percent100") : isMoney ? "currency" : "number",
                         Rows = (long)(count ?? rows.Count),
@@ -718,9 +775,40 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
                         Max = max,
                         MinLabel = context.AnswerBasis.Truncated ? null : LabelAt(V(first + "__min")),
                         MaxLabel = LabelAt(max),
-                        Top5Share = isRate || (count ?? 0) <= 5 ? null : V(first + "__top5") / V(first + "__total"),
+                        // the top-5 share is computed for the ranking measure only
+                        Top5Share = isRate || (count ?? 0) <= 5 || first != first0 ? null : V(first + "__top5") / V(first + "__total"),
                     };
+                    figures.Columns = new List<string> { first };
+                    context.AnswerBasis.FigureCandidates.Add(figures);
+                    first = first0;
                 }
+                string? compositeStats = null;
+                if (context.AnswerBasis != null && sumCols != null && compositeName != null && !context.AnswerBasis.Truncated)
+                {
+                    var idx = sumCols.Select(c => cols.FindIndex(x => string.Equals(x.Name, c, StringComparison.OrdinalIgnoreCase))).ToList();
+                    var lc = labelColsAll.Take(2).ToList();
+                    var perRow = rows.Where(r => idx.All(i => i < r.Count && Num(r[i])))
+                        .Select(r => (Label: lc.Count == 0 ? null : string.Join(" → ", lc.Select(i => r[i]?.ToString()).Where(x => !string.IsNullOrWhiteSpace(x))),
+                                      Value: idx.Sum(i => double.Parse(r[i]!.ToString()!.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture))))
+                        .ToList();
+                    if (perRow.Count == rows.Count && AnswerFiguresCheck.Composite(char.ToUpperInvariant(compositeName[0]) + compositeName[1..], context.AnswerBasis.Measure, perRow) is { } comp)
+                    {
+                        // first: ties with a single column go to the measure the answer ranks by
+                        comp.Columns = sumCols.ToList();
+                        context.AnswerBasis.FigureCandidates.Insert(0, comp);
+                        compositeStats = $"{compositeName} ({string.Join(" + ", sumCols)} per row): total {F(comp.Total)}, average {F(comp.Average)}, min {F(comp.Min)} ({comp.MinLabel}), max {F(comp.Max)} ({comp.MaxLabel})";
+                    }
+                }
+                if (context.AnswerBasis != null)
+                    foreach (var c in context.AnswerBasis.FigureCandidates)
+                    {
+                        c.RowsLabel = rowsLabel;
+                        if (topN == null) continue;
+                        // "Total flight count 51" over the top 20 rows reads as every flight: only highest and average stay
+                        c.TopN = topN;
+                        c.Total = null; c.Top5Share = null; c.Min = null; c.MinLabel = null;
+                    }
+                if (context.AnswerBasis != null) context.AnswerBasis.Figures = context.AnswerBasis.FigureCandidates.FirstOrDefault();
                 var parts = measures.Select(mName =>
                 {
                     var total = V(mName + "__total");
@@ -729,7 +817,10 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
                     if (top5 != null && total is > 0) text += $", top 5 rows hold {F(top5)} ({F(top5 / total * 100)}%)";
                     return text;
                 });
-                var stats = $"Computed in the warehouse over the FULL result ({F(count)} rows, no row limit): " + string.Join("; ", parts) + ". Use these figures for totals, averages and shares.";
+                var tiles = context.AnswerBasis?.Figures is { } tf ? $" The key-figure tiles above the answer show {tf.Measure.ToLowerInvariant()}{(tf.Definition != null ? $" ({tf.Definition})" : "")}: when you give a total or the highest row, use that measure's figures here and name the measure (e.g. 'cancelled flights' vs 'disruptions')." : "";
+                if (compositeStats != null) parts = new[] { compositeStats }.Concat(parts);
+                var scope = topN != null ? $" The query keeps only its top {topN} rows: these totals describe those {topN} rows, not everything; say \"in the top {topN}\" when you quote a total." : "";
+                var stats = $"Computed in the warehouse over the FULL result ({F(count)} rows, no row limit): " + string.Join("; ", parts) + ". Use these figures for totals, averages and shares; never add rows up yourself." + scope + tiles;
                 _logger.LogInformation("Answer figures from the warehouse: {Stats}", stats);
                 return stats;
             }

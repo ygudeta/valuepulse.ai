@@ -23,7 +23,7 @@ A scenario starts from a template that describes one kind of decision. DecisionI
 6. Select **Create scenario** on the template you want, for example **Airline disruption recovery**.
 7. The scenario opens on the **Setup** view. Change the name at the top if you want, for example "Florida hurricane – Tampa ground stop".
 
-[//]: # "screenshot: /decisioniq/:id/new — template gallery with fit labels and Create scenario buttons"
+![Template gallery with how many required datasets each template found and Create scenario buttons](../images/decisioniq/create-a-scenario-1.webp)
 
 ## Check the data mapping
 
@@ -38,7 +38,7 @@ Under **Data from the ontology**, each dataset the template needs (for example *
 
 > **Note:** **Run** stays disabled with the message "Bind every required dataset and field first." until every required dataset and field has a column.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Setup view, a dataset card with Ontology entity, Field and Source columns"
+![Setup view with the Flights dataset card showing Field, Column and Source, and the Ontology entity picker](../images/decisioniq/create-a-scenario-2.webp)
 
 ## What happens next
 

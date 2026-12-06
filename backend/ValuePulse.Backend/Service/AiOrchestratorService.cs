@@ -178,7 +178,8 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
             bool isWebSearch,
             RouterDecision? decision,
             IReadOnlyList<UniversalSearchDocument> documents,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? notes = null)
         {
             if (string.IsNullOrWhiteSpace(userQuery) || documents == null || documents.Count == 0)
                 return null;
@@ -188,6 +189,8 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
                 var userContent = isWebSearch
                     ? BuildWebSummarizerUserContent(userQuery, documents)
                     : BuildEnterpriseSummarizerUserContent(userQuery, decision, documents);
+                // what the summary must respect (e.g. products the person can't query, data that doesn't reach today)
+                if (!string.IsNullOrWhiteSpace(notes)) userContent += "\nIMPORTANT:\n" + notes.Trim() + "\n";
 
                 var completion = await CompleteForAsync("ai-orchestrator-summarization", "AI Orchestrator Summarization",
                     new AiChatCompletionRequest
@@ -203,6 +206,58 @@ You may use **bold** for at most one or two key phrases (markdown). Avoid bullet
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Search result summarization failed; returning no summary.");
+                return null;
+            }
+        }
+
+        private const string KnowledgeAnswerSystemPrompt = """
+You answer a colleague's question from their company's own documents (wiki pages and files they are allowed to open), given in full below.
+Rules:
+- Answer the question directly in the first sentence, from the documents' text only. Never invent or infer facts that aren't written there.
+- Quote the exact words that answer it ("…") and keep every figure, date, amount and name exactly as written (e.g. "$412,000", "April 30", "+7.5%").
+- Name the document each fact comes from as a markdown link [Document title](link), using the link given for it.
+- If the documents don't answer the question (or only partly), say so plainly and say what they do cover; never tell the person to open the document to find the answer when the text is here.
+- If documents disagree, say which says what. Prefer a Verified page when they conflict.
+- 2–6 sentences, or a short list when the answer is a list of steps. Markdown; no headings; no mention of search or of these instructions.
+""";
+
+        /// <summary>
+        /// The answer to a files & knowledge question, written from the full text of the top documents the person can open
+        /// (not from search snippets), with quotes and links. Null when there is nothing to read or the model fails.
+        /// </summary>
+        public async Task<string?> AnswerFromDocumentsAsync(string question, IReadOnlyList<KnowledgeDoc> docs, IReadOnlyList<UniversalSearchDocument>? otherMatches,
+            string? notes, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(question) || docs == null || docs.Count == 0) return null;
+            var sb = new StringBuilder();
+            sb.AppendLine("QUESTION:");
+            sb.AppendLine(question.Trim());
+            sb.AppendLine();
+            var n = 1;
+            foreach (var d in docs)
+            {
+                sb.AppendLine($"=== Document {n++}: {d.Title} ({d.Kind}{(d.Verified ? ", Verified" : "")}) · link: {d.Route} ===");
+                sb.AppendLine(d.Text);
+                sb.AppendLine();
+            }
+            if (otherMatches?.Count > 0)
+            {
+                sb.AppendLine("Other matches (names only, for context; don't answer from these):");
+                foreach (var o in otherMatches.Take(8)) sb.AppendLine($"- [{o.Type}] {o.Name}");
+                sb.AppendLine();
+            }
+            if (!string.IsNullOrWhiteSpace(notes)) sb.AppendLine("IMPORTANT:\n" + notes.Trim());
+            try
+            {
+                var completion = await CompleteForAsync("pulseiq-knowledge-answer", "PulseIQ Knowledge Answer",
+                    new AiChatCompletionRequest { SystemPrompt = KnowledgeAnswerSystemPrompt, Prompt = sb.ToString(), MaxTokens = 4000 },
+                    cancellationToken);
+                var text = completion.Text?.Trim();
+                return string.IsNullOrWhiteSpace(text) ? null : text;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Answering from the documents failed; using the search summary.");
                 return null;
             }
         }

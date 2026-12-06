@@ -154,9 +154,16 @@ namespace Valuepulse.Backend.Agents.Tools
             if (dimCount == 1 && metricCount >= 1 && TimePartName.IsMatch(dims[0].Name ?? ""))
                 return "bar";
 
-            // 6. Multi-metric radar (before scatter/bubble so it's reachable)
-            if (metricCount >= 3 && dimCount <= 1 && rowCount <= 20)
+            // 6. Multi-metric radar: only a few items on measures of one scale (before scatter/bubble so it's reachable).
+            // A ranking of many categories across measures ("20 airports by cancelled, diverted, disruptions") is a
+            // sorted bar, never a radar or a bubble of counts with different sizes.
+            if (metricCount >= 3 && dimCount <= 1 && ChartShapeHeuristics.RadarFits(classified, rows))
                 return "radar";
+            if (dimCount == 1 && metricCount >= 3)
+                return "bar";
+            // two counts per category (cancelled and diverted by airport) are a comparison of the same unit: bars
+            if (dimCount == 1 && metricCount == 2 && rowCount <= 40 && SameScale(classified, rows, 20))
+                return "bar";
 
             // 7. Correlation / Scatter / Bubble
             if (dimCount <= 1 && metricCount >= 2)
@@ -198,6 +205,17 @@ namespace Valuepulse.Backend.Agents.Tools
             if (rowCount > 50) return "table";
 
             return "table";
+        }
+
+        /// <summary>The metrics' largest values are within <paramref name="ratio"/>x of each other.</summary>
+        private static bool SameScale(List<ClassifiedColumn> classified, List<List<object>> rows, double ratio)
+        {
+            var peaks = classified.Select((c, i) => (c, i)).Where(x => x.c.Classification == ColumnClass.Metric)
+                .Select(x => rows.Select(r => x.i < r.Count ? TryParseDouble(r[x.i]) : double.NaN).Where(v => !double.IsNaN(v)).Select(Math.Abs).DefaultIfEmpty(0).Max())
+                .ToList();
+            if (peaks.Count < 2 || peaks.Min() <= 0) return false;
+            if (classified.Where(c => c.Classification == ColumnClass.Metric).Select(c => c.IsPercent).Distinct().Count() > 1) return false;
+            return peaks.Max() / peaks.Min() <= ratio;
         }
 
         private static bool HasBidirectionalLinks(List<List<object>> rows, int srcIdx, int tgtIdx)

@@ -193,6 +193,11 @@ namespace Valuepulse.Backend.Agents.Tools
                 sb.AppendLine();
             }
 
+            // standard metrics computed from columns are answerable: a missing flag column is never a reason to refuse
+            // (the chat said "can't say" while the Work brief computed on-time 80.5% = 338 of 420 operated flights)
+            sb.AppendLine("Standard metrics derived from columns ARE answerable: compute them instead of saying the data has no such field. Use the company's definition above when there is one; otherwise the standard one, and state it in 'assumptions': on-time rate = share of operated (not cancelled) flights with arrival delay <= 15 minutes; cancellation rate = cancelled flights / all scheduled flights; delay rate = operated flights with arrival delay > 15 minutes / operated flights; load factor = passengers / seats. A benchmark that isn't in the data (an industry or national average) is simply not part of the SQL: answer the company's own figure.");
+            sb.AppendLine();
+
             // ---- DIALECT RULES (softened language expected) ----
             if (!string.IsNullOrWhiteSpace(dialectRules))
             {

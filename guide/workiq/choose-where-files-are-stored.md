@@ -28,7 +28,7 @@ By default WorkIQ keeps files on the valuepulse server. An admin can point WorkI
 
 Storage connections hold files only. valuepulse doesn't read metadata from them like it does for databases.
 
-[//]: # "screenshot: /connections — Add Connection dialog with Platform set to Amazon S3 and the Resource fields"
+![Add Connection dialog with Platform set to Amazon S3 and the Bucket, Region and folder fields](../images/workiq/choose-where-files-are-stored-1.webp)
 
 ## Choose the destination
 
@@ -40,7 +40,7 @@ Storage connections hold files only. valuepulse doesn't read metadata from them 
 
 You can also get here from WorkIQ: select **Manage storage** under the **Storage** meter in the left rail.
 
-[//]: # "screenshot: /connections — WorkIQ storage card expanded with Cloud storage selected and a connection chosen"
+![WorkIQ storage card expanded with Cloud storage (S3 or ADLS) selected](../images/workiq/choose-where-files-are-stored-2.webp)
 
 ## What happens next
 

@@ -20,7 +20,7 @@ A run reads the scenario's columns from the source, builds the optimisation mode
 
 Only one run of a scenario can go at a time. If a colleague (or PulseIQ) runs the scenario while you have it open, you see **New run.** with **Show it** when you come back to the tab.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Running banner with the phase and 4-step progress bar"
+![Running banner with the elapsed time, the phase and the 4-step progress bar](../images/decisioniq/run-a-scenario-1.webp)
 
 ## Read the results
 
@@ -41,7 +41,7 @@ From top to bottom, the **Results** view shows:
 
 Warnings from the solver appear in a yellow box above the charts.
 
-[//]: # "screenshot: /decisioniq/:id/:scenario — Results view with headline 'saves $…', KPI tiles and the flight decisions table"
+![Results view with the run timeline, the headline saving and the KPI tiles](../images/decisioniq/run-a-scenario-2.webp)
 
 ## What-if versus optimisation
 

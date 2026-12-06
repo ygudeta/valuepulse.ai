@@ -17,7 +17,7 @@ A query you write in Explorer lives only in its tab until you save it. Saved que
 3. Turn on **Pin query** if you want it to open each time you open Explorer.
 4. Click **Save**.
 
-[//]: # "screenshot: /explorer — Save query dialog with Name, Description and Pin query"
+![Save query dialog with Pin query, Name and Description](../images/data-products/save-and-reuse-queries-1.webp)
 
 Once the query is saved, grid steps you add to the result (calculated columns, filters, hidden columns, grouping) are saved with it automatically and restored when you open it again. Steps you added before the first save are stored the next time you change the grid.
 

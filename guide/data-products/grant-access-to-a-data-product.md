@@ -36,7 +36,7 @@ Each change is recorded in the audit log with who made it and the old and new se
 
 > **Note:** A new product starts as **Company** if it is **Internal**, and as **Restricted** if it is **Confidential** or **Restricted** or one of its tables has columns classified as PII. If your company keeps new data products closed by default, every new product starts as **Restricted**. Admins set this under **Access Management** › **Data access** › **Default access for new data products**.
 
-[//]: # "screenshot: /products — Permissions tab with the General access card and the Who can open it selector"
+![Permissions tab with the General access card and the Who can open it selector](../images/data-products/grant-access-to-a-data-product-1.webp)
 
 ## Give access to people or roles
 
@@ -60,7 +60,7 @@ Each change is recorded in the audit log with who made it and the old and new se
 8. Check **What will happen**. It lists, in plain words, what the people will and won't be able to do, and the date access ends automatically.
 9. Click **Grant access**.
 
-[//]: # "screenshot: /products — Grant access dialog with a person picked, Analyst selected and the What will happen preview"
+![Grant access dialog with a person picked, Analyst selected and the What will happen preview](../images/data-products/grant-access-to-a-data-product-2.webp)
 
 > **Note:** **Delete product** is never part of a level. You must pick it under **Custom** on purpose.
 

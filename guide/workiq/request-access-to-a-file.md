@@ -24,7 +24,7 @@ WorkIQ doesn't confirm whether the file exists, so the message is the same for a
 3. In **Ask the owner for access**, choose **Edit** or **Comment** (viewers only), add a **Message (optional)**, and select **Send request**.
 4. The button changes to **Request sent**.
 
-[//]: # "screenshot: /workiq/file/:id — viewer header with the View only chip and Request edit access button"
+![Viewer header with the View only chip and the Request edit access button](../images/workiq/request-access-to-a-file-1.webp)
 
 ## What happens next
 

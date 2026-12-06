@@ -297,8 +297,8 @@ export const pickType = (p: Profile, firstRows: Array<Record<string, unknown>>):
     // 5c. one row per measure: a comparison table
     if (d0 && /^(metric|measure|kpi|indicator|statistic|stat)(_name)?$/i.test(d0.name))
         return { type: "table", measures: m, reason: $L.l2570 };
-    // 6. several measures in one unit on a few categories: radar
-    if (metrics.length >= 3 && dimCount == 1 && d0 && p.rows <= 12 && new Set(m.map(unitOf)).size == 1)
+    // 6. several measures in one unit on a few categories (8 at most; a longer ranking is a sorted bar): radar
+    if (metrics.length >= 3 && dimCount == 1 && d0 && p.rows >= 3 && p.rows <= 8 && new Set(m.map(unitOf)).size == 1)
         return { type: "radar", x: d0.name, measures: m.slice(0, 6), reason: $L.l2571 };
     // 7. correlation
     if (dimCount <= 1 && metrics.length >= 2 && (!d0 || d0.distinct > 30))

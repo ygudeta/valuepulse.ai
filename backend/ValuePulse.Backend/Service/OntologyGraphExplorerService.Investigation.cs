@@ -759,6 +759,10 @@ RULES
   pull in unrelated rows.
 - If part of the question is NOT recorded in any column (e.g. no column records rebooking), list it in notInData
   and, if a close proxy exists, use it and name it as a proxy in reading. Never pretend a proxy is the real thing.
+- A standard metric that is computed FROM columns is in the data, not a proxy and not notInData: on-time rate = share of
+  operated (not cancelled) flights whose arrival delay is 15 minutes or less; cancellation rate = cancelled / all flights;
+  load factor = passengers / seats. The company's glossary or KPI definition wins when it has one. Never list such a
+  metric as missing because no flag column exists.
 - If nothing in the catalog can answer the question, return ""steps"": [] and explain in notInData.
 - ""restricted"" columns exist but this person may not see them: never use them; if the question needs one, say in notInData
   that it is restricted to the product's owners (not that it isn't recorded).

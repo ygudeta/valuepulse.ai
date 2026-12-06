@@ -13,7 +13,7 @@ The **Visualization** section of the widget editor shows the chart types as tile
 4. Click a tile to switch the widget to that type. A tile marked **Best fit** suits your data best. Click **Choose for me** to switch to the best fit in one click.
 5. Fill the field slots under **Data**, then click **Apply**.
 
-[//]: # "screenshot: /bi — Visualization tiles with a Best fit badge and the 'needs' line under them"
+![Visualization tiles with Bar marked Best fit and the line saying what Bar needs](../images/pulsebi/choose-a-chart-type-1.webp)
 
 ## Warnings
 

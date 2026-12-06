@@ -22,6 +22,55 @@ type AuditEvent = {
     ip?: string;
     requestId?: string;
 };
+/** PulseIQ's sources by the names people see in the chat */
+const sourceName = (t: string) => {
+    const [kind, id] = t.trim().split(/\s+/);
+    const name: Record<string, string> = { product: $L.l6700, enterprise: $L.l6701, web: $L.l6702, connectors: $L.l6603, decisions: $L.l6604 };
+    return (name[kind] ?? kind) + (kind == "product" && id ? ` (#${id})` : "");
+};
+/**
+ * A chat.sources row says which sources the question was asked of, which were skipped and which found nothing
+ * ("asked: product 304, web; skipped: enterprise"): shown as readable lines under the resource.
+ */
+const sourcesOf = (detail: string) => {
+    // newer rows: JSON {"_name", "asked", "skipped", "foundNothing", "why"} with readable source names already
+    let parts: Array<[string, string]> = [];
+    try {
+        const d = JSON.parse(detail);
+        if (d && typeof d == "object")
+            parts = (["asked", "skipped", "foundNothing", "why"] as const).filter((k) => d[k]).map((k) => [k, String(d[k])]);
+    } catch {
+        // older rows: "asked: product 304, web; skipped: enterprise"
+        parts = detail
+            .split(";")
+            .map((p) => p.split(":"))
+            .filter((p) => p.length == 2)
+            .map(([k, v]) => [k.trim() == "found nothing" ? "foundNothing" : k.trim(), v.split(",").map(sourceName).join(", ")]);
+    }
+    if (!parts.length) return null;
+    const label: Record<string, string> = { asked: $L.l6711, skipped: $L.l6712, foundNothing: $L.l6601, why: $L.l6716 };
+    return (
+        <span data-audit-sources>
+            {parts.map(([k, v]) => (
+                <span data-audit-source={k}>
+                    <b>{label[k] ?? k}</b> {v}
+                </span>
+            ))}
+        </span>
+    );
+};
+
+/** a JSON detail's "_name" (the chat's title) names the resource when the row has no name of its own */
+const detailName = (detail?: string) => {
+    if (!detail?.startsWith("{")) return undefined;
+    try {
+        const n = JSON.parse(detail)?._name;
+        return typeof n == "string" && n ? n : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 type Facets = { channels: Array<string>; kinds: Array<string>; actions: Array<string>; people: Array<{ id: string; name: string; kind: string }> };
 
 const api = <T,>(url: string): Promise<T> => $U.http.query<any>({ url, method: "GET", background: true } as any) as Promise<T>;
@@ -162,7 +211,8 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                         <code>{e.action}</code>
                                     </td>
                                     <td>
-                                        <small>{e.kind}</small> {e.resourceName ?? e.resourceId}
+                                        <small>{e.kind}</small> {e.resourceName ?? detailName(e.detail) ?? <span data-resource-id title={e.resourceId}>{e.resourceId}</span>}
+                                        {e.action == "chat.sources" && e.detail && sourcesOf(e.detail)}
                                     </td>
                                     <td>
                                         <span data-outcome={e.allowed ? "allowed" : "denied"}>{e.allowed ? $L.l5553 : $L.l5554}</span>

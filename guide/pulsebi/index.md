@@ -9,7 +9,7 @@ PulseBI is where you build and read dashboards (boards) on your company's data p
 
 Click **PulseBI** in the top bar. The dashboards page opens at `/bi`. Each dashboard opens at `/bi/<id>`.
 
-[//]: # "screenshot: /bi — PulseBI dashboards page with Recently viewed, the scope tabs and the grid of dashboard cards"
+![PulseBI dashboards page with Recently viewed, the scope tabs and dashboard cards](../images/pulsebi/index-1.webp)
 
 The dashboards page shows:
 

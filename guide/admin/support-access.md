@@ -19,7 +19,7 @@ Support access lets the valuepulse provider team into your organization as an ad
 
 The status line now reads *Access is granted until* a date and time, with who granted it and your note.
 
-[//]: # "screenshot: /access/support — Support access with duration buttons, note and the granted status"
+![Support access granted, with duration buttons and note](../images/admin/support-access-1.webp)
 
 ## Revoke support access
 

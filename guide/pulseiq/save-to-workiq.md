@@ -24,7 +24,7 @@ description: "Save a PulseIQ answer or a Work file to your WorkIQ drive, where y
 3. To save it in another format, select the arrow next to **Save to WorkIQ** ("Save in another format") and pick a format under **Save to WorkIQ as**, for example **PDF**.
 4. Wait for "Saved to WorkIQ: *file name*". The button changes to **Open in WorkIQ**.
 
-[//]: # "screenshot: / — the Work panel header with Save to WorkIQ and its format menu open"
+![Work panel header with Save to WorkIQ and its format menu open](../images/pulseiq/save-to-workiq-1.webp)
 
 ## Where the file goes
 

@@ -12,7 +12,7 @@ The ontology describes a 360 product in business terms: the things it is about (
 
 The ontology opens as a full graph. Only 360 products have an ontology. A small preview also appears on the product's **Details** tab.
 
-[//]: # "screenshot: /products — Ontology dialog for 'US Airline Operations 360' with the entity graph and the header buttons"
+![Ontology dialog for Acme Air Operations 360 with the entity graph and the header buttons](../images/ontology/index-1.webp)
 
 The header shows:
 

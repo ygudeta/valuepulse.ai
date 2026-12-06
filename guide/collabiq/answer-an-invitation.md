@@ -19,7 +19,7 @@ You can answer from three places:
 
 The organizer sees your answer. In the event details, the guest list shows each person's answer (**Yes**, **No**, **Maybe** or **Awaiting**) and a count of how many said yes.
 
-[//]: # "screenshot: /collab/calendar?event=… — event details with Going?, the guest list, Join with CollabIQ video and Prep me"
+![Event details with Join with CollabIQ video, Prep me, the guest list and Going?](../images/collabiq/answer-an-invitation-1.webp)
 
 ## Prepare with "Prep me"
 

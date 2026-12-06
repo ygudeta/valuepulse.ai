@@ -24,7 +24,7 @@ A **Restricted** product that isn't hidden still shows its name, description, ow
 
 If the product has a domain, the card also lists the domain's groups and whether they **Can find** or **Can read data**. To change those, see [Manage domains](manage-domains.md).
 
-[//]: # "screenshot: product Permissions tab — General access card with Who can open it, Sensitivity and Who can find it selectors"
+![General access card on the Permissions tab](../images/admin/grant-data-access-1.webp)
 
 ## Give access to people or roles
 
@@ -47,7 +47,7 @@ If the product has a domain, the card also lists the domain's groups and whether
 
 > **Note:** Grants only add access. Adding the first grant or removing the last one never changes **Who can open it**. To limit a product to specific people, set it to **Restricted**.
 
-[//]: # "screenshot: product Permissions tab — Grant access dialog on the What they can do step"
+![Grant access dialog with What they can do](../images/admin/grant-data-access-2.webp)
 
 ## Set the default for new data products
 

@@ -26,7 +26,7 @@ You can also use the **PulseIQ** menu in the editor. It lists ready-made actions
 
 **Show the PulseIQ panel** and **Ask something else** are at the bottom of the menu.
 
-[//]: # "screenshot: /workiq/file/:id — document with the Ask PulseIQ panel open, showing starter prompts"
+![Document with the PulseIQ co-author panel open, showing starter prompts](../images/workiq/ask-pulseiq-in-a-file-1.webp)
 
 ## Ask or write
 

@@ -21,7 +21,6 @@ using Microsoft.AspNetCore.Mvc;
 using ValuePulse.Backend.Models.API.BI.Input;
 using ValuePulse.Backend.API.Hubs.Mapper;
 using ValuePulse.Backend.Models.Graph.Semantic;
-using NuGet.Packaging;
 using Valuepulse.Backend.Agents.Agents.Sql;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.API.Services.Auth;

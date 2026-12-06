@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.13.35828.75
@@ -14,8 +14,6 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValuePulse.Backend.Shared", "ValuePulse.Backend.Shared\ValuePulse.Backend.Shared.csproj", "{9C0DA358-1D42-440B-A259-A7AF09CC06F7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValuePulse.Backend.Connectors", "ValuePulse.Backend.Connectors\ValuePulse.Backend.Connectors.csproj", "{B32CF130-09BE-4F32-9E11-EE01BB62CE74}"
-EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValuePulse.Backend.TestConsole", "ValuePulse.Backend.TestConsole\ValuePulse.Backend.TestConsole.csproj", "{25CDCC34-7E25-47B9-BD21-E32F89E3A368}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ValuePulse.Backend.Bus", "ValuePulse.Backend.Bus\ValuePulse.Backend.Bus.csproj", "{A65B8185-0590-4E0D-BCFC-E15E1E35C8A3}"
 EndProject
@@ -111,18 +109,6 @@ Global
 		{B32CF130-09BE-4F32-9E11-EE01BB62CE74}.Release|x64.Build.0 = Release|Any CPU
 		{B32CF130-09BE-4F32-9E11-EE01BB62CE74}.Release|x86.ActiveCfg = Release|Any CPU
 		{B32CF130-09BE-4F32-9E11-EE01BB62CE74}.Release|x86.Build.0 = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|x64.Build.0 = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Debug|x86.Build.0 = Debug|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|Any CPU.Build.0 = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|x64.ActiveCfg = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|x64.Build.0 = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|x86.ActiveCfg = Release|Any CPU
-		{25CDCC34-7E25-47B9-BD21-E32F89E3A368}.Release|x86.Build.0 = Release|Any CPU
 		{A65B8185-0590-4E0D-BCFC-E15E1E35C8A3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{A65B8185-0590-4E0D-BCFC-E15E1E35C8A3}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A65B8185-0590-4E0D-BCFC-E15E1E35C8A3}.Debug|x64.ActiveCfg = Debug|Any CPU

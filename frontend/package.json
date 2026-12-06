@@ -17,31 +17,31 @@
         "@types/node": "^26.1.1",
         "@types/qrcode": "1.5.5",
         "@vitejs/plugin-basic-ssl": "^2.3.0",
-        "@vitest/coverage-v8": "^4.1.10",
+        "@vitest/coverage-v8": "^4.1.12",
         "daisyui": "5.6.18",
-        "happy-dom": "^20.10.6",
+        "happy-dom": "^21.0.4",
         "prettier": "^3.9.5",
         "prettier-plugin-tailwindcss": "^0.8.1",
         "tailwindcss": "^4.3.3",
         "typescript": "^7.0.2",
         "vite": "^8.1.5",
-        "vitest": "^4.1.10"
+        "vitest": "^4.1.12"
     },
     "dependencies": {
         "@dagrejs/dagre": "^3.0.0",
         "@duckdb/duckdb-wasm": "1.32.0",
         "@floating-ui/dom": "^1.8.0",
         "@microsoft/signalr": "^10.0.0",
-        "@tiptap/core": "^3.28.0",
-        "@tiptap/extension-image": "^3.28.0",
-        "@tiptap/extension-list": "^3.28.0",
-        "@tiptap/extension-subscript": "^3.28.0",
-        "@tiptap/extension-superscript": "^3.28.0",
-        "@tiptap/extension-table": "^3.28.0",
-        "@tiptap/extension-text-align": "^3.28.0",
-        "@tiptap/extension-text-style": "^3.28.0",
-        "@tiptap/pm": "^3.28.0",
-        "@tiptap/starter-kit": "^3.28.0",
+        "@tiptap/core": "^3.35.1",
+        "@tiptap/extension-image": "^3.35.1",
+        "@tiptap/extension-list": "^3.35.1",
+        "@tiptap/extension-subscript": "^3.35.1",
+        "@tiptap/extension-superscript": "^3.35.1",
+        "@tiptap/extension-table": "^3.35.1",
+        "@tiptap/extension-text-align": "^3.35.1",
+        "@tiptap/extension-text-style": "^3.35.1",
+        "@tiptap/pm": "^3.35.1",
+        "@tiptap/starter-kit": "^3.35.1",
         "apache-arrow": "17.0.0",
         "cronstrue": "^3.24.0",
         "echarts": "^6.1.0",
@@ -82,6 +82,8 @@
         "deploy:production": "npm run build && npm run zip:production && npm run send:production && npm run unzip:production"
     },
     "overrides": {
-        "dompurify": "3.4.11"
+        "dompurify": "3.5.1",
+        "image-size": "^2.0.3",
+        "postcss-selector-parser": "^6.1.6"
     }
 }

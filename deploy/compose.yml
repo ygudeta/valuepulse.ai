@@ -299,7 +299,7 @@ services:
   collab-webmail:
     <<: *restart
     profiles: [collab]
-    image: roundcube/roundcubemail:1.6.9-apache
+    image: roundcube/roundcubemail:1.6.22-apache
     container_name: ${VP_NAME:-vp}-collab-webmail
     environment:
       ROUNDCUBEMAIL_DEFAULT_HOST: tls://mail.collab.local

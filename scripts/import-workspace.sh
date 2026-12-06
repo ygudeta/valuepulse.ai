@@ -10,7 +10,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WS="${1:-$HOME/Documents/valuepulse}"
 TESTS="${2:-}"
 
-COMMON=(--exclude .DS_Store --exclude '*.log' --exclude .idea/ --exclude .vs/ --exclude '*.user')
+# never published: a colleague's old notes, a scratch console with hardcoded credentials, a stray server copy
+COMMON=(--exclude 'Abel Code/' --exclude ValuePulse.Backend.TestConsole/ --exclude 'valuepulse@*' --exclude .DS_Store --exclude '*.log' --exclude .idea/ --exclude .vs/ --exclude '*.user')
 
 rsync -a --delete "${COMMON[@]}" \
   --exclude bin/ --exclude obj/ --exclude .venv/ --exclude __pycache__/ --exclude TestResults/ \
@@ -111,4 +112,5 @@ if [ -n "$TESTS" ]; then
   sed -i '' -e "s#$WS/ValuePulse.Backend-master/#../#g" -e "s#$WS/local-dev#../../local-dev#g" "$T"/GroundTests.csproj "$T"/run-*.sh 2>/dev/null || true
 fi
 
+python3 "$REPO/scripts/drop_unpublished.py" "$REPO"
 python3 "$REPO/scripts/scrub_secrets.py" "$REPO"

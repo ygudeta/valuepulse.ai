@@ -23,6 +23,8 @@ public static class PulseFanOut
     public sealed class Coverage
     {
         public DateTime? Until { get; set; }
+        /// <summary>The first recorded day, when known (profile min or a MIN query).</summary>
+        public DateTime? From { get; set; }
         public string? Column { get; set; }
         public string? Table { get; set; }
     }
@@ -213,7 +215,29 @@ public static class PulseFanOut
 
     /// <summary>What a data product's analyst is told when the web is asked too (outside benchmarks are the web's part).</summary>
     /// <summary>For a question about now when the product's data stops before today.</summary>
-    public const string ProductNoteOutOfCoverage = "The data doesn't reach today: don't filter to today's or the current date. Answer for the whole period the data covers (for example by date, or for the place or item the question names, across all dates), and never call a recorded day \"today\".";
+    public const string ProductNoteOutOfCoverage = "The data doesn't reach today: don't filter to today's or the current date, and don't pick only the latest recorded day either. Use all dates in the data unless the question names a date (break it down by date, or for the place or item the question names, across all dates), and never call a recorded day \"today\".";
+
+    /// <summary>
+    /// <see cref="ProductNoteOutOfCoverage"/> with the data's own range ("Sep 1–7, 2026"), so a follow-up such as "and what
+    /// about Denver?" is answered for the whole period, not just the last recorded day.
+    /// </summary>
+    public static string ProductNoteOutOfCoverageFor(Coverage? c)
+    {
+        if (c?.Until is not DateTime u) return ProductNoteOutOfCoverage;
+        var range = CoverageRange(c.From, u);
+        return $"The data doesn't reach today: it covers {range}. Don't filter to today's or the current date, and don't pick only the latest recorded day either. Use all dates in the data, {range}, unless the question names a date (break it down by date, or for the place or item the question names, across all dates), and never call a recorded day \"today\".";
+    }
+
+    /// <summary>"Sep 1–7, 2026", "Aug 28 – Sep 7, 2026", "Dec 1, 2025 – Jan 5, 2026", or "up to Sep 7, 2026" without a start.</summary>
+    public static string CoverageRange(DateTime? from, DateTime until)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        if (from is not DateTime f || f.Date > until.Date) return $"up to {until.ToString("MMM d, yyyy", ci)}";
+        if (f.Date == until.Date) return until.ToString("MMM d, yyyy", ci);
+        if (f.Year != until.Year) return $"{f.ToString("MMM d, yyyy", ci)} – {until.ToString("MMM d, yyyy", ci)}";
+        if (f.Month != until.Month) return $"{f.ToString("MMM d", ci)} – {until.ToString("MMM d, yyyy", ci)}";
+        return $"{f.ToString("MMM d", ci)}–{until.Day}, {until.Year}";
+    }
 
     public const string ProductNoteWithWeb = "A separate web search supplies outside benchmarks and industry figures for this question: answer with the company's own figures only, and don't say the data has no benchmark or can't make the comparison.";
 

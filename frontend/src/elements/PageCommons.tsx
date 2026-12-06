@@ -28,7 +28,12 @@ export const PageCommons: m.Component = {
                 class="vp:toast vp:toast-center vp:z-1000 vp:pt-4"
                 oncreate={({ dom }) => ($V.toasts.wrapper = dom as HTMLUListElement)}
             >
-                {Array.from($V.toasts.list.values(), (attributes) => m(ToastMessage, attributes))}
+                {Array.from($V.toasts.list.values(), (attributes) => !attributes.corner && m(ToastMessage, attributes))}
+            </ul>
+            {/** Standing notices (two-step verification reminder): top-right, under the app bar, so they never cover
+             * what's being read at the bottom of a page (audit tables, the chat box); a phone keeps them at the top */}
+            <ul class="vp:toast vp:toast-top vp:toast-end vp:z-1000" data-toasts-corner>
+                {Array.from($V.toasts.list.values(), (attributes) => attributes.corner && m(ToastMessage, attributes))}
             </ul>
         </div>
     ),

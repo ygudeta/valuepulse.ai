@@ -40,6 +40,7 @@ public sealed class ProductCoverageService
         public string? DataType { get; set; }
         public string? Kind { get; set; }
         public string? ProfileMax { get; set; }
+        public string? ProfileMin { get; set; }
     }
 
     /// <summary>Never throws: unknown reach is a valid answer (the router then treats the data as not covering now).</summary>
@@ -75,8 +76,8 @@ public sealed class ProductCoverageService
             FOR c IN 1..1 OUTBOUND t._id HasColumn
               LET dt = LOWER(c.dataType || '') LET kind = c.classification.attributeKey
               FILTER CONTAINS(dt, 'date') OR CONTAINS(dt, 'time') OR kind IN ['class.date', 'class.timestamp']
-              LET lp = FIRST(FOR ps IN 1..1 INBOUND c._id PROFILE_OF SORT ps.profiledAt DESC LIMIT 1 RETURN ps.maxValue)
-              RETURN { Table: id, FullName: t.fullName, RowCount: t.rowCount || 0, Name: c.name, DataType: c.dataType, Kind: kind, ProfileMax: lp }";
+              LET lp = FIRST(FOR ps IN 1..1 INBOUND c._id PROFILE_OF SORT ps.profiledAt DESC LIMIT 1 RETURN { mx: ps.maxValue, mn: ps.minValue })
+              RETURN { Table: id, FullName: t.fullName, RowCount: t.rowCount || 0, Name: c.name, DataType: c.dataType, Kind: kind, ProfileMax: lp.mx, ProfileMin: lp.mn }";
         var cols = await _graph.QueryAsync<DateColumn>(aql, new Dictionary<string, object> { ["ids"] = assets.Select(a => a.RepositoryId!).ToList() });
         var best = cols.Where(c => !string.IsNullOrWhiteSpace(c.Name) && Score(c) > 0)
             .OrderByDescending(c => c.RowCount).ThenByDescending(Score).FirstOrDefault();
@@ -86,6 +87,8 @@ public sealed class ProductCoverageService
         if (ParseDate(best.ProfileMax) is DateTime fromProfile)
         {
             coverage.Until = fromProfile;
+            // the first recorded day too (the analyst is told the whole range to answer for)
+            coverage.From = ParseDate(best.ProfileMin);
             return coverage;
         }
 
@@ -96,7 +99,8 @@ public sealed class ProductCoverageService
         if (conn == null) return coverage;
         var platform = (conn.PlatformName ?? "").ToLowerInvariant();
         var dialect = platform == "oracledb" ? "oracle" : platform == "mssql" ? "tsql" : platform;
-        var sql = $"SELECT MAX({QuotedColumnFixer.QuoteIdentifier(best.Name!, dialect)}) AS vp_max FROM {TableNameQuoter.Quote(best.FullName!, dialect)}";
+        var col = QuotedColumnFixer.QuoteIdentifier(best.Name!, dialect);
+        var sql = $"SELECT MAX({col}) AS vp_max, MIN({col}) AS vp_min FROM {TableNameQuoter.Quote(best.FullName!, dialect)}";
         var request = new QueryRequestModel { Input = sql, UserId = "PulseIQ coverage", SessionId = $"coverage-{Guid.NewGuid():N}", DatabaseId = conn.Id.ToString(), Dialect = dialect, Limit = 1 };
         var result = platform switch
         {
@@ -109,7 +113,9 @@ public sealed class ProductCoverageService
             "bigquery" => await _sp.GetRequiredService<BigQueryRepository>().ExecuteQuery(conn, request, ct),
             _ => null,
         };
-        coverage.Until = ParseDate(result?.Output?.Rows?.Data?.FirstOrDefault()?.FirstOrDefault()?.ToString());
+        var row = result?.Output?.Rows?.Data?.FirstOrDefault();
+        coverage.Until = ParseDate(row?.FirstOrDefault()?.ToString());
+        coverage.From = ParseDate(row?.Skip(1).FirstOrDefault()?.ToString());
         _log.LogInformation("Data coverage of product {Product}: {Column} up to {Until}", productId, best.Name, coverage.Until);
         return coverage;
     }

@@ -68,6 +68,8 @@ declare global {
             key?: string;
             message?: string;
             type?: "info" | "error" | "warning" | "success";
+            /** a standing notice (the two-step verification reminder): top-right on desktop, never over the page's content */
+            corner?: boolean;
             data?: {
                 time?: VPTypeApp.DateTime;
                 path?: string;

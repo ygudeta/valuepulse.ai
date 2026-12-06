@@ -323,6 +323,7 @@ export const mfaReminder = async () => {
         if (s.required && !s.enrolled && s.graceUntil)
             $U.toast.open({
                 type: "warning",
+                corner: true,
                 message: $L.l5487.replace("%s", new Date(s.graceUntil).toLocaleDateString(undefined, { month: "short", day: "numeric" })),
             });
     } catch {}

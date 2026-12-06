@@ -209,7 +209,7 @@
 }
 
 /* toasts (the two-step verification reminder, warnings) sit above the chat box, not over it */
-body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul {
+body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul:not([data-toasts-corner]) {
     bottom: 9.5rem;
 }
 

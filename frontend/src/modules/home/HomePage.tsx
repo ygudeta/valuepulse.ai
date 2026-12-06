@@ -475,14 +475,17 @@ export const HomePage: m.ClosureComponent = () => {
         /** starter questions from the company's own data products, one per kind of answer */
         loadStarters = async () => {
             try {
+                // only products the person can ask PulseIQ about (productAIChat, the router's check): the list rows carry
+                // their effective permissions, so a product they can find but not chat with never becomes a suggestion
+                const chatty = (rows: Array<any>) => rows.filter((p) => (p?.permissions as Array<{ key: string }> | undefined)?.some((k) => k.key == "productAIChat"));
                 const res: any = await $U.http.query({
-                    url: `${$V.api.endpoints.products.collection}?limit=6&kit=360`,
+                    url: `${$V.api.endpoints.products.collection}?limit=20&kit=360`,
                     background: true,
                 } as any);
-                let list: Array<any> = res?.data ?? [];
+                let list: Array<any> = chatty(res?.data ?? []);
                 if (!list.length) {
-                    const all: any = await $U.http.query({ url: `${$V.api.endpoints.products.collection}?limit=6`, background: true } as any);
-                    list = all?.data ?? [];
+                    const all: any = await $U.http.query({ url: `${$V.api.endpoints.products.collection}?limit=20`, background: true } as any);
+                    list = chatty(all?.data ?? []);
                 }
                 const a = list[0]?.name,
                     b = list[1]?.name ?? a,

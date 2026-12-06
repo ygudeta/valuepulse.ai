@@ -54,11 +54,12 @@ For **Databricks**:
 - The new connection appears in the list on the **Connections** page. Hover its options menu to open **Details**, **Repository** (the data items in this connection), **Permissions**, **Audit**, **PulseIQ**, **Explorer**, **Lineage**, **Edit** or **Delete**.
 - Once tables are found, you can [browse and profile them](browse-and-profile-tables.md) and [query them in Explorer](query-data-in-explorer.md).
 
-> **Note:** The **Composable engines** section further down the **Connections** page lets you add your own Trino, Apache Spark or DuckDB engine. Such an engine reads the Iceberg tables of your Databricks, Snowflake and BigQuery connections, and you can then pick it under **Where this query runs** in Explorer. Click **Add engine** to set one up.
+> **Note:** The **Composable engines** section further down the **Connections** page lets you add your own Trino, Apache Spark or DuckDB engine. Such an engine reads the Iceberg tables of your Databricks, Snowflake and BigQuery connections, and you can then pick it under **Where this query runs** in Explorer. Click **Add engine** to set one up. The privileges and settings each warehouse needs for this are in [Iceberg on Snowflake, Databricks and BigQuery: permissions and external access](iceberg-warehouse-permissions.md).
 
 ## Related
 
 - [Browse and profile tables](browse-and-profile-tables.md)
 - [Publish a data product](publish-a-data-product.md)
+- [Iceberg on Snowflake, Databricks and BigQuery: permissions and external access](iceberg-warehouse-permissions.md)
 - [Admin overview](../admin/index.md): who may create and share connections.
 - [Troubleshooting](../troubleshooting.md)

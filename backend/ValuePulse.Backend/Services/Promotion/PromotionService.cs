@@ -375,8 +375,12 @@ public sealed class PromotionService
         switch (n)
         {
             case JsonObject o:
-                if (o["from"] is JsonValue fv && fv.TryGetValue<string>(out var f) && o["entity"] is JsonValue ev && ev.TryGetValue<string>(out var e))
-                    o["entity"] = map(f, e);
+                if (o["from"] is JsonValue fv && fv.TryGetValue<string>(out var f))
+                {
+                    if (o["entity"] is JsonValue ev && ev.TryGetValue<string>(out var e)) o["entity"] = map(f, e);
+                    // a hydrated copy (widgets keep one): only its reference travels, not the source's names, ids and domains
+                    else if (o["entity"] is JsonObject eo && eo["id"] is JsonValue idv) o["entity"] = map(f, idv.ToString());
+                }
                 foreach (var kv in o.ToList()) RewriteSources(kv.Value, map);
                 break;
             case JsonArray a:
@@ -402,6 +406,11 @@ public sealed class PromotionService
         public Dictionary<string, string> Connections { get; set; } = new();
         /// <summary>Bundle connection name → (database in the bundle → database here), e.g. VALUEPULSE_DEV → VALUEPULSE_PROD.</summary>
         public Dictionary<string, Dictionary<string, string>> Databases { get; set; } = new();
+        /// <summary>
+        /// The bundle's KPIs become the promoted tables' only KPIs: any other KPI on those tables (for example the ones
+        /// the platform generated when the connection was first synced) is removed. Used when seeding sample content.
+        /// </summary>
+        public bool ReplaceKpis { get; set; }
     }
 
     public sealed class Item
@@ -409,7 +418,7 @@ public sealed class PromotionService
         public string Kind { get; set; } = "";
         public string Ref { get; set; } = "";
         public string Name { get; set; } = "";
-        /// <summary>create | update | unchanged | error</summary>
+        /// <summary>create | update | unchanged | delete (replaceKpis) | error</summary>
         public string Action { get; set; } = "";
         public string? TargetId { get; set; }
         public List<string> Notes { get; set; } = new();
@@ -633,7 +642,10 @@ public sealed class PromotionService
                 var unresolved = new List<string>();
                 var desired = JsonNode.Parse(Resolve(k.ToJsonString(), unresolved))!.AsObject();
                 if (unresolved.Count > 0) { item.Action = "error"; item.Notes.Add($"Can't resolve {string.Join(", ", unresolved.Distinct())} here."); continue; }
-                var existing = Match(title, GetCI(desired, "sql")?.ToString());
+                // an identical KPI first (tables can hold several with the same title and SQL), then by title and SQL, then title
+                var existing = current.FirstOrDefault(c => !used.Contains(c["_key"]!.ToString()) && JsonNode.DeepEquals(StripCI(c, KpiVolatile), StripCI(desired, KpiVolatile)));
+                if (existing != null) used.Add(existing["_key"]!.ToString());
+                else existing = Match(title, GetCI(desired, "sql")?.ToString());
                 if (existing != null && JsonNode.DeepEquals(StripCI(existing, KpiVolatile), StripCI(desired, KpiVolatile))) { item.Action = "unchanged"; item.TargetId = existing["_key"]?.ToString(); continue; }
                 item.Action = existing == null ? "create" : "update";
                 if (!apply) continue;
@@ -651,6 +663,21 @@ public sealed class PromotionService
                 {
                     item.TargetId = existing["_key"]!.ToString();
                     await _arango.QueryAsync<string>("UPDATE @k WITH @doc IN TableKpi RETURN NEW._key", new Dictionary<string, object> { { "k", item.TargetId }, { "doc", desired } });
+                }
+            }
+            // replacing: the table's other KPIs go (only when every KPI of the group resolved, so nothing is lost half-way)
+            if (map.ReplaceKpis && key != null && !result.Items.Any(i => i.Kind == "KPI" && i.Ref == tref && i.Action == "error"))
+            {
+                var extra = current.Where(c => !used.Contains(c["_key"]!.ToString())).ToList();
+                foreach (var c in extra)
+                    result.Items.Add(new Item { Kind = "KPI", Ref = tref, Name = GetCI(c, "title")?.ToString() ?? "KPI", Action = "delete", TargetId = c["_key"]!.ToString() });
+                if (apply && extra.Count > 0)
+                {
+                    var keys = extra.Select(c => c["_key"]!.ToString()).ToList();
+                    await _arango.QueryAsync<string>("FOR e IN HasKpi FILTER e._to IN @ids REMOVE e IN HasKpi RETURN OLD._key",
+                        new Dictionary<string, object> { { "ids", keys.Select(k => "TableKpi/" + k).ToList() } });
+                    await _arango.QueryAsync<string>("FOR k IN TableKpi FILTER k._key IN @keys REMOVE k IN TableKpi RETURN OLD._key",
+                        new Dictionary<string, object> { { "keys", keys } });
                 }
             }
         }

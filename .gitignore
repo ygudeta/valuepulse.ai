@@ -35,3 +35,8 @@ research/contextlift-bench/contexts/cache/
 
 # deployment: generated settings, data snapshots, bundles
 deploy/.out/
+# setup.sh: generated settings and configuration
+deploy/.env
+deploy/api.env
+deploy/secrets/
+deploy/collab/

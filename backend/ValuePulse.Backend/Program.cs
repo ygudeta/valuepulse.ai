@@ -219,10 +219,15 @@ namespace ValuePulse.Backend
             });
             if (!builder.Environment.IsDevelopment())
             {
-                builder.Services.PostConfigure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
-                    Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme,
-                    o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
-                builder.Services.PostConfigure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                // Secure cookies always, except for an install served over plain http on this computer (setup.sh without
+                // --domain sets Authentication:Bff:Cookie:AllowHttp): there they follow the request, as in development
+                if (!builder.Configuration.GetValue("Authentication:Bff:Cookie:AllowHttp", false))
+                {
+                    builder.Services.PostConfigure<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(
+                        Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme,
+                        o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                    builder.Services.PostConfigure<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>(o => o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.Always);
+                }
                 builder.Services.AddHsts(o => { o.MaxAge = TimeSpan.FromDays(365); o.IncludeSubDomains = true; });
                 if (platformOrigins.Count == 0)
                     Console.WriteLine("WARNING: Cors:PlatformOrigins is empty — only same-origin browser calls will work.");

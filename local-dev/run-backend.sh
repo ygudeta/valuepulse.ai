@@ -10,7 +10,9 @@ export ConnectionStrings__HangFireConnection="Host=localhost;Port=5433;Database=
 export Authentication__Bff__DefaultReturnUrl="https://localhost:7771/"
 export Authentication__Bff__AllowedReturnUrlHosts__0="localhost"
 # First Google sign-in with this email creates a company + Superadmin role + user + backoffice admin.
-export Authentication__Provisioning__BootstrapSuperadminEmails__0="***REMOVED***"
+# (the email is private: local-dev/.env.superadmin, e.g. export VP_SUPERADMIN_EMAIL=you@example.com)
+if [ -z "${VP_SUPERADMIN_EMAIL:-}" ] && [ -f "$HERE/.env.superadmin" ]; then . "$HERE/.env.superadmin"; fi
+export Authentication__Provisioning__BootstrapSuperadminEmails__0="${VP_SUPERADMIN_EMAIL:-}"
 # Claude (Anthropic) API key for all chat AI. Set it in your shell before running this script:
 #   export ANTHROPIC_API_KEY=sk-ant-...
 # Loaded from local-dev/.env.anthropic (private file, mode 600) when present.

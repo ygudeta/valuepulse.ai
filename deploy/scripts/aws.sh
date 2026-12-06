@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# ValuePulse test environment on AWS: https://aws.valuepulse.ai (one Ubuntu 24.04 EC2 instance, everything in Docker).
-#   aws.sh up | redeploy | fresh-data | databases | status | ssh | logs [service] | down
+# ValuePulse on AWS: one Ubuntu 24.04 EC2 instance, everything in Docker, at https://$DOMAIN (settings: see common.sh).
+#   aws.sh up | redeploy | databases | signin-link | status | ssh | logs [service] | down   (fresh-data: DATA=snapshot only)
 # Cost while it exists: r6i.xlarge (4 vCPU, 32 GB) ≈ $0.25/h (≈ $185/month if left on) + 128 GB gp3 + Elastic IP. Sign in first: aws login
 . "$(dirname "$0")/lib-cloud.sh"
 CLOUD=aws
 export AWS_REGION="${AWS_REGION:-us-east-1}"; TYPE="${AWS_TYPE:-r6i.xlarge}"; NAME="vp-aws-test"; TAG="Key=app,Value=valuepulse"
-command -v aws >/dev/null || die "AWS CLI not found"
-aws sts get-caller-identity >/dev/null 2>&1 || die "Sign in first: aws login"
+if [ "$DRY_RUN" != 1 ]; then
+  command -v aws >/dev/null || die "AWS CLI not found"
+  aws sts get-caller-identity >/dev/null 2>&1 || die "Sign in first: aws login"
+fi
 
 instance() { aws ec2 describe-instances --filters "Name=tag:Name,Values=$NAME" "Name=instance-state-name,Values=pending,running,stopping,stopped" --query 'Reservations[0].Instances[0].InstanceId' --output text 2>/dev/null | grep -v None || true; }
 vm_ip() { aws ec2 describe-addresses --filters "Name=tag:Name,Values=$NAME" --query 'Addresses[0].PublicIp' --output text 2>/dev/null | grep -v None || true; }
@@ -21,7 +23,7 @@ create() {
   [ "$vpc" != None ] || die "no default VPC in $AWS_REGION"
   sg="$(aws ec2 describe-security-groups --filters "Name=group-name,Values=$NAME" "Name=vpc-id,Values=$vpc" --query 'SecurityGroups[0].GroupId' --output text)"
   if [ "$sg" = None ]; then
-    sg="$(aws ec2 create-security-group --group-name "$NAME" --description "ValuePulse test VM" --vpc-id "$vpc" --tag-specifications "ResourceType=security-group,Tags=[{$TAG}]" --query GroupId --output text)"
+    sg="$(aws ec2 create-security-group --group-name "$NAME" --description "ValuePulse VM" --vpc-id "$vpc" --tag-specifications "ResourceType=security-group,Tags=[{$TAG}]" --query GroupId --output text)"
     aws ec2 authorize-security-group-ingress --group-id "$sg" --ip-permissions \
       "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$(my_ip)/32}]" \
       "IpProtocol=tcp,FromPort=80,ToPort=80,IpRanges=[{CidrIp=0.0.0.0/0}]" "IpProtocol=tcp,FromPort=443,ToPort=443,IpRanges=[{CidrIp=0.0.0.0/0}]" \

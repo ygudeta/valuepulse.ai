@@ -71,7 +71,7 @@ def http(method, url, token, body=None, ctype="application/json"):
 
 
 def show(result, verb):
-    icons = {"create": "+", "update": "~", "unchanged": "=", "error": "!"}
+    icons = {"create": "+", "update": "~", "unchanged": "=", "delete": "-", "error": "!"}
     for i in result.get("items", []):
         target = f" → {i['targetId']}" if i.get("targetId") else ""
         print(f"  {icons.get(i['action'], '?')} {i['kind']:<10} {i['name']}{target}  [{i['action']}]")

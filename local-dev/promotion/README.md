@@ -45,6 +45,8 @@ needs certifying again in the target).
    { "connections": { "Snowflake dev": "Snowflake prod" },
      "databases":   { "Snowflake dev": { "VALUEPULSE_DEV": "VALUEPULSE_PROD" } } }
    ```
+   `"replaceKpis": true` makes the bundle's KPIs the promoted tables' only KPIs (others on those tables are removed;
+   the plan lists them as `delete`) — used by `seed/seed.sh`, where the connection's first sync generated its own.
    Database renames are applied to the SQL text too (only where the name qualifies a table:
    `VALUEPULSE_DEV.GOLD.X`, `"VALUEPULSE_DEV"."GOLD"`, `` `dev`.`gold` ``, `[dev].[dbo]`).
 

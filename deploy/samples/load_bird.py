@@ -18,20 +18,40 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-BASE = HOME / "local-databases"
+# Where the sample databases are reached. Defaults: the laptop layout (~/local-databases, published ports on 127.0.0.1,
+# containers local-mysql / local-sqlserver). setup.sh --with-samples runs this inside a container on the compose network
+# and sets these to the service addresses instead.
+BASE = Path(os.environ.get("VP_SAMPLES_DIR") or HOME / "local-databases")
+
+
+def _addr(var: str, default: str) -> tuple[str, int]:
+    host, _, port = (os.environ.get(var) or default).rpartition(":")
+    return host, int(port)
+
+
+PG_HOST, PG_PORT = _addr("SAMPLES_PG", "127.0.0.1:5434")
+MY_HOST, MY_PORT = _addr("SAMPLES_MYSQL", "127.0.0.1:3307")
+MS_HOST, MS_PORT = _addr("SAMPLES_MSSQL", "127.0.0.1:1433")
+ORA_HOST, ORA_PORT = _addr("SAMPLES_ORACLE", "127.0.0.1:1521")
+MYSQL_CONTAINER = os.environ.get("SAMPLES_MYSQL_CONTAINER", "local-mysql")
+MSSQL_CONTAINER = os.environ.get("SAMPLES_MSSQL_CONTAINER", "local-sqlserver")
 BIRD = BASE / "bird"
 DEV_SQLITE_ROOT = BIRD / "dev" / "dev_databases" / "dev_databases"
 TRAIN_SQLITE_ROOT = BIRD / "train" / "train_databases" / "train_databases"
 CSV_DIR = BIRD / "csv_tmp"
 STATE_PATH = BIRD / "load_state.json"
 ENV = {}
-for line in (BASE / ".env").read_text().splitlines():
-    if line and not line.startswith("#") and "=" in line:
-        k, v = line.split("=", 1)
-        ENV[k] = v
+if (BASE / ".env").exists():
+    for line in (BASE / ".env").read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            ENV[k] = v
+else:  # credentials from the environment (setup.sh)
+    ENV = dict(os.environ)
 
 os.environ["PATH"] = str(HOME / ".homebrew/bin") + ":" + os.environ.get("PATH", "")
-os.environ["DOCKER_HOST"] = f"unix://{HOME}/.colima/default/docker.sock"
+if "DOCKER_HOST" not in os.environ and (HOME / ".colima/default/docker.sock").exists():
+    os.environ["DOCKER_HOST"] = f"unix://{HOME}/.colima/default/docker.sock"
 
 PG_RESERVED = {
     "all", "analyse", "analyze", "and", "any", "array", "as", "asc", "asymmetric",
@@ -245,7 +265,7 @@ def create_sql(engine: str, table: str, cols: list[tuple[str, str]]) -> str:
 def pg_conn(dbname="appdb"):
     import psycopg2
     return psycopg2.connect(
-        host="127.0.0.1", port=5434,
+        host=PG_HOST, port=PG_PORT,
         user=ENV["POSTGRES_USER"], password=ENV["POSTGRES_PASSWORD"],
         dbname=dbname,
     )
@@ -289,7 +309,7 @@ def load_postgres(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: P
 def mysql_root():
     import pymysql
     return pymysql.connect(
-        host="127.0.0.1", port=3307,
+        host=MY_HOST, port=MY_PORT,
         user="root", password=ENV["MYSQL_ROOT_PASSWORD"],
         charset="utf8mb4", autocommit=True, local_infile=True,
     )
@@ -312,7 +332,7 @@ def load_mysql(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: Path
     conn.close()
 
     conn = pymysql.connect(
-        host="127.0.0.1", port=3307,
+        host=MY_HOST, port=MY_PORT,
         user="root", password=ENV["MYSQL_ROOT_PASSWORD"],
         database=db_id, charset="utf8mb4", autocommit=True, local_infile=True,
     )
@@ -323,7 +343,7 @@ def load_mysql(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: Path
         cur.execute(create_sql("mysql", t["name"], t["cols"]))
         csv_path = csv_root / f"{t['name']}.csv"
         dest = f"/var/lib/mysql-files/{db_id}__{t['name']}.csv"
-        docker("cp", str(csv_path), f"local-mysql:{dest}")
+        docker("cp", str(csv_path), f"{MYSQL_CONTAINER}:{dest}")
         vars_ = ", ".join(f"@v{i}" for i in range(len(t["cols"])))
         sets = ", ".join(
             f"{q_my(c)} = NULLIF(@v{i}, '\\\\N')" for i, (c, _) in enumerate(t["cols"])
@@ -340,7 +360,7 @@ def load_mysql(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: Path
             SET {sets}
             """
         )
-        docker("exec", "local-mysql", "rm", "-f", dest)
+        docker("exec", MYSQL_CONTAINER, "rm", "-f", dest)
         print(f"    my {t['name']}: {t['n']} rows")
     conn.close()
 
@@ -349,7 +369,7 @@ def load_mysql(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: Path
 def mssql_sa(database="master"):
     import pytds
     return pytds.connect(
-        server="127.0.0.1", port=1433, user="sa",
+        server=MS_HOST, port=MS_PORT, user="sa",
         password=ENV["MSSQL_SA_PASSWORD"], database=database,
         autocommit=True, timeout=600,
     )
@@ -373,7 +393,7 @@ def load_sqlserver(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: 
         ALTER ROLE db_owner ADD MEMBER [appuser];
     """)
     bulk_dir = f"/tmp/bird_bulk/{db_id}"
-    docker("exec", "-u", "0", "local-sqlserver", "bash", "-lc",
+    docker("exec", "-u", "0", MSSQL_CONTAINER, "bash", "-lc",
            f"mkdir -p {bulk_dir} && chmod 777 /tmp/bird_bulk {bulk_dir}")
     for t in tables:
         c.execute(create_sql("sqlserver", t["name"], t["cols"]))
@@ -388,8 +408,8 @@ def load_sqlserver(db_id: str, sqlite_path: Path, tables: list[dict], csv_root: 
                 for row in reader:
                     writer.writerow(["" if x == "\\N" else x for x in row])
         dest = f"{bulk_dir}/{t['name']}.csv"
-        docker("cp", str(mssql_csv), f"local-sqlserver:{dest}")
-        docker("exec", "-u", "0", "local-sqlserver", "bash", "-lc",
+        docker("cp", str(mssql_csv), f"{MSSQL_CONTAINER}:{dest}")
+        docker("exec", "-u", "0", MSSQL_CONTAINER, "bash", "-lc",
                f"chown mssql:root {dest} && chmod 644 {dest}")
         # FORMAT=CSV available on SQL Server 2017+/Azure SQL Edge
         try:
@@ -434,7 +454,7 @@ def ora_sys():
     import oracledb
     return oracledb.connect(
         user="SYSTEM", password=ENV["ORACLE_PASSWORD"],
-        dsn="127.0.0.1:1521/FREEPDB1",
+        dsn=f"{ORA_HOST}:{ORA_PORT}/FREEPDB1",
     )
 
 
@@ -442,7 +462,7 @@ def ora_schema(db_id: str):
     import oracledb
     return oracledb.connect(
         user=db_id, password=ENV["APP_USER_PASSWORD"],
-        dsn="127.0.0.1:1521/FREEPDB1",
+        dsn=f"{ORA_HOST}:{ORA_PORT}/FREEPDB1",
     )
 
 

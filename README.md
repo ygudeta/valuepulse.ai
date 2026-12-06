@@ -46,7 +46,9 @@ problems with relying on hosted AI suites:
 which tables it used, what each metric means, whether the data passed its quality checks, and who is allowed to see it.
 
 > **License.** ValuePulse is distributed under the [MIT License](./LICENSE). This repository is private and is not
-> accepting external contributions.
+> accepting external contributions. The optional sample data (the [BIRD](https://bird-bench.github.io/) dev set and the
+> sample data products in `seed/` built from it) is under CC BY-NC 4.0, non-commercial use with attribution: see
+> [seed/LICENSE-DATA.md](seed/LICENSE-DATA.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/valuepulse-fit-dark.svg">
@@ -147,13 +149,11 @@ PulseBI builds the dashboard; keep asking to refine it.
 
 1. **Any platform.** PulseBI builds on data products over Databricks, Snowflake, BigQuery, PostgreSQL, MySQL, SQL
    Server, Oracle, and Iceberg tables through Trino, Spark or DuckDB, and can combine them.
-2. **Migration built in.** Rebuild existing Power BI or Tableau dashboards, or even a screenshot, on governed product
-   data, with a migration report of what was matched.
-3. **Ontology-grounded answers.** Questions follow the product's certified ontology, glossary and KPI definitions, and
+2. **Ontology-grounded answers.** Questions follow the product's certified ontology, glossary and KPI definitions, and
    every answer shows how it was traced.
-4. **What-if and forecasting** inside the dashboard, not only descriptive charts.
-5. **Native, editable PowerPoint export** with real charts.
-6. **One workspace.** The same data product powers chat answers, Work documents, dashboards and DecisionIQ.
+3. **What-if and forecasting** inside the dashboard, not only descriptive charts.
+4. **Native, editable PowerPoint export** with real charts.
+5. **One workspace.** The same data product powers chat answers, Work documents, dashboards and DecisionIQ.
 
 ### Products: composable, certified data products
 
@@ -262,62 +262,80 @@ Out of the box, chat and agents use Claude models through the Anthropic API, and
 The catalog of selectable models is `backend/ValuePulse.Backend/Data/ai-models-us-catalog.json`. The Anthropic key is
 read from `Anthropic:ApiKey` and falls back to the `ANTHROPIC_API_KEY` environment variable.
 
-## Quickstart (local)
+## Quickstart (Docker)
 
-You need the .NET 9 SDK (with `dotnet-ef`), Node.js 20+, an Anthropic API key, an OpenAI API key for embeddings, and
-access to an ArangoDB and a Qdrant instance.
+You need Docker (Docker Desktop, or Docker Engine with Compose 2.24 or later) with about 8 GB of memory, and an
+Anthropic API key. An OpenAI API key is optional and adds search indexing, web search, dictation and transcripts.
 
-1. Clone the repository:
+1. Clone the repository and run the setup:
 
    ```bash
    git clone https://github.com/ygudeta/valuepulse.ai.git && cd valuepulse.ai
+   ./setup.sh --email you@example.com
    ```
 
-2. Provide secrets. `backend/ValuePulse.Backend/appsettings.json` holds `__SET_VIA_ENV_OR_USER_SECRETS__` placeholders;
-   set real values with `dotnet user-secrets` or environment variables (`Section__Key=value`):
+   It asks for the API keys (or reads `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`), generates every password and key into
+   `deploy/.env` (git-ignored), builds the images (10–20 minutes the first time), starts PostgreSQL, ArangoDB, Qdrant,
+   SQLGlot, DecisionIQ, Gotenberg, the API and the web app, applies the database migrations, and prints the address:
+   <http://localhost:8080>. Run it again at any time to update; data and passwords are kept.
 
-   ```bash
-   cd backend/ValuePulse.Backend
-   dotnet user-secrets set "Arango:serverUrl"  "https://<host>:8529"
-   dotnet user-secrets set "Arango:password"   "<password>"
-   dotnet user-secrets set "Qdrant:Host"       "<host>"
-   dotnet user-secrets set "Qdrant:ApiKey"     "<key>"
-   dotnet user-secrets set "AzureOpenAI:Key"   "<key>"
-   dotnet user-secrets set "Jwt:SigningKey"    "$(openssl rand -base64 48)"
-   cd ../..
-   echo 'export ANTHROPIC_API_KEY=sk-ant-...' > local-dev/.env.anthropic && chmod 600 local-dev/.env.anthropic
-   ```
+2. Sign in. `./setup.sh signin-link` prints a private link that signs in `you@example.com`; that first sign-in creates
+   your company and makes you its Superadmin. Only the email given to `--email` becomes Superadmin (not whoever signs
+   in first), so a server reachable by others can't be claimed by someone else. As Superadmin you then add people,
+   teams and roles under **Access Management**.
 
-   In `local-dev/run-backend.sh`, set `Authentication__Provisioning__BootstrapSuperadminEmails__0` to your email: that
-   account becomes Superadmin on first sign-in.
+   To let people sign in with their work accounts, register your own Google, Microsoft (Entra ID) or GitHub OAuth
+   client with the redirect URIs `https://<your-domain>/signin-google`, `/signin-microsoft` and `/signin-github`, and
+   pass `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` /
+   `MICROSOFT_TENANT_ID` or `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` to `./setup.sh`
+   ([deploy/README.md](deploy/README.md#setupsh)). The repository ships with no OAuth clients: each install uses its own.
 
-3. Start the app database (embedded Postgres 17 on port 5433, user and password `postgres`) and apply the migrations:
+3. Optional parts, added to the same command:
 
-   ```bash
-   (cd local-dev && npm install) && local-dev/start-db.sh
-   export ConnectionStrings__DefaultConnection="Host=localhost;Port=5433;Database=valuepulse;Username=postgres;Password=postgres"
-   (cd backend/ValuePulse.Backend && dotnet ef database update)
-   ```
+   | Option | Adds |
+   | --- | --- |
+   | `--with engines` | Trino and Spark, to query Iceberg tables from Databricks, Snowflake and BigQuery catalogs |
+   | `--with airflow` | Apache Airflow for pipelines |
+   | `--with collab` | CollabIQ mail, calendar and video meetings |
+   | `--with all` | all three |
+   | `--with-samples` | PostgreSQL, MySQL, SQL Server and Oracle sample databases (the [BIRD](https://bird-bench.github.io/) dev set and the DecisionIQ samples), then sample data products (`seed/seed.sh`). About 30–45 minutes and 6 GB more memory; `--sample-engines postgres,mysql` is lighter |
+   | `--domain valuepulse.example.com` | a server with its own domain: HTTPS on ports 80 and 443 |
+   | `--port 8081`, `--project name` | another local port; a second install on the same Docker host |
 
-4. Start the API on port 5276:
+   **Sample data on Snowflake, Databricks or BigQuery (Iceberg).** `seed/warehouses/seed-warehouse.sh
+   snowflake|databricks|bigquery` loads two BIRD samples into Apache Iceberg tables in your warehouse, connects
+   ValuePulse to them, registers the Iceberg catalog on your Trino/Spark/DuckDB engines and adds the sample data
+   products. Run it with `--check` first: it only reads and lists what is missing. `--dry-run` prints every call;
+   `--teardown` removes it all.
 
-   ```bash
-   local-dev/run-backend.sh
-   ```
+   | Warehouse | To create | To read in ValuePulse | For the engines (Iceberg REST) |
+   | --- | --- | --- | --- |
+   | Snowflake | `CREATE DATABASE` (or `CREATE SCHEMA` in yours), `USAGE` on the warehouse and the external volume | `USAGE` + `SELECT` | a key pair on the user, a network policy that allows the engines |
+   | Databricks | `CREATE CATALOG` (or `USE CATALOG` + `CREATE SCHEMA`), `CAN USE` on a SQL warehouse | `USE CATALOG/SCHEMA` + `SELECT` | the metastore's **External data access** on, and `EXTERNAL USE SCHEMA` |
+   | BigQuery | `bigquery.dataEditor` + `jobUser`, a BigLake (Cloud resource) connection whose account may write the bucket | `bigquery.dataViewer` + `jobUser` | the BigLake API and `roles/biglake.viewer`, a catalog with vended credentials |
 
-5. Point the web app at the local API, start it and open <https://localhost:7771>:
+   Details: [seed/README.md](seed/README.md#warehouses-optional) and
+   [Iceberg on Snowflake, Databricks and BigQuery: permissions and external access](guide/data-products/iceberg-warehouse-permissions.md).
 
-   ```bash
-   printf 'VITE_API_ROOT=/local-api\nVITE_API_PROXY_TARGET=http://localhost:5276\n' > frontend/.env.local
-   cd frontend && npm install && npm run dev
-   ```
+   `./setup.sh status`, `./setup.sh logs api`, `./setup.sh stop` and `./setup.sh down` manage it. To run it on a new
+   Azure, AWS or Google Cloud VM instead, see [deploy/README.md](deploy/README.md).
 
-   The proxy keeps the API on the same site as the app, which the sign-in cookies need.
+**Which AI key does what.** Chat, agents, documents, dashboards and descriptions use Claude through the Anthropic key.
+The OpenAI key is used for search embeddings (`text-embedding-3-small`), web search in PulseIQ, dictation, and meeting
+and recording transcripts. After signing in, **Settings → AI Models** can switch any of them to another provider or to a
+model you run yourself.
 
-6. Connect a warehouse under **Operations → Connections**, open a table, and generate its details. ValuePulse profiles
+**Developing.** For hot reload, run the API (`local-dev/run-backend.sh`, port 5276) and the web app
+(`cd frontend && npm run dev`, <https://localhost:7771>, with `VITE_API_ROOT=/local-api` and
+`VITE_API_PROXY_TARGET=http://localhost:5276` in `frontend/.env.local`) on your machine, against the services in
+`local-dev/services/docker-compose.yml` (credentials in `local-dev/.env.services`, which `local-dev/dev-env.sh` reads).
+
+Then, once you are signed in:
+
+4. Connect a warehouse under **Operations → Connections**, open a table, and generate its details. ValuePulse profiles
    the columns, classifies them and proposes descriptions. Columns that need a person's look are flagged for review.
 
-7. Open the table's **Quality** tab and choose **Create quality report**. Pick the columns, accept the suggested checks,
+5. Open the table's **Quality** tab and choose **Create quality report**. Pick the columns, accept the suggested checks,
    and set a schedule. Each run adds a report with its bottom line on top. For example (illustrative values):
 
    ```text
@@ -329,7 +347,7 @@ access to an ArangoDB and a Qdrant instance.
    Drift         status: shifting · seats: stable · delivery_date: stable
    ```
 
-8. Try access as a business user. Create a role from the **Business user** template and assign a user to it. That user
+6. Try access as a business user. Create a role from the **Business user** template and assign a user to it. That user
    can open data products and boards, but a table view answers:
 
    ```text
@@ -375,7 +393,8 @@ checks) and shows the result, so a reader knows whether to act on the number.
 | `backend/` | .NET solution (`ValuePulse.Backend.sln`): API, models, connectors, repository, agents, ETL, plus Python services (sqlglot, NLP) and Airflow DAGs |
 | `backend/ValuePulse.Backend.GroundTests` | Unit and live tests; live tests run only when their `*_OUT` environment variables are set |
 | `frontend/` | Web app, with vitest unit tests and Playwright end-to-end tests |
-| `local-dev/` | Scripts that run everything locally |
+| `setup.sh`, `deploy/` | One-command Docker setup (`compose.yml`), sample-database loader, and scripts for a VM on Azure, AWS or Google Cloud |
+| `local-dev/` | Scripts for developing locally (API and web app on your machine) |
 | `scripts/` | `import-workspace.sh`: copies a working folder into this repo, leaving out build output and replacing secrets |
 
 ## Tests
@@ -389,8 +408,9 @@ cd frontend && npm run test:e2e    # Playwright
 ## Secrets
 
 No secret belongs in this repository. Configuration files hold placeholders; real values go in environment variables,
-`dotnet user-secrets` or Azure Key Vault. Private keys (`*.pem`, `*.p8`), `local-dev/.env.anthropic` and `.env.local`
-files are git-ignored. To bring in new work, use `scripts/import-workspace.sh`: it strips secrets and fails if any
+`dotnet user-secrets` or Azure Key Vault. `setup.sh` generates its passwords and keys into `deploy/.env` and
+`deploy/api.env`. Those, private keys (`*.pem`, `*.p8`), `local-dev/.env.anthropic` and `.env.local` files are
+git-ignored. To bring in new work, use `scripts/import-workspace.sh`: it strips secrets and fails if any
 secret-looking value is left.
 
 ## Technical architecture

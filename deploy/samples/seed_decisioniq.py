@@ -15,17 +15,34 @@ Re-running drops and recreates the three databases/schemas (nothing else is touc
 from __future__ import annotations
 
 import math
+import os
 import random
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 HOME = Path.home()
+# Laptop defaults (~/local-databases/.env, published ports on 127.0.0.1); setup.sh --with-samples sets VP_SAMPLES_DIR and
+# SAMPLES_* to the compose services instead (see load_bird.py).
+BASE = Path(os.environ.get("VP_SAMPLES_DIR") or HOME / "local-databases")
 ENV: dict[str, str] = {}
-for line in (HOME / "local-databases" / ".env").read_text().splitlines():
-    if line and not line.startswith("#") and "=" in line:
-        k, v = line.split("=", 1)
-        ENV[k] = v
+if (BASE / ".env").exists():
+    for line in (BASE / ".env").read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            ENV[k] = v
+else:
+    ENV = dict(os.environ)
+
+
+def _addr(var: str, default: str) -> tuple[str, int]:
+    host, _, port = (os.environ.get(var) or default).rpartition(":")
+    return host, int(port)
+
+
+MY_HOST, MY_PORT = _addr("SAMPLES_MYSQL", "127.0.0.1:3307")
+MS_HOST, MS_PORT = _addr("SAMPLES_MSSQL", "127.0.0.1:1433")
+ORA_HOST, ORA_PORT = _addr("SAMPLES_ORACLE", "127.0.0.1:1521")
 
 SEED = 20261122
 
@@ -159,7 +176,7 @@ def seed_airline():
     import pytds
     airports, aircraft, flights, disruptions, policy = build_airline()
     db = "airline_recovery"
-    conn = pytds.connect(server="127.0.0.1", port=1433, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
+    conn = pytds.connect(server=MS_HOST, port=MS_PORT, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
                          database="master", autocommit=True, timeout=600)
     c = conn.cursor()
     c.execute(f"SELECT 1 FROM sys.databases WHERE name = '{db}'")
@@ -168,7 +185,7 @@ def seed_airline():
         c.execute(f"DROP DATABASE [{db}]")
     c.execute(f"CREATE DATABASE [{db}]")
     conn.close()
-    conn = pytds.connect(server="127.0.0.1", port=1433, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
+    conn = pytds.connect(server=MS_HOST, port=MS_PORT, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
                          database=db, autocommit=True, timeout=600)
     c = conn.cursor()
     c.execute("""
@@ -416,7 +433,7 @@ def seed_crew():
     import pytds
     airports, aircraft, flights, disruptions, policy = build_airline()
     crew, quals, assignments, history, unavailable, cpolicy = build_crew(flights, aircraft)
-    conn = pytds.connect(server="127.0.0.1", port=1433, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
+    conn = pytds.connect(server=MS_HOST, port=MS_PORT, user="sa", password=ENV["MSSQL_SA_PASSWORD"],
                          database="airline_recovery", autocommit=True, timeout=600)
     c = conn.cursor()
     for t in ("crew_unavailability", "crew_duty_history", "crew_assignment", "crew_qualification", "crew_member", "crew_recovery_policy"):
@@ -608,7 +625,7 @@ def seed_supply():
     import oracledb
     (products, plants, plant_products, dcs, markets, plant_dc, dc_market, demand, disruptions) = build_supply()
     schema = "SUPPLY_CHAIN"
-    sysc = oracledb.connect(user="SYSTEM", password=ENV["ORACLE_PASSWORD"], dsn="127.0.0.1:1521/FREEPDB1")
+    sysc = oracledb.connect(user="SYSTEM", password=ENV["ORACLE_PASSWORD"], dsn=f"{ORA_HOST}:{ORA_PORT}/FREEPDB1")
     cur = sysc.cursor()
     cur.execute("SELECT 1 FROM all_users WHERE username = :u", {"u": schema})
     if cur.fetchone():
@@ -618,7 +635,7 @@ def seed_supply():
     cur.execute(f"GRANT CONNECT, RESOURCE, CREATE VIEW, UNLIMITED TABLESPACE TO {schema}")
     sysc.commit()
     sysc.close()
-    conn = oracledb.connect(user=schema, password=ENV["APP_USER_PASSWORD"], dsn="127.0.0.1:1521/FREEPDB1")
+    conn = oracledb.connect(user=schema, password=ENV["APP_USER_PASSWORD"], dsn=f"{ORA_HOST}:{ORA_PORT}/FREEPDB1")
     cur = conn.cursor()
     ddl = [
         """CREATE TABLE product (
@@ -747,14 +764,14 @@ def seed_retail():
     import pymysql
     stores, roles, shifts, employees, demand, time_off, policy = build_retail()
     db = "retail_workforce"
-    root = pymysql.connect(host="127.0.0.1", port=3307, user="root", password=ENV["MYSQL_ROOT_PASSWORD"], autocommit=True)
+    root = pymysql.connect(host=MY_HOST, port=MY_PORT, user="root", password=ENV["MYSQL_ROOT_PASSWORD"], autocommit=True)
     c = root.cursor()
     c.execute(f"DROP DATABASE IF EXISTS `{db}`")
     c.execute(f"CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
     c.execute(f"GRANT ALL PRIVILEGES ON `{db}`.* TO `{ENV['MYSQL_USER']}`@'%'")
     c.execute("FLUSH PRIVILEGES")
     root.close()
-    conn = pymysql.connect(host="127.0.0.1", port=3307, user="root", password=ENV["MYSQL_ROOT_PASSWORD"], database=db, autocommit=True)
+    conn = pymysql.connect(host=MY_HOST, port=MY_PORT, user="root", password=ENV["MYSQL_ROOT_PASSWORD"], database=db, autocommit=True)
     c = conn.cursor()
     ddl = [
         """CREATE TABLE store (store_id VARCHAR(5) PRIMARY KEY, store_name VARCHAR(80) NOT NULL, city VARCHAR(40) NOT NULL,

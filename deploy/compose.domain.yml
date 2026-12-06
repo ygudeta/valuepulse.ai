@@ -1,0 +1,18 @@
+# Server with a domain (setup.sh --domain, cloud scripts): Caddy gets Let's Encrypt certificates for DOMAIN and its
+# meet./mail./trino./spark./airflow. names once DNS points here. Incoming mail for MAIL_DOMAIN on 25, video on UDP 10000.
+# The sample databases are published on the server's 127.0.0.1 only (for an SSH tunnel or the laptop-style loaders).
+services:
+  web:
+    ports: ["80:80", "443:443"]
+  collab-mail:
+    ports: ["25:25"]
+  jitsi-jvb:
+    ports: ["${JVB_PORT:-10000}:${JVB_PORT:-10000}/udp"]
+  db-postgres:
+    ports: ["127.0.0.1:5434:5432"]
+  db-mysql:
+    ports: ["127.0.0.1:3307:3306"]
+  db-sqlserver:
+    ports: ["127.0.0.1:1433:1433"]
+  db-oracle:
+    ports: ["127.0.0.1:1521:1521"]

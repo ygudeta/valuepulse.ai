@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# make-env.sh <cloud> <public-ip>: the settings for one cloud in deploy/.out/<cloud>/ (mode 600, reused on redeploy):
+# make-env.sh <cloud> <public-ip>: DATA=snapshot only (maintainers' test environments, built from the development
+# workspace with a copy of its data). The settings for one cloud in deploy/.out/<cloud>/ (mode 600, reused on redeploy):
 #   .env                              service passwords (generated once), domain, AI key, CollabIQ passwords
 #   secrets/appsettings.Production.json  the local application settings (AI, OAuth, storage, signing keys)
 . "$(dirname "$0")/common.sh"
 CLOUD="$1"; IP="$2"; DIR="$OUT/$CLOUD"; mkdir -p "$DIR/secrets"; chmod 700 "$OUT" "$DIR" "$DIR/secrets"
-DOMAIN="$CLOUD.$ROOT_DOMAIN"
+DOMAIN="$(app_domain "$CLOUD")"
 LDB_ENV="${LOCAL_DATABASES:-$HOME/local-databases}/.env"
 ldb() { [ -f "$LDB_ENV" ] && grep -m1 "^$1=" "$LDB_ENV" | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' || true; }
 rand() { python3 -c 'import secrets; print(secrets.token_urlsafe(24))'; }
@@ -16,14 +17,17 @@ anthropic="$(sed -nE 's/^(export )?ANTHROPIC_API_KEY=//p' "$LD/.env.anthropic" |
 openai="$(sed -nE 's/^(export )?OPENAI_API_KEY=//p' "$LD/.env.openai" | head -1 | tr -d "\"'" || true)"
 [ -n "$openai" ] || warn "no OPENAI_API_KEY in local-dev/.env.openai: transcripts and dictation will fail"
 [ -n "$anthropic" ] || warn "no ANTHROPIC_API_KEY in local-dev/.env.anthropic: AI features will fail"
-superadmin="$(sed -n 's/.*BootstrapSuperadminEmails__0=\"\{0,1\}\([^\" ]*\).*/\1/p' "$LD/run-backend.sh" | head -1)"
+superadmin="${ADMIN_EMAIL:-${VP_SUPERADMIN_EMAIL:-}}"
+[ -n "$superadmin" ] || warn "no ADMIN_EMAIL: nobody new can become Superadmin (the copied data keeps its users)"
 # CollabIQ passwords must match the mail and calendar accounts copied from local development
 set -a; . "$LD/collab/.env"; set +a
 umask 077
 cat > "$DIR/.env.new" <<ENV
+COMPOSE_FILE=compose.yml:compose.domain.yml
+COMPOSE_PROFILES=engines,airflow,collab,samples
 DOMAIN=$DOMAIN
-# CollabIQ addresses: firstname.lastname@collabiq.<cloud>.valuepulse.ai — one mail domain per environment, so mail
-# from outside reaches the inbox of the environment it was sent to (MX collabiq.<cloud> → mail.<cloud>)
+# CollabIQ addresses: firstname.lastname@collabiq.<domain> — one mail domain per environment, so mail
+# from outside reaches the inbox of the environment it was sent to (MX collabiq.<domain> → mail.<domain>)
 MAIL_DOMAIN=collabiq.$DOMAIN
 PUBLIC_IP=$IP
 BOOTSTRAP_SUPERADMIN_EMAIL=$superadmin

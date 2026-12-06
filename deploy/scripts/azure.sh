@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# ValuePulse test environment on Azure: https://azure.valuepulse.ai (one Ubuntu 24.04 VM, everything in Docker).
-#   azure.sh up        create the VM (or reuse it), DNS, copy data + code, build, start   (~30 min first time)
-#   azure.sh redeploy  new code only (keeps the data)          azure.sh fresh-data  replace data with a new snapshot
-#   azure.sh databases (re)load the sample source databases     azure.sh status | ssh | logs [service]
-#   azure.sh down      delete everything (VM, disk, IP, DNS)
+# ValuePulse on Azure: one Ubuntu 24.04 VM, everything in Docker, at https://$DOMAIN (settings: see common.sh).
+#   azure.sh up        create the VM (or reuse it), DNS, build from the repository, start   (~30 min first time)
+#   azure.sh redeploy  new code only (keeps the data)          azure.sh databases  (re)load the sample databases
+#   azure.sh signin-link | status | ssh | logs [service]       azure.sh fresh-data  (DATA=snapshot only)
+#   azure.sh down      delete everything (VM, disk, IP; DNS records with GoDaddy)      DRY_RUN=1: show, change nothing
 # Cost while it exists: Standard_E4s_v6 (4 vCPU, 32 GB) ≈ $0.25/h + 128 GB disk + static IP. (New subscriptions often
 # have no quota for older families; check: az vm list-usage -l eastus2 -o table)
 . "$(dirname "$0")/lib-cloud.sh"
 CLOUD=azure
 LOCATION="${AZ_LOCATION:-eastus2}"; RG="${AZ_RG:-rg-valuepulse-test}"; VM="${AZ_VM:-vp-azure-test}"; SIZE="${AZ_SIZE:-Standard_E4s_v6}"
-command -v az >/dev/null || die "Azure CLI not found"
-az account show >/dev/null 2>&1 || die "Sign in first: az login"
+if [ "$DRY_RUN" != 1 ]; then
+  command -v az >/dev/null || die "Azure CLI not found"
+  az account show >/dev/null 2>&1 || die "Sign in first: az login"
+fi
 
 vm_ip() { az network public-ip show -g "$RG" -n "$VM-ip" --query ipAddress -o tsv 2>/dev/null || true; }
 

@@ -243,9 +243,9 @@ namespace ValuePulse.Backend.API.Hubs
             string? lockedNote = null;
             if (locked is { } lk)
             {
-                lockedNote = NoAccessHtml(lk.Findable ? lk.Id : null, lk.Findable ? lk.Name : null);
+                lockedNote = await NoAccessNoteAsync(sp, companyId, userId, lk.Findable ? lk.Id : null, lk.Findable ? lk.Name : null, ct);
                 allNotes.Add(lk.Findable
-                    ? $"The data product {lk.Name} covers this question but the person can't use its data. Never suggest querying, exploring or asking about it, its datasets or concepts, and give no example questions for it; a note above your answer already offers Request data access."
+                    ? $"The data product {lk.Name} covers this question but the person can't use its data. Never suggest querying, exploring or asking about it, its datasets or concepts, and give no example questions for it; a note above your answer already tells them how to get access."
                     : "Some company data that covers this question isn't available to the person. Never name it or suggest querying a data product for it.");
             }
             var noteText = allNotes.Count > 0 ? string.Join("\n", allNotes) : null;
@@ -340,10 +340,11 @@ namespace ValuePulse.Backend.API.Hubs
                     var findable = await guardAccess.HasProductPermissionAsync(guardedProduct, "productDetailsRead", Context.User!)
                                    || await guardAccess.HasProductPermissionAsync(guardedProduct, "productsList", Context.User!);
                     var name = findable ? await _context.Products.AsNoTracking().Where(p => p.Id == guardedProduct && p.CompanyId == _currentUser.CompanyId).Select(p => p.Name).FirstOrDefaultAsync() : null;
+                    var note = await NoAccessNoteAsync(guardScope.ServiceProvider, _currentUser.CompanyId, _currentUser.UserId, findable && name != null ? guardedProduct : null, name, Context.ConnectionAborted);
                     return new Conversation
                     {
                         Type = "response",
-                        Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = NoAccessHtml(findable && name != null ? guardedProduct : null, name) } },
+                        Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = note } },
                     };
                 }
             }
@@ -555,8 +556,11 @@ namespace ValuePulse.Backend.API.Hubs
             if (rerun != null) request.Query = rerun.Value.Question;
             var signals = PulseFanOut.Read(request.Query);
             PulseFanOut.Decision? fan = null;
-            string? coverageNote = null;
+            string? coverageNote = null, productCoverageNote = null;
             var followUp = rerun == null && PulseFanOut.LooksLikeFollowUp(request.Query, session.Turns.Count);
+            // a follow-up ("and what about Denver?") to a question about now is about now too: it gets the same coverage
+            // check and note, so the product answers for the data's whole period instead of its last recorded day
+            var timeBound = signals.TimeBound || (followUp && session.Turns.TakeLast(3).Any(t => PulseFanOut.Read(t.Question).TimeBound));
             // the data product the question is about when the person can't use it (no figures, a plain note instead)
             (long Id, string? Name)? lockedBest = null;
             PulseSupervisor.Plan plan;
@@ -589,7 +593,7 @@ namespace ValuePulse.Backend.API.Hubs
                 {
                     // time-aware fan-out: a question about now is checked against how far the product's data reaches
                     PulseFanOut.Coverage? coverage = null;
-                    if (signals.TimeBound && plan.ProductId is long cp)
+                    if (timeBound && plan.ProductId is long cp)
                     {
                         await SendReasoningStep($"Checking how recent {plan.ProductName}'s data is...");
                         using var covScope = _scopes.CreateScope();
@@ -602,7 +606,8 @@ namespace ValuePulse.Backend.API.Hubs
                     foreach (var sk in fan.Skipped) Console.WriteLine($"PulseIQ fan-out skipped {sk.Target}: {sk.Reason}");
                     plan.Targets = fan.Targets;
                     if (!plan.Targets.Contains(PulseSupervisor.Product)) { plan.ProductId = null; plan.ProductName = null; }
-                    if (plan.ProductId != null) coverageNote = PulseFanOut.CoverageNote(plan.ProductName, coverage, DateTime.UtcNow, signals.TimeBound);
+                    if (plan.ProductId != null) coverageNote = PulseFanOut.CoverageNote(plan.ProductName, coverage, DateTime.UtcNow, timeBound);
+                    if (coverageNote != null) productCoverageNote = PulseFanOut.ProductNoteOutOfCoverageFor(coverage);
                     if (fan.OutOfCoverage && plan.Targets.Contains(PulseSupervisor.Web))
                         plan.Reason = "your data doesn't reach today, so the web answers what's happening now";
                 }
@@ -686,7 +691,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Product)
             {
                 // the product's own analyst; it saves the turn to the chat's thread itself
-                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId)) ?? CreateErrorResponse("The data product did not answer.");
+                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId, productCoverageNote)) ?? CreateErrorResponse("The data product did not answer.");
                 lock (_steps) route.Steps = _steps.ToList();
                 answer.Route = route;
                 // its data doesn't reach the asked day: say so above its figures
@@ -714,7 +719,7 @@ namespace ValuePulse.Backend.API.Hubs
                     : await ExecuteEnterpriseSearch(searchRequest, searchNotes);
             else
             {
-                var b = await BroadcastAsync(request, plan, fan?.WebFirst == true, coverageNote, ct, searchQuery, searchNotes, webQuery);
+                var b = await BroadcastAsync(request, plan, fan?.WebFirst == true, coverageNote, ct, searchQuery, searchNotes, webQuery, productCoverageNote);
                 answer = b.Answer;
                 if (b.Empty.Count > 0) route.Empty = b.Empty;
                 // one headline for the whole combined answer (the product's chart title stays in "Your data")
@@ -736,15 +741,25 @@ namespace ValuePulse.Backend.API.Hubs
                 // the question is about a product they can't use: its name and Request data access only when they may
                 // find it in the catalog; otherwise the generic note that names nothing
                 answer.Chunks ??= new List<FormatCompoundBaseDto>();
-                answer.Chunks.Insert(0, new FormatHtmlDto { Data = NoAccessHtml(lb.Name != null ? lb.Id : null, lb.Name) });
+                using var noteScope = _scopes.CreateScope();
+                var note = await NoAccessNoteAsync(noteScope.ServiceProvider, _currentUser.CompanyId, _currentUser.UserId, lb.Name != null ? lb.Id : null, lb.Name, ct);
+                answer.Chunks.Insert(0, new FormatHtmlDto { Data = note });
             }
             if (locked.Count > 0 && !hasNote)
             {
                 answer.Chunks ??= new List<FormatCompoundBaseDto>();
-                var html = string.Join("", locked.Select(p =>
-                    $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You can see {System.Net.WebUtility.HtmlEncode(p.Name)}, but not its data yet</b>"
-                    + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
-                    + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={p.Id}\">Request access</a></div>"));
+                // a product they already asked for gets the "waiting for <owner>" note, not a second Request access
+                using var lockedScope = _scopes.CreateScope();
+                var parts = new List<string>();
+                foreach (var p in locked)
+                {
+                    var waiting = await NoAccessNoteAsync(lockedScope.ServiceProvider, _currentUser.CompanyId, _currentUser.UserId, p.Id, p.Name, ct);
+                    parts.Add(waiting.Contains("/access/requests\"") ? waiting
+                        : $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You can see {System.Net.WebUtility.HtmlEncode(p.Name)}, but not its data yet</b>"
+                          + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
+                          + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={p.Id}\">Request access</a></div>");
+                }
+                var html = string.Join("", parts);
                 answer.Chunks.Insert(Math.Min(1, answer.Chunks.Count), new FormatHtmlDto { Data = html });
             }
 
@@ -833,12 +848,43 @@ namespace ValuePulse.Backend.API.Hubs
         /// The "you don't have access" state: for a product the person can find, its name and Request data access; for
         /// one they can't, only "Some company data isn't available to you" (no name, title, snippet or number).
         /// </summary>
-        public static string NoAccessHtml(long? productId, string? productName) => productId is long id && !string.IsNullOrWhiteSpace(productName)
-            ? $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You don't have access to {System.Net.WebUtility.HtmlEncode(productName)}'s data</b>"
+        /// <param name="pendingFor">set when the person already asked for this product's data and the request is still
+        /// pending: who decides it (the product's owner; empty when unknown). The note then says it's waiting and links to
+        /// their requests instead of offering a second request (the same state as GET /access/data/state).</param>
+        public static string NoAccessHtml(long? productId, string? productName, string? pendingFor = null) => productId is long id && !string.IsNullOrWhiteSpace(productName)
+            ? pendingFor != null
+                ? $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You don't have access to {System.Net.WebUtility.HtmlEncode(productName)}'s data yet</b>"
+                  + $"<small>Your access request is waiting for {(string.IsNullOrWhiteSpace(pendingFor) ? "the data product's owner" : System.Net.WebUtility.HtmlEncode(pendingFor))}. Once it's approved PulseIQ can answer from it.</small></div>"
+                  + "<a class=\"vp:btn vp:btn-sm vp:btn-ghost\" href=\"/access/requests\">View my requests</a></div>"
+                : $"<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>You don't have access to {System.Net.WebUtility.HtmlEncode(productName)}'s data</b>"
               + "<small>Its owner decides who can ask questions about its data. Request access, and once it's approved PulseIQ can answer from it.</small></div>"
               + $"<a class=\"vp:btn vp:btn-sm vp:btn-primary\" href=\"/access/requests?new={id}\">Request data access</a></div>"
             : "<div data-access-needed><i class=\"vp:i-[hugeicons--lock-key]\"></i><div><b>Some company data isn't available to you</b>"
               + "<small>PulseIQ answers only from the data you have access to. Ask your admin if you need more.</small></div></div>";
+
+        /// <summary>
+        /// The no-access note for a product, aware of the person's own pending request for it (DataAccessRequests.StateAsync's
+        /// rule: their newest pending "access" workflow for the product), so it never offers Request data access twice.
+        /// </summary>
+        private static async Task<string> NoAccessNoteAsync(IServiceProvider sp, long companyId, long userId, long? productId, string? productName, CancellationToken ct)
+        {
+            if (productId is not long id || string.IsNullOrWhiteSpace(productName)) return NoAccessHtml(productId, productName);
+            try
+            {
+                var db = sp.GetRequiredService<AppDbContext>();
+                var pending = await db.Workflows.AsNoTracking()
+                    .AnyAsync(w => w.CompanyId == companyId && w.Type == "access" && w.OwnerId == userId && w.ProductId == id && w.Status == "pending", ct);
+                if (!pending) return NoAccessHtml(id, productName);
+                var owner = await db.Products.AsNoTracking().Where(p => p.Id == id && p.CompanyId == companyId)
+                    .Select(p => p.Owner != null ? p.Owner.Name : null).FirstOrDefaultAsync(ct);
+                return NoAccessHtml(id, productName, owner ?? "");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: pending-request check skipped: {ex.Message}");
+                return NoAccessHtml(id, productName);
+            }
+        }
 
         /// <summary>An @product question about now: the product answers alone, with a plain note when its data doesn't reach today.</summary>
         private async Task<Conversation> ExecutePinnedSourceAsync(HubSearchRequest request)
@@ -1044,7 +1090,7 @@ namespace ValuePulse.Backend.API.Hubs
         /// <param name="searchQuery">what the web and enterprise search get: a follow-up as a standalone question</param>
         /// <param name="searchNotes">what enterprise search's answer must respect (coverage, a product the person can't use)</param>
         private async Task<(Conversation Answer, List<string> Empty, List<string> TimedOut, string? Headline)> BroadcastAsync(HubSearchRequest request, PulseSupervisor.Plan plan, bool webFirst, string? coverageNote,
-            CancellationToken ct, string? searchQuery = null, string? searchNotes = null, string? webQuery = null)
+            CancellationToken ct, string? searchQuery = null, string? searchNotes = null, string? webQuery = null, string? productCoverageNote = null)
         {
             searchQuery ??= request.Query;
             webQuery ??= searchQuery;
@@ -1054,7 +1100,7 @@ namespace ValuePulse.Backend.API.Hubs
             // a question about now whose data stops earlier: the analyst answers for the whole period the data covers
             // (never filters to today's date, which has no rows, and never calls a recorded day "today")
             if (coverageNote != null)
-                productNote = $"{PulseFanOut.ProductNoteOutOfCoverage} {productNote}".Trim();
+                productNote = $"{productCoverageNote ?? PulseFanOut.ProductNoteOutOfCoverage} {productNote}".Trim();
             var companyId = _currentUser.CompanyId;
             var userId = _currentUser.UserId;
             async Task<(string Target, string Label, string Summary, List<FormatCompoundBaseDto> Chunks, string? Note, bool TimedOut)> Run(string target)

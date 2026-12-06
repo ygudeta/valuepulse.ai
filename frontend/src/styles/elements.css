@@ -16,6 +16,29 @@
             @apply vp:alert vp:animate-bounce vp:gap-2 vp:alert-soft vp:hover:animate-none;
         }
     }
+    /** Standing notices (the two-step verification reminder): top-right below the app bar on every page */
+    & > ul[data-toasts-corner] {
+        @apply vp:toast-top vp:toast-end vp:pt-0;
+        top: 4rem;
+        bottom: auto;
+        & > li {
+            @apply vp:max-w-md vp:animate-none vp:whitespace-normal;
+        }
+    }
+}
+/* a phone: standing notices slide in at the top over the app bar, full width and compact (as on the home page) */
+@media (max-width: 640px) {
+    .PageCommons > ul[data-toasts-corner] {
+        top: 0.25rem;
+        left: 0.5rem;
+        right: 0.5rem;
+        translate: none;
+        transform: none;
+        @apply vp:w-auto;
+        & > li {
+            @apply vp:max-w-none vp:gap-1.5 vp:px-3 vp:py-2 vp:text-xs;
+        }
+    }
 }
 
 /** PagePlaceholder */

@@ -181,6 +181,29 @@ public class PulseIqFanOutTests
     }
 
     [Fact]
+    public void The_out_of_coverage_product_note_names_the_data_range_and_asks_for_all_dates()
+    {
+        // "and what about Denver?" after a question about today: the whole recorded period, not just its last day
+        var note = PulseFanOut.ProductNoteOutOfCoverageFor(new PulseFanOut.Coverage { From = new DateTime(2026, 9, 1), Until = new DateTime(2026, 9, 7) });
+        note.Should().Contain("Sep 1–7, 2026").And.Contain("Use all dates in the data, Sep 1–7, 2026, unless the question names a date")
+            .And.Contain("don't pick only the latest recorded day").And.Contain("never call a recorded day \"today\"");
+        PulseFanOut.ProductNoteOutOfCoverageFor(new PulseFanOut.Coverage { Until = new DateTime(2026, 9, 7) }).Should().Contain("up to Sep 7, 2026");
+        PulseFanOut.ProductNoteOutOfCoverageFor(null).Should().Be(PulseFanOut.ProductNoteOutOfCoverage);
+        PulseFanOut.ProductNoteOutOfCoverage.Should().Contain("Use all dates in the data unless the question names a date");
+        PulseFanOut.CoverageRange(new DateTime(2026, 8, 28), new DateTime(2026, 9, 7)).Should().Be("Aug 28 – Sep 7, 2026");
+        PulseFanOut.CoverageRange(new DateTime(2025, 12, 1), new DateTime(2026, 1, 5)).Should().Be("Dec 1, 2025 – Jan 5, 2026");
+    }
+
+    [Fact]
+    public void A_pending_request_says_who_it_is_waiting_for_instead_of_offering_another()
+    {
+        var waiting = SearchHub.NoAccessHtml(42, "US Airline Operations 360", "Data Owner");
+        waiting.Should().Contain("Your access request is waiting for Data Owner").And.Contain("href=\"/access/requests\"").And.Contain("View my requests")
+            .And.NotContain("Request data access").And.NotContain("?new=42");
+        SearchHub.NoAccessHtml(42, "X", "").Should().Contain("waiting for the data product's owner");
+    }
+
+    [Fact]
     public void A_product_the_person_cannot_find_is_never_named_in_the_no_access_state()
     {
         var hidden = SearchHub.NoAccessHtml(null, null);

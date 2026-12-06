@@ -388,6 +388,22 @@ if [ "$MODE" = local ]; then
 fi
 
 if [ "$BUILD" = 1 ]; then
+  # WorkIQ editors (documents, sheets, decks, PDFs; MIT/Apache-2.0, see their NOTICE files): built bundles are too big
+  # for git, so they come from a release file once and are baked into the web image. WORKIQ_EDITORS_URL=none skips them.
+  WEB_PUBLIC="$ROOT/frontend/public"; [ -d "$ROOT/frontend" ] || WEB_PUBLIC="$ROOT/web-spa-client-prod/public"
+  EDITORS_URL="${WORKIQ_EDITORS_URL:-https://github.com/ygudeta/valuepulse.ai/releases/download/workiq-editors-v1/workiq-editors-v1.tar.gz}"
+  EDITORS_SHA="${WORKIQ_EDITORS_SHA256:-5b4fb15d81fa5bedd19265581486741f05a5b9e9789d4f2e472b9f7167a5d9a8}"
+  if [ ! -d "$WEB_PUBLIC/workiq/wordcraft" ] && [ "$EDITORS_URL" != none ]; then
+    say "WorkIQ editors (about 70 MB, once)"
+    tmp="$(mktemp)"
+    if curl -fsSL "$EDITORS_URL" -o "$tmp" \
+      && { [ -z "$EDITORS_SHA" ] || [ "$( (shasum -a 256 "$tmp" 2>/dev/null || sha256sum "$tmp") | cut -d' ' -f1)" = "$EDITORS_SHA" ]; }; then
+      mkdir -p "$WEB_PUBLIC" && tar -xzf "$tmp" -C "$WEB_PUBLIC"
+    else
+      warn "couldn't download the WorkIQ editors (or the checksum didn't match): documents, sheets and decks won't open in WorkIQ until you run ./setup.sh again"
+    fi
+    rm -f "$tmp"
+  fi
   say "Build images (first time 10-20 min)"
   dc build
   dc --profile tools build migrate

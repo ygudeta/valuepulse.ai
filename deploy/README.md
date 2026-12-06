@@ -62,9 +62,11 @@ databases into each engine (`samples/load_bird.py`; with Oracle 20–40 min), se
 `VP_SAMPLE_ENGINES`, plus everything in `deploy/.env`. SQL Server and Oracle need about 6 GB of memory between them;
 `--sample-engines postgres,mysql` keeps it small.
 
-**WorkIQ editors.** The document, spreadsheet, presentation and PDF editors are built bundles kept outside git; without
-`frontend/public/workiq/` those files don't open. Put the bundles there before building (for a cloud VM: set
-`WORKIQ_EDITORS_URL` to a `.tar.gz` of that folder).
+**WorkIQ editors.** The document, spreadsheet, presentation and PDF editors (WordCraft, GridCraft, DeckCraft, PdfCraft;
+MIT or Apache-2.0) are built bundles too big for git. `setup.sh` downloads them once from the
+[workiq-editors-v1 release](https://github.com/ygudeta/valuepulse.ai/releases/tag/workiq-editors-v1) (about 70 MB,
+checksum-checked) into `frontend/public/workiq/` before building. `WORKIQ_EDITORS_URL` points at another copy;
+`WORKIQ_EDITORS_URL=none` skips them (WorkIQ then can't open documents, sheets or decks).
 
 ## Cloud VMs (Azure, AWS, Google Cloud)
 

@@ -275,7 +275,7 @@ Anthropic API key. An OpenAI API key is optional and adds search indexing, web s
    ```
 
    It asks for the API keys (or reads `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`), generates every password and key into
-   `deploy/.env` (git-ignored), builds the images (10–20 minutes the first time), starts PostgreSQL, ArangoDB, Qdrant,
+   `deploy/.env` (git-ignored), downloads the WorkIQ editors (about 70 MB, once), builds the images (10–20 minutes the first time), starts PostgreSQL, ArangoDB, Qdrant,
    SQLGlot, DecisionIQ, Gotenberg, the API and the web app, applies the database migrations, and prints the address:
    <http://localhost:8080>. Run it again at any time to update; data and passwords are kept.
 

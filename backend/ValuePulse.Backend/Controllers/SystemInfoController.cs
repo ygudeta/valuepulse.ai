@@ -64,7 +64,7 @@ public sealed class SystemInfoController : ControllerBase
                 uptime = $"{(int)uptime.TotalDays}d {uptime.Hours}h {uptime.Minutes}m",
                 timezone = "UTC",
             },
-            links = new { website = "https://valuepulse.ai", docs = "https://docs.valuepulse.ai" },
+            links = new { website = "https://www.valuepulse.ai", docs = "https://github.com/ygudeta/valuepulse.ai/tree/main/guide", source = "https://github.com/ygudeta/valuepulse.ai" },
         });
     }
 }

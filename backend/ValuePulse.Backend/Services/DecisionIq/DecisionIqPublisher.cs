@@ -9,6 +9,7 @@ using ValuePulse.Backend.API.Services.Data;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 using X = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace ValuePulse.Backend.API.Services.DecisionIq;
@@ -502,7 +503,7 @@ public sealed class DecisionIqPublisher
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not DecisionIqException)
             {
-                _log.LogWarning("DecisionIQ publish of run {Run} to {Target} via {Via} failed while {Step}: {Error}", runKey, b.Target, r.Via, step, ex.Message);
+                _log.LogWarning("DecisionIQ publish of run {Run} to {Target} via {Via} failed while {Step}: {Error}", LogSafe.Clean(runKey), LogSafe.Clean(b.Target), LogSafe.Clean(r.Via), step, ex.Message);
                 // engines append JVM / Python stack traces: keep the message
                 var msg = Regex.Replace(ex.Message, @"\s*(JVM stacktrace:|Traceback \(most recent)[\s\S]*$", "").Trim();
                 if (Regex.IsMatch(msg, "denied|permission|not authorized|insufficient|privilege|forbidden|403|read.?only", RegexOptions.IgnoreCase))
@@ -530,7 +531,7 @@ public sealed class DecisionIqPublisher
         var list = (p.Run.Published ?? new()).Where(x => !(x.Table == pub.Table && x.Target.Equals(pub.Target, StringComparison.OrdinalIgnoreCase))).Append(pub).ToList();
         await _arango.QueryAsync<object>("UPDATE { _key: @k } WITH { published: @p } IN @@c OPTIONS { mergeObjects: false }",
             new Dictionary<string, object> { { "@c", DecisionIqService.RunCollection }, { "k", runKey }, { "p", list } });
-        _log.LogInformation("DecisionIQ: user {User} published run {Run} ({Table}, {Rows} rows) to {Target} via {Via}", _user.UserId, runKey, pub.Table, pub.Rows, pub.Target, r.Via);
+        _log.LogInformation("DecisionIQ: user {User} published run {Run} ({Table}, {Rows} rows) to {Target} via {Via}", _user.UserId, LogSafe.Clean(runKey), LogSafe.Clean(pub.Table), pub.Rows, LogSafe.Clean(pub.Target), LogSafe.Clean(r.Via));
         return pub;
     }
 

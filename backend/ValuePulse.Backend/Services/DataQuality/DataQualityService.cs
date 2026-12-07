@@ -18,6 +18,7 @@ using ValuePulse.Backend.Repository.Graph;
 using ChartComponent = ValuePulse.Backend.Models.API.Repository.DataQuality.ChartComponent;
 using Option = ValuePulse.Backend.Models.API.Repository.DataQuality.Option;
 using ValuePulse.Backend.Models.API.Settings;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.Services.DataQuality;
 
@@ -79,19 +80,19 @@ public class DataQualityService
 
     public async Task<RepositoryBase?> CreateProfilingTaskAsync(string tableId)
     {
-        _logger.LogInformation("Initiating manual profiling task creation for table: {TableId}", tableId);
+        _logger.LogInformation("Initiating manual profiling task creation for table: {TableId}", LogSafe.Clean(tableId));
 
         var dbVertex = await _arangoService.GetDatabaseByTableIdAsync(tableId);
         if (dbVertex == null || string.IsNullOrEmpty(dbVertex.ConnectionId))
         {
-            _logger.LogWarning("Could not find database or connection info for table {TableId}", tableId);
+            _logger.LogWarning("Could not find database or connection info for table {TableId}", LogSafe.Clean(tableId));
             return null;
         }
 
         var connection = await _context.Connections.FindAsync(long.Parse(dbVertex.ConnectionId));
         if (connection == null)
         {
-            _logger.LogWarning("Connection not found for ID {ConnectionId} associated with table {TableId}", dbVertex.ConnectionId, tableId);
+            _logger.LogWarning("Connection not found for ID {ConnectionId} associated with table {TableId}", dbVertex.ConnectionId, LogSafe.Clean(tableId));
             return null;
         }
 
@@ -105,7 +106,7 @@ public class DataQualityService
         var unifiedTable = await _arangoService.GetUnifiedTableByIdAsync(tableId);
         if (unifiedTable == null)
         {
-            _logger.LogWarning("Could not retrieve table structure for {TableId} to generate profiling query.", tableId);
+            _logger.LogWarning("Could not retrieve table structure for {TableId} to generate profiling query.", LogSafe.Clean(tableId));
             return null;
         }
 
@@ -123,7 +124,7 @@ public class DataQualityService
         };
 
         var taskId = await _arangoService.CreateVertexAsync("ProfilingTask", profilingTask);
-        _logger.LogInformation("Successfully created manual profiling task {TaskId} for table {TableId}", taskId, tableId);
+        _logger.LogInformation("Successfully created manual profiling task {TaskId} for table {TableId}", taskId, LogSafe.Clean(tableId));
 
         var repo = _serviceProvider.GetRequiredService<RepositoryService>();
         return await repo.GetRepositoryDetailsAsync(tableId);
@@ -131,12 +132,12 @@ public class DataQualityService
 
     public async Task<RepositoryBase?> UpdateRepositoryDetailsAsync(string tableId, RepositoryUpdatePayload payload)
     {
-        _logger.LogInformation("Updating repository details for table: {TableId}", tableId);
+        _logger.LogInformation("Updating repository details for table: {TableId}", LogSafe.Clean(tableId));
 
         var tableVertex = await _arangoService.GetVertexByIdAsync<TableVertex>(tableId);
         if (tableVertex == null)
         {
-            _logger.LogWarning("Update failed: Table with ID '{TableId}' not found.", tableId);
+            _logger.LogWarning("Update failed: Table with ID '{TableId}' not found.", LogSafe.Clean(tableId));
             return null;
         }
 
@@ -162,7 +163,7 @@ public class DataQualityService
                 var column = await _arangoService.GetVertexByIdAsync<ColumnVertex>(columnId);
                 if (column == null)
                 {
-                    _logger.LogWarning("Skipping update for non-existent column with ID: {ColumnId}", defPayload.Id);
+                    _logger.LogWarning("Skipping update for non-existent column with ID: {ColumnId}", LogSafe.Clean(defPayload.Id));
                     continue;
                 }
 
@@ -248,7 +249,7 @@ public class DataQualityService
             }
         }
 
-        _logger.LogInformation("Successfully updated details for table: {TableId}", tableId);
+        _logger.LogInformation("Successfully updated details for table: {TableId}", LogSafe.Clean(tableId));
         var repositoryService = _serviceProvider.GetRequiredService<RepositoryService>();
         return await repositoryService.GetRepositoryDetailsAsync(tableId);
     }
@@ -380,7 +381,7 @@ public class DataQualityService
         var column = await _arangoService.GetVertexByIdAsync<ColumnVertex>(columnId);
         if (column == null)
         {
-            _logger.LogWarning("Could not find column with ID {ColumnId} to get available rules.", columnId);
+            _logger.LogWarning("Could not find column with ID {ColumnId} to get available rules.", LogSafe.Clean(columnId));
             return null;
         }
 
@@ -402,7 +403,7 @@ public class DataQualityService
 
     public async Task<string> CreateQualityProfileAsync(string tableId, QualityProfileCreatePayload payload)
     {
-        _logger.LogInformation("Creating new quality profile '{ProfileName}' for table {TableId}", payload.Name, tableId);
+        _logger.LogInformation("Creating new quality profile '{ProfileName}' for table {TableId}", LogSafe.Clean(payload.Name), LogSafe.Clean(tableId));
 
         var me = _serviceProvider.GetService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
         var profileRunVertex = new QualityProfileRunVertex
@@ -431,7 +432,7 @@ public class DataQualityService
             var column = await _arangoService.GetVertexByIdAsync<ColumnVertex>(columnId);
             if (column == null)
             {
-                _logger.LogWarning("Skipping rule application for non-existent column ID: {ColumnId}", columnId);
+                _logger.LogWarning("Skipping rule application for non-existent column ID: {ColumnId}", LogSafe.Clean(columnId));
                 continue;
             }
 
@@ -455,7 +456,7 @@ public class DataQualityService
 
                 await _arangoService.CreateEdgeAsync("MetadataGraph", "APPLIES_TO", new AppliesToEdge { From = newRuleId, To = columnId });
                 await _arangoService.CreateEdgeAsync("MetadataGraph", "PART_OF_PROFILE", new BaseEdge { From = profileRunId, To = newRuleId });
-                _logger.LogInformation("Successfully created rule {RuleId} for column {ColumnId} as part of profile {ProfileId}", newRuleId, columnId, profileRunId);
+                _logger.LogInformation("Successfully created rule {RuleId} for column {ColumnId} as part of profile {ProfileId}", newRuleId, LogSafe.Clean(columnId), profileRunId);
             }
         }
 
@@ -815,7 +816,7 @@ public class DataQualityService
 
     public async Task<IEnumerable<QualityProfileListItem>> GetQualityProfilesAsync(string entityId)
     {
-        _logger.LogInformation("Fetching quality profile list for entity: {EntityId}", entityId);
+        _logger.LogInformation("Fetching quality profile list for entity: {EntityId}", LogSafe.Clean(entityId));
         var tableId = "Table/" + entityId;
 
         var profileRuns = await _arangoService.GetProfileRunsForTableAsync(tableId);

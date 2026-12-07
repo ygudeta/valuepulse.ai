@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.Options;
 using ValuePulse.Backend.API.Configuration;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Security;
 
@@ -56,7 +57,7 @@ public sealed class OriginGateMiddleware
             return;
         }
 
-        _log.LogWarning("Origin gate refused {Method} {Path} from origin {Origin}", context.Request.Method, context.Request.Path, origin ?? "(none)");
+        _log.LogWarning("Origin gate refused {Method} {Path} from origin {Origin}", LogSafe.Clean(context.Request.Method), LogSafe.Clean(context.Request.Path), origin ?? "(none)");
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         await context.Response.WriteAsJsonAsync(new { code = "origin_not_allowed", message = "This request came from a site that isn't allowed to act on your ValuePulse session." });
     }

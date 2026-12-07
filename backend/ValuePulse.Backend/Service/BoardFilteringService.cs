@@ -17,6 +17,7 @@ using ValuePulse.Backend.Models.API.BI.Input;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Connectors.SqLGlot;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.Services
 {
@@ -79,7 +80,7 @@ namespace ValuePulse.Backend.Services
             var context = await RehydrateContextForBoard(board);
             if (context == null)
             {
-                _logger.LogWarning("Could not rehydrate context for board {BoardId}. Returning original board.", boardId);
+                _logger.LogWarning("Could not rehydrate context for board {BoardId}. Returning original board.", LogSafe.Clean(boardId));
                 return board;
             }
 
@@ -189,7 +190,7 @@ namespace ValuePulse.Backend.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error applying filters to board {BoardId}", boardId);
+                _logger.LogError(ex, "Error applying filters to board {BoardId}", LogSafe.Clean(boardId));
                 throw;
             }
         }

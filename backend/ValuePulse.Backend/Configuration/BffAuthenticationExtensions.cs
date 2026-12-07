@@ -276,7 +276,9 @@ namespace ValuePulse.Backend.API.Configuration;
         {
             options.HeaderName = "X-XSRF-TOKEN";
             options.Cookie.Name = "ValuePulse.AntiForgery";
-            options.Cookie.HttpOnly = false;
+            // the SPA gets the request token from GET /bff/antiforgery (JSON) and sends it in X-XSRF-TOKEN; this cookie
+            // holds only the paired cookie token, which script never needs to read
+            options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
             options.Cookie.SameSite = SameSiteMode.Lax;
         });

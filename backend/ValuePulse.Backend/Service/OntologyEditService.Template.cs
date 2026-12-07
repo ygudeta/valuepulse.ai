@@ -6,6 +6,7 @@ using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using VDS.RDF;
 using VDS.RDF.Parsing;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -488,7 +489,7 @@ namespace ValuePulse.Backend.API.Service
             ontology.Version = isNew ? 2 : Math.Max(1, ontology.Version) + 1; // > 1: AI regeneration never overwrites it
             await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
             await RebuildGraphNodesAsync(productId.ToString(), ontology, ct);
-            _logger.LogInformation("Ontology for product {ProductId} built from template by user {UserId}: {Summary}", productId, who.UserId, summary);
+            _logger.LogInformation("Ontology for product {ProductId} built from template by user {UserId}: {Summary}", productId, who.UserId, LogSafe.Clean(summary));
             return await ToGroundedGraphAsync(ontology);
         }
     }

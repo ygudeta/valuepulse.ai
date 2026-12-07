@@ -9,6 +9,7 @@ using ValuePulse.Backend.API.Services.WorkIq;
 using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -149,7 +150,7 @@ namespace ValuePulse.Backend.API.Service
                 });
                 result.Evidence[id] = new PolicyEvidence { Quote = quote, Section = section, Verified = quote.Length > 0 && norm.Contains(Normalize(quote)) };
             }
-            _logger.LogInformation("Policy document {Name} ({Chars} chars) gave {Rules} rule(s) for product {ProductId}; {Skipped} skipped.", name, text.Length, result.Rules.Count, productId, result.Skipped.Count);
+            _logger.LogInformation("Policy document {Name} ({Chars} chars) gave {Rules} rule(s) for product {ProductId}; {Skipped} skipped.", LogSafe.Clean(name), text.Length, result.Rules.Count, productId, result.Skipped.Count);
             return result;
         }
 

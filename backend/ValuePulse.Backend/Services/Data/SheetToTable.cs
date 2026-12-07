@@ -13,6 +13,7 @@ using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Repository.Repository;
 using ValuePulse.Backend.Services;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.Data;
 
@@ -135,7 +136,7 @@ public sealed class SheetToTableService
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not WorkIqException)
         {
-            _log.LogWarning("Sheet to table {Target} on connection {Connection} failed: {Error}", target, connection.Id, ex.Message);
+            _log.LogWarning("Sheet to table {Target} on connection {Connection} failed: {Error}", LogSafe.Clean(target), connection.Id, ex.Message);
             throw new WorkIqException(400, connection.PlatformName + ": " + ex.Message);
         }
 
@@ -144,7 +145,7 @@ public sealed class SheetToTableService
         row.CreatedBy = userId; row.CreatedDate = DateTime.UtcNow;
         if (previous == null) _db.WriteBacks.Add(row);
         await _db.SaveChangesAsync(ct);
-        _log.LogInformation("Sheet to table: user {User} saved {Rows} rows of {File} to {Target} on connection {Connection}", userId, sheet.Rows.Count, fileId, target, connection.Id);
+        _log.LogInformation("Sheet to table: user {User} saved {Rows} rows of {File} to {Target} on connection {Connection}", userId, sheet.Rows.Count, fileId, LogSafe.Clean(target), connection.Id);
         return new SheetToTableResult(row.Id, target, sheet.Sheet, sheet.Rows.Count, cols, previous != null, row.Statement);
     }
 

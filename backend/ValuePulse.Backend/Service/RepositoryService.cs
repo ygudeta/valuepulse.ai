@@ -31,6 +31,7 @@ using ValuePulse.Backend.Models.AI;
 using ValuePulse.Backend.Models.API.Base;
 using ValuePulse.Backend.Models.API.Settings;
 using ValuePulse.Backend.Services.DataQuality;
+using ValuePulse.Backend.Models.Logging;
 
 
 namespace ValuePulse.Backend.Services
@@ -272,7 +273,7 @@ namespace ValuePulse.Backend.Services
 
             if (hierarchy?.Database == null || hierarchy.Schema == null || tableWithColumns?.Table == null)
             {
-                _logger.LogWarning("Could not retrieve the full hierarchy for table ID {TableId}", tableId);
+                _logger.LogWarning("Could not retrieve the full hierarchy for table ID {TableId}", LogSafe.Clean(tableId));
                 return new List<RepositoryBase>();
             }
 
@@ -370,7 +371,7 @@ namespace ValuePulse.Backend.Services
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not read sample rows for {TableId}", tableId);
+                _logger.LogWarning(ex, "Could not read sample rows for {TableId}", LogSafe.Clean(tableId));
                 return null;
             }
         }
@@ -390,12 +391,12 @@ namespace ValuePulse.Backend.Services
 
         public async Task<RepositoryBase?> GenerateAiSuggestionsAsync(string tableId)
         {
-            _logger.LogInformation("Starting AI suggestion generation for table: {TableId}", tableId);
+            _logger.LogInformation("Starting AI suggestion generation for table: {TableId}", LogSafe.Clean(tableId));
 
             var context = (await _arangoService.GetTablesWithFullContextByAnyIdAsync(tableId, "Table")).FirstOrDefault();
             if (context?.TableVertex == null || context.ColumnVertices == null)
             {
-                _logger.LogWarning("Could not find table or column data for {TableId}.", tableId);
+                _logger.LogWarning("Could not find table or column data for {TableId}.", LogSafe.Clean(tableId));
                 return null;
             }
             context.ColumnVertices = context.ColumnsWithProfiles.Select(c => c.Column).ToList();
@@ -418,7 +419,7 @@ namespace ValuePulse.Backend.Services
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not fetch sample data for table {TableId}. Proceeding with metadata-only suggestions.", tableId);
+                _logger.LogWarning(ex, "Could not fetch sample data for table {TableId}. Proceeding with metadata-only suggestions.", LogSafe.Clean(tableId));
             }
 
             var evidenceRows = await GetSampleRowsAsync(tableId, 100);
@@ -439,7 +440,7 @@ namespace ValuePulse.Backend.Services
 
             var previewRepositoryTable = MapEnrichedDataToRepositoryTable(context.TableVertex, unifiedTable, tableSummary, suggestedRules);
 
-            _logger.LogInformation("Successfully generated AI suggestions for table: {TableId}", tableId);
+            _logger.LogInformation("Successfully generated AI suggestions for table: {TableId}", LogSafe.Clean(tableId));
             return previewRepositoryTable;
         }
 
@@ -836,7 +837,7 @@ namespace ValuePulse.Backend.Services
         {
             try
             {
-                _logger.LogInformation("Executing query for repository entity: {EntityId}", entityId);
+                _logger.LogInformation("Executing query for repository entity: {EntityId}", LogSafe.Clean(entityId));
                 var repoId = "Table/" + entityId;
 
                 var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync(repoId);
@@ -884,7 +885,7 @@ namespace ValuePulse.Backend.Services
                 if (result == null || !result.Success)
                 {
                     var errorMessage = result?.ErrorMessage ?? "The query execution failed with an unknown error.";
-                    _logger.LogError("Query execution failed for entity {EntityId}: {Error}", entityId, errorMessage);
+                    _logger.LogError("Query execution failed for entity {EntityId}: {Error}", LogSafe.Clean(entityId), errorMessage);
                     throw new InvalidOperationException(errorMessage);
                 }
 
@@ -893,7 +894,7 @@ namespace ValuePulse.Backend.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An unhandled exception occurred during query execution for entity {EntityId}", entityId);
+                _logger.LogError(ex, "An unhandled exception occurred during query execution for entity {EntityId}", LogSafe.Clean(entityId));
                 throw;
             }
         }

@@ -103,13 +103,15 @@ public sealed partial class GoogleDirectoryController : ControllerBase
     /// <summary>Google's redirect after the administrator's sign-in (<c>?code=…&amp;state=…</c> or <c>?error=…</c>).</summary>
     [AllowAnonymous]
     [HttpGet("google-directory/callback")]
-    public async Task<IActionResult> Callback([FromQuery] string? state, [FromQuery] string? code, [FromQuery] string? error, CancellationToken ct)
+    public async Task<IActionResult> Callback([FromQuery] string? state, [FromQuery] string? code, [FromQuery] string? error, [FromServices] IBffReturnUrlValidator returnUrls, CancellationToken ct)
     {
         var doc = await _settings.ByGoogleConsentStateAsync(state ?? "");
         if (doc?.GoogleDirectory == null)
             return Redirect("/access/security?googleDirectory=error&message=" + Uri.EscapeDataString("The sign-in link expired. Start again from Sign-in security."));
         var d = doc.GoogleDirectory;
-        var back = d.ConsentReturnUrl ?? "/access/security";
+        // the return URL was built from the admin's browser origin at connect time: follow it only to this site or an
+        // allowlisted origin, never to another host (open redirect)
+        var back = d.ConsentReturnUrl is { } r && returnUrls.IsAllowed(r) ? r : "/access/security";
         string Back(string status, string? message = null) =>
             back + (back.Contains('?') ? "&" : "?") + $"googleDirectory={status}" + (message != null ? "&message=" + Uri.EscapeDataString(message) : "");
         var companyId = doc.CompanyId;

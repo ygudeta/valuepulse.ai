@@ -7,6 +7,7 @@ using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Repository.DataQuality;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.Services.DataQuality;
 
@@ -49,19 +50,19 @@ public class DataQualityRuleGeneratorService : IDqRuleSuggestionOrchestrator
         CancellationToken cancellationToken,
         bool returnDtos)
     {
-        _logger.LogInformation("DQ rule suggestion for {Context}", logContext);
+        _logger.LogInformation("DQ rule suggestion for {Context}", LogSafe.Clean(logContext));
 
         var unifiedTable = await _graphService.GetUnifiedTableByIdAsync(tableId);
         if (unifiedTable == null)
         {
-            _logger.LogWarning("Could not find unified table for {TableId}", tableId);
+            _logger.LogWarning("Could not find unified table for {TableId}", LogSafe.Clean(tableId));
             return returnDtos ? null : null;
         }
 
         var suggestions = await _ruleSuggesterAgent.SuggestRulesAsync(unifiedTable);
         if (!suggestions.Any())
         {
-            _logger.LogInformation("No DQ rules suggested for {Context}", logContext);
+            _logger.LogInformation("No DQ rules suggested for {Context}", LogSafe.Clean(logContext));
             return returnDtos ? Array.Empty<QualityRule>() : null;
         }
 
@@ -94,7 +95,7 @@ public class DataQualityRuleGeneratorService : IDqRuleSuggestionOrchestrator
             var existing = await GetRulesForTargetAsync(targetId);
             if (IsDuplicate(candidate, existing))
             {
-                _logger.LogDebug("Skipping duplicate DQ rule {Rule} for target {TargetId}", candidate.RuleDefinitionId, targetId);
+                _logger.LogDebug("Skipping duplicate DQ rule {Rule} for target {TargetId}", candidate.RuleDefinitionId, LogSafe.Clean(targetId));
                 continue;
             }
 

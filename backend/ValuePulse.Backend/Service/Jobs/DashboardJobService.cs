@@ -31,6 +31,7 @@ using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Models.API.Repository;
 using ValuePulse.Backend.Models.API.Settings;
 using ValuePulse.Backend.Services;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service.Jobs
 {
@@ -289,7 +290,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
             {
                 parentJob.Error = ex.Message;
                 await CompleteJobAsync(parentJob, JobStatus.Failed);
-                _logger.LogError(ex, "Dashboard Refresh Failed: {BoardId}", boardId);
+                _logger.LogError(ex, "Dashboard Refresh Failed: {BoardId}", LogSafe.Clean(boardId));
                 throw;
             }
         }
@@ -352,7 +353,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Failed to hydrate source {From}:{EntityId}", from, entityId);
+                    _logger.LogWarning(ex, "Failed to hydrate source {From}:{EntityId}", LogSafe.Clean(from), LogSafe.Clean(entityId));
                 }
             }
             return response;

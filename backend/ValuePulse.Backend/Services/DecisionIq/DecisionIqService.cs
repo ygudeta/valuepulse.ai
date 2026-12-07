@@ -12,6 +12,7 @@ using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Services;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.DecisionIq;
 
@@ -586,7 +587,7 @@ public sealed class DecisionIqService
         s.GeneralLevel = Lvl(req.GeneralLevel);
         await _arango.QueryAsync<object>("UPDATE { _key: @k } WITH { shares: @s, access: @a, generalLevel: @g } IN @@c OPTIONS { mergeObjects: false }",
             new Dictionary<string, object> { { "@c", ScenarioCollection }, { "k", s.Key }, { "s", s.Shares }, { "a", s.Access }, { "g", s.GeneralLevel } });
-        _logger.LogInformation("DecisionIQ: user {User} shared scenario {Scenario} ({Access}/{Level}) with {People}", _user.UserId, key, s.Access, s.GeneralLevel,
+        _logger.LogInformation("DecisionIQ: user {User} shared scenario {Scenario} ({Access}/{Level}) with {People}", _user.UserId, LogSafe.Clean(key), s.Access, s.GeneralLevel,
             string.Join(",", s.Shares.Select(x => $"{x.UserId}:{x.Level}")));
         return await GetShareAsync(productId, key, manager, ct);
     }

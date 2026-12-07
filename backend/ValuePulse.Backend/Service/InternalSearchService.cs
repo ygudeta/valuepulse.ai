@@ -10,6 +10,7 @@ using ValuePulse.Backend.Connectors.VectorDB;
 using ValuePulse.Backend.Models.AI;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -47,7 +48,7 @@ namespace ValuePulse.Backend.API.Service
         {
             try
             {
-                _logger.LogInformation("Search Start. Intent: {Intent}, Query: {Query}, Context: {Context}", decision.Intent, decision.SearchQuery, decision.ContextEntityName);
+                _logger.LogInformation("Search Start. Intent: {Intent}, Query: {Query}, Context: {Context}", decision.Intent, LogSafe.Clean(decision.SearchQuery), decision.ContextEntityName);
 
                 // 1. Prepare Logic
                 string finalSearchQuery = decision.SearchQuery;
@@ -106,7 +107,7 @@ namespace ValuePulse.Backend.API.Service
                 }
 
                 // 4. EXECUTE VECTOR SEARCH
-                _logger.LogInformation("Executing Vector Search: '{Query}'", finalSearchQuery);
+                _logger.LogInformation("Executing Vector Search: '{Query}'", LogSafe.Clean(finalSearchQuery));
                 var embedding = await _embeddingService.GetEmbeddingAsync(finalSearchQuery);
 
                 var points = await _qdrantService.SearchUniversalAsync(

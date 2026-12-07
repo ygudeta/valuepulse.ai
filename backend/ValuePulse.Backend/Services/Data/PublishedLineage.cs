@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.Models.Graph.Base;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.Data;
 
@@ -84,7 +85,7 @@ public sealed class PublishedLineageService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // lineage is best effort: the write itself already succeeded
-            _log.LogWarning(ex, "Could not record lineage for {Target}", doc.Target);
+            _log.LogWarning(ex, "Could not record lineage for {Target}", LogSafe.Clean(doc.Target));
         }
     }
 
@@ -105,7 +106,7 @@ public sealed class PublishedLineageService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log.LogWarning(ex, "Published lineage lookup failed for {Table}", fullName);
+            _log.LogWarning(ex, "Published lineage lookup failed for {Table}", LogSafe.Clean(fullName));
             return (new(), new());
         }
     }

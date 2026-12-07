@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using ValuePulse.Backend.Models.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.Connectors.SqLGlot
 {
@@ -127,7 +128,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
             _logger?.LogWarning(ex,
                 "Transpile failed for dialect '{Dialect}'. Falling back to original SQL. SQL preview: {Preview}",
                 request.SourceDialect,
-                Truncate(request.Sql, 200));
+                LogSafe.Clean(Truncate(request.Sql, 200)));
             return new TranspileResponse { TranspiledSql = request.Sql };
         }
     }

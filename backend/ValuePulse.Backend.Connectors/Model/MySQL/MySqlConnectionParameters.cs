@@ -21,26 +21,23 @@ namespace ValuePulse.Backend.Connectors.Model.MySQL
         /// <returns>The constructed connection string.</returns>
         public string BuildConnectionString()
         {
-            var sb = new StringBuilder();
-            if (!string.IsNullOrEmpty(Host)) sb.Append($"Server={Host};");
-            if (Port > 0) sb.Append($"Port={Port};");
-            if (!string.IsNullOrEmpty(Database)) sb.Append($"Database={Database};");
-            if (!string.IsNullOrEmpty(Username)) sb.Append($"Uid={Username};"); // Uid is common shorthand
-            if (!string.IsNullOrEmpty(Password)) sb.Append($"Pwd={Password};"); // Pwd is common shorthand
+            // the builder quotes values, so a ';' in a user-entered field (database, password, …) can't add keywords such
+            // as Server=… or AllowLoadLocalInfile=true to the connection string (connection string injection)
+            var sb = new System.Data.Common.DbConnectionStringBuilder();
+            if (!string.IsNullOrEmpty(Host)) sb["Server"] = Host;
+            if (Port > 0) sb["Port"] = Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(Database)) sb["Database"] = Database;
+            if (!string.IsNullOrEmpty(Username)) sb["Uid"] = Username; // Uid is common shorthand
+            if (!string.IsNullOrEmpty(Password)) sb["Pwd"] = Password; // Pwd is common shorthand
 
             // Add other MySQL specific parameters if needed
 
-            // Remove trailing semicolon if present
-            if (sb.Length > 0 && sb[sb.Length - 1] == ';')
-            {
-                sb.Length--;
-            }
-            if (sb.Length == 0)
+            if (sb.Count == 0)
             {
                 throw new InvalidOperationException("Cannot build connection string: No parameters provided.");
             }
 
-            return sb.ToString();
+            return sb.ConnectionString;
         }
     }
 

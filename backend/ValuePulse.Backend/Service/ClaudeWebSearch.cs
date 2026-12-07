@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Models.API.Search;
+using ValuePulse.Backend.Models.Logging;
 using Beta = Anthropic.Models.Beta.Messages;
 
 namespace ValuePulse.Backend.API.Service
@@ -109,7 +110,7 @@ namespace ValuePulse.Backend.API.Service
             }
             catch (AnthropicApiException ex)
             {
-                _logger.LogError(ex, "Claude web search failed for query {Query}", query);
+                _logger.LogError(ex, "Claude web search failed for query {Query}", LogSafe.Clean(query));
                 if (_usage != null) await _usage.LogAsync(new AiUsageLogEntry { Context = context, Succeeded = false, ErrorCode = ex.GetType().Name });
                 throw;
             }

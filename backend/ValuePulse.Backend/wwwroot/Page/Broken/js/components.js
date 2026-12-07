@@ -1,6 +1,8 @@
 ﻿'use strict';
+// a value inside a '…' JS string in an inline handler (onclick="f('…')"): escaped for JS, then for the HTML attribute
+function jsAttr(s) { return String(s ?? '').replace(/[\\'"\n\r\u2028\u2029<>&]/g, (c) => ({ '\\': '\\\\', "'": "\\'", '"': '&quot;', '\n': '\\n', '\r': '\\r', '\u2028': '\\u2028', '\u2029': '\\u2029', '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]); }
 
-const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
 
 
 const createAgentMessageBubble = (response) => {
@@ -211,7 +213,7 @@ const createTableElement = (data, messageId, sqlOverride = null) => {
         <th class="relative">
             <div class="flex items-center w-full">
                 <span>${h.replace(/</g, "&lt;")}</span>
-                ${encodedSql && parentContextId ? `<div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${h.replace(/'/g, "\\'")}', '${encodedSql}', '${parentContextId}')">
+                ${encodedSql && parentContextId ? `<div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${jsAttr(h)}', '${encodedSql}', '${parentContextId}')">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
                 </div>` : ''}
             </div>
@@ -291,7 +293,7 @@ const createSuggestionsElement = (data, title = "Suggested Next Steps") => {
         // FIX: Accessing 'displayText' and 'payload' (camelCase).
         const text = typeof item === 'string' ? item : item.displayText || item.payload;
         const payload = typeof item === 'string' ? item : item.payload || item.payload;
-        const escapedPayload = payload.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        const escapedPayload = jsAttr(payload);
         return `<button onclick="sendMessage('${escapedPayload}')" class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-700 text-sm rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60 transition-colors shadow-sm">${text}</button>`;
     }).join('');
     element.innerHTML = `<h4 class="font-semibold text-sm mb-3">${title || 'Suggested Next Steps'}</h4><div class="flex flex-wrap gap-2">${itemsHtml}</div>`;
@@ -409,8 +411,8 @@ const createTableListElement = (data) => {
             <p class="text-xs text-zinc-500 font-mono mb-2">${table.actualName}</p>
             <p class="text-sm text-zinc-700 dark:text-zinc-300 mb-3">${table.description}</p>
             <div class="flex gap-2">
-                <button onclick="sendMessage('Describe the table ${table.actualName.replace(/'/g, "\\'")}')" class="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 text-xs rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60">View Schema</button>
-                <button onclick="sendMessage('Profile the table ${table.actualName.replace(/'/g, "\\'")}')" class="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 text-xs rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60">Profile Data</button>
+                <button onclick="sendMessage('Describe the table ${jsAttr(table.actualName)}')" class="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 text-xs rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60">View Schema</button>
+                <button onclick="sendMessage('Profile the table ${jsAttr(table.actualName)}')" class="px-3 py-1 bg-zinc-100 dark:bg-zinc-700 text-xs rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60">Profile Data</button>
             </div>
         </div>
     `).join('');

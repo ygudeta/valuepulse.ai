@@ -11,6 +11,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import { stripTags } from "@core/html";
 
 type Space = {
     id: number;
@@ -380,7 +381,7 @@ export const WikiPage: m.ClosureComponent = () => {
     /** PulseIQ's reply as page HTML: replies that slipped into markdown ("- item", "## Heading") become real lists and headings */
     const toWikiHtml = (reply: string) => {
         const t = (reply ?? "").trim().replace(/^```(?:html|markdown|md)?\s*|```$/g, "");
-        const looksMarkdown = !/<(p|h[1-6]|ul|ol|li|table|div)\b/i.test(t) || /^\s*(?:[-*]\s|#{1,3}\s|\d+\.\s)/m.test(t.replace(/<[^>]+>/g, ""));
+        const looksMarkdown = !/<(p|h[1-6]|ul|ol|li|table|div)\b/i.test(t) || /^\s*(?:[-*]\s|#{1,3}\s|\d+\.\s)/m.test(stripTags(t));
         return dashLists(looksMarkdown ? (marked.parse(t.replace(/<\/?p>/gi, "\n")) as string) : t);
     };
     /** runs of <p>- item</p> (pasted markdown) shown as a real bulleted list */
@@ -518,7 +519,7 @@ export const WikiPage: m.ClosureComponent = () => {
         const html = state.page?.contentHtml ?? "";
         return [...html.matchAll(/<(h2|h3)[^>]*>(.*?)<\/\1>/gi)].map((x, i) => ({
             level: x[1]!.toLowerCase(),
-            text: x[2]!.replace(/<[^>]+>/g, ""),
+            text: stripTags(x[2]),
             i,
         }));
     };

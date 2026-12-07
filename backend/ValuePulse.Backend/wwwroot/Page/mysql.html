@@ -294,6 +294,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
 
     <script>
+        // a value inside a '…' JS string in an inline handler (onclick="f('…')"): escaped for JS, then for the HTML attribute
+        function jsAttr(s) { return String(s ?? '').replace(/[\\'"\n\r\u2028\u2029<>&]/g, (c) => ({ '\\': '\\\\', "'": "\\'", '"': '&quot;', '\n': '\\n', '\r': '\\r', '\u2028': '\\u2028', '\u2029': '\\u2029', '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]); }
         'use strict';
         document.addEventListener('DOMContentLoaded', function () {
             const chatScroll = document.getElementById('chat-scroll');
@@ -308,7 +310,7 @@
 
             // --- Utility Functions ---
             const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-                const r = Math.random() * 16 | 0;
+                const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15;
                 const v = c === 'x' ? r : (r & 0x3 | 0x8);
                 return v.toString(16);
             });
@@ -733,7 +735,7 @@
                 if (!listData.data || !listData.data.length) return null;
                 const container = document.createElement('div');
                 const listItems = listData.data.map(item => {
-                    const escapedItem = item.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                    const escapedItem = jsAttr(item);
                     return `
                             <div
                                 onclick="sendMessage('${escapedItem}')"
@@ -763,7 +765,7 @@
                                 <th class="relative">
                                     <div class="flex items-center w-full">
                                         <span>${h.replace(/</g, "&lt;")}</span>
-                                        <div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${h.replace(/'/g, "\'")}', '${encodedSql}', '${parentContextId}')">
+                                        <div class="p-1 -m-1 ml-auto" onclick="toggleFilterMenu(event, '${jsAttr(h)}', '${encodedSql}', '${parentContextId}')">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="filter-icon"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
                                         </div>
                                     </div>
@@ -830,7 +832,7 @@
 
             const populateFilterPopup = (popup, values, columnName, parentContextId) => {
                 if (values && values.length > 0) {
-                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${columnName.replace(/'/g, "\'")}', '${String(v).replace(/'/g, "\'")}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, "&lt;")}</div>`).join('');
+                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${jsAttr(columnName)}', '${jsAttr(String(v))}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, "&lt;")}</div>`).join('');
                 } else {
                     popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">No distinct values found.</div>`;
                 }

@@ -16,6 +16,7 @@ import { WorkPanel, workPanel, parseDoc } from "@modules/home/WorkPreview";
 
 
 import { voice, speak, spokenText, speakStop } from "@modules/aichats/voice";
+import { stripTags } from "@core/html";
 
 
 
@@ -261,7 +262,7 @@ export const HomePage: m.ClosureComponent = () => {
                 history.replaceState(history.state, "", id ? `/?thread=${encodeURIComponent(id)}` : "/");
             } catch {}
         },
-        questionOf = () => String((conversations.find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html ?? "").replace(/<[^>]+>/g, "").slice(0, 80),
+        questionOf = () => stripTags((conversations.find((c: any) => c.type == "prompt" && !c.hidden) as any)?.html).slice(0, 80),
         newChat = () => {
             if (transient.asking) return;
             speakStop();
@@ -335,7 +336,7 @@ export const HomePage: m.ClosureComponent = () => {
             // already waiting for it (the reconnect and the cancelled call both report the same drop)
             if (transient.recovering) return;
             const known = threadId;
-            const plain = (h: string) => (h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const plain = (h: string) => stripTags(h).replace(/\s+/g, " ").trim();
             const q = plain(question);
             transient.recovering = true;
             $U.toast.open({ type: "warning", message: $L.l5724 });
@@ -432,7 +433,7 @@ export const HomePage: m.ClosureComponent = () => {
         resumeWork = (pending: PendingWork) => {
             session = pending.session;
             mode = "work";
-            const plain = (h: string) => (h || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const plain = (h: string) => stripTags(h).replace(/\s+/g, " ").trim();
             const last: any = [...conversations].reverse().find((c: any) => c?.type == "prompt");
             // already answered and saved (it finished while the page was away): nothing to wait for
             if (last && plain(last.html) == plain(pending.question) && conversations.at(-1)?.type != "prompt") return writePendingWork(null);
@@ -446,7 +447,7 @@ export const HomePage: m.ClosureComponent = () => {
             if (!transient.asking || last?.type != "thought") return undefined;
             const s = last.steps?.at(-1);
             const text = typeof s == "string" ? s : (s?.title ?? s?.message ?? s?.text);
-            return typeof text == "string" ? text.replace(/<[^>]+>/g, "").slice(0, 160) : undefined;
+            return typeof text == "string" ? stripTags(text).slice(0, 160) : undefined;
         },
         connectorsOpen = () => $U.dialog.open(ConnectorsDialog, {}),
         setMode = (next: Mode) => {

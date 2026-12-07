@@ -1,3 +1,4 @@
+from safe_errors import public_error
 from fastapi import FastAPI, Body, HTTPException
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel
@@ -151,7 +152,7 @@ def parse_validate(request: ValidateRequest):
     try:
         tree = parse_one(request.sql, read=request.dialect)
     except ParseError as e:
-        return {"valid": False, "errors": [f"Syntax error: {str(e)}"], "ast": None, "normalized_sql": None}
+        return {"valid": False, "errors": [f"Syntax error: {public_error(e)}"], "ast": None, "normalized_sql": None}
     valid, errors = validate_sql(request.sql, request.schema, request.dialect)
     return {"valid": valid, "errors": errors, "ast": tree.dump(), "normalized_sql": tree.sql(dialect=request.dialect)}
 
@@ -179,7 +180,7 @@ def paginate_sql(request: PaginationRequest = Body(...)):
         paged_sql = service.add_pagination(sql=request.sql, dialect=request.dialect, limit=request.limit, offset=request.offset)
         return {"paginated_sql": paged_sql}
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=public_error(e))
 
 # --- New Endpoints ---
 @app.post("/extract-metadata", response_model=MetadataResponse)
@@ -253,7 +254,7 @@ def tables(request: TablesRequest):
     try:
         statements = [s for s in sqlglot.parse(request.sql, read=request.dialect or None) if s is not None]
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"Could not parse the SQL: {e}")
+        raise HTTPException(status_code=400, detail=f"Could not parse the SQL: {public_error(e)}")
     out: dict[str, dict] = {}
     kinds: list[str] = []
     for st in statements:

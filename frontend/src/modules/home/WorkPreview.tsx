@@ -177,7 +177,8 @@ const rich = (t?: string) =>
         .map((p) => (/^\*\*.+\*\*$/.test(p) ? <b>{p.slice(2, -2)}</b> : p.replace(/\*\*/g, "")));
 const citesIn = (s: unknown) => Array.from(new Set(Array.from(JSON.stringify(s ?? "").matchAll(/\[(\d{1,2})\]/g)).map((x) => +x[1]))).sort((a, b) => a - b);
 
-const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** text for HTML: safe in element content and in quoted attribute values (data-type="…", href="…") */
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 /** model-written markdown → html: no raw html, no links, citations as small raised numbers */
 const md = (t?: string) =>
     (Marked.parse(esc(t ?? "").replace(/\[([^\]]+)\]\(([^)]*)\)/g, "$1"), { async: false }) as string).replace(

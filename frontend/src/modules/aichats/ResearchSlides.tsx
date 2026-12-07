@@ -8,6 +8,7 @@ import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { emphasize } from "@modules/aichats/AnswerContext";
 import PptxGenJS from "pptxgenjs";
 import { WorkIq } from "@modules/workiq/workiq";
+import { stripTags } from "@core/html";
 
 
 /** Slides are laid out at a fixed 16:9 size and scaled to fit, so the screen and the PDF look the same. */
@@ -149,7 +150,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
             }
         }
     }
-    const text = (html?: string) => (html ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim();
+    const text = (html?: string) => stripTags(html).replace(/&nbsp;/g, " ").trim();
     // a heading alone ("Key findings · From US Airline Operations 360") is a divider: it becomes the next slide's label
     const kept: Array<Slide> = [];
     let label = "";

@@ -6,6 +6,7 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, hue, initials, shortDate } from "./collab";
 import { joinMeeting, newMeeting } from "./CollabMeetings";
 import { mic, voiceBar } from "./CollabVoice";
+import { stripTags } from "@core/html";
 
 const tx = (s: string) => s;
 
@@ -219,7 +220,7 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                     <span data-rcpt-label>{attrs.label}</span>
                     {attrs.list.map((x, i) => {
                         const email = /<([^>]+)>/.exec(x)?.[1] ?? x;
-                        const name = x.replace(/<[^>]+>/, "").trim() || email;
+                        const name = stripTags(x).trim() || email;
                         const bad = !/^[^@\s]+@[^@\s]+$/.test(email);
                         return (
                             <span data-chip data-bad={bad} title={email}>

@@ -6,8 +6,8 @@ POST /solve                 {template, datasets: {name: {columns, rows}}, params
 """
 from __future__ import annotations
 
+import logging
 import time
-import traceback
 from typing import Any
 
 import duckdb
@@ -23,6 +23,7 @@ from core import DataError, ObjectiveError, Workspace, resolve_params
 from templates import REGISTRY
 
 app = FastAPI(title="ValuePulse DecisionIQ", version="1.0.0")
+log = logging.getLogger("decisioniq")
 
 
 class Dataset(BaseModel):
@@ -119,9 +120,9 @@ def solve(req: SolveRequest):
         result = run(ws, params, {**(req.options or {}), "objective": req.objective, "rules": req.rules})
     except (DataError, ObjectiveError) as e:
         return {"status": "data_error", "error": str(e), "template": spec.id}
-    except Exception as e:  # unexpected: report, don't hide
-        traceback.print_exc()
-        return {"status": "error", "error": f"{type(e).__name__}: {e}", "template": spec.id}
+    except Exception:  # unexpected: logged here with its traceback; the caller gets a generic message
+        log.exception("solve failed unexpectedly (template %s)", spec.id)
+        return {"status": "error", "error": "The solver failed unexpectedly; details are in the DecisionIQ service log.", "template": spec.id}
     stats = result.get("stats") or {}
     model = stats.pop("model", None)  # the formulation and model files travel next to the result
     status = "optimal" if stats.get("optimal") else ("feasible" if stats.get("objective") is not None and not stats.get("failedStep") else "infeasible")
@@ -206,10 +207,14 @@ def _has_rows_to_delete(statement: str, scalar) -> bool:
     """A DELETE … WHERE … runs only when it matches rows: deleting writes Iceberg delete files, which some catalogs
     (Unity Catalog below format v3) refuse, and a first publish has nothing to delete. Other statements always run."""
     import re
-    m = re.match(r"\s*DELETE\s+FROM\s+(\S+)\s+WHERE\s+(.+)$", statement, re.I | re.S)
-    if not m:
+    # only the head is matched by the pattern (anchored, starts with a literal, no overlapping repeats); the condition
+    # is the rest of the statement, taken by slicing, so long inputs can't make the match backtrack
+    s = statement.lstrip()
+    m = re.match(r"DELETE\s+FROM\s+(\S+)\s+WHERE\s", s, re.I)
+    where = s[m.end():].lstrip() if m else ""
+    if not where:
         return True
-    return int(scalar(f"SELECT count(*) FROM {m.group(1)} WHERE {m.group(2)}") or 0) > 0
+    return int(scalar(f"SELECT count(*) FROM {m.group(1)} WHERE {where}") or 0) > 0
 
 
 @app.post("/engine/exec")

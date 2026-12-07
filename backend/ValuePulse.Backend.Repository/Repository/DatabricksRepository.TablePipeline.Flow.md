@@ -4,7 +4,7 @@
 This flow explains how metadata from Databricks moves from extraction to enrichment.  
 `DatabricksRepository` performs metadata discovery and saves core graph objects, then schedules deeper enrichment jobs handled by `TablePipelineService`.
 
-**Visual architecture (HTML):** [ValuePulse.Backend/wwwroot/Page/repository-metadata-architecture.html](../../ValuePulse.Backend/wwwroot/Page/repository-metadata-architecture.html) — connection triggers, platform routing, Databricks vs Snowflake lineage, and generic JDBC-style repos.
+**Visual architecture (HTML):** [ValuePulse.Backend/wwwroot/Page/repository-metadata-architecture.html](../../../docs/architecture/repository-metadata-architecture.html) — connection triggers, platform routing, Databricks vs Snowflake lineage, and generic JDBC-style repos.
 
 ---
 

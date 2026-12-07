@@ -15,6 +15,7 @@ import {
     speak,
     speakStop,
 } from "@modules/aichats/voice";
+import { stripTags } from "@core/html";
 
 /** something the person pointed PulseIQ at with "@": a data product, asset, dashboard, KPI, table or WorkIQ file */
 export type Ref = { kind: string; id: string; name: string; subtitle?: string; route?: string };
@@ -393,9 +394,7 @@ export const WorkIqAsk: m.ClosureComponent<{
         return (thought?.steps ?? [])
             .map((st: any) => (typeof st == "string" ? st : (st?.title ?? st?.message ?? st?.text ?? "")))
             .map((t: string) =>
-                String(t)
-                    .replace(/<[^>]+>/g, "")
-                    .trim(),
+                stripTags(t).trim(),
             )
             .filter(Boolean);
     };

@@ -40,6 +40,7 @@ import type {
     XAXisComponentOption,
     YAXisComponentOption,
 } from "echarts";
+import { stripTags } from "@core/html";
 
 /** Points on a category axis past which a zoom slider is added. */
 const ZOOM_AFTER = 150;
@@ -2563,7 +2564,7 @@ export const $U = {
             conversations: VPTypeAIChats.Conversations;
             wrapper?: Element | null;
         }) => {
-            const plain = (h: any) => String(h ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            const plain = (h: any) => stripTags(h).replace(/\s+/g, " ").trim();
             const q = plain(question);
             transient.recovering = true;
             $U.toast.open({ type: "warning", message: $L.l5724 });

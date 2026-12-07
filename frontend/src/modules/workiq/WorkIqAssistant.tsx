@@ -18,6 +18,7 @@ import {
     speak,
     speakStop,
 } from "@modules/aichats/voice";
+import { stripTags } from "@core/html";
 
 type Source = { id: number; name: string; kit: "asset" | "360" };
 type Hit = {
@@ -158,7 +159,7 @@ export const chunksToHtml = (
 ): { html: string; tables: Array<{ title: string; columns: Array<string>; rows: Array<Array<string>> }> } => {
     const parts: Array<string> = [],
         tables: Array<{ title: string; columns: Array<string>; rows: Array<Array<string>> }> = [];
-    const strip = (s: string) => s.replace(/<[^>]+>/g, "").trim();
+    const strip = (s: string) => stripTags(s).trim();
     const table = (title: string, columns: Array<string>, rows: Array<Array<unknown>>) => {
         if (!columns?.length || !rows?.length) return;
         const r = rows.slice(0, 50).map((row) => row.map((c) => strip(String(c ?? ""))));

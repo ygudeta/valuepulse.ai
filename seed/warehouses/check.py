@@ -249,7 +249,9 @@ def bigquery(project, dataset, dry):
     acct = _read(["gcloud", "config", "get-value", "account", "--format=json"], dry)
     me = acct if isinstance(acct, str) else None
     r.add(UNKNOWN if dry else (OK if me else MISSING), "gcloud signed in", "dry run" if dry else (me or str(acct)), "gcloud auth login")
-    member = (("serviceAccount:" if me and me.endswith("gserviceaccount.com") else "user:") + me) if me else None
+    domain = me.rpartition("@")[2].lower() if me else ""  # service accounts are …@<x>.gserviceaccount.com
+    is_sa = domain == "gserviceaccount.com" or domain.endswith(".gserviceaccount.com")
+    member = (("serviceAccount:" if is_sa else "user:") + me) if me else None
 
     svcs = _read(["gcloud", "services", "list", "--enabled", f"--project={project}", "--format=json(config.name)"], dry)
     names = {s.get("config", {}).get("name") for s in svcs} if isinstance(svcs, list) else set()

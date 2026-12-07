@@ -1,6 +1,7 @@
 import spacy
 import json
 import os
+import re
 from pathlib import Path
 from spacy.language import Language
 from functools import lru_cache
@@ -10,8 +11,23 @@ load_dotenv()
 
 KNOWLEDGE_BASE_DIR = Path(os.getenv("KNOWLEDGE_BASE_DIR", "/var/data/nlp-kb"))
 
+_TENANT_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+
+
+def _tenant_rule_file(tenant_id: str) -> Path:
+    """The tenant's rule file inside KNOWLEDGE_BASE_DIR; a tenant id that isn't a plain name (path separators, "..")
+    or a path that would resolve outside the knowledge base is treated as a missing file."""
+    if not isinstance(tenant_id, str) or not _TENANT_ID.fullmatch(tenant_id):
+        raise FileNotFoundError("Rule file for tenant does not exist (invalid tenant id).")
+    base = os.path.realpath(KNOWLEDGE_BASE_DIR)
+    rule_file = os.path.realpath(os.path.join(base, f"{tenant_id}_rules.json"))
+    if not rule_file.startswith(base + os.sep):
+        raise FileNotFoundError("Rule file for tenant does not exist (outside the knowledge base).")
+    return Path(rule_file)
+
+
 def _load_tenant_rules(tenant_id: str) -> list:
-    rule_file = KNOWLEDGE_BASE_DIR / f"{tenant_id}_rules.json"
+    rule_file = _tenant_rule_file(tenant_id)
     if not rule_file.exists():
         raise FileNotFoundError(f"Rule file for tenant '{tenant_id}' does not exist.")
     with open(rule_file, "r") as f:

@@ -295,7 +295,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         } catch (err) {
             console.error(err);
-            sqlResult.innerHTML = `<p class="text-red-500 text-sm p-4">Error: ${err.toString()}</p>`;
+            sqlResult.innerHTML = '<p class="text-red-500 text-sm p-4"></p>';
+            sqlResult.firstChild.textContent = `Error: ${err.toString()}`; // plain text, never HTML
         } finally {
             runSqlBtn.disabled = false; runSqlBtn.textContent = 'Run Query';
         }

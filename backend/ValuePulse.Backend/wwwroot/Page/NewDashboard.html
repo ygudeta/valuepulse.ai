@@ -292,7 +292,7 @@
             if (cssClass) { generateBtn.classList.add(cssClass); }
         }
         const getSessionId = () => { let s = localStorage.getItem("sqlserverdash_sessionId"); if (!s) { s = uuidv4(); localStorage.setItem("sqlserverdash_sessionId", s); } return s; };
-        const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0, v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
+        const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15, v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); });
         const isDarkMode = () => document.documentElement.classList.contains('dark');
 
         // --- 6. INVOCATION & INITIALIZATION (Unchanged) ---

@@ -1,3 +1,4 @@
+from safe_errors import public_error
 from sqlglot import parse_one, expressions as exp
 
 def validate_sql(sql: str, schema: dict, dialect: str = "ansi"):
@@ -6,7 +7,7 @@ def validate_sql(sql: str, schema: dict, dialect: str = "ansi"):
     try:
         tree = parse_one(sql, read=dialect)
     except Exception as e:
-        return False, [f"Syntax error: {str(e)}"]
+        return False, [f"Syntax error: {public_error(e)}"]
 
     # Map aliases (e.g., AS month) from SELECT clause
     select_aliases = set()

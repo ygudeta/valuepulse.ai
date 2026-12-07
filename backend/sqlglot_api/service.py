@@ -1,3 +1,5 @@
+from safe_errors import public_error
+from sqlglot.errors import UnsupportedError
 import re
 from sqlglot import parse, parse_one, exp, optimizer
 from sqlglot.lineage import lineage
@@ -54,7 +56,7 @@ class SqlGlotService:
                 "error": None
             }
         except Exception as e:
-            return {"error": f"Error extracting lineage for column '{target_column}': {e}"}
+            return {"error": f"Error extracting lineage for column '{target_column}': {public_error(e)}"}
 
     def column_lineage(self, sql: str, dialect: str = "mysql", schema=None):
         """
@@ -66,7 +68,7 @@ class SqlGlotService:
         try:
             parsed = parse_one(sql, read=dialect)
         except Exception as e:
-            return {"columns": [], "error": f"could not parse: {e}"}
+            return {"columns": [], "error": f"could not parse: {public_error(e)}"}
         query = parsed.expression if isinstance(parsed, (exp.Create, exp.Insert)) and isinstance(parsed.expression, exp.Query) else parsed
         target = None
         if isinstance(parsed, (exp.Create, exp.Insert)):
@@ -78,7 +80,7 @@ class SqlGlotService:
         try:
             graphs = lineage(None, query, schema, dialect=dialect)
         except Exception as e:
-            return {"columns": [], "error": str(e)}
+            return {"columns": [], "error": public_error(e)}
         projections = {p.alias_or_name: p for p in query.selects}
         columns = []
         for name, node in graphs.items():
@@ -105,7 +107,7 @@ class SqlGlotService:
             valid, errors = validate_sql(sql, schema=schema, dialect=dialect)
             return valid, errors
         except Exception as e:
-            return False, [str(e)]
+            return False, [public_error(e)]
 
     def score_query(self, sql: str, dialect: str, schema: Dict[str, List[str]]):
         try:
@@ -135,7 +137,7 @@ class SqlGlotService:
 
             return is_valid, round(min(score, 1.0), 2), reasons, tree.dump(), normalized
         except Exception as e:
-            return False, 0.0, [str(e)], None, None
+            return False, 0.0, [public_error(e)], None, None
 
     @staticmethod
     def find_aggregates(tree):
@@ -228,7 +230,7 @@ class SqlGlotService:
             columns = [{"name": column.name, "table": column.table or "unknown"} for column in tree.find_all(exp.Column)]
             return {"tables": tables, "columns": columns, "error": None}
         except Exception as e:
-            return {"tables": [], "columns": [], "error": f"Failed to extract metadata: {str(e)}"}
+            return {"tables": [], "columns": [], "error": f"Failed to extract metadata: {public_error(e)}"}
 
     def optimize_sql(self, sql: str, dialect: str, schema: Dict[str, List[str]]):
         try:
@@ -237,14 +239,14 @@ class SqlGlotService:
             optimized_tree = optimizer.optimize(tree, schema=sqlglot_schema, dialect=dialect)
             return {"optimized_sql": optimized_tree.sql(dialect=dialect, pretty=True), "error": None}
         except Exception as e:
-            return {"optimized_sql": None, "error": f"Failed to optimize: {str(e)}"}
+            return {"optimized_sql": None, "error": f"Failed to optimize: {public_error(e)}"}
 
     def get_semantic_hash(self, sql: str, dialect: str = "mysql"):
         try:
             tree = parse_one(sql, read=dialect)
             return {"semantic_hash": tree.semantic_hash(), "error": None}
         except Exception as e:
-            return {"semantic_hash": None, "error": f"Failed to generate hash: {str(e)}"}
+            return {"semantic_hash": None, "error": f"Failed to generate hash: {public_error(e)}"}
 
     def modify_sql(self, sql: str, dialect: str, modifications: List[Dict]):
         try:
@@ -259,10 +261,10 @@ class SqlGlotService:
                 elif mod_type == "add_select":
                     tree.select(*details.get("columns", []), copy=False)
                 else:
-                    raise ValueError(f"Unsupported modification type: {mod_type}")
+                    raise UnsupportedError(f"Unsupported modification type: {mod_type}")  # a SqlglotError: returned to the caller as-is
             return {"modified_sql": tree.sql(dialect=dialect, pretty=True), "error": None}
         except Exception as e:
-            return {"modified_sql": sql, "error": f"Failed to modify SQL: {str(e)}"}
+            return {"modified_sql": sql, "error": f"Failed to modify SQL: {public_error(e)}"}
 
     def create_distinct_filter_query(self, base_sql: str, column_name: str, dialect: str = "mysql"):
         try:
@@ -274,7 +276,7 @@ class SqlGlotService:
             )
             return {"distinct_sql": new_query_tree.sql(dialect=dialect, pretty=True), "error": None}
         except Exception as e:
-            return {"distinct_sql": None, "error": f"Failed to create distinct query: {str(e)}"}
+            return {"distinct_sql": None, "error": f"Failed to create distinct query: {public_error(e)}"}
         
     def add_filter_and_dimension(self, base_sql: str, dialect: str, filter_value: str, dimension_table: str, dimension_column: str, join_on: str):
         """
@@ -305,4 +307,4 @@ class SqlGlotService:
             return {"modified_sql": new_tree.sql(dialect=dialect, pretty=True), "error": None}
 
         except Exception as e:
-            return {"modified_sql": None, "error": f"Failed to process SQL for breakdown analysis: {str(e)}"}
+            return {"modified_sql": None, "error": f"Failed to process SQL for breakdown analysis: {public_error(e)}"}

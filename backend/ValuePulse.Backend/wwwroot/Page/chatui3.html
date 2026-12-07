@@ -106,7 +106,7 @@
             const suggestionsContainer = document.getElementById("suggestions-container");
             const agentStatusText = document.getElementById("agent-status-text");
 
-            const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => (Math.random() * 16 | 0).toString(16));
+            const uuidv4 = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => (crypto.getRandomValues(new Uint8Array(1))[0] & 15).toString(16));
             let sessionId = localStorage.getItem("sessionId") || uuidv4();
             localStorage.setItem("sessionId", sessionId);
 

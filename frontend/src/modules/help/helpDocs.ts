@@ -3,6 +3,7 @@
  * Pure helpers (navigation, link rewriting, Markdown rendering, search, route → page) so they can be unit-tested.
  */
 import { Marked, type Tokens } from "marked";
+import { stripTags } from "@core/html";
 
 export type HelpGroup = { group: string; pages: Array<string> };
 export type HelpTab = { tab: string; groups: Array<HelpGroup> };
@@ -28,9 +29,7 @@ export const helpHref = (id: string, hash = "") => `${HELP_ROOT}/${id}${hash ? `
 
 /** GitHub-style heading slug, so in-page links like (#promoting-code) keep working */
 export const slugify = (text: string) =>
-    text
-        .toLowerCase()
-        .replace(/<[^>]+>/g, "")
+    stripTags(text.toLowerCase())
         .replace(/&[a-z]+;|&#\d+;/g, "")
         .replace(/[^\p{L}\p{N}\s-]/gu, "")
         .trim()
@@ -119,7 +118,7 @@ export const renderPage = (md: string, from: string, known?: (id: string) => boo
                 used.set(base, n + 1);
                 const id = n ? `${base}-${n}` : base;
                 if (depth == 2 || depth == 3)
-                    headings.push({ id, text: decodeEntities(inner.replace(/<[^>]+>/g, "")), level: depth });
+                    headings.push({ id, text: decodeEntities(stripTags(inner)), level: depth });
                 return `<h${depth} id="${id}">${inner}</h${depth}>\n`;
             },
             link(this: any, { href, title, tokens }: Tokens.Link) {

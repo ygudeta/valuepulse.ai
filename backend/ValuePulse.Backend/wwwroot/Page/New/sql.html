@@ -226,7 +226,8 @@
 
         // 2. Random Session Generator
         function randomizeSession() {
-            const randomId = 'vp-' + Math.random().toString(36).substring(2, 10) + '-' + Math.random().toString(36).substring(2, 8);
+            const rnd = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
+            const randomId = 'vp-' + rnd(8) + '-' + rnd(6);
 
             const defaultPayload = {
                 "userPrompt": "Fix this query",

@@ -281,6 +281,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
 
     <script>
+        // a value inside a '…' JS string in an inline handler (onclick="f('…')"): escaped for JS, then for the HTML attribute
+        function jsAttr(s) { return String(s ?? '').replace(/[\\'"\n\r\u2028\u2029<>&]/g, (c) => ({ '\\': '\\\\', "'": "\\'", '"': '&quot;', '\n': '\\n', '\r': '\\r', '\u2028': '\\u2028', '\u2029': '\\u2029', '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]); }
         'use strict';
         document.addEventListener('DOMContentLoaded', function () {
             // --- DOM Elements & State ---
@@ -297,7 +299,7 @@
             localStorage.setItem("valuepulse_sessionId", sessionId);
 
             // --- Utility Functions ---
-            function uuidv4() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); }); }
+            function uuidv4() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] & 15; const v = c === 'x' ? r : (r & 0x3 | 0x8); return v.toString(16); }); }
             function scrollToBottom() { setTimeout(() => { chatScroll.scrollTop = chatScroll.scrollHeight; }, 0); }
 
             // --- SignalR Connection ---
@@ -577,7 +579,7 @@
                 const rows = tableData.rows || [];
                 const encodedSql = btoa(tableData.executedSql || '');
 
-                const headerHtml = headers.map(h => `<th><div class="flex items-center gap-2" onclick="toggleFilterMenu(event, '${h.replace(/'/g, "\\'")}', '${encodedSql}', '${messageId}')"><span>${h}</span><i data-lucide="filter" class="filter-icon h-3 w-3"></i></div></th>`).join('');
+                const headerHtml = headers.map(h => `<th><div class="flex items-center gap-2" onclick="toggleFilterMenu(event, '${jsAttr(h)}', '${encodedSql}', '${messageId}')"><span>${h}</span><i data-lucide="filter" class="filter-icon h-3 w-3"></i></div></th>`).join('');
                 const rowsHtml = rows.map(row => `<tr>${(row || []).map(cell => `<td>${(cell ?? '')}</td>`).join('')}</tr>`).join('');
 
                 return `<div class="datatable-wrapper-custom" data-table-id="${tableId}">
@@ -601,7 +603,7 @@
 
             function createSuggestedActionsElement(actions) {
                 if (!actions?.length) return '';
-                const buttons = actions.map(action => `<button class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-700 text-sm rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60" onclick="sendMessage({ messageText: '${action.payload.replace(/'/g, "\\'")}' })">${action.displayText}</button>`).join('');
+                const buttons = actions.map(action => `<button class="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-700 text-sm rounded-full hover:bg-sky-100 dark:hover:bg-sky-800/60" onclick="sendMessage({ messageText: '${jsAttr(action.payload)}' })">${action.displayText}</button>`).join('');
                 return `<div class="flex flex-wrap gap-2">${buttons}</div>`;
             }
 
@@ -667,7 +669,7 @@
             };
             window.populateFilterPopup = (popup, values, columnName, parentContextId) => {
                 if (values?.length) {
-                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${columnName.replace(/'/g, "\\'")}', '${String(v).replace(/'/g, "\\'")}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${v}</div>`).join('');
+                    popup.innerHTML = values.map(v => `<div onclick="applyFilter('${jsAttr(columnName)}', '${jsAttr(String(v))}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${v}</div>`).join('');
                 } else {
                     popup.innerHTML = `<div class="text-xs text-center p-2 text-zinc-500">No values found.</div>`;
                 }

@@ -1,4 +1,6 @@
 'use strict';
+// a value inside a '…' JS string in an inline handler (onclick="f('…')"): escaped for JS, then for the HTML attribute
+function jsAttr(s) { return String(s ?? '').replace(/[\\'"\n\r\u2028\u2029<>&]/g, (c) => ({ '\\': '\\\\', "'": "\\'", '"': '&quot;', '\n': '\\n', '\r': '\\r', '\u2028': '\\u2028', '\u2029': '\\u2029', '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]); }
 
 document.addEventListener('DOMContentLoaded', function () {
     // --- DOM ---
@@ -242,8 +244,9 @@ document.addEventListener('DOMContentLoaded', function () {
         chatScroll.insertAdjacentHTML('beforeend',
             `<article class="message-bubble flex items-start gap-3 animate-fade-in">
                 <div class="bg-red-500 text-white rounded-full h-8 w-8 flex items-center justify-center font-bold text-sm flex-shrink-0">!</div>
-                <div class="bg-red-50 dark:bg-red-900/20 rounded-xl shadow-sm p-4 max-w-xl text-red-600 dark:text-red-400 text-sm">${message}</div>
+                <div class="bg-red-50 dark:bg-red-900/20 rounded-xl shadow-sm p-4 max-w-xl text-red-600 dark:text-red-400 text-sm"></div>
             </article>`);
+        chatScroll.lastElementChild.querySelector('.max-w-xl').textContent = message; // plain text, never HTML
         scrollToBottom();
     };
 
@@ -285,7 +288,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const populateFilterPopup = (popup, values, columnName, parentContextId) => {
         if (values?.length > 0) {
             popup.innerHTML = values.map(v =>
-                `<div onclick="applyFilter('${columnName.replace(/'/g, "\\'")}', '${String(v).replace(/'/g, "\\'")}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, '&lt;')}</div>`
+                `<div onclick="applyFilter('${jsAttr(columnName)}', '${jsAttr(String(v))}', '${parentContextId}')" class="text-sm cursor-pointer p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-700">${String(v).replace(/</g, '&lt;')}</div>`
             ).join('');
         } else {
             popup.innerHTML = '<div class="text-xs text-center p-2 text-zinc-500">No distinct values found.</div>';

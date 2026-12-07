@@ -606,7 +606,8 @@ public sealed class CollabService
             put.Content.Headers.ContentType = new MediaTypeHeaderValue("text/calendar") { CharSet = "utf-8" };
             using var r = await http.SendAsync(put, ct);
             if (r.IsSuccessStatusCode) ok++;
-            else _log.LogWarning("CollabIQ CalDAV PUT {User}: {Status}", user, (int)r.StatusCode);
+            // the calendar name is an email's local part: log the meeting, not the person (personal data in logs)
+            else _log.LogWarning("CollabIQ CalDAV PUT for meeting {Meeting} failed for one calendar: {Status}", m.Id, (int)r.StatusCode);
         }
         return method == "CANCEL" ? $"Removed from {ok} calendar(s)." : $"Added to {ok} calendar(s).";
     }

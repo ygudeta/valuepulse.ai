@@ -11,6 +11,7 @@ using ValuePulse.Backend.Models.Graph.DataQuality;
 using ValuePulse.Backend.Models.Graph.DTO;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -46,7 +47,7 @@ namespace ValuePulse.Backend.API.Service
 
         public async Task<SemanticViewVertex> BuildForTableAsync(string tableId, bool save = true)
         {
-            _logger.LogInformation("Building Semantic View for TableId: {TableId}", tableId);
+            _logger.LogInformation("Building Semantic View for TableId: {TableId}", LogSafe.Clean(tableId));
             var normalizedTableId = NormalizeTableId(tableId);
             var tableWithColumns = await _arangoService.GetTableWithColumnsByIdAsync($"Table/{normalizedTableId}");
             return await BuildForTableAsync(tableWithColumns, save);

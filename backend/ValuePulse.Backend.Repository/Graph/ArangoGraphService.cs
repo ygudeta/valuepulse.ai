@@ -27,6 +27,7 @@ using ValuePulse.Backend.Models.Graph.DTO;
 using ArangoDBNetStandard.DocumentApi.Models;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Models.API.Threads;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.Repository.Graph
 {
@@ -575,7 +576,7 @@ namespace ValuePulse.Backend.Repository.Graph
         /// <returns>A list of fully populated DatabaseWithSchemasDto objects.</returns>
         public async Task<List<DatabaseWithSchemasDto>> GetMetadataByConnectionIdNew(string connectionId)
         {
-            _logger.LogInformation("Executing single-query metadata fetch for ConnectionId: {ConnectionId}", connectionId);
+            _logger.LogInformation("Executing single-query metadata fetch for ConnectionId: {ConnectionId}", LogSafe.Clean(connectionId));
 
             // This single AQL query rebuilds the entire nested structure on the server side.
             // The FILTER clause is updated to check for both "ConnectionId" and "connectionId".
@@ -621,7 +622,7 @@ FOR db IN Database
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to execute single-query metadata fetch for ConnectionId: {ConnectionId}", connectionId);
+                _logger.LogError(ex, "Failed to execute single-query metadata fetch for ConnectionId: {ConnectionId}", LogSafe.Clean(connectionId));
                 throw; // Re-throw the exception to be handled by the calling service
             }
         }

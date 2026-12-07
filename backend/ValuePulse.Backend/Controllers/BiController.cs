@@ -21,6 +21,7 @@ using ValuePulse.Backend.API.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Shared;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Controllers
 {
@@ -807,7 +808,7 @@ namespace ValuePulse.Backend.API.Controllers
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogWarning(ex, "Widget arrow stream failed for board {Board} widget {Widget}", id, widgetId);
+                _logger.LogWarning(ex, "Widget arrow stream failed for board {Board} widget {Widget}", LogSafe.Clean(id), LogSafe.Clean(widgetId));
                 if (!Response.HasStarted) { Response.StatusCode = 400; await Response.WriteAsJsonAsync(new { message = ex.Message }, ct); }
             }
         }
@@ -873,7 +874,7 @@ namespace ValuePulse.Backend.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error filtering board {BoardId}", id);
+                _logger.LogError(ex, "Error filtering board {BoardId}", LogSafe.Clean(id));
                 return StatusCode(500, "An error occurred while applying filters.");
             }
         }
@@ -1182,7 +1183,7 @@ namespace ValuePulse.Backend.API.Controllers
                     if (existingBoard.CompanyId != _currentUser.CompanyId)
                         return Forbid();
 
-                    _logger.LogInformation("Board {BoardId} found. Performing Update.", dbKey);
+                    _logger.LogInformation("Board {BoardId} found. Performing Update.", LogSafe.Clean(dbKey));
 
                     boardVertex.Key = existingBoard.Key;
                     boardVertex.Id = existingBoard.Id;
@@ -1216,7 +1217,7 @@ namespace ValuePulse.Backend.API.Controllers
                 else
                 {
                     // CREATE PATH (Triggered if PUT id doesn't exist or if this is a POST)
-                    _logger.LogInformation("Board {BoardId} not found or new request. Performing Save.", id ?? "New");
+                    _logger.LogInformation("Board {BoardId} not found or new request. Performing Save.", LogSafe.Clean(id ?? "New"));
 
                     boardVertex.Key = dbKey; // If PUT provides an ID that doesn't exist, we try to use it
                     boardVertex.Id = null;
@@ -1298,7 +1299,7 @@ namespace ValuePulse.Backend.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Database error while processing board {BoardId}", id);
+                _logger.LogError(ex, "Database error while processing board {BoardId}", LogSafe.Clean(id));
                 return StatusCode(500, $"Database error: {ex.Message}");
             }
         }
@@ -1336,7 +1337,7 @@ namespace ValuePulse.Backend.API.Controllers
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Failed to delete board {BoardId}", key);
+                    _logger.LogWarning(ex, "Failed to delete board {BoardId}", LogSafe.Clean(key));
                     notFound.Add(key);
                 }
             }
@@ -1553,7 +1554,7 @@ namespace ValuePulse.Backend.API.Controllers
                         return fileName;
                     }
                     // upload failed: never store the inline image on the board, keep the previous thumbnail
-                    _logger.LogWarning("Board {Board} thumbnail upload failed; keeping the previous one", boardKey);
+                    _logger.LogWarning("Board {Board} thumbnail upload failed; keeping the previous one", LogSafe.Clean(boardKey));
                     return oldValue;
                 }
 

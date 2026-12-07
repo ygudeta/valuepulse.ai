@@ -5,6 +5,7 @@ using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Models.API.AIModels;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.AiModels;
 
@@ -80,7 +81,7 @@ public sealed class AiModelCatalogService
     {
         if (!AiLocalModelCatalog.IsSupportedProvider(providerId))
         {
-            _logger.LogDebug("Provider '{ProviderId}' is not supported for the UI model catalog.", providerId);
+            _logger.LogDebug("Provider '{ProviderId}' is not supported for the UI model catalog.", LogSafe.Clean(providerId));
             return Task.FromResult<IReadOnlyList<AiModelDto>>(Array.Empty<AiModelDto>());
         }
 

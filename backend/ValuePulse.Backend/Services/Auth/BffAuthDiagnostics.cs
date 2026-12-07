@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OAuth;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.Auth;
 
@@ -19,10 +20,10 @@ public sealed class BffAuthDiagnostics : IBffAuthDiagnostics
         var request = context.Request;
         _logger.LogInformation(
             "[BFF-DIAG] Microsoft /signin-microsoft hit: Scheme={Scheme}, Host={Host}, Path={Path}, Query={Query}, HasCorrelationCookie={HasCorrelationCookie}",
-            request.Scheme,
-            request.Host,
-            request.Path,
-            request.QueryString,
+            LogSafe.Clean(request.Scheme),
+            LogSafe.Clean(request.Host),
+            LogSafe.Clean(request.Path),
+            LogSafe.Clean(request.QueryString),
             request.Cookies.Any(c => c.Key.StartsWith(".AspNetCore.Correlation.", StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -46,16 +47,16 @@ public sealed class BffAuthDiagnostics : IBffAuthDiagnostics
             context.Failure,
             "[BFF-DIAG] Microsoft remote login failure. Message={Message}, RequestPath={RequestPath}, Query={Query}",
             context.Failure?.Message,
-            context.Request.Path,
-            context.Request.QueryString);
+            LogSafe.Clean(context.Request.Path),
+            LogSafe.Clean(context.Request.QueryString));
     }
 
     public void LogMicrosoftAccessDenied(AccessDeniedContext context)
     {
         _logger.LogWarning(
             "[BFF-DIAG] Microsoft access denied. RequestPath={RequestPath}, Query={Query}",
-            context.Request.Path,
-            context.Request.QueryString);
+            LogSafe.Clean(context.Request.Path),
+            LogSafe.Clean(context.Request.QueryString));
     }
 
     public void LogGitHubRedirectToAuthorizationEndpoint(RedirectContext<OAuthOptions> context)
@@ -63,8 +64,8 @@ public sealed class BffAuthDiagnostics : IBffAuthDiagnostics
         var request = context.Request;
         _logger.LogInformation(
             "[BFF-DIAG] GitHub redirect to authorization endpoint. RequestScheme={Scheme}, Host={Host}, RedirectUri={RedirectUri}, Scope={Scope}",
-            request.Scheme,
-            request.Host,
+            LogSafe.Clean(request.Scheme),
+            LogSafe.Clean(request.Host),
             context.RedirectUri,
             string.Join(",", context.Options.Scope));
     }
@@ -90,15 +91,15 @@ public sealed class BffAuthDiagnostics : IBffAuthDiagnostics
             context.Failure,
             "[BFF-DIAG] GitHub remote login failure. Message={Message}, RequestPath={RequestPath}, Query={Query}",
             context.Failure?.Message,
-            context.Request.Path,
-            context.Request.QueryString);
+            LogSafe.Clean(context.Request.Path),
+            LogSafe.Clean(context.Request.QueryString));
     }
 
     public void LogGitHubAccessDenied(AccessDeniedContext context)
     {
         _logger.LogWarning(
             "[BFF-DIAG] GitHub access denied. RequestPath={RequestPath}, Query={Query}",
-            context.Request.Path,
-            context.Request.QueryString);
+            LogSafe.Clean(context.Request.Path),
+            LogSafe.Clean(context.Request.QueryString));
     }
 }

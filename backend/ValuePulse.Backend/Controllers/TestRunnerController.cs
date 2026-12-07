@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 
 namespace ValuePulse.Backend.API.Controllers;
@@ -115,6 +116,7 @@ public class TestRunnerController : ControllerBase
     {
         if (!IsDevOrTest()) return Forbid();
         var path = GetSnapshotPath(name);
+        if (path == null) return BadRequest(InvalidSnapshotName);
         if (!System.IO.File.Exists(path)) return NotFound($"Snapshot '{name}' not found.");
         var content = await System.IO.File.ReadAllTextAsync(path);
         return Content(content, "application/json");
@@ -142,6 +144,7 @@ public class TestRunnerController : ControllerBase
     {
         if (!IsDevOrTest()) return Forbid();
         var path = GetSnapshotPath(name);
+        if (path == null) return BadRequest(InvalidSnapshotName);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(body, JsonOpts);
         await System.IO.File.WriteAllTextAsync(path, json);
@@ -153,6 +156,7 @@ public class TestRunnerController : ControllerBase
     {
         if (!IsDevOrTest()) return Forbid();
         var path = GetSnapshotPath(name);
+        if (path == null) return BadRequest(InvalidSnapshotName);
         if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
         return Ok(new { message = $"Snapshot '{name}' deleted." });
     }
@@ -557,14 +561,27 @@ public class TestRunnerController : ControllerBase
         try
         {
             var path = GetSnapshotPath(id);
+            if (path == null) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await System.IO.File.WriteAllTextAsync(path, body);
         }
         catch { /* non-fatal */ }
     }
 
-    private string GetSnapshotPath(string name)
-        => Path.Combine(SnapshotsRoot, name.Replace('/', Path.DirectorySeparatorChar) + ".json");
+    private const string InvalidSnapshotName = "Snapshot names use letters, digits, '.', '_', '-' and '/' only.";
+
+    // the name comes from the URL: only plain '/'-separated segments (no '..'), and the resolved file must stay
+    // inside TestSnapshots, so a request can't read, write or delete files elsewhere (path traversal)
+    private static readonly Regex SnapshotName = new(@"^(?!.*\.\.)[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)*$", RegexOptions.Compiled);
+
+    private static string? GetSnapshotPath(string? name)
+    {
+        if (name == null || name.Length > 200) return null;
+        if (!SnapshotName.IsMatch(name)) return null;
+        var root = Path.GetFullPath(SnapshotsRoot) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(root, name.Replace('/', Path.DirectorySeparatorChar) + ".json"));
+        return full.StartsWith(root, StringComparison.Ordinal) ? full : null;
+    }
 
     private bool IsDevOrTest()
         => _env.IsDevelopment() || _env.EnvironmentName == "Testing";

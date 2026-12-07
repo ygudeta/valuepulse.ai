@@ -7,6 +7,7 @@ using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Repository.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.ResourceGrants;
 
@@ -217,7 +218,7 @@ public sealed class AuditService
             if (!string.IsNullOrEmpty(result?.ErrorMessage) || result?.Output?.Rows?.Data == null)
             {
                 var msg = result?.ErrorMessage ?? "";
-                _logger.LogWarning("Source audit query failed for {Kind}/{Id}: {Error}", kind, resourceId, msg);
+                _logger.LogWarning("Source audit query failed for {Kind}/{Id}: {Error}", LogSafe.Clean(kind), LogSafe.Clean(resourceId), msg);
                 return Unavailable(dto, msg.Contains("PERMISSION", StringComparison.OrdinalIgnoreCase) || msg.Contains("denied", StringComparison.OrdinalIgnoreCase)
                     ? "This connection's credentials can't read Databricks audit logs (system.access.audit). Grant SELECT on it to see source access here."
                     : "Couldn't read the Databricks audit log right now.");
@@ -250,7 +251,7 @@ public sealed class AuditService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Source audit query failed for {Kind}/{Id}", kind, resourceId);
+            _logger.LogWarning(ex, "Source audit query failed for {Kind}/{Id}", LogSafe.Clean(kind), LogSafe.Clean(resourceId));
             return Unavailable(dto, "Couldn't read the Databricks audit log right now.");
         }
     }

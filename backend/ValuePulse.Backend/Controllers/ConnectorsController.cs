@@ -83,8 +83,14 @@ public class ConnectorsController : ControllerBase
     /// <summary>The OAuth redirect. The one-time state identifies the person, so no session is needed here.</summary>
     [AllowAnonymous]
     [HttpGet("oauth/callback")]
-    public async Task<IActionResult> Callback([FromQuery] string? state, [FromQuery] string? code, [FromQuery] string? error, CancellationToken ct) =>
-        Redirect(await _svc.CompleteAsync(state ?? "", code, error, ct));
+    public async Task<IActionResult> Callback([FromQuery] string? state, [FromQuery] string? code, [FromQuery] string? error,
+        [FromServices] IBffReturnUrlValidator returnUrls, CancellationToken ct)
+    {
+        var back = await _svc.CompleteAsync(state ?? "", code, error, ct);
+        // the return URL was built from what the browser sent at connect time: follow it only to this site or an
+        // allowlisted origin, never to another host (open redirect)
+        return Redirect(returnUrls.IsAllowed(back) ? back : "/?connector=error");
+    }
 
     [HttpPost("{id:long}/refresh")]
     public async Task<IActionResult> Refresh(long id, CancellationToken ct)

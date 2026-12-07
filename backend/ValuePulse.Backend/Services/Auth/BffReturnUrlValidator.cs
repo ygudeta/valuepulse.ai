@@ -7,6 +7,12 @@ public interface IBffReturnUrlValidator
 {
     /// <summary>Returns a safe absolute URL for post-login redirect, or null if none could be resolved.</summary>
     string? GetSafeReturnUrl(string? returnUrl);
+
+    /// <summary>
+    /// True when the URL may be redirected to as is: a local path (<c>/x</c>, not <c>//host</c> or <c>/\host</c>) or an
+    /// absolute http(s) URL on an allowlisted host (platform origins, <c>AllowedReturnUrlHosts</c>, loopback).
+    /// </summary>
+    bool IsAllowed(string? url);
 }
 
 public sealed class BffReturnUrlValidator : IBffReturnUrlValidator
@@ -42,6 +48,16 @@ public sealed class BffReturnUrlValidator : IBffReturnUrlValidator
         }
 
         return null;
+    }
+
+    public bool IsAllowed(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        var u = url.Trim();
+        // a path on this site; "//evil.com" and "/\\evil.com" are protocol-relative URLs to another host in browsers
+        if (u.StartsWith('/'))
+            return u.Length == 1 || (u[1] != '/' && u[1] != '\\');
+        return TryValidate(u, out _);
     }
 
     private bool TryValidate(string candidate, out string absoluteUrl)

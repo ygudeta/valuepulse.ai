@@ -24,26 +24,28 @@ namespace ValuePulse.Backend.Connectors.Model.Oracle
         /// <returns>The Oracle ODBC connection string.</returns>
         public string BuildConnectionString()
         {
-            var sb = new System.Text.StringBuilder();
-
             if (string.IsNullOrEmpty(Host) || string.IsNullOrEmpty(ServiceName))
             {
                 throw new InvalidOperationException("Host and ServiceName must be provided.");
             }
 
+            // the builder quotes values, so a ';' in a user-entered field (service name, password, …) can't add keywords
+            // or point Data Source elsewhere (connection string injection)
+            var sb = new System.Data.Common.DbConnectionStringBuilder();
+
             // Build the connection string using the Oracle Easy Connect format
             string connectDescriptor = $"{Host}:{Port}/{ServiceName}";
-            sb.Append($"User Id={Username};");
-            sb.Append($"Password={Password};");
-            sb.Append($"Data Source={connectDescriptor};"); // The Data Source here is used to provide the database/ServiceName
+
+            sb["User Id"] = Username ?? "";
+            sb["Password"] = Password ?? "";
+            sb["Data Source"] = connectDescriptor; // The Data Source here is used to provide the database/ServiceName
             // Pool resilience for cross-cloud / cloud DBs (Azure app <-> AWS Oracle) where NAT/firewall
             // idle timeouts silently kill pooled connections -> ORA-12570/ORA-03113 on reuse.
-            sb.Append("Validate Connection=true;");
-            sb.Append("Connection Lifetime=300;");
-            sb.Append("Max Pool Size=200;");
-          
+            sb["Validate Connection"] = "true";
+            sb["Connection Lifetime"] = "300";
+            sb["Max Pool Size"] = "200";
 
-            return sb.ToString();
+            return sb.ConnectionString;
         }
 
         /// <summary>

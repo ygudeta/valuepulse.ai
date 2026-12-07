@@ -5,6 +5,7 @@ using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Repository.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.Data;
 
@@ -295,7 +296,7 @@ public sealed class WriteBackService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log.LogWarning(ex, "Lineage for saved {Target} not recorded", target);
+            _log.LogWarning(ex, "Lineage for saved {Target} not recorded", LogSafe.Clean(target));
         }
     }
 
@@ -305,7 +306,7 @@ public sealed class WriteBackService
         try { await ExecuteAsync(connection, statement, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _log.LogWarning("Write-back to {Target} on connection {Connection} failed: {Error}", target, connection.Id, ex.Message);
+            _log.LogWarning("Write-back to {Target} on connection {Connection} failed: {Error}", LogSafe.Clean(target), connection.Id, ex.Message);
             throw new InvalidOperationException(connection.PlatformName + ": " + ex.Message);
         }
         var row = new WriteBackDb
@@ -316,7 +317,7 @@ public sealed class WriteBackService
         _db.WriteBacks.Add(row);
         await _db.SaveChangesAsync(ct);
         await RecordLineageAsync(repositoryId, connection, target, req.Kind.ToLowerInvariant(), statement, row.Id, companyId, userId, ct, req);
-        _log.LogInformation("Write-back: user {User} created {Kind} {Target} on connection {Connection}", userId, row.Kind, target, connection.Id);
+        _log.LogInformation("Write-back: user {User} created {Kind} {Target} on connection {Connection}", userId, LogSafe.Clean(row.Kind), LogSafe.Clean(target), connection.Id);
         try
         {
             if (_audit != null)

@@ -20,6 +20,7 @@ using ValuePulse.Backend.DialectRules;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Repository.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -656,7 +657,7 @@ namespace ValuePulse.Backend.API.Service
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Failed to fetch sample data for concept {ConceptId}", conceptId);
+                    _logger.LogWarning(ex, "Failed to fetch sample data for concept {ConceptId}", LogSafe.Clean(conceptId));
                 }
             }
 
@@ -790,7 +791,7 @@ namespace ValuePulse.Backend.API.Service
 
                         if (sourceItem == null)
                         {
-                            _logger.LogWarning("Linked-data lookup could not find source row '{Item}' of {SourceTable}.", item, sourceTableName);
+                            _logger.LogWarning("Linked-data lookup could not find source row '{Item}' of {SourceTable}.", LogSafe.Clean(item), sourceTableName);
                             return new ConceptDataResult(new List<OntologyItemRow>(), 0, new OntologyDataNotice
                             {
                                 Code = "source-not-found",

@@ -64,6 +64,7 @@ using Valuepulse.Backend.Agents.Tools.Helpers;
 using ValuePulse.Backend.Shared;
 using ValuePulse.Backend.Services.DataQuality;
 using ValuePulse.Backend.Repository.DataQuality;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend
 {
@@ -910,7 +911,7 @@ namespace ValuePulse.Backend
                     var path = context.Request.Path.Value ?? "";
                     if (path.StartsWith("/bi", StringComparison.OrdinalIgnoreCase))
                         app.Logger.LogInformation("TIMING {Method} {Path}{Query} -> {Status} in {Ms} ms",
-                            context.Request.Method, path, context.Request.QueryString, context.Response.StatusCode, watch.ElapsedMilliseconds);
+                            LogSafe.Clean(context.Request.Method), path, LogSafe.Clean(context.Request.QueryString), context.Response.StatusCode, watch.ElapsedMilliseconds);
                 });
 
             // Routing must precede CORS so preflight + credentials policies apply to endpoints correctly.

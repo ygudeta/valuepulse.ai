@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.Models.API.AIModels;
 using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.AiModels;
 
@@ -70,7 +71,7 @@ public sealed class AiProviderDirectory
         }
         catch (Exception ex)
         {
-            _logger.LogInformation("Could not list models for provider {Provider}: {Message}", providerId, ex.Message);
+            _logger.LogInformation("Could not list models for provider {Provider}: {Message}", LogSafe.Clean(providerId), ex.Message);
             return new List<AiModelDto>();
         }
     }

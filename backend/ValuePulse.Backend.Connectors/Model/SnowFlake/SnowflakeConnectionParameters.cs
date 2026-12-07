@@ -44,6 +44,13 @@ namespace ValuePulse.Backend.Connectors.Model.SnowFlake
             {
                 throw new InvalidOperationException("Snowflake Account identifier must be provided.");
             }
+
+            // values go into the string as key=value; a ';' in a user-entered field would start a new keyword (another
+            // account, authenticator, …): connection string injection. None of these values legitimately contains one.
+            foreach (var (name, value) in new[] { ("account", Account), ("region", Region), ("user", Username), ("password", Password),
+                         ("private key", PrivateKey), ("warehouse", Warehouse), ("database", Database), ("role", Role) })
+                if (value?.Contains(';') == true)
+                    throw new InvalidOperationException($"The Snowflake {name} can't contain ';'.");
             sb.Append($"account={Account};");
 
             if (!string.IsNullOrEmpty(Region)) sb.Append($"region={Region};");

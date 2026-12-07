@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.ResourceGrants;
 
@@ -96,7 +97,7 @@ public sealed class AccessEventLog
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not record access event {Action} on {Kind}/{Id}", action, kind, resourceId);
+            _logger.LogWarning(ex, "Could not record access event {Action} on {Kind}/{Id}", LogSafe.Clean(action), kind, LogSafe.Clean(resourceId));
         }
     }
 }

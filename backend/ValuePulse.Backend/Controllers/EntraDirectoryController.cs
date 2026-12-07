@@ -113,12 +113,14 @@ public sealed class EntraDirectoryController : ControllerBase
     [AllowAnonymous]
     [HttpGet("directory/consent")]
     public async Task<IActionResult> Consent([FromQuery] string? state, [FromQuery] string? tenant, [FromQuery(Name = "admin_consent")] string? adminConsent,
-        [FromQuery] string? error, [FromQuery(Name = "error_description")] string? errorDescription, CancellationToken ct)
+        [FromQuery] string? error, [FromQuery(Name = "error_description")] string? errorDescription, [FromServices] IBffReturnUrlValidator returnUrls, CancellationToken ct)
     {
         var doc = await _settings.ByConsentStateAsync(state ?? "");
         if (doc?.Directory == null) return Redirect("/access/security?directory=error&message=" + Uri.EscapeDataString("The consent link expired. Start again from Sign-in security."));
         var d = doc.Directory;
-        var back = d.ConsentReturnUrl ?? "/access/security";
+        // the return URL was built from the admin's browser origin at connect time: follow it only to this site or an
+        // allowlisted origin, never to another host (open redirect)
+        var back = d.ConsentReturnUrl is { } r && returnUrls.IsAllowed(r) ? r : "/access/security";
         string Back(string status, string? message = null) =>
             back + (back.Contains('?') ? "&" : "?") + $"directory={status}" + (message != null ? "&message=" + Uri.EscapeDataString(message) : "");
         var companyId = doc.CompanyId;

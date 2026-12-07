@@ -20,6 +20,7 @@ using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Models.API.Governance;
 using ValuePulse.Backend.API.Services.Auth;
 using Microsoft.AspNetCore.Authorization;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Controllers
 {
@@ -233,7 +234,7 @@ namespace ValuePulse.Backend.API.Controllers
                 ? ScheduleRules.ReadList(payload.Schedule, payload.Schedules)
                 : ScheduleRules.ReadList(new Schedule { Cron = "0 2 * * *", Timezone = "UTC", Mode = "simple" }, null);
             foreach (var bad in schedules.Where(s => !string.IsNullOrWhiteSpace(s.Timezone) && !ScheduleRules.TryResolveTimeZone(s.Timezone, out _)))
-                _logger.LogWarning("Invalid timezone '{Timezone}', defaulting to UTC.", bad.Timezone);
+                _logger.LogWarning("Invalid timezone '{Timezone}', defaulting to UTC.", LogSafe.Clean(bad.Timezone));
 
             // NOTE: the recurring jobs call 'RunScheduledMetadataExtraction' (wrapper method) because
             // recurring jobs must create their OWN JobExecution ID on every run.

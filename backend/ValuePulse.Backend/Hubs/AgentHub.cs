@@ -28,6 +28,7 @@ using System.Security.Claims;
 using ValuePulse.Backend.API.Hubs.Model;
 using ValuePulse.Backend.Models.API.Settings;
 using Valuepulse.Backend.Agents.Agents.Dashboard;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Hubs
 {
@@ -1033,7 +1034,7 @@ namespace ValuePulse.Backend.API.Hubs
                 // Only log if we actually attempted to load context but failed
                 if (productId > 0 || !string.IsNullOrEmpty(repositoryIdStr))
                 {
-                    _logger.LogWarning("Product not found for connection {ConnectionId}. ProductId: {ProductId}, RepoId: {RepoId}", connectionId, productId, repositoryIdStr);
+                    _logger.LogWarning("Product not found for connection {ConnectionId}. ProductId: {ProductId}, RepoId: {RepoId}", connectionId, productId, LogSafe.Clean(repositoryIdStr));
                 }
                 await base.OnConnectedAsync();
                 return;

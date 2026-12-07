@@ -3,6 +3,7 @@ using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -45,7 +46,7 @@ namespace ValuePulse.Backend.API.Service
             catch (Exception ex)
             {
                 // Unknown, not "ungrounded": never flag attributes because the metadata store was unreachable.
-                _logger.LogWarning(ex, "Could not load columns of {TableId} for attribute grounding.", id);
+                _logger.LogWarning(ex, "Could not load columns of {TableId} for attribute grounding.", LogSafe.Clean(id));
                 return null;
             }
             // A table with no column metadata can't be checked either; treat it like an unmapped entity.

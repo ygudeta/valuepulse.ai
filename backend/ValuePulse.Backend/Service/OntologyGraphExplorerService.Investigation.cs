@@ -8,6 +8,7 @@ using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.Semantic;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Service
 {
@@ -235,7 +236,7 @@ namespace ValuePulse.Backend.API.Service
                     ? "The available data doesn't cover this question."
                     : "I couldn't build a reliable path through the data for this question" +
                       (feedback.Count > 0 ? $" ({feedback.First()})." : ".");
-                _logger.LogWarning("Investigation failed for product {Product}: {Question} -> {Errors}", productId, result.Question, string.Join(" | ", feedback));
+                _logger.LogWarning("Investigation failed for product {Product}: {Question} -> {Errors}", productId, LogSafe.Clean(result.Question), string.Join(" | ", feedback));
                 result.Error = why;
                 result.Summary = await SummarizeInvestigationAsync(result, ct) ?? why;
                 result.Headline ??= why;
@@ -406,7 +407,7 @@ namespace ValuePulse.Backend.API.Service
             }
             catch (Exception ex)
             {
-                _logger.LogInformation(ex, "Investigation {Id} could not be rebuilt", id);
+                _logger.LogInformation(ex, "Investigation {Id} could not be rebuilt", LogSafe.Clean(id));
                 return null;
             }
         }
@@ -792,7 +793,7 @@ CATALOG
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Investigation planning failed for question {Question}", question);
+                _logger.LogWarning(ex, "Investigation planning failed for question {Question}", LogSafe.Clean(question));
                 return null;
             }
         }
@@ -1899,7 +1900,7 @@ FACTS
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Investigation summary failed for {Question}", r.Question);
+                _logger.LogWarning(ex, "Investigation summary failed for {Question}", LogSafe.Clean(r.Question));
                 return null;
             }
         }

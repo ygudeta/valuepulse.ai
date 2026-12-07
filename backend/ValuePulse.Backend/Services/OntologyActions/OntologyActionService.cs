@@ -9,6 +9,7 @@ using ValuePulse.Backend.Models.Graph.Base;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Models.Logging;
 
 namespace ValuePulse.Backend.API.Services.OntologyActions;
 
@@ -256,7 +257,7 @@ public sealed class OntologyActionService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             run.Status = "failed"; run.Error = ex.Message.Length > 400 ? ex.Message[..400] : ex.Message;
-            _log.LogWarning(ex, "Ontology action {Action} on {Key} failed", run.ActionName, run.KeyValue);
+            _log.LogWarning(ex, "Ontology action {Action} on {Key} failed", run.ActionName, LogSafe.Clean(run.KeyValue));
         }
         await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
     }

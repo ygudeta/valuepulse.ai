@@ -1,0 +1,10 @@
+ValuePulse
+Copyright 2026 ygudeta
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Versions of this repository published before the change to Apache-2.0 were released under the MIT License;
+copies obtained under those terms remain available under them.
+
+The sample data in seed/ is derived from the BIRD benchmark dev set and is licensed separately under
+CC BY-NC 4.0 (see seed/LICENSE-DATA.md); it is not covered by the Apache License.

@@ -460,8 +460,8 @@ namespace ValuePulse.Backend.API.Controllers
 
                     if (productDb.Kit == "360" && productDb.Assets != null && productDb.Assets.Count > 1)
                     {
-                        _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
-                        _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+                        await _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
+                        await _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
                     }
 
                     var createdProductDb = await _context.Products
@@ -668,19 +668,19 @@ namespace ValuePulse.Backend.API.Controllers
 
             if ((isNew360 || assetsChanged) && productDb.Kit == "360" && productDb.Assets != null && productDb.Assets.Count > 1)
             {
-                _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
-                _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+                await _jobScheduler.EnqueueProduct360Discovery(productDb.Id);
+                await _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
             }
 
             // a table product: only when it has no glossary yet or its table changed
             if (productDb.Kit == "asset" && (string.IsNullOrWhiteSpace(productDb.Glossary) || oldRepositoryId != productDb.RepositoryId))
             {
-                _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
+                await _jobScheduler.EnqueueGlossaryGeneration(productDb.Id);
             }
 
             foreach (var newProduct in newlyCreatedProducts)
             {
-                _jobScheduler.EnqueueGlossaryGeneration(newProduct.Id);
+                await _jobScheduler.EnqueueGlossaryGeneration(newProduct.Id);
             }
 
             var allAffectedIds = new List<long> { id };

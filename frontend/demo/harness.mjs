@@ -15,7 +15,8 @@ async function animate(page, ms, fn) {
 }
 
 export async function open({ base, tokenFile, video, width = 1440, height = 900, headless = true, theme = "dark", scale = 2 }) {
-    const token = fs.readFileSync(tokenFile, "utf8").trim();
+    // no token file: a page that signs in by itself (e.g. another product in a comparison) gets no bearer header
+    const token = tokenFile ? fs.readFileSync(tokenFile, "utf8").trim() : null;
     const browser = await chromium.launch({ headless });  // Playwright's Chromium: installed Chrome's new headless crops its screen capture
     // no recordVideo: its real-time 1 Mbit VP8 makes text shimmer. Chrome's own frames are captured instead (screencast),
     // at twice the pixel density, and encoded at a steady frame rate afterwards (finish()).
@@ -23,8 +24,9 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
         viewport: { width, height },
         deviceScaleFactor: scale,
         colorScheme: theme,
+        ignoreHTTPSErrors: true, // local dev serves a self-signed certificate
     });
-    await ctx.route(`${base}/api/**`, (r) => r.continue({ headers: { ...r.request().headers(), authorization: `Bearer ${token}` } }));
+    if (token) await ctx.route(`${base}/api/**`, (r) => r.continue({ headers: { ...r.request().headers(), authorization: `Bearer ${token}` } }));
     await ctx.addInitScript(({ token, theme }) => {
         // no two-step-verification reminder toast in recordings (shown once per browser session)
         try { sessionStorage.setItem("vp_mfa_reminded", "1"); } catch {}
@@ -36,7 +38,7 @@ export async function open({ base, tokenFile, video, width = 1440, height = 900,
         const WS = window.WebSocket;
         window.WebSocket = function (url, protocols) {
             const u = new URL(url, location.href);
-            if (u.pathname.includes("/hubs/") || u.pathname.includes("/hub/")) u.searchParams.set("access_token", token);
+            if (token && (u.pathname.includes("/hubs/") || u.pathname.includes("/hub/"))) u.searchParams.set("access_token", token);
             return new WS(u.toString(), protocols);
         };
         window.WebSocket.prototype = WS.prototype;

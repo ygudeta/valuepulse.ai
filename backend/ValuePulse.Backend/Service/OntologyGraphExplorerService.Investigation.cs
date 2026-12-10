@@ -207,7 +207,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId), request.Previous);
                 if (plan == null) { feedback = new() { "Your previous answer was not valid JSON in the required shape." }; continue; }
-                if (plan.Steps == null || plan.Steps.Count == 0) break; // the planner says the data can't answer it
+                if (plan.Fits == false || plan.Steps == null || plan.Steps.Count == 0) break; // the planner says a path can't answer it
                 var errors = new List<string>();
                 compiled = Compile(plan, catalog, dialect, errors);
                 if (compiled == null) feedback = errors;
@@ -223,6 +223,13 @@ namespace ValuePulse.Backend.API.Service
             }
             result.Reading = plan?.Reading;
             result.NotInData = plan?.NotInData?.Where(s => !string.IsNullOrWhiteSpace(s)).ToList() ?? new();
+            if (plan?.Fits == false)
+            {
+                // not a path question: the caller's SQL answer handles it (chat falls back when Error is set)
+                result.Error = "unfit";
+                if (!string.IsNullOrWhiteSpace(plan.Misfit)) result.NotInData.Add(plan.Misfit);
+                return result;
+            }
             // chat: a single-table plan is left to the chat's own SQL answer (no queries, no summary call)
             var minSteps = request.MinSteps ?? 0;
             if (minSteps > 0 && (compiled == null || compiled.Steps.Count < minSteps && compiled.Ranking == null))
@@ -301,7 +308,9 @@ namespace ValuePulse.Backend.API.Service
             if (firstCaveat != null)
                 foreach (var later in result.Steps.Where(s => s.Index > firstCaveat.Index && s.Caveat == null))
                     later.Caveat = $"Upper bound: inherits the shared-id issue from step {firstCaveat.Index + 1}.";
-            foreach (var s in result.Steps.Where(s => s.Count is long c && s.TableTotal is long t && t > 50 && c >= 0.8 * t
+            // "too broad" only makes sense when the question narrowed something: a whole-table count or total is exact
+            var narrowed = compiled.Steps.Any(c => c.FilterTexts.Count > 0);
+            foreach (var s in result.Steps.Where(s => narrowed && s.Count is long c && s.TableTotal is long t && t > 50 && c >= 0.8 * t
                                                       && compiled.Ranking?.Step.Index != s.Index))
                 result.Warnings.Add($"Step {s.Index + 1} reaches {s.Count:N0} of all {s.TableTotal:N0} {s.EntityName} rows ({100.0 * s.Count / s.TableTotal:F0}%), so the trail is too broad to single anything out.");
             result.Warnings.AddRange(compiled.Warnings);
@@ -570,9 +579,29 @@ namespace ValuePulse.Backend.API.Service
 
         /// <summary>Join pairs (column in <paramref name="next"/>, column in <paramref name="prev"/>).</summary>
         private static List<(string LeftCol, string RightCol)> LinkPairs(CatalogEntity next, CatalogEntity prev, SemanticEdge rel = null) =>
-            DeclaredJoin(rel, next.Entity.Id, next.Columns, prev.Columns) ??
-            ResolveAllLinkColumns(next.Columns, next.TableName, next.TableId, next.View,
-                                  prev.Columns, prev.TableName, prev.TableId, prev.View);
+            BusinessPairs(DeclaredJoin(rel, next.Entity.Id, next.Columns, prev.Columns) ??
+                          ResolveAllLinkColumns(next.Columns, next.TableName, next.TableId, next.View,
+                                                prev.Columns, prev.TableName, prev.TableId, prev.View), rel);
+
+        /// <summary>Row-lineage columns (who last edited / created a row, its validity period): a key two tables share through
+        /// them links rows edited by the same person, not related business records (WWI: every table has LastEditedBy -> People).</summary>
+        private static readonly System.Text.RegularExpressions.Regex AuditColumn = new(
+            @"^(last_?)?(edited|created|modified|updated|changed|inserted|deleted)_?(by|by_?id|user(_?id)?)$|^valid_?(from|to)$|^(sys)?(start|end)_?time$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        internal static bool IsAuditColumn(string column) => !string.IsNullOrWhiteSpace(column) && AuditColumn.IsMatch(column.Trim('"', '`', '[', ']'));
+
+        /// <summary>Drops audit-column join pairs. Kept only when they are the relationship's sole pairs and the relationship is
+        /// about editing itself (e.g. "Person EDITED Order").</summary>
+        private static List<(string LeftCol, string RightCol)> BusinessPairs(List<(string LeftCol, string RightCol)> pairs, SemanticEdge rel)
+        {
+            if (pairs == null || pairs.Count == 0) return pairs ?? new();
+            var business = pairs.Where(p => !IsAuditColumn(p.LeftCol) && !IsAuditColumn(p.RightCol)).ToList();
+            if (business.Count > 0) return business;
+            var about = $"{rel?.RelationshipVerb} {rel?.Description}";
+            return System.Text.RegularExpressions.Regex.IsMatch(about, @"\b(edit|creat|modif|updat|chang|author|maintain)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                ? pairs : new();
+        }
 
         // ------------------------------------------------------------------ planning (LLM picks, never writes SQL)
 
@@ -582,6 +611,10 @@ namespace ValuePulse.Backend.API.Service
             public List<string> NotInData { get; set; } = new();
             public List<PlanStep> Steps { get; set; } = new();
             public PlanRanking Ranking { get; set; }
+            /// <summary>False when the question needs a shape a path can't express (a split by date period, a metric for each
+            /// row of an entity, a list of chosen columns, two condition groups compared): the SQL answer handles it.</summary>
+            public bool? Fits { get; set; }
+            public string Misfit { get; set; }
         }
 
         /// <summary>Rank the rows of step `Step` by a count / total over the rows of a later step `By` (1-based).</summary>
@@ -765,6 +798,15 @@ RULES
   load factor = passengers / seats. The company's glossary or KPI definition wins when it has one. Never list such a
   metric as missing because no flag column exists.
 - If nothing in the catalog can answer the question, return ""steps"": [] and explain in notInData.
+- FIT: a path answers counts, totals and rankings along relationships. Set ""fits"": false (with ""misfit"": why, and ""steps"": [])
+  when the question needs a shape a path can't express, and a SQL query will answer it instead:
+  * a split or peak by a DATE PERIOD (per day/week/month/quarter/year, ""which day/month had the most"", trends over time);
+  * a value for EACH row of an entity or group that isn't a single count/total ranking (average per customer, average order
+    value by category, average of per-order totals);
+  * a LIST of rows with chosen columns (""list the invoices with their ids and dates"", ""order details with customer names"");
+  * two groups defined by conditions compared side by side (with vs without promotion), ratios between two computed totals;
+  * the single earliest / latest / first row by a date or value (""the earliest opened account"").
+  Otherwise ""fits"": true.
 - ""restricted"" columns exist but this person may not see them: never use them; if the question needs one, say in notInData
   that it is restricted to the product's owners (not that it isn't recorded).
 
@@ -773,7 +815,7 @@ Return ONLY JSON:
   ""notInData"": [""...""],
   ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
               ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false}}],
-  ""ranking"": null}}
+  ""ranking"": null, ""fits"": true, ""misfit"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
 
 CATALOG
@@ -1095,6 +1137,9 @@ CATALOG
             // a date-only bound on a date-and-time column means the whole day: "until July 31" includes July 31
             bool DayOnTime(object v, out DateTime day) { day = default; return temporal is "datetime" or "timestamp" && v is string sv && sv.Trim().Length == 10 && TryDay(sv, out day); }
             string NextDay(DateTime d) => TemporalLiteral(d.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), temporal, dialect);
+            // 9999-12-31 (the open end of system-versioned "valid to" columns) has no next day: the upper bound is everything
+            bool LastDay(DateTime d) => d.Date >= DateTime.MaxValue.Date;
+            string Before(DateTime d) => LastDay(d) ? "1=1" : $"{lhs} < {NextDay(d)}";
 
             switch (op)
             {
@@ -1113,7 +1158,7 @@ CATALOG
                 case "between":
                     if (values.Count != 2) return (null, null, $"\"between\" on {col.Name} needs two values.");
                     if (DayOnTime(values[1], out var lastDay))
-                        return ($"{lhs} >= {Lit(values[0])} AND {lhs} < {NextDay(lastDay)}", $"{label} between {values[0]} and {values[1]}", null);
+                        return ($"{lhs} >= {Lit(values[0])} AND {Before(lastDay)}", $"{label} between {values[0]} and {values[1]}", null);
                     return ($"{lhs} BETWEEN {Lit(values[0])} AND {Lit(values[1])}", $"{label} between {values[0]} and {values[1]}", null);
                 default:
                     if (values.Count != 1 || values[0] == null) return (null, null, $"\"{op}\" on {col.Name} needs one value.");
@@ -1123,9 +1168,9 @@ CATALOG
                         switch (op)
                         {
                             // whole days on a date-and-time column
-                            case "=": return ($"{lhs} >= {Lit(values[0])} AND {lhs} < {NextDay(d)}", $"{label} is {values[0]}", null);
-                            case "<=": return ($"{lhs} < {NextDay(d)}", $"{label} at most {values[0]}", null);
-                            case ">": return ($"{lhs} >= {NextDay(d)}", $"{label} after {values[0]}", null);
+                            case "=": return ($"{lhs} >= {Lit(values[0])} AND {Before(d)}", $"{label} is {values[0]}", null);
+                            case "<=": return (Before(d), $"{label} at most {values[0]}", null);
+                            case ">": return (LastDay(d) ? "1=0" : $"{lhs} >= {NextDay(d)}", $"{label} after {values[0]}", null);
                         }
                     return ($"{lhs} {sqlOp} {Lit(values[0])}", $"{label} {word} {values[0]}", null);
             }

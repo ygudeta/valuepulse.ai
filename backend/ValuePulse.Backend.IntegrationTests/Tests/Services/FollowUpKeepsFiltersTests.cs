@@ -56,6 +56,17 @@ public class FollowUpKeepsFiltersTests
     public void And_total_flights_by_month_may_drop_the_cancelled_filter() =>
         FollowUpContext.KeepFiltersProblem("and total flights by month", Cancelled, MonthlyAll).Should().BeNull();
 
+    // a filter the follow-up replaces ("and for 2023" after 2022) is not a dropped filter
+    [Fact]
+    public void A_replaced_filter_is_not_reported_as_dropped()
+    {
+        var prev = "SELECT COUNT(*) FROM flights WHERE cancelled = 1 AND year = 2022";
+        var next = "SELECT COUNT(*) FROM flights WHERE cancelled = 1 AND year = 2023";
+        FollowUpContext.KeepFiltersProblem("and for 2023", prev, next).Should().BeNull();
+        // but losing the cancelled filter while changing the year is still caught
+        FollowUpContext.DroppedPredicates(prev, "SELECT COUNT(*) FROM flights WHERE year = 2023").Should().BeEquivalentTo("cancelled=1");
+    }
+
     [Fact]
     public void A_self_contained_question_with_no_previous_query_is_left_alone()
     {

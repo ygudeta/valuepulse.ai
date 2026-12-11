@@ -52,13 +52,38 @@ namespace ValuePulse.Backend.API.Service
             return p.ToLowerInvariant();
         }
 
-        /// <summary>The previous query's predicates that the new query no longer has.</summary>
+        private static readonly Regex Operator = new(@"\s*(=|<>|!=|<=|>=|<|>)|\s+(NOT\s+)?(IN|LIKE|BETWEEN)\b|\s+IS\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>The column a raw predicate tests (text before its operator), normalised.</summary>
+        private static string ColumnOf(string rawPredicate)
+        {
+            var m = Operator.Match(rawPredicate ?? "");
+            return Normalise(m.Success ? rawPredicate.Substring(0, m.Index) : rawPredicate);
+        }
+
+        private static List<(string Predicate, string Column)> Parts(string sql)
+        {
+            var result = new List<(string, string)>();
+            if (string.IsNullOrWhiteSpace(sql)) return result;
+            foreach (Match m in WhereClause.Matches(sql))
+                foreach (var part in Regex.Split(m.Groups["w"].Value, @"\bAND\b", RegexOptions.IgnoreCase))
+                {
+                    var p = Normalise(part);
+                    if (p.Length > 0) result.Add((p, ColumnOf(part)));
+                }
+            return result;
+        }
+
+        /// <summary>The previous query's predicates that the new query no longer has. A predicate on a column the new
+        /// query filters differently ("and for 2023" after "in 2022") was replaced, not dropped.</summary>
         public static List<string> DroppedPredicates(string previousSql, string newSql)
         {
-            var previous = WherePredicates(previousSql);
+            var previous = Parts(previousSql);
             if (previous.Count == 0) return new();
             var now = Normalise(newSql ?? "");
-            return previous.Where(p => !now.Contains(p)).ToList();
+            var newColumns = Parts(newSql).Select(p => p.Column).Where(c => c.Length > 0).ToHashSet();
+            return previous.Where(p => !now.Contains(p.Predicate) && !(p.Column.Length > 0 && newColumns.Contains(p.Column)))
+                .Select(p => p.Predicate).Distinct().ToList();
         }
 
         /// <summary>The problem to give the SQL writer when an elliptical follow-up lost the previous filters; null when

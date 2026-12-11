@@ -1,4 +1,0 @@
-{
-  "connections": { "BIRD · thrombosis_prediction · PostgreSQL": "Thrombosis · PostgreSQL (prod)" },
-  "databases":   { "Snowflake · medallion (TPC-H)": { "VALUEPULSE_DEV": "VALUEPULSE_PROD" } }
-}

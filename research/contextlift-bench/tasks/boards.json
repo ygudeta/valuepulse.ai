@@ -1,6 +1,0 @@
-[
- {"id": "B1", "db": "financial", "brief": "Build a loan portfolio dashboard: total loan amount and number of loans by region, default rate by region, loans issued per year, and average loan size by loan duration."},
- {"id": "B2", "db": "debit_card_specializing", "brief": "Build a fuel sales dashboard for gas stations: revenue by country and station segment, top 10 products by revenue, and daily transaction volume."},
- {"id": "B3", "db": "formula_1", "brief": "Build a constructor performance dashboard for the 2010-2017 seasons: points per season for the top 5 constructors, race wins by constructor, and each constructor's share of podium finishes."},
- {"id": "B4", "db": "codebase_community", "brief": "Build a community health dashboard: new users and new posts per month, the share of questions that received an answer, top tags by question count, and average post score."}
-]

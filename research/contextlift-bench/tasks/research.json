@@ -1,8 +1,0 @@
-[
- {"id": "R1", "db": "financial", "question": "Which regions have the riskiest loan books, and is loan risk related to a region's unemployment or average salary?"},
- {"id": "R2", "db": "debit_card_specializing", "question": "How did gas consumption change across the SME, LAM and KAM customer segments over time, and which segments pay in EUR versus CZK?"},
- {"id": "R3", "db": "formula_1", "question": "Have Formula 1 pit stops got faster since the data starts, and which constructors are fastest in the pits?"},
- {"id": "R4", "db": "student_club", "question": "Which event types go over budget most often, what were the biggest overspends, and were the expenses behind them approved?"},
- {"id": "R5", "db": "california_schools", "question": "Do charter schools score better on the SAT than non-charter schools in the same county, once free and reduced-price meal eligibility is taken into account?"},
- {"id": "R6", "db": "thrombosis_prediction", "question": "What did treating thrombosis patients cost per year?"}
-]

@@ -1,8 +1,0 @@
-node_modules*
-dist*
-coverage*
-playwright-report*
-test-results*
-public/workiq
-# the user guide, copied from ../guide by guide.plugin.ts at dev/build time
-public/guide

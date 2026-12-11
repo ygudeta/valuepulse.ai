@@ -1,1 +1,0 @@
-{"id": 20, "name": "BIRD \u00b7 thrombosis_prediction \u00b7 PostgreSQL", "status": "active", "platform": "postgresql", "resource": {"host": "127.0.0.1", "port": 5434, "database": "thrombosis_prediction"}, "auth": {"method": "userpass", "credentials": {}}}

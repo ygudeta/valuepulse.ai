@@ -1,8 +1,0 @@
-# Laptop / single machine without a domain (setup.sh default): the app on http://localhost:${VP_HTTP_PORT}, bound to
-# 127.0.0.1 only. CollabIQ's local ports are in compose.local-collab.yml (setup.sh adds it with --with collab).
-services:
-  web:
-    ports: ["127.0.0.1:${VP_HTTP_PORT:-8080}:80"]
-  arangodb:
-    environment:
-      ARANGODB_OVERRIDE_DETECTED_TOTAL_MEMORY: ${ARANGO_MEMORY:-1536M}

@@ -1,4 +1,0 @@
-snapshot: 0 overrides
-set 51 components to bkx4e4x0gr/claude-haiku-5-5
-R6 r0: 86.2s, 17 calls (0 failed), models [claude-haiku-5-5] 
-restored overrides

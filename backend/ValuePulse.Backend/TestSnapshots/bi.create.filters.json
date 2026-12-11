@@ -1,1 +1,0 @@
-{"meta":{"type":"document","id":"33658465","operation":"created"},"data":{"_key":"33658465","_id":"Board/33658465","widgets":[],"sources":[],"globalFilterCandidates":[{"id":"f1","label":"Channel","semanticTarget":{"tableId":"t1","tableName":"campaign","columnName":"CHANNEL","dataType":"string"}}],"status":"Active","created":"2026-03-10T16:14:55.0984794Z","name":"Filter Board"}}

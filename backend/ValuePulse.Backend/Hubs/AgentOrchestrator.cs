@@ -587,7 +587,7 @@ public class AgentOrchestrator
         var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
         var cts = new CancellationTokenSource();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false));
+        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false, showMeasure: true));
         return new EngineStart { Task = task, Scope = scope, Engine = engine, Cts = cts, Clock = clock, ProductId = productId.Value };
     }
 

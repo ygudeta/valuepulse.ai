@@ -432,7 +432,7 @@ Return JSON only:
                     using var scope = _scopes.CreateScope();
                     var engine = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
                         .GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>(scope.ServiceProvider);
-                    var a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), request, question, default, summarize: false);
+                    var a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), request, question, default, summarize: false, showMeasure: true);
                     if (a?.Success == true && a.Query != null && !string.IsNullOrWhiteSpace(a.Sql))
                     {
                         run.Sql = a.Sql;

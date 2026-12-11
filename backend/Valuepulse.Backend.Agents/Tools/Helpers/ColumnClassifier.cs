@@ -118,6 +118,9 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
 
                 if (classification == ColumnClass.Dimension && IsIdentifierName(nameLower) && uniqueRatio >= 0.9)
                     classification = ColumnClass.Identifier;
+                // a numeric key (id 637, hero_id) is a label, never an amount to plot
+                if (classification == ColumnClass.Metric && IsIdentifierName(nameLower))
+                    classification = ColumnClass.Identifier;
 
                 // an hour of day / weekday number is a position on a clock, not an amount
                 if (OrdinalName.IsMatch(nameLower)) classification = ColumnClass.Dimension;

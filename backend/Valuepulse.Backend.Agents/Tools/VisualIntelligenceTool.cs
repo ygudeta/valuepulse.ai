@@ -303,6 +303,9 @@ You MUST ONLY select a `chartType` from this exact list:[{AllowedChartsString}]
    - Low cardinality → 'pie', 'donut', or 'funnel'
    - Medium/High → 'bar'
 
+# INSIGHT RULE
+- headlineInsight: the rows are the COMPLETE result of a query that already applied the question's filters, ranking and limit (a single row answering ""which X has the most"" IS the top one). State what it shows; never say the data is a sample, a single row or cannot confirm the answer.
+
 # FORMAT RULES
 - If column IsCurrency = true → ""$#,##0""
 - If column IsPercent = true → ""0.0%""
@@ -779,7 +782,7 @@ Never mix these up. Latitude is always Y, Longitude is always X.
 
     # OUTPUT REQUIREMENTS
     - **Category:** specific industry category from: [{categoryList}].
-    - **HeadlineInsight:** A data-driven summary.
+    - **HeadlineInsight:** A data-driven summary. The rows are the complete result of the user's query (filters, ranking and limit already applied): never call it a sample or say it cannot confirm the answer.
     - **FormatRules:** Detect Currency -> ""$#,##0"" or Percent -> ""0.0%"".
     - **AxisMapping:** STRICTLY map `xAxisColumn` (Dimension) and `yAxisColumns` (Metrics).
 
@@ -1028,7 +1031,8 @@ Never mix these up. Latitude is always Y, Longitude is always X.
                 string format = (col.Format ?? "").ToLower();
                 string name = col.Name.ToLower();
 
-                physics.IsMetric = kind == "metric";
+                // a numeric key (id, hero_id) is an identifier, not a measure: "Spectre, id 637, 49 powers" is one KPI, not two
+                physics.IsMetric = kind == "metric" && !System.Text.RegularExpressions.Regex.IsMatch(name, @"^(id|.*_id|id_.*)$");
                 physics.IsTime = kind == "time" || classification.Contains("timestamp") || format == "date";
                 physics.IsDimension = kind == "dimension" && !physics.IsTime;
                 physics.IsCurrency = format == "currency";
@@ -1039,8 +1043,8 @@ Never mix these up. Latitude is always Y, Longitude is always X.
 
                 physics.IsIdentifier =
                     !physics.IsMetric &&
-                    uniqueRatio >= 0.95 &&
-                    (name.Contains("id") || name.Contains("code"));
+                    (uniqueRatio >= 0.95 && (name.Contains("id") || name.Contains("code"))
+                     || kind == "metric" && System.Text.RegularExpressions.Regex.IsMatch(name, @"^(id|.*_id|id_.*)$"));
 
                 // Cardinality class
                 physics.CardinalityClass = distinct switch

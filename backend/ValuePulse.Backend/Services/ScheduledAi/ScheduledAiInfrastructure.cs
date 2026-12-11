@@ -111,9 +111,13 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
         return ApplicationSessionPrincipalFactory.Create(u, role, extras);
     }
 
+    /// <summary>Makes the creator the ambient user for this scope. Must be called from the method that then awaits the work:
+    /// the accessor is AsyncLocal, so a value set inside an awaited helper would not reach its caller.</summary>
+    private static void SignInAs(IServiceScope scope, ClaimsPrincipal principal) =>
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { User = principal, RequestServices = scope.ServiceProvider };
+
     private static async Task<bool> CanAsync(IServiceScope scope, ClaimsPrincipal principal, long productId, CancellationToken ct)
     {
-        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { User = principal, RequestServices = scope.ServiceProvider };
         return await scope.ServiceProvider.GetRequiredService<IResourceAccessEvaluator>().HasProductPermissionAsync(productId, "productAIChat", principal, ct);
     }
 
@@ -122,7 +126,9 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
         var principal = await PrincipalAsync(userId, companyId, ct);
         if (principal == null) return false;
         using var scope = _scopes.CreateScope();
-        return await CanAsync(scope, principal, productId, ct);
+        SignInAs(scope, principal);
+        try { return await CanAsync(scope, principal, productId, ct); }
+        finally { scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = null; }
     }
 
     public async Task<string?> ProductNameAsync(long productId, CancellationToken ct) =>
@@ -133,8 +139,19 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
         var principal = await PrincipalAsync(task.CreatedById, task.CompanyId, ct)
             ?? throw new ScheduledAiNoAccessException("The person who set this up no longer has an account.");
         using var scope = _scopes.CreateScope();
-        if (!await CanAsync(scope, principal, task.ProductId, ct))
-            throw new ScheduledAiNoAccessException($"The person who set this up can no longer use PulseIQ on {task.ProductName ?? "this data product"}.");
+        // run the whole answer as the creator: their principal is the ambient user for the access checks and tools below
+        SignInAs(scope, principal);
+        try
+        {
+            if (!await CanAsync(scope, principal, task.ProductId, ct))
+                throw new ScheduledAiNoAccessException($"The person who set this up can no longer use PulseIQ on {task.ProductName ?? "this data product"}.");
+            return await AskAsCreatorAsync(scope, task, ct);
+        }
+        finally { scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = null; }
+    }
+
+    private static async Task<ScheduledAiAnswer> AskAsCreatorAsync(IServiceScope scope, ScheduledAiTaskDoc task, CancellationToken ct)
+    {
 
         var sessions = scope.ServiceProvider.GetRequiredService<ISessionManager>();
         var orchestrator = scope.ServiceProvider.GetRequiredService<AgentOrchestrator>();

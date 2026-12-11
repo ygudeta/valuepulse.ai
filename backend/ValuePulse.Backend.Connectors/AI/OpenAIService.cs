@@ -64,7 +64,12 @@ namespace ValuePulse.Backend.Connectors.AI
         public Task<string> GetChatCompletionDeterministicForComponentAsync(string prompt, string componentId, CancellationToken cancellationToken = default) =>
             GetChatCompletionDeterministicAsync(prompt, new AiModelRequestContext { ComponentId = componentId }, cancellationToken);
 
-        public async Task<string> GetChatCompletionAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default, Func<string, Task>? onDelta = null)
+        public Task<string> GetChatCompletionAsync(string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default, Func<string, Task>? onDelta = null) =>
+            GetCachedChatCompletionAsync(null, prompt, context, cancellationToken, onDelta);
+
+        /// <summary>A completion whose first part (<paramref name="cachePrefix"/>: a schema, rules) is shared by many calls and
+        /// cached by providers that support it; <paramref name="prompt"/> is the part that changes.</summary>
+        public async Task<string> GetCachedChatCompletionAsync(string? cachePrefix, string prompt, AiModelRequestContext context, CancellationToken cancellationToken = default, Func<string, Task>? onDelta = null)
         {
             var resolvedContext = await _selectionResolver.ResolveChatAsync(ForCaller(context), cancellationToken);
             try
@@ -73,6 +78,7 @@ namespace ValuePulse.Backend.Connectors.AI
                     new AiChatCompletionRequest
                     {
                         Prompt = prompt,
+                        CachePrefix = cachePrefix,
                         MaxTokens = resolvedContext.MaxTokens ?? _defaults.MaxTokens, // caller value, or the admin override from AI Models
                         Temperature = _defaults.Temperature,
                         TopP = _defaults.TopP,

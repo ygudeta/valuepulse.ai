@@ -203,6 +203,8 @@ public static class AiComponentCatalog
             new("ambiguity-resolution-tool", "Ambiguity Resolution Tool", "Tool", "product-chat", "Product Chat", "tier2", "Formulates clarifying questions when requests are vague."),
             new("planner-agent", "Planner Agent", "Agent", "product-chat", "Product Chat", "tier2", "Creates execution plans and decides next steps."),
             new("summary-tool", "Summary Tool", "Tool", "product-chat", "Product Chat", "tier3", "Generates concise title and descriptive note for conversation threads."),
+            new("pulseiq-sql-engine", "PulseIQ SQL Engine", "Agent", "product-chat", "Product Chat", "tier2", "Picks the tables a question needs and writes, runs and checks two candidate SQL queries (literal and grain-first)."),
+            new("pulseiq-sql-tiebreak", "PulseIQ SQL Tie-break", "Agent", "product-chat", "Product Chat", "tier2", "Writes the deciding SQL query when the SQL engine's two candidates disagree, seeing both attempts."),
             new("research-planner", "Research Planner", "Agent", "product-chat", "Product Chat", "tier1", "Plans the steps of a deep research answer."),
             new("research-report", "Research Report", "Agent", "product-chat", "Product Chat", "tier1", "Writes the deep research report from the steps' results."),
             new("kpi-suggestion-tool", "Kpi Suggestion Tool", "Tool", "product-chat", "Product Chat", "tier3", "Generates KPI suggestions from a business glossary."),

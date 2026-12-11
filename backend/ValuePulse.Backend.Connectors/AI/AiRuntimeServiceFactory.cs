@@ -30,6 +30,14 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
         var started = DateTime.UtcNow;
         var runtime = ResolveRuntime(context);
 
+        // Only the Anthropic path caches a shared prefix natively; the others read it as part of the prompt
+        // (OpenAI caches long identical prefixes on its own).
+        if (runtime.Kind != AiProviderKind.Anthropic && !string.IsNullOrEmpty(request.CachePrefix))
+        {
+            request.Prompt = request.CachePrefix + request.Prompt;
+            request.CachePrefix = null;
+        }
+
         // Only the Anthropic path sends a native system prompt; other providers get it inlined.
         if (runtime.Kind != AiProviderKind.Anthropic && !string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
@@ -379,9 +387,9 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
     /// <summary>The prompt, with any images and PDFs before it (Claude reads files best placed first).</summary>
     private static AnthropicBeta.BetaMessageContentParam AnthropicContent(AiChatCompletionRequest request)
     {
-        if (request.Attachments is not { Count: > 0 }) return request.Prompt;
+        if (request.Attachments is not { Count: > 0 } && string.IsNullOrEmpty(request.CachePrefix)) return request.Prompt;
         var blocks = new List<AnthropicBeta.BetaContentBlockParam>();
-        foreach (var a in request.Attachments)
+        foreach (var a in request.Attachments ?? new())
         {
             if (a.IsPdf)
                 blocks.Add(new AnthropicBeta.BetaRequestDocumentBlock { Source = new AnthropicBeta.BetaBase64PdfSource { Data = a.Base64 }, Title = a.Name });
@@ -401,6 +409,8 @@ public sealed class AiRuntimeServiceFactory : IAiRuntimeServiceFactory
                     },
                 });
         }
+        if (!string.IsNullOrEmpty(request.CachePrefix)) // shared prefix: cached for 5 minutes, read back at a tenth of the input price
+            blocks.Add(new AnthropicBeta.BetaTextBlockParam { Text = request.CachePrefix, CacheControl = new AnthropicBeta.BetaCacheControlEphemeral() });
         blocks.Add(new AnthropicBeta.BetaTextBlockParam { Text = request.Prompt });
         return blocks;
     }

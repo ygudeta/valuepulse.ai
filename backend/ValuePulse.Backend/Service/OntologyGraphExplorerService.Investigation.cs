@@ -444,6 +444,8 @@ namespace ValuePulse.Backend.API.Service
             public Dictionary<string, string[]> DateRanges { get; } = new(StringComparer.OrdinalIgnoreCase);
             /// <summary>Columns this viewer may not see: not offered to the planner, not usable in filters/measures/rankings.</summary>
             public HashSet<string> Hidden { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>SQL engine: a few real values of every column (from a small row sample), so the model sees each column's shape.</summary>
+            public System.Collections.Concurrent.ConcurrentDictionary<string, List<string>> Examples { get; } = new(StringComparer.OrdinalIgnoreCase);
         }
 
         private const int MaxValueList = 12;

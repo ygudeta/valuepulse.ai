@@ -21,10 +21,24 @@ namespace ValuePulse.Backend.API.Service
         {
             if (string.IsNullOrWhiteSpace(question)) return false;
             var q = question.Trim();
-            if (!Lead.IsMatch(q)) return false;
+            var lead = Lead.Match(q);
+            if (!lead.Success) return false;
             if (q.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length > 8) return false;
-            return !NewMeasure.IsMatch(q);
+            if (NewMeasure.IsMatch(q)) return false;
+            // What follows the lead must only regroup or narrow ("by month", "only for Delta", "for 2023"). A noun before
+            // "by" ("delays by carrier") names a new subject, so the previous filters are not carried.
+            var rest = q.Substring(lead.Length).Trim().TrimEnd('?', '.', '!').Trim();
+            if (rest.Length == 0) return false;
+            if (lead.Groups[1].Value.Equals("by", StringComparison.OrdinalIgnoreCase)) return true;
+            if (Narrowing.IsMatch(rest)) return true;
+            // a bare value ("what about Delta"): at most two words and no grouping, so it can only replace a filter value
+            return rest.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Length <= 2
+                   && !Regex.IsMatch(rest, @"\bby\b", RegexOptions.IgnoreCase);
         }
+
+        private static readonly Regex Narrowing = new(
+            @"^(by|per|for|in|on|only|just|from|during|since|until|within|over|across|broken|split|grouped|each|monthly|weekly|daily|yearly|quarterly)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex WhereClause = new(
             @"\bWHERE\b(?<w>.*?)(?=\bGROUP\s+BY\b|\bORDER\s+BY\b|\bHAVING\b|\bLIMIT\b|\bQUALIFY\b|\bUNION\b|$)",

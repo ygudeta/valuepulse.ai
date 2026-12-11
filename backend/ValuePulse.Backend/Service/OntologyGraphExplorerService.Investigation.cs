@@ -274,6 +274,7 @@ namespace ValuePulse.Backend.API.Service
                     Entity = step.Entity.Id,
                     EntityName = step.Entity.Name,
                     Via = step.Via,
+                    MatchedOn = step.MatchedOn,
                     Purpose = step.Purpose,
                     Filters = step.FilterTexts,
                     Columns = step.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(),
@@ -644,6 +645,29 @@ namespace ValuePulse.Backend.API.Service
             public PlanRank RankBy { get; set; }
             /// <summary>The planner deliberately walks through a shared entity (every flight at the airport, not only those affected).</summary>
             public bool Shared { get; set; }
+            /// <summary>The planner deliberately matches through any of several columns that link the same two tables (departing OR arriving).</summary>
+            public bool Any { get; set; }
+        }
+
+        /// <summary>
+        /// Role-playing foreign keys (superhero.skin_colour_id, hair_colour_id, eye_colour_id all -> colour.id): joining through every
+        /// pair ORs the roles together. Keeps the one pair whose column names the relationship (HAS_EYE_COLOUR -> eye_colour_id).
+        /// Several candidates and no match is an error naming them, unless <paramref name="any"/> asks for the OR.
+        /// </summary>
+        internal static (List<(string LeftCol, string RightCol)> Pairs, string Error) NarrowRolePairs(
+            List<(string LeftCol, string RightCol)> pairs, string roleText, bool any)
+        {
+            if (any || pairs.Count < 2) return (pairs, null);
+            var sameLeft = pairs.All(p => string.Equals(p.LeftCol, pairs[0].LeftCol, StringComparison.OrdinalIgnoreCase));
+            var sameRight = pairs.All(p => string.Equals(p.RightCol, pairs[0].RightCol, StringComparison.OrdinalIgnoreCase));
+            if (sameLeft == sameRight) return (pairs, null); // composite key (both sides differ) or a single pair: not role-playing
+            static string Norm(string s) => System.Text.RegularExpressions.Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
+            static string Role(string col) => Norm(System.Text.RegularExpressions.Regex.Replace(col ?? "", "_?id$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            string RoleCol((string LeftCol, string RightCol) p) => sameLeft ? p.RightCol : p.LeftCol;
+            var text = Norm(roleText);
+            var hits = pairs.Where(p => Role(RoleCol(p)) is { Length: > 0 } r && text.Contains(r)).ToList();
+            if (hits.Count == 1) return (hits, null);
+            return (pairs, string.Join(", ", pairs.Select(RoleCol)));
         }
 
         /// <summary>A list of column names written as strings, or as objects naming the column ({"column": "x"}, {"name": "x"}).</summary>
@@ -750,6 +774,8 @@ namespace ValuePulse.Backend.API.Service
                 from = l.From.Entity.ShortId ?? l.From.Entity.Id,
                 verb = l.Verb,
                 to = l.To.Entity.ShortId ?? l.To.Entity.Id,
+                // several columns join the same two tables (skin/hair/eye colour): the planner names the one meant in "via"
+                linkedBy = LinkPairs(l.From, l.To, l.Rel) is { Count: > 1 } lp ? lp.Select(p => $"{p.LeftCol} = {p.RightCol}").ToList() : null,
             });
             var hint = catalog.Find(startHint);
             var json = JsonSerializer.Serialize(new { entities, relationships = links });
@@ -789,6 +815,10 @@ RULES
   IMPACTED_BY Flight"") over a shared place or date (""Ground Event OCCURS_AT Airport, Flight ... Airport""): going through the
   shared entity reaches every row there, not the ones affected. If the question really means everything at that place, set
   ""shared"": true on that step and say so in reading.
+- When two entities are linked in several ways (a relationship with ""linkedBy"" columns: superhero skin_colour_id / hair_colour_id /
+  eye_colour_id = colour.id; flight DEPARTS_FROM / ARRIVES_AT airport), set ""via"" to the verb or the linking column the question
+  means (""blue eyes"" -> ""eye_colour_id"", ""blue hair"" -> ""hair_colour_id""). Only when the
+  question means any of them (""flights at Denver"", departing or arriving), set ""any"": true on that step.
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
   appears on flights as departure/arrival), repeat it there as a filter. Shared ids in source data can otherwise
@@ -816,7 +846,7 @@ Return ONLY JSON:
 {{""reading"": ""one plain-English sentence of how you read the question, including any proxy"",
   ""notInData"": [""...""],
   ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
-              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false}}],
+              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false, ""any"": false}}],
   ""ranking"": null, ""fits"": true, ""misfit"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
 
@@ -907,6 +937,8 @@ CATALOG
             public string RankLabel { get; set; }
             /// <summary>Columns of the previous step this step was matched on (to check they identify one row).</summary>
             public List<string> MatchedOnPrevious { get; } = new();
+            /// <summary>The join columns the SQL used, as text ("superhero.eye_colour_id = colour.id").</summary>
+            public string MatchedOn { get; set; }
             public CompiledStep Previous { get; set; }
             /// <summary>Join pairs to the previous step: (column here, column in the previous step).</summary>
             public List<(string LeftCol, string RightCol)> Pairs { get; } = new();
@@ -1027,10 +1059,21 @@ CATALOG
 
                 if (prev != null)
                 {
-                    var link = catalog.Links.FirstOrDefault(l =>
-                        (l.From == prev && l.To == ce || l.From == ce && l.To == prev) &&
-                        (string.IsNullOrEmpty(ps.Via) || string.Equals(l.Verb, ps.Via, StringComparison.OrdinalIgnoreCase)))
-                        ?? catalog.Links.FirstOrDefault(l => l.From == prev && l.To == ce || l.From == ce && l.To == prev);
+                    var between = catalog.Links.Where(l => l.From == prev && l.To == ce || l.From == ce && l.To == prev).ToList();
+                    // The plan's via wins; with no via, several links between the same two entities are a choice the planner must make.
+                    var link = between.FirstOrDefault(l => !string.IsNullOrEmpty(ps.Via) && string.Equals(l.Verb, ps.Via, StringComparison.OrdinalIgnoreCase));
+                    if (link == null && between.Count > 1 && !ps.Any)
+                    {
+                        var verbs = between.Select(l => l.Verb).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        if (verbs.Count > 1)
+                        {
+                            errors.Add($"Step {i + 1}: {prev.Entity.Name} and {ce.Entity.Name} are linked in several ways ({string.Join(", ", verbs)}); " +
+                                       "set via to the one meant, or set \"any\": true on the step if matching through any of them is meant.");
+                            prev = ce;
+                            continue;
+                        }
+                    }
+                    link ??= between.FirstOrDefault();
                     if (link == null)
                     {
                         errors.Add($"Step {i + 1}: there is no relationship between {prev.Entity.Name} and {ce.Entity.Name}. Go through an entity that links them.");
@@ -1039,6 +1082,20 @@ CATALOG
                     }
                     cs.Via = $"{link.From.Entity.Name} {Humanize(link.Verb)} {link.To.Entity.Name}";
                     var pairs = LinkPairs(ce, prev, link.Rel);
+                    // The plan's via (a verb or the linking column) decides first; the verb alone is the fallback. Descriptions are not used:
+                    // a generic HAS_COLOUR edge described for one role would silently pick that role for every question.
+                    var (narrowed, narrowError) = NarrowRolePairs(pairs, ps.Via, ps.Any);
+                    if (narrowError != null && !string.IsNullOrWhiteSpace(link.Verb))
+                        (narrowed, narrowError) = NarrowRolePairs(pairs, link.Verb, ps.Any);
+                    if (narrowError != null)
+                    {
+                        errors.Add($"Step {i + 1}: {prev.Entity.Name} links to {ce.Entity.Name} through several columns ({narrowError}); " +
+                                   "set via to the one meant, or set \"any\": true on the step if matching through any of them is meant.");
+                        prev = ce;
+                        continue;
+                    }
+                    pairs = narrowed;
+                    cs.MatchedOn = string.Join(", ", pairs.Select(p => $"{ce.TableName}.{p.LeftCol} = {prev.TableName}.{p.RightCol}"));
                     cs.MatchedOnPrevious.AddRange(pairs.Select(p => p.RightCol));
                     cs.Pairs.AddRange(pairs);
                     cs.Verb = link.Verb;

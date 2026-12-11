@@ -125,9 +125,11 @@ public class AiModelCatalogServiceTests
         components[0].Id.Should().Be(AiComponentCatalog.SystemWideComponentId);
         components[0].IsFallback.Should().BeTrue();
         components[0].Name.Should().Be("Company default");
-        components[0].Provider?.Id.Should().Be("wfrdzzmkiy");
-        components[0].Model?.Id.Should().Be("8144e2f9c7");
-        components[0].Model?.Name.Should().Be("OpenAI: GPT-4.1 mini");
+        components[0].Provider.Should().NotBeNull();
+        components[0].Model.Should().NotBeNull();
+        components[0].Provider!.Id.Should().Be("wfrdzzmkiy");
+        components[0].Model!.Id.Should().Be("8144e2f9c7");
+        components[0].Model!.Name.Should().Be("OpenAI: GPT-4.1 mini");
         CreateLocalCatalog().ResolveApiModelId("wfrdzzmkiy", components[0].Model!.Id).Should().Be("gpt-4.1-mini");
 
         await service.CreateComponentSelectionAsync(

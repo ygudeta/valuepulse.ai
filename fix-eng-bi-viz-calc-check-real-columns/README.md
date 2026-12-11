@@ -12,7 +12,7 @@ Steps:
 2. Check AVG([dep_delay]) on board 30993888
 3. FAILED: AVG([dep_delay]) on board 30993888: expected ok=true, got {"ok":false,"error":"[dep_delay] isn't a field of this dataset
 
-Full recording: [before/journey.mp4](before/journey.mp4) (download it; GitHub doesn't play videos stored in a repository)
+Full recording: [MP4 (download)](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/fix-eng-bi-viz-calc-check-real-columns-before.mp4) · [full-length GIF](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/fix-eng-bi-viz-calc-check-real-columns-before.gif) (GitHub doesn't play videos stored in a repository)
 
 Screenshots:
 
@@ -36,7 +36,7 @@ Steps:
 8. A10: every widget on board 30993888 still loads
 9. Regression: dashboards list and board details still load
 
-Full recording: [after/journey.mp4](after/journey.mp4) (download it; GitHub doesn't play videos stored in a repository)
+Full recording: [MP4 (download)](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/fix-eng-bi-viz-calc-check-real-columns-after.mp4) · [full-length GIF](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/fix-eng-bi-viz-calc-check-real-columns-after.gif) (GitHub doesn't play videos stored in a repository)
 
 Screenshots:
 

@@ -35,6 +35,7 @@ import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
 import { MfaPage } from "@modules/auth/MfaPage";
 import { HelpPage } from "@modules/help/HelpPage";
+import { McpApprovalsPage } from "@modules/access/McpApprovalsPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -90,6 +91,8 @@ m.route(document.body, routes.home, {
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),
     [routes.wikipage]: resolve(WikiPage, $L.l2322),
+    /** Sharing that an outside AI client (MCP) asked for, waiting for its owner */
+    "/approvals": resolve(McpApprovalsPage, "Approvals"),
     /** Help & docs (everyone signed in) */
     [routes.help]: resolve(HelpPage, $L.l6550),
     [routes.helppage]: resolve(HelpPage, $L.l6550),

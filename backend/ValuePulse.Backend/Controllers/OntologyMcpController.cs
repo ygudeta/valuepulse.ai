@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Service;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.DecisionIq;
+using ValuePulse.Backend.API.Services.Mcp;
+using ValuePulse.Backend.API.Services.WorkIq;
 using ValuePulse.Backend.API.Services.OntologyActions;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Models.API.Semantic;
@@ -44,7 +46,8 @@ public sealed class OntologyMcpController : ControllerBase
         ["type"] = "object",
         ["properties"] = new JsonObject(props.Select(p => new KeyValuePair<string, JsonNode?>(p.Name, new JsonObject
         {
-            ["type"] = p.Type, ["description"] = p.Description,
+            ["type"] = p.Type.Contains('|') ? new JsonArray(p.Type.Split('|').Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()) : JsonValue.Create(p.Type),
+            ["description"] = p.Description,
         }))),
         ["required"] = new JsonArray(props.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)!).ToArray()),
     };
@@ -65,7 +68,58 @@ public sealed class OntologyMcpController : ControllerBase
         ("request_action", "Request a governed change to one row (e.g. ground an aircraft). It waits for the product owner's approval unless the action needs none.",
             Schema(("product_id", "integer", "Product id", true), ("action", "string", "Action id from describe_ontology", true), ("key", "string", "Value of the row's key column", true),
                 ("values", "object", "New values by column name", true), ("reason", "string", "Why (shown to the approver)", false))),
+        ("create_dashboard", "Create a PulseBI dashboard owned by you, private to you, from a question (answered like 'ask'; its result becomes widgets) or from a widgets list. Give either question or widgets. Returns its id and a link. Sharing it with the company (share) never happens here: the dashboard stays private and a pending item is returned for the owner to approve in the app.",
+            With(Schema(("product_id", "integer", "Product id from list_products (you need permission to query it)", true), ("name", "string", "Dashboard name (at most 120 characters)", true),
+                ("question", "string", "A business question to answer and turn into widgets", false),
+                ("widgets", "array", "Widgets (1-20), each {title, sql, chart_type: table|bar|line|pie|area|scatter|kpi|map, x, y: [columns], series}. sql is one read-only SELECT on the product's data.", false),
+                ("share", "string", "'view' or 'ai' to ask for company-wide access. Needs the owner's approval in the app; the dashboard is created private meanwhile.", false)),
+                ("widgets", "items", WidgetItem()), ("share", "enum", Enum("view", "ai")))),
+        ("create_document", "Create a WorkIQ document in your own drive (PulseIQ / Documents, Spreadsheets or Presentations) from an answer. Returns its id and a link. Sharing (share_with) never happens here: the file stays private and a pending item is returned for you to approve in the app.",
+            With(Schema(("title", "string", "Document title (at most 150 characters)", true), ("answer", "string|object", "The answer: text, or the result of 'ask' (answer, highlights, ranking) or {columns, rows}", true),
+                ("format", "string", "docx (default), xlsx or pptx", false), ("product_id", "integer", "The product the answer came from (checked against your permissions and recorded as the file's source)", false),
+                ("share_with", "object", "Ask to share: {person_id: 12, role} or {team: '<team key>', role}; role is viewer, commenter or editor. Needs approval in the app.", false)),
+                ("format", "enum", Enum("docx", "xlsx", "pptx")))),
+        ("create_scenario", "Save a DecisionIQ scenario (a draft only you see) on a product, like the app's Save. Returns its key; run it with run_scenario. Sharing or publishing a run is not possible through MCP.",
+            Schema(("product_id", "integer", "Product id (you need permission to query it)", true), ("template", "string", "Template id from the product's DecisionIQ workspace", true),
+                ("name", "string", "Scenario name (at most 120 characters)", true), ("description", "string", "What it decides", false),
+                ("parameters", "object", "Template parameters by name", false))),
     };
+
+    private static JsonArray Enum(params string[] values) => new(values.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray());
+
+    private static JsonObject WidgetItem() => new()
+    {
+        ["type"] = "object",
+        ["required"] = new JsonArray("sql"),
+        ["properties"] = new JsonObject
+        {
+            ["title"] = new JsonObject { ["type"] = "string" },
+            ["sql"] = new JsonObject { ["type"] = "string", ["description"] = "One read-only SELECT" },
+            ["chart_type"] = new JsonObject { ["type"] = "string", ["enum"] = Enum("table", "bar", "line", "pie", "area", "scatter", "kpi", "map") },
+            ["x"] = new JsonObject { ["type"] = "string" },
+            ["y"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
+            ["series"] = new JsonObject { ["type"] = "string" },
+        },
+    };
+
+    /// <summary>Adds a key (enum, items ...) to one property of a schema.</summary>
+    private static JsonObject With(JsonObject schema, params (string Prop, string Key, JsonNode Value)[] extras)
+    {
+        foreach (var (prop, key, value) in extras)
+            if (schema["properties"]?[prop] is JsonObject o) o[key] = value;
+        return schema;
+    }
+
+    /// <summary>The app's path to an item (the web app adds its own address).</summary>
+    public static string UrlFor(string kind, string id, string? extra = null) => kind switch
+    {
+        "dashboard" => $"/bi/{id}",
+        "document" => $"/workiq/file/{id}",
+        "scenario" => $"/decisioniq/{extra}/{id}",
+        _ => "/",
+    };
+
+    private string AppUrl(string path) => (HttpContext.RequestServices.GetRequiredService<IConfiguration>()["Mcp:AppBaseUrl"]?.TrimEnd('/') ?? "") + path;
 
     [HttpPost("/mcp")]
     public async Task<IActionResult> Post([FromBody] JsonElement body, CancellationToken ct)
@@ -99,7 +153,7 @@ public sealed class OntologyMcpController : ControllerBase
                     ["protocolVersion"] = Protocol,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
                     ["serverInfo"] = new JsonObject { ["name"] = "valuepulse-ontology", ["version"] = "1.0" },
-                    ["instructions"] = "Start with list_products, then describe_ontology. Use ask for questions (it returns real counts and the SQL), get_rows for rows, run_scenario for optimisation, request_action for changes (they need approval).",
+                    ["instructions"] = "Start with list_products, then describe_ontology. Use ask for questions (it returns real counts and the SQL), get_rows for rows, run_scenario for optimisation, request_action for changes (they need approval). To build: create_dashboard, create_document, create_scenario act as you and create private items; asking to share returns a pending item you approve in the app.",
                 },
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject
@@ -131,6 +185,146 @@ public sealed class OntologyMcpController : ControllerBase
             ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = json }),
             ["isError"] = isError,
         };
+    }
+
+    // ---- build tools (create_dashboard, create_document) ----
+
+    private bool IsManager => JwtScopeClaims.HasScope(User, "roles", "rolePermissionUpdate");
+
+    private Task AuditAsync(string kind, string resourceId, string action, string detail, CancellationToken ct) =>
+        HttpContext.RequestServices.GetRequiredService<AccessEventLog>()
+            .WriteAsync(_user.CompanyId, kind, resourceId, _user.UserId, action, true, "mcp", detail: detail, collapse: false, ct: ct);
+
+    private void RequireScope(string module, string permission, string what)
+    {
+        if (!JwtScopeClaims.HasScope(User, module, permission))
+            throw new UnauthorizedAccessException($"Your role doesn't allow {what}. Ask an admin to update your role.");
+    }
+
+    private static long ProductIdOf(JsonElement args, bool required)
+    {
+        if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("product_id", out var v)
+            && (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) || v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), out n))) return n;
+        return required ? throw new McpError(-32602, "product_id is required.") : 0;
+    }
+
+    /// <summary>Entity and column names the caller may not see (owners-only), so nothing built on them can carry their values.</summary>
+    private async Task<List<string>> OwnersOnlyNamesAsync(long productId)
+    {
+        if (IsManager) return new();
+        var o = await _arango.GetOntologyByProductIdAsync(productId.ToString());
+        var names = new List<string>();
+        foreach (var e in o?.Content?.Entities ?? new())
+        {
+            if (e.Access == "owners") names.Add(e.Name);
+            foreach (var a in e.KeyAttributes ?? new()) if (a.Access == "owners") { names.Add(a.Name); names.Add(a.Column); }
+        }
+        return names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
+    }
+
+    private static string? ErrorText(IActionResult r) => r switch
+    {
+        ObjectResult { Value: string s } => s,
+        ObjectResult { Value: { } v } => JsonSerializer.SerializeToNode(v, new JsonSerializerOptions(JsonSerializerDefaults.Web))?["message"]?.GetValue<string>(),
+        _ => null,
+    };
+
+    private async Task<JsonObject> CreateDashboardAsync(JsonElement args, CancellationToken ct)
+    {
+        var pid = ProductIdOf(args, true);
+        if (!await _access.HasProductPermissionAsync(pid, "productQuery", User, ct)) throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
+        RequireScope("bi", "biBoardCreate", "creating dashboards");
+        var name = McpBuildInputs.Required(args, "name", 120);
+        var share = McpBuildInputs.ShareLevel(args);
+        var hasWidgets = args.TryGetProperty("widgets", out var w) && w.ValueKind != JsonValueKind.Null;
+        var question = args.TryGetProperty("question", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString()?.Trim() : null;
+        if (hasWidgets == !string.IsNullOrEmpty(question)) throw new McpInputException("Give either a question or a widgets list (not both, not neither).");
+
+        List<ValuePulse.Backend.API.Hubs.Mapper.AnswerWidgetDto> widgets;
+        if (hasWidgets) widgets = McpBuildInputs.Widgets(args, await OwnersOnlyNamesAsync(pid));
+        else
+        {
+            // the same engine as 'ask': its queries already follow the product's masking
+            var r = await _data.InvestigateAsync(pid.ToString(), new InvestigationRequest { Question = question!, Entity = "" }, ct);
+            widgets = new();
+            if (!string.IsNullOrWhiteSpace(r.Ranking?.Sql))
+            {
+                // the ranking query returns the ranked rows' columns plus rank_value: chart the label column against rank_value
+                var first = r.Ranking.Rows.FirstOrDefault();
+                var nameCol = first?.Fields?.Where(kv => kv.Value is string s && s.Length > 1 && (first.Name ?? "").Contains(s, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(kv => ((string)kv.Value).Length).Select(kv => kv.Key).FirstOrDefault();
+                // the chart gets just two columns (label, rank_value); a charting query must not carry the table's other numbers
+                var quote = r.Ranking.Sql.Contains('`') ? "`" : "\"";
+                var chartSql = nameCol != null && !r.Ranking.Sql.Contains("TOP ", StringComparison.OrdinalIgnoreCase) && nameCol.All(ch => char.IsLetterOrDigit(ch) || ch == '_')
+                    ? $"SELECT {quote}{nameCol}{quote}, rank_value FROM ({r.Ranking.Sql}) ranked ORDER BY rank_value DESC"
+                    : null;
+                widgets.Add(new()
+                {
+                    Title = r.Ranking.Label ?? r.Headline ?? "Ranking", Sql = chartSql ?? r.Ranking.Sql,
+                    ChartType = chartSql != null ? "bar" : "table", X = chartSql != null ? nameCol : null, Y = chartSql != null ? new() { "rank_value" } : new(),
+                });
+                widgets.Add(new() { Title = (r.Ranking.Label ?? "Ranking") + " (table)", Sql = r.Ranking.Sql, ChartType = "table" });
+            }
+            else
+                foreach (var s in r.Steps.Where(s => !string.IsNullOrWhiteSpace(s.Sql)).Take(3))
+                    widgets.Add(new() { Title = s.EntityName ?? "Result", Sql = s.Sql, ChartType = "table" });
+            if (widgets.Count == 0) throw new McpInputException(r.Error ?? "The question could not be turned into a query on this product. Try a more specific question or pass widgets.");
+        }
+
+        var bi = ActivatorUtilities.CreateInstance<BiController>(HttpContext.RequestServices);
+        bi.ControllerContext = ControllerContext;
+        var res = await bi.AddFromAnswer(new BiController.FromAnswerInput { ProductId = pid, Name = name, Widgets = widgets });
+        if (res is not OkObjectResult { Value: { } created }) throw new McpInputException(ErrorText(res) ?? "The dashboard could not be created.");
+        var data = JsonSerializer.SerializeToNode(created, new JsonSerializerOptions(JsonSerializerDefaults.Web))?["data"];
+        var id = data?["id"]?.GetValue<string>() ?? throw new McpInputException("The dashboard could not be created.");
+        await AuditAsync("bi_board", id, "mcp.create_dashboard.created", McpBuildInputs.AuditDetail(pid.ToString(), name, $"id={id}; widgets={widgets.Count}"), ct);
+        var url = AppUrl(UrlFor("dashboard", id));
+        var ignored = McpBuildInputs.Ignored("create_dashboard", args);
+        if (share == null)
+            return Result(new { id, name, url, widgets = widgets.Count, status = "created", ignoredArguments = ignored.Count > 0 ? ignored : null });
+        var approvals = HttpContext.RequestServices.GetRequiredService<McpApprovalService>();
+        var pending = await approvals.CreateAsync("dashboard_share", id, name, pid.ToString(), new() { ["level"] = share }, ct);
+        return Result(new
+        {
+            id, name, url, widgets = widgets.Count, status = "pending", approvalId = pending.Key, approvalUrl = AppUrl("/approvals"), expiresAt = pending.ExpiresAt,
+            message = $"The dashboard was created and is private to you. Sharing it with the company ({share}) waits for your approval in the app (Approvals).",
+            ignoredArguments = ignored.Count > 0 ? ignored : null,
+        });
+    }
+
+    private async Task<JsonObject> CreateDocumentAsync(JsonElement args, CancellationToken ct)
+    {
+        var title = McpBuildInputs.Required(args, "title", 150);
+        var format = McpBuildInputs.Format(args);
+        var answer = McpBuildInputs.Answer(args);
+        var shareWith = McpBuildInputs.ShareWith(args);
+        var pid = ProductIdOf(args, false);
+        RequireScope("workiq", "workiqFileCreate", "creating WorkIQ files");
+        var doc = McpBuildInputs.Document(title, format, answer);
+        if (pid > 0)
+        {
+            if (!await _access.HasProductPermissionAsync(pid, "productQuery", User, ct)) throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
+            var hit = McpBuildInputs.FirstBlocked(McpBuildInputs.AllText(answer), await OwnersOnlyNamesAsync(pid));
+            if (hit != null) throw new McpInputException($"The answer mentions '{hit}', which only the product's owners may see. Nothing was created.");
+            doc.Lineage.Add(new WorkLineage { Kind = "product", Id = pid.ToString() });
+        }
+        var work = ActivatorUtilities.CreateInstance<WorkController>(HttpContext.RequestServices);
+        work.ControllerContext = ControllerContext;
+        var res = await work.Save(new WorkController.FileInput { Doc = doc, Format = format }, ct);
+        if (res is not OkObjectResult { Value: WorkIqFileDto file }) throw new McpInputException(ErrorText(res) ?? "The document could not be created.");
+        var id = file.Id.ToString();
+        await AuditAsync("workiq_file", id, "mcp.create_document.created", McpBuildInputs.AuditDetail(pid > 0 ? pid.ToString() : null, file.Name, $"id={id}; format={format}"), ct);
+        var url = AppUrl(UrlFor("document", id));
+        var ignored = McpBuildInputs.Ignored("create_document", args);
+        if (shareWith == null) return Result(new { id, name = file.Name, url, status = "created", ignoredArguments = ignored.Count > 0 ? ignored : null });
+        var approvals = HttpContext.RequestServices.GetRequiredService<McpApprovalService>();
+        var pending = await approvals.CreateAsync("document_share", id, file.Name, pid > 0 ? pid.ToString() : null, shareWith, ct);
+        return Result(new
+        {
+            id, name = file.Name, url, status = "pending", approvalId = pending.Key, approvalUrl = AppUrl("/approvals"), expiresAt = pending.ExpiresAt,
+            message = "The file was created in your own drive and is private. Sharing it waits for your approval in the app (Approvals).",
+            ignoredArguments = ignored.Count > 0 ? ignored : null,
+        });
     }
 
     private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)
@@ -241,11 +435,26 @@ public sealed class OntologyMcpController : ControllerBase
                     var run = await _actions.RequestAsync(pid, S("action") ?? "", new ActionRunRequest { Key = S("key") ?? "", Values = values, Reason = S("reason") }, ct);
                     return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
                 }
+                case "create_dashboard": return await CreateDashboardAsync(args, ct);
+                case "create_document": return await CreateDocumentAsync(args, ct);
+                case "create_scenario":
+                {
+                    var pid = Pid(); await Need(pid, "productQuery");
+                    var (template, sname, description, parameters) = McpBuildInputs.Scenario(args);
+                    var saved = await _diq.SaveScenarioAsync(pid, null, new ScenarioSaveRequest { Name = sname, Template = template, Description = description, Params = parameters }, ct);
+                    await AuditAsync("decisioniq_scenario", saved.Key, "mcp.create_scenario.created", McpBuildInputs.AuditDetail(pid.ToString(), sname, $"id={saved.Key}"), ct);
+                    return Result(new
+                    {
+                        key = saved.Key, name = sname, template, status = "created", url = AppUrl(UrlFor("scenario", saved.Key, pid.ToString())),
+                        ignoredArguments = McpBuildInputs.Ignored("create_scenario", args) is { Count: > 0 } ig ? ig : null,
+                    });
+                }
                 default:
                     throw new McpError(-32602, $"Unknown tool: {name}");
             }
         }
         catch (McpError) { throw; }
+        catch (McpInputException e) { return Result(new { error = e.Message }, true); }
         catch (UnauthorizedAccessException e) { return Result(new { error = e.Message }, true); }
         catch (ActionException e) { return Result(new { error = e.Message }, true); }
         catch (DecisionIqException e) { return Result(new { error = e.Message }, true); }

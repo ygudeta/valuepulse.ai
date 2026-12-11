@@ -1,9 +1,9 @@
 # valuepulse
 
-valuepulse is an open-source, self-hosted AI workspace that runs in your infrastructure, on your own data platforms,
-documents and tools, with the models and controls you choose. It brings together what is usually spread across separate
-products: a chat assistant like ChatGPT or Claude, documents with AI help like Google Docs with Gemini or Microsoft 365
-with Copilot, dashboards, meetings and decision planning.
+valuepulse.ai brings together what is usually spread across separate products: a chat assistant like ChatGPT or
+Claude, documents with AI help like Google Docs with Gemini or Microsoft 365 with Copilot, dashboards, meetings and
+decision planning. Every answer, file, dashboard and plan is built on a certified data product, so you can see which
+tables it used, what each metric means, and who is allowed to see it.
 
 - **Chat and work in one place:** ask questions of your data, write documents, build dashboards, plan and record
   meetings.

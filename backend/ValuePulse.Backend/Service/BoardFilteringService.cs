@@ -12,9 +12,11 @@ using Valuepulse.Backend.Agents.Pipeline;
 using Valuepulse.Backend.Agents.Session;
 using Valuepulse.Backend.Agents.Tools;
 using Valuepulse.Backend.Agents.Tools.Helpers;
+using ValuePulse.Backend.Models.AI;
 using ValuePulse.Backend.Models.API.BI;
 using ValuePulse.Backend.Models.API.BI.Input;
 using ValuePulse.Backend.Models.Graph;
+using SemanticViewVertex = ValuePulse.Backend.Models.Graph.Semantic.SemanticViewVertex;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.Models.Logging;
@@ -255,6 +257,31 @@ namespace ValuePulse.Backend.Services
         }
 
         /// <summary>
+        /// The column names a formula may use on this table: the column list from the metadata, else the profiled columns
+        /// (what a dashboard rebuilt through the session loader carries), else the semantic view's copy of them.
+        /// </summary>
+        public static List<string> TableColumnNames(TableEmbeddingDto table, IEnumerable<SemanticViewVertex> views)
+        {
+            IEnumerable<string?> names = table.ColumnVertices is { Count: > 0 } cv
+                ? cv.Select(c => c.Name)
+                : table.ColumnsWithProfiles is { Count: > 0 } cp
+                    ? cp.Select(c => c.Column?.Name)
+                    : views.SelectMany(v => (v.TableColumns ?? new()).Select(c => c.Name)
+                        .Concat((v.Columns ?? new()).Select(c => c.Name))
+                        .Concat((v.Dimensions ?? new()).Where(d => string.IsNullOrWhiteSpace(d.Expression) || d.Expression.Trim().Trim('`', '"').Equals(d.Name, StringComparison.OrdinalIgnoreCase)).Select(d => d.Name)));
+            return names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).ToList();
+        }
+
+        /// <summary>The real column a formula's [name] means: same name ignoring case, else the same ignoring punctuation and spaces.</summary>
+        public static string? MatchColumn(IEnumerable<string> columns, string name)
+        {
+            static string Key(string x) => Regex.Replace(x ?? "", "[^a-z0-9]", "", RegexOptions.IgnoreCase).ToLowerInvariant();
+            var list = columns as IList<string> ?? columns.ToList();
+            return list.FirstOrDefault(c => string.Equals(c, name, StringComparison.OrdinalIgnoreCase))
+                ?? list.FirstOrDefault(c => Key(c) == Key(name));
+        }
+
+        /// <summary>
         /// Checks a calculated field on the board's data: translated to SQL for the connection's dialect, run once on the
         /// dataset's table (a measure: its value over all rows; a dimension: its most common values), so the editor shows a
         /// real result or the database's own error before the field is used.
@@ -269,13 +296,12 @@ namespace ValuePulse.Backend.Services
             var tableId = semantic?.StartsWith(MetricView.Prefix) == true ? semantic[MetricView.Prefix.Length..] : semantic;
             var table = context.ScopedMetadata?.FirstOrDefault(t => t.TableVertex != null && (t.TableVertex.Id == tableId || t.TableVertex.Key == tableId || "Table/" + t.TableVertex.Key == tableId));
             if (table?.TableVertex == null) return new { ok = false, error = "Choose the dataset the field is calculated on." };
-            var columns = table.ColumnVertices ?? new();
             string Norm(string x) => Regex.Replace(x ?? "", "[^a-z0-9]", "", RegexOptions.IgnoreCase).ToLowerInvariant();
             // a semantic-layer dimension (status_group, age_band…) is its definition, in brackets
             var views = (context.AllSemanticViews ?? context.SemanticViews ?? new()).Where(v => v.TableId == tableId || v.TableId == table.TableVertex.Id || v.TableId == table.TableVertex.Key).ToList();
+            var columns = TableColumnNames(table, views);
             string? Field(string name) =>
-                columns.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Name
-                ?? columns.FirstOrDefault(c => Norm(c.Name) == Norm(name))?.Name
+                MatchColumn(columns, name)
                 ?? views.SelectMany(v => v.Dimensions ?? new()).Where(d => !string.IsNullOrWhiteSpace(d.Expression) && (string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase) || Norm(d.Name) == Norm(name)))
                     .Select(d => d.Expression.Trim() == d.Name ? d.Name : "(" + d.Expression.Trim() + ")").FirstOrDefault();
             CalcFormula.Result calc;

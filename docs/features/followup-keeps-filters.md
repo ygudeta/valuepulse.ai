@@ -15,6 +15,12 @@ Reproduces the bug, then shows it gone. Test product: a flights product with a `
 6. Add the step 3 result to a `factory-test` dashboard and confirm the series is the cancelled series.
 Expected at the end: the follow-up answer is the cancelled flights per month, totalling 41,016, with a reading that names the filter.
 
+## Owner ruling (design question)
+When a follow-up changes subject (a different measure or entity), the previous filters are dropped. They are kept only for elliptical follow-ups that refine the same question, for example "and by month" or "only for Delta". This is the rule behind A2, A4 and A5.
+
+## Checking it
+Every item can be checked on an app copy in a few minutes against the readable warehouse data (BigLake, BigQuery or local Postgres). No benchmark runs.
+
 ## Acceptance criteria
 Mirrors `.factory/acceptance.json`.
 - A1 "and by month" after the cancelled question returns monthly rows that sum to 41,016.

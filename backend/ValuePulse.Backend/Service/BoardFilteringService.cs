@@ -196,6 +196,17 @@ namespace ValuePulse.Backend.Services
                 throw;
             }
         }
+        /// <summary>The catalog's column list (moved out unchanged so it can be tested): the metadata's columns, else the semantic view's copy of them.</summary>
+        public static List<(string Name, string Type, string? Label, string? Description)> CatalogColumns(TableEmbeddingDto table, List<SemanticViewVertex> views) =>
+            (table.ColumnVertices is { Count: > 0 } cv
+                    ? cv.Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)null, Description: (string?)c.Description))
+                    : views.SelectMany(v => (v.TableColumns ?? new()).Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)c.Label, Description: (string?)c.Description)))
+                        .Concat(views.SelectMany(v => (v.Columns ?? new()).Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)null, Description: (string?)c.Description))))
+                        // a breakdown that is a plain column (status = status) is that column
+                        .Concat(views.SelectMany(v => (v.Dimensions ?? new()).Where(d => string.IsNullOrWhiteSpace(d.Expression) || d.Expression.Trim().Trim('`', '"').Equals(d.Name, StringComparison.OrdinalIgnoreCase))
+                            .Select(d => (Name: d.Name, Type: d.DataType ?? "", Label: (string?)d.Label, Description: (string?)d.Description)))))
+                .Where(c => !string.IsNullOrWhiteSpace(c.Name)).DistinctBy(c => c.Name.ToLowerInvariant()).ToList();
+
         /// <summary>
         /// The fields a calculated field can use on this dataset, for the formula assistant: each column with its type and
         /// description, the semantic-layer breakdowns, and the most common values of the text columns the request is about
@@ -213,14 +224,7 @@ namespace ValuePulse.Backend.Services
             if (table?.TableVertex == null) return null;
             var views = (context.AllSemanticViews ?? context.SemanticViews ?? new()).Where(v => v.TableId == tableId || v.TableId == table.TableVertex.Id || v.TableId == table.TableVertex.Key).ToList();
             // the table's columns: from the scoped metadata, else the semantic view's copy of them
-            var columns = (table.ColumnVertices is { Count: > 0 } cv
-                    ? cv.Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)null, Description: (string?)c.Description))
-                    : views.SelectMany(v => (v.TableColumns ?? new()).Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)c.Label, Description: (string?)c.Description)))
-                        .Concat(views.SelectMany(v => (v.Columns ?? new()).Select(c => (Name: c.Name, Type: c.DataType ?? "", Label: (string?)null, Description: (string?)c.Description))))
-                        // a breakdown that is a plain column (status = status) is that column
-                        .Concat(views.SelectMany(v => (v.Dimensions ?? new()).Where(d => string.IsNullOrWhiteSpace(d.Expression) || d.Expression.Trim().Trim('`', '"').Equals(d.Name, StringComparison.OrdinalIgnoreCase))
-                            .Select(d => (Name: d.Name, Type: d.DataType ?? "", Label: (string?)d.Label, Description: (string?)d.Description)))))
-                .Where(c => !string.IsNullOrWhiteSpace(c.Name)).DistinctBy(c => c.Name.ToLowerInvariant()).ToList();
+            var columns = CatalogColumns(table, views);
             var words = Regex.Matches(ask.ToLowerInvariant(), "[a-z]{3,}").Select(m => m.Value.TrimEnd('s')).ToHashSet();
             bool Text(string? t) => Regex.IsMatch(t ?? "", "char|string|text|varchar", RegexOptions.IgnoreCase);
             // the text columns the request is about first (status for "cancelled"), then short categorical-looking ones

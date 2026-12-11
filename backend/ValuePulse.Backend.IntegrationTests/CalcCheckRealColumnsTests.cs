@@ -74,7 +74,28 @@ namespace ValuePulse.Backend.IntegrationTests
             Check("AVG([delay_minutes])", cols).Should().BeNull();
         }
 
-        [Fact] // A9: when ColumnVertices is filled it stays the source, as before
+        [Fact] // A9: the catalog's field list is the same as before (metadata columns first, else the semantic view's, plain-column breakdowns included, de-duplicated)
+        public void Catalog_column_list_is_unchanged()
+        {
+            var t = new TableEmbeddingDto();
+            t.ColumnVertices.Add(new ColumnVertex { Name = "status", DataType = "string", Description = "d" });
+            BoardFilteringService.CatalogColumns(t, new List<SemanticViewVertex>()).Should().Equal(("status", "string", (string?)null, (string?)"d"));
+
+            var view = new SemanticViewVertex
+            {
+                TableColumns = new() { new ValuePulse.Backend.Models.Graph.Semantic.Dimension { Name = "delay_minutes", DataType = "int", Label = "Delay" } },
+                Dimensions = new()
+                {
+                    new ValuePulse.Backend.Models.Graph.Semantic.Dimension { Name = "Delay_Minutes", DataType = "int" },
+                    new ValuePulse.Backend.Models.Graph.Semantic.Dimension { Name = "band", Expression = "CASE WHEN x THEN 1 END" },
+                    new ValuePulse.Backend.Models.Graph.Semantic.Dimension { Name = "origin", Expression = "origin", DataType = "string" },
+                },
+            };
+            BoardFilteringService.CatalogColumns(new TableEmbeddingDto(), new List<SemanticViewVertex> { view }).Select(c => c.Name)
+                .Should().Equal("delay_minutes", "origin");
+        }
+
+        [Fact] // when ColumnVertices is filled it stays the source, as before
         public void ColumnVertices_stay_the_first_source()
         {
             var t = ProfiledOnly("from_profile");

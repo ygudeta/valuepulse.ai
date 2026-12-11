@@ -641,6 +641,8 @@ public class AgentOrchestrator
                 _logger.LogInformation("SQL engine had no answer for product {Product}: {Error}", run.ProductId, a?.Error);
                 return null;
             }
+            // the entities and joins the answer reads, as a small graph in the thinking panel (as the ontology trace shows)
+            if (a.Preview != null) await ReportOntologyPathAsync(context, a.Preview);
             await context.ReportProgressAsync($"Checked {a.Ran} candidate queries ({a.Agreeing} agree)", "success", null);
             string Cell(object v) => v switch
             {

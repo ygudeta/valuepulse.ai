@@ -420,9 +420,36 @@ Return JSON only:
         try
         {
             context.AnswerBasis = null;
-            run.Sql = await _sqlGeneration.ExecuteAsync(new Dictionary<string, object> { { "user_request", request } }, context) as string;
+            // the step's query from the ontology-grounded SQL engine (two candidates, the data looked at first, code checks,
+            // one repair) when the chat is about a data product; the classic generator otherwise, or if the engine has
+            // no answer. Everything after the SQL (figures, visual, ontology, lineage, report) is the same either way.
+            var productId = AgentOrchestrator.ProductOf(context);
+            if (productId != null && !string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_RESEARCH_ENGINE"), "off", StringComparison.OrdinalIgnoreCase)
+                                  && !string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_SQL_ENGINE"), "off", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using var scope = _scopes.CreateScope();
+                    var engine = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                        .GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>(scope.ServiceProvider);
+                    var a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), request, question, default, summarize: false);
+                    if (a?.Success == true && a.Query != null && !string.IsNullOrWhiteSpace(a.Sql))
+                    {
+                        run.Sql = a.Sql;
+                        run.Result = a.Query;
+                        _logger.LogInformation("Research step {Number} by the SQL engine: {Ran}/{Candidates} candidates ran, {Agree} agree, {Rows} rows",
+                            number, a.Ran, a.Candidates, a.Agreeing, a.Rows.Count);
+                    }
+                }
+                catch (Exception ex) when (!AgentOrchestrator.ProviderUnavailable(ex))
+                {
+                    _logger.LogInformation(ex, "Research step {Number}: SQL engine skipped, using the classic generator.", number);
+                }
+            }
+            if (run.Result?.Success != true)
+                run.Sql = await _sqlGeneration.ExecuteAsync(new Dictionary<string, object> { { "user_request", request } }, context) as string;
             run.Basis = context.AnswerBasis;
-            for (var attempt = 0; attempt < 2 && !string.IsNullOrWhiteSpace(run.Sql); attempt++)
+            for (var attempt = 0; attempt < 2 && !string.IsNullOrWhiteSpace(run.Sql) && run.Result?.Success != true; attempt++)
             {
                 var exec = await _sqlExecution.ExecuteAsync(new Dictionary<string, object> { { "sql", run.Sql! } }, context) as RichAgentResult;
                 run.Result = (exec?.MainOutput as SqlGenerationResult)?.QueryResult;

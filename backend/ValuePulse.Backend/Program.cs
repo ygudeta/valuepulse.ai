@@ -518,6 +518,13 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
+            // scheduled PulseIQ questions that send their answer (one Hangfire recurring job per task)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiStore, ValuePulse.Backend.API.Services.ScheduledAi.ArangoScheduledAiStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiAnswerer, ValuePulse.Backend.API.Services.ScheduledAi.OrchestratorScheduledAiAnswerer>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiDelivery, ValuePulse.Backend.API.Services.ScheduledAi.CollabScheduledAiDelivery>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiJobs, ValuePulse.Backend.API.Services.ScheduledAi.HangfireScheduledAiJobs>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.ScheduledAiTaskService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.ScheduledAiTaskRunner>();
             builder.Services.AddScoped<PlannerAgent>();
             builder.Services.AddScoped<IAgentResponseMapper, AgentResponseMapper>();
 

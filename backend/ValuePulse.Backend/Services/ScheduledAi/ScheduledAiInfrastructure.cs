@@ -1,0 +1,229 @@
+using System.Globalization;
+using System.Security.Claims;
+using System.Text.Json;
+using Hangfire;
+using Microsoft.EntityFrameworkCore;
+using Valuepulse.Backend.Agents.Pipeline;
+using Valuepulse.Backend.Agents.Session;
+using ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.Collab;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.API.Hubs.Mapper;
+using ValuePulse.Backend.Models.API.Threads;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+
+namespace ValuePulse.Backend.API.Services.ScheduledAi;
+
+/// <summary>Tasks and runs in two Arango document collections (no database migration).</summary>
+public sealed class ArangoScheduledAiStore : IScheduledAiStore
+{
+    public const string TaskCollection = "ScheduledAiTask";
+    public const string RunCollection = "ScheduledAiRun";
+    private static bool _ready;
+    private readonly ArangoGraphService _arango;
+
+    public ArangoScheduledAiStore(ArangoGraphService arango) { _arango = arango; }
+
+    private async Task EnsureAsync()
+    {
+        if (_ready) return;
+        await _arango.EnsureDocumentCollectionAsync(TaskCollection);
+        await _arango.EnsureDocumentCollectionAsync(RunCollection);
+        _ready = true;
+    }
+
+    public async Task<ScheduledAiTaskDoc?> GetAsync(string key)
+    {
+        await EnsureAsync();
+        return (await _arango.QueryAsync<ScheduledAiTaskDoc>("FOR d IN @@c FILTER d._key == @k RETURN d",
+            new Dictionary<string, object> { { "@c", TaskCollection }, { "k", key } })).FirstOrDefault();
+    }
+
+    public async Task<List<ScheduledAiTaskDoc>> ListAsync(long companyId, long userId)
+    {
+        await EnsureAsync();
+        return await _arango.QueryAsync<ScheduledAiTaskDoc>("FOR d IN @@c FILTER d.companyId == @co AND d.createdById == @u SORT d.createdAt DESC RETURN d",
+            new Dictionary<string, object> { { "@c", TaskCollection }, { "co", companyId }, { "u", userId } });
+    }
+
+    public async Task SaveAsync(ScheduledAiTaskDoc task)
+    {
+        await EnsureAsync();
+        await _arango.UpsertVertexAsync(TaskCollection, task.Key, task);
+    }
+
+    public async Task DeleteAsync(string key)
+    {
+        await EnsureAsync();
+        await _arango.QueryAsync<object>("FOR r IN @@r FILTER r.taskKey == @k REMOVE r IN @@r",
+            new Dictionary<string, object> { { "@r", RunCollection }, { "k", key } });
+        await _arango.DeleteDocumentAsync(TaskCollection, key);
+    }
+
+    public async Task AddRunAsync(ScheduledAiRunDoc run)
+    {
+        await EnsureAsync();
+        await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+    }
+
+    public async Task<List<ScheduledAiRunDoc>> RunsAsync(string taskKey, int limit)
+    {
+        await EnsureAsync();
+        return await _arango.QueryAsync<ScheduledAiRunDoc>("FOR r IN @@c FILTER r.taskKey == @k SORT r.at DESC LIMIT @n RETURN r",
+            new Dictionary<string, object> { { "@c", RunCollection }, { "k", taskKey }, { "n", limit } });
+    }
+}
+
+/// <summary>The task's recurring job: the shared schedule rules and Hangfire registration, one job per task.</summary>
+public sealed class HangfireScheduledAiJobs : IScheduledAiJobs
+{
+    private readonly IRecurringJobManager _manager;
+    public HangfireScheduledAiJobs(IRecurringJobManager manager) { _manager = manager; }
+    public static string JobId(string key) => $"ai-task-{key}";
+
+    public void Apply(ScheduledAiTaskDoc t) =>
+        RecurringSchedules.ApplyAll(_manager, JobId(t.Key), new[] { ScheduledAiRules.ScheduleOf(t) }, (jobId, cron, zone) =>
+            _manager.AddOrUpdate<ScheduledAiTaskRunner>(jobId, r => r.RunScheduledAsync(t.Key), cron, new RecurringJobOptions { TimeZone = zone }));
+
+    public void Remove(string key) => RecurringSchedules.RemoveAll(_manager, JobId(key));
+}
+
+/// <summary>Asks the question through the full PulseIQ agent as the task's creator (their role, their access to the product).</summary>
+public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
+{
+    private readonly IServiceScopeFactory _scopes;
+    private readonly AppDbContext _db;
+    private readonly ILogger<OrchestratorScheduledAiAnswerer> _log;
+    public OrchestratorScheduledAiAnswerer(IServiceScopeFactory scopes, AppDbContext db, ILogger<OrchestratorScheduledAiAnswerer> log)
+    { _scopes = scopes; _db = db; _log = log; }
+
+    private async Task<ClaimsPrincipal?> PrincipalAsync(long userId, long companyId, CancellationToken ct)
+    {
+        // the creator's own role and permissions, exactly as when they sign in (never a service identity with wider reach)
+        var u = await _db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.CompanyId == companyId && x.Status == "active", ct);
+        if (u == null) return null;
+        var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == u.RoleId && r.CompanyId == u.CompanyId, ct);
+        using var own = _scopes.CreateScope();
+        var extras = await UserPermissionExtrasService.LiveScopesAsync(own.ServiceProvider, u.Id);
+        return ApplicationSessionPrincipalFactory.Create(u, role, extras);
+    }
+
+    private static async Task<bool> CanAsync(IServiceScope scope, ClaimsPrincipal principal, long productId, CancellationToken ct)
+    {
+        scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { User = principal, RequestServices = scope.ServiceProvider };
+        return await scope.ServiceProvider.GetRequiredService<IResourceAccessEvaluator>().HasProductPermissionAsync(productId, "productAIChat", principal, ct);
+    }
+
+    public async Task<bool> CanAskAsync(long productId, long userId, long companyId, CancellationToken ct)
+    {
+        var principal = await PrincipalAsync(userId, companyId, ct);
+        if (principal == null) return false;
+        using var scope = _scopes.CreateScope();
+        return await CanAsync(scope, principal, productId, ct);
+    }
+
+    public async Task<string?> ProductNameAsync(long productId, CancellationToken ct) =>
+        await _db.Products.AsNoTracking().Where(p => p.Id == productId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+
+    public async Task<ScheduledAiAnswer> AskAsync(ScheduledAiTaskDoc task, CancellationToken ct)
+    {
+        var principal = await PrincipalAsync(task.CreatedById, task.CompanyId, ct)
+            ?? throw new ScheduledAiNoAccessException("The person who set this up no longer has an account.");
+        using var scope = _scopes.CreateScope();
+        if (!await CanAsync(scope, principal, task.ProductId, ct))
+            throw new ScheduledAiNoAccessException($"The person who set this up can no longer use PulseIQ on {task.ProductName ?? "this data product"}.");
+
+        var sessions = scope.ServiceProvider.GetRequiredService<ISessionManager>();
+        var orchestrator = scope.ServiceProvider.GetRequiredService<AgentOrchestrator>();
+        var request = new UserMessageRequest
+        {
+            SessionId = "scheduled-" + Guid.NewGuid().ToString("N")[..10], Message = task.Question,
+            ProductId = task.ProductId, UserId = task.CreatedById, TenantId = task.CompanyId,
+        };
+        var context = await sessions.GetActiveContextForRequestAsync(request, request.SessionId);
+        context.Message = task.Question;
+        context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = task.Question });
+        context.ResolvedConceptLabels = new List<string>();
+        context.AnswerBasis = null;
+        context.SkipPersist = true;
+
+        var result = await orchestrator.ProcessAsync(context);
+        if (!result.Success || result.Output is not Conversation conversation)
+            throw new ScheduledAiException(502, "PulseIQ could not answer the question.");
+        var chunks = JsonSerializer.SerializeToElement(conversation.Chunks, typeof(List<FormatCompoundBaseDto>));
+        var answer = ScheduledAiRules.Extract(chunks);
+        if (string.IsNullOrWhiteSpace(answer.Text) && answer.Rows == null) throw new ScheduledAiException(502, "PulseIQ returned no answer.");
+        var f = context.AnswerBasis?.Figures;
+        answer.Value = ScheduledAiRules.Headline(answer.Rows, f?.Total, f?.Average);
+        return answer;
+    }
+}
+
+/// <summary>Delivery with the existing CollabIQ services: channel posts, direct messages and in-platform mail.</summary>
+public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
+{
+    private readonly CollabChatService _chat;
+    private readonly CollabMailService _mail;
+    private readonly AppDbContext _db;
+    private readonly IConfiguration _cfg;
+    public CollabScheduledAiDelivery(CollabChatService chat, CollabMailService mail, AppDbContext db, IConfiguration cfg)
+    { _chat = chat; _mail = mail; _db = db; _cfg = cfg; }
+
+    private string TaskUrl(ScheduledAiTaskDoc t) => $"{(_cfg["Collab:AppUrl"] ?? "https://localhost:7771").TrimEnd('/')}/?scheduled={t.Key}";
+
+    public async Task ValidateAsync(ScheduledAiTaskDoc t, CancellationToken ct)
+    {
+        if (t.DestKind == "channel")
+        {
+            if (!Guid.TryParse(t.ChannelId, out var id)) throw new ScheduledAiException(400, "Choose a channel to send the answer to.");
+            var channels = await _chat.ChannelsAsync(t.CompanyId, t.CreatedById, ct);
+            var found = channels.Select(c => JsonSerializer.SerializeToElement(c)).FirstOrDefault(c => c.GetProperty("id").GetGuid() == id && c.GetProperty("kind").GetString() == "channel");
+            if (found.ValueKind == JsonValueKind.Undefined) throw new ScheduledAiException(400, "You can't post in that channel.");
+            t.DestName = "#" + found.GetProperty("name").GetString();
+            return;
+        }
+        if (t.PersonId is not long pid) throw new ScheduledAiException(400, "Choose the person to send the answer to.");
+        var name = await _db.Users.AsNoTracking().Where(u => u.Id == pid && u.CompanyId == t.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status != "inactive")
+            .Select(u => u.Name ?? u.Email).FirstOrDefaultAsync(ct) ?? throw new ScheduledAiException(400, "Choose a person from your organization.");
+        t.DestName = $"{name} ({(t.DestKind == "dm" ? "direct message" : "mail")})";
+    }
+
+    public async Task<string> DeliverAsync(ScheduledAiTaskDoc t, ScheduledAiAnswer a, DateTime at, double? value, bool condition, CancellationToken ct)
+    {
+        try
+        {
+            switch (t.DestKind)
+            {
+                case "channel":
+                    await _chat.PostSystemAsync(t.CompanyId, Guid.Parse(t.ChannelId!), ScheduledAiRules.Message(t, a, at, TaskUrl(t), value, condition), new(), ct);
+                    return $"Posted to {t.DestName}";
+                case "dm":
+                {
+                    var dm = JsonSerializer.SerializeToElement(await _chat.DirectAsync(t.CompanyId, t.CreatedById, new() { t.PersonId!.Value }, ct));
+                    await _chat.PostSystemAsync(t.CompanyId, dm.GetProperty("id").GetGuid(), ScheduledAiRules.Message(t, a, at, TaskUrl(t), value, condition), new(), ct);
+                    return $"Sent to {t.DestName}";
+                }
+                default:
+                {
+                    var to = await BoxAsync(t.CompanyId, t.PersonId!.Value, ct) ?? throw new CollabDeliveryException("The person has no mailbox.");
+                    if (await BoxAsync(t.CompanyId, t.CreatedById, ct) == null) throw new CollabDeliveryException("The sender has no mailbox.");
+                    await _mail.SendAsync(t.CompanyId, t.CreatedById, new CollabSendInput { To = new() { to }, Subject = $"{t.Name} · scheduled PulseIQ answer", Html = ScheduledAiRules.Html(t, a, at, TaskUrl(t)) }, ct);
+                    return $"Mailed to {t.DestName}";
+                }
+            }
+        }
+        catch (CollabException ex) { throw new CollabDeliveryException(ex.Message); }
+        catch (InvalidOperationException) { throw new CollabDeliveryException("The destination no longer exists."); }
+    }
+
+    private async Task<string?> BoxAsync(long companyId, long id, CancellationToken ct)
+    {
+        var addr = await _mail.AddressAsync(companyId, id, ct);
+        if (addr != null) return addr;
+        await _mail.MailboxAsync(companyId, id, true, null, ct);
+        return await _mail.AddressAsync(companyId, id, ct);
+    }
+}

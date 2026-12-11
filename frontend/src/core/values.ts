@@ -334,6 +334,8 @@ export const $V = {
                 initialChat: "ReceiveInitialResponse",
                 initialKPIs: "ReceiveInitialKpis",
                 thoughtStep: "ReceiveReasoningStep",
+                /** the table and the query of an answer, before its summary and chart (replaced by the full answer) */
+                partialAnswer: "ReceivePartialAnswer",
                 dashboardBuildStep: "ReceiveFlowState",
                 dashboardPreview: "LayoutPreview",
             },

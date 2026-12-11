@@ -2525,7 +2525,8 @@ export const $U = {
                     )
                     .then((response) => {
                         console.log("chat_response", response);
-                        conversations?.push(response);
+                        // the full answer takes the place of its partial (table and query shown first)
+                        (conversations?.at(-1) as any)?.partial ? conversations.splice(-1, 1, response) : conversations?.push(response);
                         transient.error = null;
                         transient.hidden = false;
                         transient.html = transient.shadow = undefined;
@@ -2628,6 +2629,16 @@ export const $U = {
                     await $U.dom.nextFrame();
                     wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
                 });
+            });
+            // the table and the query arrive before the summary and the chart: shown now, replaced by the full answer
+            connection.off($V.api.hub.events.partialAnswer);
+            connection.on($V.api.hub.events.partialAnswer, async (response: any) => {
+                const last: any = conversations.at(-1),
+                    partial = { ...response, partial: true };
+                last?.partial ? conversations.splice(-1, 1, partial) : conversations.push(partial);
+                m.redraw();
+                await $U.dom.nextFrame();
+                wrapper?.scrollTo({ behavior: "smooth", top: wrapper.scrollHeight });
             });
         },
         listen: ({

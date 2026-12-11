@@ -71,7 +71,7 @@ namespace ValuePulse.Backend.API.Service
             "what grain; make sure joins don't multiply rows (aggregate child rows before joining them to their parent); then write the query.",
         };
 
-        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default)
+        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true)
         {
             var answer = new SqlEngineAnswer { Question = question?.Trim() };
             var total = System.Diagnostics.Stopwatch.StartNew();
@@ -170,9 +170,12 @@ namespace ValuePulse.Backend.API.Service
                 answer.Query = chosen.Query;
                 if (answer.Query != null) { answer.Query.Input = chosen.Draft.Sql; answer.Query.ExecutedSql ??= chosen.Draft.Sql; }
 
-                // 5. say the answer in words
-                answer.Summary = await SummarizeAsync(answer, ct);
-                answer.Timings["summary"] = phase.ElapsedMilliseconds;
+                // 5. say the answer in words (callers that show the table first write it alongside the chart instead)
+                if (summarize)
+                {
+                    answer.Summary = await SummarizeAsync(answer, ct);
+                    answer.Timings["summary"] = phase.ElapsedMilliseconds;
+                }
                 answer.Timings["total"] = total.ElapsedMilliseconds;
                 answer.Success = true;
                 _logger.LogInformation("SQL engine for product {Product}: {Tables} tables, {Ran}/{Candidates} candidates ran, {Agree} agree, {Ms} ms ({Phases})",
@@ -561,6 +564,8 @@ Return ONLY JSON:
             var text = rows.Count + "\u001e" + string.Join("\u001e", lines);
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         }
+
+        public Task<string> SummarizeSqlAnswerAsync(SqlEngineAnswer answer, CancellationToken ct = default) => SummarizeAsync(answer, ct);
 
         private async Task<string> SummarizeAsync(SqlEngineAnswer a, CancellationToken ct)
         {

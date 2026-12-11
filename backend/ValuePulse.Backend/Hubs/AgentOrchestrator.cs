@@ -118,6 +118,18 @@ public class AgentOrchestrator
 
     private async Task<OrchestrationResult> ProcessTimedAsync(OrchestrationContext context)
     {
+        EngineStart? early = null;
+        try { return await ProcessRoutedAsync(context, () => early, e => early = e); }
+        finally
+        {
+            // an engine started alongside routing that no answer used: stop it and free its scope when it ends
+            if (early != null) { early.Cts.Cancel(); var e = early; _ = e.Task.ContinueWith(_ => { e.Scope.Dispose(); e.Cts.Dispose(); }); }
+        }
+    }
+
+    private async Task<OrchestrationResult> ProcessRoutedAsync(OrchestrationContext context, Func<EngineStart?> getEarly, Action<EngineStart?> setEarly)
+    {
+        EngineStart? early;
         OrchestrationResult result;
         var phase = System.Diagnostics.Stopwatch.StartNew();
 
@@ -147,7 +159,10 @@ public class AgentOrchestrator
                 return await FinalizeOutput(result, context);
             }
 
-            // 1. ROUTE
+            // 1. ROUTE. The SQL engine starts at the same time when the chat is about a data product: most product questions
+            // are data questions, and the engine doesn't depend on the route. It is cancelled if the route goes elsewhere.
+            early = context.Mode == "research" ? null : StartEngine(context);
+            setEarly(early);
             await context.ReportProgressAsync("Understanding your question...", "working", null);
             var intentResponse = await _intentAgent.DetermineIntentAsync(context);
             Mark("route", phase.ElapsedMilliseconds);
@@ -313,7 +328,8 @@ public class AgentOrchestrator
                             }
                             else
                             {
-                                answer = await EngineAnswerAsync(context);
+                                var started = getEarly(); setEarly(null);
+                                answer = await EngineAnswerAsync(context, started);
                                 if (answer == null)
                                 {
                                     var walkClock = System.Diagnostics.Stopwatch.StartNew();
@@ -497,96 +513,172 @@ public class AgentOrchestrator
         await context.ReportProgressAsync(thought.Steps[0].Title, "success", thought);
     }
 
-    /// <summary>
-    /// The ontology-grounded SQL engine's answer (IOntologyGraphExplorerService.AnswerWithSqlAsync): a summary, the table and
-    /// the query. Null when the chat isn't about a product, the engine is switched off (PULSEIQ_SQL_ENGINE=off) or it failed.
-    /// </summary>
-    private async Task<OrchestrationResult?> EngineAnswerAsync(OrchestrationContext context)
+    /// <summary>A SQL engine run started ahead of its answer (alongside routing), with its own scope.</summary>
+    private sealed class EngineStart
+    {
+        public Task<ValuePulse.Backend.API.Service.SqlEngineAnswer> Task { get; init; } = null!;
+        public IServiceScope Scope { get; init; } = null!;
+        public ValuePulse.Backend.API.Service.IOntologyGraphExplorerService Engine { get; init; } = null!;
+        public CancellationTokenSource Cts { get; init; } = null!;
+        public System.Diagnostics.Stopwatch Clock { get; init; } = null!;
+        public long ProductId { get; init; }
+    }
+
+    /// <summary>Starts the SQL engine on this chat's product (without its summary: that is written alongside the chart).
+    /// Null when the chat isn't about a product, the engine is off (PULSEIQ_SQL_ENGINE=off) or traces go first.</summary>
+    private EngineStart? StartEngine(OrchestrationContext context)
     {
         if (string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_SQL_ENGINE"), "off", StringComparison.OrdinalIgnoreCase)) return null;
+        if (string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_ANSWER_ORDER"), "walk-first", StringComparison.OrdinalIgnoreCase)) return null;
         var productId = ProductOf(context);
         if (productId == null || string.IsNullOrWhiteSpace(context.Message)) return null;
         var previous = context.ConversationHistory?
             .Where(h => string.Equals(h.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.Equals(h.Content, context.Message, StringComparison.Ordinal))
             .Select(h => h.Content).LastOrDefault();
-        ValuePulse.Backend.API.Service.SqlEngineAnswer a;
+        var scope = _scopes.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
+        var cts = new CancellationTokenSource();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false));
+        return new EngineStart { Task = task, Scope = scope, Engine = engine, Cts = cts, Clock = clock, ProductId = productId.Value };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex IdColumn = new(@"(^id$|_id$|(?<=[a-z])Id$|^ID$|_ID$)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>A result worth a chart has a measure: a numeric column that isn't an identifier. Names with their ids
+    /// (a list of heroes) are a table, not a pie of id numbers.</summary>
+    private static bool HasMeasure(ValuePulse.Backend.API.Service.SqlEngineAnswer a)
+    {
+        for (var i = 0; i < a.Columns.Count; i++)
+        {
+            if (IdColumn.IsMatch(a.Columns[i] ?? "")) continue;
+            var values = a.Rows.Select(r => i < r.Count ? r[i] : null).Where(v => v != null && !(v is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Null })).Take(50).ToList();
+            if (values.Count > 0 && values.All(v => v is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Number } || v is IConvertible and not string and not bool
+                    || double.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The ontology-grounded SQL engine's answer (IOntologyGraphExplorerService.AnswerWithSqlAsync): the table and the query
+    /// are shown as soon as they are ready (ReceivePartialAnswer), then the summary and the chart, written at the same time,
+    /// complete the answer. Null when the chat isn't about a product, the engine is switched off or it failed.
+    /// </summary>
+    private async Task<OrchestrationResult?> EngineAnswerAsync(OrchestrationContext context, EngineStart? started = null)
+    {
+        var run = started ?? StartEngine(context);
+        if (run == null) return null;
         try
         {
-            await context.ReportProgressAsync("Writing SQL from the ontology...", "working", null);
-            using var scope = _scopes.CreateScope();
-            var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
-            var engineClock = System.Diagnostics.Stopwatch.StartNew();
-            a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous);
-            Mark("engine", engineClock.ElapsedMilliseconds);
-            if (a?.Timings != null)
-                foreach (var kv in a.Timings) if (kv.Key != "total") Mark("engine_" + kv.Key, kv.Value);
-        }
-        catch (Exception ex)
-        {
-            if (ProviderUnavailable(ex)) throw;
-            _logger.LogInformation(ex, "SQL engine skipped for product {Product}", productId);
-            return null;
-        }
-        if (a == null || !a.Success)
-        {
-            _logger.LogInformation("SQL engine had no answer for product {Product}: {Error}", productId, a?.Error);
-            return null;
-        }
-        await context.ReportProgressAsync($"Checked {a.Ran} candidate queries ({a.Agreeing} agree)", "success", null);
-        string Cell(object v) => v switch
-        {
-            null => "",
-            System.Text.Json.JsonElement je => je.ValueKind == System.Text.Json.JsonValueKind.Null ? "" : je.ToString(),
-            IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
-            _ => v.ToString() ?? "",
-        };
-        var table = new FormatTableDto
-        {
-            Data = new FormatTableDto.ViewTableDto
-            {
-                Columns = a.Columns,
-                Rows = a.Rows.Select(r => r.Select(Cell).ToList()).ToList(),
-                Limit = a.Rows.Count,
-                ExecutedSql = a.Sql,
-            },
-        };
-        // the same chart / map / table / SQL views as every PulseIQ answer (SqlAgent.VisualizeAsync); a plain table
-        // and the query when no chart fits or the visual fails
-        FormatTabsDto? tabs = null;
-        if (a.Query != null && a.Rows.Count > 0)
-        {
+            ValuePulse.Backend.API.Service.SqlEngineAnswer a;
             try
             {
-                var chartClock = System.Diagnostics.Stopwatch.StartNew();
-                var visual = await _sqlAgent.VisualizeAsync(a.Query, context, a.Question, a.Question);
-                tabs = _responseMapper.MapToResponseChunks(visual).OfType<FormatTabsDto>().FirstOrDefault();
-                Mark("chart", chartClock.ElapsedMilliseconds);
-                if (tabs != null)
+                await context.ReportProgressAsync("Writing SQL from the ontology...", "working", null);
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                a = await run.Task;
+                Mark("engine", run.Clock.ElapsedMilliseconds);
+                Mark("engine_wait", wait.ElapsedMilliseconds); // what the answer waited for after routing
+                if (a?.Timings != null)
+                    foreach (var kv in a.Timings) if (kv.Key != "total") Mark("engine_" + kv.Key, kv.Value);
+            }
+            catch (Exception ex)
+            {
+                if (ProviderUnavailable(ex)) throw;
+                _logger.LogInformation(ex, "SQL engine skipped for product {Product}", run.ProductId);
+                return null;
+            }
+            if (a == null || !a.Success)
+            {
+                _logger.LogInformation("SQL engine had no answer for product {Product}: {Error}", run.ProductId, a?.Error);
+                return null;
+            }
+            await context.ReportProgressAsync($"Checked {a.Ran} candidate queries ({a.Agreeing} agree)", "success", null);
+            string Cell(object v) => v switch
+            {
+                null => "",
+                System.Text.Json.JsonElement je => je.ValueKind == System.Text.Json.JsonValueKind.Null ? "" : je.ToString(),
+                IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+                _ => v.ToString() ?? "",
+            };
+            var table = new FormatTableDto
+            {
+                Data = new FormatTableDto.ViewTableDto
                 {
-                    // the full query, not the page the viewer read
-                    foreach (var sqlChunk in tabs.Data.OfType<FormatSqlDto>()) sqlChunk.Data = a.Sql;
-                    if (tabs.Widget != null) tabs.Widget.Sql = a.Sql;
+                    Columns = a.Columns,
+                    Rows = a.Rows.Select(r => r.Select(Cell).ToList()).ToList(),
+                    Limit = a.Rows.Count,
+                    ExecutedSql = a.Sql,
+                },
+            };
+            FormatTabsDto TableTabs() => new()
+            {
+                Title = a.Question,
+                Names = new List<string> { "Table", "SQL" },
+                Data = new List<FormatCompoundBaseDto> { table, new FormatSqlDto { Data = a.Sql } },
+                Widget = new AnswerWidgetDto { Title = a.Question, Sql = a.Sql, ChartType = "table", Columns = a.Columns },
+            };
+            string Reading() => string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<small>{System.Net.WebUtility.HtmlEncode(a.Reading)}</small>";
+
+            // the table and the query on screen now; the summary and the chart follow
+            if (!context.IsBranch && !string.IsNullOrEmpty(context.ConnectionId))
+            {
+                try
+                {
+                    await _hubContext.Clients.Client(context.ConnectionId).SendAsync("ReceivePartialAnswer", new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = Reading() }, TableTabs() },
+                    });
+                }
+                catch (Exception ex) { _logger.LogDebug(ex, "Partial answer not sent"); }
+            }
+
+            // the summary and the chart at the same time; a chart only for results with a measure (ids aren't one)
+            var summaryClock = System.Diagnostics.Stopwatch.StartNew();
+            var summaryTask = run.Engine.SummarizeSqlAnswerAsync(a);
+            var chartClock = System.Diagnostics.Stopwatch.StartNew();
+            Task<FormatTabsDto?> chartTask = a.Query != null && a.Rows.Count > 0 && HasMeasure(a)
+                ? ChartAsync()
+                : Task.FromResult<FormatTabsDto?>(null);
+            async Task<FormatTabsDto?> ChartAsync()
+            {
+                try
+                {
+                    var visual = await _sqlAgent.VisualizeAsync(a.Query, context, a.Question, a.Question);
+                    var t = _responseMapper.MapToResponseChunks(visual).OfType<FormatTabsDto>().FirstOrDefault();
+                    if (t != null)
+                    {
+                        // the full query, not the page the viewer read
+                        foreach (var sqlChunk in t.Data.OfType<FormatSqlDto>()) sqlChunk.Data = a.Sql;
+                        if (t.Widget != null) t.Widget.Sql = a.Sql;
+                    }
+                    return t;
+                }
+                catch (Exception ex) when (!ProviderUnavailable(ex))
+                {
+                    _logger.LogInformation(ex, "SQL engine answer has no visual");
+                    return null;
                 }
             }
-            catch (Exception ex) when (!ProviderUnavailable(ex))
+            a.Summary = await summaryTask;
+            Mark("summary", summaryClock.ElapsedMilliseconds);
+            var tabs = await chartTask;
+            Mark("chart", chartClock.ElapsedMilliseconds);
+            tabs ??= TableTabs();
+            Mark("path_engine", 1);
+            var chunks = new List<FormatCompoundBaseDto>
             {
-                _logger.LogInformation(ex, "SQL engine answer has no visual");
-            }
+                new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(a.Summary ?? "") + (Reading() == "" ? "" : "<br>" + Reading()) },
+                tabs,
+            };
+            return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
         }
-        tabs ??= new FormatTabsDto
+        finally
         {
-            Title = a.Question,
-            Names = new List<string> { "Table", "SQL" },
-            Data = new List<FormatCompoundBaseDto> { table, new FormatSqlDto { Data = a.Sql } },
-            Widget = new AnswerWidgetDto { Title = a.Question, Sql = a.Sql, ChartType = "table", Columns = a.Columns },
-        };
-        Mark("path_engine", 1);
-        var chunks = new List<FormatCompoundBaseDto>
-        {
-            new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(a.Summary ?? "") + (string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<br><small>{System.Net.WebUtility.HtmlEncode(a.Reading)}</small>") },
-            tabs,
-        };
-        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+            run.Scope.Dispose();
+            run.Cts.Dispose();
+        }
     }
 
     /// <summary>The traced answer when it found a real path (2+ steps) or a ranking; waits a little past the SQL answer, never long.</summary>
@@ -849,24 +941,30 @@ public class AgentOrchestrator
                 // --- CREATE NEW THREAD ---
                 await ReportStep(context, "Saving this conversation...");
 
-                // 1. Generate Summary
-                var assistantResponseText = assistantConversation.Chunks.OfType<FormatMarkdownDto>().FirstOrDefault()?.Data ?? "Response generated.";
+                // 1. The thread is saved now, titled with the question; its AI title and note are written in the background
+                // (a model call the answer shouldn't wait for)
+                var assistantResponseText = assistantConversation.Chunks.OfType<FormatMarkdownDto>().FirstOrDefault()?.Data
+                    ?? System.Text.RegularExpressions.Regex.Replace(assistantConversation.Chunks.OfType<FormatHtmlDto>().FirstOrDefault()?.Data ?? "", "<[^>]+>", " ").Trim();
+                if (string.IsNullOrWhiteSpace(assistantResponseText)) assistantResponseText = "Response generated.";
                 var summaryParams = new Dictionary<string, object>
                 {
                     { "user_message", context.Message },
                     { "assistant_response", assistantResponseText }
                 };
-                var summary = await _summaryTool.ExecuteAsync(summaryParams, context) as SummaryResult;
 
                 var threadCompanyId = context.Connection?.CompanyId ?? _currentUser.CompanyId;
 
                 // 2. Create Vertex
                 var threadKey = Guid.NewGuid().ToString();
+                var provisional = System.Text.RegularExpressions.Regex.Replace(context.Message ?? "", @"\s+", " ").Trim();
+                // without a leading "@Product name" mention: the question itself
+                var mention = System.Text.RegularExpressions.Regex.Match(provisional, @"^@.+?\s(?=(What|Which|Who|Whom|Whose|How|List|Show|Give|Find|Count|Name|When|Where|Why|Is|Are|Was|Were|Do|Does|Did|Can|Calculate|Provide|State|Identify|Please|Among|In|For|Of|On)\b)");
+                if (mention.Success && provisional.Length > mention.Length) provisional = provisional[mention.Length..];
                 var newThread = new ThreadVertex
                 {
                     Key = threadKey,
-                    Name = summary?.Name ?? "New Thread",
-                    Note = summary?.Note ?? "",
+                    Name = provisional.Length > 80 ? provisional[..80] + "…" : provisional.Length > 0 ? provisional : "New Thread",
+                    Note = "",
                     Created = DateTime.UtcNow,
                     Updated = DateTime.UtcNow,
                     OwnerId = _currentUser.UserId,
@@ -877,6 +975,21 @@ public class AgentOrchestrator
                 // 3. Save to ArangoDB
                 await _graphService.UpsertVertexAsync("Threads", threadKey, newThread);
                 context.ThreadId = threadKey; // IMPORTANT: Update context for subsequent calls
+
+                // 4. The AI title and note, in their own scope (this request's ends with the answer); only those two
+                // fields are written, so a follow-up saved meanwhile is kept. On failure the question stays the title.
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var scope = _scopes.CreateScope();
+                        var summaryTool = scope.ServiceProvider.GetRequiredService<SummaryTool>();
+                        var graph = scope.ServiceProvider.GetRequiredService<ArangoGraphService>();
+                        if (await summaryTool.ExecuteAsync(summaryParams, context) is SummaryResult summary && !string.IsNullOrWhiteSpace(summary.Name))
+                            await graph.UpdateVertexAsync($"Threads/{threadKey}", new Dictionary<string, object> { ["name"] = summary.Name, ["note"] = summary.Note ?? "" });
+                    }
+                    catch (Exception ex) { _logger.LogInformation(ex, "Thread {Thread} keeps its question as its title", threadKey); }
+                });
             }
             else
             {

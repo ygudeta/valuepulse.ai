@@ -1,6 +1,6 @@
 # ValuePulse Web Client
 
-Single-page application for [valuepulse.ai](https://valuepulse.ai) - data products, BI, explorer, AI chats, workflows, and admin tooling.
+Single-page application for [valuepulse.ai](https://valuepulse.ai) - PulseIQ, WorkIQ, CollabIQ, PulseBI, Products, Explorer, DecisionIQ and Access & governance.
 
 **Stack:** Mithril · TypeScript · Vite · Tailwind CSS 4 · DaisyUI · ECharts · Monaco · SignalR
 

@@ -1062,6 +1062,14 @@ CATALOG
                     var between = catalog.Links.Where(l => l.From == prev && l.To == ce || l.From == ce && l.To == prev).ToList();
                     // The plan's via wins; with no via, several links between the same two entities are a choice the planner must make.
                     var link = between.FirstOrDefault(l => !string.IsNullOrEmpty(ps.Via) && string.Equals(l.Verb, ps.Via, StringComparison.OrdinalIgnoreCase));
+                    // via may also name the linking column (eye_colour_id) while the catalog edge is generic (HAS_COLOUR).
+                    if (link == null && !string.IsNullOrWhiteSpace(ps.Via))
+                    {
+                        var via = ps.Via.Trim();
+                        link = between.FirstOrDefault(l => LinkPairs(ce, prev, l.Rel).Any(p =>
+                            string.Equals(p.LeftCol, via, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(p.RightCol, via, StringComparison.OrdinalIgnoreCase)));
+                    }
                     if (link == null && between.Count > 1 && !ps.Any)
                     {
                         var verbs = between.Select(l => l.Verb).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

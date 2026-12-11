@@ -654,7 +654,7 @@ namespace ValuePulse.Backend.API.Service
         /// pair ORs the roles together. Keeps the one pair whose column names the relationship (HAS_EYE_COLOUR -> eye_colour_id).
         /// Several candidates and no match is an error naming them, unless <paramref name="any"/> asks for the OR.
         /// </summary>
-        internal static (List<(string LeftCol, string RightCol)> Pairs, string Error) NarrowRolePairs(
+        public static (List<(string LeftCol, string RightCol)> Pairs, string Error) NarrowRolePairs(
             List<(string LeftCol, string RightCol)> pairs, string roleText, bool any)
         {
             if (any || pairs.Count < 2) return (pairs, null);

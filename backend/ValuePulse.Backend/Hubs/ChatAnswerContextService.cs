@@ -163,7 +163,59 @@ public sealed class ChatAnswerContextService
                           + (model?.ProductName is { Length: > 0 } pn ? $" · {pn} ontology" : ""),
             },
         });
+        if (context.CertifiedOnly) answer.Certified = await CertifiedInfoAsync(context, product.Id, answer, definitions, k);
         return answer;
+    }
+
+    /// <summary>
+    /// "Certified sources only": which certified products, glossary terms and metrics the answer used. When it used a metric
+    /// that isn't certified (semantic layer only, or composed by AI) or an asset that isn't, the info says Refused with why,
+    /// and the caller replaces the answer with the plain refusal. Anything that can't be read counts as uncertified.
+    /// </summary>
+    private async Task<CertifiedSourcesInfo> CertifiedInfoAsync(OrchestrationContext context, long productId, AnswerContext answer,
+        TraceDefinitions? definitions, DashboardBusinessKnowledge? k)
+    {
+        var info = new CertifiedSourcesInfo();
+        var ids = answer.Assets.Where(a => a.Used).Select(a => a.Id).Append(productId).Distinct().ToList();
+        var rows = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, p.Status, p.CertificationJson, p.GlossaryGovernanceJson }).ToListAsync();
+        string Clean(string? n) => Regex.Replace(n ?? "", @"\s+Product$", "");
+
+        var uncertified = rows.Where(r => !CertifiedSourcesPolicy.IsCertifiedProduct(r.Status, CertifiedSourcesPolicy.CertificationStatusOf(r.CertificationJson))).ToList();
+        info.Products = rows.Except(uncertified).Select(r => Clean(r.Name)).ToList();
+        var glossaryCertified = rows.Any(r => CertifiedSourcesPolicy.IsCertifiedGlossaryJson(r.GlossaryGovernanceJson));
+
+        var certifiedKpis = (k?.SavedKpis ?? new()).Where(x => x.Certified).Select(x => Normalize(x.Expression)).Where(x => x.Length > 0).ToHashSet();
+        var semanticSource = (context.SemanticViews ?? new()).SelectMany(v => v.Measures ?? new())
+            .Where(m => !string.IsNullOrWhiteSpace(m.Expression))
+            .GroupBy(m => Normalize(m.Expression)).ToDictionary(g => g.Key, g => g.First().BusinessSource);
+        var bad = new List<string>();
+        foreach (var m in definitions?.Metrics ?? new())
+        {
+            var f = Normalize(m.Formula);
+            semanticSource.TryGetValue(f, out var businessSource);
+            var viaKpi = certifiedKpis.Contains(f);
+            var viaGlossary = m.Kind == "business" && glossaryCertified && (m.Source ?? "").Contains("glossary", StringComparison.OrdinalIgnoreCase);
+            if (CertifiedSourcesPolicy.IsCertifiedMetric(m.Kind, viaKpi || viaGlossary, businessSource))
+            {
+                (viaGlossary && !viaKpi ? info.GlossaryTerms : info.Metrics).Add(m.Name);
+                continue;
+            }
+            bad.Add($"{m.Name} ({(m.Kind == "semantic" ? "semantic layer, not certified" : m.Kind == "composed" ? "composed by AI" : "not certified")})");
+        }
+        if (uncertified.Count > 0)
+        {
+            info.Refused = true;
+            info.NotUsed = uncertified.Select(r => Clean(r.Name)).ToList();
+            info.Reason = "Part of the data it needs isn't certified.";
+        }
+        else if (bad.Count > 0)
+        {
+            info.Refused = true;
+            info.Reason = $"It would need {string.Join(", ", bad.Take(3))}, and only certified metrics are used.";
+        }
+        if (info.Refused) { info.Products.Clear(); info.GlossaryTerms.Clear(); info.Metrics.Clear(); }
+        return info;
     }
 
     /// <summary>The product the chat is about: the dataset sources carry it ("product", id).</summary>

@@ -128,7 +128,10 @@ namespace ValuePulse.Backend.API.Hubs
             // =========================================================================
             // 🚀 FAST-LANE: PRE-COMPUTED KPI INTERCEPT
             // =========================================================================
-            var cachedKpi = await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
+            // (not under "Certified sources only": the pre-computed KPI may not be certified, so the question takes the normal, checked path)
+            var companyCertifiedMode = CompanyCertifiedMode();
+            var maybeCertified = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode) != CertifiedSourcesPolicy.Off && request.CertifiedOnly != false;
+            var cachedKpi = maybeCertified ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
             if (cachedKpi != null)
             {
                 // 1. Get fully initialized context (Loads metadata, semantics, connections)
@@ -177,6 +180,8 @@ namespace ValuePulse.Backend.API.Hubs
             context.ResolvedConceptLabels = new List<string>();
             context.AnswerBasis = null;
             context.Mode = string.IsNullOrWhiteSpace(request.Mode) ? null : request.Mode.Trim().ToLowerInvariant();
+            // applies to this question only; an earlier answer keeps the mode it was given under (it is saved with the answer)
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(companyCertifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.
@@ -213,6 +218,17 @@ namespace ValuePulse.Backend.API.Hubs
                 if (!await access.HasProductPermissionAsync(pid, permission, Context.User!)) return "You don't have access to this data product. Ask its owner for access.";
             }
             return null;
+        }
+
+        /// <summary>
+        /// The company default for "Certified sources only" (off / on / choose). Not stored in the database yet (a new column
+        /// needs an owner-approved migration, see the ticket's Ruling): read from configuration, with an optional
+        /// per-company value PulseIQ:CertifiedSourcesMode:{companyId}. Unset = off.
+        /// </summary>
+        private string? CompanyCertifiedMode()
+        {
+            var config = Context.GetHttpContext()?.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>();
+            return ValuePulse.Backend.API.Controllers.CertifiedSourcesController.ConfiguredMode(config, Context.User?.FindFirstValue("company_id"));
         }
 
         /// <summary>A table opened in Explorer: the same check as the table's own endpoints.</summary>
@@ -323,6 +339,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (context.ConversationHistory.All(m => m.Content != request.Message))
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(CompanyCertifiedMode(), request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             var result = await _orchestrator.ProcessAsync(context);

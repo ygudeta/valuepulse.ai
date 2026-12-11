@@ -257,6 +257,17 @@ declare global {
             assets: Array<{ id: number; name: string; tableKey?: string; table?: string; entity?: string; used: boolean }>;
             concepts: Array<string>;
             stages: Array<{ title: string; stage: Record<string, any> }>;
+            /** Present only when "Certified sources only" was on for this answer */
+            certified?: {
+                on: boolean;
+                line: string;
+                refused: boolean;
+                reason?: string;
+                products: Array<string>;
+                glossaryTerms: Array<string>;
+                metrics: Array<string>;
+                notUsed: Array<string>;
+            };
             /** What the answer measures and assumes, and how much of the entity it covers */
             basis?: {
                 metric?: string;
@@ -488,6 +499,8 @@ declare global {
             connectors?: Array<number>;
             /** Deep research: a planned, multi-step analysis with a cited report (product chats) */
             research?: boolean;
+            /** "Certified sources only" for the next question (when the company lets people choose) */
+            certified?: boolean;
             /** Omit - only for UI */
             omit?: Array<
                 | VPTypeAIChats.ChatAnnex["mode"]

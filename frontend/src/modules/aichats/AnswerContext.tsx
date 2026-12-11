@@ -51,8 +51,34 @@ export const ChunkContext: m.Component<{ chunk: VPTypeAIChats.ChunkContext }> = 
             model = context.stages?.map((s) => s.stage as any).find((s) => s?.stage == "model"),
             entities = model?.entities ?? [],
             graph = { entities, relationships: model?.relationships ?? [], title: model?.productName };
+        const certified = context.certified;
+        /** "Certified sources only": that the mode was on, and which certified items were used (or that nothing was) */
+        const certifiedSection = certified?.on && (
+            <section data-certified-sources>
+                <h5>
+                    <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                    <span data-certified-line>{certified.line || $L.l6790 + ": on"}</span>
+                </h5>
+                {certified.refused ? (
+                    <p data-muted>{certified.reason ? `${certified.reason} ${$L.l6798}` : $L.l6798}</p>
+                ) : (
+                    <dl>
+                        {!!certified.products?.length && [<dt>{$L.l6794}</dt>, <dd>{certified.products.join(", ")}</dd>]}
+                        {!!certified.glossaryTerms?.length && [<dt>{$L.l6795}</dt>, <dd>{certified.glossaryTerms.join(", ")}</dd>]}
+                        {!!certified.metrics?.length && [<dt>{$L.l6796}</dt>, <dd>{certified.metrics.join(", ")}</dd>]}
+                    </dl>
+                )}
+                {!!certified.notUsed?.length && (
+                    <small data-muted>
+                        {certified.notUsed.map((n) => `${n} (${$L.l6797.toLowerCase()})`).join(", ")}
+                    </small>
+                )}
+            </section>
+        );
+        if (certified?.refused) return <li data-chunk-context>{certifiedSection}</li>;
         return (
             <li data-chunk-context>
+                {certifiedSection}
                 <header>
                     <span>{$L.l1778.replace("%p%", context.productName ?? "")}</span>
                     {!!context.concepts?.length && (

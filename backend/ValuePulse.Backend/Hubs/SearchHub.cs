@@ -450,7 +450,13 @@ namespace ValuePulse.Backend.API.Hubs
 
             // Fast lane: cached KPI from product intro (same connection as CacheInitialKpisAsync).
             // deep research is a planned, multi-step analysis: never the single-KPI fast lane
-            var cachedKpi = request.Research ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
+            // (and not under "Certified sources only": the pre-computed KPI may not be certified)
+            var certifiedMode = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.NormalizeMode(
+                ValuePulse.Backend.API.Controllers.CertifiedSourcesController.ConfiguredMode(
+                    Context.GetHttpContext()?.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), Context.User?.FindFirst("company_id")?.Value));
+            var certifiedMaybe = certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.On
+                || (certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
+            var cachedKpi = request.Research || certifiedMaybe ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
             if (cachedKpi != null)
             {
                 var kpiContext = await _sessionManager.GetActiveContextForRequestAsync(agentRequest, Context.ConnectionId);
@@ -519,6 +525,8 @@ namespace ValuePulse.Backend.API.Hubs
             }
             // the Deep research switch in the chat input (product chats)
             context.Mode = request.Research ? "research" : null;
+            // applies to this question only (the orchestrator also applies the company default)
+            context.CertifiedOnly = request.CertifiedOnly ?? context.CertifiedOnly;
 
             var result = await _agentOrchestrator.ProcessAsync(context);
             context.SkipPersist = skipPersist;
@@ -666,7 +674,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (lockedBest != null)
                 notes.Add("A data product covers this question but this person can't use its data: never tell them to query or explore a data product for it; say some company data isn't available to them.");
             var searchNotes = notes.Count > 0 ? string.Join("\n", notes) : null;
-            var searchRequest = new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Mode = request.Mode, ThreadId = request.ThreadId, Research = request.Research, Connectors = request.Connectors };
+            var searchRequest = new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Mode = request.Mode, ThreadId = request.ThreadId, Research = request.Research, CertifiedOnly = request.CertifiedOnly, Connectors = request.Connectors };
 
             var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
             await SendReasoningStep(plan.Broadcast
@@ -715,7 +723,7 @@ namespace ValuePulse.Backend.API.Hubs
                 answer = new Conversation { Type = "response", Chunks = (await DecisionsAnswerAsync(request.Query, session.Turns.Select(t => t.Question).ToList(), ct)).Chunks };
             else if (!plan.Broadcast)
                 answer = plan.Targets[0] == PulseSupervisor.Web
-                    ? await ExecuteWebSearch(new HubSearchRequest { SessionId = searchRequest.SessionId, Query = webQuery, Mode = searchRequest.Mode, ThreadId = searchRequest.ThreadId, Research = searchRequest.Research, Connectors = searchRequest.Connectors })
+                    ? await ExecuteWebSearch(new HubSearchRequest { SessionId = searchRequest.SessionId, Query = webQuery, Mode = searchRequest.Mode, ThreadId = searchRequest.ThreadId, Research = searchRequest.Research, CertifiedOnly = searchRequest.CertifiedOnly, Connectors = searchRequest.Connectors })
                     : await ExecuteEnterpriseSearch(searchRequest, searchNotes);
             else
             {
@@ -1078,6 +1086,7 @@ namespace ValuePulse.Backend.API.Hubs
             Mode = SearchMode.Source,
             Source = new SourceRequest { From = "product", Entity = plan.ProductId.ToString() },
             Research = request.Research,
+            CertifiedOnly = request.CertifiedOnly,
             ThreadId = threadId,
         };
 
@@ -1125,7 +1134,7 @@ namespace ValuePulse.Backend.API.Hubs
                     if (target == PulseSupervisor.Product)
                     {
                         // a follow-up ("and what about Denver?") reaches the analyst as the standalone question too
-                        var asked = string.Equals(searchQuery, request.Query, StringComparison.Ordinal) ? request : new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Research = request.Research, Connectors = request.Connectors };
+                        var asked = string.Equals(searchQuery, request.Query, StringComparison.Ordinal) ? request : new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Research = request.Research, CertifiedOnly = request.CertifiedOnly, Connectors = request.Connectors };
                         var c = await ExecuteSourceAgent(ProductRequest(asked, plan, null, productNote), persist: false);
                         var chunks = c?.Chunks ?? new List<FormatCompoundBaseDto>();
                         return (target, label, PulseSupervisor.TextOf(chunks), chunks, null, false);
@@ -1786,6 +1795,8 @@ namespace ValuePulse.Backend.API.Hubs
 
     public class HubSearchRequest
     {
+        /// <summary>The chat's "Certified sources only" toggle (the company default can force it on or off).</summary>
+        public bool? CertifiedOnly { get; set; }
         public string SessionId { get; set; }
         public string Query { get; set; }
 

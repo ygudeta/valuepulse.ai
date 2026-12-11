@@ -199,6 +199,8 @@ export const HomePage: m.ClosureComponent = () => {
                         parentContextId: null,
                         // the Deep research switch: a product chat, or Auto (used when the answer comes from a data product)
                         research: !annex.mode && (!annex.source || annex.source.from == "product") && !!annex.research,
+                        // "Certified sources only": this question's toggle (the company default can force it on or off)
+                        certifiedOnly: !!annex.certified,
                         // continue the chat's saved thread; enterprise and web answers are saved too
                         threadId,
                         keep: true,

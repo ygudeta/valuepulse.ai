@@ -5840,4 +5840,13 @@ export const $L = {
     l6783: "Searching for:",
     l6784: "Searching the web for:",
     l6785: "Steps (%n%)",
+    l6790: "Certified sources only",
+    l6791: "PulseIQ answers only from certified data products, glossary terms and metrics, or says it can't.",
+    l6792: "Set by your admin",
+    l6793: "Certified sources used",
+    l6794: "Data products",
+    l6795: "Glossary terms",
+    l6796: "Metrics",
+    l6797: "Not certified, not used",
+    l6798: "Nothing was used.",
 };

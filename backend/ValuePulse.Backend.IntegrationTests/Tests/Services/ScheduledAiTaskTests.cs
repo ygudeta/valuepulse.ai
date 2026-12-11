@@ -26,11 +26,13 @@ public class ScheduledAiTaskTests
         public Queue<Func<ScheduledAiAnswer>> Next = new();
         public int Asked;
         public bool Allowed = true;
+        public Action? OnAsk;
         public Task<bool> CanAskAsync(long p, long u, long c, CancellationToken ct) => Task.FromResult(Allowed);
         public Task<string?> ProductNameAsync(long p, CancellationToken ct) => Task.FromResult<string?>("Airline 360");
         public Task<ScheduledAiAnswer> AskAsync(ScheduledAiTaskDoc t, CancellationToken ct)
         {
             Asked++;
+            OnAsk?.Invoke();
             return Task.FromResult(Next.Dequeue()());
         }
     }
@@ -346,6 +348,41 @@ public class ScheduledAiTaskTests
         w.Jobs.Registered.Should().BeEmpty();
         await w.Runner.RunScheduledAsync(t.Key); // a job that was already queued
         w.Answerer.Asked.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_task_deleted_while_its_run_is_asking_stores_no_history_and_posts_nothing()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Answerer.Next.Enqueue(() => Ans("late"));
+        w.Answerer.OnAsk = () => w.Service.DeleteAsync(Co, Me, t.Key).GetAwaiter().GetResult();
+        await w.Runner.RunNowAsync(Co, Me, t.Key, default);
+        w.Store.Tasks.Should().BeEmpty();
+        w.Store.Runs.Should().BeEmpty();
+        w.Delivery.Sent.Should().BeEmpty();
+        w.Jobs.Registered.Should().BeEmpty();
+    }
+
+    // ------------------------------------------------------------ a failed alert is not lost
+
+    [Fact]
+    public async Task A_condition_alert_that_failed_to_deliver_is_tried_again_at_the_next_check()
+    {
+        var w = new World();
+        var t = await w.Create(Condition(2));
+        w.Answerer.Next.Enqueue(() => Ans("rate 3", 3));
+        w.Answerer.Next.Enqueue(() => Ans("rate 3.1", 3.1));
+        w.Delivery.Fail = true;
+        await w.Runner.RunScheduledAsync(t.Key);
+        w.Store.Runs.Single().Status.Should().Be("delivery-failed");
+        w.Store.Tasks[t.Key].ConditionMet.Should().BeFalse();
+
+        w.Delivery.Fail = false;
+        w.Now = w.Now.AddDays(1);
+        await w.Runner.RunScheduledAsync(t.Key);
+        w.Delivery.Sent.Should().Equal("rate 3.1");
+        w.Store.Tasks[t.Key].ConditionMet.Should().BeTrue();
     }
 
     // ------------------------------------------------------------ the pure rules

@@ -192,6 +192,7 @@ public sealed class ScheduledAiTaskRunner
         var at = Clock();
         var run = new ScheduledAiRunDoc { Key = Guid.NewGuid().ToString("N")[..16], TaskKey = t.Key, CompanyId = t.CompanyId, At = at, Trigger = trigger, Status = "pending" };
         ScheduledAiAnswer? answer = null;
+        bool? newConditionMet = null;
         try
         {
             answer = await _answerer.AskAsync(t, ct);
@@ -225,7 +226,8 @@ public sealed class ScheduledAiTaskRunner
                 {
                     run.Met = BoardDeliveryService.Compare(answer.Value.Value, t.ConditionOp ?? ">", t.ConditionValue ?? 0);
                     send = ScheduledAiRules.ShouldSend(run.Met.Value, t.ConditionMet, trigger);
-                    t.ConditionMet = run.Met.Value;
+                    // remembered only once the alert went out (or none was due), so a failed delivery is tried again next check
+                    if (!send) newConditionMet = run.Met.Value;
                     if (!send) { run.Status = "checked"; run.Delivery = run.Met.Value ? "Condition still met; already sent." : "Condition not met."; }
                 }
             }
@@ -233,8 +235,12 @@ public sealed class ScheduledAiTaskRunner
             {
                 try
                 {
+                    // a task deleted while this run was asking must not post anything
+                    var current = await _store.GetAsync(t.Key);
+                    if (current == null) return run;
                     run.Delivery = await _delivery.DeliverAsync(t, answer, at, run.Value, t.Kind == "condition", ct);
                     run.Delivered = true; run.Status = "delivered";
+                    if (run.Met != null) newConditionMet = run.Met.Value;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -247,6 +253,18 @@ public sealed class ScheduledAiTaskRunner
         }
 
         run.DurationMs = clock.ElapsedMilliseconds;
+        // re-read: if the task was deleted while this run was going, store nothing for it
+        var fresh = await _store.GetAsync(t.Key);
+        if (fresh == null) { _jobs.Remove(t.Key); return run; }
+        if (!ReferenceEquals(fresh, t))
+        {
+            // carry only this run's outcome onto the current copy, so edits made meanwhile are kept
+            var sameCondition = fresh.ConditionOp == t.ConditionOp && fresh.ConditionValue == t.ConditionValue;
+            if (t.Paused && !fresh.Paused) { fresh.Paused = true; fresh.PausedReason = t.PausedReason; }
+            if (newConditionMet != null && sameCondition) fresh.ConditionMet = newConditionMet.Value;
+            t = fresh;
+        }
+        else if (newConditionMet != null) t.ConditionMet = newConditionMet.Value;
         t.LastRunAt = at; t.LastStatus = run.Status; t.LastError = run.Status is "failed" or "delivery-failed" or "no-access" ? run.Error : null;
         // the next time moves forward after every run, also after a failure (no retry storm; the next scheduled run still happens)
         t.NextAt = ScheduledAiRules.NextRun(t, at);

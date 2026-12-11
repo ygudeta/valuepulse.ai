@@ -280,16 +280,25 @@ public sealed class OntologyMcpController : ControllerBase
         await AuditAsync("bi_board", id, "mcp.create_dashboard.created", McpBuildInputs.AuditDetail(pid.ToString(), name, $"id={id}; widgets={widgets.Count}"), ct);
         var url = AppUrl(UrlFor("dashboard", id));
         var ignored = McpBuildInputs.Ignored("create_dashboard", args);
-        if (share == null)
-            return Result(new { id, name, url, widgets = widgets.Count, status = "created", ignoredArguments = ignored.Count > 0 ? ignored : null });
+        return await CreatedOrPendingAsync("dashboard_share", id, name, pid, share == null ? null : new() { ["level"] = share },
+            new() { ["id"] = id, ["name"] = name, ["url"] = url, ["widgets"] = widgets.Count },
+            $"The dashboard was created and is private to you. Sharing it with the company ({share}) waits for your approval in the app (Approvals).", ignored, ct);
+    }
+
+    /// <summary>
+    /// Where a build tool ends. With no share asked for the item is simply created; with one, only a pending record is
+    /// stored (the item stays private) and the result points to the approval. Nothing here applies a share.
+    /// </summary>
+    private async Task<JsonObject> CreatedOrPendingAsync(string kind, string id, string name, long pid, Dictionary<string, string>? change,
+        Dictionary<string, object?> fields, string message, IReadOnlyCollection<string> ignored, CancellationToken ct)
+    {
+        if (ignored.Count > 0) fields["ignoredArguments"] = ignored;
+        if (change == null) { fields["status"] = "created"; return Result(fields); }
         var approvals = HttpContext.RequestServices.GetRequiredService<McpApprovalService>();
-        var pending = await approvals.CreateAsync("dashboard_share", id, name, pid.ToString(), new() { ["level"] = share }, ct);
-        return Result(new
-        {
-            id, name, url, widgets = widgets.Count, status = "pending", approvalId = pending.Key, approvalUrl = AppUrl("/approvals"), expiresAt = pending.ExpiresAt,
-            message = $"The dashboard was created and is private to you. Sharing it with the company ({share}) waits for your approval in the app (Approvals).",
-            ignoredArguments = ignored.Count > 0 ? ignored : null,
-        });
+        var pending = await approvals.CreateAsync(kind, id, name, pid > 0 ? pid.ToString() : null, change, ct);
+        fields["status"] = "pending"; fields["approvalId"] = pending.Key; fields["approvalUrl"] = AppUrl("/approvals");
+        fields["expiresAt"] = pending.ExpiresAt; fields["message"] = message;
+        return Result(fields);
     }
 
     private async Task<JsonObject> CreateDocumentAsync(JsonElement args, CancellationToken ct)
@@ -316,15 +325,8 @@ public sealed class OntologyMcpController : ControllerBase
         await AuditAsync("workiq_file", id, "mcp.create_document.created", McpBuildInputs.AuditDetail(pid > 0 ? pid.ToString() : null, file.Name, $"id={id}; format={format}"), ct);
         var url = AppUrl(UrlFor("document", id));
         var ignored = McpBuildInputs.Ignored("create_document", args);
-        if (shareWith == null) return Result(new { id, name = file.Name, url, status = "created", ignoredArguments = ignored.Count > 0 ? ignored : null });
-        var approvals = HttpContext.RequestServices.GetRequiredService<McpApprovalService>();
-        var pending = await approvals.CreateAsync("document_share", id, file.Name, pid > 0 ? pid.ToString() : null, shareWith, ct);
-        return Result(new
-        {
-            id, name = file.Name, url, status = "pending", approvalId = pending.Key, approvalUrl = AppUrl("/approvals"), expiresAt = pending.ExpiresAt,
-            message = "The file was created in your own drive and is private. Sharing it waits for your approval in the app (Approvals).",
-            ignoredArguments = ignored.Count > 0 ? ignored : null,
-        });
+        return await CreatedOrPendingAsync("document_share", id, file.Name, pid, shareWith, new() { ["id"] = id, ["name"] = file.Name, ["url"] = url },
+            "The file was created in your own drive and is private. Sharing it waits for your approval in the app (Approvals).", ignored, ct);
     }
 
     private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)

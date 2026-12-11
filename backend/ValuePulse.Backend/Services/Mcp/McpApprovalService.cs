@@ -37,7 +37,7 @@ public sealed class McpApprovalException(int status, string message) : Exception
     public int Status { get; } = status;
 }
 
-public sealed class McpApprovalService
+public class McpApprovalService
 {
     public const string Collection = "McpPendingItem";
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
@@ -65,7 +65,7 @@ public sealed class McpApprovalService
     public static string ToolOf(string kind) => kind == "dashboard_share" ? "mcp.create_dashboard" : "mcp.create_document";
 
     /// <summary>Records a pending item for something already created private. Nothing is shared here.</summary>
-    public async Task<McpPendingDoc> CreateAsync(string kind, string resourceId, string resourceName, string? productId, Dictionary<string, string> change, CancellationToken ct)
+    public virtual async Task<McpPendingDoc> CreateAsync(string kind, string resourceId, string resourceName, string? productId, Dictionary<string, string> change, CancellationToken ct)
     {
         await EnsureAsync();
         var doc = new McpPendingDoc
@@ -107,7 +107,7 @@ public sealed class McpApprovalService
     /// </summary>
     public async Task<McpPendingDoc> DecideAsync(string key, bool approve, bool viaIntegration, string? note, CancellationToken ct)
     {
-        if (viaIntegration) throw new McpApprovalException(403, "Approve this in the app, signed in as the owner. An integration token can't approve its own requests.");
+        if (viaIntegration) throw new McpApprovalException(403, "Approve this in the app, signed in as the owner. Only your own signed-in app session can; an API or MCP token can't approve its own requests.");
         var d = await GetAsync(key);
         if (d.Status != "pending") throw new McpApprovalException(409, $"This request is already {d.Status}.");
         var kindRes = ResourceKind(d.Kind);

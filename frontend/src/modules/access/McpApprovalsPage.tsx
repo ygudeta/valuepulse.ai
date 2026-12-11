@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
 import { PageWrapper } from "@elements/PageWrapper";
+import { mcpPending } from "@modules/access/mcpPending";
 
 type Item = {
     id: string;
@@ -33,7 +34,7 @@ export const McpApprovalsPage: m.ClosureComponent = () => {
     const load = () =>
         $U.http
             .query<any>({ url: "/mcp-approvals", background: true } as any)
-            .then((r: any) => (items = r?.data ?? r ?? []))
+            .then((r: any) => ((items = r?.data ?? r ?? []), mcpPending.refresh(true)))
             .catch((e: any) => (error = e?.response?.message || "Could not load the requests."))
             .finally(() => ((loading = false), m.redraw()));
     load();

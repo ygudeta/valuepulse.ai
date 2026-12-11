@@ -1,8 +1,16 @@
+using System.Reflection;
+using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using ValuePulse.Backend.API.Controllers;
 using ValuePulse.Backend.API.Services.Mcp;
+using ValuePulse.Backend.API.Services.ResourceGrants;
 
 namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 
@@ -154,6 +162,171 @@ public class McpBuildToolsTests
         var approvals = new McpApprovalService(null!, null!, null!, null!, null!);
         var act = () => approvals.DecideAsync("abc", true, viaIntegration: true, null, CancellationToken.None);
         (await act.Should().ThrowAsync<McpApprovalException>()).Which.Status.Should().Be(403);
+    }
+
+    // ---- approval needs the person's own app session (not a bearer token, not a service principal) ----
+
+    private static ClaimsPrincipal Principal(string authType, string principalType) =>
+        new(new ClaimsIdentity(new[] { new Claim("principal_type", principalType), new Claim(ClaimTypes.NameIdentifier, "7") }, authType));
+
+    private static HttpRequest Request(string? authorization = null)
+    {
+        var ctx = new DefaultHttpContext();
+        if (authorization != null) ctx.Request.Headers.Authorization = authorization;
+        return ctx.Request;
+    }
+
+    [Fact]
+    public void Only_a_cookie_session_of_a_person_counts_as_the_app()
+    {
+        McpApprovalsController.IsAppSession(Request(), Principal("Cookies", "user")).Should().BeTrue();
+        // the same person's token, as an MCP client holds it
+        McpApprovalsController.IsAppSession(Request("Bearer abc"), Principal("Cookies", "user")).Should().BeFalse();
+        McpApprovalsController.IsAppSession(Request("Bearer abc"), Principal("AuthenticationTypes.Federation", "user")).Should().BeFalse();
+        McpApprovalsController.IsAppSession(Request(), Principal("AuthenticationTypes.Federation", "user")).Should().BeFalse();
+        McpApprovalsController.IsAppSession(Request(), Principal("Cookies", "service")).Should().BeFalse();
+        McpApprovalsController.IsAppSession(Request(), Principal("Cookies", "support")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(nameof(McpApprovalsController.Approve))]
+    [InlineData(nameof(McpApprovalsController.Reject))]
+    public void Deciding_accepts_only_the_cookie_scheme(string action)
+    {
+        var attr = typeof(McpApprovalsController).GetMethod(action)!.GetCustomAttributes(typeof(AuthorizeAttribute), false).Cast<AuthorizeAttribute>().Single();
+        attr.AuthenticationSchemes.Should().Be("Cookies");
+    }
+
+    [Fact]
+    public async Task A_bearer_request_is_refused_by_the_controller_before_anything_is_decided()
+    {
+        var http = new DefaultHttpContext();
+        http.Request.Headers.Authorization = "Bearer abc";
+        http.User = Principal("Cookies", "user");
+        var c = new McpApprovalsController(new McpApprovalService(null!, null!, null!, null!, null!)) { ControllerContext = new ControllerContext { HttpContext = http } };
+        var res = await c.Approve("abc", null, CancellationToken.None) as ObjectResult;
+        res!.StatusCode.Should().Be(403);
+    }
+
+    // ---- A7 / A8 at the handler: sharing never applied, only recorded as pending ----
+
+    private sealed class RecordingApprovals : McpApprovalService
+    {
+        public RecordingApprovals() : base(null!, null!, null!, null!, null!) { }
+        public List<(string Kind, string Id, string Name, string? Product, Dictionary<string, string> Change)> Created { get; } = new();
+        public override Task<McpPendingDoc> CreateAsync(string kind, string resourceId, string resourceName, string? productId, Dictionary<string, string> change, CancellationToken ct)
+        {
+            Created.Add((kind, resourceId, resourceName, productId, change));
+            return Task.FromResult(new McpPendingDoc { Key = "appr1", Kind = kind, ResourceId = resourceId, ResourceName = resourceName, Change = change });
+        }
+    }
+
+    private class FakeAccess : DispatchProxy
+    {
+        public bool ProductQuery { get; set; }
+        protected override object? Invoke(MethodInfo? m, object?[]? args) =>
+            m!.Name == "HasProductPermissionAsync" ? Task.FromResult(ProductQuery) : throw new NotSupportedException(m.Name);
+    }
+
+    private static (OntologyMcpController Controller, RecordingApprovals Approvals) Controller(bool productQuery, params string[] scopes)
+    {
+        var access = DispatchProxy.Create<IResourceAccessEvaluator, FakeAccess>();
+        ((FakeAccess)(object)access).ProductQuery = productQuery;
+        var approvals = new RecordingApprovals();
+        var services = new ServiceCollection().AddSingleton<McpApprovalService>(approvals)
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mcp:AppBaseUrl"] = "https://app.test" }).Build()).BuildServiceProvider();
+        var http = new DefaultHttpContext { RequestServices = services };
+        http.User = new ClaimsPrincipal(new ClaimsIdentity(scopes.Select(s => new Claim("scope", s)), "Bearer"));
+        var c = new OntologyMcpController(access, null!, null!, null!, null!, null!, null!) { ControllerContext = new ControllerContext { HttpContext = http } };
+        return (c, approvals);
+    }
+
+    private static async Task<JsonElement> Call(OntologyMcpController c, string method, string argsJson)
+    {
+        var m = typeof(OntologyMcpController).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!;
+        try
+        {
+            var node = await (Task<JsonObject>)m.Invoke(c, new object[] { J(argsJson), CancellationToken.None })!;
+            return JsonDocument.Parse(node["content"]![0]!["text"]!.GetValue<string>()).RootElement.Clone();
+        }
+        catch (TargetInvocationException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerException!).Throw(); throw; }
+    }
+
+    private static Task<JsonObject> Finish(OntologyMcpController c, string kind, Dictionary<string, string>? change, Dictionary<string, object?> fields) =>
+        (Task<JsonObject>)typeof(OntologyMcpController).GetMethod("CreatedOrPendingAsync", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(c, new object?[] { kind, "board1", "factory-test board", 5L, change, fields, "msg", new List<string>(), CancellationToken.None })!;
+
+    private static JsonElement Text(JsonObject r) => JsonDocument.Parse(r["content"]![0]!["text"]!.GetValue<string>()).RootElement.Clone();
+
+    [Fact]
+    public async Task A_dashboard_with_a_share_request_ends_as_pending_with_an_approval_and_nothing_applied()
+    {
+        var (c, approvals) = Controller(true);
+        var r = Text(await Finish(c, "dashboard_share", new() { ["level"] = "view" }, new() { ["id"] = "board1" }));
+        r.GetProperty("status").GetString().Should().Be("pending");
+        r.GetProperty("approvalId").GetString().Should().Be("appr1");
+        r.GetProperty("approvalUrl").GetString().Should().Be("https://app.test/approvals");
+        var made = approvals.Created.Should().ContainSingle().Which;
+        (made.Kind, made.Id, made.Name, made.Product).Should().Be(("dashboard_share", "board1", "factory-test board", "5"));
+        made.Change.Should().Equal(new Dictionary<string, string> { ["level"] = "view" });
+    }
+
+    [Fact]
+    public async Task A_document_with_share_with_ends_as_pending_and_records_exactly_the_requested_change()
+    {
+        var (c, approvals) = Controller(true);
+        var change = new Dictionary<string, string> { ["role"] = "viewer", ["person"] = "12" };
+        var r = Text(await Finish(c, "document_share", change, new() { ["id"] = "f1" }));
+        r.GetProperty("status").GetString().Should().Be("pending");
+        approvals.Created.Should().ContainSingle().Which.Change.Should().Equal(change);
+    }
+
+    [Fact]
+    public async Task Without_a_share_request_nothing_pending_is_stored()
+    {
+        var (c, approvals) = Controller(true);
+        var r = Text(await Finish(c, "dashboard_share", null, new() { ["id"] = "board1" }));
+        r.GetProperty("status").GetString().Should().Be("created");
+        r.TryGetProperty("approvalId", out _).Should().BeFalse();
+        approvals.Created.Should().BeEmpty();
+    }
+
+    // ---- A10 at the handler: permission refusals create nothing ----
+
+    [Fact]
+    public async Task Create_dashboard_without_productQuery_on_the_product_is_refused()
+    {
+        var (c, approvals) = Controller(false, "bi:biBoardCreate");
+        var act = () => Call(c, "CreateDashboardAsync", """{"product_id":5,"name":"factory-test","question":"delays by airport","share":"view"}""");
+        (await act.Should().ThrowAsync<UnauthorizedAccessException>()).Which.Message.Should().Contain("permission");
+        approvals.Created.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_dashboard_without_the_biBoardCreate_scope_is_refused()
+    {
+        var (c, approvals) = Controller(true, "workiq:workiqFileCreate");
+        var act = () => Call(c, "CreateDashboardAsync", """{"product_id":5,"name":"factory-test","question":"delays by airport"}""");
+        (await act.Should().ThrowAsync<UnauthorizedAccessException>()).Which.Message.Should().Contain("dashboards");
+        approvals.Created.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_document_without_the_workiqFileCreate_scope_is_refused()
+    {
+        var (c, approvals) = Controller(true, "bi:biBoardCreate");
+        var act = () => Call(c, "CreateDocumentAsync", """{"title":"factory-test","answer":"Atlanta leads.","share_with":{"team":"everyone"}}""");
+        (await act.Should().ThrowAsync<UnauthorizedAccessException>()).Which.Message.Should().Contain("WorkIQ");
+        approvals.Created.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Create_document_about_a_product_without_productQuery_is_refused()
+    {
+        var (c, approvals) = Controller(false, "workiq:workiqFileCreate");
+        var act = () => Call(c, "CreateDocumentAsync", """{"title":"factory-test","answer":"Atlanta leads.","product_id":5}""");
+        (await act.Should().ThrowAsync<UnauthorizedAccessException>()).Which.Message.Should().Contain("permission");
+        approvals.Created.Should().BeEmpty();
     }
 
     [Fact]

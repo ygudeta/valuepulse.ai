@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ValuePulse.Backend.API.Services.Mcp;
@@ -27,16 +28,25 @@ public sealed class McpApprovalsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) => Ok((await _approvals.ListAsync(ct)).Select(Shape));
 
+    // Deciding needs the person's own signed-in app session (the cookie). Bearer tokens (what MCP clients and
+    // integrations hold) are never accepted here, so a client can't approve what it asked for.
     [HttpPost("{id}/approve")]
+    [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme)]
     public Task<IActionResult> Approve(string id, [FromBody] DecisionInput? body, CancellationToken ct) => Decide(id, true, body, ct);
 
     [HttpPost("{id}/reject")]
+    [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme)]
     public Task<IActionResult> Reject(string id, [FromBody] DecisionInput? body, CancellationToken ct) => Decide(id, false, body, ct);
+
+    /// <summary>True only for a person's cookie session: not a bearer token, not a service principal.</summary>
+    public static bool IsAppSession(HttpRequest request, System.Security.Claims.ClaimsPrincipal user) =>
+        string.IsNullOrEmpty(request.Headers.Authorization.ToString())
+        && user.Identity?.AuthenticationType == CookieAuthenticationDefaults.AuthenticationScheme
+        && user.FindFirst("principal_type")?.Value == "user";
 
     private async Task<IActionResult> Decide(string id, bool approve, DecisionInput? body, CancellationToken ct)
     {
-        // an API token for an integration (service principal) cannot approve what its own client asked for
-        var viaIntegration = User.FindFirst("principal_type")?.Value == "service";
+        var viaIntegration = !IsAppSession(Request, User);
         try { return Ok(Shape(await _approvals.DecideAsync(id, approve, viaIntegration, body?.Note, ct))); }
         catch (McpApprovalException e) { return StatusCode(e.Status, new { message = e.Message }); }
     }
